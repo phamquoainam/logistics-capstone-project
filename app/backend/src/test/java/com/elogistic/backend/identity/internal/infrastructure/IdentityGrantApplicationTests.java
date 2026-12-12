@@ -1,5 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.testsupport.ReviewedMigrationBaseline;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.IdentityGrantCommands;
 import com.elogistic.backend.identity.api.IdentityProvisionCommands;
@@ -30,6 +31,16 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("task-c") @Testcontainers @Execution(ExecutionMode.SAME_THREAD)
 class IdentityGrantApplicationTests {
     @Container static final PostgreSQLContainer POSTGRES = PostgresTestcontainersSupport.container();
+    /** Standalone owned Source/Test entry; required JUnit cases retain their original paths. */
+    static void withLinehaulIncidentNativeHost(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
+        assertFalse(POSTGRES.isRunning(),"Do not attach the Native runner to an existing test container");
+        try(POSTGRES){POSTGRES.start();new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentNativeHost(consumer);}
+    }
+    /** Independent M0 uses no Booking/Intake/Seal/Planning or fabricated task context. */
+    static void withCourierNativeAuthOnlyHost(CourierNativeAuthOnlyFixture.Consumer consumer)throws Exception{
+        assertFalse(POSTGRES.isRunning(),"Do not attach the M0 runner to an existing test container");
+        try(POSTGRES){POSTGRES.start();CourierNativeAuthOnlyFixture.run(POSTGRES,consumer);}
+    }
     private static final Instant NOW = Instant.parse("2026-10-21T00:05:00Z");
     private static final UUID A = id(1), B = id(2), T = id(3), S = id(4), TS = id(5),
         AS = id(6), SCOPE = id(7), X = id(8), Y = id(9), KEY = id(10), REQUEST = id(11);
@@ -44,11 +55,11 @@ class IdentityGrantApplicationTests {
     @BeforeEach void fixture() throws Exception {
         db = PostgresTestcontainersSupport.database(POSTGRES);
         // Build each fresh application fixture atomically; migration/upgrade suites still
-        // exercise the normal per-version transactions. Keep all 66 reviewed scripts,
-        // through frozen V68 and the approved V69 Orders source supplement.
+        // exercise normal per-version transactions. Preserve all frozen migrations;
+        // the current forward composition includes V77 foundation, V78 context and V79 approval.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(67,schema.migrate().migrationsExecuted);
+        assertEquals(ReviewedMigrationBaseline.COUNT,schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -61,6 +72,68 @@ class IdentityGrantApplicationTests {
         service = useCase(authority);
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
+    @Test void courierNativeIdentitySdkReusesCustomerAndRevokesOnlyOriginalFiniteGrant()throws Exception{CourierNativeIdentityControlPostgresCases.verify(POSTGRES);}
+    @Test void courierNativeCustomerAuditRetainsMultipleGenuineCohortsInOneExecution()throws Exception{
+        var file=java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("native-customer-control-secrets.json");
+        var json=tools.jackson.databind.json.JsonMapper.builder().build();
+        java.util.function.Function<tools.jackson.databind.JsonNode,Map<String,String>> entries=tree->{
+            var rows=new LinkedHashMap<String,String>();
+            var records=tree.path("schemaVersion").asInt()==1?List.of(tree):java.util.stream.StreamSupport.stream(tree.path("controls").spliterator(),false).toList();
+            for(var row:records)assertNull(rows.put(row.path("accountId").asString(),row.toString()),"Customer audit identities must be distinct");
+            return rows;
+        };
+        var before=java.nio.file.Files.exists(file)?entries.apply(json.readTree(java.nio.file.Files.readAllBytes(file))):Map.<String,String>of();
+        var observed=new ArrayList<UUID>();
+        for(int cohort=0;cohort<2;cohort++)CourierNativeAuthOnlyFixture.run(POSTGRES,(f,driver,email,password,until,control)->{
+            CourierNativeAuthOnlyFixture.emptyBusiness(f);
+            var first=control.customer();assertNotEquals(driver,first.accountId());
+            assertEquals(first.accountId(),control.customer().accountId());observed.add(first.accountId());
+        });
+        assertEquals(2,new HashSet<>(observed).size());
+        var tree=json.readTree(java.nio.file.Files.readAllBytes(file));assertEquals(2,tree.path("schemaVersion").asInt());
+        assertEquals("COURIER_M0_CUSTOMER_CONTROLS",tree.path("kind").asString());
+        var after=entries.apply(tree);assertEquals(before.size()+2,after.size());
+        for(var previous:before.entrySet())assertTrue(Objects.equals(previous.getValue(),after.get(previous.getKey())),"Every previous private audit entry must stay unchanged");
+        for(UUID id:observed)assertTrue(after.containsKey(id.toString()));
+    }
+    @Test void courierNativeAuthOnlySdkHasNoBusinessPrerequisiteAndCleansAfterConsumerFailure()throws Exception{
+        var originalFailure=new IllegalStateException("OWNED_AUTH_ONLY_CONSUMER_ABORT");
+        var actual=assertThrows(IllegalStateException.class,()->CourierNativeAuthOnlyFixture.run(POSTGRES,(f,driver,email,password,until,identity)->{
+            var source=new DriverManagerDataSource(f.database().url(),f.database().runtime(),f.database().runtimePassword());
+            var nativeSessions=com.elogistic.backend.identity.internal.application.IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,se,pr)->{},Clock.systemUTC());
+            var before=identity.snapshot();var customer=identity.customer();assertNotEquals(driver,customer.accountId());
+            assertEquals(6,before.grants().size());assertTrue(before.sessions().isEmpty());CourierNativeAuthOnlyFixture.emptyBusiness(f);
+            try(var login=nativeSessions.loginIdentity(new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(email,password,UUID.randomUUID()))){
+                assertTrue(identity.snapshot().sessions().stream().anyMatch(se->se.id().equals(login.access().sessionId())&&se.revokedAt()==null));
+                var revoked=identity.revoke();assertSame(revoked,identity.revoke());assertNotNull(revoked.operationKey());
+                assertEquals(1,revoked.after().grants().stream().filter(g->g.state().equals("REVOKED")).count());
+                throw originalFailure;
+            }
+        }));
+        // The SAME abort survives only when all remaining original scopes/sessions clean up successfully.
+        assertSame(originalFailure,actual);
+    }
+    @Test void linehaulIncidentReportsUseCurrentNativeAssignmentAndRetainReceivingCustody()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentReportsThroughReceiving();}
+    @Test void linehaulIncidentAssignmentLossAndRevocationKeepDeclarationsPrivate()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentAssignmentCurrentness();}
+    @Test void linehaulRerouteContextUsesGenuineTripCustodyAndOrdersSources()throws Exception{LinehaulRerouteContextPostgresCases.verify(POSTGRES);}
+    @Test void linehaulRerouteApprovalUsesGenuineTripSourcesAndAtomicRecordedReceipts() throws Exception {
+        // Same canonical schema/metadata proof first, before expensive genuine upstream.
+        // The actual populated Booking/Seal/Trip upgrade is still asserted in that flow.
+        var schemaProbe=PostgresTestcontainersSupport.database(POSTGRES);
+        schemaProbe.flyway("81",SCOPE).migrate();
+        LinehaulRoutedHandoverSchemaPostgresCases.upgrade(schemaProbe,SCOPE);
+        LinehaulRoutedTransportSchemaPostgresCases.upgrade(schemaProbe,SCOPE);
+        LinehaulRerouteContextPostgresCases.verifyApproval(POSTGRES);
+    }
+    @Test void linehaulRoutedReceivingUsesCurrentEndpointAndExactPartialCustody()throws Exception{LinehaulRerouteContextPostgresCases.verifyRoutedReceiving(POSTGRES);}
+    @Test void linehaulRoutedCompleteReceivingProtectsUnfinishedCarrierFinal()throws Exception{LinehaulRerouteContextPostgresCases.verifyCompleteReceiving(POSTGRES);}
+    @Test void linehaulRoutedReceivingFeedsCurrentPhysicalFacts()throws Exception{LinehaulRerouteContextPostgresCases.verifyRoutedPhysicalFacts(POSTGRES);}
+    @Test void linehaulRoutedReceivingV83UpgradePreservesAllOldFactsAndNoRuntimeAuthority()throws Exception{LinehaulRoutedReceivingSchemaPostgresCases.preflight(POSTGRES);}
+    @Test void linehaulUnfinishedFinalV84UpgradeChangesOnlyExistingNetworkGuard()throws Exception{LinehaulUnfinishedFinalSchemaPostgresCases.preflight(POSTGRES);}
+    @Test void linehaulRoutedPhysicalFactsV85UpgradePreservesCurrentAuthorityAndHistory()throws Exception{LinehaulRoutedPhysicalSchemaPostgresCases.preflight(POSTGRES);}
+    @Test void linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts()throws Exception{LinehaulIncidentHandlingPostgresCases.verify(POSTGRES);}
+    @Test void linehaulIncidentHandlingV75UpgradeAddsOnlyTwoRuntimeExecutesAndPrivatePolicy()throws Exception{new LinehaulIncidentHandlingSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
+    @Test void linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulIncidentSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
     @Test void linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulPlanningSchemaPostgresCases(POSTGRES).upgrade();}
     @Test void destinationDeliveryV68UpgradePreservesOldFactsAndExactlyOneRuntimeExecute()throws Exception{new DestinationDeliverySchemaPostgresCases(POSTGRES).upgrade();}
     @Test void linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes()throws Exception{new LinehaulHandoverSchemaPostgresCases(POSTGRES).upgrade();}
@@ -92,9 +165,39 @@ class IdentityGrantApplicationTests {
             String fresh=pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation));
             assertEquals(2,scalar("SELECT count(*) FROM orders.delivery_restriction_revision r JOIN orders.pilot_parcel p ON p.id=r.parcel_id AND p.shipment_id=r.shipment_id WHERE r.shipment_id='"+fresh+"' AND r.revision=1 AND r.source_kind='BOOKING_BASELINE' AND r.booking_operation_key='"+operation+"' AND r.policy_reference='M3-OPS09A-LOCAL-20261204' AND r.policy_version='1' AND r.restriction_disposition='CLEAR' AND r.hold_disposition='CLEAR' AND r.cancellation_disposition='CLEAR' AND r.return_disposition='CLEAR'"));
             var beforeReplay=restrictionBusinessDigest();assertEquals(fresh,pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation)));assertEquals(beforeReplay,restrictionBusinessDigest());
-            UUID org=UUID.randomUUID();businessShippingOwner(org);businessTestContract(org);
-            String business=businessManagementBooking(mvc,owner,org);
-            assertEquals(2,scalar("SELECT count(*) FROM orders.delivery_restriction_revision WHERE shipment_id='"+business+"' AND revision=1 AND source_kind='BOOKING_BASELINE'"));
+            var businessWriter = context.getBean(com.elogistic.backend.orders.api.BusinessShipments.class);
+            var bookingClock = java.time.Clock.offset(java.time.Clock.systemUTC(), java.time.Duration.ofMinutes(5));
+            org.springframework.test.util.ReflectionTestUtils.setField(businessWriter, "clock", bookingClock);
+            context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource(
+                "current-delivery-source-clock-test", Map.of(
+                    "shipping.pilot.current-delivery-facts-enabled", true,
+                    "shipping.pilot.current-delivery-facts-policy-reference", "M4-CURRENT-DELIVERY-FACTS-20261206",
+                    "shipping.pilot.current-delivery-facts-policy-version", "1")));
+            UUID org = UUID.randomUUID();
+            businessShippingOwner(org);
+            businessTestContract(org);
+            String businessDraft = businessTestDraft(mvc, owner, org);
+            var priced = businessTestQuote(mvc, owner, org, businessDraft, UUID.randomUUID());
+            assertEquals(201, priced.getStatus(), this::safeOnboardingFailure);
+            String businessQuote = intakeJson(priced).get("quote").get("id").asString();
+            UUID businessKey = UUID.randomUUID();
+            var booked = businessTestBook(mvc, owner, org, businessDraft, businessQuote, businessKey);
+            assertEquals(201, booked.getStatus(), this::safeOnboardingFailure);
+            String business = intakeJson(booked).get("shipment").get("id").asString();
+            assertEquals(2, scalar("SELECT count(*) FROM orders.delivery_restriction_revision r"
+                + " JOIN orders.pilot_shipment s ON s.id=r.shipment_id"
+                + " JOIN orders.organization_booking_receipt b ON b.target_id=s.id AND b.operation_key=r.booking_operation_key"
+                + " WHERE r.shipment_id='" + business + "' AND r.revision=1 AND r.source_kind='BOOKING_BASELINE'"
+                + " AND b.recorded_at=s.created_at AND r.created_at>=s.created_at"));
+            for (String table : List.of("dispatch.delivery_assignment_revision", "orders.terminal_delivery_revision")) {
+                assertEquals(2, scalar("SELECT count(*) FROM " + table + " WHERE shipment_id='" + business
+                    + "' AND observation='NONE' AND revision=1"));
+            }
+            var beforeBusinessReplay = restrictionBusinessDigest();
+            var replayed = businessTestBook(mvc, owner, org, businessDraft, businessQuote, businessKey);
+            assertEquals(201, replayed.getStatus(), this::safeOnboardingFailure);
+            assertEquals(booked.getContentAsString(), replayed.getContentAsString());
+            assertEquals(beforeBusinessReplay, restrictionBusinessDigest());
             assertEquals(4,scalar("SELECT count(DISTINCT source_reference) FROM orders.delivery_restriction_revision"));
             assertEquals(4,scalar("SELECT count(*) FROM orders.delivery_restriction_revision r JOIN finance.pilot_shipping_obligation o ON o.shipment_id=r.shipment_id WHERE o.state='UNPAID'"));
             String blocked=responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Mandatory source rollback")),"id");
@@ -110,6 +213,66 @@ class IdentityGrantApplicationTests {
             DeliveryRestrictionSourcePostgresProbe.verifyAvailability(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),context.getEnvironment());
         }
     }
+    @Test void deliveryAssignmentsUseGenuineNativeFreshDestinationAndPreserveCustody() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineDeliveryAssignmentFromFreshCleanReceiving();
+    }
+    @Test void stationDeliveryReleaseUsesNativeTwoPartyExactSetAndPreservesReceipts() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseFromFreshCleanReceiving();
+    }
+    @Test void stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseWorkflowFromFreshCleanReceiving();
+    }
+    @Test void stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving();
+    }
+    @Test void deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums() throws Exception {
+        DeliveryAssignmentSchemaPostgresCases.upgrade(POSTGRES);
+    }
+    @Test void currentDeliveryReadSourceV71UpgradePreservesExistingAclAndChecksums() throws Exception {
+        CurrentDeliverySourcePostgresCases.upgrade(POSTGRES);
+    }
+    @Test void currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill() throws Exception {
+        customerFixture(false);
+        try (var inbox = new CustomerSmtpTestInbox(0,false,false,250,null);
+             var context = customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,false,true)) {
+            var mvc = httpMvc(context);
+            var owner = profileBrowser(mvc);
+            String oldDraft = responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Historical delivery source")),"id");
+            String oldQuote = pilotQuoteId(pilotQuote(mvc,owner,oldDraft,UUID.randomUUID(),"SIM-A1","SIM-A2"));
+            UUID oldKey = UUID.randomUUID();
+            String historical = pilotShipmentId(pilotBook(mvc,owner,oldDraft,oldQuote,oldKey));
+            context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("current-delivery-source-test", Map.of(
+                "shipping.pilot.current-delivery-facts-enabled",true,
+                "shipping.pilot.current-delivery-facts-policy-reference","M4-CURRENT-DELIVERY-FACTS-20261206",
+                "shipping.pilot.current-delivery-facts-policy-version","1")));
+            assertEquals(historical,pilotShipmentId(pilotBook(mvc,owner,oldDraft,oldQuote,oldKey)));
+            String draft = responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Fresh delivery source")),"id");
+            String quote = pilotQuoteId(pilotQuote(mvc,owner,draft,UUID.randomUUID(),"SIM-A1","SIM-A2"));
+            UUID operation = UUID.randomUUID();
+            String fresh = pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation));
+            UUID org = UUID.randomUUID(); businessShippingOwner(org); businessTestContract(org);
+            String business = businessManagementBooking(mvc,owner,org);
+            for (String table : List.of("dispatch.delivery_assignment_revision","orders.terminal_delivery_revision")) {
+                assertEquals(4,scalar("SELECT count(*) FROM "+table+" WHERE observation='NONE' AND revision=1"));
+                assertEquals(0,scalar("SELECT count(*) FROM "+table+" WHERE shipment_id='"+historical+"'"));
+            }
+            assertEquals(fresh,pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation)));
+            CurrentDeliverySourcePostgresCases.verify(db,context,UUID.fromString(fresh),UUID.fromString(business),UUID.fromString(historical));
+            String rollbackDraft = responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Atomic delivery source rollback")),"id");
+            String rollbackQuote = pilotQuoteId(pilotQuote(mvc,owner,rollbackDraft,UUID.randomUUID(),"SIM-A1","SIM-A2"));
+            UUID rollbackKey = UUID.randomUUID();
+            var beforeFailure = restrictionBusinessDigest();
+            db.ownerExecute("ALTER TABLE dispatch.delivery_assignment_revision ADD CONSTRAINT injected_source_failure CHECK(observation<>'NONE') NOT VALID");
+            try { assertEquals(503,pilotBook(mvc,owner,rollbackDraft,rollbackQuote,rollbackKey).getStatus()); }
+            finally { db.ownerExecute("ALTER TABLE dispatch.delivery_assignment_revision DROP CONSTRAINT injected_source_failure"); }
+            assertEquals(beforeFailure,restrictionBusinessDigest());
+            assertEquals(4,scalar("SELECT count(*) FROM dispatch.delivery_assignment_revision"));
+            assertEquals(4,scalar("SELECT count(*) FROM orders.terminal_delivery_revision"));
+            pilotShipmentId(pilotBook(mvc,owner,rollbackDraft,rollbackQuote,rollbackKey));
+            assertEquals(6,scalar("SELECT count(*) FROM dispatch.delivery_assignment_revision"));
+            assertEquals(6,scalar("SELECT count(*) FROM orders.terminal_delivery_revision"));
+        }
+    }
     @Test void ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources()throws Exception{new DeliveryRestrictionSchemaPostgresCases(POSTGRES).freshAndUpgrade();}
     @Test void linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes()throws Exception{new LinehaulReceivingSchemaPostgresCases(POSTGRES).upgrade();}
     @Test void linehaulTransportAndPartialReceivingRetainActualHoldersAndOpenDiscrepancies()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,true);}
@@ -119,6 +282,8 @@ class IdentityGrantApplicationTests {
     @Test void linehaulReceivingDamagedSubsetDifferentKeysRevokeAndFiniteExpiry()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineReceivingDamagedRaceRevokeAndExpiry();}
     @Test void linehaulNativeTwoSidedHandoverKeepsHistoryAndRetainsShipmentOccurrences()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true);}
     @Test void linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,true);}
+    @Test void stationManifestCurrentCustodyForwardUpgradePreservesOwnersAclAndHistory()throws Exception{new ManifestCurrentCustodySchemaPostgresCases(POSTGRES).upgrade();}
+    @Test void stationManifestEligibleFiltersMovedCustodyBeforeCountAndPaging()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineManifestCurrentCustodyEligibility();}
     @Test void stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute()throws Exception{new StationManifestSchemaPostgresCases(POSTGRES).v59UpgradePreservesAllOldAclHistoryAndNarrowRuntimeExecute();}
     @Test void stationSortingV58UpgradePreservesAllOldAclAndNarrowExecute()throws Exception{new StationSortingSchemaPostgresCases(POSTGRES).v58UpgradePreservesAllOldAclHistoryAndNarrowRuntimeExecute();}
     @Test void stationInventoryExplicitFiniteScopePhysicalLifetimeAndRevoke()throws Exception{new StationInventoryScopePostgresCases(POSTGRES).explicitFiniteStationPermissionsPhysicalLifetimeAndRevoke();}
@@ -135,6 +300,10 @@ class IdentityGrantApplicationTests {
     @Test void workforceSiteGrantRevokeAndNativeReadAreAtomic()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).grantRevokeAndNativeReadAreAtomic();}
     @Test void workforceGenuineBrowserLifecycle()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).genuineBrowserLifecycle();}
     @Test void workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).v52UpgradePreservesCourierEvidenceAndNarrowAcl();}
+    @Test void workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound()throws Exception{new DeliveryAssignmentCandidatesPostgresCases(POSTGRES).nativeScopedReadAndExpiryAreCommitBound();}
+    @Test void stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory()throws Exception{StationReleaseStoragePostgresCases.verify(POSTGRES);}
+    @Test void workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl()throws Exception{StationReleasePermissionPostgresCases.verify(POSTGRES);}
+    @Test void workforceAssignmentCatalogPurposeAndExistingIdentityTruth()throws Exception{new AssignmentPermissionCompatibilityPostgresCases(POSTGRES).forwardCatalogPurposeAndExistingIdentityTruth();}
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
     @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{var cases=new NetworkRegistryPostgresCases(POSTGRES);cases.mutationsAreVersionedAtomicAndReplaySafe();cases.genuineOpenBookingAndCustodyRejectNetworkChanges();}
     @Test void networkGenuineHttpsRegistryLifecycle()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).genuineHttpsRegistryLifecycle();}
@@ -2445,6 +2614,10 @@ class IdentityGrantApplicationTests {
         }
 
         context.addBeanFactoryPostProcessor(factory->{factory.registerSingleton("identityHttpClock",fixtureClock);factory.registerSingleton("customerServices",services);});
+        context.register(com.elogistic.backend.orders.internal.TerminalDeliveryConfiguration.class,
+            com.elogistic.backend.dispatch.internal.CurrentDeliveryConfiguration.class,
+            com.elogistic.backend.dispatch.internal.DestinationDeliveryConfiguration.class,
+            com.elogistic.backend.workflow.internal.FreshDeliveryBaselineWorkflow.class);
         context.register(HttpFixtureConfiguration.class,com.elogistic.backend.identity.internal.ProductionIdentityHttpConfiguration.class,com.elogistic.backend.identity.internal.ProductionCustomerWebConfiguration.class,com.elogistic.backend.identity.internal.web.ProductionIdentityReads.class,com.elogistic.backend.identity.internal.web.ProductionIdentityErrors.class);
         if(profile){
             context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-profile-keys",Map.of("merchant.customer-profile.receipt-keys","{\"v1\":\""+Base64.getEncoder().encodeToString(keyBytes(76))+"\"}","merchant.customer-profile.current-receipt-key","v1","support.tickets.enabled","true","support.tickets.environment",configuredMode,"business.workspace.enabled","true","business.workspace.environment",configuredMode,"business.team.enabled",Boolean.toString(teamEnabled),"support.tickets.organization-enabled",Boolean.toString(organizationSupportEnabled))));
@@ -2748,7 +2921,18 @@ class IdentityGrantApplicationTests {
         businessCommand(UUID.randomUUID(),"GRANT",id(901),B,"OWNER","'dashboard.read','team.read','team.invite','team.access.manage','team.membership.manage','team.audit.read'");
         businessCommand(UUID.randomUUID(),"GRANT",id(901),B,"OWNER",ORGANIZATION_SUPPORT_RIGHTS);
         for(String permission:List.of("SUPPORT_TRIAGE","SUPPORT_HANDLE"))db.ownerExecute("BEGIN;SET LOCAL argopost.operator_environment='TEST';SELECT * FROM orders.configure_local_organization_support_staff('"+UUID.randomUUID()+"','BIND','"+id(901)+"','"+staffFixtureId()+"','"+permission+"','Synthetic browser support binding');COMMIT;");
-        long accounts=scalar("SELECT count(*) FROM identity.user_account");var before=snapshot();before.putAll(systemSessionSnapshot());S003CustomerBrowserRuntime.run(outboxDataSource());
+        long accounts=scalar("SELECT count(*) FROM identity.user_account");var before=snapshot();before.putAll(systemSessionSnapshot());
+        // The serial browser exercises many short, independent transactions.
+        // Reuse runtime connections only within this test, then verify committed
+        // facts below through fresh connections after the host and pool close.
+        var browserPool = new com.zaxxer.hikari.HikariConfig();
+        browserPool.setDataSource(outboxDataSource());
+        browserPool.setMaximumPoolSize(4);
+        browserPool.setMinimumIdle(0);
+        browserPool.setPoolName("owned-s003-customer-browser");
+        try (var pool = new com.zaxxer.hikari.HikariDataSource(browserPool)) {
+            S003CustomerBrowserRuntime.run(pool);
+        }
         // Second valid import adds CREATE + BOOK audits and one CREATE receipt;
         // preview/commit stay one batch and quote/booking receipts retain their owners.
         assertEquals(1,scalar("SELECT count(*) FROM orders.organization_preparation WHERE state='ARCHIVED' AND version=3"));assertEquals(11,scalar("SELECT count(*) FROM orders.organization_preparation_audit"));assertEquals(8,scalar("SELECT count(*) FROM orders.organization_preparation_receipt"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_import_job WHERE state='COMPLETED' AND total_rows=3 AND created_rows=2 AND invalid_rows=1"));
@@ -2774,8 +2958,14 @@ class IdentityGrantApplicationTests {
         }
         assertEquals(1,scalar("SELECT count(*) FROM orders.organization_shipment_assignment"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_shipment_assignment_event"));assertEquals(1,businessScalar("SELECT count(*) FROM orders.organization_shipment_export_audit"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_report_export_audit"));
         assertEquals(2,scalar("SELECT count(*) FROM merchant.organization_contact"));assertEquals(1,scalar("SELECT count(*) FROM merchant.organization_contact WHERE version=3 AND state='ACTIVE'"));assertEquals(1,scalar("SELECT count(*) FROM merchant.organization_contact_default WHERE contact_id IS NULL AND version=2"));assertEquals(1,scalar("SELECT count(*) FROM merchant.organization_contact_import_row WHERE contact_id IS NOT NULL"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_action_task WHERE state='COMPLETED' AND version=5"));assertEquals(5,scalar("SELECT count(*) FROM orders.organization_action_event"));assertEquals(1,scalar("SELECT count(*) FROM notification.organization_action_notice WHERE read_at IS NOT NULL"));
-        assertEquals(1,scalar("SELECT count(*) FROM orders.personal_support_ticket WHERE state='CLOSED' AND version=10"));assertEquals(10,scalar("SELECT count(*) FROM orders.personal_support_message"));assertEquals(10,scalar("SELECT count(*) FROM orders.support_command_receipt"));
-        assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_ticket WHERE state='CLOSED' AND version=10"));assertEquals(10,scalar("SELECT count(*) FROM orders.organization_support_message"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_assignment WHERE version=1"));assertEquals(13,scalar("SELECT count(*) FROM orders.organization_support_receipt"));assertEquals(13,scalar("SELECT count(*) FROM orders.organization_support_audit"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_notice WHERE read_at IS NOT NULL"));
+        assertEquals(1,scalar("SELECT count(*) FROM orders.personal_support_ticket WHERE kind='GENERAL' AND state='CLOSED' AND version=10"));
+        assertEquals(1,scalar("SELECT count(*) FROM orders.personal_support_ticket t JOIN orders.pilot_shipment s ON s.id=t.shipment_id AND s.owner_id=t.owner_id WHERE t.kind='SHIPMENT' AND t.state='CLOSED' AND t.version=7 AND s.owner_type='PERSONAL'"));
+        assertEquals(2,scalar("SELECT count(*) FROM orders.personal_support_ticket"));assertEquals(17,scalar("SELECT count(*) FROM orders.personal_support_message"));assertEquals(17,scalar("SELECT count(*) FROM orders.support_command_receipt"));
+        assertEquals(10,scalar("SELECT count(*) FROM orders.personal_support_message m JOIN orders.personal_support_ticket t ON t.id=m.ticket_id WHERE t.kind='GENERAL'"));assertEquals(7,scalar("SELECT count(*) FROM orders.personal_support_message m JOIN orders.personal_support_ticket t ON t.id=m.ticket_id WHERE t.kind='SHIPMENT'"));
+        assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_ticket WHERE kind='GENERAL' AND state='CLOSED' AND version=10"));
+        assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_ticket t JOIN orders.pilot_shipment s ON s.id=t.shipment_id AND s.organization_id=t.organization_id WHERE t.kind='SHIPMENT' AND t.state='CLOSED' AND t.version=6 AND s.owner_type='BUSINESS'"));
+        assertEquals(2,scalar("SELECT count(*) FROM orders.organization_support_ticket"));assertEquals(16,scalar("SELECT count(*) FROM orders.organization_support_message"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_assignment WHERE version=1"));assertEquals(19,scalar("SELECT count(*) FROM orders.organization_support_receipt"));assertEquals(19,scalar("SELECT count(*) FROM orders.organization_support_audit"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_notice WHERE read_at IS NOT NULL"));
+        assertEquals(10,scalar("SELECT count(*) FROM orders.organization_support_message m JOIN orders.organization_support_ticket t ON t.id=m.ticket_id WHERE t.kind='GENERAL'"));assertEquals(6,scalar("SELECT count(*) FROM orders.organization_support_message m JOIN orders.organization_support_ticket t ON t.id=m.ticket_id WHERE t.kind='SHIPMENT'"));
         assertEquals(1,scalar("SELECT count(*) FROM dispatch.pilot_intake_acceptance"));assertEquals(2,scalar("SELECT count(*) FROM dispatch.pilot_custody"));assertEquals(1,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(2,scalar("SELECT count(*) FROM orders.pilot_parcel_event"));
         assertEquals(4,scalar("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED' AND carrier_state='NOT_ACCEPTED'"));assertEquals(6,scalar("SELECT count(*) FROM orders.pilot_parcel"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID' AND amount_vnd=53000"));assertEquals(4,scalar("SELECT count(*) FROM pricing.pilot_quote WHERE consumed_by IS NOT NULL"));assertEquals(2,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE owner_type='BUSINESS' AND state='UNPAID' AND amount_vnd=25000"));assertEquals(3,scalar("SELECT count(*) FROM orders.organization_booking_receipt"));
         assertEquals(1,scalar("SELECT count(*) FROM merchant.facility WHERE code='BROWSER-WH-1' AND sender_contact IS NOT NULL AND return_contact IS NOT NULL AND operating_hours IS NOT NULL"));
@@ -4038,12 +4228,25 @@ class IdentityGrantApplicationTests {
         }
     }
     private ProfileBrowser staffFixtureBrowser(org.springframework.test.web.servlet.MockMvc mvc)throws Exception{
-        staffFixtureId();var csrf=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/staff-auth/csrf").secure(true).header("Origin","https://portal.example.invalid")).andReturn().getResponse();assertEquals(200,csrf.getStatus());
+        staffFixtureId();return supportStaffBrowser(mvc,"dedicated-staff@example.invalid");
+    }
+    private ProfileBrowser supportStaffBrowser(org.springframework.test.web.servlet.MockMvc mvc,String email)throws Exception{
+        var csrf=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/staff-auth/csrf").secure(true).header("Origin","https://portal.example.invalid")).andReturn().getResponse();assertEquals(200,csrf.getStatus());
         var json=new tools.jackson.databind.ObjectMapper();String challenge=json.readTree(csrf.getContentAsString()).get("csrfToken").asString();
-        var login=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/staff-auth/login").secure(true).header("Origin","https://portal.example.invalid").header("X-CSRF-Token",challenge).cookie(responseCookie(csrf,"__Host-argopost.staff.csrf")).contentType("application/json").content(json.writeValueAsString(Map.of("email","dedicated-staff@example.invalid","password",SESSION_PASSWORD)))).andReturn().getResponse();assertEquals(200,login.getStatus());
+        var login=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/staff-auth/login").secure(true).header("Origin","https://portal.example.invalid").header("X-CSRF-Token",challenge).cookie(responseCookie(csrf,"__Host-argopost.staff.csrf")).contentType("application/json").content(json.writeValueAsString(Map.of("email",email,"password",SESSION_PASSWORD)))).andReturn().getResponse();assertEquals(200,login.getStatus());
         var cookie=responseCookie(login,"__Host-argopost.staff.csrf");var refresh=responseCookie(login,"__Host-argopost.staff.refresh");
         var rebound=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/staff-auth/csrf").secure(true).header("Origin","https://portal.example.invalid").cookie(cookie,refresh)).andReturn().getResponse();assertEquals(200,rebound.getStatus());
         return new ProfileBrowser(json.readTree(login.getContentAsString()).get("accessToken").asString(),new BrowserFlow(responseCookie(rebound,"__Host-argopost.staff.csrf"),refresh,json.readTree(rebound.getContentAsString()).get("csrfToken").asString()));
+    }
+    private UUID provisionReceiptStaff()throws Exception{
+        ensureStaffOperator();var receipt=new LocalSupportStaffProvisioner(staffOperatorSource,staffProtection()).provision(new LocalSupportStaffProvisioner.OfflineStaffProvision(UUID.randomUUID(),"Synthetic receipt isolation Staff","receipt-staff@example.invalid","Synthetic owned receipt isolation"));
+        var worker=new JdbcInvitationOutbox(outboxDataSource(),staffProtection(),outboxPolicy(),Clock.systemUTC(),com.elogistic.backend.identity.internal.domain.ActionProof.Purpose.STAFF_INV);
+        var lease=worker.claim().orElseThrow();byte[] token;try(var delivery=worker.open(lease)){token=delivery.token().clone();}worker.complete(lease,JdbcInvitationOutbox.Outcome.SENT);
+        try{new JdbcStaffInvitationActivation(outboxDataSource(),staffProtection(),Clock.systemUTC()).accept(receipt.proofId(),token,SESSION_PASSWORD,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}
+        try(var connection=staffOperatorSource.getConnection();var command=connection.prepareStatement("SELECT * FROM orders.configure_local_support_staff(?,?,?,?,?)")){
+            command.setObject(1,UUID.randomUUID());command.setObject(2,receipt.accountId());command.setString(3,"SUPPORT_TRIAGE");command.setString(4,"GRANT");command.setString(5,"Synthetic owned receipt isolation");try(var result=command.executeQuery()){assertTrue(result.next());}
+        }
+        return receipt.accountId();
     }
     private void supportGrant(UUID account,String permission)throws Exception{supportOperator(account,permission,"GRANT");}
     private Map<String,Object> staffGrantCommand(UUID key,String permission,String action,String reason)throws Exception{
@@ -4127,8 +4330,13 @@ class IdentityGrantApplicationTests {
             assertEquals(401,httpRead(mvc,SUPPORT_PATH+"/"+target,staff.access()).getStatus());
             assertEquals(401,httpRead(mvc,SUPPORT_STAFF+"/queue",owner.access()).getStatus());assertEquals(403,httpRead(mvc,SUPPORT_STAFF+"/cases/"+target,staff.access()).getStatus());
             supportGrant(staffFixtureId(),"SUPPORT_TRIAGE");supportGrant(staffFixtureId(),"SUPPORT_HANDLE");assertTrue(httpRead(mvc,SUPPORT_STAFF+"/queue",staff.access()).getContentAsString().contains(target));
-            var assignment=supportWrite(mvc,staff,SUPPORT_STAFF+"/cases/"+target+"/assignments",1,Map.of("assigneeAccountId",staffFixtureId()));assertEquals(200,assignment.getStatus(),this::safeOnboardingFailure);assertFalse(assignment.getContentAsString().contains("publicMessages"));
-            assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/cases/"+target+"/transitions",2,Map.of("action","START","message","Started investigation")).getStatus());
+            UUID assignmentKey=UUID.randomUUID(),startKey=UUID.randomUUID();
+            var assignment=onboardingWrite(mvc,staff,"POST",SUPPORT_STAFF+"/cases/"+target+"/assignments",assignmentKey,"\"v1\"",Map.of("assigneeAccountId",staffFixtureId()));assertEquals(200,assignment.getStatus(),this::safeOnboardingFailure);assertFalse(assignment.getContentAsString().contains("publicMessages"));
+            String assignmentReceipt=SUPPORT_STAFF+"/receipts/ASSIGN/"+assignmentKey,transitionReceipt=SUPPORT_STAFF+"/receipts/TRANSITION/"+startKey;
+            var originalAssignment=httpRead(mvc,assignmentReceipt,staff.access());assertEquals(200,originalAssignment.getStatus(),this::safeOnboardingFailure);
+            var assignedReceipt=intakeJson(originalAssignment);assertEquals(Set.of("operationId","targetId","outcome","version"),assignedReceipt.propertyNames());assertEquals("ASSIGN",assignedReceipt.get("operationId").asString());assertEquals(target,assignedReceipt.get("targetId").asString());assertEquals("COMMITTED",assignedReceipt.get("outcome").asString());assertEquals(2,assignedReceipt.get("version").asInt());
+            assertEquals(401,httpRead(mvc,assignmentReceipt,owner.access()).getStatus());assertEquals(404,httpRead(mvc,SUPPORT_STAFF+"/receipts/ASSIGN/"+UUID.randomUUID(),staff.access()).getStatus());assertEquals(403,httpRead(mvc,SUPPORT_STAFF+"/receipts/CREATE/"+assignmentKey,staff.access()).getStatus());assertEquals(400,httpRead(mvc,assignmentReceipt+"?ownerId="+staffFixtureId(),staff.access()).getStatus());
+            assertEquals(200,onboardingWrite(mvc,staff,"POST",SUPPORT_STAFF+"/cases/"+target+"/transitions",startKey,"\"v2\"",Map.of("action","START","message","Started investigation")).getStatus());
             assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/cases/"+target+"/transitions",3,Map.of("action","REQUEST_INFORMATION","message","Please clarify the issue")).getStatus());
             var reply=supportWrite(mvc,owner,SUPPORT_PATH+"/"+target+"/replies",4,Map.of("message","Customer clarification"));assertEquals(200,reply.getStatus());assertEquals("IN_PROGRESS",intakeJson(reply).get("state").asString());
             assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/cases/"+target+"/transitions",5,Map.of("action","RESOLVE","message","Resolution supplied")).getStatus());
@@ -4139,17 +4347,33 @@ class IdentityGrantApplicationTests {
             var closed=supportWrite(mvc,owner,SUPPORT_PATH+"/"+target+"/acknowledgements",9,null);assertEquals(200,closed.getStatus());assertEquals("CLOSED",intakeJson(closed).get("state").asString());
             assertEquals(10,intakeJson(closed).get("publicMessages").size());assertFalse(closed.getContentAsString().contains("assignee_id"));assertFalse(closed.getContentAsString().contains("operator_principal"));assertTrue(intakeJson(closed).get("responseDueAt").isNull());
             assertEquals(409,supportWrite(mvc,owner,SUPPORT_PATH+"/"+target+"/replies",10,Map.of("message","Cannot reopen closed case")).getStatus());
+            var retainedStart=httpRead(mvc,transitionReceipt,staff.access());assertEquals(200,retainedStart.getStatus());assertEquals(3,intakeJson(retainedStart).get("version").asInt());assertEquals(originalAssignment.getContentAsString(),httpRead(mvc,assignmentReceipt,staff.access()).getContentAsString());
+            supportOperator(staffFixtureId(),"SUPPORT_HANDLE","REVOKE");assertEquals(403,httpRead(mvc,transitionReceipt,staff.access()).getStatus());assertEquals(200,httpRead(mvc,assignmentReceipt,staff.access()).getStatus());
+            supportOperator(staffFixtureId(),"SUPPORT_TRIAGE","REVOKE");assertEquals(403,httpRead(mvc,assignmentReceipt,staff.access()).getStatus());
             assertEquals(10,scalar("SELECT count(*) FROM orders.support_command_receipt"));assertEquals(10,scalar("SELECT count(*) FROM orders.personal_support_message"));assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
         }
     }
     @Test void supportTicketSameKeyRaceStaleVersionQuotaAndReceiptAreAtomic()throws Exception{
-        customerFixture(true);try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
+        liveStaffClock=true;customerFixture(true);try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
             var mvc=httpMvc(c);var owner=profileBrowser(mvc);UUID key=UUID.randomUUID();var statuses=adminRace(()->onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,key,null,supportInput()).getStatus(),()->onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,key,null,supportInput()).getStatus());assertEquals(List.of(201,201),statuses);assertEquals(1,scalar("SELECT count(*) FROM orders.personal_support_ticket"));assertEquals(1,scalar("SELECT sum(count) FROM orders.support_request_window"));
             var receipt=httpRead(mvc,"/api/v1/customer/support-receipts/CREATE/"+key,owner.access());assertEquals(200,receipt.getStatus());String target=responseId(receipt,"targetId");var altered=new HashMap<>(supportInput());altered.put("message","Changed command");assertEquals(409,onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,key,null,altered).getStatus());
             UUID replyKey=UUID.randomUUID();var results=adminRace(()->onboardingWrite(mvc,owner,"POST",SUPPORT_PATH+"/"+target+"/replies",replyKey,"\"v1\"",Map.of("message","Single reply")).getStatus(),()->onboardingWrite(mvc,owner,"POST",SUPPORT_PATH+"/"+target+"/replies",replyKey,"\"v1\"",Map.of("message","Single reply")).getStatus());assertEquals(List.of(200,200),results);assertEquals(2,scalar("SELECT count(*) FROM orders.personal_support_message"));
             assertEquals(409,supportWrite(mvc,owner,SUPPORT_PATH+"/"+target+"/replies",1,Map.of("message","Stale reply")).getStatus());
             for(int i=0;i<4;i++)supportId(onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,UUID.randomUUID(),null,supportInput()));assertEquals(429,onboardingWrite(mvc,owner,"POST",SUPPORT_PATH,UUID.randomUUID(),null,supportInput()).getStatus());assertEquals(5,scalar("SELECT count(*) FROM orders.personal_support_ticket"));
             var staff=addressOtherBrowser(mvc);assertEquals(404,httpRead(mvc,"/api/v1/customer/support-receipts/CREATE/"+key,staff.access()).getStatus());
+            var handler=staffFixtureBrowser(mvc);supportGrant(staffFixtureId(),"SUPPORT_TRIAGE");supportGrant(staffFixtureId(),"SUPPORT_HANDLE");UUID assignmentKey=UUID.randomUUID();
+            assertEquals(200,onboardingWrite(mvc,handler,"POST",SUPPORT_STAFF+"/cases/"+target+"/assignments",assignmentKey,"\"v2\"",Map.of("assigneeAccountId",staffFixtureId())).getStatus());
+            long receipts=scalar("SELECT count(*) FROM orders.support_command_receipt"),messages=scalar("SELECT count(*) FROM orders.personal_support_message"),audits=scalar("SELECT count(*) FROM orders.support_business_audit");
+            String originalPath=SUPPORT_STAFF+"/receipts/ASSIGN/"+assignmentKey;var original=httpRead(mvc,originalPath,handler.access());assertEquals(200,original.getStatus());var staffReceipt=intakeJson(original);assertEquals("ASSIGN",staffReceipt.get("operationId").asString());assertEquals(target,staffReceipt.get("targetId").asString());assertEquals("COMMITTED",staffReceipt.get("outcome").asString());assertEquals(3,staffReceipt.get("version").asInt());
+            assertEquals(404,httpRead(mvc,SUPPORT_STAFF+"/receipts/ASSIGN/"+UUID.randomUUID(),handler.access()).getStatus());
+            assertEquals(audits,scalar("SELECT count(*) FROM orders.support_business_audit"));
+            UUID foreignId=provisionReceiptStaff();assertNotEquals(staffFixtureId(),foreignId);var foreign=supportStaffBrowser(mvc,"receipt-staff@example.invalid");
+            // V37 legitimately audits each operator grant/revoke; receipt reads must add none.
+            long afterForeignGrant=scalar("SELECT count(*) FROM orders.support_business_audit");assertEquals(audits+1,afterForeignGrant);
+            assertEquals(404,httpRead(mvc,originalPath,foreign.access()).getStatus());assertEquals(afterForeignGrant,scalar("SELECT count(*) FROM orders.support_business_audit"));
+            supportOperator(staffFixtureId(),"SUPPORT_TRIAGE","REVOKE");long afterRevoke=scalar("SELECT count(*) FROM orders.support_business_audit");assertEquals(afterForeignGrant+1,afterRevoke);
+            assertEquals(403,httpRead(mvc,originalPath,handler.access()).getStatus());
+            assertEquals(receipts,scalar("SELECT count(*) FROM orders.support_command_receipt"));assertEquals(messages,scalar("SELECT count(*) FROM orders.personal_support_message"));assertEquals(afterRevoke,scalar("SELECT count(*) FROM orders.support_business_audit"));assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
         }
     }
     @Test void supportTicketStaffRevocationAssignmentAndHttpBoundaryDeny()throws Exception{
@@ -4632,4 +4856,34 @@ class IdentityGrantApplicationTests {
         assertEquals(0,scalar("SELECT count(*) FROM orders.organization_support_ticket"));
     }
 
+    @Test void courierCompletionThreeTableStoragePreservesAclAndV71InitialHistory() throws Exception {
+        CourierCompletionStoragePostgresCases.verify(POSTGRES,db,SCOPE);
+        S003CustomerBrowserRuntime.verifyDeliveryTracking(new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()),null,null,Set.of());
+    }
+
+    @Test void courierCompletionPersistsFreshPersonalAfterGenuineRelease() throws Exception {
+        var callbacks=new java.util.concurrent.atomic.AtomicInteger();
+        new NetworkRegistryPostgresCases(POSTGRES,(fixture,source,issuer,release,reference,labels,login,password)->{
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            assertEquals(2,labels.size());assertFalse(login.isBlank());assertFalse(password.isBlank());
+            assertThrows(UnsupportedOperationException.class,()->labels.removeFirst());
+            assertEquals(0,callbacks.getAndIncrement());
+            ReleasedCompletionCohortConsumer.DEFAULT.accept(fixture,source,issuer,release,reference,labels,login,password);
+        }).genuineCourierCompletionFromFreshCleanReceiving(false);
+        assertEquals(1,callbacks.get());
+    }
+    @Test void courierCompletionPersistsFreshBusinessAfterGenuineRelease() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineCourierCompletionFromFreshCleanReceiving(true);
+    }
+
+    @Test void courierCompletionNativeHttpsPersonalConsumerUsesOriginalReleasedRecords() throws Exception {
+        try(var prepared=CourierNativeHttpsPreparation.forRun()){
+            new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime.consumer(prepared,null)).genuineCourierCompletionFromFreshCleanReceiving(false);
+        }
+    }
+    @Test void courierCompletionNativeHttpsBusinessConsumerUsesOriginalReleasedRecords() throws Exception {
+        try(var prepared=CourierNativeHttpsPreparation.forRun()){
+            new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime.consumer(prepared,null)).genuineCourierCompletionFromFreshCleanReceiving(true);
+        }
+    }
 }

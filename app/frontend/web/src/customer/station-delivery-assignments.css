@@ -1,0 +1,16 @@
+.da-page .si-filters { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; margin-block:1rem; }
+.da-confirm { display:grid; gap:.8rem; padding-block:1rem; border-top:1px solid var(--cp-border,#dce2e9); }
+.da-confirm select { width:min(100%,24rem); }
+.da-page label.da-check { display:flex; align-items:flex-start; gap:.65rem; line-height:1.5; }
+.da-page input[type="checkbox"] { appearance:auto; width:1.25rem; height:1.25rem; min-height:1.25rem; flex:0 0 1.25rem; margin:.15rem 0; }
+.da-actions { display:flex; flex-wrap:wrap; gap:.65rem; }
+.da-labels { max-height:28rem; overflow-y:auto; overflow-wrap:anywhere; padding:1rem 1rem 1rem 2rem; border:1px solid var(--cp-border,#dce2e9); border-radius:.5rem; background:#fff; }
+.da-labels li { padding-block:.3rem; }
+
+.da-release-items { max-height:28rem; overflow:auto; }
+
+@media (max-width: 35rem) {
+  .da-release-items table { min-width: 0; table-layout: fixed; }
+  .da-release-items :is(th, td) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .da-release-items th:first-child { width: 60%; }
+}

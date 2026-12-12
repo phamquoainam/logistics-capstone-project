@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createAdminSession } from '../src/admin/session';
-import { parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff } from '../src/admin/workforce-data';
+import { parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff, workforcePermissionsForPurpose } from '../src/admin/workforce-data';
 import type { WorkforceWrite } from '../src/admin/workforce-data';
 const actor = '10000000-0000-4000-8000-000000000001', target = '10000000-0000-4000-8000-000000000002', realm = '20000000-0000-4000-8000-000000000001', key = '30000000-0000-4000-8000-000000000001', site = '40000000-0000-4000-8000-000000000001';
 const now = Date.parse('2026-12-02T00:00:00Z');
@@ -35,4 +35,20 @@ test('site revocation carries the assignment version while receipt carries Staff
 });
 test('Admin READ cannot use workforce read or write transports', async () => {
   const f = fixture(() => { throw new Error('must not be called'); }, true);await f.client.login('synthetic.iam', 'synthetic-password');await expect(f.client.workforceRead('list', parseWorkforcePage)).rejects.toMatchObject({ code: 'ACCESS_DENIED' });await expect(f.client.workforceWrite({ kind: 'disable', target, version: 2, key, reason: 'Synthetic reason' }, value => value)).rejects.toMatchObject({ code: 'ACCESS_DENIED' });expect(f.calls.some(call => call.path.includes('/workforce'))).toBe(false);
+});
+
+test('workforce accepts current transport receiving eligibility and assignment projections with bounded purpose options', () => {
+  for (const permission of ['LINEHAUL_TRANSPORT', 'RECEIVING_READ', 'RECEIVING_CONFIRM', 'DELIVERY_ELIGIBILITY_READ', 'DELIVERY_ASSIGNMENT_READ', 'DELIVERY_ASSIGNMENT_WRITE', 'DELIVERY_RELEASE', 'DELIVERY_LOAD_CONFIRM', 'DELIVERY_CONFIRM', 'LINEHAUL_INCIDENT_REPORT', 'TRANSFER_INCIDENT_READ']) {
+    const row = { id: key, accountId: target, siteId: site, permission, state: 'ACTIVE', effectiveFrom: new Date(now).toISOString(), effectiveTo: new Date(now + 3600000).toISOString(), version: 1 };
+    expect(parseWorkforceSites({ items: [row] }, target)[0].permission).toBe(permission);
+    expect(() => parseWorkforceSites({ items: [{ ...row, permission: 'DELIVERY_ASSIGNMENT_ADMIN' }] }, target)).toThrow();
+  }
+  const codes = (purpose: Parameters<typeof workforcePermissionsForPurpose>[0]) => workforcePermissionsForPurpose(purpose).map(([code]) => code);
+  expect(codes('COURIER')).toEqual(['SITE_READ', 'LINEHAUL_TRIP_READ', 'LINEHAUL_HANDOVER', 'LINEHAUL_TRANSPORT', 'DELIVERY_ASSIGNMENT_READ', 'DELIVERY_LOAD_CONFIRM', 'DELIVERY_CONFIRM', 'LINEHAUL_INCIDENT_REPORT']);
+  expect(codes('OPERATIONS')).toContain('DELIVERY_ASSIGNMENT_READ');expect(codes('OPERATIONS')).toContain('DELIVERY_ASSIGNMENT_WRITE');
+  expect(codes('OPERATIONS')).not.toContain('DELIVERY_CONFIRM');expect(codes('COURIER')).toContain('DELIVERY_CONFIRM');
+  expect(codes('OPERATIONS')).toContain('DELIVERY_RELEASE');expect(codes('OPERATIONS')).not.toContain('DELIVERY_LOAD_CONFIRM');expect(codes('COURIER')).not.toContain('DELIVERY_RELEASE');
+  expect(codes('OPERATIONS')).toContain('RECEIVING_CONFIRM');expect(codes('OPERATIONS')).not.toContain('LINEHAUL_TRANSPORT');
+  expect(codes('OPERATIONS')).toContain('TRANSFER_INCIDENT_READ');expect(codes('OPERATIONS')).not.toContain('LINEHAUL_INCIDENT_REPORT');expect(codes('COURIER')).not.toContain('TRANSFER_INCIDENT_READ');
+  expect(codes('SUPPORT')).toEqual([]);expect(codes('FINANCE')).toEqual([]);
 });

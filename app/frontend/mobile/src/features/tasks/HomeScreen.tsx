@@ -1,4 +1,8 @@
+import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
 import React, { useState } from 'react';
+import { CourierDeliveryAssignmentsPanel } from '../delivery/CourierDeliveryAssignmentsPanel';
+import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
+import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
 import {
   ActivityIndicator,
   Pressable,
@@ -9,6 +13,7 @@ import {
 } from 'react-native';
 
 import type { CourierSite, CourierSubject } from '../../platform/api/courierNativeApi';
+import { courierTheme } from '../../components/courierTheme';
 import type { CourierAuthSessionManager } from '../auth/courierAuthSession';
 import { formatCourierAuthError } from '../auth/courierErrorMessages';
 
@@ -16,11 +21,16 @@ interface HomeScreenProps {
   sessionManager: CourierAuthSessionManager;
   subject: CourierSubject | null;
   sites: CourierSite[];
+  deliveryAssignments?: CourierDeliveryAssignmentService;
+  deliveryRelease?: CourierDeliveryReleaseService;
+  deliveryCompletion?: CourierDeliveryCompletionService;
 }
 
-export function HomeScreen({ sessionManager, subject, sites }: HomeScreenProps) {
+export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments, deliveryRelease, deliveryCompletion }: HomeScreenProps) {
+  const [refreshSequence, setRefreshSequence] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [sitesExpanded, setSitesExpanded] = useState(false);
 
   async function handleRefresh() {
     if (refreshing) return;
@@ -28,6 +38,7 @@ export function HomeScreen({ sessionManager, subject, sites }: HomeScreenProps) 
     setErrorMessage(null);
     try {
       await sessionManager.reloadContext();
+      setRefreshSequence(value => value + 1);
     } catch (error) {
       setErrorMessage(formatCourierAuthError(error));
     } finally {
@@ -38,11 +49,10 @@ export function HomeScreen({ sessionManager, subject, sites }: HomeScreenProps) 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.greeting}>
+        <View style={styles.identity}>
+          <Text accessibilityRole="header" style={styles.greeting}>
             {subject ? subject.displayName : 'Courier'}
           </Text>
-          <Text style={styles.caption}>Trạng thái phiên: Đang hoạt động</Text>
         </View>
         <Pressable
           testID="home-refresh-button"
@@ -50,9 +60,11 @@ export function HomeScreen({ sessionManager, subject, sites }: HomeScreenProps) 
           disabled={refreshing}
           onPress={() => void handleRefresh()}
           accessibilityRole="button"
+          accessibilityLabel="Làm mới địa điểm và nhiệm vụ"
+          accessibilityState={{ busy: refreshing, disabled: refreshing }}
         >
           {refreshing ? (
-            <ActivityIndicator size="small" color="#0f52ba" />
+            <ActivityIndicator size="small" color={courierTheme.colors.action} />
           ) : (
             <Text style={styles.refreshText}>Làm mới</Text>
           )}
@@ -65,9 +77,16 @@ export function HomeScreen({ sessionManager, subject, sites }: HomeScreenProps) 
         </View>
       ) : null}
 
+      <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
+        securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} />
+
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Địa điểm được cấp quyền</Text>
-        {sites.length === 0 ? (
+        <Pressable style={styles.sitesButton} accessibilityRole="button"
+          accessibilityState={{ expanded: sitesExpanded }} onPress={() => setSitesExpanded(value => !value)}>
+          <Text style={styles.sectionTitle}>Địa điểm được cấp quyền ({sites.length})</Text>
+          <Text style={styles.refreshText}>{sitesExpanded ? 'Thu gọn' : 'Xem'}</Text>
+        </Pressable>
+        {sitesExpanded && (sites.length === 0 ? (
           <Text style={styles.emptyText}>
             Chưa có địa điểm nào được cấp quyền đọc.
           </Text>
@@ -80,14 +99,7 @@ export function HomeScreen({ sessionManager, subject, sites }: HomeScreenProps) 
               </Text>
             </View>
           ))
-        )}
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Danh sách nhiệm vụ</Text>
-        <Text testID="home-tasks-empty" style={styles.emptyText}>
-          Chưa có nhiệm vụ được giao.
-        </Text>
+        ))}
       </View>
     </ScrollView>
   );
@@ -102,69 +114,74 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#d9e0e6',
-    borderRadius: 8,
-    padding: 14,
+    gap: 12,
+  },
+  identity: {
+    flex: 1,
   },
   greeting: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#12263a',
-  },
-  caption: {
-    fontSize: 13,
-    color: '#4a5d70',
-    marginTop: 2,
+    color: courierTheme.colors.ink,
   },
   refreshButton: {
     borderWidth: 1,
-    borderColor: '#0f52ba',
+    borderColor: courierTheme.colors.fieldBorder,
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
     minWidth: 78,
+    minHeight: courierTheme.minimumTouchSize,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   buttonDisabled: {
     opacity: 0.6,
   },
   refreshText: {
-    color: '#0f52ba',
+    color: courierTheme.colors.action,
     fontSize: 13,
     fontWeight: '600',
   },
   section: {
-    backgroundColor: '#ffffff',
+    backgroundColor: courierTheme.colors.surface,
     borderWidth: 1,
-    borderColor: '#d9e0e6',
+    borderColor: courierTheme.colors.border,
     borderRadius: 8,
-    padding: 14,
+    paddingHorizontal: 14,
+  },
+  sitesButton: {
+    minHeight: courierTheme.minimumTouchSize,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
   },
   sectionTitle: {
+    flex: 1,
     fontSize: 15,
     fontWeight: '700',
-    color: '#12263a',
-    marginBottom: 8,
+    color: courierTheme.colors.ink,
   },
   emptyText: {
     fontSize: 14,
-    color: '#5c6f82',
+    color: courierTheme.colors.muted,
+    paddingBottom: 10,
   },
   siteRow: {
     paddingVertical: 8,
     borderTopWidth: 1,
-    borderTopColor: '#edf1f5',
+    borderTopColor: courierTheme.colors.border,
   },
   siteName: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#12263a',
+    color: courierTheme.colors.ink,
   },
   siteMeta: {
     fontSize: 12,
-    color: '#5c6f82',
+    color: courierTheme.colors.muted,
     marginTop: 2,
   },
   errorBox: {

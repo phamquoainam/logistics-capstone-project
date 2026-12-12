@@ -66,6 +66,7 @@ class DestinationDeliveryFactsTests {
         var c=resource();var p=port();
         for(int limit:List.of(-1,0,51,Integer.MAX_VALUE))rejects(VALIDATION_FAILED,()->p.list(access,site,null,null,limit,v->null));
         rejects(VALIDATION_FAILED,()->p.detail(access,site,new UUID(0,0),v->null));rejects(VALIDATION_FAILED,()->p.list(access,site,null,new UUID(0,0),1,v->null));
+        rejects(VALIDATION_FAILED,()->p.list(access,site,parcel,UUID.randomUUID(),1,v->null));
         when(access.sessionId()).thenReturn(null);rejects(AUTHORITY_REQUIRED,()->p.detail(access,site,parcel,v->null));verify(c,never()).prepareStatement(anyString());
     }
     @Test void initialIntakeAndReceivedFactsStayDistinctWithoutEligibilityOrBusinessWrites()throws Exception{
@@ -78,6 +79,26 @@ class DestinationDeliveryFactsTests {
         assertEquals(Set.of("parcelId","shipmentId","custodyVersion","currentMovementId","receiving","completedLegs","physicalRevision","discrepancies"),
             Arrays.stream(DestinationDeliveryFacts.Held.class.getRecordComponents()).map(java.lang.reflect.RecordComponent::getName).collect(java.util.stream.Collectors.toSet()));
         verify(c,never()).createStatement();
+    }
+    @Test void physicalTotalsCannotHideRowsOrInventAnotherPage()throws Exception{
+        var c=resource();
+        var first=page(true);
+        var missing=new DestinationDeliveryFacts.Page(first.schemaVersion(),first.site(),List.of(),1,null);
+        owner(c,()->raw(missing));
+        rejects(ELIGIBILITY_UNAVAILABLE,()->port().list(access,site,null,null,25,v->v.page()));
+        rejects(ELIGIBILITY_UNAVAILABLE,()->port().list(access,site,parcel,null,25,v->v.page()));
+        assertEquals(missing,port().list(access,site,null,parcel,25,v->v.page()));
+        var extra=new DestinationDeliveryFacts.Page(first.schemaVersion(),first.site(),first.items(),1,parcel);
+        owner(c,()->raw(extra));
+        rejects(ELIGIBILITY_UNAVAILABLE,()->port().list(access,site,null,null,1,v->v.page()));
+        var truncated=new DestinationDeliveryFacts.Page(first.schemaVersion(),first.site(),first.items(),2,null);
+        owner(c,()->raw(truncated));
+        rejects(ELIGIBILITY_UNAVAILABLE,()->port().list(access,site,null,null,1,v->v.page()));
+        rejects(ELIGIBILITY_UNAVAILABLE,()->port().list(access,site,parcel,null,1,v->v.page()));
+        var more=new DestinationDeliveryFacts.Page(first.schemaVersion(),first.site(),first.items(),2,parcel);
+        owner(c,()->raw(more));
+        assertEquals(more,port().list(access,site,null,null,1,v->v.page()));
+        rejects(ELIGIBILITY_UNAVAILABLE,()->port().list(access,site,parcel,null,1,v->v.page()));
     }
     @Test void unknownDuplicateTrailingAndMissingJsonCannotBecomeAValidSource()throws Exception{
         var c=resource();var original=raw(page(true));

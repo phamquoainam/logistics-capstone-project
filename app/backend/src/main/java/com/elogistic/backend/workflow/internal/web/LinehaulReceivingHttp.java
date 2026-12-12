@@ -49,6 +49,30 @@ public final class LinehaulReceivingHttp {
         var values=new ArrayList<UUID>();for(var item:node)values.add(uuid(text(item)));
         if(new HashSet<>(values).size()!=values.size())throw problem(400,"VALIDATION_FAILED");return List.copyOf(values);
     }
+    private static void routed(HttpServletRequest r){closed(r,Set.of("view"));if(!"ROUTING_2".equals(r.getParameter("view")))throw problem(400,"VALIDATION_FAILED");}
+    @GetMapping(value="/api/v1/courier/trips/{tripId}/transport",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulTransport.RoutedWorkspace> transportRouted(@PathVariable String tripId,HttpServletRequest r){
+        routed(r);UUID trip=uuid(tripId);var result=courier(c->flow.transportRoutedDetail(c,trip));return ResponseEntity.ok().eTag("i"+result.trip().version()).body(result);
+    }
+    @GetMapping(value="/api/v1/courier/transport-commands/{key}",params="view=ROUTING_2")
+    public LinehaulTransport.RoutedResult transportRoutedRecovery(@PathVariable String key,HttpServletRequest r){routed(r);UUID original=uuid(key);return courier(c->flow.transportRoutedRecover(c,original));}
+    @PostMapping(value="/api/v1/courier/trips/{tripId}/departures",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulTransport.RoutedResult> routedDepart(@PathVariable String tripId,HttpServletRequest r)throws IOException{return routedMilestone(tripId,LinehaulTransport.Operation.DEPART,r);}
+    @PostMapping(value="/api/v1/courier/trips/{tripId}/arrivals",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulTransport.RoutedResult> routedArrive(@PathVariable String tripId,HttpServletRequest r)throws IOException{return routedMilestone(tripId,LinehaulTransport.Operation.ARRIVE,r);}
+    private ResponseEntity<LinehaulTransport.RoutedResult> routedMilestone(String tripId,LinehaulTransport.Operation operation,HttpServletRequest r)throws IOException{
+        if(!"ROUTING_2".equals(r.getParameter("view")))throw problem(400,"VALIDATION_FAILED");
+        UUID trip=uuid(tripId),key=uuid(single(r,"Idempotency-Key"));long expected=expected(r);
+        var input=body(r,Set.of("routing"),4096,Set.of("view"));var reference=routeReference(input.get("routing"));
+        var result=courier(c->flow.transportRoutedCommand(c,key,operation,new LinehaulTransport.RoutedCommand(trip,expected,reference)));
+        return ResponseEntity.status(result.receipt().replayed()?200:201).eTag("i"+result.workspace().trip().version()).body(result);
+    }
+    private static LinehaulHandover.RouteReference routeReference(JsonNode ref){
+        if(ref==null||!ref.isObject()||!ref.propertyNames().equals(Set.of("routeVersion","routeRevisionId"))||!ref.get("routeVersion").isIntegralNumber()||!ref.get("routeVersion").toString().matches("(0|[1-9][0-9]{0,15})"))throw problem(400,"VALIDATION_FAILED");
+        long routeVersion=Long.parseLong(ref.get("routeVersion").toString());if(routeVersion>9007199254740991L)throw problem(400,"VALIDATION_FAILED");
+        UUID revision=ref.get("routeRevisionId").isNull()?null:uuid(text(ref.get("routeRevisionId")));if(routeVersion==0?revision!=null:revision==null)throw problem(400,"VALIDATION_FAILED");
+        return new LinehaulHandover.RouteReference(routeVersion,revision);
+    }
     @GetMapping("/api/v1/courier/trips/{tripId}/transport")
     public ResponseEntity<LinehaulTransport.Workspace> transport(@PathVariable String tripId,HttpServletRequest r){
         closed(r,Set.of());UUID trip=uuid(tripId);var result=courier(c->flow.transportDetail(c,trip));return ResponseEntity.ok().eTag("i"+result.trip().version()).body(result);
@@ -82,9 +106,16 @@ public final class LinehaulReceivingHttp {
     @PostMapping("/api/v1/ops/sites/{siteId}/transfers/{tripId}/receiving/confirmations")
     public ResponseEntity<LinehaulReceiving.Result> confirm(@PathVariable String siteId,@PathVariable String tripId,HttpServletRequest r)throws IOException{return receive(siteId,tripId,LinehaulReceiving.Operation.CONFIRM,r);}
     private ResponseEntity<LinehaulReceiving.Result> receive(String siteId,String tripId,LinehaulReceiving.Operation operation,HttpServletRequest r)throws IOException{
+        var input=receivingInput(siteId,tripId,operation,r,false);var result=ops(c->flow.receivingCommand(c,input.site(),input.key(),operation,input.command()));
+        return ResponseEntity.status(result.receipt().replayed()?200:201).eTag("i"+result.workspace().trip().version()).body(result);
+    }
+    private record ReceivingInput(UUID site,UUID key,LinehaulReceiving.Command command,LinehaulHandover.RouteReference routing){}
+    private ReceivingInput receivingInput(String siteId,String tripId,LinehaulReceiving.Operation operation,HttpServletRequest r,boolean routed)throws IOException{
+        if(routed&&!"ROUTING_2".equals(r.getParameter("view")))throw problem(400,"VALIDATION_FAILED");
         UUID site=uuid(siteId),trip=uuid(tripId),key=uuid(single(r,"Idempotency-Key"));long v=expected(r);
         Set<String> fields=switch(operation){case SCAN->Set.of("kind","value");case RECONCILE->Set.of("scanIds","damagedParcelIds");case CONFIRM->Set.of("scanIds");};
-        var json=body(r,fields,32768);LinehaulReceiving.Scan scan=null;List<UUID> scans=null,damaged=null;
+        if(routed){fields=new HashSet<>(fields);fields.add("routing");}
+        var json=body(r,fields,32768,routed?Set.of("view"):Set.of());LinehaulReceiving.Scan scan=null;List<UUID> scans=null,damaged=null;
         if(operation==LinehaulReceiving.Operation.SCAN){
             LinehaulReceiving.ScanKind kind;try{kind=LinehaulReceiving.ScanKind.valueOf(text(json.get("kind")));}catch(IllegalArgumentException bad){throw problem(400,"VALIDATION_FAILED");}
             String value=text(json.get("value"));if(value.isBlank()||!value.equals(value.trim())||value.length()>160)throw problem(400,"VALIDATION_FAILED");
@@ -93,7 +124,29 @@ public final class LinehaulReceivingHttp {
             scans=references(json.get("scanIds"),201);if(operation==LinehaulReceiving.Operation.CONFIRM&&scans.isEmpty())throw problem(400,"VALIDATION_FAILED");
             if(operation==LinehaulReceiving.Operation.RECONCILE)damaged=references(json.get("damagedParcelIds"),200);
         }
-        var input=new LinehaulReceiving.Command(trip,v,scan,scans,damaged);var result=ops(c->flow.receivingCommand(c,site,key,operation,input));
-        return ResponseEntity.status(result.receipt().replayed()?200:201).eTag("i"+result.workspace().trip().version()).body(result);
+        return new ReceivingInput(site,key,new LinehaulReceiving.Command(trip,v,scan,scans,damaged),routed?routeReference(json.get("routing")):null);
+    }
+
+    @GetMapping(value="/api/v1/ops/sites/{siteId}/incoming-trips",params="view=ROUTING_2")
+    public LinehaulReceiving.RoutedPage incomingRouted(@PathVariable String siteId,HttpServletRequest r){
+        closed(r,Set.of("view","after","limit"));if(!"ROUTING_2".equals(r.getParameter("view")))throw problem(400,"VALIDATION_FAILED");
+        UUID site=uuid(siteId),after=r.getParameter("after")==null?null:uuid(r.getParameter("after"));int size=limit(r.getParameter("limit"));return ops(c->flow.incomingRouted(c,site,after,size));
+    }
+    @GetMapping(value="/api/v1/ops/sites/{siteId}/transfers/{tripId}/receiving",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulReceiving.RoutedWorkspace> receivingRouted(@PathVariable String siteId,@PathVariable String tripId,HttpServletRequest r){
+        routed(r);UUID site=uuid(siteId),trip=uuid(tripId);var result=ops(c->flow.receivingRoutedDetail(c,site,trip));return ResponseEntity.ok().eTag("i"+result.trip().version()).body(result);
+    }
+    @GetMapping(value="/api/v1/ops/sites/{siteId}/receiving-commands/{key}",params="view=ROUTING_2")
+    public LinehaulReceiving.RoutedResult receivingRoutedRecovery(@PathVariable String siteId,@PathVariable String key,HttpServletRequest r){routed(r);UUID site=uuid(siteId),original=uuid(key);return ops(c->flow.receivingRoutedRecover(c,site,original));}
+    @PostMapping(value="/api/v1/ops/sites/{siteId}/transfers/{tripId}/receiving/scans",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulReceiving.RoutedResult> routedScan(@PathVariable String siteId,@PathVariable String tripId,HttpServletRequest r)throws IOException{return routedReceive(siteId,tripId,LinehaulReceiving.Operation.SCAN,r);}
+    @PostMapping(value="/api/v1/ops/sites/{siteId}/transfers/{tripId}/receiving/reconciliations",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulReceiving.RoutedResult> routedReconcile(@PathVariable String siteId,@PathVariable String tripId,HttpServletRequest r)throws IOException{return routedReceive(siteId,tripId,LinehaulReceiving.Operation.RECONCILE,r);}
+    @PostMapping(value="/api/v1/ops/sites/{siteId}/transfers/{tripId}/receiving/confirmations",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulReceiving.RoutedResult> routedConfirm(@PathVariable String siteId,@PathVariable String tripId,HttpServletRequest r)throws IOException{return routedReceive(siteId,tripId,LinehaulReceiving.Operation.CONFIRM,r);}
+    private ResponseEntity<LinehaulReceiving.RoutedResult> routedReceive(String siteId,String tripId,LinehaulReceiving.Operation operation,HttpServletRequest r)throws IOException{
+        var input=receivingInput(siteId,tripId,operation,r,true);var base=input.command();
+        var command=new LinehaulReceiving.RoutedCommand(base.tripId(),base.expectedVersion(),base.scan(),base.scanIds(),base.damagedParcelIds(),input.routing());
+        var result=ops(c->flow.receivingRoutedCommand(c,input.site(),input.key(),operation,command));return ResponseEntity.status(result.receipt().replayed()?200:201).eTag("i"+result.workspace().trip().version()).body(result);
     }
 }

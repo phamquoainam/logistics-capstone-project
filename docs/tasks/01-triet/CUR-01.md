@@ -121,8 +121,22 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
+**Existing source / remaining gap (09/12):** Actual installed SDK6b already proves genuine Driver login/Profile/history/restart/logout within its published subset ([evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7510358922)). Guest field/recovery validation is separately qualified ([UI01 subset](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7541179053)). Profile now exposes an explicit refresh through the existing `reloadContext()` (`/me` + Sites); no business task is needed to recheck the current session. Four additional App component cases verify fresh profile, unavailable/retry, revoked401/403 and private credential clearing; these do not substitute for installed Native U01/D01/N01/N02/N03. Consume the independent [auth-only SDK](https://github.com/phamquoainam/logistics-capstone-project/pull/145) with fresh source/JAR/helper/leaf/APK binding. No grant/permission/API/schema is added; Installed d07/APK6c222e53 now qualifies the N02 existing-Customer denial and Driver login/current Profile with exact six unchanged grants and one Native session. A cold restart returned the same Driver/session and added one refresh row; the operator then failed an invalid revokedAt-only rotation assertion (canonical store also checks consumed_at). Execution7ae533e6 remains FAILED+CLOSED, exact5stage/actual-resource/privacy audit14files PASS, proofa067ca0d; [retained evidence and limits](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7543288772). Explicit server logout/N03 and live revoke/N01 did not run; a fresh corrected tuple is required. Admin Web onboarding/cross-principal real task visibility and full M0 remain separate. Task remains IN_PROGRESS; synchronization/legal merge/postmerge and full M0 remain open.
 
+
+
+**Later exact Native qualification — 09/12:** source b1b0eb11 now supplies
+[actual N01 live revoke/next Native Home refresh denial/private context clear](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7546266400),
+execution27bf46fc, APK4a5fa9d5, proof366996bc. Exact original6grants; selected original
+grant only revoked, other5records/dates unchanged, account/security version+1,
+same session/refresh IDs all revoked. Exit0/CLOSED,5stage actual owned resource
+absence/private retirement/13text credential audit PASS. [781/af78](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7544693077) separately
+qualifies N02, login/current Profile/no grant growth, same-session cold recovery,
+explicit Logout and N03 private-clear, with [owning scoped ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7530625253). These later
+proofs supersede the unrun gaps of the retained d07 execution above. No repeat of
+those supplied cases is needed. Admin Web provisioning/cross-principal actual
+business task visibility, required current-head CI/legal merge/postmerge and
+fullCUR01/M0 remain open; IN_PROGRESS/SYNC_PENDING.
 
 ## 8. Implementation plan & Docker Compose
 

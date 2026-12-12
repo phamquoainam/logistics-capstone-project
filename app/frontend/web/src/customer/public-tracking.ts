@@ -1,6 +1,6 @@
 export type PublicTrackingView = {
-  schemaVersion: 'PUBLIC_TRACKING_1' | 'PUBLIC_TRACKING_2' | 'PUBLIC_TRACKING_3'; progress: 'BOOKED' | 'AT_STATION' | 'HANDOVER_RECORDED' | 'MOVEMENT_RECORDED';
-  milestones: { type: 'BOOKING_CONFIRMED' | 'STATION_ACCEPTED' | 'HANDOVER_RECORDED' | 'DEPARTURE_RECORDED' | 'ARRIVAL_RECORDED' | 'RECEIVING_RECORDED'; occurredAt: string }[];
+  schemaVersion: 'PUBLIC_TRACKING_1' | 'PUBLIC_TRACKING_2' | 'PUBLIC_TRACKING_3' | 'PUBLIC_TRACKING_4'; progress: 'BOOKED' | 'AT_STATION' | 'HANDOVER_RECORDED' | 'MOVEMENT_RECORDED' | 'DELIVERED';
+  milestones: { type: 'BOOKING_CONFIRMED' | 'STATION_ACCEPTED' | 'HANDOVER_RECORDED' | 'DEPARTURE_RECORDED' | 'ARRIVAL_RECORDED' | 'RECEIVING_RECORDED' | 'DELIVERY_CONFIRMED'; occurredAt: string }[];
   simulation: true;
 };
 export const publicReference = (value: string) => /^APT-[0-9a-f]{64}$/.test(value);
@@ -12,15 +12,16 @@ const exact = (value: Record<string, unknown>, fields: string[]) => Object.keys(
 const instant = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 19) === v.slice(0, 19);
 export function decodePublicTracking(value: unknown): PublicTrackingView {
   const invalid = () => { throw new PublicTrackingError('SOURCE_UNAVAILABLE'); };
-  if (!object(value) || !exact(value, ['schemaVersion', 'progress', 'milestones', 'simulation']) || !['PUBLIC_TRACKING_1', 'PUBLIC_TRACKING_2', 'PUBLIC_TRACKING_3'].includes(String(value.schemaVersion)) || value.simulation !== true || !Array.isArray(value.milestones)) return invalid();
-  const lifecycle = value.schemaVersion === 'PUBLIC_TRACKING_3', extended = value.schemaVersion === 'PUBLIC_TRACKING_2';
-  if (lifecycle ? value.progress !== 'MOVEMENT_RECORDED' : extended ? value.progress !== 'HANDOVER_RECORDED' : !['BOOKED', 'AT_STATION'].includes(String(value.progress))) return invalid();
+  if (!object(value) || !exact(value, ['schemaVersion', 'progress', 'milestones', 'simulation']) || !['PUBLIC_TRACKING_1', 'PUBLIC_TRACKING_2', 'PUBLIC_TRACKING_3', 'PUBLIC_TRACKING_4'].includes(String(value.schemaVersion)) || value.simulation !== true || !Array.isArray(value.milestones)) return invalid();
+  const delivery = value.schemaVersion === 'PUBLIC_TRACKING_4', lifecycle = value.schemaVersion === 'PUBLIC_TRACKING_3' || delivery, extended = value.schemaVersion === 'PUBLIC_TRACKING_2';
+  if (delivery ? !['MOVEMENT_RECORDED', 'DELIVERED'].includes(String(value.progress)) : lifecycle ? value.progress !== 'MOVEMENT_RECORDED' : extended ? value.progress !== 'HANDOVER_RECORDED' : !['BOOKED', 'AT_STATION'].includes(String(value.progress))) return invalid();
   const expected = lifecycle ? ['BOOKING_CONFIRMED', 'STATION_ACCEPTED'] : extended ? ['BOOKING_CONFIRMED', 'STATION_ACCEPTED', 'HANDOVER_RECORDED'] : value.progress === 'AT_STATION' ? ['BOOKING_CONFIRMED', 'STATION_ACCEPTED'] : ['BOOKING_CONFIRMED'];
-  const activity = ['HANDOVER_RECORDED', 'DEPARTURE_RECORDED', 'ARRIVAL_RECORDED', 'RECEIVING_RECORDED'];
-  if (lifecycle ? value.milestones.length < 3 || value.milestones.length > 6 : value.milestones.length !== expected.length) return invalid();
+  const activity = ['HANDOVER_RECORDED', 'DEPARTURE_RECORDED', 'ARRIVAL_RECORDED', 'RECEIVING_RECORDED', ...(delivery ? ['DELIVERY_CONFIRMED'] : [])];
+  if (lifecycle ? value.milestones.length < 3 || value.milestones.length > (delivery ? 7 : 6) : value.milestones.length !== expected.length) return invalid();
   if (value.milestones.some((m, i) => !object(m) || !exact(m, ['type', 'occurredAt']) || !instant(m.occurredAt) || (i < expected.length ? m.type !== expected[i] : !activity.includes(String(m.type))))) return invalid();
   const milestones = value.milestones as PublicTrackingView['milestones'];
   if (new Set(milestones.map(m => m.type)).size !== milestones.length) return invalid();
+  if (delivery && (value.progress === 'DELIVERED' ? milestones.at(-1)?.type !== 'DELIVERY_CONFIRMED' : milestones.some(m => m.type === 'DELIVERY_CONFIRMED'))) return invalid();
   if (lifecycle) {
     const accepted = Date.parse(milestones[1].occurredAt);
     if (accepted < Date.parse(milestones[0].occurredAt) || milestones.slice(2).some(m => Date.parse(m.occurredAt) < accepted)) return invalid();

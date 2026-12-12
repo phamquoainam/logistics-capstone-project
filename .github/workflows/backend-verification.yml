@@ -45,12 +45,6 @@ jobs:
           - mode: h2
             name: Backend default / H2
             timeout_minutes: 30
-          - mode: postgres
-            name: Backend PostgreSQL 18
-            # Run47576200581 hit the confirmed90m job limit:1436/1793 reports.
-            # Suite timings project~88.3m before setup/evidence/cleanup; allow
-            # finite110m capacity, preserving all case/SQL/transaction timeouts.
-            timeout_minutes: 110
     steps:
       - name: Require successful report guards
         env:
@@ -65,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup pinned contract Node
-        if: matrix.mode == 'architecture' || matrix.mode == 'postgres'
+        if: matrix.mode == 'architecture'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # official v6 commit
         with:
           node-version: '24.13.0'
@@ -85,6 +79,7 @@ jobs:
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/courier-native-auth.yaml --config contracts/identity-access/redocly.yaml
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/workforce-management.yaml --config contracts/identity-access/redocly.yaml
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/carrier-network.yaml --config contracts/identity-access/redocly.yaml
+          node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/delivery-assignments.yaml --config contracts/identity-access/redocly.yaml
       - name: Setup Java 21
         uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
         with:
@@ -97,39 +92,9 @@ jobs:
           problem-matcher: false
       - name: Record resolved Java version
         run: java -version
-      - name: Build and verify Spec003 browser client
-        if: matrix.mode == 'postgres'
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
-        run: |
-          npm --prefix packages/api-client ci --ignore-scripts --no-audit --no-fund
-          npm --prefix packages/api-client run build
-          npm --prefix app/frontend/web ci --ignore-scripts --no-audit --no-fund
-          npm --prefix app/frontend/web run lint
-          npm --prefix app/frontend/web run test
-          npm --prefix app/frontend/web run typecheck
-          # The unchanged source already passed typecheck above; build both real bundles once.
-          npm --prefix app/frontend/web run build:bundles
-          cd app/frontend/web
-          npx --no-install playwright install --with-deps chromium
-      - name: Organization development UI regression with synthetic API fixtures
-        if: matrix.mode == 'postgres'
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
-        run: npm --prefix app/frontend/web run test:organization-dev-ui
-      - name: Merchant review, Carrier network, Station session and public estimate UI regressions with synthetic API fixtures
-        if: matrix.mode == 'postgres'
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
-        working-directory: app/frontend/web
-        run: npx --no-install playwright test --config playwright-customer-ui.config.ts ui-unit-tests/admin-dashboard.spec.ts ui-unit-tests/carrier-sites.spec.ts ui-unit-tests/station-ui.spec.ts ui-unit-tests/public-estimate.spec.ts --grep 'Merchant review|Menu 2 exposes|directory owns exactly|Carrier|pending Station logout|Public estimate'
-      - name: Prepare disposable PostgreSQL 18
-        if: matrix.mode == 'postgres'
-        run: python3 -B scripts/ci/prepare-postgres.py start --directory "$RUNNER_TEMP/d1-05-postgres"
       - name: Clean Maven Wrapper verify and test discovery audit
         env:
           VERIFICATION_MODE: ${{ matrix.mode }}
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
         run: bash scripts/ci/run-backend.sh "$VERIFICATION_MODE"
       - name: Classify failures without publishing raw diagnostics
         if: failure() || cancelled()
@@ -156,6 +121,80 @@ jobs:
           if-no-files-found: error
           include-hidden-files: false
           retention-days: 7
-      - name: Clean up only owned temporary PostgreSQL container
-        if: always() && matrix.mode == 'postgres'
-        run: python3 -B scripts/ci/prepare-postgres.py cleanup --directory "$RUNNER_TEMP/d1-05-postgres"
+
+  postgres_primary:
+    needs: report_guards
+    if: ${{ needs.report_guards.result == 'success' }}
+    name: PostgreSQL (primary)
+    uses: ./.github/workflows/backend-postgres-partition.yml
+    with:
+      lane: primary
+
+  postgres_identity:
+    needs: report_guards
+    if: ${{ needs.report_guards.result == 'success' }}
+    name: PostgreSQL (identity)
+    uses: ./.github/workflows/backend-postgres-partition.yml
+    with:
+      lane: identity
+
+  postgres:
+    needs: [report_guards, postgres_primary, postgres_identity]
+    # Failed, cancelled or skipped prerequisites must never satisfy this check by skipping.
+    if: ${{ !cancelled() || needs.report_guards.result == 'cancelled' }}
+    name: Backend PostgreSQL 18
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require guard and both partition jobs to pass
+        env:
+          REPORT_GUARDS_RESULT: ${{ needs.report_guards.result }}
+          PRIMARY_RESULT: ${{ needs.postgres_primary.result }}
+          IDENTITY_RESULT: ${{ needs.postgres_identity.result }}
+          PRIMARY_ARTIFACT: ${{ needs.postgres_primary.outputs.artifact_id }}
+          IDENTITY_ARTIFACT: ${{ needs.postgres_identity.outputs.artifact_id }}
+        run: |
+          if [[ "$REPORT_GUARDS_RESULT" != success || "$PRIMARY_RESULT" != success || "$IDENTITY_RESULT" != success ]]; then
+            echo 'FAIL: PostgreSQL verification prerequisites did not pass'
+            exit 1
+          fi
+          if [[ ! "$PRIMARY_ARTIFACT" =~ ^[1-9][0-9]*$ || ! "$IDENTITY_ARTIFACT" =~ ^[1-9][0-9]*$ || "$PRIMARY_ARTIFACT" == "$IDENTITY_ARTIFACT" ]]; then
+            echo 'FAIL: missing or duplicated PostgreSQL partition artifact IDs'
+            exit 1
+          fi
+      - name: Checkout exact verification source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download primary evidence by producer output
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          artifact-ids: ${{ needs.postgres_primary.outputs.artifact_id }}
+          path: ${{ runner.temp }}/postgres-evidence/primary
+          digest-mismatch: error
+      - name: Download Identity evidence by producer output
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          artifact-ids: ${{ needs.postgres_identity.outputs.artifact_id }}
+          path: ${{ runner.temp }}/postgres-evidence/identity
+          digest-mismatch: error
+      - name: Verify exact source, complete test inventory and canonical Browser evidence
+        env:
+          SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 -B scripts/ci/postgres-partitions.py join --ci \
+            --primary "$RUNNER_TEMP/postgres-evidence/primary" \
+            --identity "$RUNNER_TEMP/postgres-evidence/identity" \
+            --output "$RUNNER_TEMP/d1-05-reports"
+      - name: Upload sanitized full PostgreSQL evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-postgres-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/d1-05-reports/summary.json
+            ${{ runner.temp }}/d1-05-reports/tests.xml
+            ${{ runner.temp }}/d1-05-reports/performance.json
+            ${{ runner.temp }}/d1-05-reports/customer-browser-results.json
+          if-no-files-found: error
+          include-hidden-files: false
+          retention-days: 7

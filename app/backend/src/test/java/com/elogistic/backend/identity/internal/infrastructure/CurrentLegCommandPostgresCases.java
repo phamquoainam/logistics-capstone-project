@@ -28,6 +28,26 @@ final class CurrentLegCommandPostgresCases {
     static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
         UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
         List<StationParcelReads.Label> labels,boolean freshRestrictions)throws Exception{
+        complete(fixture,source,password,staff,staffName,driver,driverName,hub,destination,scope,originalTransport,labels,freshRestrictions,false);
+    }
+    static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+        UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
+        List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment)throws Exception{
+        complete(fixture,source,password,staff,staffName,driver,driverName,hub,destination,scope,originalTransport,labels,freshRestrictions,cleanAssignment,false);
+    }
+    static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+        UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
+        List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment,boolean release)throws Exception{
+        complete(fixture,source,password,staff,staffName,driver,driverName,hub,destination,scope,originalTransport,labels,freshRestrictions,cleanAssignment,release?1:0);
+    }
+    static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+        UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
+        List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment,int releaseVariant)throws Exception{
+        complete(fixture,source,password,staff,staffName,driver,driverName,hub,destination,scope,originalTransport,labels,freshRestrictions,cleanAssignment,releaseVariant,ReleasedCompletionCohortConsumer.DEFAULT);
+    }
+    static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+        UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
+        List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment,int releaseVariant,ReleasedCompletionCohortConsumer completionConsumer)throws Exception{
         // Retire the completed first-leg origin action before adding the third
         // endpoint: same Driver, at most11 current scopes, never a new principal.
         scope.administration().execute(scope.request(),driver,c->{
@@ -35,7 +55,7 @@ final class CurrentLegCommandPostgresCases {
             var plan=scope.workforce().prepareScope(c,UUID.randomUUID(),input);
             return scope.assignments().revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),originalTransport.version());
         });
-        DestinationDeliveryPhysicalPostgresCases.atHub(fixture,source,password,staff,staffName,hub,scope,labels,freshRestrictions);
+        if(!cleanAssignment)DestinationDeliveryPhysicalPostgresCases.atHub(fixture,source,password,staff,staffName,hub,scope,labels,freshRestrictions);
         for(String permission:List.of("STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","TRANSFER_HANDOVER"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,hub,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(String permission:List.of("SITE_READ","STATION_INVENTORY_READ","RECEIVING_READ","RECEIVING_CONFIRM"))
@@ -43,6 +63,15 @@ final class CurrentLegCommandPostgresCases {
         LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,hub,"LINEHAUL_HANDOVER",scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(String permission:List.of("SITE_READ","LINEHAUL_TRIP_READ","LINEHAUL_TRANSPORT"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,destination,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
+        receiveNextLeg(fixture, source, password, staff, staffName, driver, driverName, hub, destination, scope, labels, releaseVariant);
+        if (releaseVariant == 4) return; // The mixed-custody case ends at Manifest selection.
+        if(cleanAssignment)DeliveryAssignmentNativePostgresCases.verify(fixture,source,password,staff,staffName,driver,driverName,destination,scope,labels,releaseVariant,completionConsumer);
+        else DestinationDeliveryPhysicalPostgresCases.atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,freshRestrictions);
+    }
+
+    static void receiveNextLeg(AdminOnboardingPostgresFixture fixture, DataSource source, String password,
+            UUID staff, String staffName, UUID driver, String driverName, UUID hub, UUID destination,
+            Scope scope, List<StationParcelReads.Label> labels, int releaseVariant) throws Exception {
         var opsSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var driverSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         try(var login=opsSessions.loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()));
@@ -59,6 +88,7 @@ final class CurrentLegCommandPostgresCases {
             var route=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->manifests.routesLeg(c,hub,null,25)).items().stream().filter(r->r.destinationSiteId().equals(destination)).findFirst().orElseThrow();
             assertEquals("SIM-A2",route.originAreaCode());assertEquals("SIM-A2",route.destinationAreaCode());
             var reference=new StationSorting.RouteReference(destination,route.linkId(),route.linkVersion(),route.originSiteVersion(),route.destinationSiteVersion());
+            if(releaseVariant==4){ManifestCurrentCustodyPostgresCases.mixed(fixture,source,staffName,password,driver,hub,destination,scope,labels,ops,ca,manifests,reference,parcels);return;}
             var eligible=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->manifests.eligibleLeg(c,hub,reference,null,null,null,25));assertEquals(labels.size(),eligible.total());
             var selections=eligible.items().stream().map(i->new StationManifest.Selection(i.reference().parcelId(),i.reference().decisionId(),i.reference().decisionVersion(),i.reference().handlingVersion())).toList();
             var empty=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->manifests.commandLeg(c,hub,UUID.randomUUID(),"CREATE",new StationManifest.Command(null,0,reference,List.of())));assertTrue(empty.manifest().items().isEmpty());
@@ -70,6 +100,16 @@ final class CurrentLegCommandPostgresCases {
             var trip=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->planning.command(c,hub,UUID.randomUUID(),"CREATE",new LinehaulPlanning.Command(null,0,sealed.manifest().id(),sealed.manifest().version(),sealed.manifest().seal().id(),driver)));
             assertEquals(hub,trip.trip().route().originSiteId());assertEquals(destination,trip.trip().route().destinationSiteId());
             assertEquals(labels.stream().map(StationParcelReads.Label::parcelId).toList(),trip.trip().items().stream().map(LinehaulPlanning.Item::parcelId).toList());
+            if (Boolean.getBoolean("test.onward.transfer-driver-outage-web-main")) {
+                upgradeTripPlanningFromV86(fixture);
+                var readback = ops.execute("scoped-issued-ops", UUID.randomUUID(),
+                    context -> planning.list(context, hub, null, null, null, 25));
+                assertTrue(readback.canPrepare());
+                assertTrue(readback.items().stream().anyMatch(item ->
+                    item.id().equals(trip.trip().id()) && item.version() == trip.trip().version()));
+                System.out.println("OPS07_V86_TO_V87_UPGRADE_BOUNDARY_AND_ONWARD_PLANNING_PASS");
+                LinehaulOnwardFinalPostgresCases.verifyDriverOutage(fixture, hub, staffName, password, scope.until(), trip.trip());
+            }
             var handovers=new LinehaulHandoverWorkflow(ops,ca,new JdbcLinehaulHandover(source,true,"TEST"),parcels,planning);
             UUID tripId=trip.trip().id();long assigned=trip.trip().version();var sealScan=new LinehaulHandover.Scan(LinehaulHandover.ScanKind.SEAL,sealed.manifest().seal().id().toString());
             ops.execute("scoped-issued-ops",UUID.randomUUID(),c->handovers.command(c,hub,UUID.randomUUID(),LinehaulHandover.Operation.SCAN,new LinehaulHandover.Command(tripId,assigned,sealScan,null)));
@@ -99,6 +139,23 @@ final class CurrentLegCommandPostgresCases {
             var original=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->handovers.detailLifecycle(c,hub,tripId));
             assertEquals("RECEIVED",original.trip().state());assertEquals(assigned+1,original.handover().tripVersion());
         }
-        DestinationDeliveryPhysicalPostgresCases.atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,freshRestrictions);
+
+    }
+
+    static void upgradeTripPlanningFromV86(AdminOnboardingPostgresFixture fixture) throws Exception {
+        var next = fixture.database().flyway("87", fixture.realm());
+        assertEquals("86", next.info().current().getVersion().toString());
+        assertEquals(List.of("87"), java.util.Arrays.stream(next.info().pending())
+            .map(migration -> migration.getVersion().toString()).toList());
+        String functionBoundary = """
+            SELECT concat(p.prosecdef, '|', p.proowner, '|', p.proacl::text)
+            FROM pg_proc p
+            WHERE p.oid='dispatch.linehaul_trip_read(uuid,uuid,bigint,text,uuid,text,jsonb)'::regprocedure
+            """;
+        String boundary = CourierNativeAuthOnlyFixture.read(fixture, functionBoundary);
+        assertEquals(1, next.migrate().migrationsExecuted);
+        next.validate();
+        assertEquals(0, next.migrate().migrationsExecuted);
+        assertEquals(boundary, CourierNativeAuthOnlyFixture.read(fixture, functionBoundary));
     }
 }

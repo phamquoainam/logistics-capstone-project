@@ -15,6 +15,14 @@ export interface CourierAuthSnapshot {
   notice: string | null;
 }
 
+class SecureStorageWriteFailure extends Error { constructor(){super('SECURE_STORAGE_WRITE_FAILED');} }
+
+class SecureStorageReadFailure extends Error {
+  constructor(readonly originalError: unknown) {
+    super('SECURE_STORAGE_READ_FAILED');
+  }
+}
+
 export interface LogoutOutcome {
   serverRevoked: boolean;
 }
@@ -49,13 +57,27 @@ export class CourierAuthSessionManager {
   private status: CourierAuthSnapshot['status'] = 'UNAUTHENTICATED';
   private notice: string | null = null;
 
-  private refreshInFlight: Promise<NativeSession> | null = null;
+  private epoch = 0;
+  private disposed = false;
+  private readonly origin?: string;
+  private assertCurrent(epoch: number): void {
+    if (this.disposed || epoch !== this.epoch || this.api.origin !== this.origin
+      || this.origin !== undefined && this.tokenStore.origin !== this.origin)
+      throw new CourierApiError({status:401,code:'SESSION_CHANGED'});
+  }
+  dispose(): void {
+    this.disposed=true;this.epoch++;this.accessToken=null;this.accountId=null;
+    this.subject=null;this.sites=[];this.status='UNAUTHENTICATED';this.listeners.clear();
+  }
+  private refreshEpoch = -1;
+  private refreshInFlight: Promise<NativeSession | null> | null = null;
 
   constructor(params: {
     api: CourierNativeApiClient;
     tokenStore: CourierRefreshTokenStore;
   }) {
     this.api = params.api;
+    this.origin = params.api.origin;
     this.tokenStore = params.tokenStore;
   }
 
@@ -73,6 +95,18 @@ export class CourierAuthSessionManager {
     return this.accessToken;
   }
 
+  captureCurrentSession(accountId: string): () => void {
+    const epoch = this.epoch;
+    const requireCurrent = () => {
+      this.assertCurrent(epoch);
+      if (this.status !== 'AUTHENTICATED' || this.accountId !== accountId) {
+        throw new CourierApiError({ status: 401, code: 'SESSION_CHANGED' });
+      }
+    };
+    requireCurrent();
+    return requireCurrent;
+  }
+
   subscribe(listener: (snapshot: CourierAuthSnapshot) => void): () => void {
     this.listeners.add(listener);
     return () => {
@@ -87,7 +121,9 @@ export class CourierAuthSessionManager {
     }
   }
 
-  private async clearLocalCredentials(notice: string | null = null): Promise<void> {
+  private async clearLocalCredentials(notice: string | null = null, epoch = this.epoch): Promise<void> {
+    if(this.disposed || epoch !== this.epoch) return;
+    const clearingEpoch=++this.epoch;
     this.accessToken = null;
     this.accountId = null;
     this.subject = null;
@@ -95,21 +131,24 @@ export class CourierAuthSessionManager {
     this.status = 'UNAUTHENTICATED';
     this.notice = notice;
     try {
+      this.assertCurrent(clearingEpoch);
       await this.tokenStore.clearRefreshToken();
     } catch {
       // Fail closed: memory credentials are already cleared.
     }
-    this.emit();
+    if(!this.disposed && clearingEpoch === this.epoch) this.emit();
   }
 
-  private async applySession(session: NativeSession): Promise<void> {
+  private async applySession(session: NativeSession, epoch: number): Promise<void> {
+    this.assertCurrent(epoch);
     try {
       await this.tokenStore.setRefreshToken(session.refreshToken);
+      this.assertCurrent(epoch);
     } catch {
+      this.assertCurrent(epoch);
       await this.clearLocalCredentials(
-        'Không thể lưu phiên an toàn trên thiết bị. Vui lòng đăng nhập lại.',
-      );
-      throw new Error('SECURE_STORAGE_WRITE_FAILED');
+        'Không thể lưu phiên an toàn trên thiết bị. Vui lòng đăng nhập lại.',epoch);
+      throw new SecureStorageWriteFailure();
     }
     this.accessToken = session.accessToken;
     this.accountId = session.accountId;
@@ -118,94 +157,118 @@ export class CourierAuthSessionManager {
   }
 
   async restoreSession(): Promise<boolean> {
+    const epoch=++this.epoch;this.assertCurrent(epoch);
     this.status = 'RESTORING';
     this.notice = null;
     this.emit();
 
-    let storedRefreshToken: string | null = null;
     try {
-      storedRefreshToken = await this.tokenStore.getRefreshToken();
-    } catch {
-      await this.clearLocalCredentials();
-      return false;
-    }
-
-    if (!storedRefreshToken) {
-      await this.clearLocalCredentials();
-      return false;
-    }
-
-    try {
-      await this.refreshSingleFlight(storedRefreshToken);
-      await this.loadContextWithCurrentAccess();
+      const restored = await this.refreshSingleFlight(epoch);
+      this.assertCurrent(epoch);
+      if (!restored) {
+        await this.clearLocalCredentials(null, epoch);
+        return false;
+      }
+      await this.loadContextWithCurrentAccess(epoch);
       this.emit();
       return true;
-    } catch {
-      await this.clearLocalCredentials('Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.');
+    } catch (error) {
+      const notice = error instanceof SecureStorageReadFailure
+        ? null
+        : 'Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.';
+      await this.clearLocalCredentials(notice, epoch);
       return false;
     }
   }
 
   async login(email: string, password: string): Promise<void> {
+    const epoch=++this.epoch;this.assertCurrent(epoch);
     const session = await this.api.login({ email, password });
-    await this.applySession(session);
+    this.assertCurrent(epoch);
+    await this.applySession(session,epoch);
     try {
-      await this.loadContextWithCurrentAccess();
+      await this.loadContextWithCurrentAccess(epoch);
       this.emit();
     } catch (error) {
+      this.assertCurrent(epoch);
       if (isAuthInvalidationError(error)) {
-        await this.clearLocalCredentials('Phiên vừa tạo không còn hợp lệ. Vui lòng đăng nhập lại.');
+        await this.clearLocalCredentials('Phiên vừa tạo không còn hợp lệ. Vui lòng đăng nhập lại.',epoch);
       }
       throw error;
     }
   }
 
   async refresh(): Promise<NativeSession> {
-    const storedRefreshToken = await this.tokenStore.getRefreshToken();
-    if (!storedRefreshToken) {
-      await this.clearLocalCredentials('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-      throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
-    }
+    const epoch = this.epoch;
+    this.assertCurrent(epoch);
+
+    let session: NativeSession | null;
     try {
-      return await this.refreshSingleFlight(storedRefreshToken);
+      session = await this.refreshSingleFlight(epoch);
     } catch (error) {
-      await this.clearLocalCredentials('Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.');
+      if (error instanceof SecureStorageWriteFailure) throw error;
+      this.assertCurrent(epoch);
+      if (error instanceof SecureStorageReadFailure) throw error.originalError;
+      await this.clearLocalCredentials('Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.', epoch);
       throw error;
     }
+    this.assertCurrent(epoch);
+    if (!session) {
+      await this.clearLocalCredentials('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', epoch);
+      throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
+    }
+    return session;
   }
 
-  private async refreshSingleFlight(refreshToken: string): Promise<NativeSession> {
-    if (this.refreshInFlight) {
+  private async refreshSingleFlight(epoch: number): Promise<NativeSession | null> {
+    this.assertCurrent(epoch);
+    if (this.refreshInFlight && this.refreshEpoch === epoch) {
       return this.refreshInFlight;
     }
 
-    const promise = (async () => {
-      const nextSession = await this.api.refresh({ refreshToken });
-      await this.applySession(nextSession);
-      return nextSession;
-    })();
+    // Publish the shared attempt before any caller starts reading SecureStore.
+    const promise = Promise.resolve().then(async () => {
+      this.assertCurrent(epoch);
+      let refreshToken: string | null;
+      try {
+        refreshToken = await this.tokenStore.getRefreshToken();
+      } catch (error) {
+        throw new SecureStorageReadFailure(error);
+      }
+      this.assertCurrent(epoch);
+      if (!refreshToken) return null;
 
+      const nextSession = await this.api.refresh({ refreshToken });
+      this.assertCurrent(epoch);
+      await this.applySession(nextSession, epoch);
+      return nextSession;
+    });
+
+    this.refreshEpoch = epoch;
     this.refreshInFlight = promise;
     try {
       return await promise;
     } finally {
-      this.refreshInFlight = null;
+      if (this.refreshInFlight === promise) this.refreshInFlight = null;
     }
   }
 
   async reloadContext(): Promise<void> {
+    const epoch=this.epoch;this.assertCurrent(epoch);
     await this.runAuthenticated(async (token) => {
       const [subject, sitesResponse] = await Promise.all([
         this.api.getMe(token),
         this.api.getSites(token),
       ]);
+      this.assertCurrent(epoch);
       this.subject = subject;
       this.sites = sitesResponse.items;
     });
     this.emit();
   }
 
-  private async loadContextWithCurrentAccess(): Promise<void> {
+  private async loadContextWithCurrentAccess(epoch: number): Promise<void> {
+    this.assertCurrent(epoch);
     if (!this.accessToken) {
       throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
     }
@@ -213,35 +276,51 @@ export class CourierAuthSessionManager {
       this.api.getMe(this.accessToken),
       this.api.getSites(this.accessToken),
     ]);
+    this.assertCurrent(epoch);
     this.subject = subject;
     this.sites = sitesResponse.items;
   }
 
   async runAuthenticated<T>(operation: (accessToken: string) => Promise<T>): Promise<T> {
+    const epoch=this.epoch;this.assertCurrent(epoch);
     if (!this.accessToken) {
-      await this.clearLocalCredentials('Phiên đăng nhập không tồn tại. Vui lòng đăng nhập lại.');
+      await this.clearLocalCredentials('Phiên đăng nhập không tồn tại. Vui lòng đăng nhập lại.',epoch);
       throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
     }
 
+    const attemptedAccessToken = this.accessToken;
+
     try {
-      return await operation(this.accessToken);
+      const result=await operation(attemptedAccessToken);this.assertCurrent(epoch);return result;
     } catch (error) {
+      this.assertCurrent(epoch);
       if (!isAuthInvalidationError(error)) {
         throw error;
       }
 
       // On 401/revocation, attempt single-flight refresh once if 401; 403 authority loss invalidates immediately.
       if (error instanceof CourierApiError && error.status === 403) {
-        await this.clearLocalCredentials('Quyền truy cập đã bị thu hồi. Vui lòng đăng nhập lại.');
+        await this.clearLocalCredentials('Quyền truy cập đã bị thu hồi. Vui lòng đăng nhập lại.',epoch);
         throw error;
       }
 
       try {
-        const refreshed = await this.refresh();
-        return await operation(refreshed.accessToken);
+        const currentAccessToken = this.accessToken;
+        let retryAccessToken: string;
+        if (error instanceof CourierApiError && error.status === 401
+            && currentAccessToken && currentAccessToken !== attemptedAccessToken) {
+          retryAccessToken = currentAccessToken;
+        } else {
+          retryAccessToken = (await this.refresh()).accessToken;
+        }
+        this.assertCurrent(epoch);
+        const result = await operation(retryAccessToken);
+        this.assertCurrent(epoch);
+        return result;
       } catch (refreshOrRetryError) {
+        this.assertCurrent(epoch);
         if (isAuthInvalidationError(refreshOrRetryError)) {
-          await this.clearLocalCredentials('Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.');
+          await this.clearLocalCredentials('Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.',epoch);
         }
         throw refreshOrRetryError;
       }
@@ -249,13 +328,16 @@ export class CourierAuthSessionManager {
   }
 
   async logout(): Promise<LogoutOutcome> {
+    const epoch=++this.epoch;this.refreshInFlight=null;this.assertCurrent(epoch);
     let refreshToken: string | null = null;
     try {
       refreshToken = await this.tokenStore.getRefreshToken();
+      this.assertCurrent(epoch);
     } catch {
       refreshToken = null;
     }
 
+    this.assertCurrent(epoch);
     let serverRevoked = false;
     if (refreshToken) {
       try {
@@ -266,11 +348,11 @@ export class CourierAuthSessionManager {
       }
     }
 
+    this.assertCurrent(epoch);
     await this.clearLocalCredentials(
       serverRevoked
         ? null
-        : 'Đã xóa thông tin đăng nhập trên thiết bị, nhưng chưa nhận được xác nhận thu hồi từ máy chủ.',
-    );
+        : 'Đã xóa thông tin đăng nhập trên thiết bị, nhưng chưa nhận được xác nhận thu hồi từ máy chủ.',epoch);
 
     return { serverRevoked };
   }

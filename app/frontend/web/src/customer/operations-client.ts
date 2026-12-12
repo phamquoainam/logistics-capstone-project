@@ -1,10 +1,18 @@
-import { parseTrip, parseLifecycleTripPage, parseTripEligible, parseTripDrivers, parseTripResult, parseLifecycleHandoverPage } from './linehaul-planning';
+import { parseHandlingReport, parseCaseInbox, parseCaseDetail, parseCaseHistory, parseCaseResult, validCaseCommand } from './linehaul-incident-handling';
+import type { CaseCommand } from './linehaul-incident-handling';
+import { parseIncidentInbox, parseIncidentReport } from './linehaul-incidents';
+import { parseReleaseWorkspace, parseReleaseResult, validReleaseCommand } from './station-delivery-release';
+import type { ReleaseCommand } from './station-delivery-release';
+import type { AssignmentLoad } from './delivery-assignments';
+import { parseEligibilityPage, parseEligibilityDetail } from './destination-delivery-eligibility';
+import { assignmentUuid, parseAssignmentPage, parseAssignmentLoad, parseAssignmentCandidates, parseAssignmentResult, validAssignmentCommand } from './delivery-assignments';
+import type { AssignmentCommand } from './delivery-assignments';
+import { parseTrip, parseLifecycleTripPage, parseTripEligible, parseTripDrivers, parseTripResult } from './linehaul-planning';
 import type { TripCommand, TripOperation, TripFilters } from './linehaul-planning';
-import { parseLifecycleHandoverWorkspace, parseHandoverResult, validHandoverCommand } from './linehaul-handover';
-import type { HandoverCommand, HandoverOperation } from './linehaul-handover';
-import { parseIncomingPage } from './linehaul-planning';
-import { parseReceivingWorkspace, parseReceivingResult, validReceivingCommand } from './linehaul-receiving';
-import type { ReceivingCommand, ReceivingOperation } from './linehaul-receiving';
+import { parseRoutedHandoverPage, parseRoutedHandoverWorkspace, parseRoutedHandoverResult, validRoutedHandoverCommand } from './linehaul-handover';
+import type { RoutedHandoverCommand, HandoverOperation } from './linehaul-handover';
+import { parseRoutedIncomingPage, parseRoutedReceivingWorkspace, parseRoutedReceivingResult, validRoutedReceivingCommand } from './linehaul-receiving';
+import type { RoutedReceivingCommand as ReceivingCommand, ReceivingOperation } from './linehaul-receiving';
 import { createStaffClient } from './staff-client';
 import { customerClient, CustomerApiError } from './client';
 import type { StationScan, CarrierStationView } from './client';
@@ -25,14 +33,27 @@ const invalid = () => new CustomerApiError('RESPONSE_INVALID');
 function path(code: string, suffix: string) { const id = sites.get(code); if (!id) throw new CustomerApiError('AUTHORITY_REQUIRED'); return 'ops/sites/' + id + suffix; }
 function view(value: unknown, code: string, id?: string): CarrierStationView { return customerClient.parseCarrierStationView(value, code, id); }
 const siteDirectory = () => session.operationsRequest('ops/sites', value => {
-    if (!object(value) || Object.keys(value).length !== 1 || !Array.isArray(value.sites) || value.sites.length > 1000) throw invalid();
-    const next = new Map<string, string>(), result: { code: string; type: string; capabilities: string[] }[] = [];
-    for (const site of value.sites) {
-      if (!object(site) || Object.keys(site).length !== 9 || !uuid(site.id) || typeof site.code !== 'string' || !/^[A-Z0-9-]{1,32}$/.test(site.code) || typeof site.name !== 'string' || !site.name || !['STATION', 'HUB'].includes(String(site.type)) || site.state !== 'ACTIVE' || !Number.isSafeInteger(site.version) || Number(site.version) < 1 || !Array.isArray(site.capabilities) || !site.capabilities.every(v => ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING'].includes(String(v))) || new Set(site.capabilities).size !== site.capabilities.length || typeof site.effectiveFrom !== 'string' || !Number.isFinite(Date.parse(site.effectiveFrom)) || site.effectiveTo !== null && (typeof site.effectiveTo !== 'string' || !Number.isFinite(Date.parse(site.effectiveTo))) || next.has(site.code)) throw invalid();
-      next.set(site.code, site.id);result.push({ code: site.code, type: String(site.type), capabilities: site.capabilities as string[] });
-    }
-    sites.clear(); next.forEach((id, code) => sites.set(code, id)); return result;
-  });
+  if (!object(value) || Object.keys(value).length !== 1 || !Array.isArray(value.sites) || value.sites.length > 1000) throw invalid();
+  const next = new Map<string, string>();
+  const ids = new Set<string>();
+  const result: { code: string; type: string; capabilities: string[] }[] = [];
+  for (const site of value.sites) {
+    if (!object(site) || Object.keys(site).length !== 9 || !uuid(site.id) || ids.has(site.id)
+      || typeof site.code !== 'string' || !/^[A-Z0-9-]{1,32}$/.test(site.code) || next.has(site.code)
+      || typeof site.name !== 'string' || !site.name || (site.type !== 'STATION' && site.type !== 'HUB')
+      || site.state !== 'ACTIVE' || !Number.isSafeInteger(site.version) || Number(site.version) < 1
+      || !Array.isArray(site.capabilities) || !site.capabilities.every(v => v === 'SITE_READ' || v === 'STATION_INTAKE' || v === 'LINEHAUL_RECEIVING')
+      || new Set(site.capabilities).size !== site.capabilities.length
+      || typeof site.effectiveFrom !== 'string' || !Number.isFinite(Date.parse(site.effectiveFrom))
+      || site.effectiveTo !== null && (typeof site.effectiveTo !== 'string' || !Number.isFinite(Date.parse(site.effectiveTo)))) throw invalid();
+    ids.add(site.id);
+    next.set(site.code, site.id);
+    result.push({ code: site.code, type: site.type, capabilities: site.capabilities });
+  }
+  sites.clear();
+  next.forEach((id, code) => sites.set(code, id));
+  return result;
+});
 const station: StationOperationsClient = {
   listStations: async () => (await siteDirectory()).filter(s => s.type === 'STATION').map(s => ({ code: s.code })),
   lookupStationParcel: (code, barcode) => { if (!/^AP-P-[a-f0-9]{32}$/.test(barcode)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/parcels/' + barcode), v => view(v, code)); },
@@ -53,46 +74,130 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  siteCode: (id: string) => [...sites.entries()].find(([, siteId]) => siteId === id)?.[0],
+  incidentSiteCode: (id: string) => operationsClient.siteCode(id),
+  listIncidentCases: (code: string, after?: string, limit = 25) => {
+    const site = sites.get(code); if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/linehaul-incident-cases?' + query), value => parseCaseInbox(value, site, limit, after));
+  },
+  readHandlingReport: (code: string, id: string) => {
+    if (!sites.has(code) || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/linehaul-incidents/' + id + '?view=INCIDENT_HANDLING_2'), value => parseHandlingReport(value, id));
+  },
+  readIncidentCase: (code: string, report: string) => {
+    const site = sites.get(code); if (!site || !uuid(report)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/linehaul-incidents/' + report + '/handling'), value => parseCaseDetail(value, site, report));
+  },
+  readIncidentCaseHistory: (code: string, report: string, after?: number, limit = 25) => {
+    if (!sites.has(code) || !uuid(report) || after !== undefined && (!Number.isSafeInteger(after) || after < 1) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (after !== undefined) query.set('afterVersion', String(after));
+    return session.operationsRequest(path(code, '/linehaul-incidents/' + report + '/handling/history?' + query), value => parseCaseHistory(value, report, after, limit));
+  },
+  writeIncidentCase: (code: string, key: string, command: CaseCommand) => {
+    const site = sites.get(code), actor = session.getSnapshot().subject?.accountId;
+    if (!site || !actor || !uuid(key) || !validCaseCommand(command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/linehaul-incidents/' + command.reportId + '/handling/commands'), value => parseCaseResult(value, key, actor, site, command), 'POST', { action: command.action, reason: command.reason }, key, command.expectedVersion);
+  },
+  recoverIncidentCase: (code: string, key: string, expected?: CaseCommand) => {
+    const site = sites.get(code), actor = session.getSnapshot().subject?.accountId;
+    if (!site || !actor || !uuid(key) || expected !== undefined && !validCaseCommand(expected)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/incident-case-commands/' + key), value => { const result = parseCaseResult(value, key, actor, site, expected); if (!result.receipt.replayed) throw invalid(); return result; });
+  },
+  listIncidentSites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('SITE_READ')).map(s => ({ code: s.code })),
+  listLinehaulIncidents: (code: string, trip?: string, after?: string, limit = 25) => {
+    const site = sites.get(code);if (!site || trip !== undefined && !uuid(trip) || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) });if (trip) query.set('tripId', trip);if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/linehaul-incidents?' + query), value => parseIncidentInbox(value, site, limit, after, trip));
+  },
+  readLinehaulIncident: (code: string, id: string) => {
+    if (!sites.has(code) || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/linehaul-incidents/' + id), value => parseIncidentReport(value, id));
+  },
+  readDeliveryRelease: (code: string, assignment: AssignmentLoad) => {
+    const site = sites.get(code);if (!site || site !== assignment.assignment.siteId || !assignmentUuid(assignment.assignment.id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.deliveryReleaseRequest(path(code, '/delivery-assignments/' + assignment.assignment.id + '/release'), value => parseReleaseWorkspace(value, assignment));
+  },
+  writeDeliveryRelease: (code: string, assignment: AssignmentLoad, command: ReleaseCommand, key: string) => {
+    const site = sites.get(code);if (!site || site !== assignment.assignment.siteId || !assignmentUuid(key) || !validReleaseCommand(command, assignment)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const suffix = '/delivery-assignments/' + command.reference.assignmentId + '/release/' + (command.operation === 'SCAN' ? 'scans' : 'confirm');
+    const body = command.operation === 'SCAN' ? command.scan : { loadChecked: command.loadChecked };
+    return session.deliveryReleaseRequest(path(code, suffix), value => parseReleaseResult(value, assignment, key, command), 'POST', body, key, command.reference.assignmentVersion);
+  },
+  listAssignmentSites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
+  listDeliveryAssignments: (code: string, after?: string, limit = 25) => {
+    const site = sites.get(code); if (!site || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
+    return session.deliveryAssignmentRequest(path(code, '/delivery-assignments?' + query), value => parseAssignmentPage(value, site, limit, after));
+  },
+  readDeliveryAssignment: (code: string, id: string) => {
+    const site = sites.get(code); if (!site || !assignmentUuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.deliveryAssignmentRequest(path(code, '/delivery-assignments/' + id), value => parseAssignmentLoad(value, site, id));
+  },
+  deliveryAssignmentCandidates: (code: string, after?: string, limit = 25) => {
+    if (!sites.has(code) || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
+    return session.deliveryAssignmentRequest(path(code, '/delivery-assignment-candidates?' + query), value => parseAssignmentCandidates(value, limit, after));
+  },
+  writeDeliveryAssignment: (code: string, command: AssignmentCommand, key: string) => {
+    const site = sites.get(code); if (!site || !assignmentUuid(key) || !validAssignmentCommand(command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const suffix = command.operation === 'CREATE' ? '/delivery-assignments' : '/delivery-assignments/' + command.assignmentId + (command.operation === 'REASSIGN' ? '/reassign' : '/revoke');
+    const body = command.operation === 'CREATE' ? { courierId: command.courierId, items: command.items.map(item => ({ ...item.binding, custodyVersion: item.custodyVersion })) } : command.operation === 'REASSIGN' ? { courierId: command.courierId } : {};
+    return session.deliveryAssignmentRequest(path(code, suffix), value => parseAssignmentResult(value, site, key, command), 'POST', body, key, command.operation === 'CREATE' ? undefined : command.expectedVersion);
+  },
+  listEligibilitySites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
+  listEligibility: (code: string, parcel?: string, after?: string, limit = 25) => {
+    const site = sites.get(code);
+    if (!site || parcel !== undefined && !uuid(parcel) || after !== undefined && !uuid(after) || parcel !== undefined && after !== undefined || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (parcel) query.set('parcelId', parcel); if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/delivery-eligibility?' + query), v => parseEligibilityPage(v, site, code, limit, after, parcel));
+  },
+  readEligibility: (code: string, parcel: string) => {
+    const site = sites.get(code); if (!site || !uuid(parcel)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/delivery-eligibility/' + parcel), v => parseEligibilityDetail(v, site, code, parcel));
+  },
   listInventorySites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('STATION_INTAKE') || s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
   listReceivingSites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
   listIncoming: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) });if (after) query.set('after', after);
-    return session.operationsRequest(path(code, '/incoming-trips?' + query), value => parseIncomingPage(value, site, limit, after));
+    query.set('view', 'ROUTING_2');
+    return session.operationsRequest(path(code, '/incoming-trips?' + query), value => parseRoutedIncomingPage(value, site, limit, after));
   },
   readReceiving: (code: string, id: string) => {
     const site = sites.get(code);if (!site || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
-    return session.operationsRequest(path(code, '/transfers/' + id + '/receiving'), value => parseReceivingWorkspace(value, site, id));
+    return session.operationsRequest(path(code, '/transfers/' + id + '/receiving?view=ROUTING_2'), value => parseRoutedReceivingWorkspace(value, site, id));
   },
   writeReceiving: (code: string, operation: ReceivingOperation, command: ReceivingCommand, key: string) => {
-    const site = sites.get(code);if (!site || !uuid(key) || !validReceivingCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const site = sites.get(code);if (!site || !uuid(key) || !validRoutedReceivingCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const suffix = '/transfers/' + command.tripId + '/receiving/' + ({ SCAN: 'scans', RECONCILE: 'reconciliations', CONFIRM: 'confirmations' }[operation]);
-    const body = operation === 'SCAN' ? command.scan : operation === 'RECONCILE' ? { scanIds: command.scanIds, damagedParcelIds: command.damagedParcelIds } : { scanIds: command.scanIds };
-    return session.operationsRequest(path(code, suffix), value => parseReceivingResult(value, site, key, operation, command), 'POST', body, key, command.expectedVersion);
+    const payload = operation === 'SCAN' ? command.scan : operation === 'RECONCILE' ? { scanIds: command.scanIds, damagedParcelIds: command.damagedParcelIds } : { scanIds: command.scanIds };
+    const body = { ...payload, routing: command.routing };
+    return session.operationsRequest(path(code, suffix + '?view=ROUTING_2'), value => parseRoutedReceivingResult(value, site, key, operation, command), 'POST', body, key, command.expectedVersion);
   },
   receivingCommand: (code: string, key: string, operation: ReceivingOperation, command: ReceivingCommand) => {
-    const site = sites.get(code);if (!site || !uuid(key) || !validReceivingCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
-    return session.operationsRequest(path(code, '/receiving-commands/' + key), value => parseReceivingResult(value, site, key, operation, command));
+    const site = sites.get(code);if (!site || !uuid(key) || !validRoutedReceivingCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/receiving-commands/' + key + '?view=ROUTING_2'), value => parseRoutedReceivingResult(value, site, key, operation, command));
   },
   listHandovers: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) });if (after) query.set('after', after);
-    query.set('view', 'LIFECYCLE_2');
-    return session.operationsRequest(path(code, '/handovers?' + query), value => parseLifecycleHandoverPage(value, site, limit, after));
+    query.set('view', 'ROUTING_2');
+    return session.operationsRequest(path(code, '/handovers?' + query), value => parseRoutedHandoverPage(value, site, limit, after));
   },
   readHandover: (code: string, id: string) => {
     const site = sites.get(code);if (!site || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
-    return session.operationsRequest(path(code, '/transfers/' + id + '/handover?view=LIFECYCLE_2'), value => parseLifecycleHandoverWorkspace(value, site, id));
+    return session.operationsRequest(path(code, '/transfers/' + id + '/handover?view=ROUTING_2'), value => parseRoutedHandoverWorkspace(value, site, id));
   },
-  writeHandover: (code: string, operation: HandoverOperation, command: HandoverCommand, key: string) => {
-    const site = sites.get(code);if (!site || !uuid(key) || !validHandoverCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+  writeHandover: (code: string, operation: HandoverOperation, command: RoutedHandoverCommand, key: string) => {
+    const site = sites.get(code);if (!site || !uuid(key) || !validRoutedHandoverCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const suffix = '/transfers/' + command.tripId + '/handover/' + (operation === 'SCAN' ? 'scans' : 'confirmations');
-    const body = command.scan ? { kind: command.scan.kind, value: command.scan.value } : {};
-    return session.operationsRequest(path(code, suffix), value => parseHandoverResult(value, site, key, operation, command), 'POST', body, key, command.expectedVersion);
+    const body = { ...(command.scan ? { kind: command.scan.kind, value: command.scan.value } : {}), routing: command.routing };
+    return session.operationsRequest(path(code, suffix + '?view=ROUTING_2'), value => parseRoutedHandoverResult(value, site, key, operation, command), 'POST', body, key, command.expectedVersion);
   },
-  handoverCommand: (code: string, key: string, operation: HandoverOperation, command: HandoverCommand) => {
-    const site = sites.get(code);if (!site || !uuid(key) || !validHandoverCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
-    return session.operationsRequest(path(code, '/handover-commands/' + key), value => parseHandoverResult(value, site, key, operation, command));
+  handoverCommand: (code: string, key: string, operation: HandoverOperation, command: RoutedHandoverCommand) => {
+    const site = sites.get(code);if (!site || !uuid(key) || !validRoutedHandoverCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/handover-commands/' + key + '?view=ROUTING_2'), value => parseRoutedHandoverResult(value, site, key, operation, command));
   },
   listTransfers: (code: string, filters: TripFilters = {}, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || filters.driverId !== undefined && !uuid(filters.driverId) || filters.code !== undefined && (!filters.code.trim() || filters.code.trim() !== filters.code || filters.code.length > 80) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));

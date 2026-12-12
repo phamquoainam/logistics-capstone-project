@@ -7,9 +7,9 @@ async function setup(context:BrowserContext,business=false){
   await businessToolsFixture(context);
   const base=business?'/api/v1/merchant-organizations/'+toolsContext.organizationId:'/api/v1/customer';
   const scope={ownerKind:business?'BUSINESS':'PERSONAL',accountId:toolsAccount,organizationId:business?toolsContext.organizationId:null};
-  const state={ready:true,denied:false,foreign:false,unknownRead:false,total:1,readAt:null as string|null};
+  const state={malformedType:false,ready:true,denied:false,foreign:false,unknownRead:false,total:1,readAt:null as string|null};
   const calls:{method:string;path:string}[]=[];
-  const notice=(index=0)=>({id:toolsId(950+index),shipmentId:toolsId(index?2000+index:951),type:'HANDOVER',publishedAt:'2026-12-04T00:00:00Z',readAt:state.readAt});
+  const notice=(index=0)=>({id:toolsId(950+index),shipmentId:toolsId(index?2000+index:951),type:state.malformedType ? ['DELIVERY_COMPLETED'] : 'HANDOVER',publishedAt:'2026-12-04T00:00:00Z',readAt:state.readAt});
   await context.route('**/api/v1/**',async route=>{
     const request=route.request(),url=new URL(request.url()),path=url.pathname;
     if(!path.startsWith(base+'/shipment-notices'))return route.fallback();
@@ -37,6 +37,23 @@ for(const business of [false,true])for(const width of [1280,390]){
     await page.reload();await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 0');
     expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(1);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await expect(center).not.toContainText(toolsAccount);await expect(center).not.toContainText(toolsId(951));
+  });
+}
+for (const business of [false, true]) {
+  test((business ? 'Business' : 'Personal') + ' rejects a malformed delivery notice and recovers on reload', async ({ page, context }) => {
+    const api = await setup(context, business);
+    api.state.malformedType = true;
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 900 });
+    await page.goto(api.path);
+    const center = page.locator('.sn-center');
+    await expect(center.getByRole('alert')).toBeVisible();
+    await expect(center.locator('.sn-list')).toHaveCount(0);
+    await expect(center.getByRole('link', { name: 'Xem hành trình' })).toHaveCount(0);
+    await expect(center.getByRole('button', { name: 'Đánh dấu đã đọc' })).toHaveCount(0);
+    api.state.malformedType = false;
+    await center.getByRole('button', { name: 'Tải lại thông báo' }).click();
+    await expect(center.getByRole('link', { name: 'Xem hành trình' })).toHaveAttribute('href', api.shipmentPath);
+    expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(0);
   });
 }
 test('source unavailable has no successful empty inbox or fabricated zero badge',async({page,context})=>{
@@ -136,5 +153,59 @@ for (const [business, width] of [[false, 390], [true, 1280]] as const) {
       expect(focus.visible).toBe(true);
       expect(focus.contrast).toBeGreaterThanOrEqual(3);
     }
+  });
+}
+
+for (const business of [false, true]) {
+  test(`${business ? 'Business' : 'Personal'} keeps the header and inbox unread counts in sync when paging`, async ({ page, context }) => {
+    const api = await setup(context, business);
+    api.state.total = 21;
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
+    await page.goto(api.path);
+    const center = page.locator('.sn-center');
+    const entry = page.locator('.sn-entry');
+    await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 21');
+    await expect(entry.locator('.sn-count')).toHaveText('21');
+
+    const reads = () => api.calls.filter(call => call.path.endsWith('/unread-count')).length;
+    const before = reads();
+    // Another session read the notices while this page was open.
+    api.state.readAt = '2026-12-04T00:01:00Z';
+    await center.getByRole('button', { name: 'Trang tiếp', exact: true }).click();
+    await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 0');
+    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 0 chưa đọc');
+    await expect(entry.locator('.sn-count')).toHaveCount(0);
+    expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(0);
+    expect(reads()).toBe(before + 1);
+  });
+}
+
+for (const business of [false, true]) {
+  test(`${business ? 'Business' : 'Personal'} updates the badge after leaving the inbox during acknowledgement`, async ({ page, context }) => {
+    const api = await setup(context, business);
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await context.route('**/shipment-notices/*/read', async route => {
+      await pending;
+      await route.fallback();
+    });
+    await page.goto(api.path);
+    const entry = page.locator('.sn-entry');
+    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 1 chưa đọc');
+    const started = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/read'));
+    await page.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true }).click();
+    await started;
+    try {
+      await page.getByRole('link', { name: 'Xem hành trình', exact: true }).click();
+      await expect(page.locator('.sn-center')).toHaveCount(0);
+      await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 1 chưa đọc');
+    } finally {
+      release();
+    }
+    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 0 chưa đọc');
+    await expect(entry.locator('.sn-count')).toHaveCount(0);
+    expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(1);
+    expect(new URL(page.url()).pathname).toBe(api.shipmentPath.split('?')[0]);
   });
 }

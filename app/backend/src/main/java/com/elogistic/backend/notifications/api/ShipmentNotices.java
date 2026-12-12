@@ -52,6 +52,9 @@ public interface ShipmentNotices {
     default void requireSourcesAvailable(){throw new Failure("NOTICE_SOURCE_UNAVAILABLE");}
     /** Read-side owning source verification; no body metadata or synthetic key. */
     default void requireSourceCurrent(Source event){throw new Failure("NOTICE_SOURCE_UNAVAILABLE");}
+    /** Worker replay only. True requires an immutable publication with the
+     * exact source and current recipient. False retains normal reconciliation. */
+    default boolean alreadyPublished(SourceAdmission admission,Source event){return false;}
     UUID enqueue(SourceAdmission admission,Source event);
     Outcome publish(SourceAdmission admission,Source event);
     Page list(InboxAccess access,int page);

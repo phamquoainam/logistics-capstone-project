@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { operationsClient } from './operations-client';
+import { CustomerApiError } from './client';
+import type { AssignmentLoad } from './delivery-assignments';
+import type { ReleaseCommand, ReleaseResult, ReleaseWorkspace } from './station-delivery-release';
+
+type Pending = { actor: string; site: string; assignment: AssignmentLoad; key: string; command: ReleaseCommand };
+// Only the current tab's memory. No credential, barcode or attestation is placed
+// in local/session storage. Remount can explicitly recover the same original key;
+// full reload instead reads actual persisted scans/confirmation/movement.
+const pendingRequests = new Map<string, Pending>();
+operationsClient.subscribe(() => {
+  const snapshot = operationsClient.getSnapshot();
+  const actor = snapshot.status === 'authenticated' ? snapshot.subject?.accountId : undefined;
+  for (const [key, request] of pendingRequests) if (!actor || request.actor !== actor) pendingRequests.delete(key);
+});
+function message(error: unknown) {
+  if (error instanceof CustomerApiError) {
+    if (error.status === 401) return 'Phiên Operations đã hết hiệu lực. Vui lòng đăng nhập lại.';
+    if (error.status === 403) return 'Bạn chưa có đủ quyền bàn giao tại Station này.';
+    if (error.status === 404 || error.status === 409 || error.status === 412) return 'Phân công hoặc hiện trạng kiện đã thay đổi. Đọc lại dữ liệu trước khi tiếp tục.';
+    if (error.status === 400 || error.status === 428) return 'Kiểm tra mã kiện và xác nhận kiểm tra đầy đủ tải hàng.';
+  }
+  return 'Chưa thể xác minh kết quả. Giữ nguyên yêu cầu để kiểm tra hoặc thử lại.';
+}
+export default function StationDeliveryReleasePanel({ site, assignment, disabled, onBusy, onDenied }: {
+  site: string; assignment: AssignmentLoad; disabled: boolean; onBusy: (busy: boolean) => void; onDenied: (failure: CustomerApiError) => void;
+}) {
+  const session = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot);
+  const actor = session.status === 'authenticated' ? session.subject?.accountId ?? '' : '';
+  const authority = session.status === 'authenticated' ? JSON.stringify(session.subject) : '';
+  const binding = [authority, site, assignment.assignment.id, assignment.assignment.version, assignment.assignment.courierId].join('|');
+  const [projection, setProjection] = useState<{ binding: string; value: ReleaseWorkspace }>(), [barcode, setBarcode] = useState('');
+  const workspace = projection?.binding === binding ? projection.value : undefined;
+  const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [checked, setChecked] = useState(false);
+  const [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [receiptRecord, setReceiptRecord] = useState<{ binding: string; value: ReleaseResult['receipt'] }>();
+  const receipt = receiptRecord?.binding === binding ? receiptRecord.value : undefined;
+  const generation = useRef(0), alive = useRef(false), running = useRef(false);
+  const barcodeInput = useRef<HTMLInputElement>(null);
+  const scanFocusBinding = useRef<string | undefined>(undefined);
+  // Reassignment retains the assignment ID, even when a later version returns to the same Courier.
+  const { id, siteId, version, courierId } = assignment.assignment;
+  const requestKey = JSON.stringify([actor, site, siteId, id, version, courierId]);
+  const currentPending = pendingRequests.get(requestKey);
+  const locked = disabled || reading || writing || uncertain;
+  const [scanError, setScanError] = useState('');
+  const hasBarcode = barcode.trim().length > 0;
+  const readyToCheck = !!workspace?.canConfirm && !hasBarcode;
+  const invalidateRelease = useCallback((failure: unknown) => {
+    if (!(failure instanceof CustomerApiError)) return;
+    if (failure.status === 401 || failure.status === 403) {
+      pendingRequests.delete(requestKey);
+      setUncertain(false);
+    } else if (![404, 409, 412].includes(failure.status) && failure.code !== 'RESPONSE_INVALID') {
+      return;
+    }
+    // A GET may return a newer load for the same assignment ID. Recheck Assignment
+    // independently. A failed read must not discard an unresolved write's key.
+    setReceiptRecord(undefined);
+    setBarcode('');
+    setChecked(false);
+    onDenied(failure);
+  }, [onDenied, requestKey]);
+  const load = useCallback(async (focusAfterScan = false) => {
+    const turn = ++generation.current;
+    scanFocusBinding.current = undefined;
+    setReading(true);setProjection(undefined);setError('');setScanError('');setChecked(false);
+    try {
+      const result = await operationsClient.readDeliveryRelease(site, assignment);
+      if (alive.current && turn === generation.current) {
+        if (focusAfterScan) scanFocusBinding.current = binding;
+        setProjection({ binding, value: result });
+      }
+    }
+    catch (failure) { if (alive.current && turn === generation.current) {setError(message(failure));invalidateRelease(failure);} }
+    finally { if (alive.current && turn === generation.current) setReading(false); }
+  }, [site, assignment, binding, invalidateRelease]);
+  useEffect(() => {
+    alive.current = true;generation.current++;setReceiptRecord(undefined);setBarcode('');setChecked(false);
+    for (const [key, request] of pendingRequests) {
+      const prior = request.assignment.assignment;
+      if (request.actor !== actor || (prior.id === id && prior.siteId === siteId && prior.version < version)) {
+        pendingRequests.delete(key);
+      }
+    }
+    setUncertain(pendingRequests.has(requestKey));if (actor) void load();else {setProjection(undefined);setReading(false);}
+    return () => {alive.current = false;};
+  }, [actor, authority, site, assignment, id, siteId, version, requestKey, load]);
+  useEffect(() => {onBusy(reading || writing || uncertain);return () => onBusy(false);}, [reading, writing, uncertain, onBusy]);
+  useEffect(() => {
+    if (locked || scanFocusBinding.current !== binding) return;
+    scanFocusBinding.current = undefined;
+    if (workspace && !workspace.completed && document.activeElement === document.body) barcodeInput.current?.focus();
+  }, [binding, locked, workspace]);
+  async function submit(operation: 'SCAN' | 'CONFIRM', retry = false) {
+    if (running.current || !actor || disabled || reading) return;
+    if (!retry) {
+      if (pendingRequests.has(requestKey) || !workspace || workspace.completed) return;
+      let command: ReleaseCommand;
+      const reference = workspace.load.reference;
+      if (operation === 'SCAN') {
+        const label = assignment.labels.find(item => item.barcode === barcode.trim());
+        if (!label || workspace.scans.parcelIds.includes(label.parcelId)) {
+          setScanError(label ? 'Kiện này đã được quét. Kiểm tra mã kiện tiếp theo hoặc xóa mã.' : 'Mã kiện không thuộc tải này. Kiểm tra lại kiện và danh sách bàn giao.');
+          barcodeInput.current?.focus();
+          barcodeInput.current?.select();
+          return;
+        }
+        command = { reference, operation, scan: { ...label } };
+      } else {
+        if (!checked || !readyToCheck) return;
+        command = { reference, operation, loadChecked: true };
+      }
+      pendingRequests.set(requestKey, { actor, site, assignment, key: crypto.randomUUID(), command });
+    }
+    const current = pendingRequests.get(requestKey);
+    if (!current || current.actor !== actor || current.site !== site || current.assignment.assignment.id !== assignment.assignment.id) return;
+    const focusAfterScan = !retry && operation === 'SCAN' && !!barcodeInput.current?.form?.contains(document.activeElement);
+    const turn = ++generation.current;running.current = true;setWriting(true);setUncertain(false);setError('');setChecked(false);
+    try {
+      const result = await operationsClient.writeDeliveryRelease(current.site, current.assignment, current.command, current.key);
+      if (pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
+      if (alive.current && turn === generation.current) {setReceiptRecord({ binding, value: result.receipt });setBarcode('');setWriting(false);await load(focusAfterScan);}
+    } catch (failure) {
+      if (alive.current && turn === generation.current) {
+        setProjection(undefined);setError(message(failure));
+        const definite = failure instanceof CustomerApiError && [400, 401, 403, 404, 409, 412, 428].includes(failure.status ?? 0);
+        if (definite && pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
+        setUncertain(!definite);
+        invalidateRelease(failure);
+      }
+    } finally {running.current = false;if (alive.current) setWriting(false);}
+  }
+  return <section className="da-confirm" aria-labelledby="delivery-release-title">
+    <h2 id="delivery-release-title">Bàn giao cho Courier</h2>
+    {reading && <p role="status">Đang xác minh tải hàng hiện hành…</p>}
+    {error && <p role="alert">{error}</p>}
+    {uncertain && currentPending && <div role="status"><p>Chưa xác định kết quả yêu cầu {currentPending.key}. Thử lại đúng yêu cầu đang giữ.</p><button disabled={reading || writing || disabled} onClick={() => void submit(currentPending.command.operation, true)}>Thử lại yêu cầu bàn giao</button></div>}
+    {!uncertain && <button disabled={writing || reading} onClick={() => void load()}>Đọc lại bàn giao</button>}
+    {workspace && <>
+      {!workspace.completed && <p>{workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện đã quét bởi phiên Operations hiện tại.</p>}
+      {workspace.completed ? <p role="status">Đã bàn giao toàn bộ tải cho Courier lúc {new Date(workspace.completed.confirmedAt).toLocaleString('vi-VN')}.</p>
+        : <p>{workspace.courierConfirmed ? 'Courier đã xác nhận nhận tải. Đối chiếu đầy đủ kiện trước khi bàn giao.' : 'Đang chờ Courier xác nhận nhận tải. Một phía xác nhận chưa chuyển quyền giữ hàng.'}</p>}
+      <div className="si-table da-release-items" tabIndex={0} aria-label="Danh sách kiện bàn giao">
+        <table>
+          <caption>{workspace.completed ? `Kiện đã bàn giao (${workspace.load.items.length})` : 'Toàn bộ kiện cần bàn giao'}</caption>
+          <thead><tr><th scope="col">Mã kiện</th><th scope="col">{workspace.completed ? 'Trạng thái bàn giao' : 'Kiểm tra tại Station'}</th></tr></thead>
+          <tbody>{assignment.labels.map(label => {
+            const scanStatus = workspace.scans.parcelIds.includes(label.parcelId) ? 'Đã quét' : 'Chưa quét';
+            return <tr key={label.parcelId}><td><code>{label.barcode}</code></td><td>{workspace.completed ? 'Đã bàn giao' : scanStatus}</td></tr>;
+          })}</tbody>
+        </table>
+      </div>
+      {!workspace.completed && <>
+        <form onSubmit={event => {event.preventDefault();void submit('SCAN');}}>
+          <label htmlFor="delivery-release-barcode">Quét hoặc nhập mã kiện</label>
+          <input ref={barcodeInput} id="delivery-release-barcode" value={barcode} autoComplete="off" disabled={locked}
+            aria-invalid={!!scanError} aria-describedby={scanError || (hasBarcode && workspace.canConfirm) ? 'delivery-release-feedback' : undefined}
+            onChange={event => {
+              setBarcode(event.target.value);
+              setScanError('');
+              setChecked(false);
+            }} />
+          <button disabled={locked || !hasBarcode}>Ghi nhận kiện</button>
+          {scanError ? <p id="delivery-release-feedback" role="alert">{scanError}</p>
+            : hasBarcode && workspace.canConfirm && <p id="delivery-release-feedback" role="status">Đã quét đủ kiện. Kiểm tra mã vừa nhập và xóa mã trước khi xác nhận bàn giao.</p>}
+        </form>
+        <label className="da-check"><input type="checkbox" checked={checked} disabled={locked || !readyToCheck} onChange={event => setChecked(event.target.checked)} />Tôi đã đối chiếu toàn bộ tải hàng với Courier và danh sách kiện.</label>
+        <button className="cp-primary" disabled={locked || !checked || !readyToCheck} onClick={() => void submit('CONFIRM')}>Xác nhận bàn giao toàn bộ tải</button>
+      </>}
+    </>}
+    {receipt && <p role="status">Đã ghi nhận yêu cầu {receipt.operationId}{receipt.replayed ? ' · đã khôi phục kết quả cũ' : ''}.</p>}
+  </section>;
+}

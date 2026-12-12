@@ -3,6 +3,7 @@ package com.elogistic.backend.identity.internal.infrastructure;
 import com.elogistic.backend.dispatch.api.*;
 import com.elogistic.backend.dispatch.internal.infrastructure.*;
 import com.elogistic.backend.identity.api.*;
+import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
 import com.elogistic.backend.identity.internal.application.IdentitySessions;
 import com.elogistic.backend.identity.internal.application.port.*;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcOperationsCoverageReads;
@@ -35,7 +36,7 @@ final class StationSortingCommandPostgresCases {
         var r=item.proposedRoute();return new StationSorting.Command(item.parcelId(),item.handlingVersion(),
             new StationSorting.RouteReference(r.destinationSiteId(),r.linkId(),r.linkVersion(),r.originSiteVersion(),r.destinationSiteVersion()),version,reason);
     }
-    static StationSortingWorkflow workflow(DataSource source,JdbcOperationalStaffAdmission admission){
+    static StationSortingWorkflow workflow(DataSource source,OperationalStaffAdmission admission){
         var parcels=new JdbcStationParcelReads(source,true);
         var beans=new StaticListableBeanFactory();beans.addBean("routing",new JdbcStationParcelRoutingReads(source,parcels,new JdbcHistoricalTariffServices(source,true),true));
         return new StationSortingWorkflow(admission,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),parcels,
@@ -157,14 +158,15 @@ final class StationSortingCommandPostgresCases {
             Instant nextFrom=Instant.now().truncatedTo(ChronoUnit.MICROS),nextUntil=nextFrom.plusSeconds(3600);
             var continuing=new WorkforceCommands.ScopeMutation(invited.targetId(),version+3,"GRANT_SITE",site,null,"STATION_SORT_WRITE",nextFrom,nextUntil,"Owned Sorting Coverage expiry verification");
             administration.execute(request,invited.targetId(),c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),continuing);return assignments.grant(grantAccess(c,plan),new WorkforceSiteAssignments.GrantInput(site,"STATION_SORT_WRITE",nextFrom,nextUntil));});
-            // Wait outside the business transaction, then cross a real published Coverage boundary.
-            long windowDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
-            while(Instant.now().isBefore(coverageEnds.minusSeconds(5))){assertTrue(System.nanoTime()<windowDeadline,"SORTING_COVERAGE_WINDOW_DEADLINE");Thread.sleep(25);}
-            assertTrue(Instant.now().isBefore(coverageEnds.minusSeconds(2)),"The initial finite Coverage must still be active before staging");
+            // Prepare authentication and the read-only command before approaching the real Coverage boundary.
             try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
                 var admission=admission(source,login.access());var flow=workflow(source,admission);
                 var item=admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.list(c,site,null,null,25)).items().getFirst();UUID lateKey=UUID.randomUUID();
                 var original=command(item,item.currentDecision().version(),"Owned real Coverage expiry rollback");var staged=new java.util.concurrent.atomic.AtomicBoolean();
+                // Keep the same real boundary and finite deadlines; login/list are outside this final staging window.
+                long windowDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
+                while(Instant.now().isBefore(coverageEnds.minusSeconds(5))){assertTrue(System.nanoTime()<windowDeadline,"SORTING_COVERAGE_WINDOW_DEADLINE");Thread.sleep(25);}
+                assertTrue(Instant.now().isBefore(coverageEnds.minusSeconds(2)),"The initial finite Coverage must still be active before staging");
                 RuntimeException denied=assertThrows(RuntimeException.class,()->admission.execute("scoped-issued-ops",UUID.randomUUID(),c->{
                     var result=flow.confirm(c,site,lateKey,original);staged.set(true);assertTrue(result.decision().decidedAt().isBefore(coverageEnds));
                     var live=new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST").read(new StationInventory.Access(){
@@ -175,7 +177,7 @@ final class StationSortingCommandPostgresCases {
                         @Override public int getOrder(){return Integer.MIN_VALUE;}
                         @Override public void beforeCommit(boolean readOnly){long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);while(Instant.now().isBefore(coverageEnds.plusMillis(500))){assertTrue(System.nanoTime()<deadline,"SORTING_REAL_COVERAGE_EXPIRY_DEADLINE");try{Thread.sleep(20);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}}}
                     });return result;
-                }));assertTrue(staged.get());boolean classified=false;
+                }));assertTrue(staged.get(),()->"SORTING_EXPECTED_STAGED_BEFORE_EXPIRY_BUT_"+denied.getClass().getSimpleName());boolean classified=false;
                 for(Throwable cause=denied;cause!=null;cause=cause.getCause())if(cause instanceof java.sql.SQLException sql&&sql.getMessage().lines().findFirst().orElse("").equals("ERROR: ROUTE_STALE"))classified=true;
                 assertTrue(classified,"Deferred native completion must reject the expired producer Coverage window");
                 assertEquals(item.currentDecision().version(),admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.detail(c,site,item.parcelId())).currentDecision().version());

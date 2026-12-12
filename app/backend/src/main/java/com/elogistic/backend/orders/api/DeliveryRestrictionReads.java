@@ -81,6 +81,20 @@ public interface DeliveryRestrictionReads {
         throw new IllegalStateException("DELIVERY_RESTRICTION_SOURCE_UNAVAILABLE");
     }
     /**
+     * Exact existing restriction facts under the distinct current Dispatch-issued
+     * reroute Trip proof, including a genuine Courier-held load. Never fabricate
+     * Site holding or infer CLEAR from availability. Same writable READ_COMMITTED
+     * resource/thread/Connection and exact Trip binding before/after the callback;
+     * the issuer retains private Trip/authority checks and locks through commit.
+     * The provider retains private source/policy checks without reusing an expired
+     * public TripAccess. Existing View/dispositions/policy/locking are unchanged.
+     * Legacy providers fail closed; this method issues no authority or mutation.
+     */
+    default <T> T readForTrip(StationParcelRoutingReads.TripAccess access,
+            StationParcelReads.Binding binding, Function<View, T> projection) {
+        throw new IllegalStateException("DELIVERY_RESTRICTION_SOURCE_UNAVAILABLE");
+    }
+    /**
      * Access is an issued current-held Operations proof, not caller-authored IDs.
      * A provider must recheck it and the source at read/commit. A returned source
      * revision is historical evidence, never authority for later assignment/release.

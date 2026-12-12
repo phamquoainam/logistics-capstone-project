@@ -139,6 +139,32 @@ _NETWORK_SOURCES = {
 }
 
 
+
+def notice_failure_context(suite, method, text, stack):
+    """Bounded context for the observed storage case; never raw diagnostics.
+
+    An unavailable classification locates the failed observation, not its cause.
+    It cannot change the report verifier's failed result or authorize a retry.
+    """
+    if (suite != 'com.elogistic.backend.demo.PostgresTestcontainersTests' or
+            method != 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'):
+        return {}
+    result = {}
+    if re.search(r'(?<![A-Z_])NOTICE_SOURCE_UNAVAILABLE(?![A-Z_])', text):
+        result['kind'] = 'NOTICE_SOURCE_UNAVAILABLE'
+    allowed = frozenset(('freshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency',
+        'scopedCommands', 'noticeOwnerBindings', 'initialOwnerReadScope', 'retainedConsumerSqlBindings'))
+    pattern = (r'at com\.elogistic\.backend\.workflow\.internal\.web\.'
+        r'ShipmentNoticePersistencePostgresCases\.([A-Za-z]+)'
+        r'\(ShipmentNoticePersistencePostgresCases\.java:([0-9]{1,3})\)')
+    for line in stack.splitlines():
+        match = re.fullmatch(pattern, line.strip())
+        if match is not None and match[1] in allowed and 0 < int(match[2]) <= 450:
+            result['location'] = {'source': 'ShipmentNoticePersistencePostgresCases.java', 'line': int(match[2])}
+            break
+    return result
+
+
 def operations_failure_locations(directory):
     """Read only fixed failure enums and allowlisted owning source locations."""
     result = {'cases': [], 'unavailable': 0}
@@ -168,40 +194,6 @@ def operations_failure_locations(directory):
     except (OSError, ValueError, UnicodeError):
         result['unavailable'] = 1
     return result
-
-
-def _customer_station_fence_lines(lines):
-    """Derive only the unique literal Station test's top-level source boundaries."""
-    if not isinstance(lines, list) or len(lines) > 4096 or len(_CUSTOMER_STATION_SOURCES) != 1:
-        return None
-    name = next(iter(_CUSTOMER_STATION_SOURCES))
-    prefix = "test('" + name + "',"
-    starts = [i for i, line in enumerate(lines) if isinstance(line, str) and line.startswith(prefix)]
-    if len(starts) != 1:
-        return None
-    start = starts[0]
-    for end in range(start + 1, len(lines)):
-        if not isinstance(lines[end], str) or lines[end].startswith('test('):
-            return None
-        if lines[end] == '});':
-            return start + 1, end + 1
-    return None
-
-
-def _customer_station_fence():
-    """Read the fixed trusted checkout source, never a path from a report."""
-    root = Path(__file__).resolve().parents[2]
-    path = root / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
-    try:
-        if path.is_symlink() or not path.resolve().is_relative_to(root) or not path.is_file():
-            return None
-        with path.open('rb') as stream:
-            raw = stream.read(262145)
-        if len(raw) > 262144:
-            return None
-        return _customer_station_fence_lines(raw.decode('utf-8').splitlines())
-    except (OSError, UnicodeError, ValueError, RuntimeError):
-        return None
 
 
 # These labels name only the three already-allowlisted owning Network cases.
@@ -250,6 +242,39 @@ def _network_observation_lines(errors):
             if filename == 'network.spec.ts':
                 locations.add(int(line))
     return sorted(locations)
+
+def _customer_station_fence_lines(lines):
+    """Derive only the unique literal Station test's top-level source boundaries."""
+    if not isinstance(lines, list) or len(lines) > 4096 or len(_CUSTOMER_STATION_SOURCES) != 1:
+        return None
+    name = next(iter(_CUSTOMER_STATION_SOURCES))
+    prefix = "test('" + name + "',"
+    starts = [i for i, line in enumerate(lines) if isinstance(line, str) and line.startswith(prefix)]
+    if len(starts) != 1:
+        return None
+    start = starts[0]
+    for end in range(start + 1, len(lines)):
+        if not isinstance(lines[end], str) or lines[end].startswith('test('):
+            return None
+        if lines[end] == '});':
+            return start + 1, end + 1
+    return None
+
+
+def _customer_station_fence():
+    """Read the fixed trusted checkout source, never a path from a report."""
+    root = Path(__file__).resolve().parents[2]
+    path = root / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
+    try:
+        if path.is_symlink() or not path.resolve().is_relative_to(root) or not path.is_file():
+            return None
+        with path.open('rb') as stream:
+            raw = stream.read(262145)
+        if len(raw) > 262144:
+            return None
+        return _customer_station_fence_lines(raw.decode('utf-8').splitlines())
+    except (OSError, UnicodeError, ValueError, RuntimeError):
+        return None
 
 
 def _customer_station_line(errors):
@@ -460,6 +485,7 @@ def classify(source, inventory, max_file_bytes=32 * 1024 * 1024):
                 location = network_failure_location(name, method, error.text or '')
                 if location is not None:
                     entry['location'] = location
+                entry.update(notice_failure_context(name, method, text, error.text or ''))
                 result['cases'].append(entry)
         except (OSError, ValueError, ET.ParseError):
             result['unavailable_reports'] += 1

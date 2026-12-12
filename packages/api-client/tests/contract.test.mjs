@@ -1,14 +1,37 @@
+import './linehaul-route.test.mjs';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { loadContract, checkContract, fixtureValidator, redocly, tempDirectory } from '../scripts/contract-lib.mjs';
+import { loadContract, checkContract, readSourceOperations, fixtureValidator, redocly, tempDirectory } from '../scripts/contract-lib.mjs';
 
 let contract;
 before(() => { contract = loadContract(); });
 
 test('source inventory, DTO properties, authorization and wire metadata match the current backend', () => {
   assert.deepEqual(checkContract(contract), []);
+});
+
+test('Demo inventory excludes inactive controllers and checks potentially active mappings', () => {
+  const root = tempDirectory('inventory-');
+  const file = resolve(root, 'TestController.java');
+  const controller = (profile, mapping, methodProfile = '') => writeFileSync(file, [
+    'import org.springframework.context.annotation.Profile;',
+    '@RestController', profile, 'class TestController {', methodProfile, mapping, 'void read() {}', '}',
+  ].join('\n'));
+  const unsupported = '@GetMapping(value = "/api/demo/v1/new")';
+  for (const required of ['customer', 'identity', 'customer & identity', 'demo & identity']) {
+    controller('@Profile("' + required + '")', unsupported);
+    assert.deepEqual(readSourceOperations(root), []);
+  }
+  for (const profile of ['', '@Profile("demo")', '@Profile("demo | customer")', '@Profile("!identity")']) {
+    controller(profile, unsupported);
+    assert.throws(() => readSourceOperations(root), /Unsupported controller mapping/);
+  }
+  controller('', unsupported, '@Profile("customer")');
+  assert.throws(() => readSourceOperations(root), /Unsupported controller mapping/);
+  controller('', '@GetMapping("/api/demo/v1/new")');
+  assert.deepEqual(readSourceOperations(root), [{ method: 'get', path: '/api/demo/v1/new', file: 'TestController.java' }]);
 });
 
 for (const [name, mutate, expected] of [

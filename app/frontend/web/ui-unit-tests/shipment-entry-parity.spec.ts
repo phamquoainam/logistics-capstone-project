@@ -93,7 +93,7 @@ test('Merchant without write rights cannot create or request review', async ({ p
 async function shippingFixture(context: BrowserContext, lostBooking = false, expiresSoon = false, lostAssignment = false) {
   const api = await fixture(context, false, true, true), qid = '10000000-0000-4000-8000-000000000003', sid = '10000000-0000-4000-8000-000000000004', contractId = '10000000-0000-4000-8000-000000000005';
   let quote: Record<string, unknown>, booked = false, bookings = 0, quotes = 0, assignmentVersion = 0, assignmentWrites = 0;
-  const managementRequests: string[] = [], exportRequests: string[] = [];
+  const managementRequests: string[] = [], exportRequests: string[] = [], trackingRequests: string[] = [];
   const routeData = { datasetVersion: 'ARGO-SIM-COVERAGE-1', originCode: 'SIM-A1', destinationCode: 'SIM-A2', classification: 'INTRA', dropOffCode: 'SIM-DROP-A1' };
   await context.route('**/api/v1/merchant-organizations/**', async route => {
     const req = route.request(), path = new URL(req.url()).pathname, now = Date.now(), base = '/api/v1/merchant-organizations/' + organizationA;
@@ -109,6 +109,15 @@ async function shippingFixture(context: BrowserContext, lostBooking = false, exp
     if (path.endsWith('/bookings')) { bookings++; booked = true; expect(req.postDataJSON()).toEqual({ quoteId: qid }); return lostBooking ? route.abort('failed') : reply(record(), 201, '"v1"'); }
     if (path.includes('/shipping-booking-receipts/')) return reply({ targetId: sid, outcome: 'COMMITTED' });
     if (path === base + '/shipment-preparations/' + id && booked) return reply({ id, organizationId: organizationA, facilityId: null, creatorAccountId: account, state: 'BOOKED', preparationState: 'DRAFT', version: 2, input: record().shipment.input, sourceChannel: null, sourceOrderReference: null, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(), allowedActions: [] }, 200, '"v2"');
+    if (booked && req.method() === 'GET' && path === base + '/shipments/' + sid + '/tracking') {
+      const query = new URL(req.url()).searchParams;
+      expect(query.get('limit')).toBe('20');
+      expect(query.has('afterEvent')).toBe(false);
+      // The original handover endpoint omits schemaVersion.
+      trackingRequests.push(query.get('schemaVersion') ?? 'PRIVATE_LINEHAUL_TRACKING_1');
+      // The owner can still read the booking when the later tracking sources are unavailable.
+      return reply({ code: 'TRACKING_SOURCE_UNAVAILABLE' }, 503);
+    }
     if (path === base + '/shipments/' + sid && booked) return reply(record(), 200, '"v1"');
     if (path === base + '/shipments' && new URL(req.url()).searchParams.get('view') === 'management') { managementRequests.push(new URL(req.url()).search); const page = Number(new URL(req.url()).searchParams.get('page') ?? 0); return reply({ schemaVersion: 'ORGANIZATION_MANAGEMENT_2', generatedAt: new Date(now).toISOString(), timeZone: 'Asia/Ho_Chi_Minh', summary: { bookedShipments: booked ? '1' : '0', waitingForHandover: booked ? '1' : '0', unassigned: booked && !assignmentVersion ? '1' : '0', confirmedFeesVnd: booked ? '25000' : '0', unpaidFeesVnd: booked ? '25000' : '0' }, total: booked ? '1' : '0', page, size: 20, hasNext: false, items: booked && page === 0 ? [{ record: record(), handling: { shipmentId: sid, state: 'WAITING_FOR_HANDOVER', version: 0, parcels: [{ parcelId: qid, parcelNumber: 1, barcode: 'AP-P-' + qid.replaceAll('-', ''), state: 'NOT_ACCEPTED' }], events: [], labelAvailable: true, simulation: true }, status: 'WAITING_FOR_HANDOVER', source: { sourceChannel: null, sourceOrderReference: null, facilityId: null, importJobIds: [] }, assignment: assignment(), allowedActions: ['READ_LABEL', 'EXPORT', 'EXPORT_PII', 'ASSIGN'] }] : [] }); }
     if (path === base + '/shipments') return reply({ items: booked ? [record()] : [], page: 0, size: 20, hasNext: false });
@@ -120,14 +129,32 @@ async function shippingFixture(context: BrowserContext, lostBooking = false, exp
     if (path.endsWith('/labels')) return route.fulfill({ contentType: 'application/pdf', headers: { 'Cache-Control': 'no-store' }, body: '%PDF-Synthetic UI fixture only' });
     return route.fallback();
   });
-  return { api, bookings: () => bookings, quotes: () => quotes, managementRequests, exportRequests, assignmentWrites: () => assignmentWrites };
+  return { api, bookings: () => bookings, quotes: () => quotes, managementRequests, exportRequests, trackingRequests, assignmentWrites: () => assignmentWrites };
 }
 async function bookForManagement(page: Page) {
   await page.goto('/merchant/' + organizationA + '/create'); await fill(page); await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByLabel('Kiện hàng đã lưu')).toBeVisible();
 }
 test('Management filters survive detail, eight tabs and return without duplicated list screens', async ({ page, context }) => {
   const api = await shippingFixture(context); await bookForManagement(page); const path = '/merchant/' + organizationA + '/shipments'; await page.goto(path + '?category=WAITING&sourceChannel=WEB&sort=FEE_DESC'); await expect(page.getByRole('heading', { name: 'Quản lý vận đơn', exact: true })).toBeVisible(); await expect(page.locator('.om-table tbody tr')).toHaveCount(1); expect(api.managementRequests.some(q => q.includes('sourceChannel=WEB') && q.includes('status=WAITING_FOR_HANDOVER'))).toBe(true);
-  await page.getByRole('link', { name: 'Xem chi tiết', exact: true }).click(); await expect(page.getByRole('tab')).toHaveCount(8); await page.getByRole('tab', { name: 'Kiện hàng', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('AP-P-'); await page.getByRole('tab', { name: 'Hành trình', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('Chưa có sự kiện Carrier'); await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('Chưa có thay đổi phân công'); await page.getByRole('tab', { name: 'Lịch sử', exact: true }).press('Home'); await expect(page.getByRole('tab', { name: 'Tổng quan', exact: true })).toHaveAttribute('aria-selected', 'true'); await page.getByRole('link', { name: 'Danh sách vận đơn', exact: true }).click(); await expect(page).toHaveURL(/category=WAITING/); await expect(page.locator('input[name=sourceChannel]')).toHaveValue('WEB');
+  await page.getByRole('link', { name: 'Xem chi tiết', exact: true }).click();
+  await expect(page.getByRole('tab')).toHaveCount(8);
+  await page.getByRole('tab', { name: 'Kiện hàng', exact: true }).click();
+  await expect(page.getByRole('tabpanel')).toContainText('AP-P-');
+  await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();
+  const panel = page.getByRole('tabpanel');
+  await expect(panel).toContainText('Chưa có sự kiện Carrier');
+  await expect(panel.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' }).getByRole('alert')).toContainText('Chưa tải được nguồn hành trình');
+  await expect(panel.getByRole('region', { name: 'Xác nhận giao hàng đã ghi nhận' }).getByRole('alert')).toContainText('Chưa đọc được nguồn xác nhận giao hàng');
+  expect([...api.trackingRequests].sort()).toEqual([
+    'PRIVATE_DELIVERY_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_2',
+  ]);
+  await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
+  await expect(page.getByRole('tabpanel')).toContainText('Chưa có thay đổi phân công');
+  await page.getByRole('tab', { name: 'Lịch sử', exact: true }).press('Home');
+  await expect(page.getByRole('tab', { name: 'Tổng quan', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('link', { name: 'Danh sách vận đơn', exact: true }).click();
+  await expect(page).toHaveURL(/category=WAITING/);
+  await expect(page.locator('input[name=sourceChannel]')).toHaveValue('WEB');
   const calls = api.managementRequests.length; await page.getByRole('link', { name: 'Đang vận chuyển', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chưa mở dữ liệu vận chuyển Business' })).toBeVisible(); expect(api.managementRequests.length).toBe(calls); await expect(page.locator('.om-table')).toHaveCount(0);
 });
 test('Management assignment resolves unknown outcome through actor receipt without another PUT', async ({ page, context }) => {

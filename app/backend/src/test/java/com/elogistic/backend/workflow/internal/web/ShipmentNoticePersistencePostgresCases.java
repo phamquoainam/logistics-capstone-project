@@ -1,5 +1,6 @@
 package com.elogistic.backend.workflow.internal.web;
 
+import com.elogistic.backend.testsupport.ReviewedMigrationBaseline;
 import com.elogistic.backend.testsupport.*;
 import com.elogistic.backend.notifications.api.ShipmentNotices;
 import com.elogistic.backend.notifications.api.ShipmentNotices.*;
@@ -65,7 +66,7 @@ public final class ShipmentNoticePersistencePostgresCases {
             String old=snapshot(f),before=facts(f);
             String roles=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class);
             String memberships=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class);
-            assertEquals(8,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
+            assertEquals(ReviewedMigrationBaseline.pendingAfter("62"),f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertEquals(before,facts(f));
             // Every pre-existing object keeps its exact owner/ACL/security config.
             assertTrue(f.jdbc.queryForObject("SELECT (?::jsonb->'tables') <@ (?::jsonb->'tables') AND (?::jsonb->'functions') <@ (?::jsonb->'functions')",Boolean.class,old,snapshot(f),old,snapshot(f)));
@@ -204,7 +205,16 @@ public final class ShipmentNoticePersistencePostgresCases {
         var tx=new TransactionTemplate(new DataSourceTransactionManager(f.source));tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
         for(var event:List.copyOf(events.values())){
             assertEquals(Outcome.PUBLISHED,tx.execute(s->composition.process(event.id())));
-            assertEquals(Outcome.NO_WORK,tx.execute(s->composition.process(event.id())));
+            tx.executeWithoutResult(s->{
+                assertEquals(Outcome.NO_WORK,composition.process(event.id()));
+                // Inspect this transaction before commit releases its locks. NO_WORK alone
+                // also passes after a redundant INSERT and SELECT FOR UPDATE.
+                assertEquals(List.of("AccessShareLock"),f.jdbc.queryForList("""
+                    SELECT DISTINCT mode FROM pg_catalog.pg_locks
+                    WHERE pid=pg_catalog.pg_backend_pid() AND granted AND locktype='relation'
+                      AND relation='notification.shipment_notice'::regclass
+                    """,String.class));
+            });
             assertEquals(1,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=? AND state='PUBLISHED' AND attempts=1",Integer.class,event.id()));
             var notice=new Source(event.id(),SourceKind.TRANSFER,event.shipmentId(),event.shipmentId().equals(personal)?OwnerKind.PERSONAL:OwnerKind.BUSINESS,event.shipmentId().equals(personal)?owner:null,event.shipmentId().equals(personal)?null:(UUID)business.get("organization_id"),event.shipmentId().equals(personal)?null:(UUID)business.get("facility_id"),event.shipmentId().equals(personal)?owner:(UUID)business.get("creator_account_id"),Type.HANDOVER);
             tx.executeWithoutResult(s->composition.requireSourceCurrent(notice));
@@ -223,7 +233,7 @@ public final class ShipmentNoticePersistencePostgresCases {
         assertEquals(1,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=?",Integer.class,rollbackEvent));
     }
 
-    private static void scopedCommands(AdminDashboardPostgresCases f,UUID shipment,UUID owner,UUID foreign){
+    private static void scopedCommands(AdminDashboardPostgresCases f,UUID shipment,UUID owner,UUID foreign) throws SQLException{
         // Explicit component admission fixtures. There is no production binding,
         // issuer, worker or real Transfer/Delivery producer behind these objects.
         var tx=new TransactionTemplate(new DataSourceTransactionManager(f.source));
@@ -238,17 +248,51 @@ public final class ShipmentNoticePersistencePostgresCases {
             public void requireCurrent(){if(revoked)throw new ShipmentNotices.Failure("NOTICE_NOT_AUTHORIZED");}
             public UUID accountId(){return account;}public OwnerKind ownerKind(){return OwnerKind.PERSONAL;}
             public UUID organizationId(){return null;}public boolean organizationWide(){return false;}public Set<UUID> readableFacilities(){return Set.of();}
-            public void requireShipment(Source event){requireCurrent();assertEquals(account,event.recipientId());assertEquals(shipment,event.shipmentId());}
+            boolean sourceUnavailable;
+            public void requireShipment(Source event){
+                requireCurrent();
+                assertEquals(account,event.recipientId());
+                assertEquals(shipment,event.shipmentId());
+                if(sourceUnavailable)throw new ShipmentNotices.Failure("NOTICE_SOURCE_UNAVAILABLE");
+            }
         }
         var store=new JdbcShipmentNotices(f.source,Clock.systemUTC());var gate=new Gate();var inbox=new Inbox(owner);
         var event=new Source(UUID.randomUUID(),SourceKind.TRANSFER,shipment,OwnerKind.PERSONAL,owner,null,null,owner,Type.RECEIVING);
         assertEquals("NOTICE_TRANSACTION_REQUIRED",assertThrows(ShipmentNotices.Failure.class,()->store.enqueue(gate,event)).getMessage());
+        assertEquals("NOTICE_TRANSACTION_REQUIRED",assertThrows(ShipmentNotices.Failure.class,()->store.alreadyPublished(gate,event)).getMessage());
+        assertEquals(Boolean.FALSE,tx.execute(s->store.alreadyPublished(gate,event)));
         UUID id=tx.execute(s->store.enqueue(gate,event));assertEquals(id,tx.execute(s->store.enqueue(gate,event)));
+        assertEquals(Boolean.FALSE,tx.execute(s->store.alreadyPublished(gate,event)));
         long before=tx.execute(s->store.unread(inbox));
         assertEquals(Outcome.PUBLISHED,tx.execute(s->store.publish(gate,event)));assertEquals(Outcome.NO_WORK,tx.execute(s->store.publish(gate,event)));
+        assertEquals(Boolean.TRUE,tx.execute(s->store.alreadyPublished(gate,event)));
+        gate.recipient=Verification.INVALID;
+        assertEquals(Boolean.FALSE,tx.execute(s->store.alreadyPublished(gate,event)));
+        gate.recipient=Verification.CURRENT;gate.source=Verification.UNAVAILABLE;
+        assertEquals(Boolean.FALSE,tx.execute(s->store.alreadyPublished(gate,event)));
+        gate.source=Verification.CURRENT;
+        var conflict=new Source(event.eventId(),event.kind(),UUID.randomUUID(),OwnerKind.PERSONAL,owner,null,null,owner,event.type());
+        assertEquals("NOTICE_BINDING_CONFLICT",assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.alreadyPublished(gate,conflict))).getMessage());
         assertEquals(before+1,tx.execute(s->store.unread(inbox)).longValue());
         var read=tx.execute(s->store.markRead(inbox,id));assertNotNull(read.readAt());assertNotNull(read.publishedAt());
         assertEquals(read,tx.execute(s->store.markRead(inbox,id)));assertEquals(before,tx.execute(s->store.unread(inbox)).longValue());
+        // A committed read timestamp is immutable. An independent transaction
+        // holding this row must not block a replay or suppress source validation.
+        try(var holder=f.db.runtimeConnection()){
+            holder.setAutoCommit(false);
+            try(var lock=holder.prepareStatement("SELECT id FROM notification.shipment_notice WHERE id=? FOR UPDATE")){
+                lock.setObject(1,id);
+                try(var result=lock.executeQuery()){assertTrue(result.next());}
+                tx.executeWithoutResult(s->{
+                    f.jdbc.execute("SET LOCAL lock_timeout='500ms'");
+                    assertEquals(read,store.markRead(inbox,id));
+                });
+            }finally{holder.rollback();}
+        }
+        inbox.sourceUnavailable=true;
+        assertEquals("NOTICE_SOURCE_UNAVAILABLE",assertThrows(ShipmentNotices.Failure.class,
+            ()->tx.execute(s->store.markRead(inbox,id))).getMessage());
+        inbox.sourceUnavailable=false;
         var other=new Inbox(foreign);assertEquals(0L,tx.execute(s->store.unread(other)).longValue());assertTrue(tx.execute(s->store.list(other,0)).items().isEmpty());
         assertEquals("NOTICE_NOT_FOUND",assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.markRead(other,id))).getMessage());
         inbox.revoked=true;assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.list(inbox,0)));assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.unread(inbox)));assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.markRead(inbox,id)));inbox.revoked=false;

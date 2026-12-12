@@ -1,0 +1,1156 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ArgoPost linehaul Driver declarations and Ops incident inbox",
+    "version": "2.0.0",
+    "description": "Owner-accepted M3-CUR06-REPORT-SOURCE-TEST-20261208. SOURCE/TEST LOCAL/TEST only, default OFF, V75 source reservation. Exactly two actions, one private table and three closed DB Runtime EXECUTEs. Does not activate a target, grant scopes or start/renew a window. Broader escalation/SLA/media/reroute policy remains unresolved; full CUR-06 is not DONE. Accepted handling-r2 Source/Test LOCAL/TEST decision7538698386/proposalf92d8ca1: forward V76, one additional finite Ops HANDLE permission, three private tables, two additional closed Runtime EXECUTEs, owner-only explicit policy; independent default OFF. No named target/policy/window/cap or fullDoD authority."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Linehaul incident reports",
+      "description": "Explicit Driver reports and current scoped Ops reads; no inferred lifecycle transition."
+    }
+  ],
+  "paths": {
+    "/api/v1/courier/trips/{tripId}/incidents": {
+      "get": {
+        "operationId": "courierLinehaulIncidentHistory",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "summary": "Read own reports on the current assigned Trip",
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "afterSequence",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Version"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "INCIDENT_HANDLING_2"
+            },
+            "description": "Omit for strict legacy v1; exact opt-in for handling v2. Mixed v2 cannot be silently filtered into v1. Active handling denies new v1 writes."
+          }
+        ],
+        "description": "Current Native courier admission and owning physical READ COMMITTED transaction; current credential/session/security version/environment and finite exact-site action checked through commit. Current assigned Driver requires SITE_READ, LINEHAUL_TRIP_READ and LINEHAUL_INCIDENT_REPORT at BOTH Trip endpoints. Only own declarations on the current assignment are readable. Driver declaration is not verified accident, GPS, approved reroute, ETA, escalation or SLA acknowledgement. handlingPolicyStatus is NOT_CONFIGURED. No Trip/assignment/custody/Orders/Finance/POD/Tracking mutation. Unsupported query keys, duplicate parameters and GET bodies are rejected. Unavailable never becomes NONE/empty. With view=INCIDENT_HANDLING_2 use the closed v2 schema and current active/unexpired handling policy. Original v1 history/receipts remain immutable. V2 legacy projection has null handlingAtReport; new v2 report has immutable policy snapshot. Fresh v1 cannot bypass an active policy. See accepted contract; this is not target activation.",
+        "responses": {
+          "200": {
+            "description": "Original result (replayed=true) on recovery/retry, or current scoped read. No-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/History"
+                    },
+                    {
+                      "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/History"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: closed input, UUID/cursor/header/body validation."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current purpose/session/credential/expiry/revoke required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: missing exact-site authority or context."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or outside current assignment/resource scope."
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: source/policy/infrastructure unavailable; never verified empty history."
+          }
+        }
+      },
+      "post": {
+        "operationId": "courierReportLinehaulIncident",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "summary": "Declare delay, incident or route change request",
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"i[1-9][0-9]{0,15}\"$"
+            },
+            "description": "Canonical quoted Trip version i1..i9007199254740991, not an assignment version."
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "INCIDENT_HANDLING_2"
+            },
+            "description": "Omit for strict legacy v1; exact opt-in for handling v2. Mixed v2 cannot be silently filtered into v1. Active handling denies new v1 writes."
+          }
+        ],
+        "description": "Current Native courier admission and owning physical READ COMMITTED transaction; current credential/session/security version/environment and finite exact-site action checked through commit. Current assigned Driver requires SITE_READ, LINEHAUL_TRIP_READ and LINEHAUL_INCIDENT_REPORT at BOTH Trip endpoints. Only own declarations on the current assignment are readable. Driver declaration is not verified accident, GPS, approved reroute, ETA, escalation or SLA acknowledgement. handlingPolicyStatus is NOT_CONFIGURED. No Trip/assignment/custody/Orders/Finance/POD/Tracking mutation. Unsupported query keys, duplicate parameters and GET bodies are rejected. Unavailable never becomes NONE/empty. Exactly four body fields; 16 KiB maximum. reason is explicit trimmed 1–1000 Unicode code points without Cc controls. ASSIGNED/HANDOVER_CONFIRMED/IN_TRANSIT/ARRIVED/RECEIVING permit a new report; RECEIVED rejects new reports. Server binds Manifest/Seal/current assignment/lifecycle and actual milestone IDs. Same original key and identical original input recover the original report even after a valid Trip version advance; changed input conflicts. Generated operationId, reportId and client key are distinct. Never generate a fresh key for an unknown outcome. With view=INCIDENT_HANDLING_2 use the closed v2 schema and current active/unexpired handling policy. Original v1 history/receipts remain immutable. V2 legacy projection has null handlingAtReport; new v2 report has immutable policy snapshot. Fresh v1 cannot bypass an active policy. See accepted contract; this is not target activation.",
+        "responses": {
+          "200": {
+            "description": "Original result (replayed=true) on recovery/retry, or current scoped read. No-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Result"
+                    },
+                    {
+                      "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/Result"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: closed input, UUID/cursor/header/body validation."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current purpose/session/credential/expiry/revoke required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: missing exact-site authority or context."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or outside current assignment/resource scope."
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT: no partial effect; never retry a changed command under the same key."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE: fresh command expected Trip version is stale."
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED: If-Match is missing."
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: source/policy/infrastructure unavailable; never verified empty history."
+          },
+          "201": {
+            "description": "One newly persisted declaration, original receipt and audit, atomically committed; replayed=false.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Result"
+                    },
+                    {
+                      "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/Result"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/CreateRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courier/incident-commands/{key}": {
+      "get": {
+        "operationId": "courierRecoverLinehaulIncident",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "summary": "Recover by the original command key",
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "INCIDENT_HANDLING_2"
+            },
+            "description": "Omit for strict legacy v1; exact opt-in for handling v2. Mixed v2 cannot be silently filtered into v1. Active handling denies new v1 writes."
+          }
+        ],
+        "description": "Current Native courier admission and owning physical READ COMMITTED transaction; current credential/session/security version/environment and finite exact-site action checked through commit. Current assigned Driver requires SITE_READ, LINEHAUL_TRIP_READ and LINEHAUL_INCIDENT_REPORT at BOTH Trip endpoints. Only own declarations on the current assignment are readable. Driver declaration is not verified accident, GPS, approved reroute, ETA, escalation or SLA acknowledgement. handlingPolicyStatus is NOT_CONFIGURED. No Trip/assignment/custody/Orders/Finance/POD/Tracking mutation. Unsupported query keys, duplicate parameters and GET bodies are rejected. Unavailable never becomes NONE/empty. With view=INCIDENT_HANDLING_2 use the closed v2 schema and current active/unexpired handling policy. Original v1 history/receipts remain immutable. V2 legacy projection has null handlingAtReport; new v2 report has immutable policy snapshot. Fresh v1 cannot bypass an active policy. See accepted contract; this is not target activation.",
+        "responses": {
+          "200": {
+            "description": "Original result (replayed=true) on recovery/retry, or current scoped read. No-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Result"
+                    },
+                    {
+                      "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/Result"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: closed input, UUID/cursor/header/body validation."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current purpose/session/credential/expiry/revoke required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: missing exact-site authority or context."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or outside current assignment/resource scope."
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: source/policy/infrastructure unavailable; never verified empty history."
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/linehaul-incidents": {
+      "get": {
+        "operationId": "opsLinehaulIncidentInbox",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "summary": "Read reported incidents at this endpoint Site",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "tripId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "INCIDENT_HANDLING_2"
+            },
+            "description": "Omit for strict legacy v1; exact opt-in for handling v2. Mixed v2 cannot be silently filtered into v1. Active handling denies new v1 writes."
+          }
+        ],
+        "description": "Current Native operations admission and owning physical READ COMMITTED transaction; current credential/session/security version/environment and finite exact-site action checked through commit. Ops requires SITE_READ and TRANSFER_INCIDENT_READ at the selected origin or destination Site. Read-only scoped metadata, without customer/contact/location disclosure. Driver declaration is not verified accident, GPS, approved reroute, ETA, escalation or SLA acknowledgement. handlingPolicyStatus is NOT_CONFIGURED. No Trip/assignment/custody/Orders/Finance/POD/Tracking mutation. Unsupported query keys, duplicate parameters and GET bodies are rejected. Unavailable never becomes NONE/empty. With view=INCIDENT_HANDLING_2 use the closed v2 schema and current active/unexpired handling policy. Original v1 history/receipts remain immutable. V2 legacy projection has null handlingAtReport; new v2 report has immutable policy snapshot. Fresh v1 cannot bypass an active policy. See accepted contract; this is not target activation.",
+        "responses": {
+          "200": {
+            "description": "Original result (replayed=true) on recovery/retry, or current scoped read. No-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Inbox"
+                    },
+                    {
+                      "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/Inbox"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: closed input, UUID/cursor/header/body validation."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current purpose/session/credential/expiry/revoke required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: missing exact-site authority or context."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or outside current assignment/resource scope."
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: source/policy/infrastructure unavailable; never verified empty history."
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/linehaul-incidents/{reportId}": {
+      "get": {
+        "operationId": "opsLinehaulIncidentDetail",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "summary": "Read a report within the selected endpoint Site",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "INCIDENT_HANDLING_2"
+            },
+            "description": "Omit for strict legacy v1; exact opt-in for handling v2. Mixed v2 cannot be silently filtered into v1. Active handling denies new v1 writes."
+          }
+        ],
+        "description": "Current Native operations admission and owning physical READ COMMITTED transaction; current credential/session/security version/environment and finite exact-site action checked through commit. Ops requires SITE_READ and TRANSFER_INCIDENT_READ at the selected origin or destination Site. Read-only scoped metadata, without customer/contact/location disclosure. Driver declaration is not verified accident, GPS, approved reroute, ETA, escalation or SLA acknowledgement. handlingPolicyStatus is NOT_CONFIGURED. No Trip/assignment/custody/Orders/Finance/POD/Tracking mutation. Unsupported query keys, duplicate parameters and GET bodies are rejected. Unavailable never becomes NONE/empty. With view=INCIDENT_HANDLING_2 use the closed v2 schema and current active/unexpired handling policy. Original v1 history/receipts remain immutable. V2 legacy projection has null handlingAtReport; new v2 report has immutable policy snapshot. Fresh v1 cannot bypass an active policy. See accepted contract; this is not target activation.",
+        "responses": {
+          "200": {
+            "description": "Original result (replayed=true) on recovery/retry, or current scoped read. No-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Report"
+                    },
+                    {
+                      "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/Report"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: closed input, UUID/cursor/header/body validation."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current purpose/session/credential/expiry/revoke required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: missing exact-site authority or context."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or outside current assignment/resource scope."
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: source/policy/infrastructure unavailable; never verified empty history."
+          }
+        }
+      }
+    },
+    "/api/v1/courier/incident-trip-contexts": {
+      "get": {
+        "operationId": "courierLinehaulIncidentContexts",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "summary": "Discover minimal current own-Trip report context independently of Transport",
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "const": "INCIDENT_CONTEXT_1"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "description": "Reuse accepted Handover LIST all-state current assignment metadata and incident TRIP current REPORT checks at both ends, on the original Native physical transaction through commit. Report flag ON does not enable Handover/Transport writes or require their flags/actions. Exact minimal context schemas; no labels/customer/Staff directory/report free text/custody projection. Denied candidate fails the page, never a verified empty page. AVAILABLE means this page was checked, not eligibility, no assignment or a cross-page snapshot. Follow server keyset cursor; fail closed on missing Trip, stale assignment, page budget exhaustion or source unavailability before retry. Current report command remains authoritative; never use reportVersion as current Trip version. Existing report/history/receipt wires and SQL modes unchanged. Unsupported/duplicate queries and GET bodies rejected.",
+        "responses": {
+          "200": {
+            "description": "Verified bounded current own-Trip metadata page. Empty AVAILABLE is a checked scoped page, never a parcel NONE/CLEAR attestation. No-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/ContextPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: closed input, UUID/cursor/header/body validation."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current purpose/session/credential/expiry/revoke required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: missing exact-site authority or context."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or outside current assignment/resource scope."
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: source/policy/infrastructure unavailable; never verified empty history."
+          }
+        }
+      }
+    },
+    "/api/v1/courier/trips/{tripId}/incidents/{reportId}/handling": {
+      "get": {
+        "operationId": "courierOwnLinehaulIncidentHandling",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "description": "Accepted bounded handling-r2 only. Same current physical admission and through-commit policy/credential/session/grant checks. Driver sees only own minimal state; Ops reads require SITE_READ+READ, writes additionally HANDLE at current queue, escalation all three at both Trip ends. No physical/customer/financial side effect.",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "INCIDENT_HANDLING_2"
+            },
+            "description": "Omit for strict legacy v1; exact opt-in for handling v2. Mixed v2 cannot be silently filtered into v1. Active handling denies new v1 writes."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current admitted no-store result; original receipt when recovering/replaying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/OwnStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: exact closed query/body/header"
+          },
+          "401": {
+            "description": "SESSION_INVALID"
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: current exact-site/queue authority"
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: no scoped resource or original command; never proof of rollback"
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT"
+          },
+          "412": {
+            "description": "PRECONDITION_STALE"
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED"
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: default OFF, policy/source absent/inactive/expired; never verified empty"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/linehaul-incident-cases": {
+      "get": {
+        "operationId": "opsLinehaulIncidentCaseInbox",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "description": "Accepted bounded handling-r2 only. Same current physical admission and through-commit policy/credential/session/grant checks. Driver sees only own minimal state; Ops reads require SITE_READ+READ, writes additionally HANDLE at current queue, escalation all three at both Trip ends. No physical/customer/financial side effect.",
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current admitted no-store result; original receipt when recovering/replaying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/CaseInbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: exact closed query/body/header"
+          },
+          "401": {
+            "description": "SESSION_INVALID"
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: current exact-site/queue authority"
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: no scoped resource or original command; never proof of rollback"
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT"
+          },
+          "412": {
+            "description": "PRECONDITION_STALE"
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED"
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: default OFF, policy/source absent/inactive/expired; never verified empty"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/linehaul-incidents/{reportId}/handling": {
+      "get": {
+        "operationId": "opsLinehaulIncidentCaseDetail",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "description": "Accepted bounded handling-r2 only. Same current physical admission and through-commit policy/credential/session/grant checks. Driver sees only own minimal state; Ops reads require SITE_READ+READ, writes additionally HANDLE at current queue, escalation all three at both Trip ends. No physical/customer/financial side effect.",
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current admitted no-store result; original receipt when recovering/replaying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: exact closed query/body/header"
+          },
+          "401": {
+            "description": "SESSION_INVALID"
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: current exact-site/queue authority"
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: no scoped resource or original command; never proof of rollback"
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT"
+          },
+          "412": {
+            "description": "PRECONDITION_STALE"
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED"
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: default OFF, policy/source absent/inactive/expired; never verified empty"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/linehaul-incidents/{reportId}/handling/history": {
+      "get": {
+        "operationId": "opsLinehaulIncidentCaseHistory",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "description": "Accepted bounded handling-r2 only. Same current physical admission and through-commit policy/credential/session/grant checks. Driver sees only own minimal state; Ops reads require SITE_READ+READ, writes additionally HANDLE at current queue, escalation all three at both Trip ends. No physical/customer/financial side effect.",
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "afterVersion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Version"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current admitted no-store result; original receipt when recovering/replaying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/CaseHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: exact closed query/body/header"
+          },
+          "401": {
+            "description": "SESSION_INVALID"
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: current exact-site/queue authority"
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: no scoped resource or original command; never proof of rollback"
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT"
+          },
+          "412": {
+            "description": "PRECONDITION_STALE"
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED"
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: default OFF, policy/source absent/inactive/expired; never verified empty"
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/linehaul-incidents/{reportId}/handling/commands": {
+      "post": {
+        "operationId": "opsHandleLinehaulIncidentCase",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "description": "Accepted bounded handling-r2 only. Same current physical admission and through-commit policy/credential/session/grant checks. Driver sees only own minimal state; Ops reads require SITE_READ+READ, writes additionally HANDLE at current queue, escalation all three at both Trip ends. No physical/customer/financial side effect.",
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"i[1-9][0-9]*\"$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current admitted no-store result; original receipt when recovering/replaying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/CaseResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: exact closed query/body/header"
+          },
+          "401": {
+            "description": "SESSION_INVALID"
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: current exact-site/queue authority"
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: no scoped resource or original command; never proof of rollback"
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT"
+          },
+          "412": {
+            "description": "PRECONDITION_STALE"
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED"
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: default OFF, policy/source absent/inactive/expired; never verified empty"
+          },
+          "201": {
+            "description": "Current admitted no-store result; original receipt when recovering/replaying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/CaseResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/Command"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/incident-case-commands/{key}": {
+      "get": {
+        "operationId": "opsRecoverLinehaulIncidentCaseCommand",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "description": "Accepted bounded handling-r2 only. Same current physical admission and through-commit policy/credential/session/grant checks. Driver sees only own minimal state; Ops reads require SITE_READ+READ, writes additionally HANDLE at current queue, escalation all three at both Trip ends. No physical/customer/financial side effect.",
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current admitted no-store result; original receipt when recovering/replaying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../linehaul-transfer/incident-handling.schema.json#/$defs/CaseResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: exact closed query/body/header"
+          },
+          "401": {
+            "description": "SESSION_INVALID"
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: current exact-site/queue authority"
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: no scoped resource or original command; never proof of rollback"
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT"
+          },
+          "412": {
+            "description": "PRECONDITION_STALE"
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED"
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: default OFF, policy/source absent/inactive/expired; never verified empty"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "courierBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Existing native courier purpose and current persisted session; never Customer/Admin purpose substitution."
+      },
+      "operationsBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Existing native operations purpose and current persisted session; never Customer/Admin purpose substitution."
+      }
+    }
+  }
+}

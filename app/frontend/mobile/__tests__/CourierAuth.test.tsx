@@ -38,6 +38,7 @@ const VALID_SESSION: NativeSession = {
 
 function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): CourierNativeApiClient {
   return {
+    getCourierDeliveryAssignments: jest.fn(async () => ({ items: [], nextAfter: null })),
     activate: jest.fn(async () => {}),
     login: jest.fn(async () => VALID_SESSION),
     refresh: jest.fn(async () => ({
@@ -114,8 +115,9 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     await fireEvent.press(screen.getByTestId('courier-primary-submit'));
 
     expect(await screen.findByText('Nguyễn Văn Courier')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: /Địa điểm được cấp quyền/, expanded: false }));
     expect(screen.getByText('Trạm Quận 1')).toBeOnTheScreen();
-    expect(screen.getByTestId('home-tasks-empty')).toBeOnTheScreen();
 
     // Password must never be trimmed.
     expect(api.login).toHaveBeenCalledWith({
@@ -134,6 +136,20 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
       refreshToken: VALID_SESSION.refreshToken,
     });
     expect(peek()).toBeNull();
+  });
+
+  test('authenticated Scan stays unavailable without a registered producer and can return Home', async () => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await screen.findByTestId('home-tasks-empty');
+    await fireEvent.press(screen.getByTestId('tab-scan'));
+    expect(await screen.findByTestId('scan-unavailable')).toBeOnTheScreen();
+    expect(screen.queryByText(/Fixture M0|ASG-M0|PKG-M0|JPG mẫu/)).toBeNull();
+    expect(screen.queryByTestId('request-camera-button')).toBeNull();
+    expect(screen.queryByTestId('upload-evidence-button')).toBeNull();
+    await fireEvent.press(screen.getByTestId('tab-home'));
+    expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
   });
 
   test('keeps email and clears password when non-Courier or invalid credentials are rejected', async () => {
@@ -213,6 +229,90 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(peek()).toBeNull();
   });
 
+  test('Profile refresh reads current account and Sites through the existing authenticated session', async () => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.press(await screen.findByTestId('tab-profile'));
+    jest.mocked(api.getMe).mockResolvedValueOnce({
+      accountId: VALID_SESSION.accountId, displayName: 'Tên hiện hành', securityVersion: 2,
+    });
+
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+
+    expect(await screen.findByText('Tên hiện hành')).toBeOnTheScreen();
+    expect(screen.getByText('v2')).toBeOnTheScreen();
+    expect(api.getMe).toHaveBeenCalledTimes(2);
+    expect(api.getSites).toHaveBeenCalledTimes(2);
+    expect(api.getMe).toHaveBeenLastCalledWith('jwt-access-token-2');
+    expect(api.login).not.toHaveBeenCalled();
+  });
+
+  test('Profile refresh unavailable error keeps the verified account and allows retry', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.press(await screen.findByTestId('tab-profile'));
+    jest.mocked(api.getMe).mockRejectedValueOnce(
+      new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' }),
+    );
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+
+    expect(await screen.findByRole('alert')).toBeOnTheScreen();
+    expect(screen.getByText('Nguyễn Văn Courier')).toBeOnTheScreen();
+    expect(peek()).not.toBeNull();
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.getMe).toHaveBeenCalledTimes(3);
+  });
+
+  test.each([401, 403])('Profile next request after %s clears protected account and stored credentials', async (status) => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.press(await screen.findByTestId('tab-profile'));
+    jest.mocked(api.getMe).mockRejectedValueOnce(
+      new CourierApiError({ status, code: status === 401 ? 'SESSION_INVALID' : 'AUTHORITY_REQUIRED' }),
+    );
+    jest.mocked(api.refresh).mockRejectedValueOnce(
+      new CourierApiError({ status: 401, code: 'SESSION_INVALID' }),
+    );
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+
+    expect(await screen.findByTestId('courier-email-input')).toBeOnTheScreen();
+    expect(screen.queryByText('Nguyễn Văn Courier')).toBeNull();
+    expect(screen.queryByText(VALID_SESSION.accountId)).toBeNull();
+    expect(screen.queryByTestId('tab-profile')).toBeNull();
+    expect(peek()).toBeNull();
+    expect(api.refresh).toHaveBeenCalledTimes(status === 401 ? 2 : 1);
+  });
+
+  test('a late 401 retries with the token already refreshed by another request', async () => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    const supersededToken = VALID_SESSION.accessToken;
+    let releaseLateResponse!: () => void;
+    const lateResponse = new Promise<void>(resolve => { releaseLateResponse = resolve; });
+    const unauthorized = () => new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
+    const delayedRequest = jest.fn(async (token: string) => {
+      if (token !== supersededToken) return token;
+      await lateResponse;
+      throw unauthorized();
+    });
+    const delayedResult = manager.runAuthenticated(delayedRequest);
+    const refreshedToken = await manager.runAuthenticated(async token => {
+      if (token === supersededToken) throw unauthorized();
+      return token;
+    });
+    releaseLateResponse();
+
+    await expect(delayedResult).resolves.toBe(refreshedToken);
+    expect(delayedRequest.mock.calls).toEqual([[supersededToken], [refreshedToken]]);
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+  });
+
   test('refresh is single-flight and storage write failure clears local credentials', async () => {
     const api = createMockApi();
     const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
@@ -235,6 +335,57 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(failingStore.clearRefreshToken).toHaveBeenCalled();
     expect(failingManager.getAccessToken()).toBeNull();
     expect(failingManager.getSnapshot().status).toBe('UNAUTHENTICATED');
+  });
+
+  test('overlapping refreshes share the read even when a second store read would arrive late', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    let finishLateRead!: (token: string | null) => void;
+    const lateRead = new Promise<string | null>(resolve => { finishLateRead = resolve; });
+    const read = jest.spyOn(store, 'getRefreshToken')
+      .mockResolvedValueOnce(VALID_SESSION.refreshToken)
+      .mockReturnValueOnce(lateRead);
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+
+    const first = manager.refresh();
+    const second = manager.refresh();
+    const renewed = await first;
+    finishLateRead(peek());
+
+    await expect(second).resolves.toEqual(renewed);
+    expect({ reads: read.mock.calls.length, rotations: jest.mocked(api.refresh).mock.calls.length })
+      .toEqual({ reads: 1, rotations: 1 });
+  });
+
+  test('logout during a shared refresh rejects both waiters and keeps credentials cleared', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    let markRefreshStarted!: () => void;
+    const started = new Promise<void>(resolve => { markRefreshStarted = resolve; });
+    let finishRefresh!: (session: typeof VALID_SESSION) => void;
+    const delayed = new Promise<typeof VALID_SESSION>(resolve => { finishRefresh = resolve; });
+    jest.mocked(api.refresh).mockImplementationOnce(() => {
+      markRefreshStarted();
+      return delayed;
+    });
+
+    const first = manager.refresh();
+    const second = manager.refresh();
+    const outcomes = Promise.allSettled([first, second]);
+    await started;
+    await manager.logout();
+    finishRefresh(VALID_SESSION);
+
+    for (const outcome of await outcomes) {
+      expect(outcome.status).toBe('rejected');
+      if (outcome.status === 'rejected') expect(outcome.reason).toMatchObject({ code: 'SESSION_CHANGED' });
+    }
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+    expect(api.logout).toHaveBeenCalledTimes(1);
+    expect(manager.getAccessToken()).toBeNull();
+    expect(manager.getSnapshot().status).toBe('UNAUTHENTICATED');
+    expect(peek()).toBeNull();
   });
 
   test('API client sends native JSON without Cookie/Origin and attaches Bearer only on protected GETs', async () => {

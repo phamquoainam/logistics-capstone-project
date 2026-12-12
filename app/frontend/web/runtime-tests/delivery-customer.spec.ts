@@ -1,0 +1,205 @@
+import { test, expect, type Request, type Response } from '@playwright/test';
+import { observeDeliveryEntry } from './support/delivery-entry';
+import { mkdir, writeFile } from 'node:fs/promises';
+
+/** No API fulfilment or seeded business outcomes: the owning Java fixture supplies
+ * exact records created by genuine Booking -> Operations -> Commands -> Notice. */
+test('completed Customer shipment and notice persist through the real browser with private and public disclosure separated', async ({ browser, page, context }, testInfo) => {
+  const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
+  const shipment = process.env.S003_DELIVERY_SHIPMENT ?? '';
+  const organization = process.env.S003_OPERATIONS_BUSINESS_ORGANIZATION;
+  const parcels = (process.env.S003_DELIVERY_PARCELS ?? '').split(',').sort();
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  if (!uuid.test(shipment) || organization && !uuid.test(organization) || parcels.length !== 2 || new Set(parcels).size !== 2 || parcels.some(p => !uuid.test(p))) throw new Error('OWNED_COMPLETED_BROWSER_BINDING_REQUIRED');
+  const workspace = organization ? '/merchant/' + organization : '/personal';
+  const api = organization ? '/api/v1/merchant-organizations/' + organization : '/api/v1/customer';
+  const tracking = api + '/shipments/' + shipment + '/tracking';
+  const detail = workspace + '/shipments/' + shipment + '?tab=tracking';
+
+  // Observe, without intercepting requests or retaining the notice identifier.
+  const acknowledgements: boolean[] = [];
+  const observeAcknowledgement = (request: Request) => {
+    if (request.method() !== 'POST') return;
+    const url = new URL(request.url());
+    if (/\/shipment-notices\/[^/]+\/read$/.test(url.pathname)) {
+      acknowledgements.push(url.origin === origin && url.pathname.startsWith(api + '/shipment-notices/')
+        && !url.search && request.postData() === null);
+    }
+  };
+  page.on('request', observeAcknowledgement);
+  const expectBadge = async (count: number) => {
+    const bell = page.getByRole('link', { name: 'Thông báo vận đơn, ' + count.toLocaleString('vi-VN') + ' chưa đọc', exact: true });
+    await expect(bell).toBeVisible();
+    await expect(bell).toHaveAttribute('href', workspace + '/notifications');
+    if (count === 0) await expect(bell.locator('.sn-count')).toHaveCount(0);
+    else await expect(bell.locator('.sn-count')).toHaveText(count > 99 ? '99+' : String(count));
+  };
+
+  const entry = observeDeliveryEntry(page, origin, api + '/shipments/' + shipment, detail);
+  let delivery: Response;
+  try {
+    await page.goto('/login');
+    await page.getByLabel('Email đã xác minh').fill('customer@example.invalid');
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password');
+    entry.signingIn();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/personal/);
+    const cookies = await context.cookies();
+    expect(cookies.some(c => c.name.includes('customer.refresh') && c.secure && c.httpOnly && c.sameSite === 'Strict')).toBe(true);
+    expect(cookies.some(c => c.name.includes('ops.refresh') || c.name.includes('system.refresh'))).toBe(false);
+
+    entry.openingDetail();
+    [delivery] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).origin === origin && new URL(r.url()).pathname === tracking && new URL(r.url()).searchParams.get('schemaVersion') === 'PRIVATE_DELIVERY_TRACKING_1'),
+      (async () => {
+        await page.goto(detail);
+        await expect(page.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();
+      })(),
+    ]);
+    expect(delivery.status()).toBe(200);
+  } finally {
+    try {
+      const observation = entry.finish();
+      await mkdir(testInfo.outputDir, { recursive: true });
+      await writeFile(testInfo.outputPath('delivery-entry-safe.json'), JSON.stringify(observation), { flag: 'wx' });
+    } catch {
+      console.warn('DELIVERY_ENTRY_SAFE_DIAGNOSTIC_UNAVAILABLE');
+    }
+  }
+  const projection = await delivery.json() as { events: { parcelIds: string[] }[]; completion: { complete: boolean } };
+  expect(projection.completion.complete).toBe(true);
+  expect(projection.events.flatMap(e => e.parcelIds).sort()).toEqual(parcels);
+  const result = page.getByRole('region', { name: 'Xác nhận giao hàng đã ghi nhận' });
+  await expect(result.locator('ol>li')).toHaveCount(2);
+  await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
+  for (const number of [1, 2]) await expect(result.getByText('Kiện ' + number + ' · Đã ghi nhận giao thành công', { exact: true })).toBeVisible();
+  const journey = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+  await expect(journey.locator('ol>li')).not.toHaveCount(0);
+  await expect(journey.getByRole('alert')).toHaveCount(0);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.reload(); await expect(result.locator('ol>li')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true }).click();
+  const reference = await page.getByLabel('Mã tra cứu', { exact: true }).inputValue();
+  expect(reference).toMatch(/^APT-[0-9a-f]{64}$/);
+  const share = await page.getByLabel('Liên kết chia sẻ', { exact: true }).inputValue();
+  expect(share).toBe(origin + '/tracking#' + reference);
+
+  await page.getByRole('link', { name: /^Thông báo vận đơn,/ }).click();
+  await expect(page.getByRole('heading', { name: 'Thông báo vận đơn', exact: true })).toBeVisible();
+  const notice = page.locator('.sn-list>li')
+    .filter({ has: page.locator('a[href="' + detail + '"]') })
+    .filter({ has: page.getByRole('heading', { name: 'Đã xác nhận giao hàng thành công', exact: true }) });
+  await expect(notice).toHaveCount(1); await expect(notice.getByText('Chưa đọc', { exact: true })).toBeVisible();
+  const unread = Number((await page.locator('.sn-unread strong').innerText()).replaceAll('.', ''));
+  expect(unread).toBeGreaterThan(0);
+  await expectBadge(unread);
+  expect(acknowledgements).toEqual([]);
+  await notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true }).click();
+  await expect(notice.getByText('Đã đọc', { exact: true })).toBeVisible();
+  await expect(page.locator('.sn-unread strong')).toHaveText((unread - 1).toLocaleString('vi-VN'));
+  await expectBadge(unread - 1);
+  expect(acknowledgements).toEqual([true]);
+  await page.reload(); await expect(notice.getByText('Đã đọc', { exact: true })).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true })).toHaveCount(0);
+  await expectBadge(unread - 1);
+  // Bounded passive return-leg diagnosis: no URLs, IDs, bodies, tokens or images.
+  const returnStarted = performance.now();
+  const requests: { kind: string; startedMs: number; status?: number; elapsedMs?: number; failed?: boolean }[] = [];
+  const pending = new WeakMap<Request, number>();
+  const requested = (request: Request) => {
+    const url = new URL(request.url());
+    if (request.method() !== 'GET' || url.origin !== origin || !url.pathname.startsWith('/api/v1/') || requests.length === 24) return;
+    const schema = url.searchParams.get('schemaVersion');
+    const kind = url.pathname === tracking && ['PRIVATE_DELIVERY_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_2'].includes(schema ?? '') ? schema!
+      : url.pathname === api + '/shipments/' + shipment ? 'SHIPMENT' : url.pathname.startsWith('/api/v1/customer-auth/') ? 'AUTH' : 'OTHER_PRIVATE_READ';
+    pending.set(request, requests.length); requests.push({ kind, startedMs: Math.round(performance.now() - returnStarted) });
+  };
+  const responded = (response: import('@playwright/test').Response) => {
+    const index = pending.get(response.request());
+    if (index !== undefined) { requests[index].status = response.status(); requests[index].elapsedMs = Math.round(performance.now() - returnStarted) - requests[index].startedMs; }
+  };
+  const failed = (request: Request) => { const index = pending.get(request); if (index !== undefined) requests[index].failed = true; };
+  page.on('request', requested); page.on('response', responded); page.on('requestfailed', failed);
+  try {
+    await notice.getByRole('link', { name: 'Xem hành trình', exact: true }).click();
+    await expect(page).toHaveURL(origin + detail); await expect(result.locator('ol>li')).toHaveCount(2);
+  } finally {
+    page.off('request', requested); page.off('response', responded); page.off('requestfailed', failed);
+    try {
+      const ui = await page.evaluate(() => {
+        const section = document.querySelector('[aria-label="Xác nhận giao hàng đã ghi nhận"]');
+        return { present: !!section, busy: section?.getAttribute('aria-busy') ?? null, rows: section?.querySelectorAll('ol>li').length ?? 0, alerts: section?.querySelectorAll('[role="alert"]').length ?? 0 };
+      });
+      await mkdir(testInfo.outputDir, { recursive: true });
+      await writeFile(testInfo.outputPath('delivery-return-safe.json'), JSON.stringify({ scope: organization ? 'BUSINESS' : 'PERSONAL', sameShipmentUrl: page.url() === origin + detail, elapsedMs: Math.round(performance.now() - returnStarted), requests, ui }));
+    } catch { console.warn('DELIVERY_RETURN_SAFE_DIAGNOSTIC_UNAVAILABLE'); }
+  }
+
+  await expectBadge(unread - 1);
+  page.off('request', observeAcknowledgement);
+  expect(acknowledgements).toEqual([true]);
+
+  // Revoke the browser session through the real server without dispatching a
+  // local logout action. The already-open tab must handle the rejected read.
+  await expect(journey.locator('ol>li')).not.toHaveCount(0);
+  const logout = await page.evaluate(async () => {
+    const options = { credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' } as const;
+    const csrf = await fetch('/api/v1/customer-auth/csrf', options);
+    if (csrf.status !== 200) throw new Error('CUSTOMER_LOGOUT_CSRF_REQUIRED');
+    const { challenge } = await csrf.json();
+    if (typeof challenge !== 'string' || !challenge) throw new Error('CUSTOMER_LOGOUT_CHALLENGE_REQUIRED');
+    const response = await fetch('/api/v1/customer-auth/logout', {
+      ...options, method: 'POST', headers: { 'X-CSRF-Token': challenge },
+    });
+    return response.status;
+  });
+  expect(logout).toBe(204);
+  expect((await context.cookies()).some(c => c.name.includes('customer.refresh'))).toBe(false);
+  const schema = organization ? 'PRIVATE_LINEHAUL_TRACKING_2' : 'PRIVATE_DELIVERY_TRACKING_1';
+  const retry = organization
+    ? journey.getByRole('button', { name: 'Tải lại hành trình', exact: true })
+    : result.getByRole('button', { name: 'Tải lại kết quả giao hàng', exact: true });
+  const [denied] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.origin === origin && url.pathname === tracking && url.searchParams.get('schemaVersion') === schema;
+    }),
+    retry.click(),
+  ]);
+  expect(denied.status()).toBe(401);
+  await expect(page).toHaveURL(origin + '/login');
+  await expect(page.getByLabel('Email đã xác minh')).toBeVisible();
+  await expect(journey).toHaveCount(0);
+  await expect(result).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Thông báo vận đơn,/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Mã tra cứu', { exact: true })).toHaveCount(0);
+  expect(await page.locator('body').evaluate((body, value) => body.textContent?.includes(value), reference)).toBe(false);
+
+  const anonymous = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false });
+  try {
+    const publicPage = await anonymous.newPage();
+    const publicRead = publicPage.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/public/tracking/lookup');
+    await publicPage.goto(share); const raw = await publicRead; expect(raw.status()).toBe(200);
+    const publicBody = await raw.json() as { schemaVersion: string; progress: string; milestones: { type: string; occurredAt: string }[]; simulation: boolean };
+    expect(Object.keys(publicBody).sort()).toEqual(['milestones', 'progress', 'schemaVersion', 'simulation']);
+    expect(publicBody.progress).toBe('DELIVERED');
+    expect(publicBody.milestones.at(-1)?.type).toBe('DELIVERY_CONFIRMED');
+    for (const event of publicBody.milestones) expect(Object.keys(event).sort()).toEqual(['occurredAt', 'type']);
+    const wire = JSON.stringify(publicBody);
+    for (const id of [shipment, ...parcels]) expect(wire).not.toContain(id);
+    for (const field of ['siteCode', 'parcelIds', 'assignmentId', 'podId', 'serverObjectId', 'price', 'amountVnd']) expect(wire).not.toContain('"' + field + '"');
+    await expect(publicPage.getByRole('heading', { name: 'Đã ghi nhận giao hàng thành công', exact: true })).toBeVisible();
+    await expect(publicPage.getByText('Nguồn vận hành đã xác nhận giao thành công cho toàn bộ kiện của vận đơn.', { exact: true })).toBeVisible();
+    expect((await anonymous.request.get(tracking + '?schemaVersion=PRIVATE_DELIVERY_TRACKING_1')).status()).toBe(401);
+    expect((await anonymous.cookies()).some(c => c.name.includes('customer.refresh'))).toBe(false);
+    await publicPage.getByLabel('Mã tra cứu công khai', { exact: true }).fill('AP-SIM-' + shipment.replaceAll('-', ''));
+    await publicPage.getByRole('button', { name: 'Tra cứu', exact: true }).click();
+    await expect(publicPage.getByRole('status')).toContainText('Mã tra cứu không hợp lệ');
+    await expect(publicPage.getByRole('heading', { name: 'Đã ghi nhận giao hàng thành công', exact: true })).toHaveCount(0);
+  } finally { await anonymous.close(); }
+});

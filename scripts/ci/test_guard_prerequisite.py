@@ -15,7 +15,9 @@ COMMAND = "python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v"
 class ReportGuardPrerequisiteTests(unittest.TestCase):
     def setUp(self):
         self.workflow = WORKFLOW.read_text(encoding='utf-8')
-        self.verify = self.workflow.split('\n  verify:\n', 1)[1]
+        self.verify = self.workflow.split('\n  verify:\n', 1)[1].split('\n  postgres_primary:\n', 1)[0]
+        self.postgres = self.workflow.split('\n  postgres:\n', 1)[1]
+        self.partition = WORKFLOW.with_name('backend-postgres-partition.yml').read_text(encoding='utf-8')
 
     def test_all_required_modes_depend_on_one_identical_guard_execution(self):
         self.assertIn('\n  report_guards:\n', self.workflow)
@@ -30,11 +32,31 @@ class ReportGuardPrerequisiteTests(unittest.TestCase):
     def test_required_names_and_explicit_finite_job_limits_are_preserved(self):
         modes = re.findall(r'- mode: (\w+)\n\s+name: ([^\n]+)\n(?:\s+#[^\n]*\n)*\s+timeout_minutes: (\d+)', self.verify)
         self.assertEqual([('architecture', 'Architecture gate', '30'),
-                          ('h2', 'Backend default / H2', '30'),
-                          ('postgres', 'Backend PostgreSQL 18', '110')], modes)
+                          ('h2', 'Backend default / H2', '30')], modes)
+        self.assertIn('name: Backend PostgreSQL 18', self.postgres)
+        self.assertIn('timeout-minutes: 10', self.postgres)
+        self.assertIn('timeout-minutes: 110', self.partition)
         self.assertIn('bash scripts/ci/run-backend.sh "$VERIFICATION_MODE"', self.verify)
         self.assertIn('cancel-in-progress: true', self.workflow)
         self.assertIn('contents: read', self.workflow)
+
+    def test_postgres_check_requires_both_same_attempt_artifacts_and_cleanup(self):
+        self.assertIn('needs: [report_guards, postgres_primary, postgres_identity]', self.postgres)
+        self.assertIn("if: ${{ !cancelled() || needs.report_guards.result == 'cancelled' }}", self.postgres)
+        self.assertIn('POSTGRES_LANE: ${{ inputs.lane }}', self.partition)
+        self.assertIn('steps.evidence.outputs.artifact-id', self.partition)
+        cleanup = self.partition.index('cleanup --directory')
+        binding = self.partition.index('Bind successful reports')
+        upload = self.partition.index('Upload sanitized partition evidence')
+        self.assertLess(cleanup, binding)
+        self.assertLess(binding, upload)
+        self.assertIn('--require-owned', self.partition[cleanup:binding])
+        self.assertIn('if: success()', self.partition[binding:upload])
+        for lane in ('primary', 'identity'):
+            self.assertIn('artifact-ids: ${{ needs.postgres_' + lane + '.outputs.artifact_id }}', self.postgres)
+        self.assertEqual(2, self.postgres.count('digest-mismatch: error'))
+        self.assertIn('join --ci', self.postgres)
+        self.assertNotIn('continue-on-error:', self.postgres + self.partition)
 
     def test_prerequisite_uses_same_pinned_source_and_no_uploaded_private_artifacts(self):
         self.assertIn('\n  report_guards:\n', self.workflow)

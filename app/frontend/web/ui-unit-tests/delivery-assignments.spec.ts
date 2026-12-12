@@ -1,0 +1,129 @@
+import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { assignmentFixture, assignmentId as id, assignmentSite as site, assignmentCourier as courier, assignmentShipment as shipment, assignmentTime as time } from '../unit-tests/fixtures/delivery-assignments';
+import type { DeliveryAssignment } from '../src/customer/delivery-assignments';
+
+// Intercepted presentation fixtures, never genuine producer/runtime acceptance.
+async function fixture(page: Page) {
+  const initial = assignmentFixture();
+  const state = { actor: shipment, expiry: new Date(Date.now()+900000).toISOString(), assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200,
+    writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0 };
+  await page.route('**/api/v1/**', async route => {
+    const request = route.request(), path = new URL(request.url()).pathname;
+    const reply = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
+    if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-assignment-csrf-token' });
+    if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: state.actor, expiresAt: state.expiry });
+    if (path.endsWith('/me')) return reply({ accountId: state.actor, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
+    if (path.endsWith('/logout')) return route.fulfill({ status: 204 });
+    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ','LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
+    if (path.endsWith('/delivery-assignment-candidates')) return state.candidateStatus === 200 ? reply({ items: [{ id: courier, displayName: 'Synthetic Courier A' }, { id: shipment, displayName: 'Synthetic Courier B' }], nextAfter: null }) : reply({ code: 'ASSIGNMENT_UNAVAILABLE' }, state.candidateStatus);
+    if (path.endsWith('/delivery-eligibility')) {
+      state.poolRequests++;
+      const items = initial.labels.map(label => ({ ...label, custodyVersion: 5, route: { serviceCode: 'STANDARD', datasetVersion: 'SIM-1', destinationAreaCode: 'A2' }, status: 'ELIGIBLE', reasons: [] as string[] }));
+      const unknown = { ...items[0], parcelId: '00000000-0000-4000-8000-000000000003', barcode: 'AP-P-00000000000040008000000000000003', status: 'UNKNOWN', reasons: ['RESTRICTION_SOURCE_INCOMPLETE'] };
+      return reply({ schemaVersion: 'DESTINATION_DELIVERY_ELIGIBILITY_1', site: { id: site, code: 'TEST-DEST', type: 'STATION', areaCode: 'A2', version: 1 }, items: [...items, unknown], totalHeld: 3, nextAfter: null });
+    }
+    if (request.method() === 'POST' && path.includes('/delivery-assignments')) {
+      const body = request.postDataJSON(); state.writes.push({ path, body, headers: request.headers() });
+      if (state.writeStatus !== 200) return reply({ code: state.writeStatus === 503 ? 'ASSIGNMENT_UNAVAILABLE' : 'AUTHORITY_REQUIRED' }, state.writeStatus);
+      const operation = path.endsWith('/revoke') ? 'REVOKE' : path.endsWith('/reassign') ? 'REASSIGN' : 'CREATE';
+      state.assignment = { ...assignmentFixture(state.count).assignment, courierId: String(body.courierId ?? state.assignment?.courierId ?? courier),
+        version: operation === 'CREATE' ? 1 : (state.assignment?.version ?? 1)+1, state: operation === 'REVOKE' ? 'REVOKED' : 'ASSIGNED' };
+      const receipt = { id: shipment, assignmentId: id, operationKey: request.headers()['idempotency-key'], operation, committedVersion: state.assignment.version, committedAt: time, replayed: state.writes.length > 1 && state.writes[0].headers['idempotency-key'] === request.headers()['idempotency-key'] && operation === 'CREATE' };
+      return reply({ assignment: state.assignment, receipt }, operation === 'CREATE' ? 201 : 200);
+    }
+    if (path.endsWith('/delivery-assignments')) {
+      if (state.listStatus !== 200) return reply({ code: 'ASSIGNMENT_UNAVAILABLE' }, state.listStatus);
+      const row = state.assignment;
+      return reply({ items: row ? [{ id, siteId: site, courierId: row.courierId, version: row.version, state: row.state, parcelCount: row.items.length, updatedAt: time }] : [], nextAfter: null });
+    }
+    if (path.endsWith('/delivery-assignments/' + id) && state.assignment) return reply({ assignment: state.assignment, labels: assignmentFixture(state.count).labels });
+    return reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
+  });
+  await page.goto('/ops/delivery-assignments');
+  await expect(page.getByRole('heading', { name: 'Phân công giao hàng', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Station', { exact: true })).toHaveValue('TEST-DEST');
+  await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+  return state;
+}
+async function selectTwo(page: Page) {
+  await page.getByRole('button', { name: 'Phân công mới', exact: true }).click();
+  for (const label of assignmentFixture().labels) await page.getByLabel('Chọn ' + label.barcode, { exact: true }).check();
+  await page.getByLabel('Courier đủ quyền', { exact: true }).selectOption(courier);
+  await page.getByLabel('Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.', { exact: true }).check();
+}
+test('Dispatcher creates the exact selected set using actual candidate IDs and keeps UNKNOWN unselectable', async ({ page }) => {
+  const state = await fixture(page); await selectTwo(page);
+  await expect(page.getByLabel('Chọn AP-P-00000000000040008000000000000003', { exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  await expect(page.getByText('Đã lưu phân công phiên bản 1. Người giữ kiện không thay đổi.', { exact: true })).toBeVisible();
+  expect(state.writes).toHaveLength(1); expect(state.writes[0].body).toEqual({ courierId: courier, items: assignmentFixture().assignment.items.map(item => ({ ...item.binding, custodyVersion: 5 })) });
+  expect(state.writes[0].headers.authorization).toBe('Bearer '+'o'.repeat(128)); expect(state.writes[0].headers['x-csrf-token']).toBe('synthetic-assignment-csrf-token');
+  expect(state.writes[0].headers['if-match']).toBeUndefined(); expect(state.writes[0].headers['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/);
+  await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Toàn bộ 2 kiện · phiên bản 1', exact: true })).toBeVisible();
+});
+test('ambiguous assignment preserves the same immutable request and idempotency key for explicit retry', async ({ page }) => {
+  const state = await fixture(page); await selectTwo(page); state.writeStatus = 503;
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Chưa xác định kết quả'); await expect(page.getByLabel('Courier đủ quyền', { exact: true })).toBeDisabled();
+  state.writeStatus = 200; await page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true }).click();
+  await expect(page.getByText(/Biên nhận yêu cầu trước/)).toBeVisible();
+  expect(state.writes).toHaveLength(2); expect(state.writes[0]).toEqual(state.writes[1]);
+});
+test('assignment reassignment and whole-set revoke use canonical numeric version headers', async ({ page }) => {
+  const state = await fixture(page); state.assignment = assignmentFixture().assignment;
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+  await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click();
+  await page.getByLabel('Courier đủ quyền', { exact: true }).selectOption(shipment); await page.getByLabel('Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.', { exact: true }).check();
+  await page.getByRole('button', { name: 'Lưu Courier mới', exact: true }).click();
+  await expect(page.getByText('Đã lưu phân công phiên bản 2. Người giữ kiện không thay đổi.', { exact: true })).toBeVisible();
+  expect(state.writes[0].path.endsWith('/reassign')).toBe(true); expect(state.writes[0].headers['if-match']).toBe('"1"');
+  await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click(); await page.getByLabel('Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.', { exact: true }).check();
+  await page.getByRole('button', { name: 'Thu hồi toàn bộ phân công', exact: true }).click();
+  await expect(page.getByText('Đã lưu phân công phiên bản 3. Người giữ kiện không thay đổi.', { exact: true })).toBeVisible();
+  expect(state.writes[1].path.endsWith('/revoke')).toBe(true); expect(state.writes[1].headers['if-match']).toBe('"2"'); expect(state.writes[1].body).toEqual({});
+});
+test('candidate unavailable or forbidden clears private decisions and never becomes an empty successful pool', async ({ page }) => {
+  const state = await fixture(page); state.candidateStatus = 503;
+  await page.getByRole('button', { name: 'Phân công mới', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa thể đọc nguồn');
+  await expect(page.getByLabel('Courier đủ quyền', { exact: true })).toHaveCount(0); await expect(page.getByRole('button', { name: 'Xác nhận phân công', exact: true })).toHaveCount(0);
+  state.candidateStatus = 403; await page.getByRole('button', { name: 'Phân công mới', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
+  expect(state.writes).toEqual([]); await expect(page.getByRole('table')).toHaveCount(0);
+});
+test('complete assignment detail renders all201 labels at desktop and narrow viewport', async ({ page }, testInfo) => {
+  const state = await fixture(page); state.count = 201; state.assignment = assignmentFixture(201).assignment;
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).click(); await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Toàn bộ 201 kiện · phiên bản 1', exact: true })).toBeVisible();
+  await expect(page.getByText(assignmentFixture(201).labels[200].barcode, { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('assignment-desktop-fixture.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('assignment-narrow-fixture.png'), fullPage: true }); expect(state.writes).toEqual([]);
+});
+
+test('a refreshed Ops account cannot retry the previous dispatcher command and is free to start its own', async ({ page }) => {
+  const state = await fixture(page);
+  await selectTwo(page);
+  state.writeStatus = 503;
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  const retry = page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true });
+  await expect(retry).toBeVisible();
+  expect(state.writes).toHaveLength(1);
+
+  await page.clock.install({ time: new Date() });
+  state.actor = '88888888-8888-4888-8888-888888888888';
+  state.writeStatus = 200;
+  state.expiry = new Date(Date.now() + 21 * 60000).toISOString();
+  await page.clock.fastForward(16 * 60000);
+  const directory = page.waitForResponse(response => response.url().endsWith('/ops/sites'));
+  await retry.click();
+  await directory;
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+  expect(state.writes).toHaveLength(1);
+  await selectTwo(page);
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  await expect(page.getByText(/Đã lưu phân công phiên bản 1/)).toBeVisible();
+  expect(state.writes).toHaveLength(2);
+  expect(state.writes[1].headers['idempotency-key']).not.toBe(state.writes[0].headers['idempotency-key']);
+});

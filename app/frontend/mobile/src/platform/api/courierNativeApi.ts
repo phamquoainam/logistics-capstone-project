@@ -1,3 +1,24 @@
+import { courierOrigin } from './courierOrigin';
+import { parseCourierIncidentContextPage, type CourierIncidentContextPage } from '../../features/incidents/courierIncidentContexts';
+import { incidentVersion, validIncidentInput, parseCourierIncidentHistory, parseCourierIncidentResult,
+  type CourierIncidentInput, type CourierIncidentHistory, type CourierIncidentResult } from '../../features/incidents/courierLinehaulIncidents';
+import { INCIDENT_HANDLING_VIEW, parseCourierIncidentHistory2, parseCourierIncidentReport2,
+  parseCourierIncidentResult2, parseCourierIncidentOwnHandling, type CourierIncidentHistory2,
+  type CourierIncidentReport2, type CourierIncidentResult2, type CourierIncidentOwnHandling } from '../../features/incidents/courierIncidentHandling';
+import { parseCourierCompletionDetail, validCompletionReference, type CourierCompletionReference, type CourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierPodReservation, type CourierAcceptedPod, type CourierCompletedDelivery } from '../../features/delivery/courierDeliveryCompletion';
+import { MAX_POD_PHOTO_BYTES, type PodPhotoMetadata } from '../../features/delivery/courierPodPhoto';
+import {
+  deliveryUuid, parseCourierDeliveryLoad, parseCourierDeliveryPage,
+  type CourierDeliveryLoad, type CourierDeliveryPage,
+} from '../../features/delivery/courierDeliveryAssignments';
+import { parseCourierReleaseWorkspace, parseCourierReleaseResult, releaseVersion, validReleaseInput,
+  type CourierReleaseWorkspace, type CourierReleaseResult, type CourierReleaseReference, type CourierReleaseInput } from '../../features/delivery/courierDeliveryRelease';
+import {
+  parseCourierRoutedTransportPage, parseCourierRoutedTransportWorkspace, validCourierRouteReference,
+  type CourierEffectiveRoute, type CourierRouteReference, type CourierRoutedTransportWorkspace,
+} from '../../features/transport/courierTransportRouting';
+import { parseCourierRoutedHandoverPage, parseCourierRoutedHandoverWorkspace } from '../../features/handover/courierHandoverRouting';
+
 export type CourierApiErrorCode =
   | 'VALIDATION_FAILED'
   | 'NATIVE_TRANSPORT_REQUIRED'
@@ -71,6 +92,7 @@ export interface CourierLinehaulTripSummary {
   updatedAt: string;
   sealId: string;
   itemCount: number;
+  effectiveRoute?: CourierEffectiveRoute;
 }
 
 export interface CourierLinehaulTrip
@@ -100,11 +122,13 @@ export interface CourierLinehaulCompletedHandover {
 }
 
 export interface CourierLinehaulWorkspace {
+  schemaVersion?: 'LINEHAUL_HANDOVER_ROUTING_2';
   trip: CourierLinehaulTrip;
   scans: CourierLinehaulScanProgress;
   driverConfirmed: boolean;
   handover: CourierLinehaulCompletedHandover | null;
   canHandover: boolean;
+  effectiveRoute?: CourierEffectiveRoute;
 }
 
 export interface CourierLinehaulTripPage {
@@ -126,6 +150,7 @@ export type CourierLinehaulTransportTripSummary = Omit<
   'state'
 > & {
   state: CourierLinehaulTransportTripState;
+  effectiveRoute?: CourierEffectiveRoute;
 };
 
 export interface CourierLinehaulTransportTripPage {
@@ -147,7 +172,7 @@ export interface CourierLinehaulTransportEvent {
   departureEventId: string | null;
 }
 
-export interface CourierLinehaulTransportWorkspace {
+interface CourierLegacyTransportWorkspace {
   schemaVersion: 'LINEHAUL_TRANSPORT_1';
   trip: CourierLinehaulTransportTrip;
   handoverId: string | null;
@@ -158,15 +183,19 @@ export interface CourierLinehaulTransportWorkspace {
   canArrive: boolean;
 }
 
-export type CourierLinehaulScanRequest =
-  | { kind: 'SEAL'; value: string }
-  | { kind: 'PARCEL'; value: string };
+export type CourierLinehaulTransportWorkspace = CourierLegacyTransportWorkspace | CourierRoutedTransportWorkspace;
 
-export type CourierLinehaulTransportRequest = Record<string, never>;
+export type CourierLinehaulScanRequest = (
+  | { kind: 'SEAL'; value: string }
+  | { kind: 'PARCEL'; value: string }
+) & { routing?: CourierRouteReference };
+
+export type CourierLinehaulTransportRequest = Record<string, never> | { routing: CourierRouteReference };
 
 export interface CourierLinehaulConfirmRequest {
   vehicleChecked: true;
   loadChecked: true;
+  routing?: CourierRouteReference;
 }
 
 export interface CourierLinehaulReceipt {
@@ -242,6 +271,24 @@ export class CourierApiError extends Error {
 }
 
 export interface CourierNativeApiClient {
+  readonly origin?: string;
+  getCourierIncidentTripContexts?(accessToken: string, params?: { after?: string; limit?: number }): Promise<CourierIncidentContextPage>;
+  reserveCourierPod?(accessToken: string, reference: CourierCompletionReference, key: string, completionVersion: 1, content: PodPhotoMetadata): Promise<CourierPodReservation>;
+  uploadCourierPod?(accessToken: string, reference: CourierCompletionReference, key: string, completionVersion: 1, podId: string, mime: PodPhotoMetadata['mime'], bytes: Uint8Array): Promise<CourierAcceptedPod>;
+  completeCourierDelivery?(accessToken: string, reference: CourierCompletionReference, key: string, completionVersion: 1, input: { podId: string; delivered: true }): Promise<CourierCompletedDelivery>;
+
+  getCourierIncidentHistory?(accessToken: string, tripId: string, params?: { afterSequence?: number; limit?: number }): Promise<CourierIncidentHistory>;
+  reportCourierIncident?(accessToken: string, tripId: string, originalKey: string, tripVersion: number, input: CourierIncidentInput): Promise<CourierIncidentResult>;
+  getCourierIncidentCommand?(accessToken: string, originalKey: string): Promise<CourierIncidentResult>;
+  getCourierIncidentHistory2?(accessToken: string, tripId: string, params?: { afterSequence?: number; limit?: number }): Promise<CourierIncidentHistory2>;
+  reportCourierIncident2?(accessToken: string, tripId: string, originalKey: string, tripVersion: number, input: CourierIncidentInput): Promise<CourierIncidentResult2>;
+  getCourierIncidentCommand2?(accessToken: string, originalKey: string): Promise<CourierIncidentResult2>;
+  getCourierIncidentHandling?(accessToken: string, tripId: string, report: CourierIncidentReport2): Promise<CourierIncidentOwnHandling>;
+  getCourierDeliveryCompletion?(accessToken: string, reference: CourierCompletionReference): Promise<CourierCompletionDetail>;
+  getCourierDeliveryRelease?(accessToken: string, assignmentId: string): Promise<CourierReleaseWorkspace>;
+  commandCourierDeliveryRelease?(accessToken: string, reference: CourierReleaseReference, key: string, input: CourierReleaseInput): Promise<CourierReleaseResult>;
+  getCourierDeliveryAssignments?(accessToken: string, params?: { after?: string; limit?: number }): Promise<CourierDeliveryPage>;
+  getCourierDeliveryLoad?(accessToken: string, assignmentId: string): Promise<CourierDeliveryLoad>;
   activate(body: ProofPasswordRequest): Promise<void>;
   login(body: LoginRequest): Promise<NativeSession>;
   refresh(body: RefreshRequest): Promise<NativeSession>;
@@ -297,19 +344,20 @@ export interface CourierNativeApiClient {
   getCourierTransportCommand(
     accessToken: string,
     originalKey: string,
+    view?: 'ROUTING_2',
   ): Promise<CourierLinehaulTransportResult>;
   getCourierLinehaulCommand(
     accessToken: string,
     originalKey: string,
+    view?: 'ROUTING_2',
   ): Promise<CourierLinehaulResult>;
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
-  const normalized = baseUrl.replace(/\/+$/, '');
-  if (new URL(normalized).protocol !== 'https:') {
+  if (new URL(baseUrl).protocol !== 'https:') {
     throw new Error('COURIER_HTTPS_REQUIRED');
   }
-  return normalized;
+  return courierOrigin(baseUrl);
 }
 
 async function parseRejectedError(response: Response): Promise<CourierApiError> {
@@ -339,6 +387,8 @@ async function parseRejectedError(response: Response): Promise<CourierApiError> 
 export function createCourierNativeApiClient(config: {
   baseUrl: string;
   fetchImpl?: typeof globalThis.fetch;
+  handoverRoutingV2?: boolean;
+  transportRoutingV2?: boolean;
 }): CourierNativeApiClient {
   const baseUrl = normalizeBaseUrl(config.baseUrl);
   const fetchFn = config.fetchImpl ?? globalThis.fetch;
@@ -439,13 +489,21 @@ export function createCourierNativeApiClient(config: {
     tripId: string,
   ): Promise<{ workspace: CourierLinehaulWorkspace; etag: string }> {
     const response = await getWithBearerResponse(
-      `/api/v1/courier/trips/${encodeURIComponent(tripId)}/handover`,
+      `/api/v1/courier/trips/${encodeURIComponent(tripId)}/handover${config.handoverRoutingV2 ? '?view=ROUTING_2' : ''}`,
       accessToken,
     );
-    const workspace = (await response.json()) as CourierLinehaulWorkspace;
+    const value: unknown = await response.json();
+    let workspace: CourierLinehaulWorkspace;
+    try {
+      workspace = config.handoverRoutingV2
+        ? parseCourierRoutedHandoverWorkspace(value, tripId)
+        : value as CourierLinehaulWorkspace;
+    } catch {
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    }
     const etag = response.headers.get('ETag');
     const expectedEtag = `"i${workspace.trip.version}"`;
-    if (!etag || etag !== expectedEtag) {
+    if (workspace.trip.id !== tripId || !etag || etag !== expectedEtag) {
       throw new CourierApiError({
         status: 502,
         code: 'INVALID_RESPONSE',
@@ -460,11 +518,21 @@ export function createCourierNativeApiClient(config: {
     tripId: string,
   ): Promise<{ workspace: CourierLinehaulTransportWorkspace; etag: string }> {
     const response = await getWithBearerResponse(
-      `/api/v1/courier/trips/${encodeURIComponent(tripId)}/transport`,
+      `/api/v1/courier/trips/${encodeURIComponent(tripId)}/transport${config.transportRoutingV2 ? '?view=ROUTING_2' : ''}`,
       accessToken,
     );
-    const workspace = (await response.json()) as CourierLinehaulTransportWorkspace;
+    const value: unknown = await response.json();
     const etag = response.headers.get('ETag');
+    if (config.transportRoutingV2) {
+      try {
+        const workspace = parseCourierRoutedTransportWorkspace(value, tripId);
+        if (etag !== `"i${workspace.trip.version}"`) throw new Error('TRANSPORT_ETAG_MISMATCH');
+        return { workspace, etag };
+      } catch {
+        throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+      }
+    }
+    const workspace = value as CourierLegacyTransportWorkspace;
     if (
       !workspace ||
       typeof workspace !== 'object' ||
@@ -499,11 +567,115 @@ export function createCourierNativeApiClient(config: {
     return `/api/v1/courier/trips/${encodeURIComponent(tripId)}/handover/${action}`;
   }
 
+  function postHandover(
+    accessToken: string,
+    tripId: string,
+    key: string,
+    etag: string,
+    body: CourierLinehaulScanRequest | CourierLinehaulConfirmRequest,
+    action: 'scans' | 'confirmations',
+  ) {
+    const routed = Object.hasOwn(body, 'routing');
+    if (routed && (Object.keys(body).length !== 3 || !validCourierRouteReference(body.routing))) {
+      throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+    }
+    return postCourierCommand<CourierLinehaulResult>(
+      courierHandoverPath(tripId, action) + (routed ? '?view=ROUTING_2' : ''),
+      accessToken, key, etag, body,
+    );
+  }
+
   function courierTransportPath(tripId: string, action: 'departures' | 'arrivals'): string {
     return `/api/v1/courier/trips/${encodeURIComponent(tripId)}/${action}`;
   }
 
+  async function postTransport(
+    accessToken: string,
+    tripId: string,
+    key: string,
+    etag: string,
+    body: CourierLinehaulTransportRequest,
+    action: 'departures' | 'arrivals',
+  ): Promise<CourierLinehaulTransportResult> {
+    const routed = Object.hasOwn(body, 'routing');
+    if (routed && (Object.keys(body).length !== 1 || !validCourierRouteReference(body.routing))) {
+      throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+    }
+    return postCourierCommand<CourierLinehaulTransportResult>(
+      courierTransportPath(tripId, action) + (routed ? '?view=ROUTING_2' : ''),
+      accessToken, key, etag, body,
+    );
+  }
+
   return {
+    get origin() { return baseUrl; },
+    getCourierIncidentTripContexts: async (accessToken, params) => {
+      const limit = params?.limit ?? 25;
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || params?.after !== undefined && !deliveryUuid(params.after)) {
+        throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      }
+      const query = new URLSearchParams({ view: 'INCIDENT_CONTEXT_1', limit: String(limit) });
+      if (params?.after !== undefined) query.set('after', params.after);
+      const value = await getWithBearer<unknown>(`/api/v1/courier/incident-trip-contexts?${query}`, accessToken);
+      try { return parseCourierIncidentContextPage(value, limit, params?.after); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierIncidentHistory: async (accessToken, tripId, params) => {
+      const limit = params?.limit ?? 25;
+      if (!deliveryUuid(tripId) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50
+        || params?.afterSequence !== undefined && !incidentVersion(params.afterSequence)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (params?.afterSequence !== undefined) query.set('afterSequence', String(params.afterSequence));
+      const value = await getWithBearer<unknown>(`/api/v1/courier/trips/${tripId}/incidents?${query}`, accessToken);
+      try { return parseCourierIncidentHistory(value, tripId, limit, params?.afterSequence); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    reportCourierIncident: async (accessToken, tripId, key, tripVersion, input) => {
+      if (!deliveryUuid(tripId) || !deliveryUuid(key) || !incidentVersion(tripVersion) || !validIncidentInput(input)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const value = await postCourierCommand<unknown>(`/api/v1/courier/trips/${tripId}/incidents`, accessToken, key, `"i${tripVersion}"`, input);
+      try { return parseCourierIncidentResult(value, key, undefined, { tripVersion, input }); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierIncidentCommand: async (accessToken, key) => {
+      if (!deliveryUuid(key)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const value = await getWithBearer<unknown>(`/api/v1/courier/incident-commands/${key}`, accessToken);
+      try { return parseCourierIncidentResult(value, key); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierIncidentHistory2: async (accessToken, tripId, params) => {
+      const limit = params?.limit ?? 25;
+      if (!deliveryUuid(tripId) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50
+        || params?.afterSequence !== undefined && !incidentVersion(params.afterSequence)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const query = new URLSearchParams({ view: INCIDENT_HANDLING_VIEW, limit: String(limit) });
+      if (params?.afterSequence !== undefined) query.set('afterSequence', String(params.afterSequence));
+      const value = await getWithBearer<unknown>(`/api/v1/courier/trips/${tripId}/incidents?${query}`, accessToken);
+      try { return parseCourierIncidentHistory2(value, tripId, limit, params?.afterSequence); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    reportCourierIncident2: async (accessToken, tripId, key, tripVersion, input) => {
+      if (!deliveryUuid(tripId) || !deliveryUuid(key) || !incidentVersion(tripVersion) || !validIncidentInput(input)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const value = await postCourierCommand<unknown>(`/api/v1/courier/trips/${tripId}/incidents?view=${INCIDENT_HANDLING_VIEW}`, accessToken, key, `"i${tripVersion}"`, input);
+      try {
+        const result = parseCourierIncidentResult2(value, key, undefined, { tripVersion, input });
+        if (!result.receipt.replayed && result.report.handlingPolicyStatus !== 'CONFIGURED') throw new Error();
+        return result;
+      }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierIncidentCommand2: async (accessToken, key) => {
+      if (!deliveryUuid(key)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const value = await getWithBearer<unknown>(`/api/v1/courier/incident-commands/${key}?view=${INCIDENT_HANDLING_VIEW}`, accessToken);
+      try { return parseCourierIncidentResult2(value, key); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierIncidentHandling: async (accessToken, tripId, report) => {
+      if (!deliveryUuid(tripId)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      try { parseCourierIncidentReport2(report); if (report.tripId !== tripId || report.handlingPolicyStatus !== 'CONFIGURED') throw new Error(); }
+      catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+      const value = await getWithBearer<unknown>(`/api/v1/courier/trips/${tripId}/incidents/${report.reportId}/handling?view=${INCIDENT_HANDLING_VIEW}`, accessToken);
+      try { return parseCourierIncidentOwnHandling(value, report); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
     activate: (body) => postJson<void>('/api/v1/courier-auth/activation', body, 204),
     login: (body) => postJson<NativeSession>('/api/v1/courier-auth/login', body, 200),
     refresh: (body) => postJson<NativeSession>('/api/v1/courier-auth/refresh', body, 200),
@@ -512,8 +684,84 @@ export function createCourierNativeApiClient(config: {
     requestRecovery: (body) => postJson<void>('/api/v1/courier-auth/recovery', body, 202),
     confirmRecovery: (body) => postJson<void>('/api/v1/courier-auth/recovery/confirm', body, 204),
     getSites: (accessToken) => getWithBearer<CourierSitesResponse>('/api/v1/courier/sites', accessToken),
-    getCourierHandovers: (accessToken, params) => {
+    reserveCourierPod: async (accessToken, reference, key, completionVersion, content) => {
+      if (!validCompletionReference(reference) || !deliveryUuid(key) || completionVersion !== 1 || !validPodContent(content)) throw new CourierApiError({status:400,code:'VALIDATION_FAILED'});
+      const value = await postCourierCommand<unknown>(`/api/v1/courier/delivery-assignments/${reference.assignmentId}/parcels/${reference.parcelId}/pod-reservations`,accessToken,key,'"1"',
+        {shipmentId:reference.shipmentId,assignmentVersion:reference.assignmentVersion,...content});
+      try { return parseCourierPodReservation(value,key); } catch { throw new CourierApiError({status:502,code:'INVALID_RESPONSE'}); }
+    },
+    uploadCourierPod: async (accessToken, reference, key, completionVersion, podId, mime, bytes) => {
+      if (!validCompletionReference(reference) || !deliveryUuid(key) || completionVersion !== 1 || !deliveryUuid(podId)
+        || !['image/jpeg','image/png'].includes(mime) || !(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > MAX_POD_PHOTO_BYTES)
+        throw new CourierApiError({status:400,code:'VALIDATION_FAILED'});
+      const body = new Uint8Array(bytes);
+      try {
+        const response = await fetchFn(`${baseUrl}/api/v1/courier/delivery-assignments/${reference.assignmentId}/parcels/${reference.parcelId}/pod/${podId}`,{
+          method:'PUT',credentials:'omit',headers:{Accept:'application/json','Content-Type':mime,Authorization:`Bearer ${accessToken}`,'Cache-Control':'no-store','Idempotency-Key':key,'If-Match':'"1"'},body:body.buffer});
+        if (response.status !== 200) throw await parseRejectedError(response);
+        try { return parseCourierAcceptedPod(await response.json(),key,podId); } catch { throw new CourierApiError({status:502,code:'INVALID_RESPONSE'}); }
+      } finally { body.fill(0); }
+    },
+    completeCourierDelivery: async (accessToken, reference, key, completionVersion, input) => {
+      if (!validCompletionReference(reference) || !deliveryUuid(key) || completionVersion !== 1 || !input || Object.keys(input).length !== 2
+        || !deliveryUuid(input.podId) || input.delivered !== true) throw new CourierApiError({status:400,code:'VALIDATION_FAILED'});
+      const value = await postCourierCommand<unknown>(`/api/v1/courier/delivery-assignments/${reference.assignmentId}/parcels/${reference.parcelId}/delivered`,accessToken,key,'"1"',
+        {shipmentId:reference.shipmentId,assignmentVersion:reference.assignmentVersion,podId:input.podId,delivered:true});
+      try { return parseCourierCompletedDelivery(value,key,reference,input.podId); } catch { throw new CourierApiError({status:502,code:'INVALID_RESPONSE'}); }
+    },
+    getCourierDeliveryCompletion: async (accessToken, reference) => {
+      if (!validCompletionReference(reference)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const query = new URLSearchParams({ shipmentId: reference.shipmentId, assignmentVersion: String(reference.assignmentVersion) });
+      const value = await getWithBearer<unknown>(`/api/v1/courier/delivery-assignments/${reference.assignmentId}/parcels/${reference.parcelId}/delivery?${query}`, accessToken);
+      try { return parseCourierCompletionDetail(value, reference); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierDeliveryRelease: async (accessToken, assignmentId) => {
+      if (!deliveryUuid(assignmentId)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const value = await getWithBearer<unknown>(`/api/v1/courier/delivery-assignments/${assignmentId}/release`, accessToken);
+      try { return parseCourierReleaseWorkspace(value, assignmentId); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    commandCourierDeliveryRelease: async (accessToken, reference, key, input) => {
+      if (!deliveryUuid(reference.assignmentId) || !releaseVersion(reference.assignmentVersion) || !deliveryUuid(key) || !validReleaseInput(input)) {
+        throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      }
+      const path = `/api/v1/courier/delivery-assignments/${reference.assignmentId}/release/${input.operation === 'SCAN' ? 'scans' : 'confirm'}`;
+      const value = await postCourierCommand<unknown>(path, accessToken, key, `"${reference.assignmentVersion}"`, input.body);
+      try { return parseCourierReleaseResult(value, reference, key, input); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierDeliveryAssignments: async (accessToken, params) => {
+      const limit = params?.limit ?? 25;
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || params?.after !== undefined && !deliveryUuid(params.after)) {
+        throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      }
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (params?.after) query.set('after', params.after);
+      const body = await getWithBearer<unknown>(`/api/v1/courier/delivery-assignments?${query}`, accessToken);
+      try { return parseCourierDeliveryPage(body, limit, params?.after); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierDeliveryLoad: async (accessToken, assignmentId) => {
+      if (!deliveryUuid(assignmentId)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const body = await getWithBearer<unknown>(`/api/v1/courier/delivery-assignments/${assignmentId}`, accessToken);
+      try { return parseCourierDeliveryLoad(body, assignmentId); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierHandovers: async (accessToken, params) => {
       const query = new URLSearchParams();
+      if (config.handoverRoutingV2) {
+        const limit = params?.limit ?? 25;
+        if (!incidentVersion(limit) || limit > 50 || params?.after !== undefined && !deliveryUuid(params.after)) {
+          throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+        }
+        query.set('view', 'ROUTING_2');
+        query.set('limit', String(limit));
+        if (params?.after !== undefined) query.set('after', params.after);
+        const value = await getWithBearer<unknown>(`/api/v1/courier/handovers?${query}`, accessToken);
+        try { return parseCourierRoutedHandoverPage(value, limit, params?.after); }
+        catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+      }
       if (params?.after) query.set('after', params.after);
       if (params?.limit !== undefined) query.set('limit', String(params.limit));
       const suffix = query.size > 0 ? `?${query.toString()}` : '';
@@ -522,57 +770,39 @@ export function createCourierNativeApiClient(config: {
         accessToken,
       );
     },
-    getCourierTransportTrips: (accessToken, params) => {
-      const query = new URLSearchParams({ view: 'TRANSPORT_1' });
+    getCourierTransportTrips: async (accessToken, params) => {
+      const query = new URLSearchParams({ view: config.transportRoutingV2 ? 'TRANSPORT_ROUTING_2' : 'TRANSPORT_1' });
       if (params?.after) query.set('after', params.after);
       if (params?.limit !== undefined) query.set('limit', String(params.limit));
-      return getWithBearer<CourierLinehaulTransportTripPage>(
-        `/api/v1/courier/trips?${query.toString()}`,
-        accessToken,
-      );
+      const path = `/api/v1/courier/trips?${query.toString()}`;
+      if (!config.transportRoutingV2) return getWithBearer<CourierLinehaulTransportTripPage>(path, accessToken);
+      const limit = params?.limit ?? 25;
+      if (!incidentVersion(limit) || limit > 50 || params?.after !== undefined && !deliveryUuid(params.after)) {
+        throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      }
+      query.set('limit', String(limit));
+      const value = await getWithBearer<unknown>(`/api/v1/courier/trips?${query}`, accessToken);
+      try { return parseCourierRoutedTransportPage(value, limit, params?.after); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     },
     getCourierHandover: getCourierWorkspace,
     getCourierTransportWorkspace,
     scanCourierHandover: (accessToken, tripId, idempotencyKey, etag, body) =>
-      postCourierCommand<CourierLinehaulResult>(
-        courierHandoverPath(tripId, 'scans'),
-        accessToken,
-        idempotencyKey,
-        etag,
-        body,
-      ),
+      postHandover(accessToken, tripId, idempotencyKey, etag, body, 'scans'),
     confirmCourierHandover: (accessToken, tripId, idempotencyKey, etag, body) =>
-      postCourierCommand<CourierLinehaulResult>(
-        courierHandoverPath(tripId, 'confirmations'),
-        accessToken,
-        idempotencyKey,
-        etag,
-        body,
-      ),
+      postHandover(accessToken, tripId, idempotencyKey, etag, body, 'confirmations'),
     departCourierTrip: (accessToken, tripId, idempotencyKey, etag, body) =>
-      postCourierCommand<CourierLinehaulTransportResult>(
-        courierTransportPath(tripId, 'departures'),
-        accessToken,
-        idempotencyKey,
-        etag,
-        body,
-      ),
+      postTransport(accessToken, tripId, idempotencyKey, etag, body, 'departures'),
     arriveCourierTrip: (accessToken, tripId, idempotencyKey, etag, body) =>
-      postCourierCommand<CourierLinehaulTransportResult>(
-        courierTransportPath(tripId, 'arrivals'),
-        accessToken,
-        idempotencyKey,
-        etag,
-        body,
-      ),
-    getCourierTransportCommand: (accessToken, originalKey) =>
+      postTransport(accessToken, tripId, idempotencyKey, etag, body, 'arrivals'),
+    getCourierTransportCommand: (accessToken, originalKey, view) =>
       getWithBearer<CourierLinehaulTransportResult>(
-        `/api/v1/courier/transport-commands/${encodeURIComponent(originalKey)}`,
+        `/api/v1/courier/transport-commands/${encodeURIComponent(originalKey)}${view === 'ROUTING_2' ? '?view=ROUTING_2' : ''}`,
         accessToken,
       ),
-    getCourierLinehaulCommand: (accessToken, originalKey) =>
+    getCourierLinehaulCommand: (accessToken, originalKey, view) =>
       getWithBearer<CourierLinehaulResult>(
-        `/api/v1/courier/linehaul-commands/${encodeURIComponent(originalKey)}`,
+        `/api/v1/courier/linehaul-commands/${encodeURIComponent(originalKey)}${view === 'ROUTING_2' ? '?view=ROUTING_2' : ''}`,
         accessToken,
       ),
   };

@@ -9,4 +9,88 @@
 .si-detail dt { font-weight: 600; margin-top: .75rem; }
 .si-detail dd { margin: .25rem 0; }
 @media (min-width: 50rem) { .si-page form { max-width: 40rem; } }
-@media (max-width: 35rem) { .si-pager { flex-wrap: wrap; } .si-table th, .si-table td { min-width: 8rem; } }
+@media (max-width: 35rem) {
+  .si-pager { flex-wrap: wrap; }
+  .si-table th, .si-table td { min-width: 8rem; }
+  .si-inventory-table { table-layout: fixed; }
+  .si-table .si-inventory-table th, .si-table .si-inventory-table td {
+    min-width: 0;
+    padding: .65rem .35rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .si-inventory-table :is(code, time) { white-space: normal; overflow-wrap: anywhere; }
+  .si-inventory .si-results > button { flex-shrink: 0; min-height: 44px; }
+  .si-inventory-table th:first-child { width: 32%; }
+  .si-inventory-table th:last-child { width: 27%; }
+  .si-inventory-table .cp-secondary { min-height: 44px; max-width: 100%; padding-inline: .35rem; }
+}
+
+.si-table .si-status-table th {
+  color: var(--iw-navy);
+  font-size: 0.875rem;
+}
+.eligibility-page #eligibility-search-hint { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+.eligibility-page .si-results button { flex-shrink: 0; }
+.eligibility-page .si-table ul { margin: 0; padding-inline-start: 1.1em; }
+@media (max-width: 35rem) {
+  .si-table .si-status-table { width: 66rem; table-layout: fixed; }
+  .si-table .si-status-table td { white-space: normal; overflow-wrap: anywhere; }
+  .si-table .si-status-table th:first-child { width: 11.5rem; }
+  .si-table .si-status-table th:nth-child(2) { width: 8.5rem; }
+  .si-table .si-status-table td:first-child code { white-space: normal; overflow-wrap: anywhere; }
+}
+.eligibility-page .si-results { gap: .75rem; }
+.eligibility-page .si-results p { overflow-wrap: anywhere; }
+.eligibility-page .si-mobile-label { display: none; }
+.eligibility-page .si-results :is(button, p),
+.eligibility-page .si-status-table button { margin: 0; }
+.eligibility-page .si-status-table td { vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+.eligibility-page .si-status-table td:last-child { white-space: nowrap; }
+.eligibility-page .si-status-table td strong { color: var(--iw-navy); }
+@media (min-width: 60rem) {
+  .eligibility-page form { max-width: none; }
+  .eligibility-page fieldset {
+    grid-template-columns: minmax(10rem, 1fr) minmax(15rem, 2fr) auto;
+    align-items: end;
+    row-gap: .25rem;
+    margin: 1rem 0 0;
+  }
+  .eligibility-page fieldset > :is(label, button, input, select) { margin: 0; }
+  .eligibility-page fieldset > :is(select, input, button) { min-height: 46px; grid-row: 2; min-width: 0; }
+  .eligibility-page fieldset > label { grid-row: 1; }
+}
+@media (max-width: 59.99rem) {
+  .eligibility-page fieldset { margin: .875rem 0 0; row-gap: .5rem; }
+  .eligibility-page fieldset > :is(label, select, input, button) { margin: 0; }
+  .eligibility-page fieldset > select { min-height: 44px; }
+  .eligibility-page .si-table .si-status-table,
+  .eligibility-page .si-status-table tbody { display: block; width: 100%; }
+  .eligibility-page .si-status-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .eligibility-page .si-status-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .25rem .5rem;
+    padding: .875rem 0;
+    border-top: 1px solid var(--cp-border, #dce2e9);
+  }
+  .eligibility-page .si-status-table tbody td {
+    padding: 0;
+    min-width: 0;
+    white-space: normal;
+    border: none;
+  }
+  .eligibility-page .si-status-table td:first-child { grid-column: 1 / -1; }
+  .eligibility-page .si-status-table td:nth-child(3) { grid-column: 1; }
+  .eligibility-page .si-status-table td:nth-child(4),
+  .eligibility-page .si-status-table td:nth-child(5) { grid-column: 1 / -1; }
+  .eligibility-page .si-mobile-label { display: inline; }
+  .eligibility-page .si-status-table td:last-child { grid-column: 2; grid-row: 2 / 4; align-self: center; }
+  .eligibility-page .si-status-table button { min-height: 44px; white-space: nowrap; }
+}

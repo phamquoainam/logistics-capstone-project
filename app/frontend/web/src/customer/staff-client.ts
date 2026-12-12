@@ -5,7 +5,8 @@ import { claimDetail, claimPage } from './claim-intake-data';
 import { CustomerApiError } from './client';
 import { organizationTicket, organizationTicketDetail, organizationTicketPage, organizationSupportReceipt } from './organization-support-data';
 import { clearStaffInvitation, withStaffInvitation } from './staff-invitation-proof';
-import { supportDetail, supportPage, supportSummary } from './support-ticket-data';
+import { staffSupportReceipt, supportDetail, supportPage, supportSummary } from './support-ticket-data';
+import type { StaffSupportOperation } from './support-ticket-data';
 
 export type StaffSubject = { accountId: string; displayName: string; principalType: 'STAFF'; purpose: 'SUPPORT'; environment: 'LOCAL' | 'TEST' };
 export type PricingSubject = { accountId: string; principalType: 'STAFF'; purpose: 'PRICING'; environment: 'LOCAL' | 'TEST'; permissionVersion: string; permissions: { scope: { serviceCode: string; datasetVersion: string; originCode: string; destinationCode: string }; permission: 'TARIFF_PROPOSE' | 'TARIFF_DRAFT' | 'TARIFF_PUBLISH'; version: number }[] };
@@ -64,23 +65,68 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
         if (seen.has(key)) { forget('RESPONSE_INVALID'); throw invalid(); } seen.add(key);
       }
     } else if (Object.keys(v).length !== 5 || typeof v.displayName !== 'string' || !v.displayName.trim() || [...v.displayName].length > 160) { forget('RESPONSE_INVALID'); throw invalid(); }
+    // A refresh must never carry pending work into another environment, even
+    // when both directories use the same account and site identifiers.
+    if (purpose === 'OPERATIONS' && state.subject && state.subject.environment !== v.environment) {
+      forget('SESSION_INVALID');
+      throw new CustomerApiError('SESSION_INVALID', 401);
+    }
     publish({ status: 'authenticated', subject: v as PurposeSubject<P>, error: null });
   }
-  async function refresh() { session(await request(prefix + '/refresh', 'POST', undefined, { 'X-CSRF-Token': await csrf() })); await me(); }
-  async function authorized<T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number, intake = false) {
+  async function verifySession(value: unknown) {
+    session(value);
+    try { await me(); }
+    catch (failure) {
+      // A transient /me failure must not leave an unverified token for a retry.
+      if (purpose === 'OPERATIONS') access = undefined;
+      throw failure;
+    }
+  }
+  async function refresh() { await verifySession(await request(prefix + '/refresh', 'POST', undefined, { 'X-CSRF-Token': await csrf() })); }
+  // Capture the operator before waiting for a browser lock. Another tab can
+  // change the account used by refresh while this request is waiting.
+  function operationsLock<T>(work: (operator: State<P>['subject']) => Promise<T>) {
+    const operator = state.subject;
+    return ports.lock(() => work(operator));
+  }
+  function requireOperator(operator: State<P>['subject'] | undefined) {
+    if (!operator || operator.accountId !== state.subject?.accountId || operator.environment !== state.subject.environment
+        || (access && operator.accountId !== access.accountId)) throw new CustomerApiError('SESSION_INVALID', 401);
+  }
+  async function currentAccess(operator?: State<P>['subject']) {
+    if (purpose === 'OPERATIONS') requireOperator(operator);
+    if (!access || access.expires <= ports.now() + 30000) await refresh();
+    if (purpose === 'OPERATIONS') requireOperator(operator);
+    if (!access) throw new CustomerApiError('SESSION_INVALID');
+    return access;
+  }
+  async function authorized<T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number, intake = false, assignment = false, operator?: State<P>['subject']) {
     if (purpose === 'PRICING' && !path.startsWith('pricing-operations/')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     if (purpose === 'FINANCE' && (!path.startsWith('finance-operations/charges') || method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
-    if (!access || access.expires <= ports.now() + 30000) await refresh();
-    if (!access) throw new CustomerApiError('SESSION_INVALID');
-    const headers: Record<string, string> = { Authorization: 'Bearer ' + access.token };
+    const current = await currentAccess(operator);
+    const headers: Record<string, string> = { Authorization: 'Bearer ' + current.token };
     if (purpose === 'OPERATIONS' && intake) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
-    if (method !== 'GET') { headers['X-CSRF-Token'] = await csrf(); headers['Idempotency-Key'] = requireId(key ?? ''); if ((!intake && purpose !== 'PRICING') || version !== undefined) { if (!Number.isSafeInteger(version) || Number(version) < (intake ? 0 : 1)) throw new CustomerApiError('VALIDATION_FAILED'); headers['If-Match'] = '"' + (intake ? 'i' : 'v') + version + '"'; } }
-    try { return parse(await request(path, method, body, headers)); } catch (e) { if (e instanceof CustomerApiError) throw e; throw invalid(); }
+    if (method !== 'GET') {
+      headers['X-CSRF-Token'] = await csrf(); headers['Idempotency-Key'] = requireId(key ?? '');
+      if (assignment) {
+        if (version !== undefined) {
+          if (!Number.isSafeInteger(version) || Number(version) < 1) throw new CustomerApiError('VALIDATION_FAILED');
+          headers['If-Match'] = '"' + version + '"';
+        }
+      } else if ((!intake && purpose !== 'PRICING') || version !== undefined) { if (!Number.isSafeInteger(version) || Number(version) < (intake ? 0 : 1)) throw new CustomerApiError('VALIDATION_FAILED'); headers['If-Match'] = '"' + (intake ? 'i' : 'v') + version + '"'; }
+    }
+    const value = await request(path, method, body, headers);
+    try { return parse(value); } catch (e) {
+      // A successful write may already be committed even when its DTO is unusable.
+      if (method !== 'GET') throw new CustomerApiError('OUTCOME_UNKNOWN');
+      if (e instanceof CustomerApiError) throw e;
+      throw invalid();
+    }
   }
   return {
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, getSnapshot: () => state,
     initialize: () => initialization ??= ports.lock(async () => { try { await refresh(); } catch (e) { forget(e instanceof CustomerApiError ? e.code : 'STAFF_UNAVAILABLE'); } }),
-    login: (email: string, password: string) => ports.lock(async () => { forget(); session(await request(prefix + '/login', 'POST', { email, password }, { 'X-CSRF-Token': await csrf() })); await me(); }),
+    login: (email: string, password: string) => ports.lock(async () => { forget(); await verifySession(await request(prefix + '/login', 'POST', { email, password }, { 'X-CSRF-Token': await csrf() })); }),
     logout: () => ports.lock(async () => { try { await request(prefix + '/logout', 'POST', undefined, { 'X-CSRF-Token': await csrf() }); } finally { forget(); } }),
     accept: (password: string, key: string, invitationProof?: { proofId: string; token: string }) => ports.lock(async () => { const challenge = await csrf(); if (purpose === 'PRICING' || purpose === 'FINANCE') { if (!invitationProof || !id(invitationProof.proofId) || !/^[A-Za-z0-9_-]{43}$/.test(invitationProof.token)) throw new CustomerApiError('VALIDATION_FAILED'); await request(prefix + '/invitations/accept', 'POST', { ...invitationProof, password }, { 'Idempotency-Key': requireId(key), 'X-CSRF-Token': challenge }); return; } await (purpose === 'OPERATIONS' ? withOperationsInvitation : withStaffInvitation)((proofId, token) => request(prefix + '/invitations/accept', 'POST', { proofId, token, password }, { 'Idempotency-Key': requireId(key), 'X-CSRF-Token': challenge })); if (purpose === 'OPERATIONS') clearOperationsInvitation(); else clearStaffInvitation(); }),
     financeRequest: <T>(path: string, parse: (v: unknown) => T) => ports.lock(() => {
@@ -91,14 +137,30 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (purpose !== 'PRICING' || !/^pricing-operations\/(?:tariffs(?:\/[a-f0-9-]{36}(?:\/(?:publication|preview))?)?(?:\?page=\d+)?|tariff-receipts\/[a-f0-9-]{36}\?operation=(?:CREATE|UPDATE|PUBLISH))$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version);
     }),
-    operationsRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => ports.lock(() => {
+    operationsRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       if (purpose !== 'OPERATIONS' || !/^ops\/sites(?:\/[a-f0-9-]{36}(?:\/.*)?)?$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
-      return authorized(path, parse, method, body, key, version, true);
+      return authorized(path, parse, method, body, key, version, true, false, operator);
     }),
-    operationsLabel: (site: string, shipment: string) => ports.lock(async () => {
+    deliveryAssignmentRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
+      const match = /^ops\/sites\/([a-f0-9-]{36})\/(delivery-assignments|delivery-assignment-candidates)(?:\/([a-f0-9-]{36})(?:\/(reassign|revoke))?)?(?:\?([A-Za-z0-9_.:%=&-]+))?$/.exec(path);
+      if (purpose !== 'OPERATIONS' || !match || !id(match[1]) || match[3] !== undefined && !id(match[3])
+        || !['GET', 'POST'].includes(method) || match[2] === 'delivery-assignment-candidates' && (method !== 'GET' || match[3] !== undefined)
+        || method === 'GET' && match[4] !== undefined || method === 'POST' && (match[5] !== undefined || (match[3] !== undefined) !== (match[4] !== undefined))) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (method === 'POST' && (match[4] ? !Number.isSafeInteger(version) || Number(version) < 1 : version !== undefined)) throw new CustomerApiError('VALIDATION_FAILED');
+      return authorized(path, parse, method, body, key, version, false, true, operator);
+    }),
+    deliveryReleaseRequest: <T>(path: string, parse: (value: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
+      const match = /^ops\/sites\/([a-f0-9-]{36})\/delivery-assignments\/([a-f0-9-]{36})\/release(?:\/(scans|confirm))?$/.exec(path);
+      if (purpose !== 'OPERATIONS' || !match || !id(match[1]) || !id(match[2]) || !['GET', 'POST'].includes(method)
+        || method === 'GET' && (match[3] !== undefined || body !== undefined || key !== undefined || version !== undefined)
+        || method === 'POST' && match[3] === undefined) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (method === 'POST' && (!Number.isSafeInteger(version) || Number(version) < 1)) throw new CustomerApiError('VALIDATION_FAILED');
+      return authorized(path, parse, method, body, key, version, false, true, operator);
+    }),
+    operationsLabel: (site: string, shipment: string) => operationsLock(async operator => {
       if (purpose !== 'OPERATIONS') throw new CustomerApiError('AUTHORITY_REQUIRED');requireId(site);requireId(shipment);
-      if (!access || access.expires <= ports.now() + 30000) await refresh();if (!access) throw new CustomerApiError('SESSION_INVALID');
-      const response = await ports.fetch('/api/v1/ops/sites/' + site + '/shipments/' + shipment + '/labels.pdf', { headers: { Authorization: 'Bearer ' + access.token }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) });
+      const current = await currentAccess(operator);
+      const response = await ports.fetch('/api/v1/ops/sites/' + site + '/shipments/' + shipment + '/labels.pdf', { headers: { Authorization: 'Bearer ' + current.token }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) });
       if (response.status === 401) forget('SESSION_INVALID');if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/pdf') || !response.headers.get('Cache-Control')?.includes('no-store')) throw invalid();
       const bytes = new Uint8Array(await response.arrayBuffer());if (bytes.length < 5 || bytes.length > 16777216 || new TextDecoder().decode(bytes.slice(0,5)) !== '%PDF-') throw invalid();return new Blob([bytes], { type: 'application/pdf' });
     }),
@@ -112,6 +174,12 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     assignOrganizationSupportCase: (org: string, target: string, assignee: string, version: number, key: string) => ports.lock(() => authorized('support-operations/organization-cases/' + requireId(target) + '/assignments', v => { const t = organizationTicket(v, requireId(org)); if (t.id !== target) throw invalid(); return t; }, 'POST', { assigneeAccountId: requireId(assignee) }, key, version)),
     commandOrganizationSupportCase: (org: string, target: string, action: string, message: string, version: number, key: string) => ports.lock(() => { if (!['START', 'REPLY', 'REQUEST_INFORMATION', 'RESOLVE', 'REOPEN'].includes(action)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-cases/' + requireId(target) + (action === 'REPLY' ? '/replies' : '/transitions'), v => organizationTicketDetail(v, requireId(org), target, true), 'POST', action === 'REPLY' ? { message } : { action, message }, key, version); }),
     organizationCarrierSupportReceipt: (op: 'CARRIER_ASSIGN' | 'CARRIER_REPLY' | 'CARRIER_TRANSITION', key: string) => ports.lock(() => { if (!['CARRIER_ASSIGN', 'CARRIER_REPLY', 'CARRIER_TRANSITION'].includes(op)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-receipts/' + op + '/' + requireId(key), organizationSupportReceipt); }),
+    readSupportReceipt: (operation: StaffSupportOperation, key: string) => ports.lock(() => {
+      if (purpose !== 'SUPPORT') throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (!['ASSIGN', 'TRANSITION'].includes(operation)) throw new CustomerApiError('VALIDATION_FAILED');
+      requireId(key);
+      return authorized('support-operations/receipts/' + operation + '/' + key, value => staffSupportReceipt(value, operation));
+    }),
     readSupportQueue: (page = 0) => ports.lock(() => { if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/queue?page=' + page + '&size=20', v => supportPage(v, page)); }),
     readSupportCase: (target: string) => ports.lock(() => authorized('support-operations/cases/' + requireId(target), v => { const d = supportDetail(v, true); if (d.ticket.id !== target) throw invalid(); return d; })),
     assignSupportCase: (target: string, assignee: string, version: number, key: string) => ports.lock(() => authorized('support-operations/cases/' + requireId(target) + '/assignments', v => { const s = supportSummary(v); if (s.id !== target) throw invalid(); return s; }, 'POST', { assigneeAccountId: requireId(assignee) }, key, version)),

@@ -1,5 +1,6 @@
+import { openStationTracking } from './support/station-only-tracking';
 import { test, expect } from '@playwright/test';
-import type { Response, Page } from '@playwright/test';
+import type { Request, Response, Page } from '@playwright/test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
@@ -11,6 +12,15 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
   const protocol: { method: string; path: string; status: number; etag: string | null; key: string | null }[] = [];
   const trace = { phase: 'STARTED', actorId: '', siteId: '', shipmentId: '', otherShipmentId: '', otherParcelIds: [] as string[], parcelIds: [] as string[], scanIds: [] as string[], acceptanceId: '', eventIds: [] as string[], labelSha256: '', protocol };
   const saveTrace = (phase: string) => { trace.phase = phase;writeFileSync(directory + '/personal-operations-trace.json', JSON.stringify(trace)); };
+  // Closed HTTP metadata only: retain causal session-reload evidence without tokens,
+  // cookies, bodies, snippets or private UI values when an upstream assertion fails.
+  const sessionProtocol: { method: string; path: string; status: number }[] = [];
+  page.on('response', response => {
+    const path = new URL(response.url()).pathname;
+    if (!/^\/api\/v1\/ops-auth\/(csrf|login|refresh|me)$/.test(path) && path !== '/api/v1/ops/sites') return;
+    sessionProtocol.push({ method: response.request().method(), path, status: response.status() });
+    writeFileSync(directory + '/operations-session-protocol-safe.json', JSON.stringify({ sessionProtocol }));
+  });
   async function observe(response: Response) {
     protocol.push({ method: response.request().method(), path: new URL(response.url()).pathname, status: response.status(), etag: response.headers().etag ?? null, key: response.request().headers()['idempotency-key'] ?? null });
   }
@@ -27,8 +37,11 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
   if (inbox.protocol !== 'http:' || inbox.hostname !== '127.0.0.1' || inbox.pathname !== '/') throw new Error('OWNED_INBOX_REQUIRED');
   let invitation = '', access = '';
   await expect.poll(async () => {
-    const response = await fetch(new URL('/mail/0', inbox), { headers: { 'X-Owned-Inbox-Nonce': process.env.S003_BROWSER_INBOX_NONCE ?? '' }, signal: AbortSignal.timeout(3000) });
-    if (response.status === 202) return false;
+    const response = await fetch(new URL('/mail/0', inbox), { headers: { 'X-Owned-Inbox-Nonce': process.env.S003_BROWSER_INBOX_NONCE ?? '' }, signal: AbortSignal.timeout(3000) }).catch((failure: unknown) => {
+      if (failure instanceof DOMException && failure.name === 'TimeoutError') return undefined;
+      throw failure;
+    });
+    if (!response || response.status === 202) return false;
     if (response.status !== 200) throw new Error('OPS_INBOX_FAILED');
     const v: unknown = await response.json();
     if (!v || typeof v !== 'object' || !('invitation' in v) || typeof v.invitation !== 'string' || !v.invitation.startsWith(origin + '/ops/activate#proofId=')) throw new Error('OPS_INBOX_INVALID');
@@ -63,17 +76,57 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     const sender = await customer.newPage();
     await sender.goto('/login'); await sender.getByLabel('Email đã xác minh').fill('customer@example.invalid'); await sender.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await sender.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(sender).toHaveURL(/\/personal/);
-    async function createBooking(creator: Page) {
+    async function openBookingForm(creator: Page, source: 'PRIMARY' | 'SHADOW') {
+      const started = performance.now();
+      const events: { endpoint: string; event: 'REQUEST' | 'RESPONSE' | 'FAILED'; elapsedMs: number; status?: number }[] = [];
+      const record = (request: Request, event: 'REQUEST' | 'RESPONSE' | 'FAILED', status?: number) => {
+        const url = new URL(request.url());
+        if (url.origin !== origin || events.length >= 18) return;
+        const endpoint = !organization && url.pathname === '/api/v1/customer/shipping-catalog'
+          ? 'shipping-catalog' : /^\/api\/v1\/customer-auth\/(csrf|refresh|me)$/.exec(url.pathname)?.[1];
+        if (!endpoint || request.method() !== (endpoint === 'refresh' ? 'POST' : 'GET')) return;
+        events.push({ endpoint, event, elapsedMs: Math.round(performance.now() - started), status });
+      };
+      const requested = (request: Request) => record(request, 'REQUEST');
+      const responded = (response: Response) => record(response.request(), 'RESPONSE', response.status());
+      const failed = (request: Request) => record(request, 'FAILED');
+      creator.on('request', requested);
+      creator.on('response', responded);
+      creator.on('requestfailed', failed);
+      let stage: 'NAVIGATION' | 'WAITING_FOR_FORM' | 'FORM_READY' = 'NAVIGATION';
+      try {
+        await creator.goto(organization ? '/merchant/' + organization + '/create' : '/personal/lookup?view=estimate');
+        stage = 'WAITING_FOR_FORM';
+        if (organization) {
+          await expect(creator.locator('#sender-name')).toBeEditable();
+        } else {
+          await creator.getByLabel('Nơi gửi', { exact: true }).selectOption('SIM-A1');
+          await creator.getByLabel('Nơi nhận', { exact: true }).selectOption('SIM-A2');
+        }
+        stage = 'FORM_READY';
+      } finally {
+        creator.off('request', requested);
+        creator.off('response', responded);
+        creator.off('requestfailed', failed);
+        // Diagnostic only. Never include credentials, IDs, URLs or response contents.
+        try {
+          const prefix = organization ? '/business-create-session-' : '/personal-estimate-session-';
+          writeFileSync(directory + prefix + source.toLowerCase() + '-safe.json',
+            JSON.stringify({ source, stage, elapsedMs: Math.round(performance.now() - started), events }));
+        } catch {
+          console.warn(organization ? 'BUSINESS_CREATE_SESSION_TRACE_UNAVAILABLE' : 'PERSONAL_ESTIMATE_SESSION_TRACE_UNAVAILABLE');
+        }
+      }
+    }
+    async function createBooking(creator: Page, source: 'PRIMARY' | 'SHADOW') {
+    await openBookingForm(creator, source);
     if (organization) {
-      await creator.goto('/merchant/' + organization + '/create');
-      await expect(creator.locator('#sender-name')).toBeEditable();
       await creator.getByRole('button', { name: '+ Thêm kiện (tối đa 5)', exact: true }).click();
       for (let i = 0; i < 2; i++) {
         await creator.locator('#weightGrams' + i).fill(i === 0 ? '501' : '500');
         for (const dimension of ['lengthMm', 'widthMm', 'heightMm']) await creator.locator('#' + dimension + i).fill('10');
       }
     } else {
-    await creator.goto('/personal/lookup?view=estimate'); await creator.getByLabel('Nơi gửi', { exact: true }).selectOption('SIM-A1'); await creator.getByLabel('Nơi nhận', { exact: true }).selectOption('SIM-A2');
     await creator.getByLabel('Khối lượng kiện 1', { exact: true }).fill('501'); for (const field of ['Dài', 'Rộng', 'Cao']) await creator.getByLabel(field + ' kiện 1', { exact: true }).fill('10');
     await creator.getByRole('button', { name: 'Thêm kiện', exact: true }).click(); await creator.getByLabel('Khối lượng kiện 2', { exact: true }).fill('500'); for (const field of ['Dài', 'Rộng', 'Cao']) await creator.getByLabel(field + ' kiện 2', { exact: true }).fill('10');
     await creator.getByRole('button', { name: 'Tính cước tham khảo', exact: true }).click(); await expect(creator.locator('.st-estimate-total')).toContainText('53.000'); await creator.getByRole('button', { name: 'Dùng thông tin này tạo vận đơn' }).click();
@@ -82,10 +135,16 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     for (let i = 0; i < 2; i++) await creator.locator('#parcel-description-' + i).fill('Synthetic ordinary parcel ' + (i + 1));
     await creator.getByRole('button', { name: organization ? 'Xem lại thông tin' : 'Tiếp tục báo giá →', exact: true }).click(); await expect(creator.getByRole('heading', { name: organization ? 'Xác nhận thông tin doanh nghiệp' : 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
     await creator.locator('#pilot-origin').selectOption('SIM-A1'); await creator.locator('#pilot-destination').selectOption('SIM-A2'); await creator.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await creator.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(creator.locator('.pb-total')).toContainText('53.000');
-    await creator.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(creator.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();
+    // Preserve the original UI assertion/timeout; retain only existing private
+    // protocol metadata if fresh Booking fails before the Operations/native flow.
+    const bookingResponse = creator.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).origin === origin && new URL(response.url()).pathname.endsWith('/bookings'));
+    await creator.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click();
+    const booking = await bookingResponse; await observe(booking); saveTrace('BOOKING_RESPONSE');
+    expect([200, 201], 'GENUINE_BOOKING_HTTP_SUCCESS').toContain(booking.status());
+    await expect(creator.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();
       await creator.getByRole('tab', { name: 'Kiện hàng', exact: true }).click();const parcelCodes = creator.getByRole('tabpanel').locator(organization ? 'code.om-parcel-code' : 'code.sl-code');await expect(parcelCodes).toHaveCount(2);const codes = await parcelCodes.allTextContents();return { id: new URL(creator.url()).pathname.split('/').at(-1)!, codes };
     }
-    const booked = await createBooking(sender), codes = booked.codes;
+    const booked = await createBooking(sender, 'PRIMARY'), codes = booked.codes;
     trace.shipmentId = new URL(sender.url()).pathname.split('/').at(-1)!;trace.parcelIds = codes.map(code => { const id = code.slice(5);return [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-'); });
     if (organization) {
       await sender.getByRole('tab', { name: 'Chứng từ', exact: true }).click();
@@ -100,7 +159,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     const downloaded = sender.waitForEvent('download');await sender.getByRole('link', { name: 'Lưu PDF', exact: true }).click();const label = await downloaded;expect(label.suggestedFilename()).toBe('argopost-simulation-' + trace.shipmentId + '.pdf');await label.saveAs(directory + '/personal-operations-labels.pdf');const bytes = readFileSync(directory + '/personal-operations-labels.pdf');expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');trace.labelSha256 = createHash('sha256').update(bytes).digest('hex');
     }
     saveTrace('BOOKED');await capturedDatabase('before');
-    const shadow = await customer.newPage();let other: { id: string; codes: string[] };try { other = await createBooking(shadow); } finally { await shadow.close(); }trace.otherShipmentId = other.id;trace.otherParcelIds = other.codes.map(code => { const id = code.slice(5);return [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-'); });
+    const shadow = await customer.newPage();let other: { id: string; codes: string[] };try { other = await createBooking(shadow, 'SHADOW'); } finally { await shadow.close(); }trace.otherShipmentId = other.id;trace.otherParcelIds = other.codes.map(code => { const id = code.slice(5);return [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-'); });
     let scanPosts = 0, acceptancePosts = 0;page.on('request', r => { if (r.method() === 'POST') { const path = new URL(r.url()).pathname;if (path.endsWith('/scans')) scanPosts++;if (path.endsWith('/acceptance')) acceptancePosts++; } });
     await page.locator('#intake-barcode').fill('AP-SIM-' + trace.shipmentId.replaceAll('-', ''));await page.getByRole('button', { name: 'Tra cứu vận đơn', exact: true }).click();await expect(page.locator('.so-intake')).toContainText('0/2 kiện đã scan');expect(scanPosts).toBe(0);
     for (let i = 0; i < codes.length; i++) {
@@ -127,7 +186,11 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-desktop.png', fullPage: true, animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-mobile.png', fullPage: true, animations: 'disabled' });
-    await sender.reload(); await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID'); await sender.getByRole('tab', { name: 'Hành trình', exact: true }).click(); await expect(sender.getByRole('tabpanel')).toContainText(organization ? 'Carrier đã tiếp nhận tại SIM-DROP-A1' : 'Carrier tiếp nhận tại Station');saveTrace('CUSTOMER_READBACK_PASS');
+    await sender.reload();
+    await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID');
+    const panel = await openStationTracking(sender, trace.shipmentId, organization);
+    await expect(panel).toContainText(organization ? 'Carrier đã tiếp nhận tại SIM-DROP-A1' : 'Carrier tiếp nhận tại Station');
+    saveTrace('CUSTOMER_READBACK_PASS');
     await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible();
     expect((await page.request.get('/api/v1/ops-auth/me', { headers: { Authorization: 'Bearer ' + access, Origin: origin } })).status()).toBe(401); access = '';
   } finally { await customer.close(); }

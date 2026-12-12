@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { lifecycleStateLabel } from './linehaul-planning';
+import { lifecycleStateLabel, tripUuid } from './linehaul-planning';
+import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
 import type { Trip, TripCommand, TripDrivers, TripEligiblePage, TripFilters, TripOperation, LifecycleTripPage, TripResult } from './linehaul-planning';
@@ -21,25 +22,73 @@ function message(e: unknown) {
     if (e.status === 429) return 'Có nhiều yêu cầu. Chờ rồi thử lại.';
   }return 'Nguồn Trip hiện chưa khả dụng. Tải lại để kiểm tra.';
 }
+async function readTripDriverOptions(code: string, trip: Trip, canPrepare: boolean, stillCurrent: () => boolean) {
+  if (!canPrepare || !stillCurrent()) return { trip, options: undefined };
+  try {
+    const options = await operationsClient.transferDrivers(code, trip.manifestId);
+    return { trip, options };
+  } catch (failure) {
+    if (!stillCurrent() || failure instanceof CustomerApiError && failure.status === 401) throw failure;
+    // Driver discovery is optional for viewing the trip. Recheck the separate
+    // trip read before showing any cargo or retaining a committed receipt.
+    return { trip: await operationsClient.readTransfer(code, trip.id), options: undefined };
+  }
+}
+
 export default function StationTransfers() {
-  const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
+  const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
+    operationsClient.listInventorySites,
+    code => { if (code) void load(code, {}, [undefined], 0); else setReading(false); },
+    failure => { report(failure); setReading(false); },
+  );
   const [page, setPage] = useState<LifecycleTripPage>(), [eligible, setEligible] = useState<TripEligiblePage>(), [drivers, setDrivers] = useState<TripDrivers>(), [detail, setDetail] = useState<Trip>();
   const [creating, setCreating] = useState(false), [manifest, setManifest] = useState(''), [driver, setDriver] = useState('');
   const [codeFilter, setCodeFilter] = useState(''), [driverFilter, setDriverFilter] = useState(''), [filters, setFilters] = useState<TripFilters>({});
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [position, setPosition] = useState(0);
   const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [receipt, setReceipt] = useState<TripResult>();
+  const driverFilterRef = useRef<HTMLInputElement>(null);
+  const [invalidDriver, setInvalidDriver] = useState(false);
   const lifetime = useRef({ active: true }), generation = useRef(0), running = useRef(false), pending = useRef<Pending | undefined>(undefined);
-  const clear = useCallback(() => {++generation.current;pending.current = undefined;running.current = false;setPage(undefined);setEligible(undefined);setDrivers(undefined);setDetail(undefined);setCreating(false);setManifest('');setDriver('');setReceipt(undefined);setCodeFilter('');setDriverFilter('');setFilters({});setCursors([undefined]);setPosition(0);setUncertain(false);setReading(false);setWriting(false);}, []);
+  const clear = useCallback(() => {clearSites();++generation.current;pending.current = undefined;running.current = false;setPage(undefined);setEligible(undefined);setDrivers(undefined);setDetail(undefined);setCreating(false);setManifest('');setDriver('');setReceipt(undefined);setCodeFilter('');setDriverFilter('');setInvalidDriver(false);setFilters({});setCursors([undefined]);setPosition(0);setUncertain(false);setReading(false);setWriting(false);}, [clearSites]);
   const report = useCallback((e: unknown) => {if (e instanceof CustomerApiError && [401, 403].includes(e.status)) clear();setError(message(e));}, [clear]);
   const load = useCallback(async (code: string, applied: TripFilters, pages: (string | undefined)[], index: number) => {
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setPage(undefined);setEligible(undefined);setDrivers(undefined);setDetail(undefined);setCreating(false);setReceipt(undefined);
-    try {const result = await operationsClient.listTransfers(code, applied, pages[index]);if (owner.active && turn === generation.current) {setPage(result);setFilters(applied);setCursors(pages);setPosition(index);}}
-    catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
-  }, [report]);
-  useEffect(() => {const owner = { active: true };lifetime.current = owner;
-    void operationsClient.listInventorySites().then(items => {if (owner.active) {setSites(items);const code = items[0]?.code ?? '';setSite(code);if (code) void load(code, {}, [undefined], 0);else setReading(false);}}).catch(e => {if (owner.active) {report(e);setReading(false);}});
-    return () => {owner.active = false;pending.current = undefined;running.current = false;};
-  }, [load, report]);
+    setInvalidDriver(false);
+    // Reload must repeat this site's query even if its first request fails.
+    setCursors(pages);
+    setPosition(index);
+    setFilters(applied);
+    setCodeFilter(applied.code ?? '');
+    setDriverFilter(applied.driverId ?? '');
+    try {
+      const result = await operationsClient.listTransfers(code, applied, pages[index]);
+      if (owner.active && turn === generation.current) setPage(result);
+    }
+    catch (failure) {
+      if (!owner.active || turn !== generation.current) return;
+      report(failure);
+      if (failure instanceof CustomerApiError && failure.status === 403) {
+        setReading(true);
+        retrySites(code);
+      }
+    } finally {
+      if (owner.active && turn === generation.current) setReading(false);
+    }
+  }, [report, retrySites]);
+  useEffect(() => {
+    const owner = { active: true };
+    lifetime.current = owner;
+    return () => { owner.active = false; pending.current = undefined; running.current = false; };
+  }, []);
+  function reload() {
+    if (site) {
+      void load(site, filters, cursors, position);
+      return;
+    }
+    setReading(true);
+    setError('');
+    retrySites();
+  }
   const locked = reading || writing || uncertain;
   async function prepare() {
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setDetail(undefined);setDrivers(undefined);setEligible(undefined);setReceipt(undefined);setManifest('');setDriver('');setCreating(true);
@@ -57,15 +106,62 @@ export default function StationTransfers() {
   }
   async function open(id: string) {
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setDetail(undefined);setDrivers(undefined);setEligible(undefined);setReceipt(undefined);setCreating(false);setDriver('');
-    try {const result = await operationsClient.readTransfer(site, id);const options = page?.canPrepare ? await operationsClient.transferDrivers(site, result.manifestId) : undefined;
-      if (owner.active && turn === generation.current) {setDetail(result);setDrivers(options);}}
+    try {
+      const result = await operationsClient.readTransfer(site, id);
+      const current = await readTripDriverOptions(site, result, page?.canPrepare === true, () => owner.active && turn === generation.current);
+      if (owner.active && turn === generation.current) {setDetail(current.trip);setDrivers(current.options);}
+    }
     catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
   }
   async function finish(result: TripResult, original: Pending, turn: number, owner: { active: boolean }) {
-    if (!owner.active || turn !== generation.current) return;pending.current = undefined;setUncertain(false);setReceipt(result);setCreating(false);setEligible(undefined);setDrivers(undefined);setDriver('');setDetail(undefined);
-    const [current, list] = await Promise.all([operationsClient.readTransfer(original.site, result.trip.id), operationsClient.listTransfers(original.site, {}, undefined)]);
-    const options = list.canPrepare ? await operationsClient.transferDrivers(original.site, current.manifestId) : undefined;
-    if (owner.active && turn === generation.current) {setDetail(current);setPage(list);setDrivers(options);setFilters({});setCursors([undefined]);setPosition(0);}
+    const current = () => owner.active && turn === generation.current;
+    if (!current()) return;
+    // The receipt is final. A failed refresh must not reopen the write or retain the previous assignment.
+    pending.current = undefined;
+    setUncertain(false);
+    setCreating(false);
+    setPage(undefined);
+    setReceipt(undefined);
+    setEligible(undefined);
+    setDrivers(undefined);
+    setDriver('');
+    setManifest('');
+    setDetail(undefined);
+    setCodeFilter(filters.code ?? '');
+    setInvalidDriver(false);
+    setDriverFilter(filters.driverId ?? '');
+    setCursors([undefined]);
+    setPosition(0);
+    try {
+      const [trip, list] = await Promise.allSettled([
+        operationsClient.readTransfer(original.site, result.trip.id),
+        operationsClient.listTransfers(original.site, filters),
+      ]);
+      if (!current()) return;
+      // Neither response may mask a revoked scope reported by the other read.
+      for (const read of [trip, list]) {
+        if (read.status === 'rejected' && read.reason instanceof CustomerApiError && [401, 403].includes(read.reason.status)) {
+          report(read.reason);
+          return;
+        }
+      }
+      if (trip.status === 'rejected') throw trip.reason;
+      if (list.status === 'rejected') throw list.reason;
+      const verified = await readTripDriverOptions(original.site, trip.value, list.value.canPrepare, current);
+      if (!current()) return;
+      setReceipt(result);
+      setDetail(verified.trip);
+      setPage(list.value);
+      setDrivers(verified.options);
+    } catch (failure) {
+      if (!current()) return;
+      if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) {
+        report(failure);
+        return;
+      }
+      const saved = original.operation === 'CREATE' ? 'Đã lưu chuyến' : 'Đã lưu phân công';
+      setError(saved + ' nhưng chưa tải được dữ liệu mới. Chọn “Tải lại” để kiểm tra.');
+    }
   }
   async function submit(retry = false) {
     if (running.current) return;
@@ -87,17 +183,48 @@ export default function StationTransfers() {
   const source = eligible?.items.find(i => i.id === manifest), activeRoute = detail?.route ?? source?.route;
   return <section className="si-page sm-page st-page" aria-labelledby="transfers-title">
     <header><h1 id="transfers-title">Chuyến trung chuyển</h1><p>Lập chuyến từ Manifest đã niêm phong và phân công tài xế đủ quyền tại hai đầu tuyến.</p></header>
-    <div className="si-filters"><label>Station<select value={site} disabled={locked} onChange={e => {setSite(e.target.value);setCodeFilter('');setDriverFilter('');void load(e.target.value, {}, [undefined], 0);}}><option value="" disabled>Chọn Station</option>{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select></label><button disabled={locked || !site} onClick={() => void load(site, filters, cursors, position)}>Tải lại</button>{page?.canPrepare && <button className="cp-primary" disabled={locked} onClick={() => void prepare()}>Lập chuyến</button>}</div>
+    <div className="si-filters"><label>Station<select value={site} disabled={locked || !sites.length} onChange={e => {setSite(e.target.value);void load(e.target.value, {}, [undefined], 0);}}><option value="" disabled>Chọn Station</option>{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select></label><button disabled={locked} onClick={reload}>Tải lại</button>{page?.canPrepare && <button className="cp-primary" disabled={locked} onClick={() => void prepare()}>Lập chuyến</button>}</div>
     {error && <p role="alert">{error}</p>}{reading && <p role="status">Đang tải dữ liệu hiện hành…</p>}{!reading && !sites.length && !error && <p>Chưa có Station trong phạm vi được cấp.</p>}
     {uncertain && <div role="status"><p>Yêu cầu đang chờ xác định kết quả.</p><button disabled={writing} onClick={() => void recover()}>Tra cứu yêu cầu gốc</button><button disabled={writing} onClick={() => void submit(true)}>Thử lại đúng yêu cầu</button></div>}
     {receipt && <p role="status">Đã lưu {receipt.receipt.operation === 'TRIP_CREATE' ? 'chuyến' : 'phân công'}, phiên bản {receipt.receipt.committedVersion}{receipt.receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}.</p>}
-    {page && <><form className="si-filters" onSubmit={e => {e.preventDefault();void load(site, { ...(codeFilter.trim() ? { code: codeFilter.trim() } : {}), ...(driverFilter.trim() ? { driverId: driverFilter.trim() } : {}) }, [undefined], 0);}}><label>Mã chuyến<input value={codeFilter} disabled={locked} maxLength={80} onChange={e => setCodeFilter(e.target.value)} /></label><label>ID tài xế<input value={driverFilter} disabled={locked} onChange={e => setDriverFilter(e.target.value)} /></label><button disabled={locked}>Lọc</button></form>
-      <p>{page.total} chuyến trong phạm vi hiện hành.</p><div className="si-table"><table><caption>Danh sách chuyến</caption><thead><tr><th>Mã chuyến</th><th>Điểm đến</th><th>Tài xế</th><th>Số kiện</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(t => <tr key={t.id}><td>{t.code}</td><td>{t.route.destinationCode}</td><td>{t.assignment.driverDisplayName}</td><td>{t.itemCount}</td><td>{lifecycleStateLabel(t.state)}</td><td>{t.state === 'ASSIGNED' ? <button disabled={locked} onClick={() => void open(t.id)}>Mở {t.code}</button> : <Link to="/ops/handovers">Xem bàn giao {t.code}</Link>}</td></tr>)}</tbody></table></div>{!page.items.length && <p>Không có chuyến phù hợp.</p>}
+    {page && <><form className="si-filters" role="search" aria-label="Lọc chuyến" onSubmit={e => {
+      e.preventDefault();
+      if (locked) return;
+      const selected = driverFilter.trim(), code = codeFilter.trim();
+      if (selected && !tripUuid(selected)) {
+        setInvalidDriver(true);
+        driverFilterRef.current?.focus();
+        return;
+      }
+      void load(site, { ...(code ? { code } : {}), ...(selected ? { driverId: selected } : {}) }, [undefined], 0);
+    }}>
+      <label>Mã chuyến<input value={codeFilter} disabled={locked} maxLength={80} onChange={e => setCodeFilter(e.target.value)} /></label>
+      <label>ID tài xế<input ref={driverFilterRef} value={driverFilter} disabled={locked}
+        aria-invalid={invalidDriver} aria-describedby={invalidDriver ? 'trip-driver-error' : undefined}
+        onChange={e => { setInvalidDriver(false); setDriverFilter(e.target.value); }} /></label>
+      <button type="submit" disabled={locked}>Lọc</button>
+    </form>
+    {invalidDriver && <p role="alert" id="trip-driver-error">ID tài xế chưa đúng định dạng. Nhập mã UUID đầy đủ hoặc để trống để tìm tất cả tài xế.</p>}
+      <p>{page.total} chuyến trong phạm vi hiện hành.</p><div className="si-table"><table className="si-status-table">
+        <caption>Danh sách chuyến</caption>
+        <thead><tr>
+          <th scope="col">Mã chuyến</th><th scope="col">Trạng thái</th><th scope="col">Điểm đến</th>
+          <th scope="col">Tài xế</th><th scope="col">Số kiện</th><th scope="col">Chi tiết</th>
+        </tr></thead>
+        <tbody>{page.items.map(t => <tr key={t.id}>
+          <td><code>{t.code}</code></td><td>{lifecycleStateLabel(t.state)}</td><td>{t.route.destinationCode}</td>
+          <td>{t.assignment.driverDisplayName}</td><td>{t.itemCount}</td>
+          <td>{t.state === 'ASSIGNED'
+            ? <button disabled={locked} onClick={() => void open(t.id)}>Mở {t.code}</button>
+            : <Link to="/ops/handovers">Xem bàn giao {t.code}</Link>}</td>
+        </tr>)}</tbody>
+      </table></div>{!page.items.length && <p>Không có chuyến phù hợp.</p>}
       <nav aria-label="Trang chuyến"><button disabled={locked || position === 0} onClick={() => void load(site, filters, cursors, position - 1)}>Trang trước</button><button disabled={locked || !page.nextAfter} onClick={() => {if (page.nextAfter) void load(site, filters, [...cursors.slice(0, position + 1), page.nextAfter], position + 1);}}>Trang sau</button></nav></>}
     {(creating || detail) && <section aria-labelledby="transfer-detail"><h2 id="transfer-detail">{creating ? 'Lập chuyến mới' : detail?.code}</h2>
       {creating && <><label>Manifest đã niêm phong<select disabled={locked} value={manifest} onChange={e => {setManifest(e.target.value);void driverOptions(e.target.value);}}><option value="">Chọn Manifest</option>{eligible?.items.map(m => <option key={m.id} value={m.id}>{m.code} · {m.route.destinationCode} · {m.itemCount} kiện</option>)}</select></label>{eligible?.nextAfter && <button disabled={locked} onClick={() => void moreManifests()}>Tải thêm Manifest</button>}{eligible && !eligible.items.length && <p>Không có Manifest đã niêm phong còn đủ điều kiện và chưa được phân bổ.</p>}</>}
       {activeRoute && <p>{site} → {activeRoute.destinationCode} · {activeRoute.serviceCode}</p>}
       {detail && <><p>Đã phân công · Phiên bản {detail.version} · Tài xế {detail.assignment.driverDisplayName}</p><p>Mã niêm phong: {detail.seal.id} · Manifest phiên bản {detail.manifestVersion} · {time(detail.seal.sealedAt)}</p><p>Cập nhật: {time(detail.updatedAt)}</p><div className="si-table"><table><caption>{detail.items.length} kiện dự kiến</caption><thead><tr><th>Mã kiện</th><th>ID vận đơn</th></tr></thead><tbody>{detail.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{i.shipmentId}</td></tr>)}</tbody></table></div></>}
+      {detail && page?.canPrepare && !drivers && <p role="status">Chưa thể tải danh sách tài xế để đổi phân công.</p>}
       {page?.canPrepare && (source || detail) && <form onSubmit={e => {e.preventDefault();void submit();}}><label>{creating ? 'Tài xế' : 'Đổi tài xế'}<select required disabled={locked} value={driver} onChange={e => setDriver(e.target.value)}><option value="">Chọn tài xế đủ quyền</option>{drivers?.items.filter(d => d.accountId !== detail?.assignment.driverId).map(d => <option key={d.accountId} value={d.accountId}>{d.displayName} · {d.accountId}</option>)}</select></label>{drivers?.nextAfter && <button type="button" disabled={locked} onClick={() => void driverOptions(detail?.manifestId ?? manifest, drivers.nextAfter ?? undefined)}>Tải thêm tài xế</button>}{drivers && !drivers.items.some(d => d.accountId !== detail?.assignment.driverId) && <p>Chưa có tài xế khác đủ quyền tại cả hai đầu tuyến.</p>}<button className="cp-primary" disabled={locked || !driver}>{writing ? 'Đang lưu…' : creating ? 'Tạo và phân công chuyến' : 'Lưu phân công mới'}</button></form>}
       <p>Lập chuyến không thay đổi người đang giữ kiện. Bàn giao thực tế cần xác nhận qua quy trình bàn giao.</p>
     </section>}

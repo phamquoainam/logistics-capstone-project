@@ -1,0 +1,183 @@
+import * as Crypto from 'expo-crypto';
+import { CourierApiError, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
+import { completionOrigin, validPendingCompletion, type CourierCompletionStore, type PendingCourierCompletion } from '../../platform/secure-storage/courierCompletionStorage';
+import type { CourierPodUploadFiles } from '../../platform/evidence/courierPodUploadFiles';
+import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
+import { deliveryUuid, type CourierDeliveryLoad, type CourierDeliveryItem } from './courierDeliveryAssignments';
+import { parseCourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
+import type { CapturedPodPhoto, PodPhotoScope } from './courierPodPhoto';
+
+type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
+type Options = { store: CourierCompletionStore; files: CourierPodUploadFiles; origin: string; key?: () => string };
+const scope = (value: CourierAuthSnapshot) => JSON.stringify([value.status,value.accountId,value.subject?.securityVersion,value.sites.map(site => [site.id,site.version]).sort()]);
+/** Original requests survive remount/restart. Only current server facts establish
+ * accepted POD or delivery; cache, journal, capture and retry do not establish it. */
+export class CourierDeliveryCompletionService {
+  private generation = 0;
+  private observed: string;
+  private stopped = false;
+  private writing = false;
+  private unsubscribe?: () => void;
+  private readonly origin?: string;
+  constructor(private readonly api: CourierNativeApiClient, private readonly session: Session, private readonly options?: Options) {
+    this.observed = scope(session.getSnapshot()); this.origin = options ? completionOrigin(options.origin) : undefined;
+  }
+  dispose(): void { this.stopped = true; this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
+  private current(): CourierAuthSnapshot {
+    if (this.stopped) throw new CourierApiError({ status: 401, code: 'SESSION_CHANGED' });
+    if (!this.unsubscribe) {
+      this.observed = scope(this.session.getSnapshot());
+      this.unsubscribe = this.session.subscribe(value => { const next = scope(value); if (next !== this.observed) {this.observed = next; this.generation++;} });
+    }
+    const value = this.session.getSnapshot();
+    if (value.status !== 'AUTHENTICATED' || !value.accountId || value.subject?.accountId !== value.accountId) throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
+    return value;
+  }
+  private own(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding']): CourierCompletionReference {
+    const value = this.current(), assignment = load.assignment;
+    if (assignment.state !== 'ASSIGNED' || assignment.courierId !== value.accountId || !value.sites.some(site => site.id === assignment.siteId)
+      || !assignment.items.some(item => item.binding.parcelId === binding.parcelId && item.binding.shipmentId === binding.shipmentId))
+      throw new CourierApiError({ status: 403, code: 'DELIVERY_COMPLETION_FORBIDDEN' });
+    return { assignmentId: assignment.id, assignmentVersion: assignment.version, ...binding };
+  }
+  private guard(): PodPhotoScope {
+    const captured = scope(this.current()), turn = this.generation;
+    return { requireCurrent: () => { if (turn !== this.generation || captured !== scope(this.current())) throw new CourierApiError({ status: 401, code: 'SESSION_CHANGED' }); } };
+  }
+  captureScope(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding']): PodPhotoScope {
+    this.own(load,binding); const original = this.guard(); return { requireCurrent: () => { original.requireCurrent(); this.own(load,binding); } };
+  }
+  private async authorized<T>(request: (token: string) => Promise<T>, original = this.guard()): Promise<T> {
+    original.requireCurrent();
+    const value = await this.session.runAuthenticated(async token => {
+      original.requireCurrent();
+      try { return await request(token); }
+      catch (failure) {
+        if (failure instanceof CourierApiError && failure.status === 403 && failure.code === 'AUTHORITY_REQUIRED')
+          throw new CourierApiError({ status: 403, code: 'DELIVERY_COMPLETION_FORBIDDEN' });
+        throw failure;
+      }
+    });
+    original.requireCurrent(); return value;
+  }
+  private async read(reference: CourierCompletionReference, original = this.guard()): Promise<CourierCompletionDetail> {
+    const value = await this.authorized(token => this.api.getCourierDeliveryCompletion ? this.api.getCourierDeliveryCompletion(token,reference) : Promise.reject(this.unavailable()),original);
+    try { return parseCourierCompletionDetail(value,reference); } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+  }
+  async detail(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding']): Promise<CourierCompletionDetail> { return this.read(this.own(load,binding)); }
+  private configured(): Options { if (!this.options) throw this.unavailable(); return this.options; }
+  private unavailable() { return new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' }); }
+  private key(): string { const key = (this.configured().key ?? Crypto.randomUUID)().toLowerCase(); if (!deliveryUuid(key)) throw new Error('COMPLETION_KEY_UNAVAILABLE'); return key; }
+  async pending(): Promise<PendingCourierCompletion | null> {
+    const original = this.guard(), value = await this.configured().store.getPending(); original.requireCurrent();
+    if (value && !validPendingCompletion(value)) throw new Error('COMPLETION_PENDING_CORRUPT');
+    if (value && (value.accountId !== this.current().accountId || value.origin !== this.origin)) throw new Error('COMPLETION_PENDING_OTHER_CONTEXT');
+    return value;
+  }
+  private async exclusive<T>(work: () => Promise<T>): Promise<T> {
+    if (this.writing) throw new Error('COMPLETION_BUSY'); this.writing = true;
+    try { return await work(); } finally { this.writing = false; }
+  }
+  async sendPhoto(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding'], photo: CapturedPodPhoto): Promise<CourierCompletionDetail> {
+    return this.exclusive(async () => {
+      const reference = this.own(load,binding), original = this.guard(), options = this.configured();
+      if (await this.pending()) throw new Error('COMPLETION_PENDING_MUST_BE_RECOVERED'); original.requireCurrent();
+      options.files.cleanupExcept(null);
+      const content = { ...photo.metadata() }; if (!validPodContent(content)) throw new Error('POD_CONTENT_INVALID');
+      const staging: PendingCourierCompletion = { accountId: this.current().accountId!, origin: this.origin!, reference, idempotencyKey: this.key(), kind: 'STAGING', input: { fileId: this.key(),content } };
+      await options.store.setPending(staging); original.requireCurrent();
+      await options.files.save(staging.input.fileId,photo); original.requireCurrent();
+      return this.send(staging,original);
+    });
+  }
+  /** Explicit replacement of an unaccepted photo. The server serializes the new
+   * reservation; retain the old original until its supersession is acknowledged. */
+  async replacePhoto(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding'], photo: CapturedPodPhoto): Promise<CourierCompletionDetail> {
+    return this.exclusive(async () => {
+      const reference=this.own(load,binding), original=this.guard(), options=this.configured(), previous=await this.pending();
+      if (!previous || previous.prior || !['RESERVE','UPLOAD'].includes(previous.kind)
+        || (['assignmentId','assignmentVersion','parcelId','shipmentId'] as const).some(key=>previous.reference[key]!==reference[key])) throw new Error('COMPLETION_PENDING_MUST_BE_RECOVERED');
+      const actual=await this.read(reference,original);
+      if (actual.state!=='NONE'||actual.acceptedPodId) throw new CourierApiError({status:409,code:'STATE_CONFLICT'});
+      if (previous.kind!=='RESERVE'&&previous.kind!=='UPLOAD') throw new Error('COMPLETION_PENDING_MUST_BE_RECOVERED');
+      const content={...photo.metadata()}, idempotencyKey=this.key(), fileId=this.key();
+      if (!validPodContent(content)||idempotencyKey===previous.idempotencyKey||fileId===previous.input.fileId) throw new Error('COMPLETION_KEY_UNAVAILABLE');
+      const staging: PendingCourierCompletion={accountId:previous.accountId,origin:previous.origin,reference,idempotencyKey,kind:'STAGING',input:{fileId,content},prior:previous.kind==='UPLOAD'?{kind:'UPLOAD',idempotencyKey:previous.idempotencyKey,input:previous.input}:{kind:'RESERVE',idempotencyKey:previous.idempotencyKey,input:previous.input}};
+      await options.store.setPending(staging);original.requireCurrent();
+      await options.files.save(fileId,photo);original.requireCurrent();return this.send(staging,original);
+    });
+  }
+  async complete(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding'], detail: CourierCompletionDetail, delivered: boolean): Promise<CourierCompletionDetail> {
+    return this.exclusive(async () => {
+      const reference = this.own(load,binding), original = this.guard(), options = this.configured();
+      const current = parseCourierCompletionDetail(detail,reference);
+      if (!delivered || current.state !== 'NONE' || current.completionVersion !== 1 || !current.acceptedPodId) throw new CourierApiError({status:409,code:'STATE_CONFLICT'});
+      if (await this.pending()) throw new Error('COMPLETION_PENDING_MUST_BE_RECOVERED'); original.requireCurrent();
+      const value: PendingCourierCompletion = {accountId:this.current().accountId!,origin:this.origin!,reference,idempotencyKey:this.key(),kind:'COMPLETE',input:{podId:current.acceptedPodId,delivered:true}};
+      await options.store.setPending(value); original.requireCurrent(); return this.send(value,original);
+    });
+  }
+  /** Explicit original request only; never automatic offline delivery or a changed key/body. */
+  async retry(): Promise<CourierCompletionDetail> { return this.exclusive(async () => { const original = this.guard(), pending = await this.pending(); if (!pending) throw new Error('COMPLETION_NO_PENDING'); return this.send(pending,original); }); }
+  async reconcile(): Promise<CourierCompletionDetail> {
+    return this.exclusive(async () => {
+      const original = this.guard(), pending = await this.pending(); if (!pending) throw new Error('COMPLETION_NO_PENDING');
+      const detail = await this.read(pending.reference,original);
+      if (pending.prior?.kind==='UPLOAD' && detail.acceptedPodId===pending.prior.input.podId && pending.kind!=='COMPLETE') {
+        // Accepted evidence is immutable: the replacement can no longer supersede
+        // this original. Keep the original upload key until cleanup is journaled.
+        const {prior,...base}=pending;
+        const cleanup: PendingCourierCompletion={...base,kind:'CLEANUP',idempotencyKey:prior.idempotencyKey,input:prior.input};
+        await this.configured().store.setPending(cleanup);original.requireCurrent();
+        this.configured().files.remove(pending.input.fileId);this.configured().files.remove(prior.input.fileId);
+        await this.configured().store.clearPending();original.requireCurrent();
+      }
+      if (pending.kind === 'UPLOAD' && detail.acceptedPodId === pending.input.podId) {
+        const cleanup: PendingCourierCompletion = {...pending,kind:'CLEANUP'}; await this.configured().store.setPending(cleanup); original.requireCurrent();
+        this.configured().files.remove(cleanup.input.fileId); await this.configured().store.clearPending(); original.requireCurrent();
+      }
+      return detail;
+    });
+  }
+  /** STAGING proves no request has yet been sent; other ambiguous commands remain saved. */
+  async discardStaged(): Promise<void> {
+    return this.exclusive(async () => { const original = this.guard(), value = await this.pending(); if (!value || value.kind !== 'STAGING') throw new Error('COMPLETION_PENDING_MUST_BE_RECOVERED'); original.requireCurrent(); this.configured().files.remove(value.input.fileId); if(value.prior){const {prior,...base}=value;await this.configured().store.setPending({...base,...prior});}else await this.configured().store.clearPending(); original.requireCurrent(); });
+  }
+  private async send(saved: PendingCourierCompletion, original: PodPhotoScope): Promise<CourierCompletionDetail> {
+    const options = this.configured(); let value = saved; original.requireCurrent();
+    if (value.accountId !== this.current().accountId || value.origin !== this.origin) throw new Error('COMPLETION_PENDING_OTHER_CONTEXT');
+    // Keep this original file across restart; remove only unrelated files in our own directory.
+    options.files.cleanupExcept(value.kind === 'COMPLETE' ? null : value.prior ? [value.input.fileId,value.prior.input.fileId] : value.input.fileId);
+    if (value.kind === 'STAGING') {
+      await options.files.withBytes(value.input.fileId,value.input.content,original,async () => undefined); original.requireCurrent();
+      value = {...value,kind:'RESERVE'}; await options.store.setPending(value); original.requireCurrent();
+    }
+    if (value.kind === 'RESERVE') {
+      const operation = value;
+      const reservation = parseCourierPodReservation(await this.authorized(token => this.api.reserveCourierPod ? this.api.reserveCourierPod(token,operation.reference,operation.idempotencyKey,1,operation.input.content) : Promise.reject(this.unavailable()),original),operation.idempotencyKey);
+      if(operation.prior?.kind==='UPLOAD'&&reservation.podId===operation.prior.input.podId) throw new CourierApiError({status:502,code:'INVALID_RESPONSE'});
+      const {prior,...current}=operation;
+      value = {...current,kind:'UPLOAD',idempotencyKey:this.key(),input:{...operation.input,podId:reservation.podId}};
+      await options.store.setPending(value); original.requireCurrent();
+      if(prior) options.files.remove(prior.input.fileId);
+    }
+    if (value.kind === 'UPLOAD') {
+      const operation = value;
+      await options.files.withBytes(operation.input.fileId,operation.input.content,original,async bytes => {
+        const accepted = await this.authorized(token => this.api.uploadCourierPod ? this.api.uploadCourierPod(token,operation.reference,operation.idempotencyKey,1,operation.input.podId,operation.input.content.mime,bytes) : Promise.reject(this.unavailable()),original);
+        parseCourierAcceptedPod(accepted,operation.idempotencyKey,operation.input.podId);
+      }); original.requireCurrent();
+      value = {...operation,kind:'CLEANUP'}; await options.store.setPending(value); original.requireCurrent();
+    }
+    if (value.kind === 'CLEANUP') {
+      options.files.remove(value.input.fileId); await options.store.clearPending(); original.requireCurrent();
+      return this.read(value.reference,original);
+    }
+    if (value.kind === 'COMPLETE') {
+      const operation = value;
+      const completed = parseCourierCompletedDelivery(await this.authorized(token => this.api.completeCourierDelivery ? this.api.completeCourierDelivery(token,operation.reference,operation.idempotencyKey,1,operation.input) : Promise.reject(this.unavailable()),original),operation.idempotencyKey,operation.reference,operation.input.podId);
+      await options.store.clearPending(); original.requireCurrent(); return completed.detail;
+    }
+    throw new Error('COMPLETION_PENDING_CORRUPT');
+  }
+}

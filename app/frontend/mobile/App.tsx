@@ -1,6 +1,9 @@
+import { courierOrigin } from './src/platform/api/courierOrigin';
+import { courierTheme } from './src/components/courierTheme';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
   CourierAuthSessionManager,
@@ -9,7 +12,14 @@ import {
 import { LoginScreen } from './src/features/auth/LoginScreen';
 import { CourierLinehaulHandoverService } from './src/features/handover/courierLinehaulHandoverService';
 import { CourierShell } from './src/features/navigation/CourierShell';
-import type { CourierScanEvidenceService } from './src/features/scanning/courierScanEvidenceService';
+import { CourierIncidentService } from './src/features/incidents/courierIncidentService';
+import { ExpoCourierIncidentStore, type CourierIncidentStore } from './src/platform/secure-storage/courierIncidentStorage';
+import { CourierDeliveryAssignmentService } from './src/features/delivery/courierDeliveryAssignmentService';
+import { CourierDeliveryCompletionService } from './src/features/delivery/courierDeliveryCompletionService';
+import { ExpoCourierCompletionStore, type CourierCompletionStore } from './src/platform/secure-storage/courierCompletionStorage';
+import { ExpoCourierPodUploadFiles, type CourierPodUploadFiles } from './src/platform/evidence/courierPodUploadFiles';
+import { CourierDeliveryReleaseService } from './src/features/delivery/courierDeliveryReleaseService';
+import { ExpoCourierDeliveryReleaseStore, type CourierDeliveryReleaseStore } from './src/platform/secure-storage/courierDeliveryReleaseStorage';
 import {
   createCourierNativeApiClient,
   type CourierNativeApiClient,
@@ -27,27 +37,45 @@ export interface AppProps {
   api?: CourierNativeApiClient;
   tokenStore?: CourierRefreshTokenStore;
   linehaulOperationStore?: CourierLinehaulOperationStore;
-  scanEvidenceService?: CourierScanEvidenceService;
+  deliveryReleaseStore?: CourierDeliveryReleaseStore;
+  deliveryCompletionStore?: CourierCompletionStore;
+  incidentStore?: CourierIncidentStore;
+  incidentHandlingV2?: boolean;
+  podUploadFiles?: CourierPodUploadFiles;
   baseUrl?: string;
 }
 
 const DEFAULT_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://localhost:5443';
 
-export default function App({
+export default function App(props: AppProps) {
+  const origin=courierOrigin(props.baseUrl ?? DEFAULT_BASE_URL);
+  if(props.api?.origin !== undefined && props.api.origin !== origin) throw new Error('COURIER_ENDPOINT_MISMATCH');
+  return <CourierApplication key={origin} {...props} baseUrl={origin} />;
+}
+
+function CourierApplication({
   api,
   tokenStore,
   linehaulOperationStore,
-  scanEvidenceService,
+  deliveryReleaseStore,
+  deliveryCompletionStore,
+  incidentStore,
+  incidentHandlingV2,
+  podUploadFiles,
   baseUrl,
 }: AppProps) {
   const resolvedApi = useMemo(
-    () => api ?? createCourierNativeApiClient({ baseUrl: baseUrl ?? DEFAULT_BASE_URL }),
+    () => api ?? createCourierNativeApiClient({
+      baseUrl: baseUrl ?? DEFAULT_BASE_URL,
+      handoverRoutingV2: process.env.EXPO_PUBLIC_COURIER_HANDOVER_ROUTING_V2 === '1',
+      transportRoutingV2: process.env.EXPO_PUBLIC_COURIER_TRANSPORT_ROUTING_V2 === '1',
+    }),
     [api, baseUrl],
   );
   const resolvedTokenStore = useMemo(
-    () => tokenStore ?? new ExpoSecureTokenStore(),
-    [tokenStore],
+    () => tokenStore ?? new ExpoSecureTokenStore(courierOrigin(baseUrl ?? DEFAULT_BASE_URL)),
+    [tokenStore, baseUrl],
   );
   const resolvedLinehaulOperationStore = useMemo(
     () => linehaulOperationStore ?? new ExpoCourierLinehaulOperationStore(),
@@ -71,6 +99,24 @@ export default function App({
     [resolvedApi, resolvedLinehaulOperationStore, sessionManager],
   );
 
+  const deliveryAssignments = useMemo(
+    () => new CourierDeliveryAssignmentService(resolvedApi, sessionManager), [resolvedApi, sessionManager],
+  );
+  useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
+  const resolvedReleaseStore = useMemo(() => deliveryReleaseStore ?? new ExpoCourierDeliveryReleaseStore(), [deliveryReleaseStore]);
+  const deliveryRelease = useMemo(() => new CourierDeliveryReleaseService(resolvedApi, sessionManager, resolvedReleaseStore), [resolvedApi, sessionManager, resolvedReleaseStore]);
+  useEffect(() => () => deliveryRelease.dispose(), [deliveryRelease]);
+  const completionStore = useMemo(() => deliveryCompletionStore ?? new ExpoCourierCompletionStore(), [deliveryCompletionStore]);
+  const uploadFiles = useMemo(() => podUploadFiles ?? new ExpoCourierPodUploadFiles(), [podUploadFiles]);
+  const deliveryCompletion = useMemo(() => new CourierDeliveryCompletionService(resolvedApi, sessionManager, { store: completionStore, files: uploadFiles, origin: baseUrl ?? DEFAULT_BASE_URL }), [resolvedApi, sessionManager, completionStore, uploadFiles, baseUrl]);
+  useEffect(() => () => deliveryCompletion.dispose(), [deliveryCompletion]);
+  const resolvedIncidentStore = useMemo(() => incidentStore ?? new ExpoCourierIncidentStore(), [incidentStore]);
+  // Explicit opt-in only; this client flag conveys no policy or server authority.
+  const handlingV2 = incidentHandlingV2 ?? process.env.EXPO_PUBLIC_COURIER_INCIDENT_HANDLING_V2 === '1';
+  const incidents = useMemo(() => new CourierIncidentService(resolvedApi, sessionManager, resolvedIncidentStore, baseUrl ?? DEFAULT_BASE_URL, undefined, handlingV2), [resolvedApi, sessionManager, resolvedIncidentStore, baseUrl, handlingV2]);
+  useEffect(() => () => incidents.dispose(), [incidents]);
+
+
   const [snapshot, setSnapshot] = useState<CourierAuthSnapshot>(() =>
     sessionManager.getSnapshot(),
   );
@@ -78,23 +124,27 @@ export default function App({
   useEffect(() => {
     const unsubscribe = sessionManager.subscribe(setSnapshot);
     void sessionManager.restoreSession();
-    return unsubscribe;
+    return () => { unsubscribe(); sessionManager.dispose(); };
   }, [sessionManager]);
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="auto" />
+    <SafeAreaProvider style={styles.container}>
+      <StatusBar style={snapshot.status === 'AUTHENTICATED' ? 'light' : 'dark'} />
       {snapshot.status === 'RESTORING' ? (
         <View style={styles.restoringContainer}>
-          <ActivityIndicator size="large" color="#0f52ba" />
+          <ActivityIndicator size="large" color={courierTheme.colors.action} />
           <Text style={styles.restoringText}>Đang khôi phục phiên Courier...</Text>
         </View>
       ) : snapshot.status === 'AUTHENTICATED' ? (
         <CourierShell
+          key={baseUrl ?? DEFAULT_BASE_URL}
           sessionManager={sessionManager}
           snapshot={snapshot}
           linehaulHandoverService={linehaulHandoverService}
-          scanEvidenceService={scanEvidenceService}
+          deliveryAssignments={deliveryAssignments}
+          deliveryRelease={deliveryRelease}
+          deliveryCompletion={deliveryCompletion}
+          incidents={incidents}
         />
       ) : (
         <LoginScreen
@@ -103,14 +153,14 @@ export default function App({
           notice={snapshot.notice}
         />
       )}
-    </View>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f4f6f8',
+    backgroundColor: courierTheme.colors.canvas,
   },
   restoringContainer: {
     flex: 1,
@@ -120,6 +170,6 @@ const styles = StyleSheet.create({
   },
   restoringText: {
     fontSize: 14,
-    color: '#4a5d70',
+    color: courierTheme.colors.ink,
   },
 });

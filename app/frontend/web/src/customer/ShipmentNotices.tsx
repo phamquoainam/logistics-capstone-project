@@ -8,7 +8,12 @@ import { shipmentDate } from './shipment-management';
 import './shipment-notices.css';
 
 const titles = { HANDOVER: 'Đã ghi nhận bàn giao vận chuyển', RECEIVING: 'Đã ghi nhận tiếp nhận tại điểm đến', DELIVERY_COMPLETED: 'Đã xác nhận giao hàng thành công' };
-const changed = 'argopost-shipment-notices-changed';
+// Only this module can publish an unread count decoded for the current workspace.
+type CountListener = (scope: string, count?: string) => void;
+const countListeners = new Set<CountListener>();
+function syncUnread(scope: string, count?: string) {
+  for (const update of countListeners) update(scope, count);
+}
 const key = (subject: Subject, context?: BusinessContext) => [subject.accountId, subject.securityVersion, context?.organizationId ?? 'PERSONAL', context?.membershipId ?? '', context?.authorityVersion ?? ''].join(':');
 const path = (context?: BusinessContext) => context ? '/merchant/' + context.organizationId : '/personal';
 function message(error: unknown) {
@@ -31,9 +36,16 @@ function Entry({ scope, context }: { scope: string; context?: BusinessContext })
         if (active && current === revision) setValue({ count });
       } catch { if (active && current === revision) setValue({ unavailable: true }); }
     }
-    const refresh = (event: Event) => { if ((event as CustomEvent<string>).detail === scope) { setValue(undefined); void load(); } };
-    void load(); window.addEventListener(changed, refresh);
-    return () => { active = false; revision++; window.removeEventListener(changed, refresh); };
+    const sync: CountListener = (workspace, count) => {
+      if (workspace !== scope) return;
+      if (count === undefined) { setValue(undefined); void load(); return; }
+      // The inbox finished a newer read. Ignore a late response from the header.
+      revision++;
+      setValue({ count });
+    };
+    countListeners.add(sync);
+    void load();
+    return () => { active = false; revision++; countListeners.delete(sync); };
   }, [context, scope]);
   const label = 'Thông báo vận đơn' + (value?.count !== undefined ? ', ' + BigInt(value.count).toLocaleString('vi-VN') + ' chưa đọc' : value?.unavailable ? ', nguồn chưa sẵn sàng' : ', đang kiểm tra');
   return <NavLink to={path(context) + '/notifications'} className="pw-icon-button sn-entry" aria-label={label} title={label}>
@@ -60,10 +72,13 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
     async function load() {
       try {
         const capability = await customerClient.shipmentNoticeCapability(context);
-        if (capability === 'SOURCE_NOT_READY') { if (generation.current === current) { setResult({ revision, unavailable: true }); window.dispatchEvent(new CustomEvent(changed, { detail: scope })); } return; }
+        if (capability === 'SOURCE_NOT_READY') { if (generation.current === current) { setResult({ revision, unavailable: true }); syncUnread(scope); } return; }
         const [data, unread] = await Promise.all([customerClient.shipmentNotices(context, page), customerClient.shipmentNoticeUnread(context)]);
-        if (generation.current === current) setResult({ revision, data, unread });
-      } catch (error) { if (generation.current === current) { setResult({ revision, error: message(error) }); window.dispatchEvent(new CustomEvent(changed, { detail: scope })); } }
+        if (generation.current === current) {
+          setResult({ revision, data, unread });
+          syncUnread(scope, unread);
+        }
+      } catch (error) { if (generation.current === current) { setResult({ revision, error: message(error) }); syncUnread(scope); } }
     }
     void load(); return () => { generation.current = current + 1; };
   }, [context, page, revision, scope]);
@@ -74,10 +89,15 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
     setBusy(notice.id);
     try {
       await customerClient.markShipmentNoticeRead(notice, context);
-      if (generation.current === current) { refresh(v => v + 1); window.dispatchEvent(new CustomEvent(changed, { detail: scope })); }
+      if (generation.current === current) refresh(v => v + 1);
     } catch (error) {
-      if (generation.current === current) { setResult({ revision, error: message(error) }); window.dispatchEvent(new CustomEvent(changed, { detail: scope })); }
-    } finally { if (generation.current === current) setBusy(undefined); }
+      if (generation.current === current) setResult({ revision, error: message(error) });
+    } finally {
+      if (generation.current === current) setBusy(undefined);
+      // The header may outlive this page. Recheck only the matching workspace,
+      // including when the server may have committed before a lost response.
+      syncUnread(scope);
+    }
   }
   const current = result?.revision === revision && (!result.data || result.data.page === page) ? result : undefined;
   function changePage(direction: PaginationDirection, button: HTMLButtonElement) {
@@ -101,7 +121,7 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
     }
     (target ?? reloadButton.current)?.focus();
   }, [busy, current, noticeLinkPrefix]);
-  return <section className="pw-panel sn-center"><div className="pw-page-heading"><div><h1 tabIndex={-1}>Thông báo vận đơn</h1><p>Cập nhật trong ứng dụng từ các mốc vận chuyển đã được xác minh.</p></div><button type="button" className="pw-secondary" ref={reloadButton} disabled={!!busy} onClick={() => { refresh(v => v + 1); window.dispatchEvent(new CustomEvent(changed, { detail: scope })); }}>Tải lại thông báo</button></div>
+  return <section className="pw-panel sn-center"><div className="pw-page-heading"><div><h1 tabIndex={-1}>Thông báo vận đơn</h1><p>Cập nhật trong ứng dụng từ các mốc vận chuyển đã được xác minh.</p></div><button type="button" className="pw-secondary" ref={reloadButton} disabled={!!busy} onClick={() => { refresh(v => v + 1); syncUnread(scope); }}>Tải lại thông báo</button></div>
     {!current ? <p role="status">Đang kiểm tra nguồn và quyền nhận thông báo…</p> : current.unavailable ? <div role="status"><h2>Nguồn thông báo chưa sẵn sàng</h2><p>Chưa thể tải hộp thông báo từ nguồn vận chuyển hiện hành. Bạn có thể kiểm tra lại sau.</p></div> : current.error ? <p role="alert">{current.error}</p> : current.data && <>
       <p className="sn-unread">Chưa đọc: <strong>{BigInt(current.unread!).toLocaleString('vi-VN')}</strong></p>
       {!current.data.items.length ? <p>Chưa có thông báo vận đơn được phép xem trên trang này.</p> : <ul className="sn-list">{current.data.items.map(notice => <li key={notice.id} className={notice.readAt ? '' : 'sn-unread-item'}><div><h2>{titles[notice.type]}</h2><p>Khả dụng trong ứng dụng từ <time dateTime={notice.publishedAt}>{shipmentDate(notice.publishedAt)}</time></p><small>{notice.readAt ? 'Đã đọc' : 'Chưa đọc'}</small></div><div className="sn-actions"><Link id={noticeLinkPrefix + notice.id} className="pw-secondary" to={path(context) + '/shipments/' + notice.shipmentId + '?tab=tracking'}>Xem hành trình</Link>{!notice.readAt && <button type="button" className="pw-secondary" disabled={!!busy && busy !== notice.id} aria-disabled={busy === notice.id} onClick={event => { void mark(notice, event.currentTarget); }}>{busy === notice.id ? 'Đang xác nhận…' : 'Đánh dấu đã đọc'}</button>}</div></li>)}</ul>}
