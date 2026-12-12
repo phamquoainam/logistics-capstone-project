@@ -74,3 +74,5 @@
 @media (max-width: 35rem) {
   .st-receiving .si-filters > button { width: 100%; }
 }
+
+.si-filters .st-scan-hint { flex-basis: 100%; margin: 0; }

@@ -277,3 +277,21 @@ test('a mismatched confirmation clock requires a read of the original receipt wi
   await expect(page.getByText('Đã bàn giao cho tài xế lúc', { exact: false })).toBeVisible();
   expect(s.writes).toHaveLength(3);
 });
+
+test('a pending scan prevents outbound handover until the operator clears or submits it', async ({ page }) => {
+  const s = state();
+  s.driver = true;
+  await fixture(page, s);
+  await scanAll(page);
+  const confirm = page.getByRole('button', { name: 'Xác nhận bàn giao cho tài xế', exact: true });
+  const input = page.getByLabel('Mã quét', { exact: true });
+  await expect(confirm).toBeEnabled();
+  await input.fill(barcode);
+  await expect(confirm).toBeDisabled();
+  await expect(input).toHaveAccessibleDescription(/chưa được đối chiếu/);
+  await page.getByRole('button', { name: 'Xóa mã đang nhập' }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await expect(confirm).toBeEnabled();
+  expect(s.writes).toHaveLength(2);
+});

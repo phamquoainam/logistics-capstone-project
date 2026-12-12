@@ -1,3 +1,4 @@
+import { LinehaulScanForm } from './LinehaulScanForm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
@@ -117,6 +118,7 @@ export default function StationReceiving() {
   async function send(operation: ReceivingOperation, retry = false, recover = false) {
     if (running.current) return;
     if (!retry && !recover) {
+      if (operation !== 'SCAN' && value) return;
       if (!workspace || workspace.trip.state === 'RECEIVED' || (operation === 'CONFIRM' && damaged.length > 0)) return;
       const r = workspace.reconciliation;
       const scanIds = workspace.scans.filter(s => s.classification === 'MATCHED' && (s.kind === 'SEAL' || s.parcelId !== null && r.remainingParcelIds.includes(s.parcelId))).map(s => s.id);
@@ -235,7 +237,8 @@ export default function StationReceiving() {
           binding: damageBinding(workspace),
           parcelIds: e.target.checked ? [...damaged, i.parcelId] : damaged.filter(id => id !== i.parcelId)
         })} />Hư hỏng {i.barcode}</label>}</td></tr>)}</tbody></table></div>
-      {trip.state !== 'RECEIVED' && <><form className="si-filters" onSubmit={e => {e.preventDefault();if (validScan) void send('SCAN');}}><label>Loại mã<select disabled={locked} value={kind} onChange={e => {setKind(e.target.value as 'SEAL' | 'PARCEL');setValue('');}}><option value="SEAL">Niêm phong</option><option value="PARCEL">Kiện hàng</option></select></label><label className="st-scan-value">Mã quét<input ref={scanField} aria-describedby={scanWarning ? 'receiving-scan-warning' : undefined} disabled={locked} value={value} onChange={e => setValue(e.target.value)} maxLength={160} autoComplete="off" spellCheck={false} required /></label><button disabled={locked || !validScan}>Đối chiếu mã đã quét</button>{scanWarning}</form>{damaged.length > 0 && <p role="status">Đã chọn {damaged.length} kiện hư hỏng. Bấm Ghi nhận đối chiếu và sai lệch để lưu.</p>}<p>Ghi nhận hư hỏng tạo hồ sơ sai lệch còn mở và chặn tiếp nhận kiện đó. Các sai lệch cũ được giữ lại.</p><button disabled={locked} onClick={() => void send('RECONCILE')}>Ghi nhận đối chiếu và sai lệch</button><p>Chỉ các kiện đã quét hợp lệ được tiếp nhận. Kiện thiếu hoặc hư hỏng chưa được xác nhận tiếp nhận.</p><button className="cp-primary" disabled={locked || !workspace.canConfirm || damaged.length > 0} onClick={() => void send('CONFIRM')}>Xác nhận nhận {r.validScannedParcelIds.length} kiện hợp lệ</button></>}
+      {trip.state !== 'RECEIVED' && <><LinehaulScanForm field={scanField} kind={kind} onKind={setKind} value={value} onValue={setValue}
+        locked={locked} valid={validScan} onScan={() => void send('SCAN')} maxLength={160} warning={scanWarning} />{damaged.length > 0 && <p role="status">Đã chọn {damaged.length} kiện hư hỏng. Bấm Ghi nhận đối chiếu và sai lệch để lưu.</p>}<p>Ghi nhận hư hỏng tạo hồ sơ sai lệch còn mở và chặn tiếp nhận kiện đó. Các sai lệch cũ được giữ lại.</p><button disabled={locked || !!value} onClick={() => void send('RECONCILE')}>Ghi nhận đối chiếu và sai lệch</button><p>Chỉ các kiện đã quét hợp lệ được tiếp nhận. Kiện thiếu hoặc hư hỏng chưa được xác nhận tiếp nhận.</p><button className="cp-primary" disabled={locked || !!value || !workspace.canConfirm || damaged.length > 0} onClick={() => void send('CONFIRM')}>Xác nhận nhận {r.validScannedParcelIds.length} kiện hợp lệ</button></>}
       <details><summary><span>Lịch sử quét và hồ sơ sai lệch</span>{r.discrepancies.length > 0 && <> · {r.discrepancies.length} hồ sơ còn mở</>}</summary><ul>{workspace.scans.map(s => <li key={s.id}>{s.kind === 'SEAL' ? 'Niêm phong' : 'Kiện'} {s.value} · {scanName[s.classification]} · {time(s.observedAt)}</li>)}</ul>{!r.discrepancies.length && <p>Chưa có hồ sơ sai lệch.</p>}<ul>{r.discrepancies.map(d => <li key={d.id}>{discrepancyName[d.kind]}{d.parcelId && <> · {trip.items.find(i => i.parcelId === d.parcelId)?.barcode}</>}{d.extraLocator && <> · <bdi>{d.extraLocator}</bdi></>} · Còn mở · {time(d.recordedAt)}</li>)}</ul></details>
       <details><summary>Biên nhận tiếp nhận đã lưu</summary>{workspace.receivingReceipts.map(h => <p key={h.id}>{h.id} · {h.items.length} kiện · {time(h.confirmedAt)} · Phiên bản chuyến {h.tripVersion}</p>)}</details>
     </section>}

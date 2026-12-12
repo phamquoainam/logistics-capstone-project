@@ -190,6 +190,22 @@ test('genuine rerouted Receiving uses current endpoint and persists the exact co
       trace.pendingDamageRetainedAfterReopen = true;
       await stagedDamage.uncheck();
     }
+    if (!complete) {
+      const pendingInput = page.getByLabel('Mã quét', { exact: true });
+      const receive = page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true });
+      const reconcileAction = page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true });
+      await expect(receive).toBeEnabled();
+      const priorWrites = trace.writes.length;
+      await pendingInput.fill(initial.trip.items[1].barcode);
+      await expect(pendingInput).toHaveAccessibleDescription(/chưa được đối chiếu/);
+      await expect(receive).toBeDisabled();
+      await expect(reconcileAction).toBeDisabled();
+      await page.getByRole('button', { name: 'Xóa mã đang nhập', exact: true }).click();
+      await expect(pendingInput).toBeFocused();
+      await expect(pendingInput).toHaveValue('');
+      await expect(receive).toBeEnabled();
+      expect(trace.writes).toHaveLength(priorWrites);
+    }
     save('RECONCILE');const reconcile = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path + '/reconciliations');await page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true }).click();expect((await reconcile).status()).toBe(201);await expect(reload).toBeEnabled();
     let lost: RoutedReceivingResult | undefined;
     await page.route('**/receiving/confirmations?view=ROUTING_2', async route => {const actual = await route.fetch();expect(actual.status()).toBe(201);lost = await actual.json() as RoutedReceivingResult;originalKey = route.request().headers()['idempotency-key'];await route.abort('connectionreset');}, { times: 1 });

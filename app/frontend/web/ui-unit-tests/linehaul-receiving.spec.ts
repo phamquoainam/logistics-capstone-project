@@ -404,3 +404,27 @@ test('the scanner follows current seal proof on arrival, partial receiving and a
   await expect(page.getByRole('button', { name: /^Xác nhận nhận/ })).toBeDisabled();
   expect(s.writes).toHaveLength(3);
 });
+
+test('a pending scan prevents partial receipt and reconciliation without discarding existing scans', async ({ page }) => {
+  const s = state();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fixture(page, s);
+  await open(page);
+  await scanFirst(page);
+  const confirm = page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true });
+  const reconcile = page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true });
+  const input = page.getByLabel('Mã quét', { exact: true });
+  await expect(confirm).toBeEnabled();
+  await input.fill(receivingFixture().trip.items[1].barcode);
+  await expect(confirm).toBeDisabled();
+  await expect(reconcile).toBeDisabled();
+  await expect(input).toHaveAccessibleDescription(/chưa được đối chiếu/);
+  await expect(page.getByRole('button', { name: 'Đối chiếu mã đã quét' })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Xóa mã đang nhập' }).click();
+  await expect(input).toBeFocused();
+  await expect(confirm).toBeEnabled();
+  await expect(reconcile).toBeEnabled();
+  await scan(page, 'PARCEL', receivingFixture().trip.items[1].barcode);
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 2 kiện hợp lệ' })).toBeEnabled();
+});
