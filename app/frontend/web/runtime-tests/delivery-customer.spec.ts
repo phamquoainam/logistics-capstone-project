@@ -16,6 +16,25 @@ test('completed Customer shipment and notice persist through the real browser wi
   const tracking = api + '/shipments/' + shipment + '/tracking';
   const detail = workspace + '/shipments/' + shipment + '?tab=tracking';
 
+  // Observe, without intercepting requests or retaining the notice identifier.
+  const acknowledgements: boolean[] = [];
+  const observeAcknowledgement = (request: Request) => {
+    if (request.method() !== 'POST') return;
+    const url = new URL(request.url());
+    if (/\/shipment-notices\/[^/]+\/read$/.test(url.pathname)) {
+      acknowledgements.push(url.origin === origin && url.pathname.startsWith(api + '/shipment-notices/')
+        && !url.search && request.postData() === null);
+    }
+  };
+  page.on('request', observeAcknowledgement);
+  const expectBadge = async (count: number) => {
+    const bell = page.getByRole('link', { name: 'Thông báo vận đơn, ' + count.toLocaleString('vi-VN') + ' chưa đọc', exact: true });
+    await expect(bell).toBeVisible();
+    await expect(bell).toHaveAttribute('href', workspace + '/notifications');
+    if (count === 0) await expect(bell.locator('.sn-count')).toHaveCount(0);
+    else await expect(bell.locator('.sn-count')).toHaveText(count > 99 ? '99+' : String(count));
+  };
+
   const entry = observeDeliveryEntry(page, origin, api + '/shipments/' + shipment, detail);
   let delivery: Response;
   try {
@@ -77,11 +96,16 @@ test('completed Customer shipment and notice persist through the real browser wi
   await expect(notice).toHaveCount(1); await expect(notice.getByText('Chưa đọc', { exact: true })).toBeVisible();
   const unread = Number((await page.locator('.sn-unread strong').innerText()).replaceAll('.', ''));
   expect(unread).toBeGreaterThan(0);
+  await expectBadge(unread);
+  expect(acknowledgements).toEqual([]);
   await notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true }).click();
   await expect(notice.getByText('Đã đọc', { exact: true })).toBeVisible();
   await expect(page.locator('.sn-unread strong')).toHaveText((unread - 1).toLocaleString('vi-VN'));
+  await expectBadge(unread - 1);
+  expect(acknowledgements).toEqual([true]);
   await page.reload(); await expect(notice.getByText('Đã đọc', { exact: true })).toBeVisible();
   await expect(notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true })).toHaveCount(0);
+  await expectBadge(unread - 1);
   // Bounded passive return-leg diagnosis: no URLs, IDs, bodies, tokens or images.
   const returnStarted = performance.now();
   const requests: { kind: string; startedMs: number; status?: number; elapsedMs?: number; failed?: boolean }[] = [];
@@ -114,6 +138,10 @@ test('completed Customer shipment and notice persist through the real browser wi
       await writeFile(testInfo.outputPath('delivery-return-safe.json'), JSON.stringify({ scope: organization ? 'BUSINESS' : 'PERSONAL', sameShipmentUrl: page.url() === origin + detail, elapsedMs: Math.round(performance.now() - returnStarted), requests, ui }));
     } catch { console.warn('DELIVERY_RETURN_SAFE_DIAGNOSTIC_UNAVAILABLE'); }
   }
+
+  await expectBadge(unread - 1);
+  page.off('request', observeAcknowledgement);
+  expect(acknowledgements).toEqual([true]);
 
   // Revoke the browser session through the real server without dispatching a
   // local logout action. The already-open tab must handle the rejected read.
