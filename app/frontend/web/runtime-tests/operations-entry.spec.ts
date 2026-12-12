@@ -1,3 +1,4 @@
+import { openStationTracking } from './support/station-only-tracking';
 import { test, expect } from '@playwright/test';
 import type { Request, Response, Page } from '@playwright/test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -176,7 +177,11 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-desktop.png', fullPage: true, animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-mobile.png', fullPage: true, animations: 'disabled' });
-    await sender.reload(); await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID'); await sender.getByRole('tab', { name: 'Hành trình', exact: true }).click(); await expect(sender.getByRole('tabpanel')).toContainText(organization ? 'Carrier đã tiếp nhận tại SIM-DROP-A1' : 'Carrier tiếp nhận tại Station');saveTrace('CUSTOMER_READBACK_PASS');
+    await sender.reload();
+    await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID');
+    const panel = await openStationTracking(sender, trace.shipmentId, organization);
+    await expect(panel).toContainText(organization ? 'Carrier đã tiếp nhận tại SIM-DROP-A1' : 'Carrier tiếp nhận tại Station');
+    saveTrace('CUSTOMER_READBACK_PASS');
     await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible();
     expect((await page.request.get('/api/v1/ops-auth/me', { headers: { Authorization: 'Bearer ' + access, Origin: origin } })).status()).toBe(401); access = '';
   } finally { await customer.close(); }
