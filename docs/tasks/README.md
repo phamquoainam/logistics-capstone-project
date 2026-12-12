@@ -1173,6 +1173,15 @@ is reused by exact source-tree equivalence.
 <a id="m3-m4-hoang-20261212"></a>
 #### Hoàng · Đối chiếu M3–M4 ngày 12/12 · SYNC_PENDING
 
+[Web Ops và PostgreSQL 18](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7622057180) · Cùng Web `41556632`, JAR `fc2be99e` và ClamAV thật. Mỗi lô có hai kiện riêng, qua Hub thay thế, Station cuối, phân công, xuất kho và kiểm tra Tracking cùng thông báo trước, sau giao hàng. Mỗi lượt đóng sáu host. Checklist và ảnh POD tổng hợp. Còn đối chiếu với Android và nghiệm thu sau merge.
+
+| Lô độc lập | Kết quả LOCAL/TEST | SHA-256 báo cáo |
+|---|---|---|
+| Business trên [162e6213](https://github.com/phamquoainam/logistics-capstone-project/commit/162e621379f9b3f54b22c182f66e50980444c25e) | 8/8 Browser, 1/1 PostgreSQL, 602,242 giây. Web đối chiếu phiên bản và thời điểm bàn giao, giữ biên nhận gốc khi đổi tuyến. | `f0266e9576adb834d1f0e75f2000068198384bb6c0e1fe80e3e6a09be0273580` |
+| Personal trên [0935d869](https://github.com/phamquoainam/logistics-capstone-project/commit/0935d86953d92802e70dd32ebf35f41903a85cef) | 8/8 Browser, 1/1 PostgreSQL, 528,352 giây. OPS-08-N05 kiểm Driver còn phiên hợp lệ. Hub từ chối đọc và quét trước khi nhận, từ chối xác nhận lại bằng mã quét gốc sau khi nhận. Không phát sinh thêm biên nhận hoặc chuyển giao. | `652b15036aa830508a87fc55badcdb0857f7db459310b3ebf9edc57c04d935f2` |
+
+Trên 027f672e, [Nam xác minh trọn lượt Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7652196257). Lượt Hoàng dừng tại 6/8 Browser được giữ riêng. [Quan sát N1](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7652326343) được ghép sau hai lượt bên trên. DEV-01.b đã đối chiếu Compose trên máy Hoàng tại ca24c03b, 85 migration khớp trước và sau restart. Còn xác minh trên cùng bản ở cả ba máy.
+
 [Hai lô Web trên eefb160c](https://github.com/phamquoainam/logistics-capstone-project/pull/182) đều đạt 8/8 ca trình duyệt và 1/1 PostgreSQL 18. Personal mất 486,993 giây, Business mất 548,198 giây. Mỗi lô có hai kiện riêng, dùng JAR `fc2be99e`, Web `93b58bbc`, HTTPS và ClamAV 1.5.5. Xác nhận của Courier và ảnh POD dùng dữ liệu thử. Đã đóng sáu host mỗi lô, giữ nguyên 32 container và 27 volume.
 
 [027f672e](https://github.com/phamquoainam/logistics-capstone-project/commit/027f672e5d7e790671508a5cdcbdc328d8cf002a) tích hợp [Tracking riêng tư của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7651519748) và sửa biên nhận OPS-09.b. Khi nhận ngày 29/02/2026, Web ẩn kết quả bàn giao và cho đọc lại mà không ghi thêm. Đạt 37/37 ca logic và 64/64 ca Edge với dữ liệu mô phỏng. Bằng chứng Android, CI và M4-06 trên develop được đối chiếu riêng.
