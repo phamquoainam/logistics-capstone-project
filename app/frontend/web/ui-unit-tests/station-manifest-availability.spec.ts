@@ -1,3 +1,4 @@
+import { failThenDeny } from './support/ops-read-denial';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -242,5 +243,20 @@ test('an overlong Manifest filter cannot open results for just its prefix', asyn
   await field.press('Enter');
   await expect(page.getByRole('button', { name: 'Xem Manifest', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: code, exact: true })).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test('a failed Manifest list cannot mask a later denial of the current Station routes', async ({ page }) => {
+  const { directoryReads, writes } = await openFixture(page, true, 200, { secondSite: 'online' });
+  await expect(page.getByRole('heading', { name: code, exact: true })).toBeFocused();
+  await failThenDeny(page, '/manifests', '/manifests/routes');
+  await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Quyền Manifest');
+  const station = page.getByLabel('Station/Hub được phân công');
+  await expect(station.locator('option[value="STATION-01"]')).toHaveCount(0);
+  await expect(station.locator('option[value="STATION-02"]')).toHaveCount(1);
+  await expect(station).toHaveValue('');
+  await expect(page.getByText(code, { exact: true })).toHaveCount(0);
+  expect(directoryReads()).toBe(2);
   expect(writes).toEqual([]);
 });

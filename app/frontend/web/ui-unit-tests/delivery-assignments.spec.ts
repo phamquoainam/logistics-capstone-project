@@ -1,3 +1,4 @@
+import { failThenDeny } from './support/ops-read-denial';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { assignmentFixture, assignmentId as id, assignmentSite as site, assignmentCourier as courier, assignmentShipment as shipment, assignmentTime as time } from '../unit-tests/fixtures/delivery-assignments';
@@ -379,3 +380,13 @@ for (const denial of ['missing session', 'invalid response', 'contradictory code
     expect(state.writes).toHaveLength(1);
   });
 }
+
+test('an unavailable pool cannot mask a later denial of Courier candidates', async ({ page }) => {
+  const s = await fixture(page);
+  await failThenDeny(page, '/delivery-eligibility', '/delivery-assignment-candidates');
+  await page.getByRole('button', { name: 'Phân công mới', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền phân công');
+  await expect(page.getByRole('button', { name: 'Thử lại danh sách Station' })).toBeVisible();
+  await expect(page.getByLabel('Courier đủ quyền')).toHaveCount(0);
+  expect(s.writes).toEqual([]);
+});

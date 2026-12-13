@@ -1,3 +1,4 @@
+import { readTogether } from './linehaul-refresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
@@ -63,7 +64,7 @@ export default function StationSorting() {
   async function open(parcel: string, trigger: HTMLButtonElement) {
     const turn = ++generation.current, owner = lifetime.current; setReading(true); setError(''); setReceipt(undefined); setSelected(undefined); setHistory(undefined); setReason('');
     try {
-      const [item, events] = await Promise.all([
+      const [item, events] = await readTogether([
         operationsClient.readSorting(site, parcel),
         operationsClient.sortingHistory(site, parcel),
       ]);
@@ -80,7 +81,7 @@ export default function StationSorting() {
     if (!owner.active || turn !== generation.current) return;
     pending.current = undefined; setUncertain(false); setReceipt(result); setReason(''); setPage(undefined); setSelected(undefined); setHistory(undefined);
     try {
-      const [items, item, events] = await Promise.all([operationsClient.listSorting(original.code, search || undefined, cursors[index]), operationsClient.readSorting(original.code, original.item.parcelId), operationsClient.sortingHistory(original.code, original.item.parcelId)]);
+      const [items, item, events] = await readTogether([operationsClient.listSorting(original.code, search || undefined, cursors[index]), operationsClient.readSorting(original.code, original.item.parcelId), operationsClient.sortingHistory(original.code, original.item.parcelId)]);
       if (owner.active && turn === generation.current) { setPage(items); setSelected(item); setHistory(events); }
     } catch (e) { if (owner.active && turn === generation.current) report(e); }
   }

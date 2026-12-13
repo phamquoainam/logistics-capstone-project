@@ -1,3 +1,4 @@
+import { readTogether } from './linehaul-refresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
@@ -58,7 +59,7 @@ export default function StationManifests() {
   const loadSite = useCallback(async (code: string, filters: ManifestFilters, pages: (string | undefined)[], position: number) => {
     const turn = ++generation.current, owner = lifetime.current; setReading(true); setError(''); setPage(undefined); setDetail(undefined); setCreating(false); setRoute(undefined); setEdited([]); setEligible(undefined); setLabels({}); setReceipt(undefined); setBarcode('');
     try {
-      const [list, options] = await Promise.all([operationsClient.listManifests(code, filters, pages[position]), operationsClient.manifestRoutes(code)]);
+      const [list, options] = await readTogether([operationsClient.listManifests(code, filters, pages[position]), operationsClient.manifestRoutes(code)]);
       if (owner.active && turn === generation.current) { setPage(list); setRoutes(options); setApplied(filters); setCursors(pages); setIndex(position); }
     } catch (failure) { if (owner.active && turn === generation.current) report(failure, code); }
     finally { if (owner.active && turn === generation.current) setReading(false); }
@@ -145,7 +146,7 @@ export default function StationManifests() {
     if (!owner.active || turn !== generation.current) return;
     pending.current = undefined; setUncertain(false); setReceipt(result); setDetail(undefined); setCreating(false); setEdited([]); setEligible(undefined); setLabels({}); setBarcode('');
     try {
-      const [current, list] = await Promise.all([operationsClient.readManifest(original.code, result.manifest.id), operationsClient.listManifests(original.code, applied, cursors[index])]);
+      const [current, list] = await readTogether([operationsClient.readManifest(original.code, result.manifest.id), operationsClient.listManifests(original.code, applied, cursors[index])]);
       if (owner.active && turn === generation.current) setPage(list);
       await showCurrentManifest(original.code, current, turn, owner);
     } catch (failure) { if (owner.active && turn === generation.current) report(failure, site); }

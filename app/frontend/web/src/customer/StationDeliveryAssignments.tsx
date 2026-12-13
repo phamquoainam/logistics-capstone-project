@@ -1,3 +1,4 @@
+import { readTogether } from './linehaul-refresh';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
@@ -124,7 +125,7 @@ export default function StationDeliveryAssignments() {
   async function prepare() {
     const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setSelection([]); setCourier(''); setConfirmed(false); setReceipt(undefined); setCreating(true);
     try {
-      const [pool, options] = await Promise.all([operationsClient.listEligibility(site), operationsClient.deliveryAssignmentCandidates(site)]);
+      const [pool, options] = await readTogether([operationsClient.listEligibility(site), operationsClient.deliveryAssignmentCandidates(site)]);
       if (owner.active && turn === generation.current) { setEligible(pool); setCandidates(options); }
     } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
     finally { if (owner.active) setReading(false); }

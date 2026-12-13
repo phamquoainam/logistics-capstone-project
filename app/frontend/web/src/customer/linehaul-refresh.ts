@@ -14,3 +14,11 @@ async function read<T>(request: Promise<T>): Promise<PromiseSettledResult<T>> {
 export function refreshLinehaul<T, P>(detail: Promise<T>, list: Promise<P>) {
   return Promise.all([read(detail), read(list)]);
 }
+
+// Unlike the linehaul receipt view, these screens need the entire set. A
+// temporary failure must not hide a later denial from a sibling read.
+export async function readTogether<T extends readonly Promise<unknown>[]>(requests: readonly [...T]) {
+  await Promise.all(requests.map(read));
+  // Unwrap the same, now settled promises as a typed tuple. No new requests.
+  return Promise.all(requests);
+}
