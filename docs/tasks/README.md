@@ -1207,6 +1207,11 @@ is reused by exact source-tree equivalence.
 <a id="m3-m4-hoang-20261212"></a>
 #### Hoàng · Đối chiếu M3–M4 ngày 12–13/12 · SYNC_PENDING
 
+**13/12 · OPS-08 và OPS-09.b · Kiểm tra biên nhận và kết quả sau giao**
+
+- [OPS-08 88e05650](https://github.com/phamquoainam/logistics-capstone-project/commit/88e05650d78cdb6efc451981a7aeb5e03cc1db8b) đối chiếu mỗi phiên bản chuyến sau khi đến nơi với một biên nhận và một lần chuyển quyền giữ kiện riêng. Bản thử đã tái hiện lịch sử sai trước khi sửa. Java 88/88, logic Web 46/46, giao diện 22/22. Sau sửa, Edge HTTPS 2/2 và PostgreSQL 18 1/1 trong 283,568 giây trên JAR `134e7e5c` và Web `8b0ae381`. Khôi phục sau mất phản hồi vẫn giữ đúng một kiện ở Hub và một kiện trên Courier.
+- [Business 9c6b76f2](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7648800520) đã ghép bản sửa tải nhãn và thông báo của Nam. Edge HTTPS 8/8, PostgreSQL 18 1/1 trong 498,102 giây, JAR `a4365419`, Web `751d8662`, ClamAV thật. Phân công và xuất đúng hai kiện, hai lần giao đã commit, một thông báo chưa đọc khớp sự kiện cuối và danh sách chờ giao trống. Có một cảnh báo trên `scheduling-1`. Xác nhận Courier và ảnh POD tổng hợp. Chưa tính lượt này cho Android Business hoặc M4-06.
+
 **13/12 · OPS-08 · [Nhận một phần sau đổi tuyến](https://github.com/phamquoainam/logistics-capstone-project/commit/f410d3c5e13f4e666d4c9ba33950e5dda4b942b1)**
 
 - Edge HTTPS 2/2 và PostgreSQL 18 1/1 trong 293,671 giây, JAR `a4365419`, Web `52ff58f6`. Sau khi mất phản hồi xác nhận, tra lại biên nhận và tải lại, điểm nhận giữ đúng một kiện. Courier giữ kiện kia. Chỉ dòng kiện đó hiện hồ sơ thiếu. Sai niêm phong và mã ngoài danh sách vẫn còn mở. Đã kiểm tra dọn tài nguyên và bảo mật bằng chứng.
