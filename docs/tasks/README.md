@@ -1207,6 +1207,12 @@ is reused by exact source-tree equivalence.
 <a id="m3-m4-hoang-20261212"></a>
 #### Hoàng · Đối chiếu M3–M4 ngày 12–13/12 · SYNC_PENDING
 
+**13/12 · OPS-05/06/09 · Mã kiện, mã Manifest và tính đầy đủ của lịch sử**
+
+- [Kiểm tra trên Edge](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7611296539) tái hiện việc trình duyệt cắt ký tự thứ 38 và giữ lại tiền tố hợp lệ. Sửa tại `66b91d61` cho phân loại, lọc Manifest, thêm kiện vào bản nháp và kiểm tra điều kiện phát. Khi nhập thừa, giữ nguyên mã để sửa, chặn tra cứu và không thêm kiện vào bản nháp. Khi sửa đúng, thao tác tiếp tục bình thường. Đạt 35/35 ca Edge với API mô phỏng, gồm bốn ca hồi quy.
+- Trên `66b91d61` với Edge, HTTPS, JAR, PostgreSQL 18 và ClamAV riêng, Personal đạt 8/8 Edge và 1/1 JUnit trong 516,975 giây. Đã xác minh nhận hàng tại điểm đổi tuyến, phân công đúng hai kiện một lần, xuất kho, mở lại biên nhận, kiểm tra Customer trước và sau giao, một thông báo chưa đọc khớp và Pool sau giao. Đóng đủ sáu host. Courier và ảnh POD mô phỏng, chưa gồm thay đổi `61fbd843`.
+- [Bản sửa 61fbd843 của Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/61fbd843794323fcbb019028c5f6c6993f849855) ghép với `66b91d61` đạt 119/119 Edge với API mô phỏng. Trang đầu rỗng hợp lệ. Nếu nguồn đã báo có trang sau nhưng trả về trang rỗng thì Personal và Business không tổng hợp lịch sử, cho phép tải lại từ đầu. Còn kiểm tra bản tích hợp, Android, CI và hậu kiểm sau merge.
+
 **13/12 · OPS-07/08/09 và DEV-01.b · Thu hồi quyền, nhận hai chặng và khôi phục phân công**
 
 - [R27 Personal của Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7672265225) trên `5d9e2af9`, lô `6674742d`. Sau bàn giao nhập tay, DEPART v5 và ARRIVE v6, Hub thay thế nhận đủ hai kiện, một biên nhận và một lần chuyển khi nhận, không thiếu kiện. Station cuối xác minh quyền giữ v5 sau hai chặng. Trên [Android](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7672028270), Courier quét đủ 2/2 và xác nhận nhận tải. Station xuất kho v6, Ops mở lại và Customer kiểm tra trước giao. Máy khởi động lại sau kiện đầu. Chưa có bằng chứng giao đủ hai kiện, đối chiếu ảnh theo dòng PostgreSQL, Customer và Pool sau giao, JUnit cuối hoặc dọn dẹp đầy đủ trên lô này.
