@@ -6,6 +6,7 @@ import com.elogistic.backend.merchant.api.customer.ShipmentNoticeRecipients;
 import com.elogistic.backend.notifications.api.ShipmentNotices;
 import com.elogistic.backend.orders.api.ShipmentNoticeBindings;
 import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.sql.*;
 import java.util.*;
@@ -119,35 +120,40 @@ public final class RetainedShipmentNotices {
             if(!live||Thread.currentThread()!=thread||now.resource()!=physical.resource()||now.connection()!=physical.connection())throw unavailable();
         }
         void retained(){physicalCurrent();if(!event.equals(find(event.id(),event.kind())))throw unavailable();}
-        ShipmentNoticeBindings.Scope readScope(){
+        private <T> T readBinding(Function<ShipmentNoticeBindings.Access,T> read) {
             retained();
-            // The owning read is bracketed by full source/policy checks. Its
-            // synchronous callback carries only the original live physical and
-            // exact binding proof, and expires before the read can escape.
-            boolean[] reading={true};ShipmentNoticeBindings.Scope found;
-            try{
-                found=shipments.read((resource,shipment,exact)->{
-                    if(!reading[0])throw unavailable();physicalCurrent();
-                    if(resource!=physical.resource()||!event.shipmentId().equals(shipment)||!parcels.equals(exact))throw unavailable();
-                },event.shipmentId(),parcels);
-            }finally{reading[0]=false;}
-            retained();if(found==null)throw unavailable();return found;
+            // Only this synchronous Orders call may use the binding proof. The
+            // frame may still be live after the call, even if construction fails.
+            boolean[] reading = {true};
+            T found;
+            try {
+                found = read.apply((resource, shipment, exact) -> {
+                    if (!reading[0]) throw unavailable();
+                    physicalCurrent();
+                    if (resource != physical.resource() || !event.shipmentId().equals(shipment)
+                            || !parcels.equals(exact)) throw unavailable();
+                });
+            } finally {
+                reading[0] = false;
+            }
+            retained();
+            if (found == null) throw unavailable();
+            return found;
         }
-        ShipmentNoticeBindings.Shipment readWhole(){
-            retained();var value=shipments.whole((resource,shipment,exact)->{
-                // Source/policy is reread immediately before/after this owning read.
-                // Nested callbacks retain the live original resource/binding.
-                physicalCurrent();if(resource!=physical.resource()||!event.shipmentId().equals(shipment)||!parcels.equals(exact))throw unavailable();
-            },event.shipmentId(),parcels);retained();
-            if(value==null||!scope.equals(value.scope())||value.parcelIds().isEmpty()||value.parcelIds().size()>200
+        ShipmentNoticeBindings.Scope readScope() {
+            return readBinding(access -> shipments.read(access, event.shipmentId(), parcels));
+        }
+        ShipmentNoticeBindings.Shipment readWhole() {
+            var value = readBinding(access -> shipments.whole(access, event.shipmentId(), parcels));
+            if(!scope.equals(value.scope())||value.parcelIds().isEmpty()||value.parcelIds().size()>200
                 ||!value.parcelIds().containsAll(parcels)||value.createdAt()==null||value.createdAt().isAfter(event.occurredAt()))throw unavailable();
             return value;
         }
-        void current(){
-            // readScope rechecks the retained source before/after its owning
-            // read, including physical identity and exact Scope equality.
-            if(whole==null){if(!scope.equals(readScope()))throw unavailable();}
-            else{retained();if(!whole.equals(readWhole()))throw unavailable();}
+        void current() {
+            // Both paths recheck the retained event and policy around the read.
+            if (whole == null) {
+                if (!scope.equals(readScope())) throw unavailable();
+            } else if (!whole.equals(readWhole())) throw unavailable();
         }
         boolean completeAnchor(){
             if(whole==null)return true;

@@ -8,6 +8,8 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -74,9 +76,16 @@ class DeliveryNoticePublicationProbeTests {
         assertSame(empty, probe.read(0,10));
         tx.executeWithoutResult(s -> { probe.find(first); probe.find(first); });
         assertThrows(CompletedDeliveryOccurrences.Unavailable.class, () -> tx.execute(s -> probe.find(last)));
-        rejected("polls=1 events=0 lookups=3 summaries=0 unavailable=1 committed=1 rolledBack=1 unknown=0");
+        rejected("polls=1 events=0 lookups=3 summaries=0 unavailable=1 committed=1 rolledBack=1 unknown=0 beforeCommit=1");
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(status -> {
+            probe.find(first);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) { throw new IllegalStateException(); }
+            });
+        }));
+        rejected("committed=1 rolledBack=2 unknown=0 beforeCommit=2");
         verify(events).read(0,10);
-        verify(events,times(2)).find(first);
+        verify(events,times(3)).find(first);
         verify(events).find(last);
         verifyNoMoreInteractions(events);
     }

@@ -986,6 +986,8 @@ SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
         'changedInitialOwnerReferenceCannotEscapeTheIdentityCallback',
         'deliveryNoticeUsesOnlyTheFinalGenuineEventAfterEveryImmutableParcelHasCompleted',
         'deliveryRecipientRevocationAndBusinessReadDenialNeverChooseAnotherOwner',
+        'deliveryWholeProofExpiresOnReturnAndFailureWithinSameTransaction',
+        'deliveryCurrentnessBracketsEachWholeReadWithoutDuplicateAdjacentEventLookup',
         'deliveryMissingForeignOrChangingWholeBindingCannotBecomeNoticeAuthority',
         'deliveryReadinessRequiresALiveSourceEvenOnAnEmptyFeedAndEscapedProofIsInvalid',
     ],
