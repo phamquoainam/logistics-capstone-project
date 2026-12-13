@@ -23,6 +23,7 @@ interface Props {
   service?: CourierDeliveryAssignmentService;
   releaseService?: CourierDeliveryReleaseService;
   completionService?: CourierDeliveryCompletionService;
+  revealPod?: (panel: React.RefObject<View | null>) => void;
   accountId: string | null;
   securityVersion: number | null;
   sites: CourierSite[];
@@ -30,13 +31,13 @@ interface Props {
 }
 
 /** Expand current assignment details in Home; this is not a release/scan action. */
-export function CourierDeliveryAssignmentsPanel({ service, releaseService, completionService, accountId, securityVersion, sites, refreshSequence }: Props) {
+export function CourierDeliveryAssignmentsPanel({ service, releaseService, completionService, accountId, securityVersion, sites, refreshSequence, revealPod }: Props) {
   const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.version]).sort()]);
-  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} service={service} releaseService={releaseService} completionService={completionService} sites={sites} />;
+  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} service={service} releaseService={releaseService} completionService={completionService} sites={sites} revealPod={revealPod} />;
 }
 
 /** A changed account/security/Site context remounts before old records can render. */
-function AssignmentPanel({ service, releaseService, completionService, sites }: Pick<Props, 'service' | 'releaseService' | 'completionService' | 'sites'>) {
+function AssignmentPanel({ service, releaseService, completionService, sites, revealPod }: Pick<Props, 'service' | 'releaseService' | 'completionService' | 'sites' | 'revealPod'>) {
   const [rows, setRows] = useState<CourierDeliverySummary[]>([]);
   const rowsRef = useRef<CourierDeliverySummary[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
@@ -121,7 +122,7 @@ function AssignmentPanel({ service, releaseService, completionService, sites }: 
         <Text style={styles.rowTitle}>{detail.labels.length} kiện trong phân công</Text>
         {releaseService && !selectedParcel && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} assignmentId={detail.assignment.id} service={releaseService} />}
         <Text style={styles.caption}>Cập nhật {new Date(detail.assignment.updatedAt).toLocaleString('vi-VN')}</Text>
-        {completionService && selectedParcel && detail.assignment.items.find(item => item.binding.parcelId === selectedParcel) && <CourierDeliveryCompletionPanel key={selectedParcel} service={completionService} load={detail} binding={detail.assignment.items.find(item => item.binding.parcelId === selectedParcel)!.binding} onClose={() => setSelectedParcel(null)} />}
+        {completionService && selectedParcel && detail.assignment.items.find(item => item.binding.parcelId === selectedParcel) && <CourierDeliveryCompletionPanel key={selectedParcel} service={completionService} load={detail} binding={detail.assignment.items.find(item => item.binding.parcelId === selectedParcel)!.binding} onClose={() => setSelectedParcel(null)} revealPod={revealPod} />}
         {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
           <Text style={styles.caption}>Kiện {index + 1}</Text><Text selectable style={styles.barcode}>{label.barcode}</Text>
           {completionService && <Pressable accessibilityRole="button" style={styles.button}
