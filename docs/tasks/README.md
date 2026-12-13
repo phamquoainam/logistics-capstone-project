@@ -1808,8 +1808,19 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 
 - **Android Business R22** trên `7bba1a7f`. Trong lượt `041c65f3`, [Handover, DEPART và ARRIVE](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664103312)
   khớp vận đơn, Trip và hai kiện với [hai lần quét và xác nhận nhận tải](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664146320).
-  [Nam đã đối chiếu hai báo cáo](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258).
-  Cần xác minh Station Release, Delivery/POD, Tracking và Notice trên chính lượt này.
+  [Triết xác nhận Release và 2/2 Delivery/POD](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7666006556).
+  PostgreSQL 18 khớp hai lần giao và chứng từ. Sáu ca Browser trước giao đạt.
+  **JUnit FAIL trước khi Customer mở thông báo**. Truy vấn đếm được 0 dòng thỏa toàn bộ điều kiện,
+  chưa biết thiếu dòng hay sai trạng thái. [Worker ghi một cảnh báo](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7666034273)
+  và hoãn xử lý Delivery 30 giây. Không còn DB của lượt này để kết luận nguyên nhân.
+  [Nam tiếp nhận](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258).
+  Tracking, Notice sau giao và Pool cuối vẫn chưa được xác minh trên R22.
+- **Kiểm tra riêng việc phát thông báo sau giao**. [Bàn giao của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)
+  gồm `42b2f148` và `f66382bd`. Worker kiểm nguồn ngay trước và sau mỗi lần đọc. Quyền đọc tập kiện chỉ có hiệu lực trong lời gọi đó.
+  Hai ca hồi quy tái hiện lỗi trước sửa. Sau sửa, 42/42 ca Java đạt. Trên `38f10c98` với client HTTPS riêng,
+  Business đạt 2/2 Browser và 1/1 JUnit PostgreSQL 18, dùng ClamAV thật. Cả hai giao dịch đã commit,
+  đúng một thông báo chưa đọc gắn với sự kiện giao kiện cuối. Hai lượt TEST độc lập ghi nhận 883 lần tra sự kiện trước sửa
+  và 592 lần sau sửa. Kết quả này không thay thế Android R22 hoặc hậu kiểm `develop`.
 - **Business đổi tuyến** trên [c77aef25](https://github.com/phamquoainam/logistics-capstone-project/commit/c77aef2567a9bfc581e27d2bd5c5a3dd81ac18e6).
   [Hoàng kiểm tra](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7648800520)
   8/8 ca Edge và 1/1 JUnit PostgreSQL 18 với Courier và ảnh POD mô phỏng.
