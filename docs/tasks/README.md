@@ -1836,6 +1836,21 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **CUS-05.f · Hộp thông báo Personal và Business**. Các thay đổi `26de27d1`, `2b19343f`
+  và `06d7efeb` phân biệt lỗi tải với mất phản hồi khi đánh dấu đã đọc, gắn từng thao tác
+  với vị trí, tiêu đề, thời điểm và trạng thái của đúng dòng. 26/26 ca Edge cho hộp thông báo đạt.
+  Lượt TEST riêng trên `f716b85c` dùng client Courier HTTPS, ClamAV thật và PG18.
+  Business đổi tuyến `ce124501` đạt 8/8 ca Edge và 1/1 JUnit (460,206 giây).
+  Personal `185516d5` đạt 2/2 ca Edge và 1/1 JUnit (319,929 giây).
+  Mỗi lượt có hai giao dịch đã commit, một thông báo đúng sự kiện chưa đọc trước khi mở trang.
+  Enter trên Business và nhấp chuột trên Personal đều đưa tiêu điểm về liên kết hành trình
+  cùng dòng, bộ đếm giảm một và trạng thái đã đọc được giữ sau khi tải lại. Mỗi lượt ghi
+  một cảnh báo đối soát nền, chưa xác định nguyên nhân. Không có rollback trong phép đo trước Customer.
+  Cả hai là bằng chứng Web riêng, chưa có CI, merge hay xác minh sau merge cho phần UX.
+- **[Hoàng kiểm chứng tích hợp trên 6962fe17](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7596984951)**.
+  Bản này chứa sửa đổi nguồn `a44937b4`, chưa chứa thay đổi UX trên. Business 8/8 Edge,
+  1/1 PG18 và một thông báo đúng sự kiện. Vẫn cần đối chiếu Android cùng lô cho M4-06.
+
 - **CUS-05.f · [Android Business R23](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7667677882)**.
   Trên `f445ceb6`, Triết đã giao 2/2 kiện kèm ảnh POD và kiểm danh sách chờ giao cuối.
   Trước khi Customer mở kết quả sau giao, chưa có thông báo. Trong hai giao dịch xử lý sự kiện,
