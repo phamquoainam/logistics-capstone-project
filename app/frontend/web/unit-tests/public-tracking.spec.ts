@@ -106,6 +106,16 @@ test('Public4 never claims Delivery from partial transport or inconsistent final
   const full = publicDelivery(), partial = { ...full, progress: 'MOVEMENT_RECORDED', milestones: full.milestones.slice(0, 3) }; expect(decodePublicTracking(partial)).toEqual(partial);
   for (const value of [{ ...partial, progress: 'DELIVERED' }, { ...full, progress: 'MOVEMENT_RECORDED' }, { ...full, milestones: [...full.milestones, full.milestones[2]] }, { ...full, milestones: [...full.milestones.slice(0, 2), full.milestones[3], full.milestones[2]] }]) expect(() => decodePublicTracking(value)).toThrow();
 });
+test('public tracking rejects array-wrapped codes instead of coercing them into valid milestones', () => {
+  const full = publicDelivery();
+  const partial = { ...full, progress: 'MOVEMENT_RECORDED', milestones: full.milestones.slice(0, 3) };
+  for (const value of [
+    { ...booked, schemaVersion: [booked.schemaVersion] },
+    { ...booked, progress: [booked.progress] },
+    { ...partial, progress: ['DELIVERED'] },
+    { ...partial, milestones: [...partial.milestones, { ...full.milestones[3], type: ['DELIVERY_CONFIRMED'] }] },
+  ]) expect(() => decodePublicTracking(value)).toThrow('SOURCE_UNAVAILABLE');
+});
 test('Public4 rejects prohibited identity, Parcel, POD and financial fields in raw success responses', () => {
   for (const key of ['shipmentId', 'eventId', 'parcelIds', 'siteCode', 'podId', 'podUrl', 'courierId', 'organizationId', 'amountVnd', 'sourcePosition']) {
     expect(() => decodePublicTracking({ ...publicDelivery(), [key]: 'PRIVATE' })).toThrow();
