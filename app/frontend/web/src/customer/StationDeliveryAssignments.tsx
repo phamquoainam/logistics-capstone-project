@@ -8,7 +8,30 @@ import './station-manifest.css';
 import './station-delivery-assignments.css';
 import StationDeliveryReleasePanel from './StationDeliveryReleasePanel';
 
-type Pending = { site: string; key: string; command: AssignmentCommand };
+type Pending = { principal: string; site: string; siteId: string; key: string; command: AssignmentCommand };
+function operator(session: ReturnType<typeof operationsClient.getSnapshot>) {
+  const subject = session.status === 'authenticated' ? session.subject : undefined;
+  return subject ? JSON.stringify([subject.environment, subject.purpose, subject.accountId]) : '';
+}
+// One unresolved write per dispatcher tab. Never persist credentials, scans or labels.
+// Keep the original version and key across navigation, including an in-flight response.
+let unresolved: Pending | undefined;
+function remember(request: Pending) { unresolved = request; }
+function forget(request: Pending) { if (unresolved === request) unresolved = undefined; }
+operationsClient.subscribe(() => {
+  if (unresolved && unresolved.principal !== operator(operationsClient.getSnapshot())) forget(unresolved);
+});
+function unknownOutcome(failure: unknown) {
+  if (!(failure instanceof CustomerApiError)) return true;
+  if (failure.status === 401 || failure.status === 403) return false;
+  return failure.status === 0 || failure.status >= 500 || ['OUTCOME_UNKNOWN', 'RESPONSE_INVALID'].includes(failure.code);
+}
+function retryMessage({ command, site }: Pending) {
+  const action = { CREATE: 'Xác nhận phân công', REASSIGN: 'Lưu Courier mới', REVOKE: 'Thu hồi toàn bộ phân công' };
+  const count = command.operation === 'CREATE' ? command.items.length : command.previous.items.length;
+  return action[command.operation] + ' · ' + count + ' kiện tại ' + site +
+    '. Chưa xác định kết quả. Thử lại đúng yêu cầu để lấy biên nhận gốc.';
+}
 function message(error: unknown) {
   if (error instanceof CustomerApiError) {
     if (error.status === 401) return 'Phiên Operations hết hiệu lực. Vui lòng đăng nhập lại.';
@@ -22,38 +45,69 @@ function message(error: unknown) {
 
 export default function StationDeliveryAssignments() {
   const session = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot);
-  const principal = session.status === 'authenticated' ? JSON.stringify(session.subject) : '';
+  const principal = operator(session);
   const renderedPrincipal = useRef(principal);
   const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
   const [page, setPage] = useState<AssignmentPage>(), [load, setLoad] = useState<AssignmentLoad>();
   const [eligible, setEligible] = useState<EligibilityPage>(), [candidates, setCandidates] = useState<AssignmentCandidates>();
   const [selection, setSelection] = useState<EligibilityItem[]>([]), [courier, setCourier] = useState('');
   const [creating, setCreating] = useState(false), [confirmed, setConfirmed] = useState(false);
-  const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false);
+  const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [retryable, setRetryable] = useState<Pending>();
+  const [needsRead, setNeedsRead] = useState(false);
+  const uncertain = !!retryable;
   const [error, setError] = useState(''), [receipt, setReceipt] = useState<AssignmentResult['receipt']>();
   const [directoryAttempt, setDirectoryAttempt] = useState(0);
   const [showRelease, setShowRelease] = useState(false), [releaseBusy, setReleaseBusy] = useState(false);
-  const lifetime = useRef({ active: true }), generation = useRef(0), running = useRef(false), pending = useRef<Pending | undefined>(undefined);
+  const lifetime = useRef({ active: true }), generation = useRef(0), running = useRef(false);
   const clear = useCallback(() => {
     generation.current++; setPage(undefined); setLoad(undefined); setEligible(undefined); setCandidates(undefined);
     setSelection([]); setCourier(''); setCreating(false); setConfirmed(false); setReceipt(undefined);setShowRelease(false);setReleaseBusy(false);
   }, []);
-  const report = useCallback((failure: unknown) => { clear(); setError(message(failure)); }, [clear]);
+  const report = useCallback((failure: unknown) => {
+    if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) {
+      if (unresolved?.principal === principal) forget(unresolved);
+      setSites([]);
+      setSite('');
+      setRetryable(undefined);
+      setNeedsRead(false);
+    }
+    clear();
+    setError(message(failure));
+  }, [clear, principal]);
   const list = useCallback(async (code: string, after?: string) => {
     const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setPage(undefined); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setSelection([]); setCourier(''); setCreating(false); setConfirmed(false);
-    try { const result = await operationsClient.listDeliveryAssignments(code, after); if (owner.active && turn === generation.current) setPage(result); }
-    catch (failure) { if (owner.active && turn === generation.current) report(failure); }
-    finally { if (owner.active) setReading(false); }
-  }, [report]);
+    try {
+      const result = await operationsClient.listDeliveryAssignments(code, after);
+      if (!owner.active || turn !== generation.current) return;
+      setPage(result);
+      setNeedsRead(false);
+      if (unresolved?.principal === principal && unresolved.site === code) {
+        setRetryable(unresolved);
+        setError(retryMessage(unresolved));
+      }
+    } catch (failure) {
+      if (owner.active && turn === generation.current) {
+        setNeedsRead(unresolved?.principal === principal && unresolved.site === code);
+        report(failure);
+      }
+    } finally { if (owner.active) setReading(false); }
+  }, [principal, report]);
   useEffect(() => {
     const owner = { active: true }; lifetime.current = owner;
     clear();setSites([]);setSite('');setReading(true);renderedPrincipal.current = principal;
+    setRetryable(undefined);setNeedsRead(false);setWriting(false);setError('');
     if (!principal) {setReading(false);return () => {owner.active = false;};}
     void operationsClient.listAssignmentSites().then(result => {
-      if (!owner.active) return; setSites(result); const code = result[0]?.code ?? ''; setSite(code);
+      if (!owner.active) return;
+      setSites(result);
+      const prior = unresolved?.principal === principal ? unresolved : undefined;
+      const originalSite = prior && result.find(row => row.code === prior.site && row.id === prior.siteId);
+      if (prior && !originalSite) forget(prior);
+      const code = originalSite?.code ?? result[0]?.code ?? '';
+      setSite(code);
       if (code) void list(code); else setReading(false);
     }).catch(failure => { if (owner.active) { report(failure); setReading(false); } });
-    return () => { owner.active = false; pending.current = undefined; };
+    return () => { owner.active = false; };
   }, [principal, clear, list, report, directoryAttempt]);
   const releaseDenied = useCallback((failure: CustomerApiError) => {
     if (failure.status === 401 || !load) {report(failure);return;}
@@ -102,8 +156,10 @@ export default function StationDeliveryAssignments() {
     finally { if (owner.active) setReading(false); }
   }
   async function submit(operation: AssignmentCommand['operation'], retry = false) {
-    if (running.current) return;
+    if (running.current || !principal || reading || needsRead) return;
+    let original = retryable;
     if (!retry) {
+      if (unresolved) return;
       if (!confirmed || operation !== 'REVOKE' && !candidates?.items.some(item => item.id === courier)) return;
       let command: AssignmentCommand;
       if (operation === 'CREATE') {
@@ -115,23 +171,30 @@ export default function StationDeliveryAssignments() {
         command = operation === 'REVOKE' ? { operation, previous: load.assignment }
           : { operation, previous: load.assignment, courierId: courier };
       }
-      pending.current = { site, key: crypto.randomUUID(), command };
+      const siteId = command.operation === 'CREATE' ? eligible?.site.id : command.previous.siteId;
+      if (!siteId) return;
+      original = { principal, site, siteId, key: crypto.randomUUID(), command };
+      remember(original);
     }
-    const original = pending.current; if (!original) return;
+    if (!original || original !== unresolved || original.principal !== principal || original.site !== site) return;
     const turn = ++generation.current, owner = lifetime.current; running.current = true; setWriting(true); setError('');
+    let saved = false;
     try {
-      const result = await operationsClient.writeDeliveryAssignment(original.site, original.command, original.key);
+      const result = await operationsClient.writeDeliveryAssignment(original.site, original.siteId, original.command, original.key);
+      saved = true;
+      forget(original);
       if (!owner.active || turn !== generation.current) return;
-      pending.current = undefined; setUncertain(false); setReceipt(result.receipt); setPage(undefined); setLoad(undefined); setCandidates(undefined); setEligible(undefined); setCreating(false); setSelection([]); setCourier(''); setConfirmed(false);
+      setRetryable(undefined); setReceipt(result.receipt); setPage(undefined); setLoad(undefined); setCandidates(undefined); setEligible(undefined); setCreating(false); setSelection([]); setCourier(''); setConfirmed(false);
       const current = await operationsClient.listDeliveryAssignments(original.site);
       if (owner.active && turn === generation.current) setPage(current);
     } catch (failure) {
+      if (!unknownOutcome(failure)) forget(original);
       if (owner.active && turn === generation.current) {
-        if (pending.current && (!(failure instanceof CustomerApiError) || failure.status === 0 || failure.status >= 500 || ['OUTCOME_UNKNOWN', 'RESPONSE_INVALID'].includes(failure.code))) {
-          setUncertain(true); setError('Chưa xác định kết quả. Giữ nguyên yêu cầu và thử lại cùng mã để nhận biên nhận gốc.');
-        } else if (!pending.current && !(failure instanceof CustomerApiError && [401,403].includes(failure.status))) {
+        if (!saved && unresolved === original) {
+          setRetryable(original); setError(retryMessage(original));
+        } else if (saved && !(failure instanceof CustomerApiError && [401,403].includes(failure.status))) {
           setError('Đã xác minh biên nhận. Bấm “Tải lại” để cập nhật danh sách phân công.');
-        } else { pending.current = undefined; setUncertain(false); report(failure); }
+        } else { setRetryable(undefined); report(failure); }
       }
     } finally { running.current = false; if (owner.active) setWriting(false); }
   }
@@ -140,16 +203,19 @@ export default function StationDeliveryAssignments() {
   if (renderedPrincipal.current !== principal) return <section className="si-page"><h1>Phân công giao hàng</h1><p role="status">Đang xác minh phiên Operations…</p></section>;
   return <section className="si-page sm-page da-page" aria-labelledby="delivery-assignment-title">
     <header><h1 id="delivery-assignment-title">Phân công giao hàng</h1><p>Chọn kiện đủ điều kiện và Courier tại cùng Station. Phân công chưa xác nhận bàn giao hoặc thay đổi người đang giữ kiện.</p></header>
-    <div className="si-filters"><label htmlFor="delivery-assignment-site">Station</label><select id="delivery-assignment-site" value={site} disabled={locked} onChange={event => { clear(); setSite(event.target.value); void list(event.target.value); }}><option value="" disabled>Chọn Station</option>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
+    <div className="si-filters"><label htmlFor="delivery-assignment-site">Station</label><select id="delivery-assignment-site" value={site} disabled={locked || needsRead} onChange={event => { clear(); setSite(event.target.value); void list(event.target.value); }}><option value="" disabled>Chọn Station</option>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
       <button disabled={locked || !site} onClick={() => void list(site)}>
         {creating && eligible ? 'Về danh sách phân công' : 'Tải lại'}
       </button>
-      {!(creating && eligible) && <button className="cp-primary" disabled={locked || !site} onClick={() => void prepare()}>Phân công mới</button>}
+      {!(creating && eligible) && <button className="cp-primary" disabled={locked || !site || needsRead} onClick={() => void prepare()}>Phân công mới</button>}
     </div>
     {reading && <p role="status">Đang tải nguồn hiện hành…</p>}{error && <p role="alert">{error}</p>}
     {!reading && !sites.length && !error && <p>Chưa có Station nhận hàng trong phạm vi được cấp.</p>}
-    {!reading && !sites.length && error && <button onClick={() => { setReading(true); setError(''); setDirectoryAttempt(value => value + 1); }}>Thử lại danh sách Station</button>}
-    {uncertain && <button disabled={writing} onClick={() => void submit(pending.current!.command.operation, true)}>Thử lại đúng yêu cầu</button>}
+    {!reading && !sites.length && <button onClick={() => { setReading(true); setError(''); setDirectoryAttempt(value => value + 1); }}>
+      {error ? 'Thử lại danh sách Station' : 'Tải lại danh sách Station'}
+    </button>}
+    {needsRead && <p role="status">Tải lại danh sách để kiểm tra quyền trước khi tiếp tục yêu cầu đang chờ.</p>}
+    {retryable && <button disabled={writing} onClick={() => void submit(retryable.command.operation, true)}>Thử lại đúng yêu cầu</button>}
     {receipt && <p role="status">Đã lưu phân công phiên bản {receipt.committedVersion}{receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}. Người giữ kiện không thay đổi.</p>}
     {page && !creating && <><div className="si-table da-list">
       <table>

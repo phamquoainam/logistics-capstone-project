@@ -6,7 +6,7 @@ import type { DeliveryAssignment } from '../src/customer/delivery-assignments';
 // Intercepted presentation fixtures, never genuine producer/runtime acceptance.
 async function fixture(page: Page) {
   const initial = assignmentFixture();
-  const state = { actor: shipment, expiry: new Date(Date.now()+900000).toISOString(), assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200, partialResponse: false,
+  const state = { actor: shipment, directoryId: String(site), denialBody: undefined as string | undefined, waitForWrite: undefined as Promise<void> | undefined, expiry: new Date(Date.now()+900000).toISOString(), assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200, partialResponse: false,
     writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0 };
   let stored: { assignment: DeliveryAssignment; receipt: { operationKey: string } } | undefined;
   await page.route('**/api/v1/**', async route => {
@@ -16,7 +16,8 @@ async function fixture(page: Page) {
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: state.actor, expiresAt: state.expiry });
     if (path.endsWith('/me')) return reply({ accountId: state.actor, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
     if (path.endsWith('/logout')) return route.fulfill({ status: 204 });
-    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ','LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
+    if (path === '/api/v1/ops/sites' && !state.directoryId) return reply({ sites: [] });
+    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: state.directoryId, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ','LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
     if (path.endsWith('/delivery-assignment-candidates')) return state.candidateStatus === 200 ? reply({ items: [{ id: courier, displayName: 'Synthetic Courier A' }, { id: shipment, displayName: 'Synthetic Courier B' }], nextAfter: null }) : reply({ code: 'ASSIGNMENT_UNAVAILABLE' }, state.candidateStatus);
     if (path.endsWith('/delivery-eligibility')) {
       state.poolRequests++;
@@ -26,6 +27,8 @@ async function fixture(page: Page) {
     }
     if (request.method() === 'POST' && path.includes('/delivery-assignments')) {
       const body = request.postDataJSON(); state.writes.push({ path, body, headers: request.headers() });
+      await state.waitForWrite;
+      if (state.denialBody !== undefined) return route.fulfill({ status: state.writeStatus, contentType: 'application/json', body: state.denialBody });
       if (state.writeStatus !== 200) return reply({ code: state.writeStatus === 503 ? 'ASSIGNMENT_UNAVAILABLE' : 'AUTHORITY_REQUIRED' }, state.writeStatus);
       if (stored && stored.receipt.operationKey === request.headers()['idempotency-key']) {
         return reply({ assignment: stored.assignment, receipt: { ...stored.receipt, replayed: true } });
@@ -209,5 +212,170 @@ for (const width of [320, 390, 600, 1280]) {
     await page.getByRole('button', { name: 'Phân công mới', exact: true }).click();
     await expect(pool.getByRole('checkbox').first()).not.toBeChecked();
     expect(state.writes).toHaveLength(0);
+  });
+}
+
+async function leaveAssignments(page: Page) {
+  await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
+  await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST');
+}
+async function returnToAssignments(page: Page) {
+  await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Phân công giao hàng', exact: true })).toBeVisible();
+}
+for (const action of ['Xác nhận phân công', 'Lưu Courier mới', 'Thu hồi toàn bộ phân công']) {
+  test(action + ' retains the original pending command when returning to the same Station', async ({ page }) => {
+    const state = await fixture(page);
+    if (action === 'Xác nhận phân công') await selectTwo(page);
+    else {
+      state.assignment = assignmentFixture().assignment;
+      await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+      await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+      if (action === 'Lưu Courier mới') await page.getByLabel('Courier đủ quyền', { exact: true }).selectOption(shipment);
+      await page.getByLabel('Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.', { exact: true }).check();
+    }
+    state.partialResponse = true;
+    await page.getByRole('button', { name: action, exact: true }).click();
+    const retry = page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true });
+    await expect(retry).toBeVisible();
+    await leaveAssignments(page);
+    await returnToAssignments(page);
+    await expect(retry).toBeEnabled();
+    await expect(page.getByRole('alert')).toContainText(action + ' · 2 kiện tại TEST-DEST');
+    await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeDisabled();
+    await expect(page.getByText(/Đã lưu phân công/)).toHaveCount(0);
+    expect(state.writes).toHaveLength(1);
+    await retry.click();
+    await expect(page.getByText(/Biên nhận yêu cầu trước/)).toBeVisible();
+    expect(state.writes).toHaveLength(2);
+    const [first, second] = state.writes;
+    expect(second.path).toBe(first.path);
+    expect(second.body).toEqual(first.body);
+    expect(second.headers['idempotency-key']).toBe(first.headers['idempotency-key']);
+    expect(second.headers['if-match']).toBe(first.headers['if-match']);
+    expect(state.assignment?.version).toBe(action === 'Xác nhận phân công' ? 1 : 2);
+    await leaveAssignments(page);
+    await returnToAssignments(page);
+    await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+    await expect(retry).toHaveCount(0);
+  });
+}
+
+test('a transient list failure on return blocks both replay and replacement until Station READ succeeds', async ({ page }) => {
+  const state = await fixture(page);
+  await selectTwo(page);
+  state.writeStatus = 503;
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  const retry = page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true });
+  await expect(retry).toBeVisible();
+  await leaveAssignments(page);
+  state.listStatus = 503;
+  await returnToAssignments(page);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeDisabled();
+  state.listStatus = state.writeStatus = 200;
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+  await expect(retry).toBeEnabled();
+  expect(state.writes).toHaveLength(1);
+  await retry.click();
+  await expect(page.getByText(/Đã lưu phân công/)).toBeVisible();
+  expect(state.writes[1].headers['idempotency-key']).toBe(state.writes[0].headers['idempotency-key']);
+});
+for (const reason of ['read denial', 'site replaced', 'empty directory']) {
+  test(reason + ' on remount discards the pending assignment across later recovery', async ({ page }) => {
+    const state = await fixture(page);
+    await selectTwo(page);
+    state.writeStatus = 503;
+    await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+    const retry = page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true });
+    await expect(retry).toBeVisible();
+    await leaveAssignments(page);
+    if (reason === 'read denial') state.listStatus = 403;
+    if (reason === 'site replaced') state.directoryId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    if (reason === 'empty directory') state.directoryId = '';
+    await returnToAssignments(page);
+    if (reason === 'read denial') await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
+    else if (reason === 'empty directory') await expect(page.getByText(/Chưa có Station nhận hàng/)).toBeVisible();
+    else await expect(page.getByText(/Chưa có phân công tại Station/)).toBeVisible();
+    await expect(retry).toHaveCount(0);
+    state.listStatus = 200;
+    state.directoryId = site;
+    if (reason === 'empty directory') await page.getByRole('button', { name: 'Tải lại danh sách Station' }).click();
+    else {
+      await leaveAssignments(page);
+      await returnToAssignments(page);
+    }
+    await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+    await expect(retry).toHaveCount(0);
+    expect(state.writes).toHaveLength(1);
+  });
+}
+for (const status of [200, 403, 503]) {
+  test('an assignment response ' + status + ' after leaving the screen resolves only that tab request', async ({ page }) => {
+    const state = await fixture(page);
+    await selectTwo(page);
+    state.writeStatus = status;
+    let resume!: () => void;
+    state.waitForWrite = new Promise<void>(resolve => { resume = resolve; });
+    try {
+      await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+      await expect.poll(() => state.writes.length).toBe(1);
+      await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Tồn kho tại điểm' })).toBeVisible();
+    } finally { resume(); }
+    await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST');
+    await returnToAssignments(page);
+    const retry = page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true });
+    if (status === 503) {
+      await expect(retry).toBeEnabled();
+      state.writeStatus = 200;
+      await retry.click();
+      await expect(page.getByText(/Đã lưu phân công/)).toBeVisible();
+      expect(state.writes).toHaveLength(2);
+      expect(state.writes[0]).toEqual(state.writes[1]);
+    } else {
+      await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+      await expect(retry).toHaveCount(0);
+      expect(state.writes).toHaveLength(1);
+    }
+  });
+}
+test('an operator replacement while away never offers the previous assignment retry', async ({ page }) => {
+  const state = await fixture(page);
+  await selectTwo(page);
+  state.writeStatus = 503;
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  const retry = page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true });
+  await expect(retry).toBeVisible();
+  await leaveAssignments(page);
+  await page.clock.install({ time: new Date() });
+  state.actor = '88888888-8888-4888-8888-888888888888';
+  state.expiry = new Date(Date.now() + 21 * 60000).toISOString();
+  await page.clock.fastForward(16 * 60000);
+  await returnToAssignments(page);
+  await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+  expect(state.writes).toHaveLength(1);
+});
+for (const denial of ['missing session', 'invalid response', 'contradictory code']) {
+  test('assignment denial overrides ' + denial + ' and never offers replay', async ({ page }) => {
+    const state = await fixture(page);
+    await selectTwo(page);
+    state.writeStatus = denial === 'missing session' ? 401 : 403;
+    state.denialBody = denial === 'contradictory code' ? '{"code":"OUTCOME_UNKNOWN"}' : '';
+    await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+    if (state.writeStatus === 401) await expect(page).toHaveURL(/\/ops\/login$/);
+    else {
+      await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
+      await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Thử lại danh sách Station' })).toBeEnabled();
+      await leaveAssignments(page);
+      await returnToAssignments(page);
+      await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+    }
+    await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu' })).toHaveCount(0);
+    await expect(page.getByLabel('Courier đủ quyền')).toHaveCount(0);
+    expect(state.writes).toHaveLength(1);
   });
 }

@@ -33,7 +33,14 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
     let value: unknown;
     try { const text = await response.text(); if (text.length > 1048576) throw invalid(); if (response.status === 204) { if (text) throw invalid(); } else { const contentType = response.headers.get('Content-Type')?.split(';', 1)[0];if (contentType !== 'application/json' && !(purpose === 'OPERATIONS' && headers.Accept === 'application/vnd.argopost.station-cargo.v2+json' && contentType === headers.Accept)) throw invalid(); value = JSON.parse(text); } }
-    catch { throw new CustomerApiError(method === 'GET' ? 'RESPONSE_INVALID' : 'OUTCOME_UNKNOWN'); }
+    catch {
+      // An unreadable error body cannot turn an explicit Operations denial into a retryable write.
+      if (purpose === 'OPERATIONS' && (response.status === 401 || response.status === 403)) {
+        if (response.status === 401) forget('SESSION_INVALID');
+        throw new CustomerApiError(response.status === 401 ? 'SESSION_INVALID' : 'AUTHORITY_REQUIRED', response.status);
+      }
+      throw new CustomerApiError(method === 'GET' ? 'RESPONSE_INVALID' : 'OUTCOME_UNKNOWN');
+    }
     if (!response.ok) { if (response.status === 401) forget('SESSION_INVALID'); const code = object(value) && typeof value.code === 'string' && /^[A-Z_]{1,64}$/.test(value.code) ? value.code : 'REQUEST_REJECTED'; throw new CustomerApiError(code, response.status); }
     return value;
   }

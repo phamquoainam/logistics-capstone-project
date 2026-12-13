@@ -36,7 +36,7 @@ const siteDirectory = () => session.operationsRequest('ops/sites', value => {
   if (!object(value) || Object.keys(value).length !== 1 || !Array.isArray(value.sites) || value.sites.length > 1000) throw invalid();
   const next = new Map<string, string>();
   const ids = new Set<string>();
-  const result: { code: string; type: string; capabilities: string[] }[] = [];
+  const result: { id: string; code: string; type: string; capabilities: string[] }[] = [];
   for (const site of value.sites) {
     if (!object(site) || Object.keys(site).length !== 9 || !uuid(site.id) || ids.has(site.id)
       || typeof site.code !== 'string' || !/^[A-Z0-9-]{1,32}$/.test(site.code) || next.has(site.code)
@@ -48,7 +48,7 @@ const siteDirectory = () => session.operationsRequest('ops/sites', value => {
       || site.effectiveTo !== null && (typeof site.effectiveTo !== 'string' || !Number.isFinite(Date.parse(site.effectiveTo)))) throw invalid();
     ids.add(site.id);
     next.set(site.code, site.id);
-    result.push({ code: site.code, type: site.type, capabilities: site.capabilities });
+    result.push({ id: site.id, code: site.code, type: site.type, capabilities: site.capabilities });
   }
   sites.clear();
   next.forEach((id, code) => sites.set(code, id));
@@ -124,7 +124,7 @@ export const operationsClient = {
     const body = command.operation === 'SCAN' ? command.scan : { loadChecked: command.loadChecked };
     return session.deliveryReleaseRequest(path(code, suffix), value => parseReleaseResult(value, assignment, key, command), 'POST', body, key, command.reference.assignmentVersion);
   },
-  listAssignmentSites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
+  listAssignmentSites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ id: s.id, code: s.code })),
   listDeliveryAssignments: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code); if (!site || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
@@ -139,8 +139,8 @@ export const operationsClient = {
     const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
     return session.deliveryAssignmentRequest(path(code, '/delivery-assignment-candidates?' + query), value => parseAssignmentCandidates(value, limit, after));
   },
-  writeDeliveryAssignment: (code: string, command: AssignmentCommand, key: string) => {
-    const site = sites.get(code); if (!site || !assignmentUuid(key) || !validAssignmentCommand(command) || command.operation !== 'CREATE' && command.previous.siteId !== site) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+  writeDeliveryAssignment: (code: string, expectedSite: string, command: AssignmentCommand, key: string) => {
+    const site = sites.get(code); if (!site || site !== expectedSite || !assignmentUuid(key) || !validAssignmentCommand(command) || command.operation !== 'CREATE' && command.previous.siteId !== site) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const suffix = command.operation === 'CREATE' ? '/delivery-assignments' : '/delivery-assignments/' + command.previous.id + (command.operation === 'REASSIGN' ? '/reassign' : '/revoke');
     const body = command.operation === 'CREATE' ? { courierId: command.courierId, items: command.items.map(item => ({ ...item.binding, custodyVersion: item.custodyVersion })) } : command.operation === 'REASSIGN' ? { courierId: command.courierId } : {};
     return session.deliveryAssignmentRequest(path(code, suffix), value => parseAssignmentResult(value, site, key, command), 'POST', body, key, command.operation === 'CREATE' ? undefined : command.previous.version);
