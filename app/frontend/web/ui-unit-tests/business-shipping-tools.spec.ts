@@ -66,4 +66,6 @@ for (const width of [390, 1440]) test(`Business calculator and tools stay usable
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '../../../.demo/business-shipping-tools/calculator-' + width + '.png', fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click(); await expect(page.locator('.bst-catalog-grid')).toContainText('không phải biên nhận Carrier');
+  await expect(page.locator('.bst-catalog-grid')).not.toContainText('Chưa có nguồn Carrier Acceptance');
+  await expect(page.locator('.bst-catalog-grid')).toContainText('Hành trình');
 });

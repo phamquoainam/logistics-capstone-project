@@ -169,6 +169,17 @@ for (const business of [false, true]) for (const width of [1280, 390]) test((bus
   await expect(result.locator('ol>li').nth(0)).toContainText('Kiện 1'); await expect(result.locator('ol>li').nth(1)).toContainText('Kiện 2');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.reload(); await expect(result.locator('ol>li')).toHaveCount(2);
+  if (!business) {
+    await page.getByRole('tab', { name: 'Chứng từ', exact: true }).click();
+    const docs = page.getByRole('tabpanel');
+    await expect(docs.getByRole('heading', { name: 'Nhãn vận chuyển' })).toBeVisible();
+    await expect(docs).not.toContainText('Chưa có biên nhận bàn giao');
+    await expect(docs.getByRole('link', { name: /POD/ })).toHaveCount(0);
+    await docs.getByRole('button', { name: 'Xem hành trình và kết quả giao hàng' }).press('Enter');
+    await expect(page.getByRole('tab', { name: 'Hành trình', selected: true })).toBeFocused();
+    await expect(page).toHaveURL(/tab=tracking/);
+    await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
+  }
   api.state.deliveryStatus = 403; await result.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click();
   await expect(result.getByRole('alert')).toContainText('Quyền xem'); await expect(result.locator('ol')).toHaveCount(0); await expect(result).not.toContainText('giao đủ tất cả');
   api.state.deliveryStatus = 200; api.state.deliveryForeign = true; await result.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click();

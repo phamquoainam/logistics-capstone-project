@@ -88,7 +88,7 @@ test('private PDF denial never exposes a prepared link or a partial ZIP', async 
 });
 test('labels pagination keeps search and never includes Draft or fabricated receipt/POD', async ({ page, context }) => {
   await fixture(context, { count: 25 }); await page.goto('/personal/labels?search=AP-SIM-&page=2'); await expect(page.getByRole('heading', { name: 'Trang này không có nhãn' })).toBeVisible(); await page.getByRole('button', { name: 'Về trang đầu, giữ bộ lọc' }).click(); await expect(page.locator('.st-label-list tbody tr')).toHaveCount(20);
-  await page.getByText('Biên nhận bàn giao & Proof of Delivery', { exact: true }).click(); await expect(page.locator('.st-document-scope')).toContainText('Chưa có chứng từ'); await expect(page.getByRole('button', { name: /Tạo mã|Xác nhận bàn giao|Tải POD/ })).toHaveCount(0);
+  await page.getByText('Biên nhận bàn giao & Proof of Delivery', { exact: true }).click(); await expect(page.locator('.st-document-scope')).toContainText('không cung cấp bản tải xuống'); await expect(page.getByRole('button', { name: /Tạo mã|Xác nhận bàn giao|Tải POD/ })).toHaveCount(0);
 });
 for (const width of [1440, 390]) test(`tools stay within ${width}px and retain native keyboard-readable forms`, async ({ page, context }) => {
   await fixture(context); await page.setViewportSize({ width, height: 960 });
