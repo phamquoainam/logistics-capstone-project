@@ -1797,6 +1797,24 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **[Business Android R27 · 3d370e0f](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7671652122)**.
+  Trên `5d9e2af9`, Nam đối chiếu [bốn báo cáo của Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7671481126)
+  cùng vận đơn `713f7166` và hai kiện. Nhập tay khi bàn giao chuyến. CameraX quét
+  2/2 khi nhận tải, sau đó Courier chụp POD và xác nhận giao riêng cho từng kiện.
+  Triết báo Customer trước và sau giao cùng Pool đạt. Trước mở Inbox có 2 commit,
+  0 rollback, 1 thông báo khớp chưa đọc và 2 cảnh báo nền. **JUnit còn lỗi** ở
+  phép kiểm ZXing sau Customer. Chưa chứng minh được từng JPEG khớp đúng dòng PG.
+  Không dùng kết quả này để kết luận M4 đạt.
+
+- **[CUS-05 · Lịch sử hai chặng](https://github.com/phamquoainam/logistics-capstone-project/commit/7544ca96682484e2663200890d0c8eb70c36d244)**.
+  Lượt riêng `3b06e5fa` của Nam, tree `8e827a43`, dùng client Courier TEST.
+  Hai kiện đều có đủ bàn giao, khởi hành, đến nơi và tiếp nhận theo thứ tự từng
+  chặng. Nhãn và điểm trên UI khớp API. Mở lại từ Inbox giữ nguyên các sự kiện.
+  Edge 8/8, HTTPS với PG18 và ClamAV 1/1, 1 thông báo khớp chưa đọc, 1 cảnh báo nền.
+  [PG18 của PR182](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49098330113/job/151054921919)
+  chạy riêng trên `5b7cf95c`, đạt 2.190 ca, 5 bỏ qua và 22 Browser.
+  Lần 1 H2 không chạy được test do Maven giới hạn tải. Chưa merge, chưa hậu kiểm.
+
 - **[CUS-05.f · Đổi trang khi đang đánh dấu đã đọc](https://github.com/phamquoainam/logistics-capstone-project/commit/49957bfd10172f3c7c9011432e481bd7f0824f40)**.
   Trước đây, bấm chuông quay từ trang 2 về trang đầu khi yêu cầu còn chờ làm khóa
   các nút của hộp thông báo. Personal và Business nay mở lại thao tác khi yêu cầu
