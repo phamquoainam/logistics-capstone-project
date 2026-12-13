@@ -1,3 +1,4 @@
+import { checkReceiptDenial, submitSeal } from './support/linehaul-denial';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { RoutedReceivingResult as ReceivingResult, RoutedReceivingWorkspace as ReceivingWorkspace } from '../src/customer/linehaul-receiving';
@@ -551,4 +552,11 @@ test('receiving links open missing case only to its parcel on narrow screens', a
   await expect(table.getByRole('row').filter({ hasText: s.w.trip.items[0].barcode })).not.toContainText('Hồ sơ thiếu đang mở');
   expect(await table.evaluate(el => el.scrollWidth <= el.parentElement!.clientWidth)).toBe(true);
   expect(s.writes).toHaveLength(3);
+});
+
+test('receiving clears a saved receipt on denial while the other read is pending', async ({ page }) => {
+  await fixture(page, state());
+  await open(page);
+  await expect(page.getByLabel('Mã quét', { exact: true })).toBeVisible();
+  await checkReceiptDenial(page, '/incoming-trips', '/receiving', () => submitSeal(page, receivingFixture().trip.seal.id), /^Điểm tiếp nhận/);
 });

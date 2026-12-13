@@ -1,3 +1,4 @@
+import { refreshLinehaul } from './linehaul-refresh';
 import { LinehaulScanForm } from './LinehaulScanForm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLinehaulSites } from './useLinehaulSites';
@@ -148,10 +149,11 @@ export default function StationReceiving() {
         setReceipt({ ...result, warning });
         setValue('');
         if (!scanning) updateDamage(original.command.tripId);
-        const [current, list] = await Promise.allSettled([operationsClient.readReceiving(original.site, original.command.tripId), operationsClient.listIncoming(original.site)]);
+        const [current, list] = await refreshLinehaul(
+          operationsClient.readReceiving(original.site, original.command.tripId),
+          operationsClient.listIncoming(original.site),
+        );
         if (!owner.active || turn !== generation.current) return;
-        const denied = [current, list].find(r => r.status === 'rejected' && r.reason instanceof CustomerApiError && [401, 403].includes(r.reason.status));
-        if (denied?.status === 'rejected') {report(denied.reason);return;}
         if (current.status === 'fulfilled') {
           restoreScanFocus.current = !!focusBinding && focusBinding === receivingBinding(current.value);
           setWorkspace(current.value);

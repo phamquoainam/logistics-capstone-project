@@ -1,3 +1,4 @@
+import { refreshLinehaul } from './linehaul-refresh';
 import { LinehaulScanForm } from './LinehaulScanForm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLinehaulSites } from './useLinehaulSites';
@@ -95,10 +96,11 @@ export default function StationHandovers() {
         // Original-key results are immutable history, even when their old state
         // was ASSIGNED. Refresh current facts separately; read failure must not
         // turn a known committed receipt into another unknown mutation outcome.
-        const [current, list] = await Promise.allSettled([operationsClient.readHandover(original.site, original.command.tripId), operationsClient.listHandovers(original.site)]);
+        const [current, list] = await refreshLinehaul(
+          operationsClient.readHandover(original.site, original.command.tripId),
+          operationsClient.listHandovers(original.site),
+        );
         if (!owner.active || turn !== generation.current) return;
-        const denied = [current, list].find(r => r.status === 'rejected' && r.reason instanceof CustomerApiError && [401, 403].includes(r.reason.status));
-        if (denied?.status === 'rejected') {report(denied.reason);return;}
         if (current.status === 'fulfilled') {
           const next = current.value;
           restoreScanFocus.current = focusAfterScan && next.trip.id === original.command.tripId

@@ -1,3 +1,4 @@
+import { refreshLinehaul } from './linehaul-refresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { lifecycleStateLabel, tripUuid } from './linehaul-planning';
@@ -147,18 +148,11 @@ export default function StationTransfers() {
     setCursors([undefined]);
     setPosition(0);
     try {
-      const [trip, list] = await Promise.allSettled([
+      const [trip, list] = await refreshLinehaul(
         operationsClient.readTransfer(original.site, result.trip.id),
         operationsClient.listTransfers(original.site, filters),
-      ]);
+      );
       if (!current()) return;
-      // Neither response may mask a revoked scope reported by the other read.
-      for (const read of [trip, list]) {
-        if (read.status === 'rejected' && read.reason instanceof CustomerApiError && [401, 403].includes(read.reason.status)) {
-          report(read.reason);
-          return;
-        }
-      }
       if (trip.status === 'rejected') throw trip.reason;
       if (list.status === 'rejected') throw list.reason;
       const verified = await readTripDriverOptions(original.site, trip.value, list.value.canPrepare, current);

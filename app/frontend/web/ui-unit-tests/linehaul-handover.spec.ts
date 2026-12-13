@@ -1,3 +1,4 @@
+import { checkReceiptDenial, submitSeal } from './support/linehaul-denial';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -294,4 +295,10 @@ test('a pending scan prevents outbound handover until the operator clears or sub
   await expect(input).toHaveValue('');
   await expect(confirm).toBeEnabled();
   expect(s.writes).toHaveLength(2);
+});
+
+test('handover clears a saved receipt on denial while the other read is pending', async ({ page }) => {
+  await fixture(page, state());
+  await expect(page.getByLabel('Mã quét', { exact: true })).toBeVisible();
+  await checkReceiptDenial(page, '/handovers', '/handover', () => submitSeal(page, trip.seal.id), 'Station');
 });

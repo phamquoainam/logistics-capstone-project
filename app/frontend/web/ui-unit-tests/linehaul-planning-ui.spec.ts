@@ -1,3 +1,4 @@
+import { checkReceiptDenial } from './support/linehaul-denial';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -372,3 +373,13 @@ for (const [status, code] of [[404, 'RESOURCE_NOT_FOUND'], [409, 'ROUTE_STALE'],
     expect(state.tripReads).toBe(2);
   });
 }
+
+test('Trip clears the site on denial while the other read is pending', async ({ page }) => {
+  const state: State = { available: true, committed: false, canPrepare: true, writes: [], loseFirst: false };
+  await fixture(page, state);
+  await page.goto('/ops/transfers');
+  await expect(page.getByRole('button', { name: 'Lập chuyến', exact: true })).toBeVisible();
+  await checkReceiptDenial(page, '/transfers', '/transfers/' + trip.id, () => submitNewTrip(page), 'Station');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  expect(state.writes).toHaveLength(1);
+});
