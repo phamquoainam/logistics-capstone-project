@@ -1207,6 +1207,13 @@ is reused by exact source-tree equivalence.
 <a id="m3-m4-hoang-20261212"></a>
 #### Hoàng · Đối chiếu M3–M4 ngày 12–13/12 · SYNC_PENDING
 
+**13/12 · OPS-06/07/08/09 · Phạm vi nghiệm thu Web và Mobile**
+
+- Trên [49cc68ae](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7611296539), Personal (638,911 giây) và Business (547,971 giây) đều đạt 8/8 Edge và 1/1 JUnit PostgreSQL 18 với HTTPS, JAR và ClamAV. Đã đối chiếu hai kiện từ nhận hàng qua phân công, xuất kho, tra cứu trước và sau giao đến khi rời Delivery Pool. Business mất phản hồi tại phân công và xuất kho, gửi lại cùng khóa trả về đúng kết quả gốc. Mỗi lượt có một thông báo đã phát, chưa đọc trước khi Customer mở. Courier và ảnh POD trong hai lượt này được mô phỏng.
+- Khi đọc nhiều nguồn, `4e945186` xử lý từ chối phiên hoặc quyền ngay cả khi nguồn khác trả lỗi trước. `6fb9c781` chặn lưu hoặc niêm phong khi còn mã chưa xử lý. Trên `ea06ed4a`, Edge và PostgreSQL 18 đạt 1/1 mỗi bên (327,215 giây). Sau lỗi 503 mô phỏng, tải lại đúng một kiện còn tại Hub. Kiện đã chuyển đi trả 404. Mã dư ký tự không tạo truy vấn. Xóa mã giữ lại kiện trong nháp. Không gửi lệnh ghi Manifest, dữ liệu 11 bảng Dispatch không đổi. Đã đối chiếu dọn dẹp và kiểm tra 12 tệp bằng chứng.
+- Bản Mobile `48caa9cd` tích hợp [e565e8e1 của Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7673508648). Cài riêng theo lockfile, đạt 280/280 Jest và 29/29 kiểm tra trust, lint, TypeScript và xuất Android Hermes. [R29 Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7673733246) chạy trên `5d9e2af9`, nhập tay hai kiện rồi xác minh Handover, DEPART và ARRIVE. Lượt này không chứng minh sửa mã thừa trên APK mới. Receiving, chuyển quyền giữ tại Station và POD cần đối chiếu riêng cùng lô.
+- `398477d9` ghép develop `833a6d28`, `aa3e9a19` và `5cce1ad3` của Nam. Đã kiểm tra nguồn đơn Business trước khi mở hành trình và hành động sau tiếp nhận. Lint các tệp thay đổi và 531/531 unit Web đạt. Sáu nhóm hồi quy Edge với API mô phỏng đạt 147/147. Các lượt trên không thay thế CI và nghiệm thu sau merge của bản mới.
+
 **13/12 · OPS-05/06/09 · Mã kiện, mã Manifest và tính đầy đủ của lịch sử**
 
 - [Kiểm tra trên Edge](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7611296539) tái hiện việc trình duyệt cắt ký tự thứ 38 và giữ lại tiền tố hợp lệ. Sửa tại `66b91d61` cho phân loại, lọc Manifest, thêm kiện vào bản nháp và kiểm tra điều kiện phát. Khi nhập thừa, giữ nguyên mã để sửa, chặn tra cứu và không thêm kiện vào bản nháp. Khi sửa đúng, thao tác tiếp tục bình thường. Đạt 35/35 ca Edge với API mô phỏng, gồm bốn ca hồi quy.
