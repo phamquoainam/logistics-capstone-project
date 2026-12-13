@@ -61,9 +61,33 @@ test('genuine Ops handles original v2 Native reports through both actual queues 
       await expect(detail).toContainText('Phiên bản 5');await expect(detail.getByRole('combobox')).toHaveCount(0);
     }
     expect(firstAck).toBeDefined();const originalKey = firstAck!.receipt.operationId;
-    await page.reload();await page.getByRole('button', { name: 'Xử lý báo cáo', exact: true }).click();await selectSite(input.originId, input.originCode);
+    await page.reload();
+    const tripField = page.getByLabel('ID chuyến', { exact: true });
+    await expect(tripField).toBeEnabled();
+    let filteredReads = 0, receiptReads = 0;
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('/linehaul-incidents') && url.searchParams.has('tripId')) filteredReads++;
+      if (url.pathname.includes('/incident-case-commands/')) receiptReads++;
+    });
+    // Both prefixes are genuine identifiers. An extra character must not trigger a scoped lookup.
+    await tripField.fill(input.tripId + '0');
+    await tripField.press('Enter');
+    await expect(tripField).toHaveValue(input.tripId + '0');
+    await expect(tripField).toHaveAttribute('aria-invalid', 'true');
+    await page.getByRole('button', { name: 'Xử lý báo cáo', exact: true }).click();
+    await selectSite(input.originId, input.originCode);
+    const keyField = page.getByRole('textbox', { name: /^Mã yêu cầu gốc/ });
+    await keyField.fill(originalKey + '0');
+    await page.getByRole('button', { name: 'Tra cứu biên nhận', exact: true }).click();
+    await expect(keyField).toHaveValue(originalKey + '0');
+    await expect(keyField).toHaveAttribute('aria-invalid', 'true');
+    await expect(keyField).toBeFocused();
+    expect(filteredReads).toBe(0);
+    expect(receiptReads).toBe(0);
     await page.getByRole('textbox', { name: /^Mã yêu cầu gốc/ }).fill(originalKey);await page.getByRole('button', { name: 'Tra cứu biên nhận', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Đã ghi nhận' })).toContainText('phiên bản 2');await expect(detail).toContainText('Phiên bản 5');await expect(reload).toBeEnabled();
+    expect(receiptReads).toBe(1);
     const beforeUnknown = trace.postCount;await page.getByRole('textbox', { name: /^Mã yêu cầu gốc/ }).fill(randomUUID());await page.getByRole('button', { name: 'Tra cứu biên nhận', exact: true }).click();await expect(page.getByRole('alert')).toContainText('Chưa thấy biên nhận');await expect(page.getByRole('alert')).toContainText('Thông báo này chỉ áp dụng cho việc tra cứu biên nhận');await expect(detail).toContainText('Đã kết thúc xử lý · Phiên bản 5');expect(trace.postCount).toBe(beforeUnknown);
     const receipt = page.locator('section[aria-labelledby="incident-command-receipt"]');await expect(receipt).toContainText('Đây là kết quả của yêu cầu gốc');await expect(receipt.getByRole('status')).toContainText('phiên bản 2');await receipt.getByText('Chi tiết biên nhận', { exact: true }).click();await expect(receipt.locator('code')).toHaveText(originalKey);
     const queueRegion = page.getByRole('region', { name: 'Hàng đợi xử lý báo cáo', exact: true });await queueRegion.focus();await page.keyboard.press('ArrowRight');await expect(queueRegion).toBeFocused();
