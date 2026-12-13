@@ -939,6 +939,14 @@ test('station staff scans all parcel labels and atomically accepts custody with 
   }
   enteringStationPhase('TRACKING');
   await page.goto(shipmentPath);await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Carrier tiếp nhận tại Station');await expect(page.getByRole('tabpanel')).toContainText('SIM-DROP-A1');await page.reload();await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Đã tiếp nhận tại Station');await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('UNPAID');
+  await page.getByRole('tab', { name: 'Chứng từ', exact: true }).click();
+  const documents = page.getByRole('tabpanel');
+  await expect(documents.getByRole('heading', { name: 'Nhãn vận chuyển' })).toBeVisible();
+  await expect(documents).not.toContainText('Chưa có biên nhận bàn giao');
+  await documents.getByRole('button', { name: 'Xem hành trình và kết quả giao hàng' }).press('Enter');
+  await expect(page.getByRole('tab', { name: 'Hành trình', selected: true })).toBeFocused();
+  await expect(page.getByRole('tabpanel')).toContainText('Carrier tiếp nhận tại Station');
+  await expect(page.getByRole('tabpanel')).toContainText('SIM-DROP-A1');
   enteringStationPhase('ANALYTICS');
   await openPersonalNavigation('/personal/overview');
   await expect(page.locator('[data-metric=ACCEPTED_SHIPMENTS] .an-kpi-value')).toContainText('1');
