@@ -1809,9 +1809,28 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
   khớp sự kiện cuối, đã kiểm tra đọc lại sau tải trang. Mỗi lượt ghi 1 cảnh báo
   đối soát nền, chưa xác định nguyên nhân. Đã thu dọn và đối chiếu 106 volume.
   Còn nghiệm thu Android cùng dữ liệu, CI trên bản ghép, merge và hậu kiểm.
+- **[CUS-05.f · Khôi phục sau khi nguồn giao hàng trả 503](https://github.com/phamquoainam/logistics-capstone-project/commit/bddf6338d2461e81c7318bfae1582e59f5b51bc8)**.
+  Chỉ sửa bộ kiểm thử trên `fix/cus-05-tracking-integrity`. Luồng HTTP và tác vụ
+  đối soát đọc chung cấu hình an toàn khi chạy đồng thời. Luôn bật lại nguồn sau
+  ca kiểm tra gián đoạn, kể cả khi truy vấn hoặc kiểm tra kết quả gặp lỗi.
+  [Personal `3b304936` và Business đổi tuyến `f8afe471`](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)
+  trên tree `4dc4fff9` đạt lần lượt 2/2 và 8/8 ca Edge, mỗi lượt 1/1 JUnit với
+  HTTPS, PostgreSQL 18, ClamAV và client Courier TEST. Sau khi phục hồi, hành trình
+  riêng và công khai khớp trước lỗi. Đúng một thông báo giao xong cho vận đơn,
+  thời điểm đọc khớp bản ghi ban đầu trong PostgreSQL. Mỗi lượt còn một cảnh báo
+  đối soát nền. Trong lượt chẩn đoán Personal riêng `1ea44687`, tác vụ nền đọc cờ
+  nguồn đã tắt ở bước `CURRENT_SOURCE` và dừng trước khi đọc sự kiện. Chỉ xác nhận
+  nguyên nhân cho lượt này. Đã đối chiếu 106 volume sau khi dọn dẹp.
 - **[Android Personal R26](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7669868211)**.
   Trên `00cfaf8d`, Triết ghi nhận Intake hai kiện cho lượt `fc3b255d`, vận đơn
-  `fd54e45a`. Theo dõi riêng với R25 và hai lượt Web của Nam.
+  `fd54e45a`. [Nhận tải bằng CameraX 2/2 và xuất trạm](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7670022478)
+  với phân công `68b840f4`, movement `56c0179f`. [Dừng trước chụp POD](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7670075608)
+  do nút chỉ hiện 27 px trên màn hình 540 × 1200, yêu cầu 62 px. Chưa có giao hàng,
+  Pool sau giao hay thông báo cuối của lượt này.
+- **[R27 · Hoàng ghép bản sửa khung chụp](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7596984951)**.
+  `5d9e2af9` dùng Mobile `987946d3` của [Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7670141523)
+  và Web `8fe1fe84`. Cần nghiệm thu Android cho từng lô, đối chiếu cùng dữ liệu
+  trên Customer và PostgreSQL, CI đúng SHA, merge và hậu kiểm.
 - **[Android Business R24](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7669063017)**.
   Trên `6962fe17`, lượt `14ff1f57` có bằng chứng [vận chuyển](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7668955274)
   và phân công đủ hai kiện. Runner dừng trước báo cáo JUnit cuối. Chưa chứng minh
