@@ -318,6 +318,40 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
     jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce(JSON.stringify({ ...pending, actorToken:'private' })); await expect(store.getPending()).rejects.toThrow('CORRUPT');
     jest.mocked(SecureStore.isAvailableAsync).mockResolvedValueOnce(false); await expect(store.setPending(pending)).rejects.toThrow('SECURE_STORAGE_UNAVAILABLE'); await store.clearPending(pending);
   });
+  it.each([false, true])('ends scanning at the exact load, respects canConfirm=%s, and resets on refresh', async canConfirm => {
+    const h = harness();
+    const full = workspace();
+    full.scans.parcelIds = full.load.items.map(item => item.binding.parcelId);
+    full.canConfirm = canConfirm;
+    h.set(full);
+    const screen = await render(<CourierDeliveryReleasePanel selected={selectedLoad(full)} service={h.service} />);
+    await fireEvent.press(screen.getByText('Nhận tải từ Station'));
+    await screen.findByText('Đã đối chiếu 2/2 kiện');
+
+    expect(screen.queryByLabelText('Mã kiện nhận tải')).toBeNull();
+    expect(screen.queryByText('Quét kiện bằng camera')).toBeNull();
+    expect(screen.queryByText('Đối chiếu mã đã nhập')).toBeNull();
+    const confirm = () => screen.getByRole('button', { name: 'Xác nhận đã kiểm đủ tải' });
+    expect(confirm()).toBeDisabled();
+    if (canConfirm) {
+      await fireEvent.press(screen.getByRole('checkbox'));
+      expect(confirm()).toBeEnabled();
+    } else {
+      expect(screen.getByRole('checkbox')).toBeDisabled();
+      expect(screen.getByText(/chưa thể xác nhận.*làm mới nhận tải/i)).toBeOnTheScreen();
+    }
+
+    h.set(workspace());
+    await fireEvent.press(screen.getByText('Làm mới nhận tải'));
+    await screen.findByText('Đã đối chiếu 0/2 kiện');
+    expect(screen.getByLabelText('Mã kiện nhận tải')).toBeOnTheScreen();
+    expect(screen.getByText('Quét kiện bằng camera')).toBeOnTheScreen();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(confirm()).toBeDisabled();
+    expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+    h.service.dispose();
+  });
+
   it('UI requires exact scans plus manual load attestation and never calls Courier confirmation a completed release', async () => {
     const h = harness(), screen = await render(<CourierDeliveryReleasePanel selected={selectedLoad(h.current())} service={h.service} />);
     await fireEvent.press(screen.getByText('Nhận tải từ Station')); expect(await screen.findByText('Đã đối chiếu 0/2 kiện')).toBeOnTheScreen();
