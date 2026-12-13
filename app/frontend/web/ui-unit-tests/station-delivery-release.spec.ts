@@ -129,7 +129,7 @@ test('an impossible handover date clears the receipt until a valid reread withou
   expect(state.writes).toEqual([]);
 });
 for (const operation of ['SCAN', 'CONFIRM'] as const) for (const status of [200, 403, 503]) {
-  test('late ' + operation + ' response ' + status + ' after leaving the release panel', async ({ page }) => {
+  for (const timing of ['after leaving', 'while returning to']) test('late ' + operation + ' response ' + status + ' ' + timing + ' the release panel', async ({ page }) => {
     const { state, full } = await fixture(page);
     const panel = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
     if (operation === 'CONFIRM') {
@@ -150,14 +150,24 @@ for (const operation of ['SCAN', 'CONFIRM'] as const) for (const status of [200,
       const original = state.writes[before];
       await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
       await expect(panel).toHaveCount(0);
+      const returnToList = () => page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+      if (timing === 'while returning to') {
+        await returnToList();
+        // The same Web Lock serializes the pending write and the new list read.
+        await expect(page.getByRole('heading', { name: 'Phân công giao hàng', exact: true })).toBeVisible();
+        await expect(page.getByText('Đang tải nguồn hiện hành…', { exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true })).toHaveCount(0);
+      }
       const received = page.waitForResponse(response => response.request().headers()['idempotency-key'] === original.key);
       respond(status);
       expect((await received).status()).toBe(status);
-      await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+      if (timing === 'after leaving') await returnToList();
       await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
       await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
       const retry = panel.getByRole('button', { name: 'Thử lại yêu cầu bàn giao', exact: true });
       await expect(panel.getByText(/kiện đã quét bởi phiên Operations|Đã bàn giao toàn bộ tải cho Courier lúc/)).toBeVisible();
+      if (status === 200) await expect(panel.getByText(operation === 'SCAN'
+        ? /1\/2 kiện đã quét bởi phiên Operations/ : /Đã bàn giao toàn bộ tải cho Courier lúc/)).toBeVisible();
       expect(state.writes).toHaveLength(before + 1);
       if (status === 503) {
         await retry.click();
