@@ -1,10 +1,10 @@
 name: ${COMPOSE_PROJECT_NAME:-argopost-baseline}
 x-tools: &tools
   image: ${COMPOSE_PROJECT_NAME:-argopost-baseline}-tools
-  build: {context: ., dockerfile: infra/local/Dockerfile.tools}
 services:
   material:
     <<: *tools
+    build: {context: ., dockerfile: infra/local/Dockerfile.tools}
     environment:
       ARGOPOST_ORIGIN: https://localhost:${ARGOPOST_WEB_PORT:-5443}
     volumes: [database_secrets:/run/database, runtime_secrets:/run/runtime, web_secrets:/run/web, admin_operator_secrets:/run/admin-operator]
@@ -37,6 +37,7 @@ services:
     restart: "no"
   bind-local:
     <<: *tools
+    pull_policy: never
     depends_on: {migrate: {condition: service_completed_successfully}}
     command: [bind]
     volumes: [database_secrets:/run/database:ro]
@@ -86,6 +87,7 @@ services:
     networks: [local]
   bind-admin:
     <<: *tools
+    pull_policy: never
     depends_on: {bind-local: {condition: service_completed_successfully}}
     command: [bind-admin]
     volumes: [admin_operator_secrets:/run/admin-operator:ro]

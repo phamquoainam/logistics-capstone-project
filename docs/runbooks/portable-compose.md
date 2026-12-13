@@ -15,6 +15,16 @@ docker compose up --build -d
 docker compose ps
 ```
 
+Compose builds the project tools image once through `material`. Both
+`bind-local` and `bind-admin` use that same local image. They keep their
+own commands and volume mounts. To build separately before starting a new
+installation, use the same project name and environment for both commands.
+
+```sh
+docker compose build material migrate backend web
+docker compose up --no-build -d --wait --wait-timeout 420
+```
+
 Optional `.env`: copy `.env.example`; only the three public Compose project/port
 settings at the top affect this stack. Defaults: project `argopost-baseline`,
 Web `https://localhost:5443`, Mailpit `http://localhost:8025`. Use exactly
@@ -25,7 +35,7 @@ published. The mail UI is loopback-only and holds synthetic Local/Test mail.
 
 First boot builds Web and the one Spring Boot artifact; generates unique keys,
 private CA/certificates and DB credentials into named volumes; creates canonical
-NOLOGIN prerequisites in a NEW PostgreSQL18 cluster; runs Flyway through V49;
+NOLOGIN prerequisites in a NEW PostgreSQL18 cluster; applies the Flyway migrations from this revision;
 binds LOCAL Staff/Admin physical environments; then starts the application.
 The existing BRC-ACL-01 operator is separate from runtime/migrator, has only its
 approved membership and performs canonical idempotent ENV_BIND. SYSTEM remains
