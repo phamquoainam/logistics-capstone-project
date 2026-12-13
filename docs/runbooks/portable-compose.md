@@ -25,8 +25,10 @@ docker compose build material migrate backend web
 docker compose up --no-build -d --wait --wait-timeout 420
 ```
 
-Optional `.env`: copy `.env.example`; only the three public Compose project/port
-settings at the top affect this stack. Defaults: project `argopost-baseline`,
+The optional `.env` file can supply the project name, ports and the explicit
+Backend inputs listed in `compose.yaml`. Start from `.env.example`. Keep the
+feature switches off and policy fields empty until the target is authorized.
+The default project is `argopost-baseline`, with
 Web `https://localhost:5443`, Mailpit `http://localhost:8025`. Use exactly
 localhost for browser origin/cookies; changing the port after initialization
 fails closed rather than rotating credentials. Use a separate project for a
