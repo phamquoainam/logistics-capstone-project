@@ -143,6 +143,19 @@ test('completed Customer shipment and notice persist through the real browser wi
   const unread = Number((await page.locator('.sn-unread strong').innerText()).replaceAll('.', ''));
   expect(unread).toBeGreaterThan(0);
   await expectBadge(unread);
+  // Reopening the same inbox must revalidate the current workspace without marking it read.
+  const [inboxResponse] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.origin === origin
+        && url.pathname === api + '/shipment-notices' && url.searchParams.get('page') === '0';
+    }),
+    page.getByRole('link', { name: /^Thông báo vận đơn,/ }).click(),
+  ]);
+  expect(inboxResponse.status()).toBe(200);
+  expect(await inboxResponse.finished()).toBeNull();
+  await expect(notice.getByText('Chưa đọc', { exact: true })).toBeVisible();
+  await expectBadge(unread);
   expect(acknowledgements).toEqual([]);
   const noticeJourney = notice.getByRole('link', { name: 'Xem hành trình', exact: true });
   const acknowledge = notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true });
