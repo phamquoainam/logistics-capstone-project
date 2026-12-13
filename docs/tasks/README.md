@@ -1763,8 +1763,17 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
   của PR182 `c77aef25` và [PR192](https://github.com/phamquoainam/logistics-capstone-project/pull/192) `a09a8092`.
   Tree `5890def4` đạt 22/22 ca Chromium HTTPS và 1/1 JUnit PostgreSQL 18.
   Sau khi tải lại, Station hiển thị đúng vận đơn và sự kiện tiếp nhận, chỉ ghi nhận một lần và vẫn giữ UNPAID.
+- **[CI PR182](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49055036718)** trên `c77aef25`, checkout `bdb61660`, đạt sáu kiểm tra.
+  PostgreSQL 18 đạt 2.183 ca, bỏ qua 5 ca theo danh mục. Identity đạt 290/290 ca. Browser đạt 22/22 ca.
+- **Personal, từ Chứng từ về Hành trình**. Sau khi [thu hồi liên kết nhãn cũ](https://github.com/phamquoainam/logistics-capstone-project/pull/200),
+  [2cdd34ea](https://github.com/phamquoainam/logistics-capstone-project/commit/2cdd34eae5c9969601cc6a0cbcf3b08a42aa81b6)
+  phân biệt quyền tải tệp và kết quả giao. Sau tiếp nhận, Chromium HTTPS đạt 22/22 ca trên tree `18369592`.
+  [042ebe7e](https://github.com/phamquoainam/logistics-capstone-project/commit/042ebe7e4190dd7f1fb32cf2aab701e5cbb7c4e5)
+  kiểm lại sau giao trên tree `eced623b`. Edge HTTPS đạt 2/2 ca và JUnit PostgreSQL 18 đạt 1/1.
+  Chuyển bằng bàn phím đưa focus về Hành trình, đọc mới đúng hai kiện và trạng thái giao đủ.
+  Lượt này dùng client Java HTTPS, ClamAV và ảnh thử, chưa xác nhận Android R22.
 
-Còn kiểm phần thay đổi trên ứng viên chung, CI bắt buộc, merge hợp lệ và nghiệm thu
+Còn tích hợp các thay đổi sau `c77aef25`, kiểm CI trên HEAD cuối, merge hợp lệ và nghiệm thu
 M3-06, M4-05, M4-06 trên develop. Không ghép các lô thành một kết quả E2E.
 
 <a id="m3-m4-nam-20261203"></a>
