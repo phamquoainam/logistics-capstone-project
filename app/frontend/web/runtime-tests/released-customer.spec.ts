@@ -1,8 +1,10 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Response } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { observeDeliveryEntry } from './support/delivery-entry';
 import type { LinehaulMilestone } from '../src/customer/shipment-tracking';
 import type { ShipmentNotice } from '../src/customer/shipment-notices';
 
-test('Customer sees the two released parcels, their transfer notices and public progress before delivery', async ({ page, browser }) => {
+test('Customer sees the two released parcels, their transfer notices and public progress before delivery', async ({ page, browser }, testInfo) => {
   const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
   const shipment = process.env.S003_DELIVERY_SHIPMENT ?? '';
   const organization = process.env.S003_OPERATIONS_BUSINESS_ORGANIZATION;
@@ -16,18 +18,33 @@ test('Customer sees the two released parcels, their transfer notices and public 
   const api = organization ? '/api/v1/merchant-organizations/' + organization : '/api/v1/customer';
   const tracking = api + '/shipments/' + shipment + '/tracking';
   const detail = workspace + '/shipments/' + shipment + '?tab=tracking';
-  await page.goto('/login');
-  await page.getByLabel('Email đã xác minh').fill('customer@example.invalid');
-  await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password');
-  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await expect(page).toHaveURL(/\/personal/);
-  const transport = page.waitForResponse(response => {
-    const url = new URL(response.url());
-    return url.origin === origin && url.pathname === tracking && url.searchParams.get('schemaVersion') === 'PRIVATE_LINEHAUL_TRACKING_2';
-  });
-  await page.goto(detail);
-  const response = await transport;
-  expect(response.status()).toBe(200);
+  const entry = observeDeliveryEntry(page, origin, api + '/shipments/' + shipment, detail);
+  let response: Response;
+  try {
+    await page.goto('/login');
+    await page.getByLabel('Email đã xác minh').fill('customer@example.invalid');
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password');
+    entry.signingIn();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/personal/);
+    entry.openingDetail();
+    [response] = await Promise.all([
+      page.waitForResponse(candidate => {
+        const url = new URL(candidate.url());
+        return candidate.request().method() === 'GET' && url.origin === origin && url.pathname === tracking && url.searchParams.get('schemaVersion') === 'PRIVATE_LINEHAUL_TRACKING_2';
+      }),
+      page.goto(detail),
+    ]);
+    expect(response.status()).toBe(200);
+  } finally {
+    try {
+      const observation = entry.finish();
+      await mkdir(testInfo.outputDir, { recursive: true });
+      await writeFile(testInfo.outputPath('released-entry-safe.json'), JSON.stringify(observation), { flag: 'wx' });
+    } catch {
+      console.warn('RELEASED_ENTRY_SAFE_DIAGNOSTIC_UNAVAILABLE');
+    }
+  }
   const timeline = await response.json() as { shipmentId: string; events: LinehaulMilestone[]; nextEventId: string | null };
   expect(timeline.shipmentId).toBe(shipment);
   expect(timeline.nextEventId).toBeNull();
