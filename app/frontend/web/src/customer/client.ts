@@ -1,5 +1,5 @@
 import { trackingQuery, decodeLinehaulTimeline, deliveryTrackingQuery, decodeDeliveryTimeline, type LinehaulSchema } from './shipment-tracking';
-import { noticeId, decodeNoticePage, decodeNoticeUnread, decodeNoticeRead, decodeNoticeCapability } from './shipment-notices';
+import { MAX_NOTICE_PAGE, noticeId, decodeNoticePage, decodeNoticeUnread, decodeNoticeRead, decodeNoticeCapability } from './shipment-notices';
 import type { NoticeScope, ShipmentNotice } from './shipment-notices';
 import { claimEvidence, claimEvidenceList, evidenceTransfer } from './claim-evidence';
 import { applicationId, parseApplicationRequirements, parseApplicationEvidence } from './application-workflow-data';
@@ -785,7 +785,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     }),
     readPilotHandling: (id: string) => ports.lock(async () => { if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');const r = await pilotRead('shipments/' + id + '/handling');return handlingValue(r.value, id); }),
     shipmentNoticeCapability: (c?: BusinessContext) => ports.lock(async () => { const r = await shipmentNoticeRequest(c, '/capability'); try { return decodeNoticeCapability(r.value, noticeScope(c)); } catch { return malformed(); } }),
-    shipmentNotices: (c?: BusinessContext, page = 0) => ports.lock(async () => { if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); const r = await shipmentNoticeRequest(c, '?page=' + page + '&size=20'); try { return decodeNoticePage(r.value, noticeScope(c), page); } catch { return malformed(); } }),
+    shipmentNotices: (c?: BusinessContext, page = 0) => ports.lock(async () => { if (!Number.isSafeInteger(page) || page < 0 || page > MAX_NOTICE_PAGE) throw new CustomerApiError('VALIDATION_FAILED'); const r = await shipmentNoticeRequest(c, '?page=' + page + '&size=20'); try { return decodeNoticePage(r.value, noticeScope(c), page); } catch { return malformed(); } }),
     shipmentNoticeUnread: (c?: BusinessContext) => ports.lock(async () => { const r = await shipmentNoticeRequest(c, '/unread-count'); try { return decodeNoticeUnread(r.value, noticeScope(c)); } catch { return malformed(); } }),
     markShipmentNoticeRead: (before: ShipmentNotice, c?: BusinessContext) => ports.lock(async () => { noticeId(before.id); const r = await shipmentNoticeRequest(c, '/' + before.id + '/read', 'POST'); try { return decodeNoticeRead(r.value, noticeScope(c), before); } catch { return malformed(); } }),
     readPilotTrackingReference: (id: string) => ports.lock(async () => { if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotRead('shipments/' + id + '/tracking-reference'); return trackingReference(r.value); }),

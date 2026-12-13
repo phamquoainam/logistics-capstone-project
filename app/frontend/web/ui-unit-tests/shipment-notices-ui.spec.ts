@@ -335,3 +335,63 @@ test('a newer reload supersedes both pending capability checks before private re
   await drain();
   expect(followUps(start)).toEqual(oneReload);
 });
+
+for (const business of [false, true]) {
+  test(`${business ? 'Business' : 'Personal'} returns to the same notice page after tracking and reload`, async ({ page, context }) => {
+    const api = await setup(context, business);
+    api.state.total = 21;
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
+    await page.goto(api.path);
+    const center = page.locator('.sn-center');
+    await center.getByRole('button', { name: 'Trang tiếp' }).click();
+    const links = center.getByRole('link', { name: 'Xem hành trình' });
+    await expect(links).toHaveCount(1);
+    const journey = api.shipmentPath.replace(toolsId(951), toolsId(2020));
+    await expect(links).toHaveAttribute('href', journey);
+    await links.click();
+    await expect(page).toHaveURL(journey);
+    await expect(center).toHaveCount(0);
+    await page.goBack();
+    await expect(center.locator('.sn-pagination')).toContainText('Trang 2');
+    await expect(links).toHaveAttribute('href', journey);
+    await page.reload();
+    await expect(links).toHaveCount(1);
+    await expect(links).toHaveAttribute('href', journey);
+    await center.getByRole('button', { name: 'Trang trước' }).click();
+    await expect(page).toHaveURL(api.path);
+    await expect(links).toHaveCount(20);
+    expect(api.calls.every(call => call.method === 'GET')).toBe(true);
+  });
+}
+
+test('returning to a Business notice page rechecks access before showing its content', async ({ page, context }) => {
+  const api = await setup(context, true);
+  api.state.total = 21;
+  await page.goto(api.path);
+  const center = page.locator('.sn-center');
+  await center.getByRole('button', { name: 'Trang tiếp' }).click();
+  const links = center.getByRole('link', { name: 'Xem hành trình' });
+  await expect(links).toHaveCount(1);
+  await links.click();
+  await expect(center).toHaveCount(0);
+  api.state.denied = true;
+  await page.goBack();
+  await expect(center.getByRole('alert')).toContainText('Quyền truy cập');
+  await expect(links).toHaveCount(0);
+  await expect(page.locator('.sn-count')).toHaveCount(0);
+  expect(api.calls.every(call => call.method === 'GET')).toBe(true);
+});
+
+test('invalid notice pages cannot request an ambiguous or unsupported offset', async ({ page, context }) => {
+  const api = await setup(context);
+  const pages: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/shipment-notices')) pages.push(url.searchParams.get('page') ?? '');
+  });
+  for (const query of ['page=-1', 'page=1&page=2', 'page=100001', 'page=1e3']) {
+    await page.goto(api.path + '?' + query);
+    await expect(page.locator('.sn-pagination')).toContainText('Trang 1');
+  }
+  expect(pages).toEqual(['0', '0', '0', '0']);
+});
