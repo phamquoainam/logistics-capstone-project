@@ -124,10 +124,12 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
       if (pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
       if (alive.current && turn === generation.current) {setReceiptRecord({ binding, value: result.receipt });setBarcode('');setWriting(false);await load(focusAfterScan);}
     } catch (failure) {
+      // The tab keeps recovery across navigation. A definite rejection settles
+      // only this request, even if its panel has gone away before the response.
+      const definite = failure instanceof CustomerApiError && [400, 401, 403, 404, 409, 412, 428].includes(failure.status ?? 0);
+      if (definite && pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
       if (alive.current && turn === generation.current) {
         setProjection(undefined);
-        const definite = failure instanceof CustomerApiError && [400, 401, 403, 404, 409, 412, 428].includes(failure.status ?? 0);
-        if (definite && pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
         setError(definite ? message(failure) : '');
         setUncertain(!definite);
         invalidateRelease(failure);

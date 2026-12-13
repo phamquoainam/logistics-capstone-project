@@ -6,7 +6,7 @@ import { assignmentFixture, assignmentId as id, assignmentSite as site, assignme
 async function fixture(page: Page, count = 2) {
   const full = assignmentFixture(count), movement = '99999999-9999-4999-8999-999999999999';
   const state = { actor: '77777777-7777-4777-8777-777777777777', sites: true, environment: 'TEST', releaseReads: 0, releaseStatus: 200, assignmentReadStatus: 200,
-    expiry: new Date(Date.now() + 900000).toISOString(), courierConfirmed: false, complete: false, confirmedAt: time, scanned: [] as string[], mutations: 0, loseNext: false,
+    expiry: new Date(Date.now() + 900000).toISOString(), courierConfirmed: false, complete: false, confirmedAt: time, scanned: [] as string[], mutations: 0, loseNext: false, holdReply: undefined as Promise<number> | undefined,
     writes: [] as { path: string; body: unknown; key: string; match: string }[], receipts: new Map<string, { workspace: unknown; receipt: Record<string, unknown> }>() };
   const workspace = () => ({ load: { reference: { assignmentId: id, assignmentVersion: full.assignment.version }, siteId: site, courierId: full.assignment.courierId, items: full.assignment.items }, side: 'OPS', scans: { parcelIds: [...state.scanned].sort() },
     courierConfirmed: state.courierConfirmed, opsConfirmed: state.complete, completed: state.complete ? { movementId: movement, confirmedAt: state.confirmedAt } : null,
@@ -24,6 +24,12 @@ async function fixture(page: Page, count = 2) {
       if (state.releaseStatus !== 200) return reply({ code: state.releaseStatus === 403 ? 'AUTHORITY_REQUIRED' : 'RELEASE_UNAVAILABLE' }, state.releaseStatus);
       if (request.method() === 'GET') return reply(workspace());
       const body = request.postDataJSON(), key = request.headers()['idempotency-key'], match = request.headers()['if-match'];state.writes.push({ path, body, key, match });
+      if (state.holdReply) {
+        const deferred = state.holdReply;
+        state.holdReply = undefined;
+        const status = await deferred;
+        if (status !== 200) return reply({ code: status === 403 ? 'AUTHORITY_REQUIRED' : 'RELEASE_UNAVAILABLE' }, status);
+      }
       const original = state.receipts.get(key);
       if (original) return reply({ ...original, receipt: { ...original.receipt, replayed: true } });
       const operation = path.endsWith('/scans') ? 'SCAN' : 'CONFIRM';
@@ -122,6 +128,55 @@ test('an impossible handover date clears the receipt until a valid reread withou
   await expect(status).toBeVisible();
   expect(state.writes).toEqual([]);
 });
+for (const operation of ['SCAN', 'CONFIRM'] as const) for (const status of [200, 403, 503]) {
+  test('late ' + operation + ' response ' + status + ' after leaving the release panel', async ({ page }) => {
+    const { state, full } = await fixture(page);
+    const panel = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+    if (operation === 'CONFIRM') {
+      state.courierConfirmed = true;
+      for (const [index, label] of full.labels.entries()) {
+        await scan(page, label.barcode);
+        await expect(panel.getByText(`${index + 1}/2 kiện đã quét bởi phiên Operations hiện tại.`)).toBeVisible();
+      }
+      await panel.getByRole('checkbox').check();
+    }
+    const before = state.mutations;
+    let respond!: (code: number) => void;
+    state.holdReply = new Promise<number>(resolve => { respond = resolve; });
+    try {
+      if (operation === 'SCAN') await scan(page, full.labels[0].barcode);
+      else await panel.getByRole('button', { name: 'Xác nhận bàn giao toàn bộ tải', exact: true }).click();
+      await expect.poll(() => state.writes.length).toBe(before + 1);
+      const original = state.writes[before];
+      await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
+      await expect(panel).toHaveCount(0);
+      const received = page.waitForResponse(response => response.request().headers()['idempotency-key'] === original.key);
+      respond(status);
+      expect((await received).status()).toBe(status);
+      await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+      await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+      await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
+      const retry = panel.getByRole('button', { name: 'Thử lại yêu cầu bàn giao', exact: true });
+      await expect(panel.getByText(/kiện đã quét bởi phiên Operations|Đã bàn giao toàn bộ tải cho Courier lúc/)).toBeVisible();
+      expect(state.writes).toHaveLength(before + 1);
+      if (status === 503) {
+        await retry.click();
+        await expect(panel.getByText(/đã khôi phục kết quả cũ|Đã ghi nhận yêu cầu/)).toBeVisible();
+        expect(state.writes.slice(before)).toEqual([original, original]);
+      }
+      await expect(retry).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Trở về phân công', exact: true })).toBeEnabled();
+      if (status === 403) {
+        await expect(panel.getByLabel('Quét hoặc nhập mã kiện', { exact: true })).toBeEnabled();
+        await expect(panel.getByRole('button', { name: 'Xác nhận bàn giao toàn bộ tải', exact: true })).toBeDisabled();
+      }
+      expect(state.mutations).toBe(before + (status === 403 ? 0 : 1));
+    } finally {
+      respond(503);
+    }
+  });
+}
+
 test('unknown outcome survives same-tab remount and retries the exact original request without another mutation', async ({ page }) => {
   const { state, full } = await fixture(page);state.loseNext = true;await scan(page, full.labels[0].barcode);
   await expect(page.getByRole('button', { name: 'Thử lại yêu cầu bàn giao', exact: true })).toBeVisible();expect(state.mutations).toBe(1);
