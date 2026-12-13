@@ -1797,6 +1797,21 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **[CUS-05.f · Quay lại từ hành trình](https://github.com/phamquoainam/logistics-capstone-project/commit/77fdf6eed1770543cdccc05d008caa759863fde7)**.
+  Personal và Business từng mất trang 2 khi quay lại hoặc tải lại. URL nay giữ số trang,
+  hộp thông báo đọc lại theo quyền hiện hành. [Hoàng đã ghép cục bộ](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7596984951).
+  Nam kiểm riêng `f96d07de` + `77fdf6ee` (tree `90f5b4f6`). Đạt 64/64 ca client
+  và 86/86 ca Edge với dữ liệu kiểm thử, gồm mất quyền Business và hồi quy Public.
+  [Hai lượt HTTPS, PG18 và ClamAV](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)
+  dùng cùng Web `370fc6c6`, client Courier HTTPS TEST và hai bộ dữ liệu riêng.
+  Personal `e7ca3cfc` đạt 2/2 ca Edge, Business đổi tuyến `6983500d` đạt 8/8.
+  Mỗi lượt đạt 1/1 JUnit, 2 giao dịch commit, 0 rollback, 1 thông báo chưa đọc
+  khớp sự kiện cuối, đã kiểm tra đọc lại sau tải trang. Mỗi lượt ghi 1 cảnh báo
+  đối soát nền, chưa xác định nguyên nhân. Đã thu dọn và đối chiếu 106 volume.
+  Còn nghiệm thu Android cùng dữ liệu, CI trên bản ghép, merge và hậu kiểm.
+- **[Android Personal R26](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7669868211)**.
+  Trên `00cfaf8d`, Triết ghi nhận Intake hai kiện cho lượt `fc3b255d`, vận đơn
+  `fd54e45a`. Theo dõi riêng với R25 và hai lượt Web của Nam.
 - **[Android Business R24](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7669063017)**.
   Trên `6962fe17`, lượt `14ff1f57` có bằng chứng [vận chuyển](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7668955274)
   và phân công đủ hai kiện. Runner dừng trước báo cáo JUnit cuối. Chưa chứng minh
