@@ -214,28 +214,100 @@ test('Receiving keeps critical statuses and the row action readable at 1024px an
 });
 
 
+test('inventory distinguishes a site outage from an empty scope and retries without reading parcels', async ({ page }) => {
+  const s = state();
+  s.directory = 'offline';
+  await fixture(page, s);
+  const reads: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('/inventory') && request.resourceType() === 'fetch') reads.push(request.method());
+  });
+  await page.goto('/ops/inventory');
+  const empty = page.getByText('Bạn chưa có điểm được phép xem.', { exact: true });
+  const submit = page.getByRole('button', { name: 'Xem tồn kho', exact: true });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(empty).toHaveCount(0);
+  await expect(submit).toBeDisabled();
+  s.directory = 'empty';
+  await page.getByRole('button', { name: 'Thử lại danh sách điểm' }).click();
+  await expect(empty).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(submit).toBeDisabled();
+  s.directory = 'ready';
+  await page.getByRole('button', { name: 'Tải lại danh sách điểm' }).click();
+  await expect(page.getByLabel('Điểm giữ')).toHaveValue('TEST-HUB');
+  await expect(submit).toBeEnabled();
+  expect(reads).toEqual([]);
+  await submit.click();
+  await expect(page.getByText('Không có kiện phù hợp trong tồn kho hiện tại.')).toBeVisible();
+  expect(reads).toEqual(['GET']);
+});
+
+test('inventory denial clears the parcel filter and site until the directory is checked again', async ({ page }) => {
+  const s = state();
+  const item = s.w.trip.items[0];
+  s.w.destinationHeldParcelIds = [item.parcelId];
+  await fixture(page, s);
+  await page.goto('/ops/inventory');
+  const query = page.getByLabel('Mã kiện', { exact: true });
+  const submit = page.getByRole('button', { name: 'Xem tồn kho', exact: true });
+  await query.fill(item.barcode);
+  await submit.click();
+  const row = page.getByRole('button', { name: 'Xem kiện ' + item.barcode });
+  await expect(row).toBeVisible();
+  s.denied = true;
+  await row.click();
+  await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
+  await expect(row).toHaveCount(0);
+  await expect(query).toHaveValue('');
+  await expect(submit).toBeDisabled();
+  await expect(page.getByLabel('Điểm giữ')).toHaveValue('');
+  await page.getByRole('button', { name: 'Thử lại danh sách điểm' }).click();
+  await expect(submit).toBeEnabled();
+  await expect(row).toHaveCount(0);
+  await expect(query).toHaveValue('');
+});
+
 test('Hub inventory shows only current held subset and labels original intake proof as history', async ({ page }) => {
   const s = state();await fixture(page, s);await open(page);await scanFirst(page);await page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true }).click();
   await expect(page.getByText('Đã tiếp nhận 1 kiện trong yêu cầu này', { exact: false })).toBeVisible();await page.goto('/ops/inventory');
   await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-HUB');await page.getByRole('button', { name: 'Xem tồn kho', exact: true }).click();
   await expect(page.getByRole('cell', { name: s.w.trip.items[0].barcode, exact: true })).toHaveCount(1);await expect(page.getByRole('cell', { name: s.w.trip.items[1].barcode, exact: true })).toHaveCount(0);
   await expect(page.getByRole('columnheader', { name: 'Tiếp nhận ban đầu', exact: true })).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
   const inventory = page.locator('.si-table');
   const openParcel = page.getByRole('button', { name: 'Xem kiện ' + s.w.trip.items[0].barcode, exact: true });
-  await expect.poll(async () => inventory.evaluate(container => {
-    const frame = container.getBoundingClientRect();
-    const action = container.querySelector('tbody button')?.getBoundingClientRect();
-    return !!action && container.scrollLeft === 0 && action.left >= frame.left && action.right <= frame.right;
-  })).toBe(true);
-  const clippedCells = await inventory.locator('th, td:not(:last-child)').evaluateAll(cells =>
-    cells.filter(cell => {
-      const frame = cell.getBoundingClientRect();
-      const range = document.createRange();
-      range.selectNodeContents(cell.querySelector('code, time') ?? cell);
-      return [...range.getClientRects()].some(rect => rect.left < frame.left - 1 || rect.right > frame.right + 1);
-    }).length);
-  expect(clippedCells).toBe(0);
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const ratios = await page.locator('.si-inventory-table thead th').evaluateAll(headers => {
+      const luminance = (value: string) => {
+        const [r, g, b] = (value.match(/\d+/g) ?? []).map(Number).map(n => n / 255)
+          .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      return headers.map(th => {
+        let surface: Element | null = th;
+        while (surface && getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+        if (!surface) throw new Error('Expected a painted inventory table background');
+        const a = luminance(getComputedStyle(th).color), b = luminance(getComputedStyle(surface).backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+    });
+    expect(ratios).toHaveLength(4);
+    expect.soft(Math.min(...ratios), 'inventory header contrast at ' + width).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(async () => inventory.evaluate(container => {
+      const frame = container.getBoundingClientRect();
+      const action = container.querySelector('tbody button')?.getBoundingClientRect();
+      return !!action && container.scrollLeft === 0 && action.left >= frame.left && action.right <= frame.right;
+    })).toBe(true);
+    const clippedCells = await inventory.locator('th, td:not(:last-child)').evaluateAll(cells =>
+      cells.filter(cell => {
+        const frame = cell.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(cell.querySelector('code, time') ?? cell);
+        return [...range.getClientRects()].some(rect => rect.left < frame.left - 1 || rect.right > frame.right + 1);
+      }).length);
+    expect(clippedCells).toBe(0);
+  }
   await openParcel.click();
   await expect(page.getByText('Phiếu tiếp nhận ban đầu', { exact: true })).toBeVisible();await expect(page.getByText('Tiếp nhận ban đầu lúc', { exact: true })).toBeVisible();
 });

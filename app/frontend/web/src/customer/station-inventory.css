@@ -26,6 +26,7 @@
   .si-inventory-table .cp-secondary { min-height: 44px; max-width: 100%; padding-inline: .35rem; }
 }
 
+.si-table .si-inventory-table th,
 .si-table .si-status-table th {
   color: var(--iw-navy);
   font-size: 0.875rem;

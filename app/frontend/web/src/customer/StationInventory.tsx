@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
 import type { InventoryItem, InventoryPage } from './station-inventory';
@@ -15,36 +16,65 @@ function errorText(error: unknown) {
   return 'Chưa đọc được nguồn tồn kho. Vui lòng tải lại; dữ liệu chưa khả dụng không được coi là tồn kho trống.';
 }
 export default function StationInventory() {
-  const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState(''), [barcode, setBarcode] = useState('');
+  const [barcode, setBarcode] = useState('');
   const [page, setPage] = useState<InventoryPage>(), [detail, setDetail] = useState<InventoryItem>(), [error, setError] = useState('');
   const [busy, setBusy] = useState(true), [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [index, setIndex] = useState(0), [search, setSearch] = useState('');
-  const generation = useRef(0), lifetime = useRef({ active: true });
-  useEffect(() => {
-    const owner = { active: true }; lifetime.current = owner;
-    void operationsClient.listInventorySites().then(items => { if (owner.active) { setSites(items); setSite(items[0]?.code ?? ''); } }).catch(e => { if (owner.active) setError(errorText(e)); }).finally(() => { if (owner.active) setBusy(false); });
-    return () => { owner.active = false; };
-  }, []);
+  const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
+  const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
+    operationsClient.listInventorySites,
+    () => setBusy(false),
+    failure => { setError(errorText(failure)); setBusy(false); },
+  );
+  function resetScope() {
+    generation.current++;
+    setPage(undefined);
+    setDetail(undefined);
+    setBarcode('');
+    setError('');
+    setCursors([undefined]);
+    setIndex(0);
+    setSearch('');
+  }
+  function report(failure: unknown) {
+    if (failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403)) {
+      resetScope();
+      clearSites();
+      setBusy(false);
+    } else {
+      setPage(undefined);
+      setDetail(undefined);
+    }
+    setError(errorText(failure));
+  }
   async function load(code: string, query: string, history: (string | undefined)[], position: number) {
-    const turn = ++generation.current, owner = lifetime.current;
+    const turn = ++generation.current;
     setBusy(true); setPage(undefined); setDetail(undefined); setError('');
-    try { const result = await operationsClient.listInventory(code, query || undefined, history[position], 25); if (owner.active && turn === generation.current) { setPage(result); setCursors(history); setIndex(position); setSearch(query); } }
-    catch (e) { if (owner.active && turn === generation.current) setError(errorText(e)); }
-    finally { if (owner.active && turn === generation.current) setBusy(false); }
+    try { const result = await operationsClient.listInventory(code, query || undefined, history[position], 25); if (turn === generation.current) { setPage(result); setCursors(history); setIndex(position); setSearch(query); } }
+    catch (e) { if (turn === generation.current) report(e); }
+    finally { if (turn === generation.current) setBusy(false); }
   }
   async function open(parcelId: string) {
-    const turn = ++generation.current, owner = lifetime.current; setBusy(true); setDetail(undefined); setError('');
-    try { const item = await operationsClient.readInventory(site, parcelId); if (owner.active && turn === generation.current) setDetail(item); }
-    catch (e) { if (owner.active && turn === generation.current) { setPage(undefined); setError(errorText(e)); } }
-    finally { if (owner.active && turn === generation.current) setBusy(false); }
+    const turn = ++generation.current; setBusy(true); setDetail(undefined); setError('');
+    try { const item = await operationsClient.readInventory(site, parcelId); if (turn === generation.current) setDetail(item); }
+    catch (e) { if (turn === generation.current) report(e); }
+    finally { if (turn === generation.current) setBusy(false); }
   }
   return <section className="cp-card si-page si-inventory" aria-busy={busy}><header><h1>Tồn kho tại điểm</h1><p>Các kiện điểm này đang giữ. Giờ tiếp nhận ban đầu là lúc gửi kiện, tính theo giờ Việt Nam. Xem biên nhận khi hàng đến trong mục “Tiếp nhận điểm đích”.</p></header>
     <form onSubmit={event => { event.preventDefault(); void load(site, barcode.trim(), [undefined], 0); }}><fieldset disabled={busy || !sites.length}>
-      <label htmlFor="inventory-site">Điểm giữ</label><select id="inventory-site" value={site} onChange={event => { generation.current++; setSite(event.target.value); setPage(undefined); setDetail(undefined); setError(''); setCursors([undefined]); setIndex(0); setSearch(''); }}>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
+      <label htmlFor="inventory-site">Điểm giữ</label><select id="inventory-site" value={site} onChange={event => { resetScope(); setSite(event.target.value); }}>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
       <label htmlFor="inventory-barcode">Mã kiện</label><input id="inventory-barcode" value={barcode} maxLength={64} pattern="AP-P-[0-9a-f]{32}" autoComplete="off" placeholder="Để trống để xem tất cả" onChange={event => setBarcode(event.target.value)} />
       <button className="cp-primary" type="submit" disabled={!site}>Xem tồn kho</button>
     </fieldset></form>
     {busy && <p role="status">Đang đọc tồn kho…</p>}{error && <p role="alert">{error}</p>}
-    {!busy && !sites.length && !error && <p>Bạn chưa có điểm được phép xem.</p>}
+    {!busy && !sites.length && <>
+      {!error && <p role="status">Bạn chưa có điểm được phép xem.</p>}
+      <button type="button" className="cp-secondary" onClick={() => {
+        setError('');
+        setBusy(true);
+        retrySites();
+      }}>{error ? 'Thử lại danh sách điểm' : 'Tải lại danh sách điểm'}</button>
+    </>}
     {page && <><div className="si-results"><p role="status">{page.total} kiện trong phạm vi tìm kiếm tại {site}.</p><button className="cp-secondary" disabled={busy} onClick={() => { void load(site, search, cursors, index); }}>Tải lại</button></div>
       {!page.items.length ? <p>Không có kiện phù hợp trong tồn kho hiện tại.</p> : <div className="si-table"><table className="si-inventory-table"><caption className="cp-sr-only">Kiện đang được điểm giữ</caption><thead><tr><th scope="col">Mã kiện</th><th scope="col">Địa điểm giữ</th><th scope="col">Tiếp nhận ban đầu</th><th scope="col">Chi tiết</th></tr></thead><tbody>{page.items.map(item => <tr key={item.parcelId}><td><code>{item.barcode}</code></td><td>{item.holder.stationCode}</td><td><time dateTime={item.lastCustody.occurredAt}>{time(item.lastCustody.occurredAt)}</time></td><td><button className="cp-secondary" disabled={busy} aria-label={'Xem kiện ' + item.barcode} onClick={() => { void open(item.parcelId); }}>Xem kiện</button></td></tr>)}</tbody></table></div>}
       <nav className="si-pager" aria-label="Phân trang tồn kho"><button className="cp-secondary" disabled={busy || index === 0} onClick={() => { void load(site, search, cursors, index - 1); }}>Trang trước</button><span>Trang {index + 1}</span><button className="cp-secondary" disabled={busy || !page.nextAfter} onClick={() => { if (page.nextAfter) void load(site, search, [...cursors.slice(0, index + 1), page.nextAfter], index + 1); }}>Trang sau</button></nav></>}
