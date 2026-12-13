@@ -1001,6 +1001,15 @@ Nếu làm mới danh sách trong lúc chuyển PDF đầu tiên sang mảng byt
 dừng lô cũ trước yêu cầu tiếp theo, không tải một phần và cho phép người dùng chọn lại.
 Edge tái hiện trước sửa, sau sửa đạt 48/48 ca. Bản ghép TEST `b9bc996c` đạt 22/22 Chromium HTTPS và 1/1 JUnit PG18.
 
+[PR182, job 150975051164](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49080516469/job/150975051164)
+dừng khi đối chiếu nhãn Business trong ZIP. Chẩn đoán cũ chưa tách được lỗi đọc
+phản hồi Chromium và lỗi nội dung. Trên nhánh `fix/cus-04-label-archive-verification`,
+[bản sửa e65c951e](https://github.com/phamquoainam/logistics-capstone-project/commit/e65c951eb11ee3464f4bf2f32bbb57a8878dac01)
+quan sát bản sao của chính phản hồi GET đã xác thực cho vận đơn được chọn,
+kiểm chữ ký PDF, tên và toàn bộ byte của mục ZIP ở Personal và Business.
+[Lượt TEST 09897b01](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)
+đạt 22/22 Chromium qua HTTPS và 1/1 JUnit PostgreSQL 18. Cần xác minh trên HEAD tích hợp.
+
 [CI PR200 trên a9c8157e](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49061944169/job/150916142709)
 hết thời gian khi chờ phản hồi đăng xuất Station. [8e75c8ab](https://github.com/phamquoainam/logistics-capstone-project/commit/8e75c8ab9c16b9fe1170ad21b5c2b7f69879469c)
 dùng lại kiểm tra khôi phục đúng vận đơn và sự kiện tiếp nhận của PR189 trước khi đăng xuất.
@@ -1785,6 +1794,13 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **[Android Business R24](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7669063017)**.
+  Trên `6962fe17`, lượt `14ff1f57` có bằng chứng [vận chuyển](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7668955274)
+  và phân công đủ hai kiện. Runner dừng trước báo cáo JUnit cuối. Chưa chứng minh
+  nhận tải, xuất giao, POD hoặc thông báo Customer của lượt này.
+- **[Android Business R25](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7669276359)**.
+  Lượt độc lập `58402b6e` trên cùng phiên bản đã tiếp nhận hai kiện của vận đơn
+  `ebb43ca1`. Chỉ đối chiếu bước tiếp theo bằng chứng từ của chính lượt này.
 - **CUS-05.f · Hộp thông báo Personal và Business**. Các thay đổi `26de27d1`, `2b19343f`
   và `06d7efeb` phân biệt lỗi tải với mất phản hồi khi đánh dấu đã đọc, gắn từng thao tác
   với vị trí, tiêu đề, thời điểm và trạng thái của đúng dòng. 26/26 ca Edge cho hộp thông báo đạt.
