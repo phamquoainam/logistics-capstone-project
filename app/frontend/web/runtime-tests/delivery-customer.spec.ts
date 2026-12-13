@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect, type Request, type Response } from '@playwright/test';
 import { observeDeliveryEntry } from './support/delivery-entry';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -220,7 +221,12 @@ test('completed Customer shipment and notice persist through the real browser wi
   const anonymous = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false });
   try {
     const publicPage = await anonymous.newPage();
-    const publicRead = publicPage.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/public/tracking/lookup');
+    const isLookup = (request: Request) => {
+      const url = new URL(request.url());
+      return request.method() === 'POST' && url.origin === origin && url.pathname === '/api/v1/public/tracking/lookup';
+    };
+    const lookupResponse = () => publicPage.waitForResponse(r => isLookup(r.request()));
+    const publicRead = lookupResponse();
     await publicPage.goto(share); const raw = await publicRead; expect(raw.status()).toBe(200);
     const publicBody = await raw.json() as { schemaVersion: string; progress: string; milestones: { type: string; occurredAt: string }[]; simulation: boolean };
     expect(Object.keys(publicBody).sort()).toEqual(['milestones', 'progress', 'schemaVersion', 'simulation']);
@@ -234,6 +240,63 @@ test('completed Customer shipment and notice persist through the real browser wi
     await expect(publicPage.getByText('Nguồn vận hành đã xác nhận giao thành công cho toàn bộ kiện của vận đơn.', { exact: true })).toBeVisible();
     expect((await anonymous.request.get(tracking + '?schemaVersion=PRIVATE_DELIVERY_TRACKING_1')).status()).toBe(401);
     expect((await anonymous.cookies()).some(c => c.name.includes('customer.refresh'))).toBe(false);
+    // N01: send a valid, independent reference through the real endpoint.
+    // Keep the synthetic lookup out of browser history and test reports.
+    const field = publicPage.getByLabel('Mã tra cứu công khai', { exact: true });
+    const submit = publicPage.getByRole('button', { name: 'Tra cứu', exact: true });
+    const completed = publicPage.getByRole('heading', { name: 'Đã ghi nhận giao hàng thành công', exact: true });
+    const missing = 'APT-' + (randomUUID() + randomUUID()).replaceAll('-', '');
+    await field.fill(missing);
+    const [notFound] = await Promise.all([lookupResponse(), submit.click()]);
+    expect(notFound.status()).toBe(404);
+    expect(notFound.headers()['cache-control']).toContain('no-store');
+    expect(notFound.request().postDataJSON().reference === missing).toBe(true);
+    // The UI classifies a 404 by status without consuming the body. Chromium
+    // may never finish that network stream for the Playwright response reader.
+    // Check the wire payload with the same anonymous, same-origin lookup.
+    const absent = await publicPage.evaluate(async reference => {
+      const response = await fetch('/api/v1/public/tracking/lookup', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference }), credentials: 'omit',
+        redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+      });
+      const body: unknown = await response.json();
+      return { status: response.status, noStore: response.headers.get('cache-control')?.includes('no-store'),
+        exact: JSON.stringify(body) === JSON.stringify({ code: 'LOOKUP_NOT_FOUND' }) };
+    }, missing);
+    expect(absent).toEqual({ status: 404, noStore: true, exact: true });
+    await expect(publicPage.getByRole('status')).toContainText('Mã tra cứu không hợp lệ');
+    await expect(publicPage.getByRole('alert')).toHaveCount(0);
+    await expect(completed).toHaveCount(0);
+    expect(publicPage.url().includes(missing)).toBe(false);
+
+    // N05: cut connectivity only for this anonymous browser. Retry the original
+    // lookup after restoring it, without intercepting or replacing a response.
+    await field.fill(reference);
+    await anonymous.setOffline(true);
+    try {
+      const [failed] = await Promise.all([
+        publicPage.waitForEvent('requestfailed', request => isLookup(request)),
+        submit.click(),
+      ]);
+      expect(failed.failure()).not.toBeNull();
+      await expect(publicPage.getByRole('alert')).toContainText('Chưa tải được nguồn hành trình');
+      await expect(publicPage.getByText(/Mã tra cứu không hợp lệ/)).toHaveCount(0);
+      await expect(completed).toHaveCount(0);
+    } finally {
+      await anonymous.setOffline(false);
+    }
+    const [restored] = await Promise.all([
+      lookupResponse(),
+      publicPage.getByRole('alert').getByRole('button', { name: 'Thử lại', exact: true }).click(),
+    ]);
+    expect(restored.status()).toBe(200);
+    expect(restored.headers()['cache-control']).toContain('no-store');
+    expect(await restored.json()).toEqual(publicBody);
+    await expect(publicPage.getByRole('alert')).toHaveCount(0);
+    await expect(completed).toBeVisible();
+    expect((await anonymous.cookies()).some(c => c.name.includes('customer.refresh'))).toBe(false);
+
     await publicPage.getByLabel('Mã tra cứu công khai', { exact: true }).fill('AP-SIM-' + shipment.replaceAll('-', ''));
     await publicPage.getByRole('button', { name: 'Tra cứu', exact: true }).click();
     await expect(publicPage.getByRole('status')).toContainText('Mã tra cứu không hợp lệ');
