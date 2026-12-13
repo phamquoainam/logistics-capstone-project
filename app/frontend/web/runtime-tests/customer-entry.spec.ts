@@ -11,16 +11,53 @@ let personalSupportShipmentPath = '', businessSupportShipmentPath = '';
 let facilityObservation: ReturnType<typeof observeFacilityTiming> | undefined;
 test.afterEach(({}, info) => { if (info.title === "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance") { facilityObservation?.finish(info.status ?? 'interrupted'); facilityObservation = undefined; } });
 
-// Capture the exact API response while the UI is assembling the archive.
-// Never refetch a private label to stand in for the bytes used by the download.
-async function readBundleLabel(target: Page, path: string) {
+// Chromium may discard the DevTools response body even when the download succeeded.
+// Observe only the matching GET in this page. The app receives the original response.
+async function downloadLabelBundle(target: Page, path: string) {
   const url = new URL(path, origin).href;
-  const response = await target.waitForResponse(r => r.url() === url && r.request().method() === 'GET');
-  expect(response.status()).toBe(200);
-  expect(response.headers()['content-type']?.split(';')[0]).toBe('application/pdf');
-  const pdf = await response.body().catch(() => { throw new Error('Label response body unavailable'); });
-  expect(pdf.subarray(0, 5).equals(Buffer.from('%PDF-')), 'Label response signature').toBe(true);
-  return pdf;
+  const capture = await target.evaluateHandle(expected => {
+    const send = window.fetch;
+    let body: Promise<Blob | null> | undefined;
+    let matches = 0;
+    const observe: typeof fetch = async (...args) => {
+      const response = await send.apply(window, args);
+      const method = args[1]?.method ?? (args[0] instanceof Request ? args[0].method : 'GET');
+      if (method === 'GET' && response.url === expected) {
+        matches++;
+        if (matches === 1 && response.status === 200) body = response.clone().blob().catch(() => null);
+      }
+      return response;
+    };
+    window.fetch = observe;
+    return {
+      restore() { if (window.fetch === observe) window.fetch = send; },
+      async read() {
+        const blob = await body;
+        if (!blob || matches !== 1 || blob.size > 12 * 1024 * 1024) throw new Error('Expected one label response');
+        return new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',')[1]);
+          reader.onerror = () => reject(new Error('Could not read the label response'));
+          reader.readAsDataURL(blob);
+        });
+      },
+    };
+  }, url);
+  try {
+    const [download, response] = await Promise.all([
+      target.waitForEvent('download'),
+      target.waitForResponse(r => r.url() === url && r.request().method() === 'GET'),
+      target.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']?.split(';')[0]).toBe('application/pdf');
+    const pdf = Buffer.from(await capture.evaluate(snapshot => snapshot.read()), 'base64');
+    expect(pdf.subarray(0, 5).equals(Buffer.from('%PDF-')), 'Label response signature').toBe(true);
+    return { download, pdf };
+  } finally {
+    try { await capture.evaluate(snapshot => snapshot.restore()); }
+    finally { await capture.dispose(); }
+  }
 }
 
 function expectBundledLabel(zip: Buffer, pdf: Buffer, shipment: string) {
@@ -598,11 +635,7 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     const shipment = new URL((await parcelsLink.getAttribute('href'))!, origin).pathname.split('/').at(-1)!;
     expect(/^[0-9a-f-]{36}$/.test(shipment)).toBe(true);
     const businessLabelPath = '/api/v1/merchant-organizations/' + org + '/shipments/' + shipment + '/labels';
-    const [businessBundle, businessPdf] = await Promise.all([
-      target.waitForEvent('download'),
-      readBundleLabel(target, businessLabelPath),
-      target.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(),
-    ]);
+    const { download: businessBundle, pdf: businessPdf } = await downloadLabelBundle(target, businessLabelPath);
     const bundleBytes = readFileSync((await businessBundle.path())!);
     expectBundledLabel(bundleBytes, businessPdf, shipment);
     await expect(previewLink).toHaveCount(0);
@@ -815,11 +848,7 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   if (!previousLabel) throw new Error('Missing PDF before ZIP');
   await page.getByLabel('Chọn tất cả nhãn trên trang').check();
   const shipmentApiPath = '/api/v1/customer' + bookedPath.slice('/personal'.length);
-  const [toolsZip, personalPdf] = await Promise.all([
-    page.waitForEvent('download'),
-    readBundleLabel(page, shipmentApiPath + '/labels.pdf'),
-    page.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(),
-  ]);
+  const { download: toolsZip, pdf: personalPdf } = await downloadLabelBundle(page, shipmentApiPath + '/labels.pdf');
   await toolsZip.saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels.zip');
   const toolsBytes = readFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels.zip');
   expectBundledLabel(toolsBytes, personalPdf, bookedPath.split('/').at(-1)!);
