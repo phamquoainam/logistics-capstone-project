@@ -6,6 +6,10 @@ import { releaseVersion } from './courierDeliveryRelease';
 export interface CourierCompletionReference {
   assignmentId: string; assignmentVersion: number; parcelId: string; shipmentId: string;
 }
+export function sameCompletionReference(a: CourierCompletionReference, b: CourierCompletionReference): boolean {
+  return a.assignmentId === b.assignmentId && a.assignmentVersion === b.assignmentVersion
+    && a.parcelId === b.parcelId && a.shipmentId === b.shipmentId;
+}
 export interface CourierCompletionDetail extends CourierCompletionReference {
   completionVersion: 1 | 2; state: 'NONE' | 'DELIVERED';
   acceptedPodId: string | null; deliveredAt: string | null;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from '../src/features/delivery/CourierDeliveryCompletionPanel';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
 import type { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
@@ -20,6 +20,28 @@ function fixture(count=1){
  const typed=service as unknown as CourierDeliveryCompletionService;
  return{load,binding,service,typed,capture,captureFactory:()=>capture as unknown as CourierPodPhotoCapture};
 }
+
+it.each(['parcelId', 'shipmentId', 'assignmentId', 'assignmentVersion'] as const)(
+  'hides recovery actions for a saved delivery with a different %s',
+  async field => {
+    const f = fixture(2);
+    const reference = { assignmentId: ASSIGNMENT, assignmentVersion: 3, ...f.binding };
+    const different = field === 'assignmentVersion' ? 4 : f.load.labels[1].parcelId;
+    (f.service.pending as jest.Mock).mockResolvedValue({
+      kind: 'COMPLETE', reference: { ...reference, [field]: different }, input: { podId: POD, delivered: true },
+    });
+    const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load}
+      binding={f.binding} onClose={() => undefined} captureFactory={f.captureFactory} />);
+    await ui.findByText('Máy chủ chưa ghi nhận giao kiện hoặc ảnh POD được chấp nhận.');
+    expect(ui.queryByText('Gửi lại đúng yêu cầu giao hàng đã lưu')).toBeNull();
+    expect(ui.queryByText('Gửi lại xác nhận đã giao kiện')).toBeNull();
+    expect(ui.queryByText('Kiểm tra kết quả giao hàng trên máy chủ')).toBeNull();
+    expect(ui.queryByText('Mở camera chụp ảnh POD')).toBeNull();
+    expect(ui.getByText(/Quay lại danh sách để kiểm tra yêu cầu đã lưu/)).toBeTruthy();
+    expect(f.service.retry).not.toHaveBeenCalled();
+    expect(f.service.complete).not.toHaveBeenCalled();
+  },
+);
 
 it('reveals the parcel and POD actions when the camera or preview opens, without sending a photo', async () => {
   const f = fixture();
@@ -101,11 +123,30 @@ it('captures and previews a photo, waits for actual accepted POD and requires se
  await fireEvent.press(ui.getByText('Xác nhận đã giao kiện'));expect(f.service.complete).not.toHaveBeenCalled();await fireEvent.press(checkbox);await fireEvent.press(ui.getByText('Xác nhận đã giao kiện'));await ui.findByText(/Máy chủ đã ghi nhận giao kiện lúc/);expect(f.service.complete).toHaveBeenCalledWith(f.load,f.binding,expect.objectContaining({state:'NONE',acceptedPodId:POD}),true);expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();expect(ui.queryByTestId('delivery-pod-preview')).toBeNull();
 });
 it('offers explicit photo replacement for the same unaccepted Parcel and uses the replacement service',async()=>{
- const f=fixture();(f.service.pending as jest.Mock).mockResolvedValue({kind:'UPLOAD',reference:{assignmentId:ASSIGNMENT,assignmentVersion:3,...f.binding},input:{podId:POD}});
+ const f=fixture();
+ const expected = { kind: 'UPLOAD', reference: { assignmentId: ASSIGNMENT, assignmentVersion: 3, ...f.binding }, input: { podId: POD } };
+ (f.service.pending as jest.Mock).mockResolvedValue(expected);
  const replacement=jest.fn(async()=>{(f.service.pending as jest.Mock).mockResolvedValue(null);return{assignmentId:ASSIGNMENT,assignmentVersion:3,...f.binding,completionVersion:1,state:'NONE',acceptedPodId:POD,deliveredAt:null};});Object.assign(f.service,{replacePhoto:replacement});
  const ui=await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding} onClose={()=>undefined} captureFactory={f.captureFactory}/>);
- await fireEvent.press(await ui.findByText('Mở camera chụp ảnh POD'));await fireEvent(await ui.findByTestId('delivery-pod-camera'),'cameraReady');await fireEvent.press(ui.getByText('Chụp ảnh POD'));await ui.findByTestId('delivery-pod-preview');await fireEvent.press(ui.getByText('Gửi ảnh thay thế'));await ui.findByRole('checkbox');expect(replacement).toHaveBeenCalledWith(f.load,f.binding,expect.any(CapturedPodPhoto));expect(f.service.sendPhoto).not.toHaveBeenCalled();expect(f.service.complete).not.toHaveBeenCalled();
+ await fireEvent.press(await ui.findByText('Mở camera chụp ảnh POD'));await fireEvent(await ui.findByTestId('delivery-pod-camera'),'cameraReady');await fireEvent.press(ui.getByText('Chụp ảnh POD'));await ui.findByTestId('delivery-pod-preview');await fireEvent.press(ui.getByText('Gửi ảnh thay thế'));await ui.findByRole('checkbox');expect(replacement).toHaveBeenCalledWith(f.load,f.binding,expect.any(CapturedPodPhoto),expected);expect(f.service.sendPhoto).not.toHaveBeenCalled();expect(f.service.complete).not.toHaveBeenCalled();
 });
+it('ignores a late journal read from a previous service after changing session', async () => {
+  const previous = fixture();
+  const current = fixture();
+  let finish!: (value: unknown) => void;
+  const delayed = new Promise(resolve => { finish = resolve; });
+  (previous.service.pending as jest.Mock).mockReturnValueOnce(delayed);
+  const ui = await render(<CourierDeliveryCompletionRecovery service={previous.typed} />);
+  await ui.rerender(<CourierDeliveryCompletionRecovery service={current.typed} />);
+  await act(async () => {
+    finish({ kind: 'COMPLETE', input: { podId: POD, delivered: true } });
+    await delayed;
+  });
+  expect(ui.queryByText('Gửi lại xác nhận đã giao kiện')).toBeNull();
+  expect(ui.queryByText('Kiểm tra kết quả giao hàng trên máy chủ')).toBeNull();
+  expect(current.service.retry).not.toHaveBeenCalled();
+});
+
 it('restores pending work on Home without fabricating delivery or automatically submitting it',async()=>{
  const f=fixture();(f.service.pending as jest.Mock).mockResolvedValue({kind:'UPLOAD',input:{podId:POD}});
  const ui=await render(<CourierDeliveryCompletionRecovery service={f.typed}/>);await ui.findByText('Có yêu cầu giao hàng cần kiểm tra kết quả.');expect(f.service.retry).not.toHaveBeenCalled();expect(f.service.complete).not.toHaveBeenCalled();

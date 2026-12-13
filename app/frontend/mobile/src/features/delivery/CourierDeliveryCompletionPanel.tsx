@@ -6,7 +6,7 @@ import { CourierApiError } from '../../platform/api/courierNativeApi';
 import { createExpoPodPhotoCapture } from '../../platform/evidence/expoPodPhotoCapture';
 import type { PendingCourierCompletion } from '../../platform/secure-storage/courierCompletionStorage';
 import type { CourierDeliveryLoad, CourierDeliveryItem } from './courierDeliveryAssignments';
-import type { CourierCompletionDetail } from './courierDeliveryCompletion';
+import { sameCompletionReference, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
 import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import type { CapturedPodPhoto, CourierPodPhotoCapture } from './courierPodPhoto';
 
@@ -19,6 +19,7 @@ function message(failure: unknown): string {
     if (failure.status === 400) return 'Thông tin ảnh hoặc kiện không hợp lệ.';
   }
   if (failure instanceof Error) {
+    if (failure.message === 'COMPLETION_PENDING_CHANGED') return 'Yêu cầu đã lưu đã thay đổi. Kiểm tra lại trước khi tiếp tục.';
     if (failure.message === 'COMPLETION_PENDING_OTHER_CONTEXT') return 'Có yêu cầu chưa rõ kết quả thuộc tài khoản hoặc máy chủ khác trên thiết bị. Hãy trở về đúng tài khoản và máy chủ để khôi phục.';
     if (failure.message === 'POD_LOCAL_FILE_UNAVAILABLE') return 'Ảnh tạm không còn hoặc đã thay đổi. Kiểm tra kết quả trên máy chủ; chưa thể gửi lại ảnh này.';
     if (failure.message.includes('SECURE_STORAGE')) return 'Chưa thể lưu yêu cầu an toàn trên thiết bị. Chưa gửi thao tác mới.';
@@ -29,23 +30,91 @@ function fact(value: CourierCompletionDetail): string {
   return value.state === 'DELIVERED' ? `Máy chủ đã ghi nhận giao kiện lúc ${new Date(value.deliveredAt!).toLocaleString('vi-VN')}.`
     : value.acceptedPodId ? 'Máy chủ đã chấp nhận ảnh POD. Kiện chưa được xác nhận đã giao.' : 'Máy chủ chưa ghi nhận giao kiện hoặc ảnh POD được chấp nhận.';
 }
-export function CourierDeliveryCompletionRecovery({service,refreshSequence=0,onResolved}:{service:CourierDeliveryCompletionService;refreshSequence?:number;onResolved?:(value:CourierCompletionDetail)=>void}) {
-  const [pending,setPending]=useState<PendingCourierCompletion|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
-  const live=useRef(true),running=useRef(false);
-  useEffect(()=>{live.current=true;void service.pending().then(value=>{if(live.current)setPending(value);}).catch(failure=>{if(live.current)setError(message(failure));});return()=>{live.current=false;};},[service,refreshSequence]);
-  async function recover(action:'RETRY'|'READ'|'DISCARD') {
-    if(running.current)return;running.current=true;setBusy(true);setError('');setNotice('');
+interface RecoveryProps {
+  service: CourierDeliveryCompletionService;
+  selected?: CourierCompletionReference;
+  onResolved?: (value: CourierCompletionDetail) => void;
+  onPendingChange?: (value: PendingCourierCompletion | null) => void;
+}
+export function CourierDeliveryCompletionRecovery({
+  service, selected, onResolved, onPendingChange,
+}: RecoveryProps) {
+  const [pending, setPending] = useState<PendingCourierCompletion | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [owner, setOwner] = useState<CourierDeliveryCompletionService | null>(null);
+  const scope = useRef<{ active: boolean; running: boolean } | null>(null);
+  useEffect(() => {
+    const turn = { active: true, running: false };
+    scope.current = turn;
+    async function restore() {
+      let value: PendingCourierCompletion | null = null;
+      let problem = '';
+      try {
+        value = await service.pending();
+      } catch (failure) {
+        problem = message(failure);
+      }
+      if (!turn.active) return;
+      setPending(value);
+      setBusy(false);
+      setNotice('');
+      setError(problem);
+      setOwner(service);
+    }
+    void restore();
+    return () => { turn.active = false; };
+  }, [service]);
+  if (owner !== service) return null;
+  const mismatch = !!pending && !!selected && !sameCompletionReference(pending.reference, selected);
+  async function recover(action: 'RETRY' | 'READ' | 'DISCARD') {
+    const turn = scope.current;
+    if (!turn?.active || turn.running || !pending || mismatch) return;
+    turn.running = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
     try {
-      if(action==='DISCARD'){await service.discardStaged();if(live.current)setNotice('Đã bỏ ảnh chưa gửi.');}
-      else {const value=await (action==='READ'?service.reconcile():service.retry());if(!live.current)return;setNotice(fact(value));onResolved?.(value);}
-      const next=await service.pending();if(live.current)setPending(next);
-    }catch(failure){if(live.current)setError(message(failure));}
-    finally{running.current=false;if(live.current)setBusy(false);}
+      if (action === 'DISCARD') {
+        await service.discardStaged(pending);
+        if (turn.active) setNotice('Đã bỏ ảnh chưa gửi.');
+      } else {
+        const value = await (action === 'READ' ? service.reconcile(pending) : service.retry(pending));
+        if (!turn.active) return;
+        setNotice(fact(value));
+        onResolved?.(value);
+      }
+    } catch (failure) {
+      if (turn.active) setError(message(failure));
+    } finally {
+      if (turn.active) {
+        try {
+          const next = await service.pending();
+          if (turn.active) {
+            setPending(next);
+            onPendingChange?.(next);
+          }
+        } catch (failure) {
+          if (turn.active) {
+            setPending(null);
+            setError(message(failure));
+          }
+        }
+      }
+      turn.running = false;
+      if (turn.active) setBusy(false);
+    }
   }
+  if (mismatch) return (
+    <Text accessibilityRole="alert" style={styles.text}>
+      Có yêu cầu giao hàng khác đang chờ. Quay lại danh sách để kiểm tra yêu cầu đã lưu.
+    </Text>
+  );
   if(!pending&&!error&&!notice)return null;
   return <View style={styles.section}>
     {pending&&<><Text style={styles.text}>Có yêu cầu giao hàng cần kiểm tra kết quả.</Text>
-      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('RETRY')}><Text style={styles.action}>Gửi lại đúng yêu cầu giao hàng đã lưu</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('RETRY')}><Text style={styles.action}>{pending.kind === 'COMPLETE' ? 'Gửi lại xác nhận đã giao kiện' : 'Gửi lại đúng yêu cầu giao hàng đã lưu'}</Text></Pressable>
       <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('READ')}><Text style={styles.action}>Kiểm tra kết quả giao hàng trên máy chủ</Text></Pressable>
       {pending.kind==='STAGING'&&<Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('DISCARD')}><Text style={styles.action}>Bỏ ảnh chưa gửi</Text></Pressable>}</>}
     {busy&&<ActivityIndicator/>}{error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}{notice?<Text accessibilityLiveRegion="polite" style={styles.text}>{notice}</Text>:null}
@@ -108,7 +177,9 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     catch(failure){if(live.current)setError(message(failure));}
     finally{running.current=false;if(live.current)setBusy(false);}
   }
-  const canReplace=!!pending&&!pending.prior&&(pending.kind==='RESERVE'||pending.kind==='UPLOAD')&&pending.reference.assignmentId===load.assignment.id&&pending.reference.assignmentVersion===load.assignment.version&&pending.reference.parcelId===binding.parcelId&&pending.reference.shipmentId===binding.shipmentId;
+  const selected = { assignmentId: load.assignment.id, assignmentVersion: load.assignment.version, ...binding };
+  const canReplace = !!pending && !pending.prior && (pending.kind === 'RESERVE' || pending.kind === 'UPLOAD')
+    && sameCompletionReference(pending.reference, selected);
   const barcode=load.labels.find(label=>label.parcelId===binding.parcelId&&label.shipmentId===binding.shipmentId)?.barcode;
   return <View ref={panel} collapsable={false} style={styles.section} testID="courier-delivery-completion">
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={onClose}><Text style={styles.action}>Quay lại danh sách kiện</Text></Pressable>
@@ -122,7 +193,17 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
         <Text style={styles.action}>Thử xóa lại ảnh tạm</Text>
       </Pressable>
     </>}
-    <CourierDeliveryCompletionRecovery service={service} refreshSequence={sequence} onResolved={value=>{if(value.assignmentId===load.assignment.id&&value.assignmentVersion===load.assignment.version&&value.parcelId===binding.parcelId&&value.shipmentId===binding.shipmentId){setDetail(value);setChecked(false);}void service.pending().then(original=>{if(live.current)setPending(original);}).catch(failure=>{if(live.current)setError(message(failure));});}}/>
+    <CourierDeliveryCompletionRecovery
+      service={service}
+      selected={selected}
+      key={sequence}
+      onPendingChange={setPending}
+      onResolved={value => {
+        if (!sameCompletionReference(value, selected)) return;
+        setDetail(value);
+        setChecked(false);
+      }}
+    />
     {detail?.state==='NONE'&&!detail.acceptedPodId&&(!pending||canReplace)&&<>
       {canReplace&&<Text style={styles.text}>Ảnh cũ chưa được máy chủ chấp nhận. Bạn có thể chụp ảnh thay thế; yêu cầu cũ được giữ đến khi máy chủ xác nhận.</Text>}
       <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>
@@ -131,7 +212,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
         <Pressable accessibilityRole="button" disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
       {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} onLayout={revealActions} accessibilityLabel="Ảnh POD vừa chụp"/>
         <Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void run(async()=>{
-          const value = await (canReplace ? service.replacePhoto(load,binding,photo) : service.sendPhoto(load,binding,photo));
+          const value = await (canReplace ? service.replacePhoto(load,binding,photo,pending) : service.sendPhoto(load,binding,photo));
           clearLocalPhoto();
           return value;
         })}><Text style={styles.primaryText}>{canReplace?'Gửi ảnh thay thế':'Gửi ảnh POD này'}</Text></Pressable>
