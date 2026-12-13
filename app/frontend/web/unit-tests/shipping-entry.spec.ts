@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { centimetresToMillimetres, emptyParcel, parcelServiceIssues, parcelTotals, quotedFeeBreakdown } from '../src/customer/shipping-entry';
+import { centimetresToMillimetres, emptyParcel, parcelServiceIssues, parcelTotals, quotedFeeBreakdown, quoteMatchesParcels } from '../src/customer/shipping-entry';
 import type { PilotCatalog, PilotQuote } from '../src/customer/client';
 const parcel = { description: 'Synthetic box', quantity: 3, weightGrams: 501, lengthMm: 123, widthMm: 100, heightMm: 100, declaredValueVnd: 100000 };
 
@@ -41,4 +41,18 @@ test('service preflight identifies the affected physical parcel without multiply
     'Kiện 2: trọng lượng thực vượt 20 kg.', 'Kiện 2: mỗi chiều không được vượt 100 cm.', 'Kiện 2: L + 2(R + C) vượt 200 cm.',
   ]);
   expect(parcelServiceIssues(Array.from({ length: 6 }, () => parcel), limits)).toEqual(['Dịch vụ nhận từ 1 đến 5 kiện.']);
+});
+
+test('a booked quote must match every measurement at the same parcel position', () => {
+  const second = { ...parcel, widthMm: 105 };
+  const booked = [parcel, second];
+  const quote = { parcels: booked.map(({ weightGrams, lengthMm, widthMm, heightMm }) =>
+    ({ widthMm, heightMm, weightGrams, lengthMm })) };
+  expect(quoteMatchesParcels(quote, booked)).toBe(true);
+  expect(quoteMatchesParcels(quote, [second, parcel])).toBe(false);
+  expect(quoteMatchesParcels(quote, [parcel])).toBe(false);
+  expect(quoteMatchesParcels(quote, [...booked, second])).toBe(false);
+  for (const field of ['weightGrams', 'lengthMm', 'widthMm', 'heightMm'] as const) {
+    expect(quoteMatchesParcels(quote, [parcel, { ...second, [field]: second[field] + 1 }])).toBe(false);
+  }
 });
