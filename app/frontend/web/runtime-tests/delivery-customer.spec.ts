@@ -82,26 +82,34 @@ test('completed Customer shipment and notice persist through the real browser wi
     await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
-  if (!organization) {
+  const panel = page.getByRole('tabpanel');
+  if (organization) {
+    const receivedAt = await panel.locator('.om-history time').getAttribute('datetime');
+    expect(receivedAt).toBeTruthy();
+    await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng', exact: true }).click();
+    await expect(panel).toContainText('Không cần bàn giao lại');
+    await expect(panel).not.toContainText('In nhãn và dán');
+    await expect(panel.locator('time')).toHaveAttribute('datetime', receivedAt!);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } else {
     await page.getByRole('tab', { name: 'Chứng từ', exact: true }).click();
-    const documents = page.getByRole('tabpanel');
-    await expect(documents.getByRole('heading', { name: 'Nhãn vận chuyển' })).toBeVisible();
-    await expect(documents).not.toContainText('Chưa có biên nhận bàn giao');
-    await expect(documents.getByRole('link', { name: /POD/ })).toHaveCount(0);
-    const [reopened] = await Promise.all([
-      page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).origin === origin
-        && new URL(r.url()).pathname === tracking && new URL(r.url()).searchParams.get('schemaVersion') === 'PRIVATE_DELIVERY_TRACKING_1'),
-      documents.getByRole('button', { name: 'Xem hành trình và kết quả giao hàng' }).press('Enter'),
-    ]);
-    expect(reopened.status()).toBe(200);
-    const current = await reopened.json() as typeof projection;
-    expect(current.completion.complete).toBe(true);
-    expect(current.events.flatMap(e => e.parcelIds).sort()).toEqual(parcels);
-    await expect(page).toHaveURL(origin + detail);
-    await expect(page.getByRole('tab', { name: 'Hành trình', selected: true })).toBeFocused();
-    await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
-    await expect(journey.locator('ol>li')).not.toHaveCount(0);
+    await expect(panel.getByRole('heading', { name: 'Nhãn vận chuyển' })).toBeVisible();
+    await expect(panel).not.toContainText('Chưa có biên nhận bàn giao');
+    await expect(panel.getByRole('link', { name: /POD/ })).toHaveCount(0);
   }
+  const [reopened] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).origin === origin
+      && new URL(r.url()).pathname === tracking && new URL(r.url()).searchParams.get('schemaVersion') === 'PRIVATE_DELIVERY_TRACKING_1'),
+    panel.getByRole('button', { name: 'Xem hành trình và kết quả giao hàng' }).press('Enter'),
+  ]);
+  expect(reopened.status()).toBe(200);
+  const current = await reopened.json() as typeof projection;
+  expect(current.completion.complete).toBe(true);
+  expect(current.events.flatMap(e => e.parcelIds).sort()).toEqual(parcels);
+  await expect(page).toHaveURL(origin + detail);
+  await expect(page.getByRole('tab', { name: 'Hành trình', selected: true })).toBeFocused();
+  await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
+  await expect(journey.locator('ol>li')).not.toHaveCount(0);
   await page.reload(); await expect(result.locator('ol>li')).toHaveCount(2);
   const requestReference = page.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true });
   await requestReference.press('Enter');

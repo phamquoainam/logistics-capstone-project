@@ -54,10 +54,19 @@ for (const width of [1280, 390]) {
 }
 
 /** Intercepted presentation regression only; never evidence of Carrier acceptance. */
-test('Merchant detail renders current Station event without rewriting Booking or UNPAID', async ({ page, context }) => {
+async function merchantDetail(context: BrowserContext, phase: 'accepted' | 'waiting' | 'legacy') {
   const api = await businessToolsFixture(context), item = toolsItem(), shipment = item.record.shipment;
   const handling: PilotHandling = { shipmentId: shipment.id, state: 'AT_STATION', version: 1, parcels: shipment.parcels.map(p => ({ parcelId: p.id, parcelNumber: p.parcelNumber, barcode: 'AP-P-' + p.id.replaceAll('-', ''), state: 'AT_STATION' })), events: [{ id: toolsId(500), type: 'CARRIER_ACCEPTED_AT_STATION', stationCode: shipment.quote.route.dropOffCode, occurredAt: shipment.createdAt, provenance: 'SIMULATION' }], labelAvailable: true, simulation: true };
-  const data = { ...toolsPage([item]), schemaVersion: 'ORGANIZATION_MANAGEMENT_2', summary: { ...toolsPage([item]).summary, waitingForHandover: '0' }, items: [{ ...item, status: 'AT_STATION', handling }] };
+  const original = toolsPage([item]);
+  const waiting: PilotHandling = {
+    ...handling, state: 'WAITING_FOR_HANDOVER', version: 0, events: [],
+    parcels: handling.parcels.map(p => ({ ...p, state: 'NOT_ACCEPTED' })),
+  };
+  const data = phase === 'legacy' ? original : {
+    ...original, schemaVersion: 'ORGANIZATION_MANAGEMENT_2',
+    summary: { ...original.summary, waitingForHandover: phase === 'accepted' ? '0' : '1' },
+    items: [phase === 'accepted' ? { ...item, status: 'AT_STATION', handling } : { ...item, handling: waiting }],
+  };
   const base = '/api/v1/merchant-organizations/' + toolsContext.organizationId;
   await context.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url()), path = url.pathname;
@@ -71,7 +80,12 @@ test('Merchant detail renders current Station event without rewriting Booking or
     return route.fallback();
   });
   await unavailableTracking(context, base, shipment.id);
-  await page.goto('/merchant/' + toolsContext.organizationId + '/shipments/' + shipment.id);
+  return { api, item, shipment, path: '/merchant/' + toolsContext.organizationId + '/shipments/' + shipment.id };
+}
+
+test('Merchant detail renders current Station event without rewriting Booking or UNPAID', async ({ page, context }) => {
+  const { api, item, shipment, path } = await merchantDetail(context, 'accepted');
+  await page.goto(path);
   await expect(page.locator('.pb-shipment-heading')).toContainText('Đã tiếp nhận tại Station');
   await expect(page.locator('.pb-shipment-heading')).toContainText('UNPAID');
   await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();
@@ -83,3 +97,46 @@ test('Merchant detail renders current Station event without rewriting Booking or
   expect(shipment.carrierState).toBe('NOT_ACCEPTED'); expect(item.record.obligation.state).toBe('UNPAID');
   expect(api.calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/refresh') && !c.path.endsWith('/csrf'))).toEqual([]);
 });
+
+for (const width of [390, 1280]) {
+  test('Business after intake shows receipt time and opens the journey without a second drop-off at ' + width, async ({ context, page }) => {
+    const { path, shipment } = await merchantDetail(context, 'accepted');
+    await page.setViewportSize({ width, height: 840 });
+    await page.goto(path + '?tab=handover');
+    const panel = page.getByRole('tabpanel');
+    await expect(panel).toContainText('Đã có sự kiện tiếp nhận đủ kiện');
+    await expect(panel).not.toContainText('In nhãn và dán');
+    await expect(panel).toContainText('Không cần bàn giao lại');
+    await expect(panel.locator('time')).toHaveAttribute('datetime', shipment.createdAt);
+    await expect(panel).toContainText(shipment.quote.route.dropOffCode);
+    const journey = panel.getByRole('button', { name: 'Xem hành trình và kết quả giao hàng' });
+    await journey.focus();
+    await page.keyboard.press('Enter');
+    const tab = page.getByRole('tab', { name: 'Hành trình', exact: true });
+    await expect(tab).toBeFocused();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(path + '?tab=tracking');
+    await expectUnavailableTracking(page);
+    await expect(panel).toContainText('Carrier đã tiếp nhận tại');
+    await expect(page.locator('.pb-shipment-heading')).toContainText('UNPAID');
+  });
+}
+
+for (const phase of ['waiting', 'legacy'] as const) {
+  test('Business only gives packing instructions with a current waiting record: ' + phase, async ({ context, page }) => {
+    const { path } = await merchantDetail(context, phase);
+    await page.goto(path + '?tab=handover');
+    const panel = page.getByRole('tabpanel');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('time')).toHaveCount(0);
+    await expect(panel).not.toContainText('Không cần bàn giao lại');
+    if (phase === 'waiting') {
+      await expect(panel).toContainText('In nhãn và dán đúng mã');
+      await expect(panel).toContainText('Chuẩn bị bàn giao');
+    } else {
+      await expect(panel).not.toContainText('In nhãn và dán');
+      await expect(panel).not.toContainText('Chuẩn bị bàn giao');
+      await expect(panel).toContainText('Chưa có thông tin tiếp nhận chi tiết');
+    }
+  });
+}
