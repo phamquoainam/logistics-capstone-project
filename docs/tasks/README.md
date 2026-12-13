@@ -1831,6 +1831,18 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **CUS-05.f · [PR182](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)**.
+  [bc076602](https://github.com/phamquoainam/logistics-capstone-project/commit/bc076602c337248a0cf10a60790dc38ff9597bd8)
+  giảm từ 6 xuống 3 câu SQL Orders mỗi lần đọc toàn vận đơn, giữ 4 lần kiểm tra hiệu lực nguồn. H2 73/73.
+  Business đổi tuyến `c811604e` trên `3295df62` đạt 8/8 Browser HTTPS, 1/1 PG18. Có một thông báo
+  chưa đọc đúng sự kiện trước khi mở Customer và một cảnh báo đối soát. Danh sách chờ giao sau đó đúng.
+  Personal `9e0cf623` trên `c59b89a2` đạt 2/2 Browser HTTPS, 1/1 PG18, gồm
+  [N01/N05](https://github.com/phamquoainam/logistics-capstone-project/commit/13ca16f0c5b70d484c36b1eaef26b01cee1820e6)
+  phân biệt mã không tồn tại với mất mạng và thử lại. Cả hai lượt dùng client HTTPS TEST và ClamAV thật.
+  Personal cũng ghi một cảnh báo đối soát nền sau khi tạo đúng thông báo.
+  Giữ lỗi đọc phản hồi 404 của Playwright ở `c665b715` và lượt gián đoạn `c60034bd`.
+  Còn Android Business, CI bản tích hợp cuối, merge và hậu kiểm.
+
 - **Hộp thông báo Personal và Business** · [c74fcd6a](https://github.com/phamquoainam/logistics-capstone-project/commit/c74fcd6a8664f7fc25163c8dde817ed640ae58c6)
   dừng truy vấn danh sách và số chưa đọc nếu người dùng đã rời trang hoặc tải lại khi đang kiểm tra quyền.
   Ba ca tái hiện đã qua trong 24/24 ca Edge dùng fixture. Trên nền PR182 `f445ceb6`, hai lượt HTTPS
