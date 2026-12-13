@@ -27,6 +27,20 @@ function SourceFacts({ data, item }: { data: BusinessPreparation; item: Organiza
     <p className="se-hint">Dữ liệu nguồn được gắn tại Booking. Kho Merchant và đợt nhập không phải Station hoặc đợt Carrier nhận hàng.</p>
   </section>;
 }
+// Management binds each Station event to its own copy of the Booking. Verify
+// that binding again before using its history and actions on the detail page.
+function sameBooking(detail: BusinessShipmentView, listed: BusinessShipmentView) {
+  const a = detail.shipment, b = listed.shipment;
+  const route = a.quote.route, other = b.quote.route;
+  return a.id === b.id && a.organizationId === b.organizationId && a.facilityId === b.facilityId
+    && a.preparationId === b.preparationId && a.preparationVersion === b.preparationVersion
+    && a.creatorAccountId === b.creatorAccountId && a.quote.id === b.quote.id
+    && a.totalVnd === b.totalVnd && detail.obligation.id === listed.obligation.id
+    && route.datasetVersion === other.datasetVersion && route.originCode === other.originCode
+    && route.destinationCode === other.destinationCode && route.dropOffCode === other.dropOffCode
+    && route.classification === other.classification
+    && a.parcels.length === b.parcels.length && a.parcels.every((parcel, i) => parcel.id === b.parcels[i].id);
+}
 type DetailProps = { context: BusinessContext; id: string };
 export function BusinessShipmentDetail({ context, id }: DetailProps) {
   return <ShipmentTrackingBoundary key={[context.organizationId, context.membershipId, context.authorityVersion, id].join(':')}>
@@ -47,7 +61,11 @@ function BusinessDetail({ context, id }: DetailProps) {
       const preparation = await customerClient.readBusinessPreparation(context, data.shipment.preparationId);
       const page = await customerClient.readOrganizationManagement(context, new URLSearchParams({ search: data.shipment.code }));
       const item = page.items.find(row => row.record.shipment.id === id);
-      if (!item || item.record.shipment.quote.id !== data.shipment.quote.id || item.record.shipment.totalVnd !== data.shipment.totalVnd || preparation.state !== 'BOOKED' || preparation.version !== data.shipment.preparationVersion + 1 || preparation.facilityId !== data.shipment.facilityId) throw new CustomerApiError('RESPONSE_INVALID');
+      if (!item || !sameBooking(data, item.record) || preparation.state !== 'BOOKED'
+          || preparation.version !== data.shipment.preparationVersion + 1 || preparation.facilityId !== data.shipment.facilityId) {
+        if (active) setResult({ key, error: 'Dữ liệu vận đơn chưa khớp. Hãy tải lại trước khi tiếp tục.' });
+        return;
+      }
       if (active) setResult({ key, data, preparation, item });
     }).catch(error => { if (active) setResult({ key, error: message(error) }); });
     return () => { active = false; };

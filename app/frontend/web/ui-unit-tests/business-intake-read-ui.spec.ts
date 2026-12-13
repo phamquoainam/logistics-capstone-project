@@ -1,6 +1,24 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { businessToolsFixture, toolsContext, toolsDraft, toolsItem, toolsPage, toolsId } from './support/business-tools-fixture';
 import type { PilotHandling } from '../src/customer/client';
+
+// A missing fixture falls through to a resource denial (404), which correctly
+// clears the entire detail. Here the Shipment is authorized but feeds are offline.
+async function unavailableTracking(context: BrowserContext, base: string, id: string) {
+  await context.route(url => url.pathname === base + '/shipments/' + id + '/tracking', route => {
+    const request = route.request();
+    expect(request.method()).toBe('GET');
+    expect(request.headers().authorization).toContain('Bearer ');
+    const schema = new URL(request.url()).searchParams.get('schemaVersion');
+    expect([null, 'PRIVATE_LINEHAUL_TRACKING_2', 'PRIVATE_DELIVERY_TRACKING_1']).toContain(schema);
+    return route.fulfill({ status: 503, headers: { 'Cache-Control': 'no-store' }, json: { code: 'TRACKING_SOURCE_UNAVAILABLE' } });
+  });
+}
+
+async function expectUnavailableTracking(page: Page) {
+  await expect(page.getByRole('alert').filter({ hasText: 'Chưa tải được nguồn hành trình' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Chưa đọc được nguồn xác nhận giao hàng' })).toBeVisible();
+}
 
 for (const width of [1280, 390]) {
   test('Business sharing retains Org scope and clears denied reference at width ' + width, async ({ page, context }) => {
@@ -20,8 +38,10 @@ for (const width of [1280, 390]) {
       }
       return route.fallback();
     });
+    await unavailableTracking(context, base, shipment.id);
     await page.setViewportSize({width,height:900});await page.goto('/merchant/'+toolsContext.organizationId+'/shipments/'+shipment.id+'?tab=tracking');
     await expect(page.locator('.pb-shipment-heading')).toContainText('Đã tiếp nhận tại Station');
+    await expectUnavailableTracking(page);
     const share=page.locator('.pt-share');await share.getByRole('button',{name:'Lấy mã tra cứu công khai',exact:true}).click();
     await expect(share.getByLabel('Mã tra cứu',{exact:true})).toHaveValue(reference);
     await expect(share.getByRole('link',{name:'Mở trang tra cứu',exact:true})).toHaveAttribute('href',new URL('/tracking#'+reference,page.url()).href);
@@ -48,10 +68,12 @@ test('Merchant detail renders current Station event without rewriting Booking or
     if (path === base + '/shipments/' + shipment.id + '/internal-history') return reply({ items: [], page: 0, size: 20, hasNext: false });
     return route.fallback();
   });
+  await unavailableTracking(context, base, shipment.id);
   await page.goto('/merchant/' + toolsContext.organizationId + '/shipments/' + shipment.id);
   await expect(page.locator('.pb-shipment-heading')).toContainText('Đã tiếp nhận tại Station');
   await expect(page.locator('.pb-shipment-heading')).toContainText('UNPAID');
   await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();
+  await expectUnavailableTracking(page);
   await expect(page.getByRole('tabpanel')).toContainText('Carrier đã tiếp nhận tại SIM-DROP-A1');
   await expect(page.getByRole('tabpanel')).not.toContainText('Chưa có sự kiện Carrier');
   await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng', exact: true }).click();
