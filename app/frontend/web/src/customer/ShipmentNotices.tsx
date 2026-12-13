@@ -31,7 +31,8 @@ function Entry({ scope, context }: { scope: string; context?: BusinessContext })
       const current = ++revision;
       try {
         const capability = await customerClient.shipmentNoticeCapability(context);
-        if (capability === 'SOURCE_NOT_READY') { if (active && current === revision) setValue({ unavailable: true }); return; }
+        if (!active || current !== revision) return;
+        if (capability === 'SOURCE_NOT_READY') { setValue({ unavailable: true }); return; }
         const count = await customerClient.shipmentNoticeUnread(context);
         if (active && current === revision) setValue({ count });
       } catch { if (active && current === revision) setValue({ unavailable: true }); }
@@ -72,7 +73,8 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
     async function load() {
       try {
         const capability = await customerClient.shipmentNoticeCapability(context);
-        if (capability === 'SOURCE_NOT_READY') { if (generation.current === current) { setResult({ revision, unavailable: true }); syncUnread(scope); } return; }
+        if (generation.current !== current) return;
+        if (capability === 'SOURCE_NOT_READY') { setResult({ revision, unavailable: true }); syncUnread(scope); return; }
         const [data, unread] = await Promise.all([customerClient.shipmentNotices(context, page), customerClient.shipmentNoticeUnread(context)]);
         if (generation.current === current) {
           setResult({ revision, data, unread });

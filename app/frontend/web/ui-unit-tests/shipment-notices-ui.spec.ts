@@ -226,3 +226,83 @@ for (const business of [false, true]) {
     });
   }
 }
+
+for (const business of [false, true]) {
+  test(`${business ? 'Business' : 'Personal'} stops inbox reads when navigation precedes capability approval`, async ({ page, context }) => {
+    const api = await setup(context, business);
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
+    await page.goto(api.path);
+    const entry = page.locator('.sn-entry');
+    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 1 chưa đọc');
+    await page.getByRole('link', { name: 'Xem hành trình', exact: true }).click();
+    await expect(page.locator('.sn-center')).toHaveCount(0);
+    await page.evaluate(() => navigator.locks.request('elogistics.customer.session', () => undefined));
+    const start = api.calls.length;
+    let resume!: () => void;
+    const pending = new Promise<void>(resolve => { resume = resolve; });
+    await context.route('**/shipment-notices/capability', async route => {
+      await pending;
+      await route.fallback();
+    }, { times: 1 });
+    const checking = page.waitForRequest('**/shipment-notices/capability');
+    await entry.click();
+    try {
+      await checking;
+      await expect(page.locator('.sn-center').getByRole('status')).toContainText('Đang kiểm tra nguồn');
+      await page.goBack();
+      await expect(page.locator('.sn-center')).toHaveCount(0);
+    } finally {
+      resume();
+    }
+    // Drain the capability request, its continuation, and any queued session work.
+    await page.evaluate(async () => {
+      await navigator.locks.request('elogistics.customer.session', () => undefined);
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      await navigator.locks.request('elogistics.customer.session', () => undefined);
+    });
+    expect(api.calls.slice(start).map(call => call.path.split('/').pop())).toEqual(['capability']);
+    await entry.click();
+    await expect(page.locator('.sn-unread strong')).toHaveText('1');
+    await expect(page.locator('.sn-list')).toHaveCount(1);
+    expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(0);
+  });
+}
+
+test('a newer reload supersedes both pending capability checks before private reads', async ({ page, context }) => {
+  const api = await setup(context, true);
+  await page.goto(api.path);
+  const reload = page.getByRole('button', { name: 'Tải lại thông báo' });
+  const unread = page.locator('.sn-unread strong');
+  await expect(unread).toHaveText('1');
+  const drain = async () => page.evaluate(() => navigator.locks.request('elogistics.customer.session', () => undefined));
+  await drain();
+  const followUps = (index: number) => api.calls.slice(index).filter(call => !call.path.endsWith('/capability'));
+  const initial = api.calls.length;
+  api.state.total = 2;
+  await reload.click();
+  await expect(unread).toHaveText('2');
+  await drain();
+  const oneReload = followUps(initial);
+  expect(oneReload.some(call => call.path.endsWith('/unread-count'))).toBe(true);
+  let resume!: () => void;
+  const pending = new Promise<void>(resolve => { resume = resolve; });
+  await context.route('**/shipment-notices/capability', async route => {
+    await pending;
+    await route.fallback();
+  }, { times: 1 });
+  const checking = page.waitForRequest('**/shipment-notices/capability');
+  const start = api.calls.length;
+  try {
+    await reload.click();
+    await checking;
+    await expect(page.locator('.sn-center').getByRole('status')).toContainText('Đang kiểm tra nguồn');
+    api.state.total = 3;
+    await reload.click();
+  } finally {
+    resume();
+  }
+  await expect(unread).toHaveText('3');
+  await expect(page.locator('.sn-entry')).toHaveAccessibleName('Thông báo vận đơn, 3 chưa đọc');
+  await drain();
+  expect(followUps(start)).toEqual(oneReload);
+});
