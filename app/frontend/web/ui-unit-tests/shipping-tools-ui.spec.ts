@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { checkLabelReauthorization } from './support/private-label-check';
 import type { BrowserContext, Page } from '@playwright/test';
 import { managementFixture } from './support/management-fixture';
 import { toolsCatalog } from './support/shipping-tools-fixture';
@@ -85,4 +86,11 @@ test('labels pagination keeps search and never includes Draft or fabricated rece
 for (const width of [1440, 390]) test(`tools stay within ${width}px and retain native keyboard-readable forms`, async ({ page, context }) => {
   await fixture(context); await page.setViewportSize({ width, height: 960 });
   for (const [path, name] of [['/personal/lookup?view=estimate', 'estimate'], ['/personal/lookup?view=coverage', 'coverage'], ['/personal/labels', 'labels']]) { await page.goto(path); await expect(page.getByRole('heading', { level: 1 })).toBeVisible(); if (name === 'labels') await expect(page.locator('.st-label-list tbody tr')).toHaveCount(2); else await expect(page.locator('.st-catalog,.st-estimate').first()).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.screenshot({ path: `../../../.demo/lookup-label-review/${name}-${width}.png`, fullPage: true, animations: 'disabled' }); }
+});
+
+test('Personal removes the previous private PDF during reauthorization and after denial', async ({ page, context }) => {
+  await fixture(context);
+  await page.goto('/personal/labels');
+  await page.getByRole('button', { name: 'Xem / In nhãn', exact: true }).first().click();
+  await checkLabelReauthorization(page);
 });
