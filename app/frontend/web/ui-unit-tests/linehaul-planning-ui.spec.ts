@@ -273,3 +273,23 @@ test('origin site directory can be refreshed after an outage or an empty scope',
   expect(read).toBe(3);
   expect(s.writes).toHaveLength(0);
 });
+
+test('Trip lookup identifies the original receipt even when the saved POST was not a replay', async ({ page }) => {
+  const state: State = { available: true, committed: false, canPrepare: true, writes: [], loseFirst: true };
+  await fixture(page, state);
+  await page.route('**/transfer-commands/*', async r => {
+    const key = state.writes[0].key;
+    expect(r.request().method()).toBe('GET');
+    expect(r.request().url()).toContain('/transfer-commands/' + key);
+    state.committed = true;
+    await r.fulfill({ json: { trip, receipt: { operationId: key, targetId: trip.id, operation: 'TRIP_CREATE',
+      committedVersion: 1, outcome: 'COMMITTED', replayed: false } } });
+  });
+  await page.goto('/ops/transfers');
+  await submitNewTrip(page);
+  await page.getByRole('button', { name: 'Tra cứu yêu cầu gốc' }).click();
+  await expect(page.getByRole('heading', { name: trip.code, exact: true })).toBeVisible();
+  await expect(page.getByText(/Đã lưu chuyến, phiên bản 1 · Biên nhận yêu cầu trước/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu' })).toHaveCount(0);
+  expect(state.writes).toHaveLength(1);
+});

@@ -45,7 +45,9 @@ export default function StationTransfers() {
   const [creating, setCreating] = useState(false), [manifest, setManifest] = useState(''), [driver, setDriver] = useState('');
   const [codeFilter, setCodeFilter] = useState(''), [driverFilter, setDriverFilter] = useState(''), [filters, setFilters] = useState<TripFilters>({});
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [position, setPosition] = useState(0);
-  const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [receipt, setReceipt] = useState<TripResult>();
+  const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [receipt, setReceipt] = useState<{
+    operation: TripResult['receipt']['operation']; committedVersion: number; fromHistory: boolean;
+  }>();
   const driverFilterRef = useRef<HTMLInputElement>(null);
   const [invalidDriver, setInvalidDriver] = useState(false);
   const lifetime = useRef({ active: true }), generation = useRef(0), running = useRef(false), pending = useRef<Pending | undefined>(undefined);
@@ -113,7 +115,7 @@ export default function StationTransfers() {
     }
     catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
   }
-  async function finish(result: TripResult, original: Pending, turn: number, owner: { active: boolean }) {
+  async function finish(result: TripResult, original: Pending, turn: number, owner: { active: boolean }, source: 'POST' | 'LOOKUP') {
     const current = () => owner.active && turn === generation.current;
     if (!current()) return;
     // The receipt is final. A failed refresh must not reopen the write or retain the previous assignment.
@@ -149,7 +151,9 @@ export default function StationTransfers() {
       if (list.status === 'rejected') throw list.reason;
       const verified = await readTripDriverOptions(original.site, trip.value, list.value.canPrepare, current);
       if (!current()) return;
-      setReceipt(result);
+      // GET returns the original POST receipt verbatim. Only a repeated write sets replayed.
+      const { operation, committedVersion, replayed } = result.receipt;
+      setReceipt({ operation, committedVersion, fromHistory: source === 'LOOKUP' || replayed });
       setDetail(verified.trip);
       setPage(list.value);
       setDrivers(verified.options);
@@ -170,13 +174,13 @@ export default function StationTransfers() {
       pending.current = { site, key: crypto.randomUUID(), operation: creating ? 'CREATE' : 'REASSIGN', command: creating && source ? { tripId: null, expectedVersion: 0, manifestId: source.id, manifestVersion: source.version, sealId: source.seal.id, driverId: driver } : { tripId: detail!.id, expectedVersion: detail!.version, manifestId: null, manifestVersion: 0, sealId: null, driverId: driver } };
     }
     const original = pending.current;if (!original) return;const turn = ++generation.current, owner = lifetime.current;running.current = true;setWriting(true);setError('');
-    try {await finish(await operationsClient.writeTransfer(original.site, original.operation, original.command, original.key), original, turn, owner);}
+    try {await finish(await operationsClient.writeTransfer(original.site, original.operation, original.command, original.key), original, turn, owner, 'POST');}
     catch (e) {if (owner.active && turn === generation.current) {if (pending.current && (!(e instanceof CustomerApiError) || e.code === 'OUTCOME_UNKNOWN' || e.code === 'RESPONSE_INVALID' || e.status === 0 || e.status >= 500)) {setUncertain(true);setError('Chưa xác định kết quả. Giữ nguyên yêu cầu để tra cứu hoặc thử lại cùng mã.');}else {pending.current = undefined;setUncertain(false);report(e);}}}
     finally {if (owner.active && turn === generation.current) setWriting(false);running.current = false;}
   }
   async function recover() {
     const original = pending.current;if (!original || running.current) return;const turn = ++generation.current, owner = lifetime.current;running.current = true;setWriting(true);setError('');
-    try {await finish(await operationsClient.transferCommand(original.site, original.key, original.operation, original.command), original, turn, owner);}
+    try {await finish(await operationsClient.transferCommand(original.site, original.key, original.operation, original.command), original, turn, owner, 'LOOKUP');}
     catch (e) {if (owner.active && turn === generation.current) {if (e instanceof CustomerApiError && e.status === 404) setError('Chưa thấy biên nhận. Thử lại đúng yêu cầu để xác định kết quả.');else report(e);}}
     finally {if (owner.active && turn === generation.current) setWriting(false);running.current = false;}
   }
@@ -186,7 +190,7 @@ export default function StationTransfers() {
     <div className="si-filters"><label>Station<select value={site} disabled={locked || !sites.length} onChange={e => {setSite(e.target.value);void load(e.target.value, {}, [undefined], 0);}}><option value="" disabled>Chọn Station</option>{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select></label><button disabled={locked} onClick={reload}>Tải lại</button>{page?.canPrepare && <button className="cp-primary" disabled={locked} onClick={() => void prepare()}>Lập chuyến</button>}</div>
     {error && <p role="alert">{error}</p>}{reading && <p role="status">Đang tải dữ liệu hiện hành…</p>}{!reading && !sites.length && !error && <p>Chưa có Station trong phạm vi được cấp.</p>}
     {uncertain && <div role="status"><p>Yêu cầu đang chờ xác định kết quả.</p><button disabled={writing} onClick={() => void recover()}>Tra cứu yêu cầu gốc</button><button disabled={writing} onClick={() => void submit(true)}>Thử lại đúng yêu cầu</button></div>}
-    {receipt && <p role="status">Đã lưu {receipt.receipt.operation === 'TRIP_CREATE' ? 'chuyến' : 'phân công'}, phiên bản {receipt.receipt.committedVersion}{receipt.receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}.</p>}
+    {receipt && <p role="status">Đã lưu {receipt.operation === 'TRIP_CREATE' ? 'chuyến' : 'phân công'}, phiên bản {receipt.committedVersion}{receipt.fromHistory ? ' · Biên nhận yêu cầu trước' : ''}.</p>}
     {page && <><form className="si-filters" role="search" aria-label="Lọc chuyến" onSubmit={e => {
       e.preventDefault();
       if (locked) return;

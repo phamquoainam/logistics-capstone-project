@@ -50,7 +50,7 @@ test('Ops recovers a committed Hub trip after response loss without posting twic
   await recover.click();
   const receipt = await read;
   expect(receipt.status()).toBe(200);
-  expect(await receipt.json()).toEqual({ trip: original.trip, receipt: { ...original.receipt, replayed: true } });
+  expect(await receipt.json()).toEqual(original);
   await expect(page.getByText(/Đã lưu chuyến, phiên bản 1 · Biên nhận yêu cầu trước/)).toBeVisible();
   await expect(page.getByRole('heading', { name: original.trip.code, exact: true })).toBeVisible();
   for (const barcode of input.barcodes) await expect(page.getByRole('cell', { name: barcode, exact: true })).toBeVisible();
@@ -58,7 +58,7 @@ test('Ops recovers a committed Hub trip after response loss without posting twic
   await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu' })).toHaveCount(0);
   expect(writes).toBe(1);
   writeFileSync(resolve(directory, 'transfer-create-safe.json'), JSON.stringify({
-    create: response.status(), receipt: receipt.status(), writes, replayed: true, sameTrip: true,
+    create: response.status(), receipt: receipt.status(), writes, originalReceipt: true, sameTrip: true,
     parcelCount: original.trip.items.length,
   }), { flag: 'wx' });
 });

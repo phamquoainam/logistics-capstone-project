@@ -105,7 +105,7 @@ final class CurrentLegCommandPostgresCases {
                 var key = LinehaulOnwardFinalPostgresCases.createTripWithLostResponse(fixture, hub, staffName,
                     password, scope.until(), sealed.manifest().id(), sealed.manifest().seal().id(), driver, labels);
                 trip = ops.execute("scoped-issued-ops", UUID.randomUUID(), c -> planning.recover(c, hub, key));
-                assertTrue(trip.receipt().replayed());
+                assertFalse(trip.receipt().replayed(), "COMMAND returns the original create result");
                 assertEquals(key, trip.receipt().operationId());
                 assertEquals(trip.trip().id(), trip.receipt().targetId());
                 assertEquals(driver, trip.trip().assignment().driverId());
