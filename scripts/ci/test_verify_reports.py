@@ -367,8 +367,8 @@ class ReportGuardTests(unittest.TestCase):
         # The Operations Web entry binding adds one required Host test in each database mode.
         # Three post-browser notice probe tests are required in both database modes.
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1480, 17),
-                                      ('postgres', 2179, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1484, 17),
+                                      ('postgres', 2183, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
