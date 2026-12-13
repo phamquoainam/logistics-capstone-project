@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 import { CourierApiError, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
 import { incidentTripFromContext, parseCourierIncidentContextPage, type CourierIncidentTrip } from './courierIncidentContexts';
 import { courierOrigin } from '../../platform/api/courierOrigin';
-import { validPendingCourierIncident, type CourierIncidentStore, type PendingCourierIncident } from '../../platform/secure-storage/courierIncidentStorage';
+import { samePendingIncident, validPendingCourierIncident, type CourierIncidentStore, type PendingCourierIncident } from '../../platform/secure-storage/courierIncidentStorage';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { deliveryUuid } from '../delivery/courierDeliveryAssignments';
 import { incidentVersion, validIncidentInput, parseCourierIncidentHistory, parseCourierIncidentResult,
@@ -161,14 +161,33 @@ export class CourierIncidentService {
       return result;
     } catch (failure) { if (failure instanceof CourierApiError && failure.status !== 502) throw failure; throw invalid(); }
   }
+  private async requirePending(trip: CourierIncidentTrip, expected: PendingCourierIncident, requireCurrent: () => void) {
+    requireCurrent();
+    const saved = await this.pending(trip);
+    requireCurrent();
+    if (!saved || !samePendingIncident(saved, expected)) throw new Error('INCIDENT_PENDING_CHANGED');
+    return saved;
+  }
   private async accepted(value: unknown, original: PendingCourierIncident, trip: CourierIncidentTrip, requireCurrent: () => void) {
-    requireCurrent(); const result = this.result(value, original, trip);
-    await this.store.clearPending(); requireCurrent(); return result;
+    requireCurrent();
+    const result = this.result(value, original, trip);
+    await this.store.clearPending(original);
+    requireCurrent();
+    return result;
   }
   private async send(original: PendingCourierIncident, trip: CourierIncidentTrip, requireCurrent: () => void) {
-    const value = await this.authorized<CourierIncidentReadResult>(token => original.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_2'
-      ? this.api.reportCourierIncident2 ? this.api.reportCourierIncident2(token, original.tripId, original.originalKey, original.tripVersion, original.input) : Promise.reject(unavailable())
-      : this.api.reportCourierIncident ? this.api.reportCourierIncident(token, original.tripId, original.originalKey, original.tripVersion, original.input) : Promise.reject(unavailable()), requireCurrent);
+    const value = await this.authorized<CourierIncidentReadResult>(async token => {
+      // Authentication may have waited for refresh. Check the exact command
+      // again on every dispatch, including after an unknown original result.
+      await this.requirePending(trip, original, requireCurrent);
+      requireCurrent();
+      if (original.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_2') {
+        if (!this.api.reportCourierIncident2) throw unavailable();
+        return this.api.reportCourierIncident2(token, original.tripId, original.originalKey, original.tripVersion, original.input);
+      }
+      if (!this.api.reportCourierIncident) throw unavailable();
+      return this.api.reportCourierIncident(token, original.tripId, original.originalKey, original.tripVersion, original.input);
+    }, requireCurrent);
     if (original.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_2' && !value.receipt.replayed
       && value.report.handlingPolicyStatus !== 'CONFIGURED') throw invalid();
     return this.accepted(value, original, trip, requireCurrent);
@@ -178,44 +197,38 @@ export class CourierIncidentService {
       ? this.api.getCourierIncidentCommand2 ? this.api.getCourierIncidentCommand2(token, original.originalKey) : Promise.reject(unavailable())
       : this.api.getCourierIncidentCommand ? this.api.getCourierIncidentCommand(token, original.originalKey) : Promise.reject(unavailable()), requireCurrent);
   }
-  /** Never repeats a write. Classify a missing original only after fresh own
-   * context/history; hidden foreign or unavailable scope must not retain UI data. */
-  async reconcile(trip: CourierIncidentTrip): Promise<CourierIncidentReadResult> {
+  /** Read the original wire view, including after a feature-mode change. */
+  reconcile(trip: CourierIncidentTrip, expected: PendingCourierIncident): Promise<CourierIncidentReadResult> {
+    return this.recover(trip, expected, false);
+  }
+  /** Explicit user action only. Never substitute a second intent on the same Trip. */
+  retry(trip: CourierIncidentTrip, expected: PendingCourierIncident): Promise<CourierIncidentReadResult> {
+    return this.recover(trip, expected, true);
+  }
+  private recover(trip: CourierIncidentTrip, expected: PendingCourierIncident, resend: boolean) {
     return this.exclusive(async () => {
-      const requireCurrent = this.guard(), original = await this.pending(trip);
-      if (!original) throw new Error('INCIDENT_NO_PENDING'); requireCurrent();
+      const requireCurrent = this.guard();
+      const original = await this.requirePending(trip, expected, requireCurrent);
       let value: CourierIncidentReadResult;
       try { value = await this.originalResult(original, requireCurrent); }
       catch (failure) {
         requireCurrent();
         if (!(failure instanceof CourierApiError) || failure.status !== 404) throw failure;
+        if (resend && !this.canRetry(original)) throw new Error('INCIDENT_PENDING_VERSION_MISMATCH');
         const current = await this.findCurrentContext(original.tripId, requireCurrent);
-        await this.pending(current); requireCurrent();
-        await this.history(current); requireCurrent();
-        throw new CourierIncidentOriginalUnknown();
+        await this.requirePending(current, original, requireCurrent);
+        requireCurrent();
+        await this.history(current);
+        requireCurrent();
+        if (!resend) {
+          await this.requirePending(current, original, requireCurrent);
+          requireCurrent();
+          throw new CourierIncidentOriginalUnknown();
+        }
+        if (current.state === 'RECEIVED') throw new CourierApiError({ status: 409, code: 'STATE_CONFLICT' });
+        return this.send(original, current, requireCurrent);
       }
       return this.accepted(value, original, trip, requireCurrent);
-    });
-  }
-  /** Explicit retry first reconciles; only verified current own authority permits
-   * repeating the exact saved key/input/version after an unknown-result404. */
-  async retry(trip: CourierIncidentTrip): Promise<CourierIncidentReadResult> {
-    return this.exclusive(async () => {
-      const requireCurrent = this.guard(), original = await this.pending(trip);
-      if (!original) throw new Error('INCIDENT_NO_PENDING'); requireCurrent();
-      try {
-        const value = await this.originalResult(original, requireCurrent);
-        return await this.accepted(value, original, trip, requireCurrent);
-      } catch (failure) {
-        if (!(failure instanceof CourierApiError) || failure.status !== 404) throw failure;
-      }
-      // Recovery reads use the original wire view. A feature-mode change never
-      // upgrades/downgrades an unknown write or creates a replacement key.
-      if (!this.canRetry(original)) throw new Error('INCIDENT_PENDING_VERSION_MISMATCH');
-      const current = await this.findCurrentContext(original.tripId, requireCurrent);
-      await this.pending(current); requireCurrent();
-      await this.history(current); requireCurrent();
-      return this.send(original, current, requireCurrent);
     });
   }
 }

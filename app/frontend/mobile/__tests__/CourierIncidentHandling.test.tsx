@@ -3,7 +3,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import { CourierIncidentService } from '../src/features/incidents/courierIncidentService';
 import { CourierIncidentPanel } from '../src/features/incidents/CourierIncidentPanel';
-import { incidentTripFromContext } from '../src/features/incidents/courierIncidentContexts';
+import { incidentTripFromContext, type CourierIncidentContextPage } from '../src/features/incidents/courierIncidentContexts';
 import { ExpoCourierIncidentStore, validPendingCourierIncident } from '../src/platform/secure-storage/courierIncidentStorage';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import {
@@ -109,7 +109,7 @@ function fixture(handlingV2=true) {
   const session={getSnapshot:()=>snapshot,subscribe:(listener:(value:CourierAuthSnapshot)=>void)=>{listeners.add(listener);return()=>{listeners.delete(listener);};},
     runAuthenticated:async<T,>(work:(token:string)=>Promise<T>)=>work('native-fixture')};
   const api={origin:'https://localhost:5443',
-    getCourierIncidentTripContexts:jest.fn(async()=>({schemaVersion:'LINEHAUL_INCIDENT_CONTEXT_PAGE_1' as const,availability:'AVAILABLE' as const,items:[context],nextAfter:null})),
+    getCourierIncidentTripContexts:jest.fn(async(): Promise<CourierIncidentContextPage> =>({schemaVersion:'LINEHAUL_INCIDENT_CONTEXT_PAGE_1' as const,availability:'AVAILABLE' as const,items:[context],nextAfter:null})),
     getCourierIncidentHistory:jest.fn(async()=>({schemaVersion:'LINEHAUL_INCIDENT_HISTORY_1' as const,tripId:TRIP,items:[],total:0,nextAfterSequence:null})),
     getCourierIncidentHistory2:jest.fn(async()=>({schemaVersion:'LINEHAUL_INCIDENT_HISTORY_2' as const,tripId:TRIP,items:[report()],total:1,nextAfterSequence:null})),
     reportCourierIncident:jest.fn(async()=>legacyResult()),reportCourierIncident2:jest.fn(async()=>result()),
@@ -147,7 +147,7 @@ it('keeps the exact saved v2 key/input/version across restart, unknown404, fresh
   const saved=JSON.stringify(await f.store.getPending());f.service.dispose();const restarted=f.build();
   f.api.getCourierIncidentCommand2.mockRejectedValue(new CourierApiError({status:404,code:'RESOURCE_NOT_FOUND'}));
   f.api.reportCourierIncident2.mockImplementation(async()=>{expect(JSON.stringify(await f.store.getPending())).toBe(saved);return result();});
-  await expect(restarted.retry(f.trip)).resolves.toMatchObject({report:{reportId:REPORT}});
+  await expect(restarted.retry(f.trip, (await f.store.getPending())!)).resolves.toMatchObject({report:{reportId:REPORT}});
   expect(f.api.reportCourierIncident2).toHaveBeenLastCalledWith('native-fixture',TRIP,KEY,4,input());
   expect(f.api.getCourierIncidentTripContexts).toHaveBeenCalledTimes(1);expect(f.api.getCourierIncidentHistory2).toHaveBeenCalledTimes(1);
   expect(f.api.getCourierIncidentCommand).not.toHaveBeenCalled();expect(f.key).toHaveBeenCalledTimes(1);expect(await f.store.getPending()).toBeNull();
@@ -156,10 +156,10 @@ it('retains an unknown original v1 request during v2 upgrade and refuses protoco
   const f=fixture(false);f.api.reportCourierIncident.mockRejectedValue(new Error('network'));
   await expect(f.service.report(f.trip,'INCIDENT',report().reason)).rejects.toThrow('network');const saved=JSON.stringify(await f.store.getPending());
   f.api.getCourierIncidentCommand.mockRejectedValue(new CourierApiError({status:404,code:'RESOURCE_NOT_FOUND'}));
-  const upgraded=f.build(true);await expect(upgraded.retry(f.trip)).rejects.toThrow('INCIDENT_PENDING_VERSION_MISMATCH');
+  const upgraded=f.build(true);await expect(upgraded.retry(f.trip, (await f.store.getPending())!)).rejects.toThrow('INCIDENT_PENDING_VERSION_MISMATCH');
   expect(JSON.stringify(await f.store.getPending())).toBe(saved);expect(f.api.reportCourierIncident2).not.toHaveBeenCalled();expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1);
   expect(f.api.getCourierIncidentCommand2).not.toHaveBeenCalled();expect(f.key).toHaveBeenCalledTimes(1);
-  f.api.getCourierIncidentCommand.mockResolvedValue(legacyResult());await expect(upgraded.reconcile(f.trip)).resolves.toMatchObject({report:{schemaVersion:'LINEHAUL_INCIDENT_REPORT_1'}});
+  f.api.getCourierIncidentCommand.mockResolvedValue(legacyResult());await expect(upgraded.reconcile(f.trip, (await f.store.getPending())!)).resolves.toMatchObject({report:{schemaVersion:'LINEHAUL_INCIDENT_REPORT_1'}});
   expect(await f.store.getPending()).toBeNull();
 });
 it('retains v2 intent when disabling v2 and rejects corrupt/unknown journal protocols without deletion',async()=>{
@@ -168,7 +168,7 @@ it('retains v2 intent when disabling v2 and rejects corrupt/unknown journal prot
   expect(validPendingCourierIncident(original)).toBe(true);
   for(const change of [{view:'INCIDENT_REPORT_1'},{schemaVersion:'LINEHAUL_INCIDENT_PENDING_3'},{policyVersion:1}])expect(validPendingCourierIncident({...original,...change})).toBe(false);
   f.api.getCourierIncidentCommand2.mockRejectedValue(new CourierApiError({status:404,code:'RESOURCE_NOT_FOUND'}));
-  await expect(f.build(false).retry(f.trip)).rejects.toThrow('INCIDENT_PENDING_VERSION_MISMATCH');
+  await expect(f.build(false).retry(f.trip, (await f.store.getPending())!)).rejects.toThrow('INCIDENT_PENDING_VERSION_MISMATCH');
   expect(await f.store.getPending()).toEqual(original);expect(f.api.reportCourierIncident).not.toHaveBeenCalled();
 });
 it('keeps mutable-status reads scoped and drops an in-flight result after session authority changes',async()=>{
@@ -243,4 +243,117 @@ it('does not accept a fresh v2 response without its required genuine handling ca
   await expect(f.service.report(f.trip,'INCIDENT',report().reason)).rejects.toMatchObject({status:502});
   expect(await f.store.getPending()).toMatchObject({schemaVersion:'LINEHAUL_INCIDENT_PENDING_2',originalKey:KEY});
   expect(f.api.reportCourierIncident).not.toHaveBeenCalled();
+});
+
+async function unresolvedReport() {
+  const f = fixture();
+  f.api.reportCourierIncident2.mockRejectedValueOnce(new Error('lost'));
+  await expect(f.service.report(f.trip, 'INCIDENT', report().reason)).rejects.toThrow('lost');
+  f.api.reportCourierIncident2.mockClear();
+  const saved = (await f.store.getPending())!;
+  const replacement = { ...saved, originalKey: id('d'), input: { ...saved.input, reason: 'Later report' } };
+  const change = (next = replacement) => {
+    const [slot] = Array.from(mockSecure.keys());
+    mockSecure.set(slot, JSON.stringify(next));
+  };
+  return { ...f, saved, replacement, change };
+}
+it.each(['Gửi lại đúng báo cáo đã lưu', 'Kiểm tra kết quả báo cáo đã lưu'])(
+  'refuses a different pending report on the same Trip for %s', async action => {
+    const f = await unresolvedReport();
+    f.api.getCourierIncidentCommand2.mockRejectedValue(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
+    const ui = await render(<CourierIncidentPanel service={f.service} trip={f.trip}/>);
+    const button = await ui.findByText(action);
+    f.change();
+    await fireEvent.press(button);
+    expect(f.api.getCourierIncidentCommand2).not.toHaveBeenCalled();
+    expect(f.api.reportCourierIncident2).not.toHaveBeenCalled();
+    expect(await f.store.getPending()).toEqual(f.replacement);
+    expect(ui.getByText(/Báo cáo đang chờ đã thay đổi/)).toBeTruthy();
+    expect(ui.queryByText('Gửi lại đúng báo cáo đã lưu')).toBeNull();
+    await fireEvent.press(ui.getByText('Làm mới báo cáo chuyến'));
+    expect(await ui.findByText('Gửi lại đúng báo cáo đã lưu')).toBeTruthy();
+    expect(f.api.getCourierIncidentCommand2).not.toHaveBeenCalled();
+  });
+it.each(['key', 'reason', 'version', 'removed'])('rechecks the pending %s after fresh own history before POST', async field => {
+  const f = await unresolvedReport();
+  f.api.getCourierIncidentCommand2.mockRejectedValue(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
+  const history = await f.api.getCourierIncidentHistory2();
+  f.api.getCourierIncidentHistory2.mockImplementationOnce(async () => {
+    if (field === 'removed') mockSecure.clear();
+    else if (field === 'reason') f.change({ ...f.saved, input: f.replacement.input });
+    else if (field === 'version') f.change({ ...f.saved, tripVersion: 5 });
+    else f.change({ ...f.saved, originalKey: f.replacement.originalKey });
+    return history;
+  });
+  await expect(f.service.retry(f.trip, f.saved)).rejects.toThrow('INCIDENT_PENDING_CHANGED');
+  expect(f.api.reportCourierIncident2).not.toHaveBeenCalled();
+  expect(f.key).toHaveBeenCalledTimes(1);
+  expect(await f.store.getPending()).not.toEqual(f.saved);
+});
+it('does not erase a subsequent report on arrival of the old authoritative receipt', async () => {
+  const f = await unresolvedReport();
+  f.api.getCourierIncidentCommand2.mockImplementationOnce(async () => { f.change(); return result(); });
+  await expect(f.service.reconcile(f.trip, f.saved)).rejects.toThrow('INCIDENT_PENDING_CHANGED');
+  expect(await f.store.getPending()).toEqual(f.replacement);
+  expect(f.api.reportCourierIncident2).not.toHaveBeenCalled();
+});
+it('serializes first writes across two mounts sharing the incident slot, including after a rejected write', async () => {
+  const f = await unresolvedReport(), second = new ExpoCourierIncidentStore();
+  await expect(second.setPending(f.replacement)).rejects.toThrow('INCIDENT_PENDING_MUST_BE_RECOVERED');
+  await second.clearPending(f.saved);
+  const writes = await Promise.allSettled([f.store.setPending(f.saved), second.setPending(f.replacement)]);
+  expect(writes.map(item => item.status)).toEqual(['fulfilled', 'rejected']);
+  await expect(second.clearPending(f.replacement)).rejects.toThrow('INCIDENT_PENDING_CHANGED');
+  expect(await f.store.getPending()).toEqual(f.saved);
+});
+it('hides private history after unavailable fresh context during resend as well as during lookup', async () => {
+  const f = await unresolvedReport();
+  f.api.getCourierIncidentCommand2.mockRejectedValue(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
+  f.api.getCourierIncidentTripContexts.mockRejectedValue(new CourierApiError({ status: 503, code: 'TRANSFER_UNAVAILABLE' }));
+  const ui = await render(<CourierIncidentPanel service={f.service} trip={f.trip}/>);
+  await fireEvent.press(await ui.findByText('Gửi lại đúng báo cáo đã lưu'));
+  expect(f.api.getCourierIncidentTripContexts).toHaveBeenCalledTimes(1);
+  expect(ui.queryByText(report().reason)).toBeNull();
+  expect(ui.queryByText('Gửi lại đúng báo cáo đã lưu')).toBeNull();
+  expect(f.api.reportCourierIncident2).not.toHaveBeenCalled();
+  expect(await f.store.getPending()).toEqual(f.saved);
+});
+it('keeps only authorized original lookup after RECEIVED, including a trip that closes during recovery', async () => {
+  const f = await unresolvedReport();
+  f.api.getCourierIncidentCommand2.mockRejectedValueOnce(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
+  f.api.getCourierIncidentTripContexts.mockImplementationOnce(async () => ({
+    schemaVersion: 'LINEHAUL_INCIDENT_CONTEXT_PAGE_1', availability: 'AVAILABLE',
+    items: [{ ...f.context, lifecycleState: 'RECEIVED', tripVersion: 8 }], nextAfter: null,
+  }));
+  await expect(f.service.retry(f.trip, f.saved)).rejects.toMatchObject({ status: 409 });
+  expect(await f.store.getPending()).toEqual(f.saved);
+  const ui = await render(<CourierIncidentPanel service={f.service} trip={{ ...f.trip, state: 'RECEIVED', version: 8 }}/>);
+  expect(await ui.findByRole('button', { name: 'Gửi lại đúng báo cáo đã lưu' })).toBeDisabled();
+  await fireEvent.press(ui.getByText('Kiểm tra kết quả báo cáo đã lưu'));
+  await waitFor(() => expect(ui.getByText(/Đã ghi nhận báo cáo/)).toBeTruthy());
+  expect(f.api.getCourierIncidentCommand2).toHaveBeenLastCalledWith('native-fixture', KEY);
+  expect(await f.store.getPending()).toBeNull();
+  expect(f.api.reportCourierIncident2).not.toHaveBeenCalled();
+});
+it('withholds local report metadata and actions until own history is readable', async () => {
+  const f = await unresolvedReport();
+  f.api.getCourierIncidentHistory2.mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'TRANSFER_UNAVAILABLE' }));
+  const ui = await render(<CourierIncidentPanel service={f.service} trip={f.trip}/>);
+  await ui.findByRole('alert');
+  expect(ui.queryByText(/Có báo cáo cần kiểm tra kết quả/)).toBeNull();
+  expect(ui.queryByText('Gửi lại đúng báo cáo đã lưu')).toBeNull();
+  await fireEvent.press(ui.getByText('Làm mới báo cáo chuyến'));
+  expect(await ui.findByText(/Có báo cáo cần kiểm tra kết quả.*Báo sự cố.*Phiên bản chuyến 4/)).toBeTruthy();
+  expect(f.api.reportCourierIncident2).not.toHaveBeenCalled();
+  expect(await f.store.getPending()).toEqual(f.saved);
+});
+it('checks the slot again when the read-only original lookup returns unknown after a changed history read', async () => {
+  const f = await unresolvedReport();
+  f.api.getCourierIncidentCommand2.mockRejectedValue(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
+  const history = await f.api.getCourierIncidentHistory2();
+  f.api.getCourierIncidentHistory2.mockImplementationOnce(async () => { f.change(); return history; });
+  await expect(f.service.reconcile(f.trip, f.saved)).rejects.toThrow('INCIDENT_PENDING_CHANGED');
+  expect(f.api.reportCourierIncident2).not.toHaveBeenCalled();
+  expect(await f.store.getPending()).toEqual(f.replacement);
 });

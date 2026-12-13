@@ -18,12 +18,13 @@ function message(failure: unknown): string {
     if (failure.status === 412) return 'Phiên bản chuyến hoặc phân công đã thay đổi. Giữ nguyên yêu cầu gốc để khôi phục.';
   }
   if (failure instanceof Error) {
+    if (failure.message === 'INCIDENT_PENDING_CHANGED') return 'Báo cáo đang chờ đã thay đổi. Hãy làm mới báo cáo chuyến để kiểm tra lại.';
     if (failure.message === 'INCIDENT_PENDING_OTHER_CONTEXT') return 'Có báo cáo chưa rõ kết quả thuộc tài khoản, máy chủ hoặc phân công khác. Trở về đúng ngữ cảnh để khôi phục; chưa gửi báo cáo mới.';
     if (failure.message.includes('SECURE_STORAGE')) return 'Chưa thể lưu an toàn báo cáo trên thiết bị. Không gửi yêu cầu mới; hãy thử lại khi bộ nhớ an toàn sẵn sàng.';
     if (failure.message === 'INCIDENT_PENDING_CORRUPT') return 'Không đọc được yêu cầu đã lưu an toàn. Chưa thể gửi báo cáo mới.';
     if (failure.message === 'INCIDENT_PENDING_VERSION_MISMATCH') return 'Yêu cầu đã lưu thuộc chế độ báo cáo khác. Chỉ kiểm tra kết quả; chưa thể gửi lại hoặc tạo báo cáo mới.';
   }
-  return 'Chưa thể xác minh nguồn báo cáo. Hãy kiểm tra lại; yêu cầu đã gửi được giữ nguyên để khôi phục.';
+  return 'Chưa thể xác minh báo cáo. Hãy làm mới báo cáo chuyến để kiểm tra lại.';
 }
 export function CourierIncidentPanel({ service, trip, disabled = false }: {
   service: CourierIncidentService; trip: CourierIncidentTrip; disabled?: boolean;
@@ -38,7 +39,7 @@ function IncidentState({ service, trip, disabled }: { service: CourierIncidentSe
   const [pendingUnavailable, setPendingUnavailable] = useState(true), [denied, setDenied] = useState(false);
   const live = useRef(false), running = useRef(false), generation = useRef(0);
   const refresh = useCallback(async () => {
-    const request = ++generation.current; setBusy(true); setError('');
+    const request = ++generation.current; setBusy(true); setError(''); setNotice('');
     const outcomes = await Promise.allSettled([service.history(trip), service.pending(trip)]);
     if (!live.current || request !== generation.current) return;
     const [history, original] = outcomes;
@@ -46,7 +47,7 @@ function IncidentState({ service, trip, disabled }: { service: CourierIncidentSe
     setPending(original.status === 'fulfilled' ? original.value : null);
     setPendingUnavailable(original.status !== 'fulfilled');
     const failure = history.status === 'rejected' ? history.reason : original.status === 'rejected' ? original.reason : null;
-    const noAccess = resourceDenied(failure);
+    const noAccess = history.status === 'rejected' || resourceDenied(failure);
     setDenied(noAccess);
     if (failure) { setError(message(failure)); if (noAccess) { setPage(null); setPending(null); setReason(''); setType(null); setNotice(''); } }
     setBusy(false);
@@ -57,7 +58,7 @@ function IncidentState({ service, trip, disabled }: { service: CourierIncidentSe
     void Promise.resolve().then(() => { if (live.current) return refresh(); });
     return invalidate;
   }, [refresh, invalidate]);
-  async function run(action: () => Promise<CourierIncidentReadResult>, originalLookup = false) {
+  async function run(action: () => Promise<CourierIncidentReadResult>, recovering = false) {
     if (running.current || disabled) return;
     running.current = true; setBusy(true); setError(''); setNotice('');
     const request = generation.current;
@@ -77,8 +78,10 @@ function IncidentState({ service, trip, disabled }: { service: CourierIncidentSe
       }
     } catch (failure) {
       if (!live.current || request !== generation.current) return;
-      setError(message(failure));
-      if (resourceDenied(failure) || originalLookup && !(failure instanceof CourierIncidentOriginalUnknown)) {
+      const readOnly = pending && (trip.state === 'RECEIVED' || !service.canRetry(pending));
+      setError(readOnly && failure instanceof CourierIncidentOriginalUnknown
+        ? 'Chưa tìm thấy kết quả yêu cầu gốc. Bạn chỉ có thể kiểm tra lại kết quả.' : message(failure));
+      if (resourceDenied(failure) || recovering && !(failure instanceof CourierIncidentOriginalUnknown)) {
         setPage(null); setPending(null); setReason(''); setType(null); setDenied(true);
       }
     } finally {
@@ -101,16 +104,16 @@ function IncidentState({ service, trip, disabled }: { service: CourierIncidentSe
   const blocked = busy || disabled || denied;
   return <View style={styles.section} testID="courier-linehaul-incidents">
     <Text accessibilityRole="header" style={styles.title}>Báo trễ và sự cố</Text>
-    <Text style={styles.text}>Đây là khai báo của Driver gắn với chuyến hiện hành. Đề nghị đổi hành trình chưa thay đổi tuyến; báo cáo không xác nhận đã xử lý sự cố.</Text>
+    <Text style={styles.text}>Khai báo gắn với chuyến hiện hành. Gửi đề nghị đổi hành trình không tự thay đổi tuyến.</Text>
     <Pressable accessibilityRole="button" disabled={busy || disabled} style={styles.button} onPress={() => void refresh()}><Text style={styles.action}>Làm mới báo cáo chuyến</Text></Pressable>
     {busy && <ActivityIndicator testID="incident-loading"/>}
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {notice ? <Text accessibilityLiveRegion="polite" style={styles.text}>{notice}</Text> : null}
-    {pending && !denied ? <View>
-      <Text style={styles.text}>Có báo cáo cần kiểm tra kết quả. Yêu cầu gốc được giữ nguyên.</Text>
-      <Pressable accessibilityRole="button" disabled={blocked} style={styles.button} onPress={() => void run(() => service.reconcile(trip), true)}><Text style={styles.action}>Kiểm tra kết quả báo cáo đã lưu</Text></Pressable>
+    {page && pending && !denied ? <View>
+      <Text style={styles.text}>Có báo cáo cần kiểm tra kết quả · {types.find(([code]) => code === pending.input.type)?.[1]} · Phiên bản chuyến {pending.tripVersion}</Text>
+      <Pressable accessibilityRole="button" disabled={blocked} style={styles.button} onPress={() => void run(() => service.reconcile(trip, pending), true)}><Text style={styles.action}>Kiểm tra kết quả báo cáo đã lưu</Text></Pressable>
       {!service.canRetry(pending) ? <Text style={styles.text}>Yêu cầu đã lưu thuộc chế độ báo cáo khác. Có thể kiểm tra kết quả, chưa thể gửi lại hay tạo báo cáo mới.</Text> : null}
-      <Pressable accessibilityRole="button" disabled={blocked || !service.canRetry(pending)} style={styles.button} onPress={() => void run(() => service.retry(trip))}><Text style={styles.action}>Gửi lại đúng báo cáo đã lưu</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={blocked || trip.state === 'RECEIVED' || !service.canRetry(pending)} style={styles.button} onPress={() => void run(() => service.retry(trip, pending), true)}><Text style={styles.action}>Gửi lại đúng báo cáo đã lưu</Text></Pressable>
     </View> : null}
     {page && !denied ? <>
       <Text style={styles.title}>Lịch sử khai báo của bạn</Text>
