@@ -11,9 +11,31 @@ let personalSupportShipmentPath = '', businessSupportShipmentPath = '';
 let facilityObservation: ReturnType<typeof observeFacilityTiming> | undefined;
 test.afterEach(({}, info) => { if (info.title === "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance") { facilityObservation?.finish(info.status ?? 'interrupted'); facilityObservation = undefined; } });
 
-function expectBundledLabel(zip: Buffer, pdf: Buffer) {
-  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
-  expect(zip.includes(pdf)).toBe(true);
+// Capture the exact API response while the UI is assembling the archive.
+// Never refetch a private label to stand in for the bytes used by the download.
+async function readBundleLabel(target: Page, path: string) {
+  const url = new URL(path, origin).href;
+  const response = await target.waitForResponse(r => r.url() === url && r.request().method() === 'GET');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']?.split(';')[0]).toBe('application/pdf');
+  const pdf = await response.body().catch(() => { throw new Error('Label response body unavailable'); });
+  expect(pdf.subarray(0, 5).equals(Buffer.from('%PDF-')), 'Label response signature').toBe(true);
+  return pdf;
+}
+
+function expectBundledLabel(zip: Buffer, pdf: Buffer, shipment: string) {
+  // labelZip stores one uncompressed file here. Compare its payload, not a substring of the archive.
+  expect(zip.readUInt32LE(0)).toBe(0x04034b50);
+  expect(zip.readUInt32LE(zip.length - 22)).toBe(0x06054b50);
+  expect(zip.readUInt16LE(zip.length - 12)).toBe(1);
+  expect(zip.readUInt16LE(8)).toBe(0);
+  const nameEnd = 30 + zip.readUInt16LE(26);
+  const start = nameEnd + zip.readUInt16LE(28);
+  const end = start + zip.readUInt32LE(18);
+  expect(zip.subarray(30, nameEnd).equals(Buffer.from('shipment-' + shipment + '.pdf')), 'Label filename').toBe(true);
+  expect(zip.readUInt32LE(22)).toBe(pdf.length);
+  expect(end).toBe(zip.readUInt32LE(zip.length - 6));
+  expect(zip.subarray(start, end).equals(pdf), 'Stored label differs from the authorized response').toBe(true);
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -572,16 +594,17 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     const originalUrl = await previewLink.getAttribute('href');
     if (!originalUrl?.startsWith('blob:')) throw new Error('Missing Business label before ZIP');
     await target.getByRole('checkbox', { name: 'Chọn nhãn trên trang', exact: true }).check();
-    const [businessBundle, businessRead] = await Promise.all([
+    const parcelsLink = target.locator('.om-table tbody').getByRole('link', { name: 'Kiện & mã barcode', exact: true });
+    const shipment = new URL((await parcelsLink.getAttribute('href'))!, origin).pathname.split('/').at(-1)!;
+    expect(/^[0-9a-f-]{36}$/.test(shipment)).toBe(true);
+    const businessLabelPath = '/api/v1/merchant-organizations/' + org + '/shipments/' + shipment + '/labels';
+    const [businessBundle, businessPdf] = await Promise.all([
       target.waitForEvent('download'),
-      target.waitForResponse(response => new URL(response.url()).pathname.endsWith('/labels') && response.request().method() === 'GET'),
+      readBundleLabel(target, businessLabelPath),
       target.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(),
     ]);
-    expect(businessRead.status()).toBe(200);
     const bundleBytes = readFileSync((await businessBundle.path())!);
-    expect(bundleBytes.readUInt32LE(0)).toBe(0x04034b50);
-    expect(bundleBytes.readUInt16LE(bundleBytes.length - 12)).toBe(1);
-    expectBundledLabel(bundleBytes, await businessRead.body());
+    expectBundledLabel(bundleBytes, businessPdf, shipment);
     await expect(previewLink).toHaveCount(0);
     await target.getByRole('button', { name: 'Xem / In PDF', exact: true }).click();
     await expect(previewLink).toHaveAttribute('href', /^blob:/);
@@ -589,7 +612,7 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     const beforeReprint = await previewLink.getAttribute('href');
     if (!beforeReprint) throw new Error('Missing Business label before reprint');
     const [reprint] = await Promise.all([
-      target.waitForResponse(response => response.url() === businessRead.url() && response.request().method() === 'GET'),
+      target.waitForResponse(response => response.url() === new URL(businessLabelPath, origin).href && response.request().method() === 'GET'),
       target.getByRole('button', { name: 'Xem / In PDF', exact: true }).press('Enter'),
     ]);
     expect(reprint.status()).toBe(200);
@@ -791,22 +814,21 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   const previousLabel = await labelLink.getAttribute('href');
   if (!previousLabel) throw new Error('Missing PDF before ZIP');
   await page.getByLabel('Chọn tất cả nhãn trên trang').check();
-  const [toolsZip, zipLabel] = await Promise.all([
+  const shipmentApiPath = '/api/v1/customer' + bookedPath.slice('/personal'.length);
+  const [toolsZip, personalPdf] = await Promise.all([
     page.waitForEvent('download'),
-    page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/labels.pdf') && response.request().method() === 'GET'),
+    readBundleLabel(page, shipmentApiPath + '/labels.pdf'),
     page.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(),
   ]);
-  expect(zipLabel.status()).toBe(200);
   await toolsZip.saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels.zip');
-  const toolsBytes = readFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels.zip'); expect(toolsBytes.readUInt32LE(0)).toBe(0x04034b50); expect(toolsBytes.readUInt16LE(toolsBytes.length - 12)).toBe(1);
-  expectBundledLabel(toolsBytes, await zipLabel.body());
+  const toolsBytes = readFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels.zip');
+  expectBundledLabel(toolsBytes, personalPdf, bookedPath.split('/').at(-1)!);
   await expect(labelLink).toHaveCount(0);
   await previewLabel();
   await expect(labelLink).not.toHaveAttribute('href', previousLabel);
   await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels-real.png', fullPage: true, animations: 'disabled' });
   await page.goto('/personal/lookup'); await page.getByLabel('Mã vận đơn', { exact: true }).fill(lookupCode + '\nAP-SIM-' + 'f'.repeat(32)); await page.locator('.st-search').getByRole('button', { name: 'Tra cứu vận đơn', exact: true }).click(); await expect(page.locator('.st-tracking-results>article')).toHaveCount(2); await expect(page.locator('.st-tracking-results')).toContainText('Không tìm thấy vận đơn phù hợp hoặc bạn không có quyền'); await expect(page.locator('.st-tracking-results')).not.toContainText('Synthetic pilot recipient');
   await page.getByRole('button', { name: 'Xem trạng thái & hành trình' }).click(); await expect(page.locator('.sl-timeline')).toContainText('Booking đã xác nhận'); await expect(page.locator('.sl-timeline')).not.toContainText('Carrier tiếp nhận');
-  const shipmentApiPath = '/api/v1/customer' + bookedPath.slice('/personal'.length);
   await page.getByRole('button', { name: 'Thu gọn hành trình', exact: true }).click();
   await expect(page.locator('.sl-timeline')).toHaveCount(0);
   const [freshHandling] = await Promise.all([
