@@ -19,7 +19,9 @@ async function setup(context: BrowserContext, business = false, multi = false) {
   }
   const handling: PilotHandling = { shipmentId: shipment.id, state: 'AT_STATION', version: 1, parcels: shipment.parcels.map(p => ({ parcelId: p.id, parcelNumber: p.parcelNumber, barcode: 'AP-P-' + p.id.replaceAll('-', ''), state: 'AT_STATION' })), events: [{ id: toolsId(890), type: 'CARRIER_ACCEPTED_AT_STATION', stationCode: shipment.quote.route.dropOffCode, occurredAt: shipment.createdAt, provenance: 'SIMULATION' }], labelAvailable: true, simulation: true };
   const base = business ? '/api/v1/merchant-organizations/' + toolsContext.organizationId : '/api/v1/customer';
-  const state = { delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, invalidDeliveryDate: false, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null, afterEventGate: undefined as Promise<void> | undefined }, calls: URL[] = [];
+  const state = {
+    managementMismatch: undefined as 'parcel' | 'preparation' | 'station' | 'obligation' | undefined,
+    delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, invalidDeliveryDate: false, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null, afterEventGate: undefined as Promise<void> | undefined }, calls: URL[] = [];
   const event = (n: number, type = 'HANDOVER_CONFIRMED') => ({ id: toolsId(900 + n), type, occurredAt: '2026-12-04T01:00:00Z', siteCode: ['ARRIVED', 'RECEIVING_CONFIRMED'].includes(type) ? 'DEST-HUB' : 'CURRENT-ORIGIN', parcelIds: [state.foreign ? toolsId(9999) : shipment.parcels[0].id] });
   await context.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url()), path = url.pathname;
@@ -49,7 +51,21 @@ async function setup(context: BrowserContext, business = false, multi = false) {
     if (path === base + '/shipments/' + shipment.id) return reply(record, 200, '"v1"');
     if (path === base + '/shipments/' + shipment.id + '/handling') return reply(handling);
     if (business && path === base + '/shipments') {
-      const item = { ...toolsItem(), record: businessRecord, status: 'AT_STATION' as const, handling }, data = toolsPage([item]);
+      // Keep each response internally consistent while changing only the second source.
+      const snapshot = structuredClone(businessRecord), station = structuredClone(handling);
+      if (state.managementMismatch === 'parcel') {
+        const other = toolsId(7788);
+        snapshot.shipment.parcels[1].id = other;
+        station.parcels[1].parcelId = other;
+        station.parcels[1].barcode = 'AP-P-' + other.replaceAll('-', '');
+      } else if (state.managementMismatch === 'preparation') {
+        snapshot.shipment.preparationId = snapshot.shipment.quote.preparationId = toolsId(7789);
+      } else if (state.managementMismatch === 'station') {
+        snapshot.shipment.quote.route.dropOffCode = station.events[0].stationCode = 'OTHER-ORIGIN';
+      } else if (state.managementMismatch === 'obligation') {
+        snapshot.obligation.id = toolsId(7790);
+      }
+      const item = { ...toolsItem(), record: snapshot, status: 'AT_STATION' as const, handling: station }, data = toolsPage([item]);
       data.schemaVersion = 'ORGANIZATION_MANAGEMENT_2'; data.summary.waitingForHandover = '0'; return reply(data);
     }
     if (business && path === base + '/shipment-preparations/' + toolsItem().record.shipment.preparationId) return reply({ ...toolsDraft(), input: shipment.input, state: 'BOOKED', version: 2, allowedActions: [] }, 200, '"v2"');
@@ -385,3 +401,23 @@ test('leaving the Business timeline cancels the legacy fallback after a late 503
   await expect(journey).toContainText('CURRENT-ORIGIN');
   expect(api.calls.map(url => url.searchParams.get('schemaVersion'))).toEqual(['PRIVATE_LINEHAUL_TRACKING_2']);
 });
+
+for (const mismatch of ['parcel', 'preparation', 'station', 'obligation'] as const) {
+  test('Business rejects conflicting ' + mismatch + ' in the Station record before opening Tracking', async ({ page, context }) => {
+    const api = await setup(context, true, true);
+    api.state.managementMismatch = mismatch;
+    await page.goto(api.path);
+    const detail = page.locator('.om-detail');
+    await expect(detail.locator('.pb-unpaid, [role=alert]').first()).toBeVisible();
+    await expect(detail.locator('.pb-unpaid')).toHaveCount(0);
+    await expect(detail.getByRole('alert')).toContainText('Dữ liệu vận đơn chưa khớp');
+    await expect(detail.getByRole('tabpanel')).toHaveCount(0);
+    expect(api.calls).toHaveLength(0);
+
+    api.state.managementMismatch = undefined;
+    await detail.getByRole('button', { name: 'Tải lại', exact: true }).click();
+    await expect(detail.locator('.pb-unpaid')).toHaveText('UNPAID');
+    await expect(detail.getByRole('tabpanel')).toContainText('Carrier đã tiếp nhận tại');
+    await expect(detail.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' })).toContainText('CURRENT-ORIGIN');
+  });
+}
