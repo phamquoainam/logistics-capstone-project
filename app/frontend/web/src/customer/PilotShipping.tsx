@@ -1,5 +1,5 @@
 import { quoteMatchesDraft } from './business-shipping-tools';
-import { parcelServiceIssues, quotedFeeBreakdown } from './shipping-entry';
+import { parcelServiceIssues, quotedFeeBreakdown, quoteMatchesParcels } from './shipping-entry';
 import { ShipmentManagement } from './ShipmentManagement';
 import { ShipmentTrackingBoundary } from './PrivateShipmentTimeline';
 import { HandlingBadge, HandlingDetail, useShipmentHandling } from './ShipmentHandling';
@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import { detailTabs, managementReturn, shipmentDate } from './shipment-management';
-import type { PilotCatalog, PilotQuoteView, PilotShipmentView, ShippingDraft, BusinessPreparation, BusinessQuoteView } from './client';
+import type { PilotCatalog, PilotRoute, PilotQuoteView, PilotShipmentView, ShippingDraft, BusinessPreparation, BusinessQuoteView } from './client';
 import type { BusinessContext } from './business-data';
 
 export const pilotMoney = (amount: number) => amount.toLocaleString('vi-VN') + ' VND';
@@ -17,7 +17,7 @@ function errorMessage(error: unknown) { const code = error instanceof CustomerAp
 export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, existingQuoteId }: { existingQuoteId?: string; draft: ShippingDraft | BusinessPreparation; business?: BusinessContext; onEdit?: () => void; preferredRoute?: { originCode: string; destinationCode: string } }) {
   const [catalog, setCatalog] = useState<Omit<PilotCatalog, 'bookingEnabled'> & { bookingEnabled: boolean }>(), [loadError, setLoadError] = useState(''), [revision, setRevision] = useState(0), [origin, setOrigin] = useState(''), [destination, setDestination] = useState(''), [ordinary, setOrdinary] = useState(false);
   const [quote, setQuote] = useState<PilotQuoteView | BusinessQuoteView>(), [remaining, setRemaining] = useState(0), [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState('');
-  const pending = useRef<{ kind: 'quote' | 'booking'; key: string; quoteId?: string } | undefined>(undefined), running = useRef(false), mounted = useRef(true), navigate = useNavigate();
+  const pending = useRef<{ kind: 'quote'; key: string; route: PilotRoute } | { kind: 'booking'; key: string; quoteId: string } | undefined>(undefined), running = useRef(false), mounted = useRef(true), navigate = useNavigate();
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { let active = true; setLoadError(''); (business ? customerClient.readBusinessCatalog(business).then(c => { if (!c.quoteEnabled || !c.tariff) throw new CustomerApiError('PILOT_DISABLED'); return { ...c, quoteEnabled: true as const, tariff: c.tariff }; }) : customerClient.readPilotCatalog()).then(c => { if (active) { setCatalog(c); if (!existingQuoteId) { setOrigin(preferredRoute?.originCode ?? c.coverage.routes[0]?.originCode ?? ''); setDestination(preferredRoute?.destinationCode ?? c.coverage.routes[0]?.destinationCode ?? ''); } } }).catch(e => { if (active) setLoadError(errorMessage(e)); }); return () => { active = false; }; }, [revision, preferredRoute?.originCode, preferredRoute?.destinationCode, business, existingQuoteId]);
   useEffect(() => {
@@ -31,9 +31,84 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
   useEffect(() => { if (!quote) return; const initial = Date.parse(quote.quote.expiresAt) - Date.parse(quote.serverTime), start = performance.now(); const tick = () => setRemaining(Math.max(0, Math.ceil((initial - (performance.now() - start)) / 1000))); tick(); const interval = window.setInterval(tick, 1000); return () => window.clearInterval(interval); }, [quote]);
   useEffect(() => { if (!uncertain) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [uncertain]);
   function rejected(e: unknown) { const unknown = e instanceof CustomerApiError && (e.code === 'OUTCOME_UNKNOWN' || e.status >= 500); setUncertain(unknown); setError(errorMessage(unknown ? new CustomerApiError('OUTCOME_UNKNOWN') : e)); if (!unknown) pending.current = undefined; if (e instanceof CustomerApiError && ['QUOTE_EXPIRED', 'QUOTE_CONSUMED', 'PRECONDITION_STALE'].includes(e.code)) setQuote(v => v ? { ...v, usable: false } : v); }
-  async function price() { if (running.current || pending.current || !catalog || parcelServiceIssues(draft.input.parcels, catalog.tariff).length || !ordinary) return; running.current = true; setBusy(true); setError(''); const key = crypto.randomUUID(); pending.current = { kind: 'quote', key }; try { const q = await (business ? customerClient.createBusinessQuote(business, draft as BusinessPreparation, origin, destination, ordinary, key) : customerClient.createPilotQuote(draft.id, draft.version, origin, destination, ordinary, key)); if (mounted.current) { pending.current = undefined; setQuote(q); } } catch (e) { if (mounted.current) rejected(e); } finally { running.current = false; if (mounted.current) setBusy(false); } }
+  function verifyQuote(view: PilotQuoteView | BusinessQuoteView, requested: PilotRoute) {
+    const q = view.quote;
+    const matchesDraft = 'preparationId' in q
+      ? 'organizationId' in draft && quoteMatchesDraft({ ...view, quote: q }, draft)
+      : 'accountId' in draft && q.draftId === draft.id && q.draftVersion === draft.version
+        && quoteMatchesParcels(q, draft.input.parcels);
+    if (!matchesDraft || q.route.originCode !== requested.originCode || q.route.destinationCode !== requested.destinationCode
+        || q.route.dropOffCode !== requested.dropOffCode || q.route.datasetVersion !== requested.datasetVersion
+        || q.route.classification !== requested.classification) {
+      // A successful POST may already have committed. Only the original receipt may resolve it.
+      throw new CustomerApiError('OUTCOME_UNKNOWN');
+    }
+  }
+
+  async function price() {
+    if (running.current || pending.current || !catalog || !route || !ordinary
+        || parcelServiceIssues(draft.input.parcels, catalog.tariff).length) return;
+    running.current = true;
+    setBusy(true);
+    setError('');
+    setQuote(undefined);
+    const key = crypto.randomUUID();
+    pending.current = { kind: 'quote', key, route };
+    try {
+      const view = business
+        ? await customerClient.createBusinessQuote(business, draft as BusinessPreparation, origin, destination, ordinary, key)
+        : await customerClient.createPilotQuote(draft.id, draft.version, origin, destination, ordinary, key);
+      verifyQuote(view, route);
+      if (mounted.current) { pending.current = undefined; setQuote(view); }
+    } catch (error) {
+      if (mounted.current) rejected(error);
+    } finally {
+      running.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
   async function book() { if (running.current || pending.current || !quote?.usable || remaining <= 0) return; running.current = true; setBusy(true); setError(''); const key = crypto.randomUUID(); pending.current = { kind: 'booking', key, quoteId: quote.quote.id }; try { const result = await (business ? customerClient.confirmBusinessBooking(business, draft as BusinessPreparation, quote.quote.id, key) : customerClient.confirmPilotBooking(draft.id, draft.version, quote.quote.id, key)); if (mounted.current) { pending.current = undefined; navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + result.shipment.id, { replace: true }); } } catch (e) { if (mounted.current) rejected(e); } finally { running.current = false; if (mounted.current) setBusy(false); } }
-  async function resolve() { if (running.current || !pending.current) return; running.current = true; setBusy(true); const request = pending.current; try { if (request.kind === 'quote') { const r = await (business ? customerClient.businessShippingReceipt(business, 'quote', request.key) : customerClient.pilotQuoteReceipt(request.key)), q = await (business ? customerClient.readBusinessQuote(business, r.targetId) : customerClient.readPilotQuote(r.targetId)); if (('preparationId' in q.quote ? q.quote.preparationId : q.quote.draftId) !== draft.id || ('preparationVersion' in q.quote ? q.quote.preparationVersion : q.quote.draftVersion) !== draft.version) throw new CustomerApiError('RESPONSE_INVALID'); if (mounted.current) { setQuote(q); pending.current = undefined; setUncertain(false); setError(''); } } else { const r = await (business ? customerClient.businessShippingReceipt(business, 'booking', request.key) : customerClient.pilotBookingReceipt(request.key)), result = await (business ? customerClient.readBusinessShipment(business, r.targetId) : customerClient.readPilotShipment(r.targetId)); if (('preparationId' in result.shipment ? result.shipment.preparationId : result.shipment.draftId) !== draft.id || result.shipment.quote.id !== request.quoteId) throw new CustomerApiError('RESPONSE_INVALID'); if (mounted.current) { pending.current = undefined; setUncertain(false); navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + result.shipment.id, { replace: true }); } } } catch { if (mounted.current) setError('Chưa xác nhận được kết quả. Giữ nguyên trang và kiểm tra lại; không gửi thao tác mới.'); } finally { running.current = false; if (mounted.current) setBusy(false); } }
+  async function resolve() {
+    if (running.current || !pending.current) return;
+    running.current = true;
+    setBusy(true);
+    const request = pending.current;
+    try {
+      if (request.kind === 'quote') {
+        const receipt = business
+          ? await customerClient.businessShippingReceipt(business, 'quote', request.key)
+          : await customerClient.pilotQuoteReceipt(request.key);
+        const view = business
+          ? await customerClient.readBusinessQuote(business, receipt.targetId)
+          : await customerClient.readPilotQuote(receipt.targetId);
+        verifyQuote(view, request.route);
+        if (mounted.current) {
+          pending.current = undefined;
+          setQuote(view);
+          setUncertain(false);
+          setError('');
+        }
+      } else {
+        const receipt = business
+          ? await customerClient.businessShippingReceipt(business, 'booking', request.key)
+          : await customerClient.pilotBookingReceipt(request.key);
+        const { shipment } = business
+          ? await customerClient.readBusinessShipment(business, receipt.targetId)
+          : await customerClient.readPilotShipment(receipt.targetId);
+        if (('preparationId' in shipment ? shipment.preparationId : shipment.draftId) !== draft.id
+            || shipment.quote.id !== request.quoteId) throw new CustomerApiError('RESPONSE_INVALID');
+        if (mounted.current) {
+          pending.current = undefined;
+          navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + shipment.id, { replace: true });
+        }
+      }
+    } catch {
+      if (mounted.current) setError('Chưa xác nhận được kết quả. Giữ nguyên trang và kiểm tra lại, không gửi thao tác mới.');
+    } finally {
+      running.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
   const route = catalog?.coverage.routes.find(r => r.originCode === origin && r.destinationCode === destination);
   const issues = catalog ? parcelServiceIssues(draft.input.parcels, catalog.tariff) : [];
   return <section className="pw-panel pb-panel" aria-labelledby="pilot-booking-title"><h2 id="pilot-booking-title">Báo giá & đặt vận đơn mô phỏng</h2><p className="pw-small">Đường bộ tiêu chuẩn · Chỉ tuyến và điểm drop-off mô phỏng đã được duyệt.</p>{onEdit && <button type="button" className="pw-secondary pb-edit" disabled={busy || uncertain} onClick={() => { if (!running.current && !pending.current) onEdit(); }}>← Chỉnh sửa thông tin</button>}

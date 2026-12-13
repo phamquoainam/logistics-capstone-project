@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { toolsCatalog } from './support/shipping-tools-fixture';
 import type { BrowserContext, Page } from '@playwright/test';
 import { businessContextsFixture, organizationA } from './support/business-fixture';
 const account = '10000000-0000-4000-8000-000000000001', id = '10000000-0000-4000-8000-000000000002';
@@ -131,6 +132,72 @@ async function shippingFixture(context: BrowserContext, lostBooking = false, exp
   });
   return { api, bookings: () => bookings, quotes: () => quotes, managementRequests, exportRequests, trackingRequests, assignmentWrites: () => assignmentWrites };
 }
+
+for (const business of [false, true]) for (const fault of (business ? ['measurements', 'route', 'facility', 'drop-off'] : ['measurements', 'route', 'drop-off'])) {
+  test(`${business ? 'Business' : 'Personal'} binds quote recovery to the original ${fault}`, async ({ page, context }) => {
+    await shippingFixture(context);
+    if (!business) await page.route('**/customer/shipping-catalog', route => route.fulfill({ json: toolsCatalog }));
+    const base = '/api/v1/' + (business ? 'merchant-organizations/' + organizationA : 'customer');
+    const quoteId = '10000000-0000-4000-8000-000000000003';
+    const created = Date.now();
+    const quote = {
+      id: quoteId,
+      ...(business ? { organizationId: organizationA, facilityId: null, creatorAccountId: account, preparationId: id, preparationVersion: 1,
+        contractId: '10000000-0000-4000-8000-000000000005', contractVersion: 1 } : { accountId: account, draftId: id, draftVersion: 1 }),
+      tariffVersion: toolsCatalog.tariff.version, route: toolsCatalog.coverage.routes[0],
+      parcels: [{ weightGrams: 500, lengthMm: 101, widthMm: 101, heightMm: 101 }],
+      feeLines: [{ parcelNumber: 1, actualGrams: 500, chargeableGrams: 500, feeVnd: 25000 }],
+      totalVnd: 25000, taxTreatment: toolsCatalog.tariff.taxTreatment,
+      createdAt: new Date(created).toISOString(), expiresAt: new Date(created + 900000).toISOString(), consumedBy: null,
+    };
+    const wrong = (() => {
+      switch (fault) {
+        case 'route': return { ...quote, route: toolsCatalog.coverage.routes[1] };
+        case 'drop-off': return { ...quote, route: { ...quote.route, dropOffCode: 'SIM-DROP-A2' } };
+        case 'facility': return { ...quote, facilityId: '10000000-0000-4000-8000-000000000007' };
+        default: return { ...quote, parcels: [{ ...quote.parcels[0], lengthMm: 102 }] };
+      }
+    })();
+    const view = (value: typeof quote) => ({ quote: value, usable: true, serverTime: quote.createdAt });
+    const headers = { 'Cache-Control': 'no-store' };
+    const keys: string[] = [], receipts: string[] = [];
+    let reads = 0, bookings = 0;
+    await page.route('**' + base + '/**/quotes', route => {
+      keys.push(route.request().headers()['idempotency-key']);
+      return fault !== 'measurements' ? route.abort('failed') : route.fulfill({ headers, status: 201, json: view(wrong) });
+    });
+    await page.route('**' + base + (business ? '/shipping-quote-receipts/*' : '/quote-receipts/*'), route => {
+      receipts.push(route.request().url().split('/').at(-1)!);
+      return route.fulfill({ headers, json: { targetId: quoteId, outcome: 'COMMITTED' } });
+    });
+    await page.route('**' + base + '/shipping-quotes/' + quoteId, route =>
+      route.fulfill({ headers, json: view(++reads === 1 ? wrong : quote) }));
+    await page.route('**/bookings', route => { bookings++; return route.abort(); });
+    await page.goto(business ? '/merchant/' + organizationA + '/create' : '/personal/create');
+    await fill(page);
+    await page.getByRole('button', { name: business ? 'Xem lại thông tin' : 'Tiếp tục báo giá →', exact: true }).click();
+    await expect(page.getByLabel('Kiện hàng đã lưu')).toContainText('10,1 × 10,1 × 10,1 cm');
+    await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check();
+    const price = page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true });
+    const check = page.getByRole('button', { name: 'Kiểm tra kết quả báo giá', exact: true });
+    const book = page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true });
+    await price.click();
+    await expect(check.or(book)).toBeVisible();
+    await expect(book).toHaveCount(0);
+    await check.click();
+    await expect.poll(() => reads).toBe(1);
+    await expect(page.getByRole('alert').filter({ hasText: 'Chưa xác nhận được kết quả' }).or(book)).toBeVisible();
+    await expect(book).toHaveCount(0);
+    await expect(price).toBeDisabled();
+    await check.click();
+    await expect(book).toBeEnabled();
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toBeTruthy();
+    expect(receipts).toEqual([keys[0], keys[0]]);
+    expect(bookings).toBe(0);
+  });
+}
+
 async function bookForManagement(page: Page) {
   await page.goto('/merchant/' + organizationA + '/create'); await fill(page); await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByLabel('Kiện hàng đã lưu')).toBeVisible();
 }
