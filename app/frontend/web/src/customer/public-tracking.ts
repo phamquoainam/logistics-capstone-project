@@ -12,13 +12,16 @@ const exact = (value: Record<string, unknown>, fields: string[]) => Object.keys(
 const instant = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 19) === v.slice(0, 19);
 export function decodePublicTracking(value: unknown): PublicTrackingView {
   const invalid = () => { throw new PublicTrackingError('SOURCE_UNAVAILABLE'); };
-  if (!object(value) || !exact(value, ['schemaVersion', 'progress', 'milestones', 'simulation']) || !['PUBLIC_TRACKING_1', 'PUBLIC_TRACKING_2', 'PUBLIC_TRACKING_3', 'PUBLIC_TRACKING_4'].includes(String(value.schemaVersion)) || value.simulation !== true || !Array.isArray(value.milestones)) return invalid();
+  if (!object(value) || !exact(value, ['schemaVersion', 'progress', 'milestones', 'simulation']) ||
+    typeof value.schemaVersion !== 'string' || !['PUBLIC_TRACKING_1', 'PUBLIC_TRACKING_2', 'PUBLIC_TRACKING_3', 'PUBLIC_TRACKING_4'].includes(value.schemaVersion) ||
+    typeof value.progress !== 'string' || value.simulation !== true || !Array.isArray(value.milestones)) return invalid();
   const delivery = value.schemaVersion === 'PUBLIC_TRACKING_4', lifecycle = value.schemaVersion === 'PUBLIC_TRACKING_3' || delivery, extended = value.schemaVersion === 'PUBLIC_TRACKING_2';
-  if (delivery ? !['MOVEMENT_RECORDED', 'DELIVERED'].includes(String(value.progress)) : lifecycle ? value.progress !== 'MOVEMENT_RECORDED' : extended ? value.progress !== 'HANDOVER_RECORDED' : !['BOOKED', 'AT_STATION'].includes(String(value.progress))) return invalid();
+  if (delivery ? !['MOVEMENT_RECORDED', 'DELIVERED'].includes(value.progress) : lifecycle ? value.progress !== 'MOVEMENT_RECORDED' : extended ? value.progress !== 'HANDOVER_RECORDED' : !['BOOKED', 'AT_STATION'].includes(value.progress)) return invalid();
   const expected = lifecycle ? ['BOOKING_CONFIRMED', 'STATION_ACCEPTED'] : extended ? ['BOOKING_CONFIRMED', 'STATION_ACCEPTED', 'HANDOVER_RECORDED'] : value.progress === 'AT_STATION' ? ['BOOKING_CONFIRMED', 'STATION_ACCEPTED'] : ['BOOKING_CONFIRMED'];
   const activity = ['HANDOVER_RECORDED', 'DEPARTURE_RECORDED', 'ARRIVAL_RECORDED', 'RECEIVING_RECORDED', ...(delivery ? ['DELIVERY_CONFIRMED'] : [])];
   if (lifecycle ? value.milestones.length < 3 || value.milestones.length > (delivery ? 7 : 6) : value.milestones.length !== expected.length) return invalid();
-  if (value.milestones.some((m, i) => !object(m) || !exact(m, ['type', 'occurredAt']) || !instant(m.occurredAt) || (i < expected.length ? m.type !== expected[i] : !activity.includes(String(m.type))))) return invalid();
+  if (value.milestones.some((m, i) => !object(m) || !exact(m, ['type', 'occurredAt']) || !instant(m.occurredAt) ||
+    typeof m.type !== 'string' || (i < expected.length ? m.type !== expected[i] : !activity.includes(m.type)))) return invalid();
   const milestones = value.milestones as PublicTrackingView['milestones'];
   if (new Set(milestones.map(m => m.type)).size !== milestones.length) return invalid();
   if (delivery && (value.progress === 'DELIVERED' ? milestones.at(-1)?.type !== 'DELIVERY_CONFIRMED' : milestones.some(m => m.type === 'DELIVERY_CONFIRMED'))) return invalid();

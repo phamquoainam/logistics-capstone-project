@@ -64,6 +64,17 @@ test('private raw response and throttling do not become a successful timeline', 
   await api(context, 200, { ...station, address: 'PRIVATE-SENTINEL' }); await page.goto('/tracking#' + reference);
   await expect(page.getByRole('alert')).toBeVisible(); await expect(page.locator('body')).not.toContainText('PRIVATE-SENTINEL'); await expect(page.locator('.pt-result')).toHaveCount(0);
 });
+test('a malformed milestone cannot display a successful delivery during transport', async ({ page, context }) => {
+  await api(context, 200, {
+    schemaVersion: 'PUBLIC_TRACKING_4', progress: 'MOVEMENT_RECORDED', simulation: true,
+    milestones: [...station.milestones, { type: ['DELIVERY_CONFIRMED'], occurredAt: '2026-12-03T04:00:00Z' }],
+  });
+  await page.goto('/tracking#' + reference);
+  await expect(page.getByRole('alert').or(page.locator('.pt-result'))).toBeVisible();
+  await expect(page.getByText('Đã ghi nhận giao đủ kiện', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('không xác nhận vận đơn không tồn tại');
+  await expect(page.locator('.pt-result')).toHaveCount(0);
+});
 test('rate limit is explicit and recovers only after the user retries', async ({ page, context }) => {
   const source = await api(context, 429); await page.goto('/tracking#' + reference);
   await expect(page.getByRole('alert')).toContainText('vượt giới hạn'); expect(source.calls()).toBe(1);
