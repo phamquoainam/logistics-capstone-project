@@ -20,6 +20,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
   const handling: PilotHandling = { shipmentId: shipment.id, state: 'AT_STATION', version: 1, parcels: shipment.parcels.map(p => ({ parcelId: p.id, parcelNumber: p.parcelNumber, barcode: 'AP-P-' + p.id.replaceAll('-', ''), state: 'AT_STATION' })), events: [{ id: toolsId(890), type: 'CARRIER_ACCEPTED_AT_STATION', stationCode: shipment.quote.route.dropOffCode, occurredAt: shipment.createdAt, provenance: 'SIMULATION' }], labelAvailable: true, simulation: true };
   const base = business ? '/api/v1/merchant-organizations/' + toolsContext.organizationId : '/api/v1/customer';
   const state = {
+    wrongIntakeStation: false,
     managementMismatch: undefined as 'parcel' | 'preparation' | 'station' | 'obligation' | undefined,
     delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, invalidDeliveryDate: false, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null, afterEventGate: undefined as Promise<void> | undefined }, calls: URL[] = [];
   const event = (n: number, type = 'HANDOVER_CONFIRMED') => ({ id: toolsId(900 + n), type, occurredAt: '2026-12-04T01:00:00Z', siteCode: ['ARRIVED', 'RECEIVING_CONFIRMED'].includes(type) ? 'DEST-HUB' : 'CURRENT-ORIGIN', parcelIds: [state.foreign ? toolsId(9999) : shipment.parcels[0].id] });
@@ -49,7 +50,11 @@ async function setup(context: BrowserContext, business = false, multi = false) {
     }
     if (!business && path === base + '/shipments') return reply({ items: [record], page: 0, size: 20, hasNext: false });
     if (path === base + '/shipments/' + shipment.id) return reply(record, 200, '"v1"');
-    if (path === base + '/shipments/' + shipment.id + '/handling') return reply(handling);
+    if (path === base + '/shipments/' + shipment.id + '/handling') {
+      return reply(state.wrongIntakeStation
+        ? { ...handling, events: handling.events.map(e => ({ ...e, stationCode: 'OTHER-ORIGIN' })) }
+        : handling);
+    }
     if (business && path === base + '/shipments') {
       // Keep each response internally consistent while changing only the second source.
       const snapshot = structuredClone(businessRecord), station = structuredClone(handling);
@@ -421,3 +426,19 @@ for (const mismatch of ['parcel', 'preparation', 'station', 'obligation'] as con
     await expect(detail.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' })).toContainText('CURRENT-ORIGIN');
   });
 }
+
+test('Personal rejects an intake from another Station and reloads the original Booking', async ({ page, context }) => {
+  const api = await setup(context, false, true);
+  api.state.wrongIntakeStation = true;
+  await page.goto(api.path);
+  await expect(page.locator('.sl-status')).not.toContainText('Đang tải trạng thái');
+  await expect(page.locator('.sl-status')).toContainText('Trạng thái chưa tải được');
+  await expect(page.getByText('OTHER-ORIGIN', { exact: false })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Chưa tải được dữ liệu tiếp nhận');
+  expect(api.calls).toHaveLength(0);
+
+  api.state.wrongIntakeStation = false;
+  await page.getByRole('button', { name: 'Tải lại trạng thái tiếp nhận', exact: true }).click();
+  await expect(page.locator('.sl-status')).toContainText('Carrier đã nhận tại Station');
+  await expect(page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' })).toContainText('CURRENT-ORIGIN');
+});

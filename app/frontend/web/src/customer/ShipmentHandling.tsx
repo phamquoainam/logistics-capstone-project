@@ -24,7 +24,11 @@ export function useShipmentHandling(id: string, enabled = true, shipment?: Pilot
     if (!enabled) return;
     let active = true;
     customerClient.readPilotHandling(id).then(value => {
-      if (shipment && (value.parcels.length !== shipment.parcels.length || value.parcels.some(p => shipment.parcels[p.parcelNumber - 1]?.id !== p.parcelId))) throw new CustomerApiError('RESPONSE_INVALID');
+      if (shipment && (value.parcels.length !== shipment.parcels.length
+        || value.parcels.some(p => shipment.parcels[p.parcelNumber - 1]?.id !== p.parcelId)
+        || value.events.some(event => event.stationCode !== shipment.quote.route.dropOffCode))) {
+        throw new CustomerApiError('RESPONSE_INVALID');
+      }
       if (active) setResult({ key, value });
     }).catch(e => { if (active) setResult({ key, error: e instanceof CustomerApiError && e.status === 401 ? 'Phiên đã hết hiệu lực.' : 'Chưa tải được dữ liệu tiếp nhận. Không suy đoán trạng thái.' }); });
     return () => { active = false; };
