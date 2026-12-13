@@ -570,3 +570,49 @@ for (const read of ['handling', 'labels.pdf']) {
     await expect(page.locator('.pb-unpaid')).toHaveText('UNPAID');
   });
 }
+
+for (const business of [false, true]) {
+  test((business ? 'Business' : 'Personal') + ' keyboard sharing keeps one request and reaches the manual copy fallback', async ({ page, context }) => {
+    const api = await setup(context, business, true);
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: async () => { throw new DOMException('Clipboard blocked', 'NotAllowedError'); },
+      } });
+    });
+    const reference = 'APT-' + 'a'.repeat(64);
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    let reads = 0;
+    await context.route('**' + api.detail + '/tracking-reference', async route => {
+      reads++;
+      await pending;
+      await route.fulfill({ status: 200, headers: { 'Cache-Control': 'no-store' }, json: { reference } });
+    });
+    await page.goto(api.path);
+    const share = page.locator('.pt-share');
+    const request = share.getByRole('button').first();
+    await request.focus();
+    try {
+      await page.keyboard.press('Enter');
+      await expect(request).toHaveText('Đang lấy mã…');
+      await expect(request).toBeFocused();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Space');
+    } finally { finish(); }
+    const code = share.getByLabel('Mã tra cứu', { exact: true });
+    await expect(code).toHaveValue(reference);
+    await expect(request).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(code).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(share.getByRole('button', { name: 'Sao chép mã', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(share.getByRole('status')).toContainText('sao chép thủ công');
+    await page.keyboard.press('Shift+Tab');
+    await expect(code).toBeFocused();
+    expect(await code.evaluate((el: HTMLInputElement) =>
+      el.selectionStart === 0 && el.selectionEnd === el.value.length)).toBe(true);
+    expect(reads).toBe(1);
+  });
+}

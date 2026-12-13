@@ -102,7 +102,12 @@ test('completed Customer shipment and notice persist through the real browser wi
     await expect(journey.locator('ol>li')).not.toHaveCount(0);
   }
   await page.reload(); await expect(result.locator('ol>li')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true }).click();
+  const requestReference = page.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true });
+  await requestReference.press('Enter');
+  const recheckReference = page.getByRole('button', { name: 'Kiểm tra lại mã chia sẻ', exact: true });
+  await expect(recheckReference).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Mã tra cứu', { exact: true })).toBeFocused();
   const reference = await page.getByLabel('Mã tra cứu', { exact: true }).inputValue();
   expect(reference).toMatch(/^APT-[0-9a-f]{64}$/);
   const share = await page.getByLabel('Liên kết chia sẻ', { exact: true }).inputValue();
@@ -110,11 +115,12 @@ test('completed Customer shipment and notice persist through the real browser wi
   if (organization) {
     const [recheck] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'GET' && r.url() === origin + api + '/shipments/' + shipment + '/tracking-reference'),
-      page.getByRole('button', { name: 'Kiểm tra lại mã chia sẻ', exact: true }).click(),
+      recheckReference.press('Enter'),
     ]);
     expect(recheck.status()).toBe(200);
     expect(recheck.headers()['cache-control']).toContain('no-store');
     await expect(page.getByLabel('Mã tra cứu', { exact: true })).toHaveValue(reference);
+    await expect(recheckReference).toBeFocused();
     await expect(page.getByLabel('Liên kết chia sẻ', { exact: true })).toHaveValue(share);
     await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
   }
