@@ -100,6 +100,57 @@ function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): Courier
 }
 
 describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
+  test.each([
+    ['offline', new TypeError('private transport detail'), /không thể xác minh phiên đăng nhập/i],
+    ['server', new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' }), /tạm thời gián đoạn/i],
+    ['denial', new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }), /không có quyền truy cập/i],
+    ['expiry', new CourierApiError({ status: 401, code: 'SESSION_INVALID' }), /phiên đăng nhập đã hết hạn hoặc bị thu hồi/i],
+  ] as const)('cold start explains %s without exposing private context', async (reason, error, expected) => {
+    const api = createMockApi();
+    jest.mocked(api.refresh).mockRejectedValueOnce(error);
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+
+    await screen.findByTestId('courier-email-input');
+    expect(screen.getByText(expected)).toBeOnTheScreen();
+    if (reason !== 'expiry') expect(screen.queryByText(/hết hạn hoặc bị thu hồi/i)).toBeNull();
+    expect(screen.queryByText(/private transport detail/)).toBeNull();
+    expect(screen.queryByTestId('home-refresh-button')).toBeNull();
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+    expect(api.getMe).not.toHaveBeenCalled();
+    expect(peek()).toBeNull();
+  });
+
+  test('an unavailable Site list after token rotation is not evidence of expiry', async () => {
+    const api = createMockApi();
+    jest.mocked(api.getSites).mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' }));
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+
+    await expect(manager.restoreSession()).resolves.toBe(false);
+    expect(manager.getSnapshot()).toMatchObject({
+      status: 'UNAUTHENTICATED', subject: null, accountId: null, sites: [], notice: expect.stringMatching(/tạm thời gián đoạn/i),
+    });
+    expect(manager.getAccessToken()).toBeNull();
+    expect(peek()).toBeNull();
+  });
+
+  test('a failed refresh during work closes the session without claiming revocation on a network error', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    jest.mocked(api.refresh).mockRejectedValueOnce(new TypeError('private transport detail'));
+
+    await expect(manager.refresh()).rejects.toBeInstanceOf(TypeError);
+    expect(manager.getSnapshot()).toMatchObject({
+      status: 'UNAUTHENTICATED', subject: null, accountId: null, sites: [], notice: expect.stringMatching(/không thể xác minh phiên đăng nhập/i),
+    });
+    expect(manager.getAccessToken()).toBeNull();
+    expect(peek()).toBeNull();
+  });
+
+
   test.each(['login', 'restore'])('publishes no authenticated state during the first %s profile check', async phase => {
     const api = createMockApi();
     const { store } = createMemoryTokenStore(phase === 'restore' ? VALID_SESSION.refreshToken : null);
