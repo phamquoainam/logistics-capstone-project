@@ -11,6 +11,11 @@ let personalSupportShipmentPath = '', businessSupportShipmentPath = '';
 let facilityObservation: ReturnType<typeof observeFacilityTiming> | undefined;
 test.afterEach(({}, info) => { if (info.title === "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance") { facilityObservation?.finish(info.status ?? 'interrupted'); facilityObservation = undefined; } });
 
+function expectBundledLabel(zip: Buffer, pdf: Buffer) {
+  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(zip.includes(pdf)).toBe(true);
+}
+
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ browser }) => { context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }); page = await context.newPage(); });
 test.afterAll(async () => { capturedAccess = ''; await secondary?.close(); await context?.close(); });
@@ -563,6 +568,24 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     stage('MERCHANT_TOOLS_LABELS'); await timing.action(366, 37, async () => (target.goto(base + '/labels'))); await timing.action(366, 74, async () => (target.getByLabel('Tìm vận đơn', { exact: true }).fill(shipmentCode))); await timing.action(366, 150, async () => (target.getByRole('button', { name: 'Áp dụng bộ lọc', exact: true }).click()));
     await timing.action(367, 5, async () => (expect(target.locator('.om-table tbody tr')).toHaveCount(1))); await timing.action(367, 72, async () => (target.getByRole('button', { name: 'Xem / In PDF', exact: true }).click()));
     const labelDownload = target.waitForEvent('download'); await timing.action(368, 60, async () => (target.getByRole('link', { name: 'Lưu PDF', exact: true }).click())); await timing.action(368, 134, async () => ((await timing.action(368, 141, async () => (labelDownload))).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-tools-label-real.pdf')));
+    const previewLink = target.getByRole('link', { name: 'Lưu PDF', exact: true });
+    const originalUrl = await previewLink.getAttribute('href');
+    if (!originalUrl?.startsWith('blob:')) throw new Error('Missing Business label before ZIP');
+    await target.getByRole('checkbox', { name: 'Chọn nhãn trên trang', exact: true }).check();
+    const [businessBundle, businessRead] = await Promise.all([
+      target.waitForEvent('download'),
+      target.waitForResponse(response => new URL(response.url()).pathname.endsWith('/labels') && response.request().method() === 'GET'),
+      target.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(),
+    ]);
+    expect(businessRead.status()).toBe(200);
+    const bundleBytes = readFileSync((await businessBundle.path())!);
+    expect(bundleBytes.readUInt32LE(0)).toBe(0x04034b50);
+    expect(bundleBytes.readUInt16LE(bundleBytes.length - 12)).toBe(1);
+    expectBundledLabel(bundleBytes, await businessRead.body());
+    await expect(previewLink).toHaveCount(0);
+    await target.getByRole('button', { name: 'Xem / In PDF', exact: true }).click();
+    await expect(previewLink).toHaveAttribute('href', /^blob:/);
+    await expect(previewLink).not.toHaveAttribute('href', originalUrl);
     await timing.action(369, 5, async () => (target.getByRole('button', { name: 'Đóng bản nhãn', exact: true }).click()));
     stage('PREPARATION'); await timing.action(370, 27, async () => (target.goto(sitePath))); await timing.action(370, 56, async () => (target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click())); await timing.action(370, 144, async () => (target.getByRole('row').filter({ hasText: shipmentCode }).getByRole('button', { name: 'Bắt đầu chuẩn bị', exact: true }).click()));
     for (const n of [1, 2]) { await timing.action(371, 31, async () => (target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('OK'))); await timing.action(371, 113, async () => (target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click())); await timing.action(371, 204, async () => (expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled())); }
@@ -749,9 +772,28 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/shipping-fees-real.png', fullPage: true, animations: 'disabled' });
   await page.goto('/personal/labels'); await expect(page.locator('.st-label-list tbody tr')).toHaveCount(1); await expect(page.locator('.st-label-list tbody')).toContainText('2 kiện · Có thể có trang tiếp nối');
   const lookupCode = (await page.locator('.st-label-list tbody td.st-code').innerText()).trim();
-  await page.getByLabel('Chọn tất cả nhãn trên trang').check(); const toolsZip = page.waitForEvent('download'); await page.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(); await (await toolsZip).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels.zip');
+  const previewLabel = async () => {
+    await page.getByRole('button', { name: 'Xem / In nhãn', exact: true }).click();
+    await page.getByRole('button', { name: 'Tải / In nhãn', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Lưu PDF', exact: true })).toHaveAttribute('href', /^blob:/);
+  };
+  await previewLabel();
+  const labelLink = page.getByRole('link', { name: 'Lưu PDF', exact: true });
+  const previousLabel = await labelLink.getAttribute('href');
+  if (!previousLabel) throw new Error('Missing PDF before ZIP');
+  await page.getByLabel('Chọn tất cả nhãn trên trang').check();
+  const [toolsZip, zipLabel] = await Promise.all([
+    page.waitForEvent('download'),
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/labels.pdf') && response.request().method() === 'GET'),
+    page.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(),
+  ]);
+  expect(zipLabel.status()).toBe(200);
+  await toolsZip.saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels.zip');
   const toolsBytes = readFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels.zip'); expect(toolsBytes.readUInt32LE(0)).toBe(0x04034b50); expect(toolsBytes.readUInt16LE(toolsBytes.length - 12)).toBe(1);
-  await page.getByRole('button', { name: 'Xem / In nhãn', exact: true }).click(); await page.getByRole('button', { name: 'Tải / In nhãn', exact: true }).click(); await expect(page.getByRole('link', { name: 'Lưu PDF', exact: true })).toHaveAttribute('href', /^blob:/);
+  expectBundledLabel(toolsBytes, await zipLabel.body());
+  await expect(labelLink).toHaveCount(0);
+  await previewLabel();
+  await expect(labelLink).not.toHaveAttribute('href', previousLabel);
   await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels-real.png', fullPage: true, animations: 'disabled' });
   await page.goto('/personal/lookup'); await page.getByLabel('Mã vận đơn', { exact: true }).fill(lookupCode + '\nAP-SIM-' + 'f'.repeat(32)); await page.locator('.st-search').getByRole('button', { name: 'Tra cứu vận đơn', exact: true }).click(); await expect(page.locator('.st-tracking-results>article')).toHaveCount(2); await expect(page.locator('.st-tracking-results')).toContainText('Không tìm thấy vận đơn phù hợp hoặc bạn không có quyền'); await expect(page.locator('.st-tracking-results')).not.toContainText('Synthetic pilot recipient');
   await page.getByRole('button', { name: 'Xem trạng thái & hành trình' }).click(); await expect(page.locator('.sl-timeline')).toContainText('Booking đã xác nhận'); await expect(page.locator('.sl-timeline')).not.toContainText('Carrier tiếp nhận');
