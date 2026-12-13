@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import type { Subject } from './client';
 import type { BusinessContext } from './business-data';
-import type { NoticePage, ShipmentNotice } from './shipment-notices';
+import { MAX_NOTICE_PAGE, type NoticePage, type ShipmentNotice } from './shipment-notices';
 import { shipmentDate } from './shipment-management';
 import './shipment-notices.css';
 
@@ -63,7 +63,11 @@ type Result = { revision: number; data?: NoticePage; unread?: string; unavailabl
 type PaginationDirection = 'previous' | 'next';
 type FocusAfterRefresh = { noticeId: string } | { direction: PaginationDirection };
 function Center({ scope, context }: { scope: string; context?: BusinessContext }) {
-  const [page, setPage] = useState(0), [revision, refresh] = useState(0), [result, setResult] = useState<Result>(), [busy, setBusy] = useState<string>();
+  const [params, setParams] = useSearchParams();
+  const pages = params.getAll('page');
+  const requested = pages.length === 1 && /^[1-9][0-9]*$/.test(pages[0]) ? Number(pages[0]) : 0;
+  const page = requested <= MAX_NOTICE_PAGE ? requested : 0;
+  const [revision, refresh] = useState(0), [result, setResult] = useState<Result>(), [busy, setBusy] = useState<string>();
   const generation = useRef(0);
   const focusAfterRefresh = useRef<FocusAfterRefresh>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
@@ -106,7 +110,8 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
   const current = result?.revision === revision && (!result.data || result.data.page === page) ? result : undefined;
   function changePage(direction: PaginationDirection, button: HTMLButtonElement) {
     if (document.activeElement === button) focusAfterRefresh.current = { direction };
-    setPage(value => value + (direction === 'next' ? 1 : -1));
+    const next = page + (direction === 'next' ? 1 : -1);
+    setParams(next === 0 ? {} : { page: String(next) }, { replace: true });
   }
   useLayoutEffect(() => {
     const pending = focusAfterRefresh.current;
@@ -152,7 +157,7 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
           </li>;
         })}
       </ul>}
-      <nav className="sn-pagination" aria-label="Phân trang thông báo"><button type="button" className="pw-secondary" ref={previousButton} disabled={!!busy || page === 0} onClick={event => changePage('previous', event.currentTarget)}>Trang trước</button><span>Trang {page + 1}</span><button type="button" className="pw-secondary" ref={nextButton} disabled={!!busy || !current.data.hasNext} onClick={event => changePage('next', event.currentTarget)}>Trang tiếp</button></nav>
+      <nav className="sn-pagination" aria-label="Phân trang thông báo"><button type="button" className="pw-secondary" ref={previousButton} disabled={!!busy || page === 0} onClick={event => changePage('previous', event.currentTarget)}>Trang trước</button><span>Trang {page + 1}</span><button type="button" className="pw-secondary" ref={nextButton} disabled={!!busy || !current.data.hasNext || page >= MAX_NOTICE_PAGE} onClick={event => changePage('next', event.currentTarget)}>Trang tiếp</button></nav>
     </>}
   </section>;
 }
