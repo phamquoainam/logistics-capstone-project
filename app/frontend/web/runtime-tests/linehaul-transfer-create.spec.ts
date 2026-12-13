@@ -43,15 +43,17 @@ test('Ops recovers a committed Hub trip after response loss without posting twic
     seal: { id: input.sealId }, assignment: { driverId: input.driverId } });
   expect(original.trip.items.map(i => i.barcode).sort()).toEqual([...input.barcodes].sort());
   const recover = page.getByRole('button', { name: 'Tra cứu yêu cầu gốc', exact: true });
-  await expect(recover).toBeEnabled();
+  await expect(recover).toBeFocused();
+  await expect(page.getByLabel('Manifest đã niêm phong')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tạo và phân công chuyến' })).toHaveCount(0);
   await expect(site).toBeDisabled();
   const read = page.waitForResponse(r => new URL(r.url()).pathname === base + '/transfer-commands/' + key
     && r.request().method() === 'GET');
-  await recover.click();
+  await recover.press('Enter');
   const receipt = await read;
   expect(receipt.status()).toBe(200);
   expect(await receipt.json()).toEqual(original);
-  await expect(page.getByText(/Đã lưu chuyến, phiên bản 1 · Biên nhận yêu cầu trước/)).toBeVisible();
+  await expect(page.getByText(/Đã lưu chuyến, phiên bản 1 · Biên nhận yêu cầu trước/)).toBeFocused();
   await expect(page.getByRole('heading', { name: original.trip.code, exact: true })).toBeVisible();
   for (const barcode of input.barcodes) await expect(page.getByRole('cell', { name: barcode, exact: true })).toBeVisible();
   await expect(recover).toHaveCount(0);

@@ -293,3 +293,82 @@ test('Trip lookup identifies the original receipt even when the saved POST was n
   await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu' })).toHaveCount(0);
   expect(state.writes).toHaveLength(1);
 });
+
+test('unknown reassignment removes stale driver and previous creation receipt until verified recovery', async ({ page }) => {
+  const state: State = { available: true, committed: false, canPrepare: true, writes: [], loseFirst: false };
+  const next = { accountId: id(12), displayName: 'Second Driver', eligibilityRevision: 'b'.repeat(64) };
+  const assignment = { id: id(13), version: 2, driverId: next.accountId, driverDisplayName: next.displayName };
+  const updated = { ...trip, version: 2, assignment };
+  await fixture(page, state);
+  await page.route('**/drivers?*', r => r.fulfill({ json: { items: [
+    { accountId: driver, displayName: trip.assignment.driverDisplayName, eligibilityRevision: 'a'.repeat(64) }, next,
+  ], total: 2, nextAfter: null } }));
+  await page.goto('/ops/transfers');
+  await submitNewTrip(page);
+  const originalReceipt = page.getByText(/Đã lưu chuyến, phiên bản 1/);
+  await expect(originalReceipt).toBeVisible();
+  await page.getByLabel('Đổi tài xế').selectOption(next.accountId);
+  const writes: string[] = [];
+  await page.route('**/transfers/' + trip.id + '/assignment', async r => {
+    const request = r.request();
+    expect(request.method()).toBe('POST');
+    expect(request.headers()['if-match']).toBe('"i1"');
+    expect(request.postDataJSON()).toEqual({ driverId: next.accountId });
+    writes.push(request.headers()['idempotency-key']);
+    await r.abort('failed');
+  });
+  await page.getByRole('button', { name: 'Lưu phân công mới' }).click();
+  const recover = page.getByRole('button', { name: 'Tra cứu yêu cầu gốc' });
+  await expect(recover).toBeEnabled();
+  await expect(originalReceipt).toHaveCount(0);
+  await expect(recover).toBeFocused();
+  await expect(page.getByText(/Synthetic Driver/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Lưu phân công mới' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tải lại', exact: true })).toBeDisabled();
+  await recover.click();
+  await expect(page.getByRole('alert')).toContainText('Chưa thấy biên nhận');
+  await expect(page.getByText(/Synthetic Driver/)).toHaveCount(0);
+  await page.route('**/transfer-commands/' + writes[0], r => r.fulfill({ json: { trip: updated, receipt: {
+    operationId: writes[0], targetId: trip.id, operation: 'TRIP_REASSIGN', committedVersion: 2,
+    outcome: 'COMMITTED', replayed: false,
+  } } }));
+  await page.route('**/transfers/' + trip.id, r => r.fulfill({ json: updated }));
+  await page.route('**/transfers?*', r => r.fulfill({ json: {
+    siteId: site, items: [{ ...summary, version: 2, assignment }], total: 1, nextAfter: null, canPrepare: true,
+  } }));
+  await recover.click();
+  await expect(page.getByText(/Đã lưu phân công, phiên bản 2 · Biên nhận yêu cầu trước/)).toBeFocused();
+  await expect(page.getByRole('cell', { name: next.displayName, exact: true })).toBeVisible();
+  await expect(page.getByText(/Đã phân công · Phiên bản 2 · Tài xế Second Driver/)).toBeVisible();
+  await expect(recover).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).not.toBe(state.writes[0].key);
+});
+
+for (const [status, code] of [[404, 'RESOURCE_NOT_FOUND'], [409, 'ROUTE_STALE'], [412, 'PRECONDITION_STALE']] as const) {
+  test('reassignment rejection ' + status + ' requires a fresh trip before another assignment', async ({ page }) => {
+    const state: State = { available: true, committed: true, canPrepare: true, writes: [], loseFirst: false };
+    const replacement = { accountId: id(12), displayName: 'Second Driver', eligibilityRevision: 'b'.repeat(64) };
+    await fixture(page, state);
+    await page.route('**/drivers?*', r => r.fulfill({ json: { items: [replacement], total: 1, nextAfter: null } }));
+    await page.goto('/ops/transfers');
+    const open = page.getByRole('button', { name: 'Mở ' + trip.code });
+    await open.click();
+    await page.getByLabel('Đổi tài xế').selectOption(replacement.accountId);
+    let writes = 0;
+    await page.route('**/transfers/' + trip.id + '/assignment', r => {
+      writes++;
+      return r.fulfill({ status, json: { code } });
+    });
+    await page.getByRole('button', { name: 'Lưu phân công mới' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByText(/Synthetic Driver/)).toHaveCount(0);
+    await expect(page.getByLabel('Đổi tài xế')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+    await open.click();
+    await expect(page.getByLabel('Đổi tài xế')).toHaveValue('');
+    expect(writes).toBe(1);
+    expect(state.tripReads).toBe(2);
+  });
+}
