@@ -479,8 +479,11 @@ test('Personal lookup never restores a previous Station receipt while rechecking
     await expect(results.locator('.sl-timeline')).toHaveCount(0);
     await expect(results.getByRole('button', { name: 'Lấy mã tra cứu công khai' })).toHaveCount(0);
   } finally { finish(); }
-  await expect(results.getByRole('alert')).toContainText('Chưa tải được dữ liệu tiếp nhận');
+  await expect(results.getByRole('alert')).toBeVisible();
+  await expect(results.getByRole('link', { name: 'Chi tiết vận đơn' })).toHaveCount(0);
+  await expect(results.getByText(api.code, { exact: true })).toHaveCount(0);
   await expect(results).not.toContainText('CURRENT-ORIGIN');
+  await expect(results).toContainText('Tra cứu lại');
   expect(api.calls).toHaveLength(previousReads);
 });
 
@@ -524,5 +527,46 @@ for (const business of [false, true]) {
     await expect(issue).toBeVisible();
     await expect(share.locator('input, a')).toHaveCount(0);
     expect(reads).toBe(4);
+  });
+}
+
+for (const read of ['handling', 'labels.pdf']) {
+  test('Personal removes the complete private record on a denied ' + read + ' read', async ({ page, context }) => {
+    const api = await setup(context, false, true);
+    api.state.delivery = 'COMPLETE';
+    await page.goto(api.path);
+    await expect(page.getByRole('tabpanel')).toContainText('giao đủ tất cả 2 kiện');
+    const label = read === 'labels.pdf';
+    await page.getByRole('tab', { name: label ? 'Chứng từ' : 'Tổng quan', exact: true }).click();
+    const action = page.getByRole('button', { name: label ? 'Tải / In nhãn' : 'Làm mới trạng thái', exact: true });
+    await expect(action).toBeEnabled();
+    let status = 503;
+    const endpoint = api.detail + '/' + read;
+    await context.route(url => url.pathname === endpoint, route => route.fulfill({
+      status, json: { code: status === 503 ? 'UNAVAILABLE' : 'RESOURCE_NOT_FOUND' },
+      headers: { 'Cache-Control': 'no-store' },
+    }), { times: 2 });
+    const attempt = async () => {
+      const response = page.waitForResponse(r => new URL(r.url()).pathname === endpoint);
+      await action.click();
+      expect((await response).status()).toBe(status);
+    };
+    await attempt();
+    if (label) await expect(page.getByRole('alert')).toContainText('Không thể tải nhãn');
+    else await expect(page.locator('.sl-status')).toContainText('Trạng thái chưa tải được');
+    await expect(page.locator('.pb-unpaid')).toHaveText('UNPAID');
+    status = label ? 404 : 403;
+    await attempt();
+    await expect(page.getByRole('tabpanel')).toHaveCount(0);
+    await expect(page.locator('.pb-unpaid')).toHaveCount(0);
+    await expect(page.getByText(api.code, { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('tablist', { name: 'Chi tiết vận đơn' })).toHaveCount(0);
+    const retry = page.getByRole('button', { name: 'Tải lại hành trình', exact: true });
+    await expect(retry).toBeFocused();
+    // A fresh read must precede any restoration of the detail.
+    const reopened = page.waitForResponse(r => new URL(r.url()).pathname === api.detail);
+    await retry.press('Enter');
+    expect((await reopened).status()).toBe(200);
+    await expect(page.locator('.pb-unpaid')).toHaveText('UNPAID');
   });
 }

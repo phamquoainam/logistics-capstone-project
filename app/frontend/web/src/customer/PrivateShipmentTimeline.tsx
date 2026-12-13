@@ -36,16 +36,16 @@ function denialMessage(failure: unknown, delivery: boolean) {
     : 'Không có quyền xem hành trình này hoặc quyền truy cập đã thay đổi.';
 }
 
-// The share code is private until the owner chooses to share it. Source
-// outages only clear that code. A denied Shipment read invalidates the detail.
-export function useShareReadDenial() {
+// Only use for reads guarded by the same Shipment access. A failed source
+// or a narrower permission (e.g. Station label access) does not revoke it.
+export function useShipmentReadDenial() {
   const deny = useContext(TrackingDenial);
-  return (failure: unknown) => {
+  return useCallback((failure: unknown) => {
     const message = denialMessage(failure, false);
     if (!message || !deny) return false;
     deny({ delivery: false, message });
     return true;
-  };
+  }, [deny]);
 }
 
 type Shipment = { id: string; parcels: readonly { id: string; parcelNumber: number }[] };
