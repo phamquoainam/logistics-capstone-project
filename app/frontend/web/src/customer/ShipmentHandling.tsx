@@ -3,7 +3,7 @@ import { customerClient, CustomerApiError } from './client';
 import type { PilotHandling, PilotShipment } from './client';
 import { shipmentDate } from './shipment-management';
 import { PublicTrackingShare } from './PublicTrackingShare';
-import { PrivateShipmentTimeline } from './PrivateShipmentTimeline';
+import { PrivateShipmentTimeline, useShipmentReadDenial } from './PrivateShipmentTimeline';
 
 type LabelLoad = (shipment: string, station?: string) => Promise<Blob>;
 export function PrivateLabel({ shipment, station, load = customerClient.downloadPilotLabel }: { shipment: string; station?: string; load?: LabelLoad }) {
@@ -11,6 +11,7 @@ export function PrivateLabel({ shipment, station, load = customerClient.download
 }
 function PreparedLabel({ shipment, station, load }: { shipment: string; station?: string; load: LabelLoad }) {
   const [busy, setBusy] = useState(false), [prepared, setPrepared] = useState<{ shipment: string; station?: string; url: string }>(), [error, setError] = useState('');
+  const handleDenial = useShipmentReadDenial();
   const epoch = useRef({ generation: 0 }), url = prepared?.shipment === shipment && prepared.station === station ? prepared.url : '';
   useEffect(() => { const lifecycle = epoch.current;return () => { lifecycle.generation++; }; }, [shipment, station]);
   useEffect(() => () => { if (prepared) URL.revokeObjectURL(prepared.url); }, [prepared, shipment, station]);
@@ -25,10 +26,10 @@ function PreparedLabel({ shipment, station, load }: { shipment: string; station?
       if (current === epoch.current.generation) {
         setPrepared({ shipment, station, url: URL.createObjectURL(pdf) });
       }
-    } catch {
-      if (current === epoch.current.generation) {
-        setError('Không thể tải nhãn. Hãy kiểm tra phiên và quyền truy cập rồi thử lại.');
-      }
+    } catch (failure) {
+      if (current !== epoch.current.generation) return;
+      if (station === undefined && handleDenial(failure)) return;
+      setError('Không thể tải nhãn. Hãy kiểm tra phiên và quyền truy cập rồi thử lại.');
     } finally {
       if (current === epoch.current.generation) setBusy(false);
     }
@@ -37,6 +38,7 @@ function PreparedLabel({ shipment, station, load }: { shipment: string; station?
 }
 export function useShipmentHandling(id: string, enabled = true, shipment?: PilotShipment) {
   const [result, setResult] = useState<{ key: string; value?: PilotHandling; error?: string }>(), [revision, setRevision] = useState(0);
+  const handleDenial = useShipmentReadDenial();
   const key = id + ':' + revision;
   useEffect(() => {
     if (!enabled) return;
@@ -48,9 +50,13 @@ export function useShipmentHandling(id: string, enabled = true, shipment?: Pilot
         throw new CustomerApiError('RESPONSE_INVALID');
       }
       if (active) setResult({ key, value });
-    }).catch(e => { if (active) setResult({ key, error: e instanceof CustomerApiError && e.status === 401 ? 'Phiên đã hết hiệu lực.' : 'Chưa tải được dữ liệu tiếp nhận. Không suy đoán trạng thái.' }); });
+    }).catch(failure => {
+      if (!active || handleDenial(failure)) return;
+      setResult({ key, error: failure instanceof CustomerApiError && failure.status === 401
+        ? 'Phiên đã hết hiệu lực.' : 'Chưa tải được dữ liệu tiếp nhận. Không suy đoán trạng thái.' });
+    });
     return () => { active = false; };
-  }, [id, enabled, revision, key, shipment]);
+  }, [id, enabled, revision, key, shipment, handleDenial]);
   return { value: enabled && result?.key === key ? result.value : undefined, error: enabled && result?.key === key ? result.error ?? '' : '', reload: () => setRevision(v => v + 1) };
 }
 type HandlingSource = ReturnType<typeof useShipmentHandling>;

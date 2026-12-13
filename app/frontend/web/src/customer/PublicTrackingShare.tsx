@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useShareReadDenial } from './PrivateShipmentTimeline';
+import { useShipmentReadDenial } from './PrivateShipmentTimeline';
 import { publicReference } from './public-tracking';
 import './public-tracking.css';
 
@@ -9,7 +9,7 @@ export function PublicTrackingShare({ scopeKey, load }: { scopeKey: string; load
 function Share({ load }: { load: () => Promise<string> }) {
   const [reference, setReference] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const generation = useRef(0);
-  const handleDenial = useShareReadDenial();
+  const handleDenial = useShipmentReadDenial();
   useEffect(() => () => { generation.current++; }, []);
   async function read() {
     const epoch = ++generation.current; setBusy(true); setMessage(''); setReference('');
