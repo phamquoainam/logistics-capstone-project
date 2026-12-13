@@ -1803,6 +1803,13 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
   kiểm lại sau giao trên tree `eced623b`. Edge HTTPS đạt 2/2 ca và JUnit PostgreSQL 18 đạt 1/1.
   Chuyển bằng bàn phím đưa focus về Hành trình, đọc mới đúng hai kiện và trạng thái giao đủ.
   Lượt này dùng client Java HTTPS, ClamAV và ảnh thử, chưa xác nhận Android R22.
+- **Quyền xem chi tiết vận đơn**. Khi API từ chối quyền đọc, giao diện gỡ cả chi tiết cũ và yêu cầu đọc lại.
+  Lỗi dịch vụ tạm thời chỉ ảnh hưởng phần đang tải. Áp dụng với [mã chia sẻ Personal và Business](https://github.com/phamquoainam/logistics-capstone-project/commit/e628a3f8caa46d9569a4f55d001b17ac063b4916)
+  và [tiếp nhận, nhãn PDF của Personal](https://github.com/phamquoainam/logistics-capstone-project/commit/fd1c3ff79e66aab37e765921cecfce21b6982663).
+  Edge đạt 127/127 ca với phản hồi mô phỏng, gồm ba ca Personal từng lỗi.
+  Trên tree `81afbb09`, Chromium HTTPS đạt 22/22 ca, có năm PDF và JUnit PostgreSQL 18 đạt 1/1.
+  Lượt Business trên tree `824e33e5` kiểm lại mã chia sẻ sau giao. Edge HTTPS đạt 2/2 ca và JUnit PostgreSQL 18 đạt 1/1.
+  [Bằng chứng từng lượt và giới hạn Android](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654753120).
 
 Còn tích hợp các thay đổi sau `c77aef25`, kiểm CI trên HEAD cuối, merge hợp lệ và nghiệm thu
 M3-06, M4-05, M4-06 trên develop. Không ghép các lô thành một kết quả E2E.
