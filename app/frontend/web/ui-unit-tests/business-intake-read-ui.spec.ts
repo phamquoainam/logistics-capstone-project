@@ -47,7 +47,9 @@ for (const width of [1280, 390]) {
     await expect(share.getByRole('link',{name:'Mở trang tra cứu',exact:true})).toHaveAttribute('href',new URL('/tracking#'+reference,page.url()).href);
     await expect(page.locator('.pb-shipment-heading')).toContainText('UNPAID');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     denied=true;await share.getByRole('button',{name:'Kiểm tra lại mã chia sẻ',exact:true}).click();
-    await expect(share.getByRole('status')).toContainText('Chưa lấy được mã');await expect(share.locator('input')).toHaveCount(0);await expect(share.getByRole('link')).toHaveCount(0);expect(reads).toBe(2);
+    await expect(page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' }).getByRole('alert')).toContainText('quyền xem hành trình');
+    await expect(page.getByRole('tabpanel')).toHaveCount(0);
+    await expect(share.locator('input')).toHaveCount(0);await expect(share.getByRole('link')).toHaveCount(0);expect(reads).toBe(2);
   });
 }
 
