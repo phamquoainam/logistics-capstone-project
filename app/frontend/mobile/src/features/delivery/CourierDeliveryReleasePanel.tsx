@@ -271,8 +271,8 @@ export function CourierDeliveryReleasePanel({ selected, service }: { selected: C
               disabled={!cameraReady || readingLabel} style={[styles.button, (!cameraReady || readingLabel) && styles.disabled]}
               onPress={() => void readLabelPhoto()}><Text style={styles.action}>{readingLabel ? 'Đang đọc mã…' : 'Chụp để đọc mã'}</Text></Pressable> : null}
           </> : null}
-          <TextInput accessibilityLabel="Mã kiện nhận tải" value={barcode} editable={!unavailable} onChangeText={setBarcode} autoCapitalize="none" autoCorrect={false} maxLength={37} style={styles.input} placeholder="AP-P-…" />
-          <Pressable accessibilityRole="button" disabled={unavailable || !barcode} style={styles.button} onPress={() => scan(barcode.trim())}><Text style={styles.action}>Đối chiếu mã đã nhập</Text></Pressable>
+          <TextInput accessibilityLabel="Mã kiện nhận tải" value={barcode} editable={!unavailable} onChangeText={setBarcode} autoCapitalize="none" autoCorrect={false} style={styles.input} placeholder="AP-P-…" />
+          <Pressable accessibilityRole="button" disabled={unavailable || !barcode.trim()} style={styles.button} onPress={() => scan(barcode)}><Text style={styles.action}>Đối chiếu mã đã nhập</Text></Pressable>
         </>}
         {allScanned && !workspace.canConfirm && (
           <Text accessibilityLiveRegion="polite" style={styles.text}>

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, userEvent, waitFor } from '@testing-library/react-native';
 import React from 'react';
 
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
@@ -923,6 +923,36 @@ describe('Courier handover API wire', () => {
     expect(confirmResult.workspace.handover).toBeNull();
   });
 
+  test('does not turn a longer manual code into a valid Handover parcel on keyboard submit', async () => {
+    const { permissionSpy } = denyCamera();
+    try {
+      const current: CourierLinehaulWorkspace = {
+        ...RESULT.workspace, scans: { sealVerified: true, parcelIds: [] },
+      };
+      const scan = jest.fn(async () => RESULT);
+      const api = createApi({
+        getCourierHandovers: async () => handoverPage([current]),
+        getCourierHandover: async () => ({ workspace: current, etag: ETAG }),
+        scanCourierHandover: scan,
+      });
+      const operations = createOperationStore();
+      const createOperationKey = jest.fn(() => OPERATION_KEY);
+      const service = new CourierLinehaulHandoverService({
+        api, sessionManager: await createSessionManager(api), operationStore: operations.store, createOperationKey,
+      });
+      const screen = await render(<CourierLinehaulHandoverScreen accountId={ACCOUNT_ID} service={service} />);
+      const field = await screen.findByTestId('handover-manual-code');
+      const invalid = current.trip.items[0].barcode + 'X';
+      expect(invalid).toHaveLength(38);
+      await userEvent.setup({ delay: 0 }).type(field, invalid, { submitEditing: true });
+      expect(scan).not.toHaveBeenCalled();
+      expect(createOperationKey).not.toHaveBeenCalled();
+      expect(operations.getPending()).toBeNull();
+      expect(screen.getByTestId('handover-manual-code')).toHaveDisplayValue(invalid);
+      expect(await screen.findByText(/không thuộc đúng danh sách kiện/i)).toBeOnTheScreen();
+    } finally { permissionSpy.mockRestore(); }
+  });
+
   test('camera-denied handover accepts only explicit current Seal and Parcel input without custody or fabricated camera access', async () => {
     const { permissionSpy, requestPermission } = denyCamera();
     try {
@@ -976,6 +1006,9 @@ describe('Courier handover API wire', () => {
       expect(screen.queryByTestId('handover-error')).toBeNull();
       expect(screen.getByText(cameraHint)).toBeOnTheScreen();
       expect(screen.getByTestId('handover-manual-submit')).toBeDisabled();
+      await enter(current.trip.seal.id + ' ');
+      expect(await screen.findByText(/Quét đúng mã Seal/i)).toBeOnTheScreen();
+      expect(scan).not.toHaveBeenCalled();
       await enter(current.trip.seal.id);
       await waitFor(() => expect(scan).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(screen.getByTestId('handover-manual-code').props.value).toBe(''));

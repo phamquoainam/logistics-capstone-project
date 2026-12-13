@@ -364,8 +364,7 @@ function CourierLinehaulHandoverState({
   }
 
   function submitManualCode() {
-    const value = manualCode.trim();
-    if (value) void dispatchScan(value);
+    if (manualCode.trim()) void dispatchScan(manualCode);
   }
 
   async function submitDriverConfirmation() {
@@ -609,7 +608,6 @@ function CourierLinehaulHandoverState({
                         autoComplete="off"
                         returnKeyType="go"
                         onSubmitEditing={submitManualCode}
-                        maxLength={37}
                         placeholder="Nhập đúng mã trên nhãn"
                       />
                       <Pressable

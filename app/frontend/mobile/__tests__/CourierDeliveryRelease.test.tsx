@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, userEvent, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
@@ -350,6 +350,31 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
     expect(confirm()).toBeDisabled();
     expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
     h.service.dispose();
+  });
+
+  it('rejects the entire overlong manual load label before scanning and lets the Courier correct it', async () => {
+    const h = harness();
+    try {
+      const screen = await render(<CourierDeliveryReleasePanel selected={selectedLoad(h.current())} service={h.service} />);
+      await fireEvent.press(screen.getByText('Nhận tải từ Station'));
+      const field = await screen.findByLabelText('Mã kiện nhận tải');
+      const valid = 'AP-P-' + h.current().load.items[0].binding.parcelId.replace(/-/g, '');
+      const invalid = valid + 'X';
+      expect(invalid).toHaveLength(38);
+      await userEvent.setup({ delay: 0 }).type(field, invalid);
+      await fireEvent.press(screen.getByText('Đối chiếu mã đã nhập'));
+      expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Mã kiện nhận tải')).toHaveDisplayValue(invalid);
+      expect(await screen.findByText('Mã này không thuộc toàn bộ tải được giao. Chưa gửi quét.')).toBeOnTheScreen();
+      expect(screen.getByText('Đã đối chiếu 0/2 kiện')).toBeOnTheScreen();
+      await fireEvent.changeText(field, valid + ' ');
+      await fireEvent.press(screen.getByText('Đối chiếu mã đã nhập'));
+      expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+      await fireEvent.changeText(field, valid);
+      await fireEvent.press(screen.getByText('Đối chiếu mã đã nhập'));
+      expect(await screen.findByText('Đã đối chiếu 1/2 kiện')).toBeOnTheScreen();
+      expect(h.api.commandCourierDeliveryRelease).toHaveBeenCalledTimes(1);
+    } finally { h.service.dispose(); }
   });
 
   it('UI requires exact scans plus manual load attestation and never calls Courier confirmation a completed release', async () => {
