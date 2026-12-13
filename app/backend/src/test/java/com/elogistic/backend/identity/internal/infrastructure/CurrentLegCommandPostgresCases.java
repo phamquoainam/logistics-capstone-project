@@ -13,6 +13,8 @@ import java.time.*;
 import java.util.*;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Native-component observations/checklist inputs are fixtures, not Mobile UAT.
@@ -69,15 +71,60 @@ final class CurrentLegCommandPostgresCases {
         else DestinationDeliveryPhysicalPostgresCases.atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,freshRestrictions);
     }
 
+    // The fixture issues a new, separate Courier session after Hub receiving. Match the
+    // live PostgreSQL wall clock used by V61 during admission and the pre-commit replay.
+    // Transaction start time would hide expiry while an operation is in progress.
+    private static final class NextLegClock extends Clock {
+        private final DataSource source;
+        private final JdbcTemplate jdbc;
+        private final ZoneId zone;
+
+        NextLegClock(DataSource source, ZoneId zone) {
+            this.source = source;
+            this.zone = Objects.requireNonNull(zone);
+            this.jdbc = new JdbcTemplate(source);
+            jdbc.setQueryTimeout(3);
+        }
+
+        @Override public ZoneId getZone() { return zone; }
+        @Override public Clock withZone(ZoneId zone) { return new NextLegClock(source, zone); }
+
+        @Override public Instant instant() {
+            if (!TransactionSynchronizationManager.isActualTransactionActive()
+                    || !TransactionSynchronizationManager.hasResource(source)) {
+                throw new IllegalStateException("NEXT_LEG_SESSION_TRANSACTION_REQUIRED");
+            }
+            return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT clock_timestamp()", java.sql.Timestamp.class)).toInstant();
+        }
+    }
+
+    private static void assertNextLegActivity(DataSource source, IdentitySessionCommands.AccessGrant grant) {
+        assertEquals(Boolean.TRUE, new JdbcTemplate(source).queryForObject("""
+            SELECT EXISTS(
+                SELECT 1 FROM identity.auth_session
+                WHERE id = ? AND account_id = ? AND audience = 'COURIER' AND auth_version = ?
+                  AND created_at = ? AND revoked_at IS NULL
+                  AND last_activity_at > created_at AND last_activity_at <= clock_timestamp()
+                  AND idle_expires_at > clock_timestamp() AND absolute_expires_at > clock_timestamp()
+                  AND idle_expires_at <= absolute_expires_at
+            )
+            """, Boolean.class, grant.sessionId(), grant.accountId(), grant.authVersion(),
+            java.sql.Timestamp.from(grant.issuedAt())), "Expected current activity on the original next-leg session");
+    }
+
     static void receiveNextLeg(AdminOnboardingPostgresFixture fixture, DataSource source, String password,
             UUID staff, String staffName, UUID driver, String driverName, UUID hub, UUID destination,
             Scope scope, List<StationParcelReads.Label> labels, int releaseVariant) throws Exception {
         var opsSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
-        var driverSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
+        var driverClock = new NextLegClock(source, ZoneOffset.UTC);
+        assertThrows(IllegalStateException.class, driverClock::instant);
+        var driverSessions = IdentitySessions.staff(new JdbcIdentitySessionStore(source, IdentitySessionStorage.COURIER),
+            new ProtectedSessionCredentials(), (o,r,s,p) -> {}, driverClock);
         try(var login=opsSessions.loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()));
             var driverLogin=driverSessions.loginIdentity(new IdentitySessionCommands.Login(driverName,password,UUID.randomUUID()))){
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());var grant=driverLogin.access();
-            var ca=new JdbcCourierAdmission(source,token->{assertEquals("scoped-next-leg-courier",token);return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());},(id,s)->assertEquals(grant.sessionId(),s),Clock.systemUTC());
+            var ca=new JdbcCourierAdmission(source,token->{assertEquals("scoped-next-leg-courier",token);return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());},(id,s)->assertEquals(grant.sessionId(),s),driverClock);
             var sorting=StationSortingCommandPostgresCases.workflow(source,ops);var parcels=new JdbcStationParcelReads(source,true);
             for(var label:labels){var item=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->sorting.detailLeg(c,hub,label.parcelId()));
                 if(item.item().currentDecision()==null){var r=item.item().proposedRoute();
@@ -141,7 +188,9 @@ final class CurrentLegCommandPostgresCases {
             assertTrue(replay.receipt().replayed());assertEquals(handed.workspace().handover(),replay.workspace().handover());
             var receiving=new LinehaulReceivingWorkflow(ops,ca,new JdbcLinehaulTransport(source,true,"TEST"),new JdbcLinehaulReceiving(source,true,"TEST"),parcels);
             var departed=ca.execute("scoped-next-leg-courier",UUID.randomUUID(),c->receiving.transportCommand(c,UUID.randomUUID(),LinehaulTransport.Operation.DEPART,new LinehaulTransport.Command(tripId,handed.workspace().trip().version())));
+            assertNextLegActivity(source, grant);
             var arrived=ca.execute("scoped-next-leg-courier",UUID.randomUUID(),c->receiving.transportCommand(c,UUID.randomUUID(),LinehaulTransport.Operation.ARRIVE,new LinehaulTransport.Command(tripId,departed.workspace().trip().version())));
+            assertNextLegActivity(source, grant);
             long arrivalVersion=arrived.workspace().trip().version();
             ops.execute("scoped-issued-ops",UUID.randomUUID(),c->receiving.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(tripId,arrivalVersion,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,sealed.manifest().seal().id().toString()),null,null)));
             for(var label:labels)ops.execute("scoped-issued-ops",UUID.randomUUID(),c->receiving.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(tripId,arrivalVersion,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,label.barcode()),null,null)));
