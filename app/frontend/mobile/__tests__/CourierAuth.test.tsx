@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
 import App from '../App';
@@ -319,6 +319,102 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     await screen.findByTestId('courier-email-input');
     expect(screen.getByText(/Quyền truy cập đã bị thu hồi/i)).toBeOnTheScreen();
     expect(peek()).toBeNull();
+  });
+
+  test('logout cuts off private data and new work even while SecureStore is still reading', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    const prior = manager.captureCurrentSession(VALID_SESSION.accountId);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    store.getRefreshToken = async () => { await gate; return peek(); };
+    const sent = jest.fn(async () => 'private');
+    const observe = jest.fn();
+    manager.subscribe(observe);
+    const logout = manager.logout();
+    const snapshot = manager.getSnapshot();
+    const token = manager.getAccessToken();
+    const firstUpdate = observe.mock.calls[0]?.[0];
+    const work = manager.runAuthenticated(sent).catch(error => error.code);
+    release();
+    await logout;
+    expect(snapshot).toMatchObject({ subject: null, sites: [], accountId: null });
+    expect(snapshot.status).not.toBe('AUTHENTICATED');
+    expect(firstUpdate).toEqual(snapshot);
+    expect(token).toBeNull();
+    expect(prior).toThrow();
+    expect(await work).toBe('SESSION_INVALID');
+    expect(sent).not.toHaveBeenCalled();
+    expect(peek()).toBeNull();
+  });
+
+  test('a slow logout unmounts Profile and removes the local credential before the server replies', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const api = createMockApi({ logout: jest.fn(() => pending) });
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.press(await screen.findByTestId('tab-profile'));
+    await fireEvent.press(await screen.findByTestId('profile-logout-button'));
+    const privateName = screen.queryByText('Nguyễn Văn Courier');
+    const taskTab = screen.queryByTestId('tab-profile');
+    const login = screen.queryByTestId('courier-email-input');
+    const credentialRetained = peek() !== null;
+    await act(async () => { release(); await pending; });
+    expect(privateName).toBeNull();
+    expect(taskTab).toBeNull();
+    expect(login).not.toBeNull();
+    expect(credentialRetained).toBe(false);
+    expect(api.logout).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/chờ máy chủ xác nhận/i)).toBeNull();
+  });
+
+  test('repeated logout coalesces and late server denial cannot disturb a new sign-in', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let entered!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    jest.mocked(api.logout).mockImplementation(async () => {
+      entered();
+      await gate;
+      throw new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+    });
+    const first = manager.logout();
+    const repeated = manager.logout();
+    const results = Promise.allSettled([first, repeated]);
+    await started;
+    const cleared = peek() === null;
+    const newSession = { ...VALID_SESSION, refreshToken: 'new-login', accessToken: 'new-access' };
+    jest.mocked(api.login).mockResolvedValueOnce(newSession);
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    release();
+    expect(await results).toEqual(Array(2).fill({ status: 'fulfilled', value: { serverRevoked: false } }));
+    expect(api.logout).toHaveBeenCalledTimes(1);
+    expect(cleared).toBe(true);
+    expect(peek()).toBe(newSession.refreshToken);
+    expect(manager.getSnapshot()).toMatchObject({ status: 'AUTHENTICATED', notice: null });
+  });
+
+  test.each([true, false])('does not claim successful device cleanup when deletion fails (server revoked %s)', async revoked => {
+    const api = createMockApi();
+    if (!revoked) jest.mocked(api.logout).mockRejectedValueOnce(new Error('offline'));
+    const { store } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    store.clearRefreshToken = jest.fn(async () => { throw new Error('private failure'); });
+    expect(await manager.logout()).toEqual({ serverRevoked: revoked });
+    expect(manager.getAccessToken()).toBeNull();
+    const snapshot = manager.getSnapshot();
+    expect(snapshot).toMatchObject({ status: 'UNAUTHENTICATED', subject: null, sites: [] });
+    expect(snapshot.notice).toMatch(/không thể xóa.*thiết bị/i);
+    expect(snapshot.notice).not.toContain('private failure');
+    expect(snapshot.notice?.includes('chưa xác nhận')).toBe(!revoked);
   });
 
   test('unconfirmed server logout clears local credentials and shows warning notice', async () => {

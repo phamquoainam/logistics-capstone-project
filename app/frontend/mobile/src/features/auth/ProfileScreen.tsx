@@ -32,6 +32,8 @@ export function ProfileScreen({ sessionManager, subject }: ProfileScreenProps) {
     setPending('logout');
     try {
       await sessionManager.logout();
+    } catch (cause) {
+      setError(formatCourierAuthError(cause));
     } finally {
       setPending(null);
     }
