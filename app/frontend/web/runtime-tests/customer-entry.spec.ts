@@ -755,9 +755,21 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels-real.png', fullPage: true, animations: 'disabled' });
   await page.goto('/personal/lookup'); await page.getByLabel('Mã vận đơn', { exact: true }).fill(lookupCode + '\nAP-SIM-' + 'f'.repeat(32)); await page.locator('.st-search').getByRole('button', { name: 'Tra cứu vận đơn', exact: true }).click(); await expect(page.locator('.st-tracking-results>article')).toHaveCount(2); await expect(page.locator('.st-tracking-results')).toContainText('Không tìm thấy vận đơn phù hợp hoặc bạn không có quyền'); await expect(page.locator('.st-tracking-results')).not.toContainText('Synthetic pilot recipient');
   await page.getByRole('button', { name: 'Xem trạng thái & hành trình' }).click(); await expect(page.locator('.sl-timeline')).toContainText('Booking đã xác nhận'); await expect(page.locator('.sl-timeline')).not.toContainText('Carrier tiếp nhận');
+  const shipmentApiPath = '/api/v1/customer' + bookedPath.slice('/personal'.length);
+  await page.getByRole('button', { name: 'Thu gọn hành trình', exact: true }).click();
+  await expect(page.locator('.sl-timeline')).toHaveCount(0);
+  const [freshHandling] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'GET'
+      && response.url() === new URL(shipmentApiPath + '/handling', page.url()).href),
+    page.getByRole('button', { name: 'Xem trạng thái & hành trình', exact: true }).click(),
+  ]);
+  expect(freshHandling.status()).toBe(200);
+  expect((await freshHandling.json()).state).toBe('WAITING_FOR_HANDOVER');
+  await expect(page.locator('.sl-timeline')).toContainText('Booking đã xác nhận');
+  await expect(page.locator('.sl-timeline')).not.toContainText('Carrier tiếp nhận');
+
   // CUS-02-U01/N03: edits/archive affect only the genuine saved contact.
   // Each comparison comes from a new authenticated UI -> API read of this Booking.
-  const shipmentApiPath = '/api/v1/customer' + bookedPath.slice('/personal'.length);
   const snapshotStages: { stage: string; path: string; headings: string[] }[] = [];
   const sessionResponses: { path: string; status: number }[] = [];
   page.on('response', response => {

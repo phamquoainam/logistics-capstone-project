@@ -442,3 +442,33 @@ test('Personal rejects an intake from another Station and reloads the original B
   await expect(page.locator('.sl-status')).toContainText('Carrier đã nhận tại Station');
   await expect(page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' })).toContainText('CURRENT-ORIGIN');
 });
+
+test('Personal lookup never restores a previous Station receipt while rechecking access', async ({ page, context }) => {
+  const api = await setup(context);
+  await page.goto('/personal/lookup?view=tracking');
+  await page.locator('#tracking-codes').fill(api.code);
+  await page.locator('form').getByRole('button', { name: 'Tra cứu vận đơn', exact: true }).click();
+  const results = page.getByRole('region', { name: 'Kết quả tra cứu' });
+  const expand = results.getByRole('button', { name: 'Xem trạng thái & hành trình' });
+  await expand.click();
+  await expect(results).toContainText('CURRENT-ORIGIN');
+  await results.getByRole('button', { name: 'Thu gọn hành trình' }).click();
+  await expect(results.locator('.sl-status')).toHaveCount(0);
+  const previousReads = api.calls.length;
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  await context.route(url => url.pathname === api.detail + '/handling', async route => {
+    await pending;
+    await route.fulfill({ status: 404, json: { code: 'RESOURCE_NOT_FOUND' }, headers: { 'Cache-Control': 'no-store' } });
+  });
+  try {
+    await Promise.all([page.waitForRequest(r => new URL(r.url()).pathname === api.detail + '/handling'), expand.click()]);
+    await expect(results.locator('.sl-status')).toBeVisible();
+    expect(await results.locator('.sl-status').innerText()).toContain('Đang tải trạng thái');
+    await expect(results.locator('.sl-timeline')).toHaveCount(0);
+    await expect(results.getByRole('button', { name: 'Lấy mã tra cứu công khai' })).toHaveCount(0);
+  } finally { finish(); }
+  await expect(results.getByRole('alert')).toContainText('Chưa tải được dữ liệu tiếp nhận');
+  await expect(results).not.toContainText('CURRENT-ORIGIN');
+  expect(api.calls).toHaveLength(previousReads);
+});
