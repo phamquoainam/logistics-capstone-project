@@ -16,6 +16,19 @@ spec.loader.exec_module(reports)
 
 
 class ReportGuardTests(unittest.TestCase):
+    def test_customer_admission_unit_methods_cannot_be_missing_or_skipped(self):
+        for mode in ('h2','postgres'):
+            for suffix,methods in reports.CUSTOMER_ADMISSION_UNIT_REQUIRED.items():
+                name=reports.BASE+suffix
+                for change in ('missing','skipped'):
+                    with self.subTest(mode=mode,suite=suffix,change=change):
+                        self.fixture(mode)
+                        suite=ET.parse(self.source/('TEST-'+name+'.xml')).getroot()
+                        case=next(c for c in suite.findall('testcase') if c.get('name')==methods[0])
+                        if change=='missing':suite.remove(case);suite.set('tests',str(len(methods)-1))
+                        else:ET.SubElement(case,'skipped');suite.set('skipped','1')
+                        self.save(suite);self.assertFalse(self.check(mode))
+
     def test_failed_delivery_policy_methods_match_source_and_are_mandatory(self):
         name = reports.BASE + 'orders.internal.domain.FailedDeliveryPolicyTests'
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
@@ -40,19 +53,6 @@ class ReportGuardTests(unittest.TestCase):
                         suite.set('skipped', '1')
                     self.save(suite)
                     self.assertFalse(self.check(mode))
-
-    def test_customer_admission_unit_methods_cannot_be_missing_or_skipped(self):
-        for mode in ('h2','postgres'):
-            for suffix,methods in reports.CUSTOMER_ADMISSION_UNIT_REQUIRED.items():
-                name=reports.BASE+suffix
-                for change in ('missing','skipped'):
-                    with self.subTest(mode=mode,suite=suffix,change=change):
-                        self.fixture(mode)
-                        suite=ET.parse(self.source/('TEST-'+name+'.xml')).getroot()
-                        case=next(c for c in suite.findall('testcase') if c.get('name')==methods[0])
-                        if change=='missing':suite.remove(case);suite.set('tests',str(len(methods)-1))
-                        else:ET.SubElement(case,'skipped');suite.set('skipped','1')
-                        self.save(suite);self.assertFalse(self.check(mode))
 
     def test_customer_pg_methods_cannot_be_omitted_or_skipped(self):
         for name,methods in [(reports.IDENTITY_GRANTS,reports.CUSTOMER_ADMISSION_PG_REQUIRED),
