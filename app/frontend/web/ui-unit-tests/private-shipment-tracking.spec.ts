@@ -21,6 +21,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
   const base = business ? '/api/v1/merchant-organizations/' + toolsContext.organizationId : '/api/v1/customer';
   const state = {
     wrongIntakeStation: false,
+    wrongQuotedLength: false,
     managementMismatch: undefined as 'parcel' | 'preparation' | 'station' | 'obligation' | undefined,
     delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, invalidDeliveryDate: false, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null, afterEventGate: undefined as Promise<void> | undefined }, calls: URL[] = [];
   const event = (n: number, type = 'HANDOVER_CONFIRMED') => ({ id: toolsId(900 + n), type, occurredAt: '2026-12-04T01:00:00Z', siteCode: ['ARRIVED', 'RECEIVING_CONFIRMED'].includes(type) ? 'DEST-HUB' : 'CURRENT-ORIGIN', parcelIds: [state.foreign ? toolsId(9999) : shipment.parcels[0].id] });
@@ -49,7 +50,11 @@ async function setup(context: BrowserContext, business = false, multi = false) {
       return reply({ schemaVersion: state.legacy ? 'PRIVATE_LINEHAUL_TRACKING_1' : schema, shipmentId: shipment.id, events, nextEventId: state.paged && !after ? events.at(-1)!.id : null });
     }
     if (!business && path === base + '/shipments') return reply({ items: [record], page: 0, size: 20, hasNext: false });
-    if (path === base + '/shipments/' + shipment.id) return reply(record, 200, '"v1"');
+    if (path === base + '/shipments/' + shipment.id) {
+      const detail = structuredClone(record);
+      if (state.wrongQuotedLength) detail.shipment.quote.parcels[1].lengthMm++;
+      return reply(detail, 200, '"v1"');
+    }
     if (path === base + '/shipments/' + shipment.id + '/handling') {
       return reply(state.wrongIntakeStation
         ? { ...handling, events: handling.events.map(e => ({ ...e, stationCode: 'OTHER-ORIGIN' })) }
@@ -614,5 +619,24 @@ for (const business of [false, true]) {
     expect(await code.evaluate((el: HTMLInputElement) =>
       el.selectionStart === 0 && el.selectionEnd === el.value.length)).toBe(true);
     expect(reads).toBe(1);
+  });
+}
+
+for (const business of [false, true]) {
+  test((business ? 'Business' : 'Personal') + ' rejects a mismatched quoted parcel before opening Tracking', async ({ page, context }) => {
+    const api = await setup(context, business, true);
+    api.state.wrongQuotedLength = true;
+    await page.goto(api.path);
+    const journey = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+    const error = page.getByRole('alert');
+    await expect(journey.or(error).first()).toBeVisible();
+    await expect(journey).toHaveCount(0);
+    await expect(error).toBeVisible();
+    expect(api.calls).toHaveLength(0);
+
+    api.state.wrongQuotedLength = false;
+    await page.getByRole('button', { name: business ? 'Tải lại' : 'Tải lại chi tiết vận đơn', exact: true }).click();
+    await expect(journey).toContainText('CURRENT-ORIGIN');
+    expect(api.calls).toHaveLength(1);
   });
 }
