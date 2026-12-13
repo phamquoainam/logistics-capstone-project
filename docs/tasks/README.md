@@ -1173,6 +1173,13 @@ is reused by exact source-tree equivalence.
 <a id="m3-m4-hoang-20261212"></a>
 #### Hoàng · Đối chiếu M3–M4 ngày 12–13/12 · SYNC_PENDING
 
+**13/12 · Khôi phục trên Web Operations** · [Bằng chứng cùng mã nguồn](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7648800520)
+
+- [OPS-07.a và OPS-09.b trên c19e5fc4](https://github.com/phamquoainam/logistics-capstone-project/commit/c19e5fc4bbdfd62468b4cf7a6d6f715177507f65) đạt 7/7 Edge HTTPS và 1/1 PostgreSQL 18 trong 421,396 giây. Khi mất phản hồi lập chuyến, nhân viên dùng Enter tra cứu đúng biên nhận gốc. Cơ sở dữ liệu ghi một chuyến cho hai kiện. Thử lại xác nhận xuất tại Station cuối trả về cùng lần chuyển giao. Khi chưa rõ kết quả đổi tài xế, Web ẩn tên cũ và biên nhận trước. Kiểm thử đổi tài xế dùng API mô phỏng trong bộ 40/40 ca giao diện.
+- [OPS-03 và Customer Entry trên 3d7ac871](https://github.com/phamquoainam/logistics-capstone-project/commit/3d7ac871d5d5e1907d7acb77427fd99f65a245a9) đạt 22/22 Chromium HTTPS và 1/1 PostgreSQL 18 với SMTP trong 121,614 giây. Sau khi tải lại, đã đối chiếu đúng vận đơn, sự kiện tiếp nhận và trạng thái UNPAID. Chỉ có một lần ghi tiếp nhận. Kiểm thử thông báo riêng với API mô phỏng đạt 21/21.
+
+Hai lượt LOCAL/TEST độc lập dùng Web 2080ac7f. [Android R22](#cus05-r22-20261213) vẫn cần bằng chứng cùng lượt từ xuất kho đến giao hàng và thông báo. Còn kiểm tra CI trên bản tích hợp và nghiệm thu sau merge.
+
 **13/12 · [Kiểm tra cùng bản 6c7bdabb](https://github.com/phamquoainam/logistics-capstone-project/commit/6c7bdabb5829562fa5e83949686089e878c793e7) · [Bằng chứng từng lượt](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7648800520)**
 
 | Lượt LOCAL/TEST độc lập | Kết quả đã đối chiếu với PostgreSQL 18 |
