@@ -1831,6 +1831,15 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
   `5d9e2af9` dùng Mobile `987946d3` của [Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7670141523)
   và Web `8fe1fe84`. Cần nghiệm thu Android cho từng lô, đối chiếu cùng dữ liệu
   trên Customer và PostgreSQL, CI đúng SHA, merge và hậu kiểm.
+  [Bản ghép riêng với `bddf6338`](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)
+  có cùng tree `7f2dd769` với bản Hoàng ghép cục bộ `8a96d5a1`. Nam kiểm Business
+  đổi tuyến `7f69b5f6` bằng client Courier HTTPS TEST, Web `8fe1fe84`, PG18 và ClamAV.
+  Đạt 8/8 ca Edge, 1/1 JUnit, dữ liệu Customer trước và sau giao, một thông báo
+  khớp thời điểm đọc trong PostgreSQL và Pool sau giao. Còn một cảnh báo nền.
+  Đã dọn dẹp và đối chiếu 106 volume. Tách riêng với bằng chứng Android.
+  [CI PR182](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49089728278)
+  trên `f96d07de` đạt 2.190 ca PG18, 5 skip, 22 ca Browser. Lần đầu Architecture
+  và H2 gặp HTTP 429 trước khi chạy test. Kết quả này chỉ áp dụng cho `f96d07de`.
 - **[Android Business R24](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7669063017)**.
   Trên `6962fe17`, lượt `14ff1f57` có bằng chứng [vận chuyển](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7668955274)
   và phân công đủ hai kiện. Runner dừng trước báo cáo JUnit cuối. Chưa chứng minh
