@@ -230,6 +230,14 @@ test('genuine rerouted Receiving uses current endpoint and persists the exact co
     if (!complete) await expect(mode).toHaveValue(after.reconciliation.sealVerified ? 'PARCEL' : 'SEAL');
     expect(after.reconciliation.discrepancies.filter(d => d.kind === 'MISSING').map(d => d.parcelId)).toEqual(missingParcelIds);
     if (!complete) {
+      const parcelTable = page.getByRole('table', { name: 'Kiện dự kiến và trạng thái hiện hành', exact: true });
+      await expect(parcelTable.getByText('Hồ sơ thiếu đang mở', { exact: true })).toHaveCount(missingParcelIds.length);
+      for (const item of after.trip.items) {
+        const row = parcelTable.getByRole('row').filter({ hasText: item.barcode });
+        await expect(row).toBeVisible();
+        if (missingParcelIds.includes(item.parcelId)) await expect(row).toContainText('Hồ sơ thiếu đang mở');
+        else await expect(row).not.toContainText('Hồ sơ thiếu đang mở');
+      }
       const openCases = after.reconciliation.discrepancies.filter(d => d.state === 'OPEN');
       expect(openCases.map(d => d.kind).sort()).toEqual(['EXTRA', 'MISSING', 'SEAL_MISMATCH']);
       expect(openCases.find(d => d.kind === 'EXTRA')?.extraLocator).toBe(extra);

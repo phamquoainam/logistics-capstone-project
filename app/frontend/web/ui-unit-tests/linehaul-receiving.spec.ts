@@ -99,6 +99,8 @@ test('lost confirmation recovers original receipt while failed current read neve
 test('recorded damaged Parcel stays unreceived and cannot be included in confirmation', async ({ page }) => {
   const s = state();await fixture(page, s);await open(page);await scanFirst(page);await page.getByRole('checkbox', { name: 'Hư hỏng ' + s.w.trip.items[0].barcode, exact: true }).check();
   await expect(page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true })).toBeDisabled();await page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true }).click();
+  const damagedRow = page.getByRole('row').filter({ hasText: s.w.trip.items[0].barcode });
+  await expect(damagedRow.getByText('Hồ sơ hư hỏng đang mở', { exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Hư hỏng · chưa nhận', exact: true })).toBeVisible();await expect(page.getByRole('button', { name: 'Xác nhận nhận 0 kiện hợp lệ', exact: true })).toBeDisabled();
   expect(s.writes.at(-1)?.body).toEqual({ scanIds: s.w.scans.map(s => s.id), damagedParcelIds: [parcel], routing: { routeVersion: 0, routeRevisionId: null } });
 });
@@ -442,4 +444,39 @@ test('a missing first page never masquerades as an empty receiving queue and rel
   await open(page);
   await expect(page.getByRole('heading', { name: s.w.trip.code })).toBeVisible();
   expect(s.writes).toHaveLength(0);
+});
+
+test('receiving scan respects focus moved to navigation during a request', async ({ page }) => {
+  const s = state();
+  await fixture(page, s);
+  await open(page);
+  const nav = page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true });
+  await page.route('**/receiving/scans*', async route => {
+    await nav.focus();
+    await expect(nav).toBeFocused();
+    await route.fallback();
+  }, { times: 1 });
+  const field = page.getByLabel('Mã quét', { exact: true });
+  await field.fill(s.w.trip.seal.id);
+  await field.press('Enter');
+  await expect(page.getByRole('combobox', { name: 'Loại mã' })).toHaveValue('PARCEL');
+  await expect(nav).toBeFocused();
+  expect(s.writes).toHaveLength(1);
+});
+
+test('receiving links open missing case only to its parcel on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const s = state();
+  await fixture(page, s);
+  await open(page);
+  const table = page.getByRole('table', { name: 'Kiện dự kiến và trạng thái hiện hành' });
+  const missing = table.getByRole('row').filter({ hasText: s.w.trip.items[1].barcode });
+  await expect(missing).toContainText('Chưa nhận');
+  await expect(missing).not.toContainText('Hồ sơ thiếu đang mở');
+  await scanFirst(page);
+  await page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ' }).click();
+  await expect(missing).toContainText('Hồ sơ thiếu đang mở');
+  await expect(table.getByRole('row').filter({ hasText: s.w.trip.items[0].barcode })).not.toContainText('Hồ sơ thiếu đang mở');
+  expect(await table.evaluate(el => el.scrollWidth <= el.parentElement!.clientWidth)).toBe(true);
+  expect(s.writes).toHaveLength(3);
 });

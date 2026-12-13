@@ -56,6 +56,13 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.st-receiving .st-open-case {
+  display: block;
+  border-inline-start: 3px solid var(--iw-orange);
+  padding-inline-start: .5rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .st-receiving details li { overflow-wrap: anywhere; }
 .st-receiving .st-receiving-progress {
   display: flex;

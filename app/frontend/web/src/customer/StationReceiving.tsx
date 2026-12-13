@@ -10,7 +10,7 @@ import './station-transfers.css';
 
 type Incoming = RoutedReceivingPage;
 type DamageDraft = { binding: string; parcelIds: string[] };
-function damageBinding(current: ReceivingWorkspace) {
+function receivingBinding(current: ReceivingWorkspace) {
   const { destinationSiteId, trip, arrival, effectiveRoute } = current;
   return JSON.stringify([destinationSiteId, trip.id, trip.version, arrival.id, effectiveRoute.routeVersion, effectiveRoute.routeRevisionId]);
 }
@@ -43,7 +43,7 @@ export default function StationReceiving() {
   // Keep unsaved checks only for this screen and Site. Never infer a current scan from a receipt.
   const [drafts, setDrafts] = useState<ReadonlyMap<string, DamageDraft>>(() => new Map());
   const draft = workspace && drafts.get(workspace.trip.id);
-  const damaged = workspace && draft?.binding === damageBinding(workspace)
+  const damaged = workspace && draft?.binding === receivingBinding(workspace)
     ? draft.parcelIds.filter(id => workspace.reconciliation.validScannedParcelIds.includes(id)) : [];
   function updateDamage(tripId: string, selection?: DamageDraft) {
     setDrafts(previous => {
@@ -132,6 +132,8 @@ export default function StationReceiving() {
         scan: operation === 'SCAN' ? { kind, value } : null, scanIds: operation === 'SCAN' ? null : scanIds, damagedParcelIds: operation === 'RECONCILE' ? damaged : null, routing: { routeVersion: workspace.effectiveRoute.routeVersion, routeRevisionId: workspace.effectiveRoute.routeRevisionId } } };
     }
     const original = pending.current;if (!original) return;
+    const focusBinding = !retry && !recover && original.operation === 'SCAN' && workspace
+      && scanField.current?.form?.contains(document.activeElement) ? receivingBinding(workspace) : undefined;
     const turn = ++generation.current, owner = lifetime.current;running.current = true;setWriting(true);setError('');setWorkspace(undefined);setPage(undefined);setReceipt(undefined);
     try {
       const result = recover ? await operationsClient.receivingCommand(original.site, original.key, original.operation, original.command) : await operationsClient.writeReceiving(original.site, original.operation, original.command, original.key);
@@ -141,7 +143,6 @@ export default function StationReceiving() {
         const warning = submitted ? result.workspace.scans.find(scan =>
           scan.kind === submitted.kind && scan.value === submitted.value && scan.classification !== 'MATCHED'
         ) : undefined;
-        restoreScanFocus.current = scanning;
         pending.current = undefined;
         setUncertain(false);
         setReceipt({ ...result, warning });
@@ -152,6 +153,7 @@ export default function StationReceiving() {
         const denied = [current, list].find(r => r.status === 'rejected' && r.reason instanceof CustomerApiError && [401, 403].includes(r.reason.status));
         if (denied?.status === 'rejected') {report(denied.reason);return;}
         if (current.status === 'fulfilled') {
+          restoreScanFocus.current = !!focusBinding && focusBinding === receivingBinding(current.value);
           setWorkspace(current.value);
           // Only a fresh read can establish this session's seal, including after recovery.
           if (submitted?.kind === 'SEAL' && !warning) setKind(current.value.reconciliation.sealVerified ? 'PARCEL' : 'SEAL');
@@ -169,12 +171,20 @@ export default function StationReceiving() {
     } finally {running.current = false;if (owner.active) setWriting(false);}
   }
   useEffect(() => {
-    if (restoreScanFocus.current && workspace && !reading && !writing && !uncertain && workspace.trip.state !== 'RECEIVED') {
-      scanField.current?.focus();restoreScanFocus.current = false;
+    if (!restoreScanFocus.current || reading || writing || uncertain) return;
+    restoreScanFocus.current = false;
+    if (workspace && workspace.trip.state !== 'RECEIVED' && document.activeElement === document.body) {
+      scanField.current?.focus();
     }
   }, [workspace, reading, writing, uncertain]);
   const locked = reading || writing || uncertain, trip = workspace?.trip, r = workspace?.reconciliation;
   const validScan = kind === 'SEAL' ? /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value) && value !== '00000000-0000-0000-0000-000000000000' : !!value && value.trim() === value && value.length <= 160;
+  const openMissing = new Set<string>(), openDamaged = new Set<string>();
+  for (const issue of r?.discrepancies ?? []) {
+    if (!issue.parcelId || issue.state !== 'OPEN') continue;
+    if (issue.kind === 'MISSING') openMissing.add(issue.parcelId);
+    if (issue.kind === 'DAMAGED') openDamaged.add(issue.parcelId);
+  }
   const warning = receipt?.warning;
   const scanWarning = warning && !writing && (
     <p id="receiving-scan-warning" role="alert" className="st-scan-warning">
@@ -239,10 +249,34 @@ export default function StationReceiving() {
         <span>Thiếu {r.missingParcelIds.length}</span>
         <span>Hư hỏng {r.damagedParcelIds.length}</span>
       </div>
-      <div className="si-table st-parcels" role="region" aria-label="Bảng kiện dự kiến và trạng thái hiện hành" tabIndex={0}><table><caption>Kiện dự kiến và trạng thái hiện hành</caption><thead><tr><th>Mã kiện</th><th>Trạng thái</th><th>Ghi nhận hư hỏng</th></tr></thead><tbody>{trip.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{workspace.destinationHeldParcelIds.includes(i.parcelId) ? 'Hiện giữ tại điểm đích' : r.damagedParcelIds.includes(i.parcelId) ? 'Hư hỏng · chưa nhận' : r.validScannedParcelIds.includes(i.parcelId) ? 'Đã quét · chưa nhận' : r.remainingParcelIds.includes(i.parcelId) ? 'Chưa nhận' : 'Có biên nhận cũ · cần đối chiếu tồn kho hiện hành'}</td><td>{r.validScannedParcelIds.includes(i.parcelId) && <label><input type="checkbox" disabled={locked} checked={damaged.includes(i.parcelId)} onChange={e => updateDamage(trip.id, {
-          binding: damageBinding(workspace),
-          parcelIds: e.target.checked ? [...damaged, i.parcelId] : damaged.filter(id => id !== i.parcelId)
-        })} />Hư hỏng {i.barcode}</label>}</td></tr>)}</tbody></table></div>
+      <div className="si-table st-parcels" role="region" aria-label="Bảng kiện dự kiến và trạng thái hiện hành" tabIndex={0}>
+        <table>
+          <caption>Kiện dự kiến và trạng thái hiện hành</caption>
+          <thead><tr><th scope="col">Mã kiện</th><th scope="col">Trạng thái</th><th scope="col">Sai lệch</th></tr></thead>
+          <tbody>{trip.items.map(({ parcelId, barcode }) => {
+            const scanned = r.validScannedParcelIds.includes(parcelId);
+            const status = workspace.destinationHeldParcelIds.includes(parcelId) ? 'Hiện giữ tại điểm đích'
+              : r.damagedParcelIds.includes(parcelId) ? 'Hư hỏng · chưa nhận'
+              : scanned ? 'Đã quét · chưa nhận'
+              : r.remainingParcelIds.includes(parcelId) ? 'Chưa nhận'
+              : 'Có biên nhận cũ · cần đối chiếu tồn kho hiện hành';
+            return <tr key={parcelId}>
+              <td>{barcode}</td>
+              <td>{status}</td>
+              <td>
+                {openMissing.has(parcelId) && <span className="st-open-case">Hồ sơ thiếu đang mở</span>}
+                {openDamaged.has(parcelId) && <span className="st-open-case">Hồ sơ hư hỏng đang mở</span>}
+                {scanned && <label><input type="checkbox" disabled={locked} checked={damaged.includes(parcelId)}
+                  onChange={e => updateDamage(trip.id, {
+                    binding: receivingBinding(workspace),
+                    parcelIds: e.target.checked ? [...damaged, parcelId] : damaged.filter(id => id !== parcelId)
+                  })} />Hư hỏng {barcode}</label>}
+                {!scanned && !openMissing.has(parcelId) && !openDamaged.has(parcelId) && '—'}
+              </td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
       {trip.state !== 'RECEIVED' && <><LinehaulScanForm field={scanField} kind={kind} onKind={setKind} value={value} onValue={setValue}
         locked={locked} valid={validScan} onScan={() => void send('SCAN')} maxLength={160} warning={scanWarning} />{damaged.length > 0 && <p role="status">Đã chọn {damaged.length} kiện hư hỏng. Bấm Ghi nhận đối chiếu và sai lệch để lưu.</p>}<p>Ghi nhận hư hỏng tạo hồ sơ sai lệch còn mở và chặn tiếp nhận kiện đó. Các sai lệch cũ được giữ lại.</p><button disabled={locked || !!value} onClick={() => void send('RECONCILE')}>Ghi nhận đối chiếu và sai lệch</button><p>Chỉ các kiện đã quét hợp lệ được tiếp nhận. Kiện thiếu hoặc hư hỏng chưa được xác nhận tiếp nhận.</p><button className="cp-primary" disabled={locked || !!value || !workspace.canConfirm || damaged.length > 0} onClick={() => void send('CONFIRM')}>Xác nhận nhận {r.validScannedParcelIds.length} kiện hợp lệ</button></>}
       <details><summary><span>Lịch sử quét và hồ sơ sai lệch</span>{r.discrepancies.length > 0 && <> · {r.discrepancies.length} hồ sơ còn mở</>}</summary><ul>{workspace.scans.map(s => <li key={s.id}>{s.kind === 'SEAL' ? 'Niêm phong' : 'Kiện'} {s.value} · {scanName[s.classification]} · {time(s.observedAt)}</li>)}</ul>{!r.discrepancies.length && <p>Chưa có hồ sơ sai lệch.</p>}<ul>{r.discrepancies.map(d => <li key={d.id}>{discrepancyName[d.kind]}{d.parcelId && <> · {trip.items.find(i => i.parcelId === d.parcelId)?.barcode}</>}{d.extraLocator && <> · <bdi>{d.extraLocator}</bdi></>} · Còn mở · {time(d.recordedAt)}</li>)}</ul></details>
