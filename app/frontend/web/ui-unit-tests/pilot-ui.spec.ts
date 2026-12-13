@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { BrowserContext, Page } from '@playwright/test';
 import { managementFixture } from './support/management-fixture';
 import { analyticsFixture, shippingReportsFixture } from './support/analytics-fixture';
+import { supportDetailFixture, supportSummaryFixture } from './support/support-ticket-fixture';
 
 // Explicit intercepted UI fixtures only; real PostgreSQL/browser receipts are a separate required gate.
 const owner = '10000000-0000-4000-8000-000000000001', draftId = '10000000-0000-4000-8000-000000000002', quoteId = '10000000-0000-4000-8000-000000000003', shipmentId = '10000000-0000-4000-8000-000000000004';
@@ -33,6 +34,67 @@ async function pilotFixture(context: BrowserContext, expiresSoon = false, sharin
   });
   return calls;
 }
+test('Personal support confirms the current linked shipment before sending', async ({ page, context }) => {
+  await pilotFixture(context);
+  const nextShipment = '10000000-0000-4000-8000-000000000005';
+  const previousCode = 'AP-SIM-' + shipmentId.replaceAll('-', '');
+  const nextCode = 'AP-SIM-' + nextShipment.replaceAll('-', '');
+  const firstRead = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/customer/shipments/' + shipmentId);
+  await page.goto('/personal/support?new=1&shipment=' + shipmentId);
+  const first = await (await firstRead).json();
+  await expect(page.getByText(previousCode, { exact: true })).toBeVisible();
+  const subject = page.getByLabel('Tiêu đề', { exact: true });
+  const message = page.getByLabel('Mô tả vấn đề');
+  const send = page.getByRole('button', { name: 'Gửi yêu cầu hỗ trợ', exact: true });
+  await subject.fill('Synthetic request about the first shipment');
+  await message.fill('Synthetic draft tied to the first shipment');
+  await expect(send).toBeEnabled();
+
+  let allowRead!: () => void;
+  const reading = new Promise<void>(resolve => { allowRead = resolve; });
+  await context.route('**/api/v1/customer/shipments/' + nextShipment, async route => {
+    await reading;
+    await route.fulfill({
+      json: { ...first, shipment: { ...first.shipment, id: nextShipment, code: nextCode,
+        quote: { ...first.shipment.quote, consumedBy: nextShipment } },
+        obligation: { ...first.obligation, shipmentId: nextShipment } },
+      headers: { ETag: '"v1"' },
+    });
+  });
+  const creates: unknown[] = [];
+  await context.route('**/api/v1/customer/support-tickets', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    creates.push(route.request().postDataJSON());
+    await route.fulfill({ status: 201, json: supportDetailFixture({
+      ...supportSummaryFixture, kind: 'SHIPMENT', shipmentId: nextShipment, category: 'SHIPMENT_TRACE',
+      subject: 'Synthetic request about the second shipment',
+    }) });
+  });
+  try {
+    await page.evaluate(id => {
+      history.pushState(null, '', '/personal/support?new=1&shipment=' + id);
+      dispatchEvent(new PopStateEvent('popstate'));
+    }, nextShipment);
+    await expect(page.getByText(previousCode, { exact: true })).toHaveCount(0, { timeout: 2000 });
+    await expect(page.getByRole('status')).toContainText('Đang xác nhận vận đơn');
+    await expect(send).toBeDisabled();
+    expect(creates).toHaveLength(0);
+  } finally {
+    allowRead();
+  }
+  await expect(page.getByText(nextCode, { exact: true })).toBeVisible();
+  await expect(subject).toHaveValue('');
+  await expect(message).toHaveValue('');
+  await subject.fill('Synthetic request about the second shipment');
+  await message.fill('Synthetic draft tied to the second shipment');
+  await send.click();
+  await expect.poll(() => creates).toEqual([{
+    kind: 'SHIPMENT', shipmentId: nextShipment, category: 'SHIPMENT_TRACE',
+    subject: 'Synthetic request about the second shipment',
+    message: 'Synthetic draft tied to the second shipment',
+  }]);
+});
+
 for (const width of [1280, 390]) {
   test('authorized Personal sharing copies only its approved reference/link at width ' + width, async ({ page, context }) => {
     const reference = 'APT-' + 'c'.repeat(64), calls = await pilotFixture(context, false, { status: 200, reference });
