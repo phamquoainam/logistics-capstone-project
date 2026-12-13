@@ -102,8 +102,14 @@ function Timeline({ shipment, context }: { shipment: Shipment; context?: Busines
         next = await read('PRIVATE_LINEHAUL_TRACKING_1');
       }
       if (generation !== epoch.current.generation) return;
-      const oldIds = new Set(previous?.events.map(e => e.id));
-      if (previous && previous.schemaVersion !== next.schemaVersion || next.events.some(e => oldIds.has(e.id))) throw new CustomerApiError('RESPONSE_INVALID');
+      if (previous) {
+        // The retained source issues a continuation only after observing another event.
+        // An empty first page is valid, but an empty continuation cannot close the journey.
+        const oldIds = new Set(previous.events.map(e => e.id));
+        if (!next.events.length || previous.schemaVersion !== next.schemaVersion || next.events.some(e => oldIds.has(e.id))) {
+          throw new CustomerApiError('RESPONSE_INVALID');
+        }
+      }
       const combined = { ...next, events: [...(previous?.events ?? []), ...next.events] };
       summarizeParcelActivities(combined, shipment.parcels);
       setPage(combined);

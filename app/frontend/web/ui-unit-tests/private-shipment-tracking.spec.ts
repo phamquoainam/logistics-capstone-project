@@ -23,6 +23,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
     wrongIntakeStation: false,
     wrongQuotedLength: false,
     wrongShipmentCode: false,
+    emptyPage: undefined as 'first' | 'continuation' | undefined,
     managementMismatch: undefined as 'parcel' | 'preparation' | 'station' | 'obligation' | undefined,
     delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, invalidDeliveryDate: false, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null, afterEventGate: undefined as Promise<void> | undefined }, calls: URL[] = [];
   const event = (n: number, type = 'HANDOVER_CONFIRMED') => ({ id: toolsId(900 + n), type, occurredAt: '2026-12-04T01:00:00Z', siteCode: ['ARRIVED', 'RECEIVING_CONFIRMED'].includes(type) ? 'DEST-HUB' : 'CURRENT-ORIGIN', parcelIds: [state.foreign ? toolsId(9999) : shipment.parcels[0].id] });
@@ -41,6 +42,9 @@ async function setup(context: BrowserContext, business = false, multi = false) {
       }
       expect(['PRIVATE_LINEHAUL_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_2']).toContain(schema); calls.push(url);
       if (url.searchParams.has('afterEvent')) await state.afterEventGate;
+      if (state.emptyPage === (url.searchParams.has('afterEvent') ? 'continuation' : 'first')) {
+        return reply({ schemaVersion: schema, shipmentId: shipment.id, events: [], nextEventId: null });
+      }
       if (state.status !== 200) return reply({ code: state.status === 404 ? 'RESOURCE_NOT_FOUND' : 'TRACKING_SOURCE_UNAVAILABLE' }, state.status);
       if (state.lifecycleUnavailable && schema === 'PRIVATE_LINEHAUL_TRACKING_2') return reply({ code: 'TRACKING_SOURCE_UNAVAILABLE' }, 503);
       const all = shipment.parcels.map(p => p.id);
@@ -118,6 +122,44 @@ test('revoked Business access and foreign Parcel response clear private mileston
   api.state.legacy = false;
   api.state.status = 200; api.state.foreign = true; await timeline.getByRole('button', { name: 'Tải lại hành trình', exact: true }).click(); await expect(timeline.getByRole('alert')).toBeVisible(); await expect(timeline.locator('ol')).toHaveCount(0); await expect(timeline).not.toContainText(toolsId(9999));
 });
+for (const business of [false, true]) {
+  test((business ? 'Business' : 'Personal') + ' never summarizes an empty continuation as a complete journey', async ({ page, context }) => {
+    const api = await setup(context, business);
+    api.state.paged = true;
+    api.state.emptyPage = 'continuation';
+    await page.goto(api.path);
+    const journey = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+    const summary = journey.getByRole('region', { name: 'Ghi nhận gần nhất theo kiện' });
+    const next = journey.getByRole('button', { name: 'Xem sự kiện tiếp theo' });
+    await expect(journey.locator('ol>li')).toHaveCount(20);
+    await next.click();
+    await expect(journey.getByRole('alert').or(summary)).toBeVisible();
+    await expect(summary).toHaveCount(0);
+    await expect(journey.getByRole('alert')).toBeVisible();
+    await expect(journey.locator('ol>li')).toHaveCount(0);
+    expect(api.calls[1].searchParams.get('afterEvent')).toBe(toolsId(919));
+
+    api.state.emptyPage = undefined;
+    await journey.getByRole('button', { name: 'Tải lại hành trình', exact: true }).click();
+    await expect(journey.locator('ol>li')).toHaveCount(20);
+    expect(api.calls[2].searchParams.has('afterEvent')).toBe(false);
+    await next.click();
+    await expect(journey.locator('ol>li')).toHaveCount(21);
+    await expect(summary).toBeVisible();
+  });
+}
+
+test('an empty first page is a valid shipment without transport events', async ({ page, context }) => {
+  const api = await setup(context);
+  api.state.emptyPage = 'first';
+  await page.goto(api.path);
+  const journey = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+  await expect(journey).toContainText('Chưa có sự kiện vận chuyển được ghi nhận');
+  await expect(journey.getByRole('alert')).toHaveCount(0);
+  await expect(journey.getByRole('button', { name: 'Xem sự kiện tiếp theo' })).toHaveCount(0);
+  expect(api.calls).toHaveLength(1);
+});
+
 test('event paging appends stable facts without duplicates and reload resets the cursor', async ({ page, context }) => {
   const api = await setup(context); api.state.paged = true; await page.goto(api.path); const timeline = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
   await expect(timeline.locator('ol>li')).toHaveCount(20); await timeline.getByRole('button', { name: 'Xem sự kiện tiếp theo' }).click(); await expect(timeline.locator('ol>li')).toHaveCount(21);
