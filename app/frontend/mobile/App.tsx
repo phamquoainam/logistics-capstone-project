@@ -130,10 +130,12 @@ function CourierApplication({
   return (
     <SafeAreaProvider style={styles.container}>
       <StatusBar style={snapshot.status === 'AUTHENTICATED' ? 'light' : 'dark'} />
-      {snapshot.status === 'RESTORING' ? (
+      {snapshot.status === 'RESTORING' || snapshot.status === 'SIGNING_OUT' ? (
         <View style={styles.restoringContainer}>
           <ActivityIndicator size="large" color={courierTheme.colors.action} />
-          <Text style={styles.restoringText}>Đang khôi phục phiên Courier...</Text>
+          <Text style={styles.restoringText} accessibilityLiveRegion="polite">
+            {snapshot.status === 'SIGNING_OUT' ? 'Đang đăng xuất…' : 'Đang khôi phục phiên Courier...'}
+          </Text>
         </View>
       ) : snapshot.status === 'AUTHENTICATED' ? (
         <CourierShell

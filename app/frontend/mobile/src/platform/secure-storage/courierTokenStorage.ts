@@ -5,7 +5,7 @@ export interface CourierRefreshTokenStore {
   readonly origin?: string;
   getRefreshToken(): Promise<string | null>;
   setRefreshToken(token: string): Promise<void>;
-  clearRefreshToken(): Promise<void>;
+  clearRefreshToken(expected?: string | null): Promise<void>;
 }
 
 /**
@@ -33,11 +33,12 @@ export class ExpoSecureTokenStore implements CourierRefreshTokenStore {
   }
   getRefreshToken(): Promise<string|null> {return this.ordered(()=>this.read());}
   setRefreshToken(token:string): Promise<void> {return this.ordered(()=>this.write(token));}
-  clearRefreshToken(): Promise<void> {return this.ordered(()=>this.remove());}
-  private async read(): Promise<string | null> {
+  clearRefreshToken(expected?: string | null): Promise<void> {return this.ordered(()=>this.remove(expected));}
+  private async read(requireAvailable = false): Promise<string | null> {
     if (!this.key) return null;
     const available = await SecureStore.isAvailableAsync();
     if (!available) {
+      if (requireAvailable) throw new Error('SECURE_STORAGE_UNAVAILABLE');
       return null;
     }
     const raw = await SecureStore.getItemAsync(this.key);
@@ -62,14 +63,13 @@ export class ExpoSecureTokenStore implements CourierRefreshTokenStore {
     });
   }
 
-  private async remove(): Promise<void> {
+  private async remove(expected?: string | null): Promise<void> {
     if (!this.key) return;
-    const available = await SecureStore.isAvailableAsync();
-    if (!available) {
-      return;
-    }
     // Unknown or mismatched material is not ours to migrate or erase.
-    if (await this.read() === null) return;
+    const stored = await this.read(true);
+    if (stored === null) return;
+    // A different manager may have signed in on the same origin since the logout read.
+    if (expected !== undefined && stored !== expected) throw new Error('SECURE_STORAGE_CHANGED');
     await SecureStore.deleteItemAsync(this.key);
   }
 }

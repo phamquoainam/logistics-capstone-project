@@ -8,7 +8,7 @@ import { CourierApiError } from '../../platform/api/courierNativeApi';
 import type { CourierRefreshTokenStore } from '../../platform/secure-storage/courierTokenStorage';
 
 export interface CourierAuthSnapshot {
-  status: 'RESTORING' | 'UNAUTHENTICATED' | 'AUTHENTICATED';
+  status: 'RESTORING' | 'SIGNING_OUT' | 'UNAUTHENTICATED' | 'AUTHENTICATED';
   accountId: string | null;
   subject: CourierSubject | null;
   sites: CourierSite[];
@@ -69,6 +69,7 @@ export class CourierAuthSessionManager {
     this.disposed=true;this.epoch++;this.accessToken=null;this.accountId=null;
     this.subject=null;this.sites=[];this.status='UNAUTHENTICATED';this.listeners.clear();
   }
+  private logoutInFlight: { epoch: number; result: Promise<LogoutOutcome> } | null = null;
   private refreshEpoch = -1;
   private refreshInFlight: Promise<NativeSession | null> | null = null;
 
@@ -121,15 +122,25 @@ export class CourierAuthSessionManager {
     }
   }
 
-  private async clearLocalCredentials(notice: string | null = null, epoch = this.epoch): Promise<void> {
-    if(this.disposed || epoch !== this.epoch) return;
-    const clearingEpoch=++this.epoch;
+  private clearMemory(status: 'UNAUTHENTICATED' | 'SIGNING_OUT', notice: string | null): void {
     this.accessToken = null;
     this.accountId = null;
     this.subject = null;
     this.sites = [];
-    this.status = 'UNAUTHENTICATED';
+    this.status = status;
     this.notice = notice;
+  }
+
+  private requireLocalLogoutComplete(): void {
+    if (this.status === 'SIGNING_OUT') {
+      throw new CourierApiError({ status: 401, code: 'SESSION_CHANGED' });
+    }
+  }
+
+  private async clearLocalCredentials(notice: string | null = null, epoch = this.epoch): Promise<void> {
+    if(this.disposed || epoch !== this.epoch) return;
+    const clearingEpoch=++this.epoch;
+    this.clearMemory('UNAUTHENTICATED', notice);
     try {
       this.assertCurrent(clearingEpoch);
       await this.tokenStore.clearRefreshToken();
@@ -159,6 +170,7 @@ export class CourierAuthSessionManager {
   }
 
   async restoreSession(): Promise<boolean> {
+    this.requireLocalLogoutComplete();
     const epoch=++this.epoch;this.assertCurrent(epoch);
     this.status = 'RESTORING';
     this.notice = null;
@@ -185,6 +197,7 @@ export class CourierAuthSessionManager {
   }
 
   async login(email: string, password: string): Promise<void> {
+    this.requireLocalLogoutComplete();
     const epoch=++this.epoch;this.assertCurrent(epoch);
     const session = await this.api.login({ email, password });
     this.assertCurrent(epoch);
@@ -197,6 +210,7 @@ export class CourierAuthSessionManager {
   }
 
   async refresh(): Promise<NativeSession> {
+    this.requireLocalLogoutComplete();
     const epoch = this.epoch;
     this.assertCurrent(epoch);
 
@@ -338,32 +352,68 @@ export class CourierAuthSessionManager {
   }
 
   async logout(): Promise<LogoutOutcome> {
-    const epoch=++this.epoch;this.refreshInFlight=null;this.assertCurrent(epoch);
+    this.assertCurrent(this.epoch);
+    if (this.logoutInFlight?.epoch === this.epoch) return this.logoutInFlight.result;
+
+    // Cut off both old callbacks and new protected actions before the first store read.
+    const epoch = ++this.epoch;
+    this.refreshInFlight = null;
+    this.clearMemory('SIGNING_OUT', null);
+    const result = this.finishLogout(epoch);
+    this.logoutInFlight = { epoch, result };
+    this.emit();
+    try {
+      return await result;
+    } finally {
+      if (this.logoutInFlight?.epoch === epoch) this.logoutInFlight = null;
+    }
+  }
+
+  private async finishLogout(epoch: number): Promise<LogoutOutcome> {
     let refreshToken: string | null = null;
     try {
       refreshToken = await this.tokenStore.getRefreshToken();
-      this.assertCurrent(epoch);
     } catch {
-      refreshToken = null;
+      // Still attempt local cleanup. A read failure cannot confirm revocation.
+    }
+    this.assertCurrent(epoch);
+    let localFailure = false;
+    try {
+      await this.tokenStore.clearRefreshToken(refreshToken);
+    } catch {
+      localFailure = true;
     }
 
     this.assertCurrent(epoch);
+    const localWarning = 'Không thể xóa thông tin đăng nhập trên thiết bị.';
+    this.status = 'UNAUTHENTICATED';
+    this.notice = localFailure ? localWarning : 'Đang chờ máy chủ xác nhận đăng xuất.';
+    this.emit();
+
     let serverRevoked = false;
     if (refreshToken) {
       try {
         await this.api.logout({ refreshToken });
         serverRevoked = true;
       } catch {
-        serverRevoked = false;
+        // A lost response is not proof of server revocation.
       }
     }
 
-    this.assertCurrent(epoch);
-    await this.clearLocalCredentials(
-      serverRevoked
-        ? null
-        : 'Đã xóa thông tin đăng nhập trên thiết bị, nhưng chưa nhận được xác nhận thu hồi từ máy chủ.',epoch);
-
+    // The user may already have signed in again while the server was responding.
+    this.assertCurrent(this.epoch);
+    if (this.epoch === epoch) {
+      if (localFailure) {
+        this.notice = serverRevoked
+          ? localWarning + ' Máy chủ đã thu hồi phiên.'
+          : localWarning + ' Máy chủ chưa xác nhận thu hồi phiên. Vui lòng giữ thiết bị bên mình và liên hệ hỗ trợ.';
+      } else {
+        this.notice = serverRevoked
+          ? null
+          : 'Đã đóng phiên trên ứng dụng, nhưng chưa nhận được xác nhận thu hồi từ máy chủ.';
+      }
+      this.emit();
+    }
     return { serverRevoked };
   }
 }
