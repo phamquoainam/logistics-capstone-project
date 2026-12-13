@@ -80,3 +80,52 @@ test('unknown check blocks site navigation until actor receipt resolves without 
   const receipt = page.waitForResponse(r => r.url().includes('/facility-work-receipts/')); await page.getByRole('button', { name: 'Kiểm tra kết quả chuẩn bị' }).click(); expect((await receipt).status()).toBe(200); await expect(page.getByRole('button', { name: 'Làm mới công việc', exact: true })).toBeEnabled(); await expect(page.getByLabel('Kết quả kiện 1', { exact: true })).toHaveValue('OK'); expect(api.workWrites).toHaveLength(1);
   api.work.denied = true; await page.getByRole('button', { name: 'Làm mới công việc', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Không còn quyền'); await expect(page.locator('.fw-detail')).toHaveCount(0);
 });
+
+for (const batch of [false, true]) {
+  test((batch ? 'Handover' : 'Packing') + ' cannot confirm saved results over a pending correction', async ({ page, context }) => {
+    const api = await merchantWorkFixture(context);
+    const { preparation, batch: list } = api.work;
+    preparation.checks = preparation.parcels.map(p => ({ parcelId: p.id, result: 'OK', note: null }));
+    if (batch) {
+      preparation.state = 'READY_TO_HANDOVER';
+      list.checks = preparation.parcels.map(p => ({ parcelId: p.id, result: 'PRESENT', note: null }));
+    }
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click();
+    if (batch) await page.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click();
+    await page.getByRole('button', { name: batch ? 'Mở đối chiếu kiện' : 'Xem chuẩn bị kiện', exact: true }).click();
+    const confirm = page.getByRole('button', { name: batch ? 'Xác nhận sẵn sàng bàn giao' : 'Xác nhận đã đóng gói', exact: true });
+    await expect(confirm).toBeEnabled();
+    const result = page.getByLabel('Kết quả kiện 1', { exact: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await result.selectOption(batch ? 'MISSING' : 'VERIFY');
+    await expect(confirm).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Về danh sách công việc', exact: true })).toBeDisabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expect(page.getByRole('button', { name: 'Lưu kiểm tra kiện 2' })).toBeDisabled();
+    await expect(page.locator('.fw-detail')).toContainText('Chưa lưu thay đổi');
+    if (batch) {
+      await expect(page.getByRole('button', { name: 'Điều chỉnh vận đơn' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Tải danh sách PDF' })).toBeDisabled();
+    }
+    const discard = page.getByRole('button', { name: 'Bỏ thay đổi kiện 1' });
+    await discard.click();
+    await expect(result).toBeFocused();
+    await expect(result).toHaveValue(batch ? 'PRESENT' : 'OK');
+    await expect(confirm).toBeEnabled();
+    const note = page.getByLabel('Ghi chú kiện 1', { exact: true });
+    await note.fill('Kiểm tra lại');
+    await expect(confirm).toBeDisabled();
+    await note.fill('');
+    await expect(confirm).toBeEnabled();
+    expect(api.workWrites).toHaveLength(0);
+    await result.selectOption(batch ? 'MISSING' : 'VERIFY');
+    await page.getByRole('button', { name: 'Lưu kiểm tra kiện 1' }).click();
+    await expect(page.getByLabel('Kết quả kiện 2', { exact: true })).toBeEnabled();
+    await expect(confirm).toBeDisabled();
+    expect(api.workWrites).toHaveLength(1);
+    expect(api.workWrites[0].body).toEqual({
+      parcelId: preparation.parcels[0].id, note: null, ...(batch ? { result: 'MISSING' } : { condition: 'VERIFY' }),
+    });
+  });
+}

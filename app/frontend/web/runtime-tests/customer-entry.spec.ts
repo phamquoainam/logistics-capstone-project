@@ -428,6 +428,36 @@ test('organization contacts and internal work persist through real scoped APIs w
   } catch (error) { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/organization-action-page-private.json', JSON.stringify({ path: new URL(target.url()).pathname, headings: await target.locator('h1,h2').allTextContents(), alerts: await target.getByRole('alert').allTextContents() })); throw error; } finally { await business.close(); }
 });
 
+async function checkUnsavedParcelCorrection(page: Page, handover: boolean) {
+  const result = page.getByLabel('Kết quả kiện 1', { exact: true });
+  const confirm = page.getByRole('button', {
+    name: handover ? 'Xác nhận sẵn sàng bàn giao' : 'Xác nhận đã đóng gói', exact: true,
+  });
+  const saved = handover ? 'PRESENT' : 'OK';
+  await expect(confirm).toBeEnabled();
+  await expect(result).toHaveValue(saved);
+  const writes: string[] = [];
+  const observe = (request: import('@playwright/test').Request) => {
+    if (request.method() !== 'GET' && /\/(shipment-preparation-work|handover-preparations)\//.test(new URL(request.url()).pathname)) {
+      writes.push(request.method());
+    }
+  };
+  page.on('request', observe);
+  try {
+    await result.selectOption(handover ? 'MISSING' : 'VERIFY');
+    await expect(confirm).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Lưu kiểm tra kiện 2', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Làm mới công việc', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Bỏ thay đổi kiện 1', exact: true }).press('Enter');
+    await expect(result).toBeFocused();
+    await expect(result).toHaveValue(saved);
+    await expect(confirm).toBeEnabled();
+    expect(writes).toHaveLength(0);
+  } finally {
+    page.off('request', observe);
+  }
+}
+
 test('merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance', async ({ browser }) => {
   const business = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), target = await business.newPage(), org = '10000000-0000-4000-8000-000000000901', base = '/merchant/' + org;
   const observation = observeFacilityTiming(target, origin, process.env.S003_BROWSER_PRIVATE_DIRECTORY!); facilityObservation = observation; const timing = observation.timing;
@@ -471,6 +501,7 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     await timing.action(369, 5, async () => (target.getByRole('button', { name: 'Đóng bản nhãn', exact: true }).click()));
     stage('PREPARATION'); await timing.action(370, 27, async () => (target.goto(sitePath))); await timing.action(370, 56, async () => (target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click())); await timing.action(370, 144, async () => (target.getByRole('row').filter({ hasText: shipmentCode }).getByRole('button', { name: 'Bắt đầu chuẩn bị', exact: true }).click()));
     for (const n of [1, 2]) { await timing.action(371, 31, async () => (target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('OK'))); await timing.action(371, 113, async () => (target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click())); await timing.action(371, 204, async () => (expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled())); }
+    await checkUnsavedParcelCorrection(target, false);
     await timing.action(372, 5, async () => (target.getByRole('button', { name: 'Xác nhận đã đóng gói', exact: true }).click())); await timing.action(372, 94, async () => (target.getByRole('button', { name: 'Sẵn sàng bàn giao nội bộ', exact: true }).click())); await timing.action(372, 187, async () => (expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao')));
     const preparedRow = target.getByRole('row').filter({ hasText: shipmentCode }).getByRole('button', { name: 'Xem chuẩn bị kiện', exact: true });
     await target.getByRole('button', { name: 'Về danh sách công việc', exact: true }).press('Enter');
@@ -483,6 +514,7 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     await timing.action(373, 392, async () => (handoverRow.getByRole('button', { name: 'Mở đối chiếu kiện', exact: true }).press('Enter')));
     await expect(target.getByRole('heading', { name: 'Đối chiếu danh sách bàn giao', exact: true })).toBeFocused();
     for (const n of [1, 2]) { await timing.action(374, 31, async () => (target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('PRESENT'))); await timing.action(374, 118, async () => (target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click())); await timing.action(374, 209, async () => (expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled())); }
+    await checkUnsavedParcelCorrection(target, true);
     await timing.action(375, 5, async () => (target.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true }).click())); await timing.action(375, 100, async () => (expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao'))); const download = target.waitForEvent('download'); await timing.action(375, 236, async () => (target.getByRole('button', { name: 'Tải danh sách PDF', exact: true }).click())); await timing.action(375, 322, async () => ((await timing.action(375, 329, async () => (download))).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.pdf'))); await timing.action(375, 430, async () => (target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.png', fullPage: true, animations: 'disabled' })));
     const warehouseViewport = target.viewportSize();
     try {
