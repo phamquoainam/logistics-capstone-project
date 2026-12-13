@@ -1008,7 +1008,10 @@ phản hồi Chromium và lỗi nội dung. Trên nhánh `fix/cus-04-label-archi
 quan sát bản sao của chính phản hồi GET đã xác thực cho vận đơn được chọn,
 kiểm chữ ký PDF, tên và toàn bộ byte của mục ZIP ở Personal và Business.
 [Lượt TEST 09897b01](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)
-đạt 22/22 Chromium qua HTTPS và 1/1 JUnit PostgreSQL 18. Cần xác minh trên HEAD tích hợp.
+đạt 22/22 Chromium qua HTTPS và 1/1 JUnit PostgreSQL 18. Trên
+[HEAD tích hợp f96d07de](https://github.com/phamquoainam/logistics-capstone-project/commit/f96d07dee7d3522cb14f094b683d0f556eba7584),
+lượt TEST `4f314568` đạt 22/22 Chromium, 1/1 JUnit trong 108,389 giây, đã dọn tài nguyên riêng.
+Còn [CI](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49089728278), merge và kiểm tra sau merge.
 
 [CI PR200 trên a9c8157e](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49061944169/job/150916142709)
 hết thời gian khi chờ phản hồi đăng xuất Station. [8e75c8ab](https://github.com/phamquoainam/logistics-capstone-project/commit/8e75c8ab9c16b9fe1170ad21b5c2b7f69879469c)
@@ -1800,7 +1803,10 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
   nhận tải, xuất giao, POD hoặc thông báo Customer của lượt này.
 - **[Android Business R25](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7669276359)**.
   Lượt độc lập `58402b6e` trên cùng phiên bản đã tiếp nhận hai kiện của vận đơn
-  `ebb43ca1`. Chỉ đối chiếu bước tiếp theo bằng chứng từ của chính lượt này.
+  `ebb43ca1`. [Handover, DEPART v5 và ARRIVE v6](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7669366582)
+  đã đối chiếu được trên Android. [Sau khi nhận tại Hub](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7669396172),
+  kiểm tra trước commit của DEPART chặng kế tiếp trả `SESSION_INVALID` trong fixture.
+  JUnit có một lỗi. Chưa tới Final Receiving, giao hàng hoặc Notice. Cả hai host đã đóng.
 - **CUS-05.f · Hộp thông báo Personal và Business**. Các thay đổi `26de27d1`, `2b19343f`
   và `06d7efeb` phân biệt lỗi tải với mất phản hồi khi đánh dấu đã đọc, gắn từng thao tác
   với vị trí, tiêu đề, thời điểm và trạng thái của đúng dòng. 26/26 ca Edge cho hộp thông báo đạt.
