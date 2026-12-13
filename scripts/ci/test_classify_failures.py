@@ -572,6 +572,44 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
 
 
 class BiaReviewDiagnosticTests(unittest.TestCase):
+    def test_business_return_exports_only_closed_step_and_http_results(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            child, _ = self.fixture(root)
+            path = child / 'safe-business-return.json'
+            self.assertNotIn('businessReturn', module.browser_failures(root)['cases'][0])
+            for step in ('NAVIGATE', 'UNPAID', 'OPEN_TRACKING', 'STATION_EVENT', 'VERIFIED'):
+                requests = [{'source': s, 'ms': i, 'status': 503 if i == 3 else 200}
+                            for i, s in enumerate(('SESSION', 'SHIPMENT', 'PREPARATION', 'MANAGEMENT'))]
+                path.write_text(json.dumps(dict(step=step, requests=requests, elapsedMs=1234)), encoding='utf-8')
+                report = module.browser_failures(root)
+                self.assertEqual(0, report['unavailable'])
+                self.assertEqual({'step': step, 'responses': [
+                    {'source': r['source'], 'status': r['status']} for r in requests]},
+                    report['cases'][0]['businessReturn'])
+                self.assertNotIn('1234', json.dumps(report))
+
+    def test_bad_business_return_does_not_leak_or_hide_the_browser_failure(self):
+        event = dict(source='SESSION', ms=1, status=200)
+        data = dict(step='UNPAID', requests=[event], elapsedMs=42)
+        private = 'token@example.invalid'
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            child, _ = self.fixture(root)
+            path = child / 'safe-business-return.json'
+            for bad in [dict(data, url=private), dict(data, step=private), dict(data, elapsedMs=True),
+                        dict(data, requests=[event] * 25), dict(data, requests=[event, dict(event, ms=0)]),
+                        'x' * 4097, None, *[dict(data, requests=[dict(event, **change)]) for change in (
+                            dict(source=private), dict(url=private), dict(ms=False), dict(ms=43),
+                            dict(status=True), dict(status=600), dict(status=private))]]:
+                path.write_text(json.dumps(bad), encoding='utf-8')
+                report = module.browser_failures(root)
+                self.assertEqual(1, report['unavailable'])
+                self.assertEqual('failed', report['cases'][0]['status'])
+                self.assertIn('review', report['cases'][0])
+                self.assertNotIn('businessReturn', report['cases'][0])
+                self.assertNotIn(private, json.dumps(report))
+
     def fixture(self, root):
         child = root / 'admin-core-browser-owned';child.mkdir()
         name = 'Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit'

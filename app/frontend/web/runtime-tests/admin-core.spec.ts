@@ -221,7 +221,39 @@ test('Customer submission through independent review activates real Organization
         for (let i = 0; i < codes.length; i++) { await ops.locator('#intake-barcode').fill(codes[i]);await ops.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await expect(ops.locator('.so-intake')).toContainText((i + 1) + '/2 kiện đã scan');if (i === 0) await expect(ops.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true })).toBeDisabled(); }
         await ops.getByRole('checkbox', { name: /Tôi đã đối chiếu đủ kiện/ }).check();await ops.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();await expect(ops.locator('.so-intake .so-heading')).toContainText('Đã tiếp nhận tại Station');await expect(ops.locator('.so-intake')).toContainText('UNPAID');
         await ops.screenshot({ path: resolve(directory!, 'bia-operations-desktop.png'), fullPage: true });await ops.setViewportSize({ width: 390, height: 844 });expect(await ops.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await ops.screenshot({ path: resolve(directory!, 'bia-operations-mobile.png'), fullPage: true });
-        await page.goto('/merchant/' + organizationId + '/shipments/' + shipment);await expect(page.locator('.pb-unpaid')).toHaveText('UNPAID');await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Carrier đã tiếp nhận tại SIM-DROP-A1');
+        // Observe the return to Business separately from the completed Station scan.
+        // Retain only closed step names, elapsed times and HTTP status codes.
+        const businessOrigin = new URL(page.url()).origin;
+        const started = performance.now();
+        const requests: { source: string; ms: number; status: number }[] = [];
+        const prefix = '/api/v1/merchant-organizations/' + organizationId + '/';
+        const record = (response: import('@playwright/test').Response) => {
+          if (requests.length >= 24 || response.request().method() !== 'GET') return;
+          const url = new URL(response.url());
+          if (url.origin !== businessOrigin) return;
+          const source = url.pathname === prefix + 'shipments/' + shipment ? 'SHIPMENT'
+            : url.pathname.startsWith(prefix + 'shipment-preparations/') ? 'PREPARATION'
+            : url.pathname === prefix + 'shipments' && url.searchParams.get('view') === 'management' ? 'MANAGEMENT'
+            : url.pathname === '/api/v1/customer-auth/me' ? 'SESSION' : undefined;
+          if (source) requests.push({ source, ms: Math.round(performance.now() - started), status: response.status() });
+        };
+        let step = 'NAVIGATE';
+        page.on('response', record);
+        try {
+          await page.goto('/merchant/' + organizationId + '/shipments/' + shipment);
+          step = 'UNPAID';
+          await expect(page.locator('.pb-unpaid')).toHaveText('UNPAID');
+          step = 'OPEN_TRACKING';
+          await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();
+          step = 'STATION_EVENT';
+          await expect(page.getByRole('tabpanel')).toContainText('Carrier đã tiếp nhận tại SIM-DROP-A1');
+          step = 'VERIFIED';
+        } finally {
+          page.off('response', record);
+          await writeFile(resolve(directory!, 'safe-business-return.json'), JSON.stringify({
+            step, requests, elapsedMs: Math.round(performance.now() - started),
+          })).catch(() => undefined);
+        }
         await mark('BUSINESS_AT_STATION_VERIFIED');await ops.getByRole('button', { name: 'Đăng xuất', exact: true }).click();await expect(ops).toHaveURL(/\/ops\/login$/);
       } finally { await opsContext.close(); }
     }
