@@ -1797,6 +1797,25 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **[CUS-05.f · Kiểm tra lại quyền khi mở chuông trên cùng trang](https://github.com/phamquoainam/logistics-capstone-project/commit/46a6970dba0240eddbe9340afc7b86505010d391)**.
+  Trước sửa, hai ca mô phỏng Personal và Business vẫn thấy nội dung cũ khi
+  quyền đổi. Đã kiểm 36 ca thông báo, 41 ca giao diện Customer và 53 unit.
+  [Business TEST riêng](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7673966005)
+  `0b39d2b6` trên bản ghép `7ff605c0` đạt 8/8 Edge, 1/1 JUnit PG18 qua
+  HTTPS và ClamAV. Mở lại chỉ đọc, đánh dấu một lần, tải lại vẫn đã đọc.
+  Một cảnh báo nền. Dùng client Courier và ảnh thử. Lượt cũ `895d72fe`
+  dừng ở Customer. Đã sửa lỗi khai báo trùng trong bài Playwright.
+- **[Android R29 Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7673885400)**
+  trên `5d9e2af9`, lượt `5b060f6e`. Nam đối chiếu năm báo cáo của Triết
+  với source. Cùng hai kiện xuyên suốt, POD 2/2, Customer trước và sau
+  giao 2/2, đúng một thông báo giao đủ chưa đọc trước khi mở.
+- **[Android R29 Business](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7674257138)**
+  cùng SHA, lượt riêng `e70caf02`. Sau [quét nhận tải và xuất giao](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7674208981),
+  Triết ghi nhận hai POD và hai xác nhận giao trên APK. Mốc này chỉ
+  chứng minh phía Mobile. Cần đối chiếu Customer sau giao, Pool và PG18.
+  Giữ riêng các lượt R29 với bản sửa chuông mới. Còn nghiệm thu bản
+  ghép, CI, merge và hậu kiểm.
+
 - **[CUS-05 · Bàn giao đơn Business sau khi Station nhận đủ kiện](https://github.com/phamquoainam/logistics-capstone-project/commit/5cce1ad3ced2dfdeb9438f63542e4670866cdd9f)**.
   Trước sửa, 3 ca Edge phát hiện hướng dẫn đóng gói lại sau tiếp nhận hoặc khi
   thiếu dữ liệu. Sau sửa, 85/85 ca giao diện mô phỏng đạt. Đã kiểm thêm bố cục
