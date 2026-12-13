@@ -10,6 +10,7 @@ import com.nimbusds.jose.jwk.*;
 import com.sun.net.httpserver.HttpServer;
 import java.io.*;
 import java.net.*;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.*;
@@ -194,11 +195,29 @@ final class S003CustomerBrowserRuntime {
 
     private enum CustomerCheckpoint { RELEASED, COMPLETED }
 
+    private static final String DELIVERY_SOURCE = "shipping.pilot.delivery-completed-source-enabled";
+
+    // Only replay read-only queries. The live HTTP host and reconciliation worker
+    // both read this property, even while an expected 503 is in flight.
+    private static HttpResponse<String> verifySourceRecovery(ConcurrentMap<String, Object> settings,
+            Callable<HttpResponse<String>> query) throws Exception {
+        assertTrue(settings.replace(DELIVERY_SOURCE, true, false));
+        try {
+            assertEquals(503, query.call().statusCode());
+        } finally {
+            settings.put(DELIVERY_SOURCE, true);
+        }
+        var recovered = query.call();
+        assertEquals(200, recovered.statusCode());
+        return recovered;
+    }
+
     private static void verifyCustomerTracking(DataSource source, UUID shipment, UUID organization,
             Set<UUID> parcels, CustomerCheckpoint checkpoint) throws Exception {
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"delivery-customer-read-");
-        Map<String,Object> settings=new HashMap<>();String phase="CERTIFICATE";
+        var settings = new ConcurrentHashMap<String, Object>();
+        String phase="CERTIFICATE";
         String foreignEmail="delivery-isolation-"+UUID.randomUUID()+"@example.invalid";
         String foreignPassword=com.elogistic.backend.testsupport.PostgresTestcontainersSupport.password();
         try{
@@ -210,9 +229,9 @@ final class S003CustomerBrowserRuntime {
             var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned-delivery-customer",cert);
             var manager=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());manager.init(trust);var tls=SSLContext.getInstance("TLS");tls.init(null,manager.getTrustManagers(),new SecureRandom());
             try(var smtp=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
-                settings=properties(web,directory,password,origin,port,smtp.port());
+                settings.putAll(properties(web,directory,password,origin,port,smtp.port()));
                 settings.put("owned.delivery-diagnostics-directory",directory.toString());
-                settings.put("shipping.pilot.delivery-completed-source-enabled",true);
+                settings.put(DELIVERY_SOURCE, true);
                 // Reuse canonical retained-source prerequisites in this owned
                 // closed TEST host; no shared target or Network mutation.
                 for(String key:List.of("public-tracking-enabled","public-linehaul-tracking-enabled","public-delivery-tracking-enabled","linehaul-source-enabled","linehaul-lifecycle-source-enabled","station-inventory-enabled","station-sorting-enabled","station-manifest-enabled","linehaul-planning-enabled","linehaul-handover-enabled","linehaul-transport-enabled","linehaul-receiving-enabled"))settings.put("shipping.pilot."+key,true);
@@ -284,8 +303,10 @@ final class S003CustomerBrowserRuntime {
                     assertEquals(one,JSON.readTree(client.call("GET",path,null,access,false,Map.of()).body()));
                     assertEquals(400,client.call("GET",path+"&afterEvent="+UUID.randomUUID(),null,access,false,Map.of()).statusCode());
                     String missing=path.replace(shipment.toString(),UUID.randomUUID().toString());assertEquals(404,client.call("GET",missing,null,access,false,Map.of()).statusCode());
-                    phase="CURRENT_SOURCE";settings.put("shipping.pilot.delivery-completed-source-enabled",false);assertEquals(503,client.call("GET",path,null,access,false,Map.of()).statusCode());settings.put("shipping.pilot.delivery-completed-source-enabled",true);
-                    assertEquals(200,client.call("GET",path,null,access,false,Map.of()).statusCode());
+                    phase="CURRENT_SOURCE";
+                    var tracking = verifySourceRecovery(settings,
+                        () -> client.call("GET", path, null, access, false, Map.of()));
+                    assertEquals(one, JSON.readTree(tracking.body()));
                     try(var foreign=new WorkforceHttpsRuntime.Client(origin,tls,true)){assertEquals(401,foreign.call("GET",path,null,null,false,Map.of()).statusCode());}
                     phase="DELIVERY_NOTICE";
                     String inboxPath=organization==null?"/api/v1/customer/shipment-notices":"/api/v1/merchant-organizations/"+organization+"/shipment-notices";
@@ -346,8 +367,19 @@ final class S003CustomerBrowserRuntime {
                     assertEquals(browserReadAt, completedNoticeReadAt(source, shipment, noticeId, completionEvent));
                     assertEquals(200,client.call("GET",inboxPath+"/unread-count",null,access,false,Map.of()).statusCode());
                     try(var unauthorized=new WorkforceHttpsRuntime.Client(origin,tls,true)){assertEquals(401,unauthorized.call("GET",inboxPath,null,null,false,Map.of()).statusCode());}
-                    settings.put("shipping.pilot.delivery-completed-source-enabled",false);assertEquals(503,client.call("GET",inboxPath,null,access,false,Map.of()).statusCode());settings.put("shipping.pilot.delivery-completed-source-enabled",true);
-                    assertEquals(200,client.call("GET",inboxPath,null,access,false,Map.of()).statusCode());
+                    phase="DELIVERY_NOTICE_RECOVERY";
+                    var restored = verifySourceRecovery(settings,
+                        () -> client.call("GET", inboxPath, null, access, false, Map.of()));
+                    int matches = 0;
+                    for (var item : JSON.readTree(restored.body()).get("notices").get("items")) {
+                        if ("DELIVERY_COMPLETED".equals(item.get("type").asString())
+                                && shipment.toString().equals(item.get("shipmentId").asString())) {
+                            assertEquals(markedNotice, item);
+                            matches++;
+                        }
+                    }
+                    assertEquals(1, matches);
+                    assertEquals(browserReadAt, completedNoticeReadAt(source, shipment, noticeId, completionEvent));
                     phase="PUBLIC_REFERENCE";String referencePath=path.substring(0,path.indexOf("/tracking?"))+"/tracking-reference";
                     var referenceResponse=client.call("GET",referencePath,null,access,false,Map.of());assertEquals(200,referenceResponse.statusCode());
                     var referenceBody=JSON.readTree(referenceResponse.body());assertEquals(Set.of("reference"),referenceBody.propertyNames());String publicReference=referenceBody.get("reference").asString();assertTrue(publicReference.matches("APT-[0-9a-f]{64}"));
@@ -362,7 +394,9 @@ final class S003CustomerBrowserRuntime {
                         assertEquals("no-store",publicResponse.headers().firstValue("Cache-Control").orElseThrow());assertEquals("no-referrer",publicResponse.headers().firstValue("Referrer-Policy").orElseThrow());
                         assertEquals(view,JSON.readTree(anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference",publicReference),null,true,Map.of()).body()));
                         assertEquals(404,anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference",shipment.toString()),null,true,Map.of()).statusCode());assertEquals(404,anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference","APT-"+UUID.randomUUID().toString().replace("-","")+UUID.randomUUID().toString().replace("-","")),null,true,Map.of()).statusCode());
-                        settings.put("shipping.pilot.delivery-completed-source-enabled",false);assertEquals(503,anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference",publicReference),null,true,Map.of()).statusCode());settings.put("shipping.pilot.delivery-completed-source-enabled",true);assertEquals(200,anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference",publicReference),null,true,Map.of()).statusCode());
+                        var restoredPublic = verifySourceRecovery(settings, () -> anonymous.call(
+                            "POST", "/api/v1/public/tracking/lookup", Map.of("reference", publicReference), null, true, Map.of()));
+                        assertEquals(view, JSON.readTree(restoredPublic.body()));
                     }
                     phase="LOGOUT";var logoutCsrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());assertEquals(200,logoutCsrf.statusCode());String logoutChallenge=JSON.readTree(logoutCsrf.body()).get("challenge").asString();assertEquals(204,client.call("POST","/api/v1/customer-auth/logout",null,access,true,Map.of("X-CSRF-Token",logoutChallenge)).statusCode());assertEquals(401,client.call("GET",path,null,access,false,Map.of()).statusCode());
                 }
