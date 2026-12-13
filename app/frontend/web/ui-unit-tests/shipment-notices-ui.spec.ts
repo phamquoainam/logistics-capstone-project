@@ -181,31 +181,48 @@ for (const business of [false, true]) {
 }
 
 for (const business of [false, true]) {
-  test(`${business ? 'Business' : 'Personal'} updates the badge after leaving the inbox during acknowledgement`, async ({ page, context }) => {
-    const api = await setup(context, business);
-    await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
-    let release!: () => void;
-    const pending = new Promise<void>(resolve => { release = resolve; });
-    await context.route('**/shipment-notices/*/read', async route => {
-      await pending;
-      await route.fallback();
-    });
-    await page.goto(api.path);
-    const entry = page.locator('.sn-entry');
-    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 1 chưa đọc');
-    const started = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/read'));
-    await page.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true }).click();
-    await started;
-    try {
-      await page.getByRole('link', { name: 'Xem hành trình', exact: true }).click();
-      await expect(page.locator('.sn-center')).toHaveCount(0);
+  for (const reopen of [false, true]) {
+    const action = reopen
+      ? 'refreshes a reopened inbox when acknowledgement completes after navigation'
+      : 'updates the badge after leaving the inbox during acknowledgement';
+    test(`${business ? 'Business' : 'Personal'} ${action}`, async ({ page, context }) => {
+      const api = await setup(context, business);
+      await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
+      let release!: () => void;
+      const pending = new Promise<void>(resolve => { release = resolve; });
+      await context.route('**/shipment-notices/*/read', async route => {
+        await pending;
+        await route.fallback();
+      });
+      await page.goto(api.path);
+      const entry = page.locator('.sn-entry');
       await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 1 chưa đọc');
-    } finally {
-      release();
-    }
-    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 0 chưa đọc');
-    await expect(entry.locator('.sn-count')).toHaveCount(0);
-    expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(1);
-    expect(new URL(page.url()).pathname).toBe(api.shipmentPath.split('?')[0]);
-  });
+      const started = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/read'));
+      await page.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true }).click();
+      await started;
+      try {
+        await page.getByRole('link', { name: 'Xem hành trình', exact: true }).click();
+        await expect(page.locator('.sn-center')).toHaveCount(0);
+        await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 1 chưa đọc');
+        if (reopen) {
+          await entry.click();
+          // The new read waits for the pending write. A second acknowledgement must not be offered.
+          await expect(page.locator('.sn-center').getByRole('status')).toContainText('Đang kiểm tra nguồn');
+          await expect(page.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true })).toHaveCount(0);
+        }
+      } finally {
+        release();
+      }
+      await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 0 chưa đọc');
+      await expect(entry.locator('.sn-count')).toHaveCount(0);
+      expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(1);
+      if (reopen) {
+        await expect(page.locator('.sn-unread strong')).toHaveText('0');
+        await expect(page.locator('.sn-list')).toContainText('Đã đọc');
+        await expect(page.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true })).toHaveCount(0);
+      } else {
+        expect(new URL(page.url()).pathname).toBe(api.shipmentPath.split('?')[0]);
+      }
+    });
+  }
 }
