@@ -14,12 +14,17 @@ operationsClient.subscribe(() => {
   const actor = snapshot.status === 'authenticated' ? snapshot.subject?.accountId : undefined;
   for (const [key, request] of pendingRequests) if (!actor || request.actor !== actor) pendingRequests.delete(key);
 });
-function message(error: unknown) {
+function message(error: unknown, context: 'read' | 'recover' | 'write' = 'write') {
   if (error instanceof CustomerApiError) {
     if (error.status === 401) return 'Phiên Operations đã hết hiệu lực. Vui lòng đăng nhập lại.';
     if (error.status === 403) return 'Bạn chưa có đủ quyền bàn giao tại Station này.';
     if (error.status === 404 || error.status === 409 || error.status === 412) return 'Phân công hoặc hiện trạng kiện đã thay đổi. Đọc lại dữ liệu trước khi tiếp tục.';
     if (error.status === 400 || error.status === 428) return 'Kiểm tra mã kiện và xác nhận kiểm tra đầy đủ tải hàng.';
+  }
+  if (context !== 'write') {
+    return context === 'recover'
+      ? 'Chưa thể xác minh trạng thái bàn giao hiện tại.'
+      : 'Chưa thể xác minh trạng thái hiện tại. Chọn “Đọc lại bàn giao” để cập nhật danh sách kiện.';
   }
   return 'Chưa thể xác minh kết quả. Giữ nguyên yêu cầu để kiểm tra hoặc thử lại.';
 }
@@ -46,6 +51,12 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
   const [scanError, setScanError] = useState('');
   const hasBarcode = barcode.trim().length > 0;
   const readyToCheck = !!workspace?.canConfirm && !hasBarcode;
+  const [onlyRemaining, setOnlyRemaining] = useState(false);
+  const scanned = new Set(workspace?.scans.parcelIds);
+  const remaining = assignment.labels.length - scanned.size;
+  const canFilter = !workspace?.completed && scanned.size > 0 && remaining > 0;
+  const filtered = canFilter && onlyRemaining;
+  const labels = filtered ? assignment.labels.filter(label => !scanned.has(label.parcelId)) : assignment.labels;
   const invalidateRelease = useCallback((failure: unknown) => {
     if (!(failure instanceof CustomerApiError)) return;
     if (failure.status === 401 || failure.status === 403) {
@@ -69,13 +80,15 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
       const result = await operationsClient.readDeliveryRelease(site, assignment);
       if (alive.current && turn === generation.current) {
         if (focusAfterScan) scanFocusBinding.current = binding;
+        if (result.completed || result.scans.parcelIds.length === result.load.items.length) setOnlyRemaining(false);
         setProjection({ binding, value: result });
       }
     }
-    catch (failure) { if (alive.current && turn === generation.current) {setError(message(failure));invalidateRelease(failure);} }
+    catch (failure) { if (alive.current && turn === generation.current) {setError(message(failure, pendingRequests.has(requestKey) ? 'recover' : 'read'));invalidateRelease(failure);} }
     finally { if (alive.current && turn === generation.current) setReading(false); }
-  }, [site, assignment, binding, invalidateRelease]);
+  }, [site, assignment, binding, invalidateRelease, requestKey]);
   useEffect(() => {
+    setOnlyRemaining(false);
     alive.current = true;generation.current++;setReceiptRecord(undefined);setBarcode('');setChecked(false);
     for (const [key, request] of pendingRequests) {
       const prior = request.assignment.assignment;
@@ -136,8 +149,11 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
       }
     } finally {running.current = false;if (alive.current) setWriting(false);}
   }
-  return <section className="da-confirm" aria-labelledby="delivery-release-title">
-    <h2 id="delivery-release-title">Bàn giao cho Courier</h2>
+  return <section className="da-confirm da-release" aria-labelledby="delivery-release-title">
+    <div className="da-release-heading">
+      <h2 id="delivery-release-title">Bàn giao cho Courier</h2>
+      {!uncertain && <button disabled={writing || reading} onClick={() => void load()}>Đọc lại bàn giao</button>}
+    </div>
     {reading && <p role="status">Đang xác minh tải hàng hiện hành…</p>}
     {error && <p role="alert">{error}</p>}
     {uncertain && currentPending && <>
@@ -148,23 +164,35 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
       <button disabled={reading || writing || disabled} aria-describedby="delivery-release-retry"
         onClick={() => void submit(currentPending.command.operation, true)}>Thử lại yêu cầu bàn giao</button>
     </>}
-    {!uncertain && <button disabled={writing || reading} onClick={() => void load()}>Đọc lại bàn giao</button>}
     {workspace && <>
-      {!workspace.completed && <p>{workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện đã quét bởi phiên Operations hiện tại.</p>}
+      {!workspace.completed && <p className="da-release-count" aria-live="polite">{workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện đã quét bởi phiên Operations hiện tại.</p>}
       {workspace.completed ? <p role="status">Đã bàn giao toàn bộ tải cho Courier lúc {new Date(workspace.completed.confirmedAt).toLocaleString('vi-VN')}.</p>
-        : <p>{workspace.courierConfirmed ? 'Courier đã xác nhận nhận tải. Đối chiếu đầy đủ kiện trước khi bàn giao.' : 'Đang chờ Courier xác nhận nhận tải. Một phía xác nhận chưa chuyển quyền giữ hàng.'}</p>}
-      <div className="si-table da-release-items" tabIndex={0} aria-label="Danh sách kiện bàn giao">
+        : <p id="delivery-release-next" aria-live="polite">
+          {!workspace.courierConfirmed
+            ? 'Đang chờ Courier xác nhận nhận tải. Sau khi Courier xác nhận, chọn “Đọc lại bàn giao”.'
+            : remaining > 0
+              ? `Courier đã xác nhận nhận tải. Còn ${remaining} kiện cần quét tại Station.`
+              : !workspace.canConfirm
+                ? 'Đã quét đủ kiện nhưng chưa thể bàn giao. Chọn “Đọc lại bàn giao” để kiểm tra trạng thái mới nhất.'
+                : 'Đã quét đủ kiện và Courier đã xác nhận. Đối chiếu toàn bộ tải trước khi bàn giao.'}
+        </p>}
+      {canFilter && <div className="da-actions">
+        <button type="button" aria-controls="da-release-list" aria-pressed={filtered} onClick={() => setOnlyRemaining(value => !value)}>
+          {filtered && <span aria-hidden="true">✓ </span>}Chỉ hiện kiện chưa quét ({remaining})
+        </button>
+      </div>}
+      <div id="da-release-list" className="si-table da-release-items" tabIndex={0} aria-label="Danh sách kiện bàn giao">
         <table>
-          <caption>{workspace.completed ? `Kiện đã bàn giao (${workspace.load.items.length})` : 'Toàn bộ kiện cần bàn giao'}</caption>
+          <caption>{workspace.completed ? `Kiện đã bàn giao (${workspace.load.items.length})` : filtered ? `Kiện chưa quét (${remaining})` : 'Toàn bộ kiện cần bàn giao'}</caption>
           <thead><tr><th scope="col">Mã kiện</th><th scope="col">{workspace.completed ? 'Trạng thái bàn giao' : 'Kiểm tra tại Station'}</th></tr></thead>
-          <tbody>{assignment.labels.map(label => {
-            const scanStatus = workspace.scans.parcelIds.includes(label.parcelId) ? 'Đã quét' : 'Chưa quét';
+          <tbody>{labels.map(label => {
+            const scanStatus = scanned.has(label.parcelId) ? 'Đã quét' : 'Chưa quét';
             return <tr key={label.parcelId}><td><code>{label.barcode}</code></td><td>{workspace.completed ? 'Đã bàn giao' : scanStatus}</td></tr>;
           })}</tbody>
         </table>
       </div>
       {!workspace.completed && <>
-        <form onSubmit={event => {event.preventDefault();void submit('SCAN');}}>
+        <form className="da-release-scan" onSubmit={event => {event.preventDefault();void submit('SCAN');}}>
           <label htmlFor="delivery-release-barcode">Quét hoặc nhập mã kiện</label>
           <input ref={barcodeInput} id="delivery-release-barcode" value={barcode} autoComplete="off" disabled={locked}
             aria-invalid={!!scanError} aria-describedby={scanError || (hasBarcode && workspace.canConfirm) ? 'delivery-release-feedback' : undefined}
@@ -177,7 +205,12 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
           {scanError ? <p id="delivery-release-feedback" role="alert">{scanError}</p>
             : hasBarcode && workspace.canConfirm && <p id="delivery-release-feedback" role="status">Đã quét đủ kiện. Kiểm tra mã vừa nhập và xóa mã trước khi xác nhận bàn giao.</p>}
         </form>
-        <label className="da-check"><input type="checkbox" checked={checked} disabled={locked || !readyToCheck} onChange={event => setChecked(event.target.checked)} />Tôi đã đối chiếu toàn bộ tải hàng với Courier và danh sách kiện.</label>
+        <label className="da-check">
+          <input type="checkbox" checked={checked} disabled={locked || !readyToCheck}
+            aria-describedby={hasBarcode && workspace.canConfirm ? 'delivery-release-feedback' : 'delivery-release-next'}
+            onChange={event => setChecked(event.target.checked)} />
+          Tôi đã đối chiếu toàn bộ tải hàng với Courier và danh sách kiện.
+        </label>
         <button className="cp-primary" disabled={locked || !checked || !readyToCheck} onClick={() => void submit('CONFIRM')}>Xác nhận bàn giao toàn bộ tải</button>
       </>}
     </>}

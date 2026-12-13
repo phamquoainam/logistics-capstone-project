@@ -5,12 +5,12 @@ import { assignmentFixture, assignmentId as id, assignmentSite as site, assignme
 // Intercepted presentation/recovery/privacy fixtures, NOT Backend/PG/UAT evidence.
 async function fixture(page: Page, count = 2) {
   const full = assignmentFixture(count), movement = '99999999-9999-4999-8999-999999999999';
-  const state = { actor: '77777777-7777-4777-8777-777777777777', sites: true, environment: 'TEST', releaseReads: 0, releaseStatus: 200, assignmentReadStatus: 200,
+  const state = { actor: '77777777-7777-4777-8777-777777777777', sites: true, environment: 'TEST', allowConfirm: true, failReadAfterWrite: false, releaseReads: 0, releaseStatus: 200, assignmentReadStatus: 200,
     expiry: new Date(Date.now() + 900000).toISOString(), courierConfirmed: false, complete: false, confirmedAt: time, scanned: [] as string[], mutations: 0, loseNext: false, holdReply: undefined as Promise<number> | undefined,
     writes: [] as { path: string; body: unknown; key: string; match: string }[], receipts: new Map<string, { workspace: unknown; receipt: Record<string, unknown> }>() };
   const workspace = () => ({ load: { reference: { assignmentId: id, assignmentVersion: full.assignment.version }, siteId: site, courierId: full.assignment.courierId, items: full.assignment.items }, side: 'OPS', scans: { parcelIds: [...state.scanned].sort() },
     courierConfirmed: state.courierConfirmed, opsConfirmed: state.complete, completed: state.complete ? { movementId: movement, confirmedAt: state.confirmedAt } : null,
-    canConfirm: !state.complete && state.courierConfirmed && state.scanned.length === count });
+    canConfirm: state.allowConfirm && !state.complete && state.courierConfirmed && state.scanned.length === count });
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     const reply = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(value) });
@@ -34,6 +34,7 @@ async function fixture(page: Page, count = 2) {
       if (original) return reply({ ...original, receipt: { ...original.receipt, replayed: true } });
       const operation = path.endsWith('/scans') ? 'SCAN' : 'CONFIRM';
       if (operation === 'SCAN') state.scanned.push(String(body.parcelId));else state.complete = true;
+      if (state.failReadAfterWrite) { state.failReadAfterWrite = false; state.releaseStatus = 503; }
       state.mutations++;const result = { workspace: workspace(), receipt: { operationId: key, assignmentId: id, operation, assignmentVersion: full.assignment.version, replayed: false } };state.receipts.set(key, structuredClone(result));
       if (state.loseNext) {state.loseNext = false;return route.abort('failed');}return reply(result);
     }
@@ -430,4 +431,78 @@ test('a lost final confirmation replaces the previous scan receipt and retries o
   await expect(receipt).toBeVisible();
   expect(state.writes[3]).toEqual(state.writes[2]);
   expect(state.mutations).toBe(3);
+});
+
+for (const operation of ['SCAN', 'CONFIRM'] as const) {
+  test('a saved ' + operation + ' followed by a failed reread offers only a read, never a second write', async ({ page }) => {
+    const { state, full } = await fixture(page, 1);
+    const panel = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+    state.courierConfirmed = true;
+    if (operation === 'CONFIRM') {
+      await scan(page, full.labels[0].barcode);
+      await panel.getByRole('checkbox', { name: /^Tôi đã đối chiếu/ }).check();
+    }
+    const before = state.writes.length;
+    state.failReadAfterWrite = true;
+    if (operation === 'SCAN') await scan(page, full.labels[0].barcode);
+    else await panel.getByRole('button', { name: 'Xác nhận bàn giao toàn bộ tải' }).click();
+    await expect(panel.getByText(/Đã ghi nhận yêu cầu/)).toBeVisible();
+    await expect(panel.getByRole('alert')).toContainText('Đọc lại bàn giao');
+    await expect(panel.getByRole('alert')).not.toContainText(/thử lại yêu cầu|xác minh kết quả/i);
+    await expect(panel.getByRole('button', { name: 'Thử lại yêu cầu bàn giao' })).toHaveCount(0);
+    await expect(panel.getByLabel('Quét hoặc nhập mã kiện')).toHaveCount(0);
+    state.releaseStatus = 200;
+    await panel.getByRole('button', { name: 'Đọc lại bàn giao', exact: true }).click();
+    await expect(panel.getByText(operation === 'SCAN' ? /1\/1 kiện đã quét/ : /Đã bàn giao toàn bộ tải cho Courier lúc/)).toBeVisible();
+    expect(state.writes).toHaveLength(before + 1);
+    expect(state.mutations).toBe(before + 1);
+  });
+}
+
+test('full scans distinguish a pending Courier from a server that has not authorized release', async ({ page }) => {
+  const { state, full } = await fixture(page, 1);
+  const panel = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+  const read = panel.getByRole('button', { name: 'Đọc lại bàn giao', exact: true });
+  const attest = panel.getByRole('checkbox', { name: /^Tôi đã đối chiếu/ });
+  await scan(page, full.labels[0].barcode);
+  await expect(attest).toBeDisabled();
+  await expect(attest).toHaveAccessibleDescription(/chờ Courier xác nhận/i);
+  state.courierConfirmed = true;
+  state.allowConfirm = false;
+  await read.click();
+  await expect(attest).toBeDisabled();
+  await expect(attest).toHaveAccessibleDescription(/chưa thể bàn giao.*Đọc lại bàn giao/i);
+  state.allowConfirm = true;
+  await read.click();
+  await expect(attest).toBeEnabled();
+  await expect(attest).not.toBeChecked();
+  expect(state.writes).toHaveLength(1);
+});
+
+test('Ops can isolate the remaining parcel in a large load and return to the full list before confirmation', async ({ page }) => {
+  const { state, full } = await fixture(page, 201);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+  state.scanned = full.labels.slice(0, 200).map(label => label.parcelId);
+  await panel.getByRole('button', { name: 'Đọc lại bàn giao', exact: true }).click();
+  const filter = panel.getByRole('button', { name: 'Chỉ hiện kiện chưa quét (1)', exact: true });
+  await filter.click();
+  await expect(filter).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.locator('tbody tr')).toHaveCount(1);
+  await expect(panel.getByText(full.labels[200].barcode, { exact: true })).toBeVisible();
+  await filter.click();
+  await expect(panel.locator('tbody tr')).toHaveCount(201);
+  await filter.click();
+  state.courierConfirmed = true;
+  await scan(page, full.labels[200].barcode);
+  await expect(panel.locator('tbody tr')).toHaveCount(201);
+  await expect(filter).toHaveCount(0);
+  const list = panel.locator('#da-release-list');
+  await list.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  await expect(panel.getByRole('columnheader', { name: 'Mã kiện' })).toBeInViewport();
+  await expect(panel.getByRole('checkbox', { name: /^Tôi đã đối chiếu/ }).locator('..')).toHaveCSS('flex-direction', 'row');
+  await expect(panel.getByRole('checkbox', { name: /^Tôi đã đối chiếu/ })).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(state.writes).toHaveLength(1);
+  expect(state.complete).toBe(false);
 });

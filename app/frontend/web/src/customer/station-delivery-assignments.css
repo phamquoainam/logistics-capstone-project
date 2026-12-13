@@ -7,9 +7,23 @@
 .da-labels { max-height:28rem; overflow-y:auto; overflow-wrap:anywhere; padding:1rem 1rem 1rem 2rem; border:1px solid var(--cp-border,#dce2e9); border-radius:.5rem; background:#fff; }
 .da-labels li { padding-block:.3rem; }
 
-.da-release-items { max-height:28rem; overflow:auto; }
+.da-release { grid-template-columns: minmax(0, 1fr); }
+.da-release-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.da-release-count { font-weight: 600; border-inline-start: .25rem solid var(--iw-orange, #ff7a00); padding-inline-start: .6rem; }
+.da-release .da-actions button[aria-pressed=true] { color: #fff; background: var(--iw-navy, #0b2d5b); }
+.da-release-items { max-height: min(28rem, 42vh); overflow: auto; background: #fff; border: 1px solid var(--pw-border, #e5e9f0); }
+.da-release-items caption { padding: .6rem; text-align: start; font-weight: 600; }
+.da-release-items th { position: sticky; top: 0; background: #f4f6fa; }
+.da-release-items td code { color: var(--iw-navy, #0b2d5b); overflow-wrap: anywhere; }
+.da-release-scan { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem .75rem; }
+.da-release-scan :is(label, p) { grid-column: 1 / -1; }
+.da-release-scan input { width: 100%; min-width: 0; }
+.da-release label.da-check { flex-direction: row; }
+.da-release > .cp-primary { justify-self: start; }
 
 @media (max-width: 35rem) {
+  .da-release-scan { grid-template-columns: minmax(0, 1fr); }
+  .da-release > .cp-primary { justify-self: stretch; }
   .da-release-items table { min-width: 0; table-layout: fixed; }
   .da-release-items :is(th, td) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .da-release-items th:first-child { width: 60%; }
