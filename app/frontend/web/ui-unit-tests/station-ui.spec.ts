@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { checkLabelReauthorization } from './support/private-label-check';
 import type { BrowserContext } from '@playwright/test';
 // Isolated UI fixtures only. Mandatory runtime suite separately verifies real HTTPS/PG/Identity.
 const actor = '10000000-0000-4000-8000-000000000001', owner = '10000000-0000-4000-8000-000000000002', shipment = '10000000-0000-4000-8000-000000000003', parcel = '10000000-0000-4000-8000-000000000004', draft = '10000000-0000-4000-8000-000000000005', quoteId = '10000000-0000-4000-8000-000000000006', scanId = '10000000-0000-4000-8000-000000000007';
@@ -202,4 +203,13 @@ test('a parcel from another Shipment cannot silently replace an in-progress inta
   await context.route('**/parcels/' + nextBarcode, route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(next) }));await context.route('**/shipments/' + nextId, route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(next) }));
   await page.locator('#intake-barcode').fill(nextBarcode);await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await expect(page.getByRole('alert')).toContainText('không thuộc vận đơn đang đối chiếu');await expect(page.locator('.so-intake h2')).toContainText('AP-SIM-' + shipment.replaceAll('-', ''));await expect(page.getByRole('checkbox')).not.toBeChecked();expect(f.scanWrites()).toBe(1);
   await page.getByRole('button', { name: 'Tra cứu vận đơn khác', exact: true }).click();await expect(page.locator('.so-intake')).toHaveCount(0);await page.locator('#intake-barcode').fill('AP-SIM-' + nextId.replaceAll('-', ''));await page.getByRole('button', { name: 'Tra cứu vận đơn', exact: true }).click();await expect(page.locator('.so-intake h2')).toContainText('AP-SIM-' + nextId.replaceAll('-', ''));await expect(page.locator('.so-intake')).toContainText('0/1 kiện đã scan');expect(f.scanWrites()).toBe(1);expect(f.writes()).toBe(0);
+});
+
+test('Station removes the previous private PDF during reauthorization and after denial', async ({ page, context }) => {
+  const shipment = await fixture(context);
+  await page.goto('/operations/station');
+  await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(shipment.barcode);
+  await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();
+  await expect(page.getByText('1/1 kiện đã scan', { exact: false })).toBeVisible();
+  await checkLabelReauthorization(page);
 });
