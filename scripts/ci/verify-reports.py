@@ -952,6 +952,11 @@ REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
     'invalidForeignDuplicateAndUnavailablePagesFailClosedWithoutInventingWholeShipmentState',
     'requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor',
 ]
+REQUIRED[BASE + 'identity.internal.infrastructure.OnwardPoolVerificationTests'] = [
+    'committedDeliveryAllowsOnePoolReadAndPreservesTheOriginalFailure',
+    'missingProofOrFailedCheckDoesNotStartAnIndependentPoolRead',
+    'poolErrorsStillFailTheRunAndNeverReplaceAnotherError',
+]
 REQUIRED[BASE + 'identity.internal.infrastructure.DeliveryNoticePublicationProbeTests'] = [
     'onlyOneUnreadFirstPublicationForTheFinalEventPasses',
     'originalFeedAndTransactionOutcomesAreObservedWithoutRetry',
