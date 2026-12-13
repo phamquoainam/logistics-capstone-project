@@ -345,6 +345,26 @@ def review_diagnostic(value):
     return {key: value[key] for key in ('schema', 'correlation', 'step', 'assertion', 'expected', 'actual', 'cleanup', 'events')}
 
 
+def _business_return(value):
+    # One isolated browser directory per run. Never export raw timing or request data.
+    if (not isinstance(value, dict) or set(value) != {'step', 'requests', 'elapsedMs'}
+            or value['step'] not in ('NAVIGATE', 'UNPAID', 'OPEN_TRACKING', 'STATION_EVENT', 'VERIFIED')
+            or type(value['elapsedMs']) is not int or not 0 <= value['elapsedMs'] <= 210000
+            or not isinstance(value['requests'], list) or len(value['requests']) > 24):
+        raise ValueError('UNAVAILABLE')
+    responses = []
+    previous = 0
+    for event in value['requests']:
+        if (not isinstance(event, dict) or set(event) != {'source', 'status', 'ms'}
+                or event['source'] not in ('SESSION', 'SHIPMENT', 'PREPARATION', 'MANAGEMENT')
+                or type(event['status']) is not int or not 100 <= event['status'] <= 599
+                or type(event['ms']) is not int or not previous <= event['ms'] <= value['elapsedMs']):
+            raise ValueError('UNAVAILABLE')
+        previous = event['ms']
+        responses.append({'source': event['source'], 'status': event['status']})
+    return {'step': value['step'], 'responses': responses}
+
+
 def browser_failures(directory):
     """Reduce private diagnostics to fixed labels, bounded source lines and HTTP codes.
 
@@ -422,6 +442,11 @@ def browser_failures(directory):
                         codes[label.lower()] = next(iter(values))
                 if not customer and len(codes) == 2:
                     entry['httpComparison'] = codes
+                if source == 'CORE' and (child / 'safe-business-return.json').exists():
+                    try:
+                        entry['businessReturn'] = _business_return(read(child / 'safe-business-return.json', 4096))
+                    except (OSError, ValueError, TypeError, RecursionError):
+                        result['unavailable'] += 1
                 if source == 'CORE' and (child / 'safe-core-review.json').exists():
                     try:
                         entry['review'] = review_diagnostic(read(child / 'safe-core-review.json', 8192))
