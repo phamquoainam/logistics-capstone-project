@@ -996,6 +996,16 @@ từng giữ liên kết PDF dù yêu cầu mới bị từ chối. Đã tái hi
 trong lúc chờ và sau HTTP 404, rồi kiểm tra người dùng có thể tải lại. Edge đạt 67/67 ca
 với API mô phỏng và 19/19 ca hồi quy luồng tạo vận đơn.
 
+Nếu làm mới danh sách trong lúc chuyển PDF đầu tiên sang mảng byte, lô ZIP Business cũ vẫn yêu cầu nhãn tiếp theo.
+[7628e468](https://github.com/phamquoainam/logistics-capstone-project/commit/7628e468d142256753133f0e967a0275a85696b7)
+dừng lô cũ trước yêu cầu tiếp theo, không tải một phần và cho phép người dùng chọn lại.
+Edge tái hiện trước sửa, sau sửa đạt 48/48 ca. Bản ghép TEST `b9bc996c` đạt 22/22 Chromium HTTPS và 1/1 JUnit PG18.
+
+[CI PR200 trên a9c8157e](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49061944169/job/150916142709)
+hết thời gian khi chờ phản hồi đăng xuất Station. [8e75c8ab](https://github.com/phamquoainam/logistics-capstone-project/commit/8e75c8ab9c16b9fe1170ad21b5c2b7f69879469c)
+dùng lại kiểm tra khôi phục đúng vận đơn và sự kiện tiếp nhận của PR189 trước khi đăng xuất.
+Chromium HTTPS đạt 20/20 và JUnit PG18 đạt 1/1 trên LOCAL/TEST, giữ nguyên timeout.
+
 Chromium HTTPS và PostgreSQL 18 trên hai bản ghép LOCAL/TEST độc lập đạt 22/22 ca
 trình duyệt và 1/1 JUnit mỗi lượt. Tree `d4cca9f6` dùng nền `c77aef25`, tree `c354fa1a`
 dùng nền `8ddb2680` với kiểm tra phục hồi Station. Mỗi thư viện tải ZIP có đúng một PDF
@@ -1811,6 +1821,14 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **Android Personal R22** trên `7bba1a7f`, Mobile `9d22f0ca`. Lượt `3d1f1527` khớp vận đơn `9f294fd2`, chuyến `3a55fd4f`
+  và hai kiện từ [bàn giao trên tuyến đổi](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7666333151)
+  đến [nhận tải](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7666403309).
+  [Triết báo đạt](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7666503933) 1/1 JUnit PG18 và 7/7 báo cáo Browser,
+  gồm Release, giao 2/2, hai POD, Pool rỗng sau giao và Customer.
+  [Nam đối chiếu](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258) Tracking đúng hai kiện ở 390 và 1280 px,
+  một thông báo hoàn tất, giữ thời điểm đọc qua tải lại và replay, tài khoản khác nhận 404 khi xem hành trình riêng.
+  Có một cảnh báo đối soát trên `scheduling-1`. Chưa xác định nguyên nhân và chưa kết luận liên quan đến lỗi Business bên dưới.
 - **Android Business R22** trên `7bba1a7f`. Trong lượt `041c65f3`, [Handover, DEPART và ARRIVE](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664103312)
   khớp vận đơn, Trip và hai kiện với [hai lần quét và xác nhận nhận tải](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664146320).
   [Triết xác nhận Release và 2/2 Delivery/POD](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7666006556).
