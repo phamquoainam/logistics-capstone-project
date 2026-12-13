@@ -51,6 +51,47 @@ test('selected labels reuse the whole authorized PDF bundle and deny output on a
   api.state.labelDenied = true; await page.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa tạo ZIP');
   expect(api.calls.filter(c => c.path.endsWith('/labels')).every(c => c.method === 'GET')).toBe(true);
 });
+test('refresh during PDF conversion cancels the old Business label batch before the next request', async ({ page, context }) => {
+  const api = await businessToolsFixture(context);
+  await page.goto(base + '/labels');
+  const selected = page.getByRole('checkbox', { name: 'Chọn nhãn trên trang', exact: true });
+  const bundle = page.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true });
+  const downloads: string[] = [];
+  page.on('download', file => downloads.push(file.suggestedFilename()));
+  await selected.check();
+  // The first GET has already returned. Delay just the local PDF conversion,
+  // so a refresh invalidates the batch while no network call is in flight.
+  await page.evaluate(() => {
+    const convert = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function () {
+      if (this.type !== 'application/pdf') return convert.call(this);
+      Blob.prototype.arrayBuffer = convert;
+      const bytes = await convert.call(this);
+      document.documentElement.dataset.converting = 'true';
+      await new Promise<void>(resolve => window.addEventListener('finish-pdf', () => resolve(), { once: true }));
+      return bytes;
+    };
+  });
+  await bundle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-converting', 'true');
+  await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
+  await expect(selected).not.toBeChecked();
+  await expect(bundle).toBeDisabled();
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event('finish-pdf'));
+    // Drain the original continuation and any queued Customer session request.
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    await navigator.locks.request('elogistics.customer.session', () => undefined);
+  });
+  const labels = () => api.calls.filter(call => call.path.endsWith('/labels'));
+  expect(labels()).toHaveLength(1);
+  expect(downloads).toEqual([]);
+  await selected.check();
+  const next = page.waitForEvent('download');
+  await bundle.click();
+  expect((await next).suggestedFilename()).toBe('argopost-business-labels.zip');
+  expect(labels()).toHaveLength(3);
+});
 test('mobile lookup quote and label controls contain long source references and keep table scrolling local', async ({ page, context }) => {
   const api = await businessToolsFixture(context); api.drafts[0].input.reference = 'LONGREFERENCE'.repeat(6);
   await page.setViewportSize({ width: 390, height: 900 });

@@ -34,8 +34,21 @@ export function OrganizationDownloads({ context, data, query, selected, onLabelR
     run.running = true; setBusy(true); setError(''); setNotice('');
     onLabelRequest?.();
     const files: { name: string; bytes: Uint8Array<ArrayBuffer> }[] = []; let total = 0;
-    try { for (const item of chosen) { const pdf = await customerClient.downloadBusinessLabel(context, item.record.shipment.id); if (!run.active || run.generation !== generation || customerClient.getSnapshot() !== identity) return; total += pdf.size; if (total > 32 * 1024 * 1024) throw new Error('LABEL_LIMIT'); files.push({ name: 'shipment-' + item.record.shipment.id + '.pdf', bytes: new Uint8Array(await pdf.arrayBuffer()) }); }
-      if (!run.active || run.generation !== generation || customerClient.getSnapshot() !== identity) return; download(labelZip(files), 'argopost-business-labels.zip'); setNotice(`Đã tải nhãn của ${files.length} vận đơn. Chưa xác nhận Carrier nhận hàng.`);
+    const current = () => run.active && run.generation === generation && customerClient.getSnapshot() === identity;
+    try {
+      for (const item of chosen) {
+        if (!current()) return;
+        const pdf = await customerClient.downloadBusinessLabel(context, item.record.shipment.id);
+        if (!current()) return;
+        total += pdf.size;
+        if (total > 32 * 1024 * 1024) throw new Error('LABEL_LIMIT');
+        const bytes = new Uint8Array(await pdf.arrayBuffer());
+        if (!current()) return;
+        files.push({ name: 'shipment-' + item.record.shipment.id + '.pdf', bytes });
+      }
+      if (!current()) return;
+      download(labelZip(files), 'argopost-business-labels.zip');
+      setNotice(`Đã tải nhãn của ${files.length} vận đơn. Chưa xác nhận Carrier nhận hàng.`);
     } catch { if (run.active && run.generation === generation) setError('Không tải được đầy đủ nhãn (quyền, kết nối hoặc giới hạn 32 MiB). Chưa tạo ZIP; không tải một phần.'); }
     finally { files.length = 0; run.running = false; if (run.active && run.generation === generation) setBusy(false); }
   }
