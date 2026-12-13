@@ -28,6 +28,15 @@ docker compose up --no-build -d --wait --wait-timeout 420
 The optional `.env` file can supply the project name, ports and the explicit
 Backend inputs listed in `compose.yaml`. Start from `.env.example`. Keep the
 feature switches off and policy fields empty until the target is authorized.
+
+The commented Spring inputs in `.env.example` are optional. Compose forwards
+them to the backend only when supplied. An unset key preserves the mounted
+runtime setting or the application default. Sorting depends on both Network
+and Coverage, and Trip planning also requires Manifest and a Courier environment
+matching the site environment. Incident handling and destination reads have
+separate switches. These settings do not provision accounts, site grants or
+policies. Do not enable them on an unapproved target.
+
 The default project is `argopost-baseline`, with
 Web `https://localhost:5443`, Mailpit `http://localhost:8025`. Use exactly
 localhost for browser origin/cookies; changing the port after initialization
