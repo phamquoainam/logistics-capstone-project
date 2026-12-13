@@ -237,7 +237,7 @@ test('Hub inventory shows only current held subset and labels original intake pr
     }).length);
   expect(clippedCells).toBe(0);
   await openParcel.click();
-  await expect(page.getByText('Phiếu tiếp nhận ban đầu', { exact: true })).toBeVisible();await expect(page.getByText('Intake ban đầu lúc', { exact: true })).toBeVisible();
+  await expect(page.getByText('Phiếu tiếp nhận ban đầu', { exact: true })).toBeVisible();await expect(page.getByText('Tiếp nhận ban đầu lúc', { exact: true })).toBeVisible();
 });
 
 test('rerouted receiver shows original and current point and retains captured route during unknown404 retry', async ({ page }) => {

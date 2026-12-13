@@ -172,3 +172,42 @@ test('a failed list refresh keeps the verified receipt and does not resend a cre
   await expect(page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true })).toBeVisible();
   expect(state.writes).toHaveLength(1);
 });
+
+for (const width of [320, 390, 600, 1280]) {
+  test('Assignment and pool fit the dispatcher viewport at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const state = await fixture(page);
+    state.assignment = assignmentFixture().assignment;
+    await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+    const list = page.getByRole('table', { name: 'Phân công tại TEST-DEST' });
+    const open = list.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true });
+    await expect(open).toBeEnabled();
+    await expect(list.getByRole('columnheader')).toHaveCount(5);
+    await expect(list.getByRole('cell', { name: 'Đã phân công', exact: true })).toBeVisible();
+    const fits = (table: Element) => {
+      const region = table.parentElement!;
+      const { left, right } = region.getBoundingClientRect();
+      return region.scrollWidth <= region.clientWidth + 1 && left >= 0 && right <= window.innerWidth + 1
+        && [...table.querySelectorAll<HTMLElement>('caption, td, button, input')].every(cell => {
+          const rect = cell.getBoundingClientRect();
+          return rect.left >= left - 1 && rect.right <= right + 1 && cell.scrollWidth <= cell.clientWidth + 1;
+        });
+    };
+    expect.soft(await list.evaluate(fits)).toBe(true);
+    if (width <= 600) expect.soft((await open.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await page.getByRole('button', { name: 'Phân công mới', exact: true }).click();
+    const pool = page.getByRole('table', { name: 'Kiện tại Station' });
+    await expect(pool.getByRole('checkbox')).toHaveCount(3);
+    expect.soft(await pool.evaluate(fits)).toBe(true);
+    await expect(pool.getByRole('checkbox').last()).toBeDisabled();
+    await expect(list).toHaveCount(0);
+    await expect(pool.getByRole('cell', { name: assignmentFixture().labels[0].barcode, exact: true })).toBeVisible();
+    await pool.getByRole('checkbox').first().check();
+    await page.getByRole('button', { name: 'Về danh sách phân công', exact: true }).click();
+    await expect(open).toBeEnabled();
+    await expect(pool).toHaveCount(0);
+    await page.getByRole('button', { name: 'Phân công mới', exact: true }).click();
+    await expect(pool.getByRole('checkbox').first()).not.toBeChecked();
+    expect(state.writes).toHaveLength(0);
+  });
+}

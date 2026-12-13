@@ -141,16 +141,35 @@ export default function StationDeliveryAssignments() {
   return <section className="si-page sm-page da-page" aria-labelledby="delivery-assignment-title">
     <header><h1 id="delivery-assignment-title">Phân công giao hàng</h1><p>Chọn kiện đủ điều kiện và Courier tại cùng Station. Phân công chưa xác nhận bàn giao hoặc thay đổi người đang giữ kiện.</p></header>
     <div className="si-filters"><label htmlFor="delivery-assignment-site">Station</label><select id="delivery-assignment-site" value={site} disabled={locked} onChange={event => { clear(); setSite(event.target.value); void list(event.target.value); }}><option value="" disabled>Chọn Station</option>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
-      <button disabled={locked || !site} onClick={() => void list(site)}>Tải lại</button><button className="cp-primary" disabled={locked || !site} onClick={() => void prepare()}>Phân công mới</button></div>
+      <button disabled={locked || !site} onClick={() => void list(site)}>
+        {creating && eligible ? 'Về danh sách phân công' : 'Tải lại'}
+      </button>
+      {!(creating && eligible) && <button className="cp-primary" disabled={locked || !site} onClick={() => void prepare()}>Phân công mới</button>}
+    </div>
     {reading && <p role="status">Đang tải nguồn hiện hành…</p>}{error && <p role="alert">{error}</p>}
     {!reading && !sites.length && !error && <p>Chưa có Station nhận hàng trong phạm vi được cấp.</p>}
     {!reading && !sites.length && error && <button onClick={() => { setReading(true); setError(''); setDirectoryAttempt(value => value + 1); }}>Thử lại danh sách Station</button>}
     {uncertain && <button disabled={writing} onClick={() => void submit(pending.current!.command.operation, true)}>Thử lại đúng yêu cầu</button>}
     {receipt && <p role="status">Đã lưu phân công phiên bản {receipt.committedVersion}{receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}. Người giữ kiện không thay đổi.</p>}
-    {page && <><div className="si-table"><table><caption>Phân công tại {site}</caption><thead><tr><th>Mã phân công</th><th>Courier</th><th>Số kiện</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(item => <tr key={item.id}><td>{item.id.slice(-8)}</td><td>{item.courierId.slice(-8)}</td><td>{item.parcelCount}</td><td>{item.state === 'ASSIGNED' ? 'Đã phân công' : 'Đã thu hồi'}</td><td><button disabled={locked} onClick={() => void open(item.id)}>Xem {item.id.slice(-8)}</button></td></tr>)}</tbody></table></div>
+    {page && !creating && <><div className="si-table da-list">
+      <table>
+        <caption>Phân công tại {site}</caption>
+        <thead><tr>
+          <th scope="col">Mã phân công</th><th scope="col">Courier</th><th scope="col">Số kiện</th>
+          <th scope="col">Trạng thái</th><th scope="col">Chi tiết</th>
+        </tr></thead>
+        <tbody>{page.items.map(item => <tr key={item.id}>
+          <td><span aria-hidden="true">Mã phân công</span><code>{item.id.slice(-8)}</code></td>
+          <td><span aria-hidden="true">Courier</span><code>{item.courierId.slice(-8)}</code></td>
+          <td><span aria-hidden="true">Số kiện</span>{item.parcelCount}</td>
+          <td><span aria-hidden="true">Trạng thái</span>{item.state === 'ASSIGNED' ? 'Đã phân công' : 'Đã thu hồi'}</td>
+          <td><button disabled={locked} onClick={() => void open(item.id)}>Xem {item.id.slice(-8)}</button></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
       {!page.items.length && <p>Chưa có phân công tại Station này.</p>}{page.nextAfter && <button disabled={locked} onClick={() => void list(site, page.nextAfter!)}>Trang phân công tiếp</button>}</>}
-    {creating && eligible && <section aria-labelledby="assignment-pool-title"><h2 id="assignment-pool-title">Chọn kiện đủ điều kiện</h2><p>{selection.length} kiện đã chọn. Chỉ các kiện đủ điều kiện hiện hành được chọn; các nguồn còn thiếu sẽ được giữ lại để kiểm tra.</p>
-      <div className="si-table"><table><caption>Kiện tại Station</caption><thead><tr><th>Chọn</th><th>Mã kiện</th><th>Điều kiện phát</th></tr></thead><tbody>{eligible.items.map(item => <tr key={item.parcelId}><td><input type="checkbox" aria-label={'Chọn ' + item.barcode} disabled={locked || item.status !== 'ELIGIBLE'} checked={selection.some(selected => selected.parcelId === item.parcelId)} onChange={event => { setConfirmed(false); setSelection(previous => event.target.checked ? [...previous.filter(selected => selected.parcelId !== item.parcelId), item] : previous.filter(selected => selected.parcelId !== item.parcelId)); }} /></td><td>{item.barcode}</td><td>{item.status === 'ELIGIBLE' ? 'Đủ điều kiện' : item.status === 'UNKNOWN' ? 'Chưa xác minh đủ' : 'Chưa đủ điều kiện'}</td></tr>)}</tbody></table></div>
+    {creating && eligible && <section aria-labelledby="assignment-pool-title"><h2 id="assignment-pool-title">Chọn kiện đủ điều kiện</h2><p>{selection.length} kiện đã chọn. Chỉ chọn được kiện đã xác minh đủ điều kiện phát.</p>
+      <div className="si-table da-pool"><table><caption>Kiện tại Station</caption><thead><tr><th scope="col">Chọn</th><th scope="col">Mã kiện</th><th scope="col">Điều kiện phát</th></tr></thead><tbody>{eligible.items.map(item => <tr key={item.parcelId}><td><input type="checkbox" aria-label={'Chọn ' + item.barcode} disabled={locked || item.status !== 'ELIGIBLE'} checked={selection.some(selected => selected.parcelId === item.parcelId)} onChange={event => { setConfirmed(false); setSelection(previous => event.target.checked ? [...previous.filter(selected => selected.parcelId !== item.parcelId), item] : previous.filter(selected => selected.parcelId !== item.parcelId)); }} /></td><td><code>{item.barcode}</code></td><td>{item.status === 'ELIGIBLE' ? 'Đủ điều kiện' : item.status === 'UNKNOWN' ? 'Chưa xác minh đủ' : 'Chưa đủ điều kiện'}</td></tr>)}</tbody></table></div>
       {!eligible.items.length && <p>Không có kiện trong trang đã xác minh.</p>}{eligible.nextAfter && <button disabled={locked} onClick={() => void more('POOL')}>Trang kiện tiếp</button>}
       {selection.length > 0 && <details><summary>Xem toàn bộ {selection.length} kiện đã chọn</summary><ul>{selection.map(item => <li key={item.parcelId}>{item.barcode} <button disabled={locked} onClick={() => { setSelection(previous => previous.filter(selected => selected.parcelId !== item.parcelId)); setConfirmed(false); }}>Bỏ {item.barcode}</button></li>)}</ul></details>}
     </section>}

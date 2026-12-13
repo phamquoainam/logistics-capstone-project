@@ -48,6 +48,17 @@ test('Final Ops reopens the exact released load and movement on the assigned Cou
   await expect(rows.getByRole('cell', { name: 'Đã bàn giao', exact: true })).toHaveCount(input.parcels.length);
   await expect(page.getByText('Chưa quét', { exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 900 });
+  const assignments = page.getByRole('table', { name: 'Phân công tại ' + input.siteCode, exact: true });
+  const reopen = page.getByRole('button', { name: 'Xem ' + input.assignment.slice(-8), exact: true });
+  const assignedRow = assignments.getByRole('row').filter({ has: reopen });
+  await expect(assignedRow.getByRole('cell', { name: 'Đã phân công', exact: true })).toBeVisible();
+  await expect(reopen).toBeEnabled();
+  expect(await assignments.evaluate(table => {
+    const region = table.parentElement!;
+    const { left, right } = region.getBoundingClientRect();
+    return left >= 0 && right <= innerWidth + 1 && region.scrollWidth <= region.clientWidth + 1;
+  })).toBe(true);
+  expect((await reopen.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await rows.scrollIntoViewIfNeeded();
   // Check every line of barcode and status text inside both the scroll region and the viewport.
   const clippedText = await rows.getByRole('cell').evaluateAll(cells => cells.flatMap(cell => {
