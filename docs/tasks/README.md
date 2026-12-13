@@ -1805,6 +1805,18 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
   HTTPS và ClamAV. Mở lại chỉ đọc, đánh dấu một lần, tải lại vẫn đã đọc.
   Một cảnh báo nền. Dùng client Courier và ảnh thử. Lượt cũ `895d72fe`
   dừng ở Customer. Đã sửa lỗi khai báo trùng trong bài Playwright.
+- **[Personal TEST riêng và cấu hình M4-06](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7673966005)**.
+  Lượt `1d0cc87a` trên `7ff605c0` dùng cùng bản Web `3bb70f54` với Business.
+  Đạt 2/2 Edge và 1/1 JUnit PG18 (290,584 giây) qua HTTPS và ClamAV.
+  Station nhận đúng hai kiện, nghĩa vụ vẫn UNPAID. Customer mở lại hộp
+  thông báo, xác nhận đã đọc một lần và kiểm tra sau tải lại. Đã kiểm tra
+  phạm vi hiển thị riêng tư và công khai. Dùng client Courier HTTPS.
+  Backend và ba tệp liên quan đến chuông khớp
+  [PR182 tại faf31ef5](https://github.com/phamquoainam/logistics-capstone-project/commit/faf31ef5c4ef3d09654143ddc5297a1b96394bc1).
+  Kiểm tra cấu hình Compose với phần lưu POD cho thấy cần đối chiếu thêm
+  nguồn cấu hình của Tracking, POD và sự kiện hoàn tất giao trên host dùng
+  chung. Chưa chạy M4-06 trên bản tích hợp sau merge.
+
 - **[Android R29 Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7673885400)**
   trên `5d9e2af9`, lượt `5b060f6e`. Nam đối chiếu năm báo cáo của Triết
   với source. Cùng hai kiện xuyên suốt, POD 2/2, Customer trước và sau
