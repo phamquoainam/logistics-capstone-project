@@ -101,6 +101,30 @@ function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): Courier
 
 describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
   test.each([
+    [500, 'UNRECOGNIZED_TEST_DETAIL', undefined, /hệ thống tạm thời gián đoạn/i],
+    [404, 'HTTP_404', undefined, /không thể xử lý yêu cầu/i],
+    [429, 'RATE_LIMITED', -12, /thao tác quá nhanh.*thử lại sau\./i],
+    [429, 'RATE_LIMITED', 12, /thử lại sau 12 giây/i],
+  ] as const)('login handles HTTP %s without displaying server codes or invalid delay (%s, %s)', async (status, code, retryAfterSeconds, expected) => {
+    const api = createMockApi();
+    jest.mocked(api.login).mockRejectedValueOnce(new CourierApiError({ status, code, retryAfterSeconds }));
+    const { store, peek } = createMemoryTokenStore();
+    const screen = await render(<App api={api} tokenStore={store} />);
+
+    await fireEvent.changeText(await screen.findByTestId('courier-email-input'), 'courier@example.invalid');
+    await fireEvent.changeText(screen.getByTestId('courier-password-input'), 'synthetic-password');
+    await fireEvent.press(screen.getByTestId('courier-primary-submit'));
+
+    expect(screen.getByText(expected)).toBeOnTheScreen();
+    expect(screen.queryByText(/UNRECOGNIZED_TEST_DETAIL|HTTP_404|-12 giây/)).toBeNull();
+    expect(screen.getByTestId('courier-password-input').props.value).toBe('');
+    expect(screen.getByTestId('courier-email-input').props.value).toBe('courier@example.invalid');
+    expect(screen.queryByTestId('home-refresh-button')).toBeNull();
+    expect(peek()).toBeNull();
+  });
+
+
+  test.each([
     ['offline', new TypeError('private transport detail'), /không thể xác minh phiên đăng nhập/i],
     ['server', new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' }), /tạm thời gián đoạn/i],
     ['denial', new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }), /không có quyền truy cập/i],
