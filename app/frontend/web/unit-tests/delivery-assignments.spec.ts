@@ -19,7 +19,7 @@ test('assignment receipt binds original key operation version Courier and comple
   const receipt = { id: site, assignmentId: id, operationKey: key, operation: 'CREATE', committedVersion: 1, committedAt: time, replayed: false };
   expect(parseAssignmentResult({ assignment: full.assignment, receipt }, site, key, command).assignment.id).toBe(id);
   for (const wrong of [{ assignment: full.assignment, receipt: { ...receipt, operationKey: site } }, { assignment: full.assignment, receipt: { ...receipt, committedVersion: 2 } }, { assignment: { ...full.assignment, courierId: site }, receipt }, { assignment: { ...full.assignment, items: full.assignment.items.slice(0,1) }, receipt }]) expect(() => parseAssignmentResult(wrong, site, key, command)).toThrow('RESPONSE_INVALID');
-  expect(validAssignmentCommand({ operation: 'REVOKE', assignmentId: id, expectedVersion: 0 })).toBe(false);
+  expect(validAssignmentCommand({ operation: 'REVOKE', previous: { ...full.assignment, version: 0 } })).toBe(false);
   expect(validAssignmentCommand({ operation: 'UNKNOWN', assignmentId: id, expectedVersion: 1, courierId: courier } as never)).toBe(false);
 });
 test('assignment transport uses quoted numeric IfMatch without changing existing Station wire or granting another staff purpose', async () => {
@@ -42,4 +42,30 @@ test('assignment transport uses quoted numeric IfMatch without changing existing
   expect(calls).toHaveLength(before);
   const support = createStaffClient({ now: () => Date.parse(time), lock: async work => work(), fetch: async () => { throw new Error('UNEXPECTED_FETCH'); } }, 'SUPPORT');
   await expect(support.deliveryAssignmentRequest(`ops/sites/${site}/delivery-assignments`, value => value)).rejects.toThrow('AUTHORITY_REQUIRED');
+});
+
+test('reassignment and revocation receipts must preserve the entire reviewed load', () => {
+  const previous = assignmentFixture().assignment, key = '55555555-5555-4555-8555-555555555555';
+  const other = '66666666-6666-4666-8666-666666666666';
+  const [first, second] = previous.items;
+  for (const operation of ['REASSIGN', 'REVOKE'] as const) {
+    const command = operation === 'REASSIGN' ? { operation, previous, courierId: other } : { operation, previous };
+    const assignment = { ...previous, version: 2, courierId: operation === 'REVOKE' ? courier : other,
+      state: operation === 'REVOKE' ? 'REVOKED' : 'ASSIGNED' };
+    const receipt = { id: site, assignmentId: id, operationKey: key, operation, committedVersion: 2, committedAt: time, replayed: true };
+    expect(parseAssignmentResult({ assignment, receipt }, site, key, command).assignment.items).toEqual(previous.items);
+    for (const change of [
+      { items: [first] }, { items: [first, { ...second, custodyVersion: 7 }] },
+      { items: [first, { ...second, binding: { ...second.binding, shipmentId: other } }] },
+      { items: [first, { ...second, binding: { ...second.binding, parcelId: other } }] },
+      { courierId: operation === 'REVOKE' ? other : courier },
+      { createdAt: '2026-12-01T08:00:00Z' },
+    ]) expect(() => parseAssignmentResult({ assignment: { ...assignment, ...change }, receipt }, site, key, command)).toThrow('RESPONSE_INVALID');
+  }
+});
+test('assignment responses reject coerced states and impossible calendar dates', () => {
+  const full = assignmentFixture();
+  for (const change of [{ state: ['ASSIGNED'] }, { createdAt: '2026-02-29T08:00:00Z' }, { updatedAt: '2027-02-29T08:00:00Z' }]) {
+    expect(() => parseAssignmentLoad({ ...full, assignment: { ...full.assignment, ...change } }, site, id)).toThrow('RESPONSE_INVALID');
+  }
 });

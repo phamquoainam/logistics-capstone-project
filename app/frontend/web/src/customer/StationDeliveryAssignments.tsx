@@ -112,8 +112,8 @@ export default function StationDeliveryAssignments() {
         command = { operation, courierId: courier, items };
       } else {
         if (!load || load.assignment.state !== 'ASSIGNED') return;
-        command = operation === 'REVOKE' ? { operation, assignmentId: load.assignment.id, expectedVersion: load.assignment.version }
-          : { operation, assignmentId: load.assignment.id, expectedVersion: load.assignment.version, courierId: courier };
+        command = operation === 'REVOKE' ? { operation, previous: load.assignment }
+          : { operation, previous: load.assignment, courierId: courier };
       }
       pending.current = { site, key: crypto.randomUUID(), command };
     }
@@ -130,7 +130,7 @@ export default function StationDeliveryAssignments() {
         if (pending.current && (!(failure instanceof CustomerApiError) || failure.status === 0 || failure.status >= 500 || ['OUTCOME_UNKNOWN', 'RESPONSE_INVALID'].includes(failure.code))) {
           setUncertain(true); setError('Chưa xác định kết quả. Giữ nguyên yêu cầu và thử lại cùng mã để nhận biên nhận gốc.');
         } else if (!pending.current && !(failure instanceof CustomerApiError && [401,403].includes(failure.status))) {
-          setError('La biên nhận đã xác minh. Chưa thể tải danh sách mới; hãy tải lại.');
+          setError('Đã xác minh biên nhận. Bấm “Tải lại” để cập nhật danh sách phân công.');
         } else { pending.current = undefined; setUncertain(false); report(failure); }
       }
     } finally { running.current = false; if (owner.active) setWriting(false); }

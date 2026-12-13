@@ -140,10 +140,10 @@ export const operationsClient = {
     return session.deliveryAssignmentRequest(path(code, '/delivery-assignment-candidates?' + query), value => parseAssignmentCandidates(value, limit, after));
   },
   writeDeliveryAssignment: (code: string, command: AssignmentCommand, key: string) => {
-    const site = sites.get(code); if (!site || !assignmentUuid(key) || !validAssignmentCommand(command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
-    const suffix = command.operation === 'CREATE' ? '/delivery-assignments' : '/delivery-assignments/' + command.assignmentId + (command.operation === 'REASSIGN' ? '/reassign' : '/revoke');
+    const site = sites.get(code); if (!site || !assignmentUuid(key) || !validAssignmentCommand(command) || command.operation !== 'CREATE' && command.previous.siteId !== site) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const suffix = command.operation === 'CREATE' ? '/delivery-assignments' : '/delivery-assignments/' + command.previous.id + (command.operation === 'REASSIGN' ? '/reassign' : '/revoke');
     const body = command.operation === 'CREATE' ? { courierId: command.courierId, items: command.items.map(item => ({ ...item.binding, custodyVersion: item.custodyVersion })) } : command.operation === 'REASSIGN' ? { courierId: command.courierId } : {};
-    return session.deliveryAssignmentRequest(path(code, suffix), value => parseAssignmentResult(value, site, key, command), 'POST', body, key, command.operation === 'CREATE' ? undefined : command.expectedVersion);
+    return session.deliveryAssignmentRequest(path(code, suffix), value => parseAssignmentResult(value, site, key, command), 'POST', body, key, command.operation === 'CREATE' ? undefined : command.previous.version);
   },
   listEligibilitySites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
   listEligibility: (code: string, parcel?: string, after?: string, limit = 25) => {

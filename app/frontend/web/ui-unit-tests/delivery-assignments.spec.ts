@@ -6,8 +6,9 @@ import type { DeliveryAssignment } from '../src/customer/delivery-assignments';
 // Intercepted presentation fixtures, never genuine producer/runtime acceptance.
 async function fixture(page: Page) {
   const initial = assignmentFixture();
-  const state = { actor: shipment, expiry: new Date(Date.now()+900000).toISOString(), assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200,
+  const state = { actor: shipment, expiry: new Date(Date.now()+900000).toISOString(), assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200, partialResponse: false,
     writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0 };
+  let stored: { assignment: DeliveryAssignment; receipt: { operationKey: string } } | undefined;
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     const reply = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
@@ -26,10 +27,17 @@ async function fixture(page: Page) {
     if (request.method() === 'POST' && path.includes('/delivery-assignments')) {
       const body = request.postDataJSON(); state.writes.push({ path, body, headers: request.headers() });
       if (state.writeStatus !== 200) return reply({ code: state.writeStatus === 503 ? 'ASSIGNMENT_UNAVAILABLE' : 'AUTHORITY_REQUIRED' }, state.writeStatus);
+      if (stored && stored.receipt.operationKey === request.headers()['idempotency-key']) {
+        return reply({ assignment: stored.assignment, receipt: { ...stored.receipt, replayed: true } });
+      }
       const operation = path.endsWith('/revoke') ? 'REVOKE' : path.endsWith('/reassign') ? 'REASSIGN' : 'CREATE';
       state.assignment = { ...assignmentFixture(state.count).assignment, courierId: String(body.courierId ?? state.assignment?.courierId ?? courier),
         version: operation === 'CREATE' ? 1 : (state.assignment?.version ?? 1)+1, state: operation === 'REVOKE' ? 'REVOKED' : 'ASSIGNED' };
       const receipt = { id: shipment, assignmentId: id, operationKey: request.headers()['idempotency-key'], operation, committedVersion: state.assignment.version, committedAt: time, replayed: state.writes.length > 1 && state.writes[0].headers['idempotency-key'] === request.headers()['idempotency-key'] && operation === 'CREATE' };
+      if (state.partialResponse) {
+        stored = { assignment: state.assignment, receipt };
+        return reply({ assignment: { ...state.assignment, items: state.assignment.items.slice(0, 1) }, receipt });
+      }
       return reply({ assignment: state.assignment, receipt }, operation === 'CREATE' ? 201 : 200);
     }
     if (path.endsWith('/delivery-assignments')) {
@@ -126,4 +134,41 @@ test('a refreshed Ops account cannot retry the previous dispatcher command and i
   await expect(page.getByText(/Đã lưu phân công phiên bản 1/)).toBeVisible();
   expect(state.writes).toHaveLength(2);
   expect(state.writes[1].headers['idempotency-key']).not.toBe(state.writes[0].headers['idempotency-key']);
+});
+
+for (const action of ['Lưu Courier mới', 'Thu hồi toàn bộ phân công']) {
+  test(action + ' never acknowledges a partial load and recovers only the original key', async ({ page }) => {
+    const state = await fixture(page);
+    state.assignment = assignmentFixture().assignment;
+    await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+    await page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true }).click();
+    if (action === 'Lưu Courier mới') await page.getByLabel('Courier đủ quyền', { exact: true }).selectOption(shipment);
+    await page.getByLabel('Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.', { exact: true }).check();
+    state.partialResponse = true;
+    await page.getByRole('button', { name: action, exact: true }).click();
+    const retry = page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true });
+    await expect(retry).toBeVisible();
+    await expect(page.getByText(/Đã lưu phân công/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: action, exact: true })).toBeDisabled();
+    await retry.click();
+    await expect(page.getByText(/Đã lưu phân công phiên bản 2 · Biên nhận yêu cầu trước/)).toBeVisible();
+    expect(state.writes).toHaveLength(2);
+    expect(state.writes[1].headers['idempotency-key']).toBe(state.writes[0].headers['idempotency-key']);
+    expect(state.writes[1].headers['if-match']).toBe('"1"');
+    expect(state.writes[1].body).toEqual(state.writes[0].body);
+    expect(state.assignment.version).toBe(2);
+  });
+}
+test('a failed list refresh keeps the verified receipt and does not resend a creation', async ({ page }) => {
+  const state = await fixture(page);
+  await selectTwo(page);
+  state.listStatus = 503;
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  await expect(page.getByText('Đã xác minh biên nhận. Bấm “Tải lại” để cập nhật danh sách phân công.')).toBeVisible();
+  await expect(page.getByText(/Đã lưu phân công phiên bản 1/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu' })).toHaveCount(0);
+  state.listStatus = 200;
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Xem '+id.slice(-8), exact: true })).toBeVisible();
+  expect(state.writes).toHaveLength(1);
 });
