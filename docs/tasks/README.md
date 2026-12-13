@@ -1797,6 +1797,30 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **[CUS-05 · Đối chiếu báo giá với từng kiện](https://github.com/phamquoainam/logistics-capstone-project/commit/4d87c2a6ef533581fa12e32683e3e458aa6dab60)**.
+  Dữ liệu kiểm thử lệch 1 mm ở kiện thứ hai từng cho phép mở Tracking riêng.
+  Personal và Business nay chặn đọc hành trình đến khi tải lại được thông tin
+  khớp. Chưa ghi nhận nguồn thật trả sai. Build Customer, 525 unit và 142 ca Edge đạt.
+  [Bản ghép cục bộ](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)
+  gồm PR182 `e1c230db` và đúng năm file sửa, tree `08875baf`. Dùng client Courier
+  HTTPS TEST, Edge, PostgreSQL 18 và ClamAV. Business đổi tuyến `b6408599` đạt
+  8/8 Edge và 1/1 JUnit. Hai lần commit, không rollback, một thông báo giao hàng
+  khớp chưa đọc trước khi mở Inbox, một cảnh báo nền. Đã kiểm Pool sau giao.
+  Personal `2bf3cf68` đạt 2/2 Edge và 1/1 JUnit, cùng số commit, rollback,
+  thông báo khớp và cảnh báo. Hai lượt dùng cùng Web, dữ liệu riêng, cleanup đạt.
+  Chưa thay thế nghiệm thu Android hoặc hậu kiểm sau merge.
+
+- **[PR182 · Kiểm tra CI](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49106525273)**.
+  Trên `e1c230db`, Architecture đạt 24/24. H2 lần đầu dừng khi tải dependency
+  trước khi chạy test. Checkout `96a17708` chạy H2 ngoại tuyến đạt 1.491,
+  bỏ qua 17 theo danh mục. Kết quả cục bộ không thay thế job GitHub.
+  [Mobile](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49106525282/job/151056306997)
+  đạt 273/273, cùng mã Mobile với Android R27. Triết báo
+  [nhận tải Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7672028270)
+  trên `5d9e2af9`, lượt `6674742d`, vận đơn `5f39fe72`. Bàn giao nhập tay khi
+  camera bị từ chối. CameraX quét đủ hai mã ở bước nhận tải. Đã đối chiếu đúng
+  hai kiện từ Intake tới Release, chưa kết luận POD từ biên nhận xuất giao.
+
 - **[Business Android R27 · 3d370e0f](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7671652122)**.
   Trên `5d9e2af9`, Nam đối chiếu [bốn báo cáo của Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7671481126)
   cùng vận đơn `713f7166` và hai kiện. Nhập tay khi bàn giao chuyến. CameraX quét
