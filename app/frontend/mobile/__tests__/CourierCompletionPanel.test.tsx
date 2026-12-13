@@ -99,6 +99,93 @@ it('reveals the parcel and POD actions when the camera or preview opens, without
   expect(f.service.complete).not.toHaveBeenCalled();
 });
 
+async function interruptedUpload() {
+  const f = fixture();
+  const reference = { assignmentId: ASSIGNMENT, assignmentVersion: 3, ...f.binding };
+  const saved = { kind: 'UPLOAD', reference, input: { podId: POD } };
+  const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load}
+    binding={f.binding} onClose={() => undefined} captureFactory={f.captureFactory} />);
+  await fireEvent.press(await ui.findByText('Mở camera chụp ảnh POD'));
+  await fireEvent(await ui.findByTestId('delivery-pod-camera'), 'cameraReady');
+  await fireEvent.press(ui.getByText('Chụp ảnh POD'));
+  await ui.findByTestId('delivery-pod-preview');
+  f.capture.clear.mockClear();
+  f.service.sendPhoto.mockImplementationOnce(async () => {
+    (f.service.pending as jest.Mock).mockResolvedValue(saved);
+    throw new Error('lost response');
+  });
+  await fireEvent.press(ui.getByText('Gửi ảnh POD này'));
+  await ui.findByText(/Chưa thể xác minh kết quả/);
+  return { f, ui, saved };
+}
+
+it.each(['retry', 'reconcile'] as const)('retires the upload warning and shows one accepted status after %s', async method => {
+  const { f, ui, saved } = await interruptedUpload();
+  f.service[method].mockImplementationOnce(async () => {
+    f.service.pending.mockResolvedValue(null);
+    return { ...await f.service.detail(), acceptedPodId: POD };
+  });
+  await fireEvent.press(ui.getByText(method === 'retry'
+    ? 'Gửi lại đúng yêu cầu giao hàng đã lưu' : 'Kiểm tra kết quả giao hàng trên máy chủ'));
+  expect(await ui.findByRole('checkbox')).not.toBeChecked();
+  expect(ui.queryByText(/Chưa thể xác minh kết quả/)).toBeNull();
+  expect(ui.getAllByText(/Máy chủ đã chấp nhận ảnh POD/)).toHaveLength(1);
+  expect(ui.getByText('Xác nhận đã giao kiện')).toBeDisabled();
+  expect(f.capture.clear).toHaveBeenCalledTimes(1);
+  expect(f.service[method]).toHaveBeenCalledWith(saved);
+  expect(f.service.sendPhoto).toHaveBeenCalledTimes(1);
+  expect(f.service.complete).not.toHaveBeenCalled();
+});
+
+it('never offers the interrupted upload preview as a replacement when the server has no accepted POD', async () => {
+  const { f, ui, saved } = await interruptedUpload();
+  await fireEvent.press(ui.getByText('Kiểm tra kết quả giao hàng trên máy chủ'));
+  expect(f.service.reconcile).toHaveBeenCalledWith(saved);
+  expect(ui.queryByTestId('delivery-pod-preview')).toBeNull();
+  expect(ui.queryByText('Gửi ảnh thay thế')).toBeNull();
+  expect(await ui.findByText('Mở camera chụp ảnh POD')).toBeOnTheScreen();
+  expect(ui.getByText('Gửi lại đúng yêu cầu giao hàng đã lưu')).toBeOnTheScreen();
+  expect(ui.queryByRole('checkbox')).toBeNull();
+  expect(f.capture.clear).toHaveBeenCalledTimes(1);
+  expect(f.service.retry).not.toHaveBeenCalled();
+  expect(f.service.sendPhoto).toHaveBeenCalledTimes(1);
+  expect(f.service.complete).not.toHaveBeenCalled();
+});
+
+it('retires an unsent replacement preview when the original upload is confirmed on readback', async () => {
+  const { f, ui } = await interruptedUpload();
+  await fireEvent.press(ui.getByText('Kiểm tra kết quả giao hàng trên máy chủ'));
+  await fireEvent.press(await ui.findByText('Mở camera chụp ảnh POD'));
+  await fireEvent(await ui.findByTestId('delivery-pod-camera'), 'cameraReady');
+  await fireEvent.press(ui.getByText('Chụp ảnh POD'));
+  await ui.findByText('Gửi ảnh thay thế');
+  f.capture.clear.mockClear();
+  f.service.reconcile.mockImplementationOnce(async () => {
+    f.service.pending.mockResolvedValue(null);
+    return { ...await f.service.detail(), acceptedPodId: POD };
+  });
+  await fireEvent.press(ui.getByText('Kiểm tra kết quả giao hàng trên máy chủ'));
+  expect(await ui.findByRole('checkbox')).not.toBeChecked();
+  expect(f.capture.clear).toHaveBeenCalledTimes(1);
+  expect(ui.queryByTestId('delivery-pod-preview')).toBeNull();
+  expect(ui.queryByText('Gửi ảnh thay thế')).toBeNull();
+  expect(f.service.sendPhoto).toHaveBeenCalledTimes(1);
+  expect(f.service.retry).not.toHaveBeenCalled();
+  expect(f.service.complete).not.toHaveBeenCalled();
+});
+
+it('keeps recovery available after a denied retry without showing accepted evidence', async () => {
+  const { f, ui, saved } = await interruptedUpload();
+  f.service.retry.mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'FORBIDDEN' }));
+  await fireEvent.press(ui.getByText('Gửi lại đúng yêu cầu giao hàng đã lưu'));
+  expect(await ui.findByText(/Bạn chưa có quyền xác nhận/)).toBeOnTheScreen();
+  expect(ui.queryByText(/Máy chủ đã chấp nhận ảnh POD/)).toBeNull();
+  expect(ui.queryByRole('checkbox')).toBeNull();
+  expect(ui.getByText('Kiểm tra kết quả giao hàng trên máy chủ')).toBeOnTheScreen();
+  expect(f.service.retry).toHaveBeenCalledWith(saved);
+  expect(f.service.complete).not.toHaveBeenCalled();
+});
+
 async function captureWithRemovalFailure() {
   const f = fixture();
   const remove = jest.fn().mockImplementationOnce(() => { throw new Error('private local failure'); });
