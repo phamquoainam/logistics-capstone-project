@@ -990,6 +990,14 @@ phản hồi chậm và HTTP 403 tái hiện lỗi trước sửa. Sau sửa, c�
 gồm kiểm tra URL cũ hết hiệu lực và lần thử chủ động tạo URL mới khi được phép.
 Phạm vi là liên kết do ứng dụng quản lý. Tệp đã tải về nằm ngoài phạm vi này.
 
+Trên Personal, chọn lại cùng dòng “Xem / In nhãn” từng giữ liên kết lưu
+và in PDF cũ. [e2980662](https://github.com/phamquoainam/logistics-capstone-project/commit/e2980662e553c143fe1ae66fad723d69eddb08d7)
+thu hồi URL trước khi người dùng yêu cầu tải lại. Edge tái hiện trước sửa,
+sau sửa đạt 7/7 ca nhãn và ZIP với API mô phỏng, kể cả lúc GET mới trả 403.
+ESLint và TypeScript đạt. [Bàn giao PR182](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7673966005)
+tại `bfe0b755`. Còn ghép bản sửa, CI và kiểm lại liên kết khi in nhãn
+trong luồng Personal trên bản tích hợp.
+
 Khi tạo ZIP, [eaac648a](https://github.com/phamquoainam/logistics-capstone-project/commit/eaac648a8b897b8b1c4e65acfe316b217074c3e0)
 đóng bản xem trước nếu nhãn đó nằm trong các vận đơn được chọn. Cả Personal và Business
 từng giữ liên kết PDF dù yêu cầu mới bị từ chối. Đã tái hiện hai ca, kiểm URL cũ mất hiệu lực
