@@ -1785,6 +1785,16 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **Hộp thông báo Personal và Business** · [c74fcd6a](https://github.com/phamquoainam/logistics-capstone-project/commit/c74fcd6a8664f7fc25163c8dde817ed640ae58c6)
+  dừng truy vấn danh sách và số chưa đọc nếu người dùng đã rời trang hoặc tải lại khi đang kiểm tra quyền.
+  Ba ca tái hiện đã qua trong 24/24 ca Edge dùng fixture. Trên nền PR182 `f445ceb6`, hai lượt HTTPS
+  Personal `9fe175d5` và Business `e3f4f226` mỗi lượt đạt 2/2 ca trình duyệt và 1/1 JUnit PostgreSQL 18.
+- **[Business đổi tuyến qua Hub thay thế](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)** ·
+  Lượt `15d47e0b` ghép `aaebe87c`, `7628e468` và `c74fcd6a` đạt 8/8 ca trình duyệt và 1/1 JUnit PostgreSQL 18.
+  Hai sự kiện giao đã commit, có một thông báo chưa đọc đúng sự kiện cuối. Có một cảnh báo trên `scheduling-1`
+  sau bước này. Kiểm tra danh sách phân công sau giao đạt. Ba lượt dùng client HTTPS TEST, ảnh tổng hợp và ClamAV thật.
+  Vẫn cần kiểm chứng Android Business trên bản sửa, CI bản cuối, merge và nghiệm thu trên `develop`.
+
 - **Android Personal R22** trên `7bba1a7f`, Mobile `9d22f0ca`. Lượt `3d1f1527` khớp vận đơn `9f294fd2`, chuyến `3a55fd4f`
   và hai kiện từ [bàn giao trên tuyến đổi](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7666333151)
   đến [nhận tải](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7666403309).
