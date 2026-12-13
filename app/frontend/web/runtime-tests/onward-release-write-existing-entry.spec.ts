@@ -85,6 +85,23 @@ test('Station scans the exact load and commits release after Courier confirmatio
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(commit).toBeDisabled();
   await checked.check();
+  const loseConfirmation = process.env.S003_TEST_LOST_RELEASE_RESPONSE === 'true';
+  if (loseConfirmation) {
+    // Only suppress delivery of the first real committed reply to this page.
+    // The unmodified request, response, idempotency key and DB remain observable.
+    await page.evaluate(path => {
+      const send = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await send.apply(window, args);
+        if (args[1]?.method === 'POST' && response.status === 200 && response.url === location.origin + path) {
+          window.fetch = send;
+          await response.arrayBuffer();
+          throw new TypeError('Lost confirmation response');
+        }
+        return response;
+      };
+    }, release + '/confirm');
+  }
   const committed = page.waitForResponse(r => new URL(r.url()).pathname === release + '/confirm' && r.request().method() === 'POST');
   await commit.click();
   const response = await committed;
@@ -95,12 +112,35 @@ test('Station scans the exact load and commits release after Courier confirmatio
   expect(await response.request().headerValue('idempotency-key')).toBe(result.receipt.operationId);
   expect(result.workspace).toMatchObject({ courierConfirmed: true, opsConfirmed: true, scans: { parcelIds: expected }, canConfirm: false });
   expect(result.workspace.completed?.movementId).toMatch(/^[a-f0-9-]{36}$/);
+  const expectedWrites = [release + '/scans', release + '/scans', release + '/confirm'];
+  if (loseConfirmation) {
+    const retry = page.getByRole('button', { name: 'Thử lại yêu cầu bàn giao', exact: true });
+    await expect(retry).toHaveAccessibleDescription(/xác nhận bàn giao toàn bộ tải/);
+    await expect(page.getByText(/Đã ghi nhận yêu cầu quét kiện/)).toHaveCount(0);
+    expect(writes).toEqual(expectedWrites);
+    const replay = page.waitForResponse(r => new URL(r.url()).pathname === release + '/confirm' && r.request().method() === 'POST');
+    await retry.click();
+    const recovered = await replay;
+    expect(recovered.status()).toBe(200);
+    expect(await recovered.request().headerValue('idempotency-key')).toBe(result.receipt.operationId);
+    expect(await recovered.request().headerValue('if-match')).toBe(`"${version}"`);
+    expect(recovered.request().postDataJSON()).toEqual(response.request().postDataJSON());
+    const previous = await recovered.json() as ReleaseResult;
+    expect(previous.receipt).toEqual({ ...result.receipt, replayed: true });
+    expect(previous.workspace.completed).toEqual(result.workspace.completed);
+    await expect(page.getByText(/đã khôi phục kết quả cũ/)).toBeVisible();
+    expectedWrites.push(release + '/confirm');
+    writeFileSync(resolve(directory, 'release-retry-safe.json'), JSON.stringify({
+      committed: response.status(), retry: recovered.status(), replayed: previous.receipt.replayed,
+      sameOperation: true, sameMovement: true,
+    }), { flag: 'wx' });
+  }
   await expect(page.getByRole('table', { name: 'Kiện đã bàn giao (2)', exact: true })
     .getByRole('cell', { name: 'Đã bàn giao', exact: true })).toHaveCount(2);
   await page.getByRole('button', { name: 'Trở về phân công', exact: true }).click();
   const reloaded = await openRelease();
   expect(reloaded.completed).toEqual(result.workspace.completed);
-  expect(writes).toEqual([release + '/scans', release + '/scans', release + '/confirm']);
+  expect(writes).toEqual(expectedWrites);
 
   writeFileSync(resolve(directory, 'onward-release-write-result.json'),
     JSON.stringify({ assignmentId: assignment, operationKey: result.receipt.operationId, movementId: result.workspace.completed?.movementId }), { flag: 'wx' });

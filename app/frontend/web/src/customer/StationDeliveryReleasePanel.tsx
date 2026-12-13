@@ -116,6 +116,8 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     const current = pendingRequests.get(requestKey);
     if (!current || current.actor !== actor || current.site !== site || current.assignment.assignment.id !== assignment.assignment.id) return;
     const focusAfterScan = !retry && operation === 'SCAN' && !!barcodeInput.current?.form?.contains(document.activeElement);
+    // The previous scan receipt cannot acknowledge a later scan or the final handover.
+    setReceiptRecord(undefined);
     const turn = ++generation.current;running.current = true;setWriting(true);setUncertain(false);setError('');setChecked(false);
     try {
       const result = await operationsClient.writeDeliveryRelease(current.site, current.assignment, current.command, current.key);
@@ -123,9 +125,10 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
       if (alive.current && turn === generation.current) {setReceiptRecord({ binding, value: result.receipt });setBarcode('');setWriting(false);await load(focusAfterScan);}
     } catch (failure) {
       if (alive.current && turn === generation.current) {
-        setProjection(undefined);setError(message(failure));
+        setProjection(undefined);
         const definite = failure instanceof CustomerApiError && [400, 401, 403, 404, 409, 412, 428].includes(failure.status ?? 0);
         if (definite && pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
+        setError(definite ? message(failure) : '');
         setUncertain(!definite);
         invalidateRelease(failure);
       }
@@ -135,7 +138,14 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     <h2 id="delivery-release-title">Bàn giao cho Courier</h2>
     {reading && <p role="status">Đang xác minh tải hàng hiện hành…</p>}
     {error && <p role="alert">{error}</p>}
-    {uncertain && currentPending && <div role="status"><p>Chưa xác định kết quả yêu cầu {currentPending.key}. Thử lại đúng yêu cầu đang giữ.</p><button disabled={reading || writing || disabled} onClick={() => void submit(currentPending.command.operation, true)}>Thử lại yêu cầu bàn giao</button></div>}
+    {uncertain && currentPending && <>
+      <p id="delivery-release-retry" role={error ? 'status' : 'alert'}>
+        Chưa xác định kết quả yêu cầu {currentPending.command.operation === 'SCAN' ? 'quét kiện' : 'xác nhận bàn giao toàn bộ tải'}.
+        Thử lại để kiểm tra đúng yêu cầu đã gửi.
+      </p>
+      <button disabled={reading || writing || disabled} aria-describedby="delivery-release-retry"
+        onClick={() => void submit(currentPending.command.operation, true)}>Thử lại yêu cầu bàn giao</button>
+    </>}
     {!uncertain && <button disabled={writing || reading} onClick={() => void load()}>Đọc lại bàn giao</button>}
     {workspace && <>
       {!workspace.completed && <p>{workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện đã quét bởi phiên Operations hiện tại.</p>}
@@ -169,6 +179,9 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
         <button className="cp-primary" disabled={locked || !checked || !readyToCheck} onClick={() => void submit('CONFIRM')}>Xác nhận bàn giao toàn bộ tải</button>
       </>}
     </>}
-    {receipt && <p role="status">Đã ghi nhận yêu cầu {receipt.operationId}{receipt.replayed ? ' · đã khôi phục kết quả cũ' : ''}.</p>}
+    {receipt && <>
+      <p role="status">Đã ghi nhận yêu cầu {receipt.operation === 'SCAN' ? 'quét kiện' : 'xác nhận bàn giao toàn bộ tải'}{receipt.replayed ? ' · đã khôi phục kết quả cũ' : ''}.</p>
+      <details key={receipt.operationId}><summary>Mã biên nhận</summary><code>{receipt.operationId}</code></details>
+    </>}
   </section>;
 }

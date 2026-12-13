@@ -334,3 +334,35 @@ test('changing the Ops environment discards the unresolved Station request befor
   expect(state.releaseReads).toBe(1);
   expect(state.writes).toHaveLength(1);
 });
+
+test('a lost final confirmation replaces the previous scan receipt and retries only the original load', async ({ page }) => {
+  const { state, full } = await fixture(page);
+  state.courierConfirmed = true;
+  const release = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+  for (const [index, label] of full.labels.entries()) {
+    await scan(page, label.barcode);
+    await expect(release.getByText(`${index + 1}/2 kiện đã quét bởi phiên Operations hiện tại.`)).toBeVisible();
+  }
+  await expect(release.getByText(/Đã ghi nhận yêu cầu/)).toBeVisible();
+  state.loseNext = true;
+  await release.getByRole('checkbox').check();
+  await release.getByRole('button', { name: 'Xác nhận bàn giao toàn bộ tải', exact: true }).click();
+  const retry = release.getByRole('button', { name: 'Thử lại yêu cầu bàn giao', exact: true });
+  await expect(retry).toBeEnabled();
+  await expect(release.getByText(/Đã ghi nhận yêu cầu/)).toHaveCount(0);
+  await expect(release.getByRole('alert')).toContainText('xác nhận bàn giao toàn bộ tải');
+  await expect(release).not.toContainText(state.writes[2].key);
+  await expect(release.getByRole('checkbox')).toHaveCount(0);
+  expect(state.writes).toHaveLength(3);
+  await retry.click();
+  await expect(release.getByText(/đã khôi phục kết quả cũ/)).toBeVisible();
+  await expect(release.getByText(/Đã bàn giao toàn bộ tải cho Courier lúc/)).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  expect(state.writes).toHaveLength(4);
+  const receipt = release.getByText(state.writes[2].key, { exact: true });
+  await expect(receipt).toBeHidden();
+  await release.getByText('Mã biên nhận', { exact: true }).click();
+  await expect(receipt).toBeVisible();
+  expect(state.writes[3]).toEqual(state.writes[2]);
+  expect(state.mutations).toBe(3);
+});
