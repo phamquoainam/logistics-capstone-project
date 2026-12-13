@@ -125,10 +125,33 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
     }
     (target ?? reloadButton.current)?.focus();
   }, [busy, current, noticeLinkPrefix]);
+  const pageStart = current?.data ? current.data.page * current.data.size : 0;
   return <section className="pw-panel sn-center"><div className="pw-page-heading"><div><h1 tabIndex={-1}>Thông báo vận đơn</h1><p>Cập nhật trong ứng dụng từ các mốc vận chuyển đã được xác minh.</p></div><button type="button" className="pw-secondary" ref={reloadButton} disabled={!!busy} onClick={() => { refresh(v => v + 1); syncUnread(scope); }}>Tải lại thông báo</button></div>
     {!current ? <p role="status">Đang kiểm tra nguồn và quyền nhận thông báo…</p> : current.unavailable ? <div role="status"><h2>Nguồn thông báo chưa sẵn sàng</h2><p>Chưa thể tải hộp thông báo từ nguồn vận chuyển hiện hành. Bạn có thể kiểm tra lại sau.</p></div> : current.error ? <p role="alert">{current.error}</p> : current.data && <>
       <p className="sn-unread">Chưa đọc: <strong>{BigInt(current.unread!).toLocaleString('vi-VN')}</strong></p>
-      {!current.data.items.length ? <p>Chưa có thông báo vận đơn được phép xem trên trang này.</p> : <ul className="sn-list">{current.data.items.map(notice => <li key={notice.id} className={notice.readAt ? '' : 'sn-unread-item'}><div><h2>{titles[notice.type]}</h2><p>Khả dụng trong ứng dụng từ <time dateTime={notice.publishedAt}>{shipmentDate(notice.publishedAt)}</time></p><small>{notice.readAt ? 'Đã đọc' : 'Chưa đọc'}</small></div><div className="sn-actions"><Link id={noticeLinkPrefix + notice.id} className="pw-secondary" to={path(context) + '/shipments/' + notice.shipmentId + '?tab=tracking'}>Xem hành trình</Link>{!notice.readAt && <button type="button" className="pw-secondary" disabled={!!busy && busy !== notice.id} aria-disabled={busy === notice.id} onClick={event => { void mark(notice, event.currentTarget); }}>{busy === notice.id ? 'Đang xác nhận…' : 'Đánh dấu đã đọc'}</button>}</div></li>)}</ul>}
+      {!current.data.items.length ? <p>Chưa có thông báo vận đơn được phép xem trên trang này.</p> : <ul className="sn-list">
+        {current.data.items.map((notice, index) => {
+          const ref = noticeLinkPrefix + index;
+          const description = ref + '-position ' + ref + '-summary';
+          return <li key={notice.id} className={notice.readAt ? '' : 'sn-unread-item'}>
+            <span hidden id={ref + '-position'}>Thông báo {pageStart + index + 1}.</span>
+            <div id={ref + '-summary'}>
+              <h2>{titles[notice.type]}</h2>
+              <p>Khả dụng trong ứng dụng từ <time dateTime={notice.publishedAt}>{shipmentDate(notice.publishedAt)}</time></p>
+              <small>{notice.readAt ? 'Đã đọc' : 'Chưa đọc'}</small>
+            </div>
+            <div className="sn-actions">
+              <Link id={noticeLinkPrefix + notice.id} aria-describedby={description} className="pw-secondary"
+                to={path(context) + '/shipments/' + notice.shipmentId + '?tab=tracking'}>Xem hành trình</Link>
+              {!notice.readAt && <button type="button" className="pw-secondary" aria-describedby={description}
+                disabled={!!busy && busy !== notice.id} aria-disabled={busy === notice.id}
+                onClick={event => { void mark(notice, event.currentTarget); }}>
+                {busy === notice.id ? 'Đang xác nhận…' : 'Đánh dấu đã đọc'}
+              </button>}
+            </div>
+          </li>;
+        })}
+      </ul>}
       <nav className="sn-pagination" aria-label="Phân trang thông báo"><button type="button" className="pw-secondary" ref={previousButton} disabled={!!busy || page === 0} onClick={event => changePage('previous', event.currentTarget)}>Trang trước</button><span>Trang {page + 1}</span><button type="button" className="pw-secondary" ref={nextButton} disabled={!!busy || !current.data.hasNext} onClick={event => changePage('next', event.currentTarget)}>Trang tiếp</button></nav>
     </>}
   </section>;

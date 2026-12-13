@@ -89,6 +89,31 @@ test('Business inbox paging preserves exact page20 and current scope without mut
   expect(api.calls.filter(c=>c.method!=='GET')).toHaveLength(0);
 });
 
+for (const business of [false, true]) {
+  test(`${business ? 'Business' : 'Personal'} distinguishes repeated notice actions even at the same timestamp`, async ({ page, context }) => {
+    const api = await setup(context, business);
+    api.state.total = 21;
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
+    await page.goto(api.path);
+    const center = page.locator('.sn-center');
+    const items = center.getByRole('listitem');
+    await expect(items).toHaveCount(20);
+    const checkItem = async (index: number, ordinal: number) => {
+      const item = items.nth(index);
+      const time = await item.locator('time').innerText();
+      const description = `Thông báo ${ordinal}. Đã ghi nhận bàn giao vận chuyển Khả dụng trong ứng dụng từ ${time} Chưa đọc`;
+      await expect(item.getByRole('link', { name: 'Xem hành trình', exact: true })).toHaveAccessibleDescription(description);
+      await expect(item.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true })).toHaveAccessibleDescription(description);
+    };
+    await checkItem(0, 1);
+    await checkItem(1, 2);
+    await center.getByRole('button', { name: 'Trang tiếp', exact: true }).click();
+    await expect(items).toHaveCount(1);
+    await checkItem(0, 21);
+    expect(api.calls.every(call => call.method === 'GET')).toBe(true);
+  });
+}
+
 test('keyboard acknowledgement restores focus to the same notice journey', async ({ page, context }) => {
   const api = await setup(context);
   await page.goto(api.path);
