@@ -62,6 +62,92 @@ test('site change and logout clear private decisions and the actual layout stays
   await page.getByRole('combobox', { name: 'Địa điểm xử lý', exact: true }).selectOption('INCIDENT-ORIGIN');await open(page);await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();await expect(page).toHaveURL(/\/ops\/login$/);await expect(page.getByText(report().reason, { exact: true })).toHaveCount(0);expect(state.writes).toEqual([]);expect(state.unhandled).toEqual([]);
 });
 
+test('a parallel denial after a report outage clears the prior receipt and site', async ({ page }) => {
+  const state = await fixture(page);
+  await open(page);
+  await page.getByRole('textbox', { name: 'Lý do', exact: true }).fill('Synthetic incident response');
+  await page.getByRole('button', { name: 'Tiếp nhận xử lý', exact: true }).click();
+  const receipt = page.getByRole('heading', { name: 'Biên nhận yêu cầu', exact: true });
+  await expect(receipt).toBeVisible();
+  await expect(page.getByText('Đã tiếp nhận · Phiên bản 2', { exact: true })).toBeVisible();
+  const failed = page.waitForResponse(r => r.status() === 503 && new URL(r.url()).pathname.endsWith('/linehaul-incidents/' + reportId));
+  await page.route('**/linehaul-incidents/' + reportId + '?*', route =>
+    route.fulfill({ status: 503, json: { code: 'TRANSFER_UNAVAILABLE' } }));
+  await page.route('**/handling/history*', async route => {
+    await (await failed).finished();
+    await route.fulfill({ status: 403, json: { code: 'AUTHORITY_REQUIRED' } });
+  });
+  await page.getByRole('button', { name: 'Mở hồ sơ', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('không còn đủ quyền');
+  await expect(receipt).toHaveCount(0);
+  await expect(page.getByLabel('Mã yêu cầu gốc', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Địa điểm xử lý')).toHaveValue('');
+  expect(state.writes).toHaveLength(1);
+});
+
+test('handling refuses an overlong receipt key without looking up its valid prefix', async ({ page }) => {
+  const state = await fixture(page);
+  const key = page.getByLabel('Mã yêu cầu gốc', { exact: true });
+  await key.fill(id(28) + '1');
+  await page.getByRole('button', { name: 'Tra cứu biên nhận', exact: true }).click();
+  await expect(key).toHaveValue(id(28) + '1');
+  await expect(page.getByRole('alert')).toContainText('mã yêu cầu gốc hợp lệ');
+  await expect(key).toBeFocused();
+  await expect(key).toHaveAttribute('aria-invalid', 'true');
+  expect(state.lookups).toBe(0);
+  await key.fill(id(28));
+  await key.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Chưa thấy biên nhận');
+  expect(state.lookups).toBe(1);
+  expect(state.writes).toEqual([]);
+});
+
+test('report history refuses an overlong trip UUID until corrected', async ({ page }) => {
+  const state = await fixture(page);
+  const filters: string[] = [];
+  await page.route(url => url.pathname.endsWith('/linehaul-incidents'), route => {
+    const filter = new URL(route.request().url()).searchParams.get('tripId');
+    if (filter) filters.push(filter);
+    return route.fulfill({ json: { schemaVersion: 'LINEHAUL_INCIDENT_INBOX_1', siteId: site, items: [], total: 0, nextAfter: null } });
+  });
+  await page.getByRole('button', { name: 'Lịch sử báo cáo', exact: true }).click();
+  const input = page.getByLabel('ID chuyến', { exact: true });
+  await expect(input).toBeEnabled();
+  const tripId = report().tripId;
+  await input.fill(tripId + '1');
+  await input.press('Enter');
+  await expect(input).toHaveValue(tripId + '1');
+  await expect(page.getByRole('alert')).toContainText('ID chuyến chưa hợp lệ');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  expect(filters).toEqual([]);
+  await page.route(url => url.pathname.endsWith('/linehaul-incidents') && url.searchParams.has('tripId'),
+    route => route.fulfill({ status: 503, json: { code: 'TRANSFER_UNAVAILABLE' } }), { times: 1 });
+  await input.fill(tripId);
+  await input.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Nguồn báo cáo chưa khả dụng');
+  const reload = page.getByRole('button', { name: 'Tải lại', exact: true });
+  await reload.click();
+  await expect.poll(() => filters).toEqual([tripId]);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.route(url => url.pathname.endsWith('/linehaul-incidents'),
+    route => route.fulfill({ status: 403, json: { code: 'AUTHORITY_REQUIRED' } }), { times: 1 });
+  await reload.click();
+  await expect(page.getByRole('alert')).toContainText('không có quyền');
+  await expect(input).toHaveValue('');
+  const directory = page.getByRole('combobox', { name: 'Địa điểm', exact: true });
+  await expect(directory).toHaveValue('');
+  await expect(directory).toBeDisabled();
+  await page.route(url => url.pathname === '/api/v1/ops/sites',
+    route => route.fulfill({ status: 503, json: { code: 'TRANSFER_UNAVAILABLE' } }), { times: 1 });
+  await reload.click();
+  await expect(page.getByRole('alert')).toContainText('Nguồn báo cáo chưa khả dụng');
+  await reload.click();
+  await expect(page.getByRole('table', { name: 'Báo cáo do tài xế gửi' })).toBeVisible();
+  await expect(directory).toHaveValue('INCIDENT-ORIGIN');
+  expect(filters).toEqual([tripId]);
+  expect(state.writes).toEqual([]);
+});
+
 test('Ops can open an incident one microsecond after the acknowledgment deadline', async ({ page }) => {
   const state = await fixture(page, true);
   await expect(page.getByRole('cell').filter({ hasText: 'Quá hạn' })).toHaveCount(1);

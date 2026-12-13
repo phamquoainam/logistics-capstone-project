@@ -5,6 +5,9 @@ import { incidentTypeLabel } from './linehaul-incidents';
 import { caseActionLabel, caseStateLabel, validCaseCommand } from './linehaul-incident-handling';
 import type { CaseAction, CaseCommand, CaseDetail, CaseHistory, CaseInbox, CaseResult, HandlingReport } from './linehaul-incident-handling';
 import { tripUuid } from './linehaul-planning';
+import { readTogether } from './linehaul-refresh';
+
+const invalidLookup = 'Nhập mã yêu cầu gốc hợp lệ. Mã phải là UUID gồm 36 ký tự.';
 
 type Pending = { actor: string; site: string; key: string; command: CaseCommand };
 type RecordFor<T> = { binding: string; value: T };
@@ -37,6 +40,7 @@ export default function LinehaulIncidentHandlingPanel({ onBusy }: { onBusy: (bus
   const binding = [authority, site].join('|');
   const [pageRecord, setPage] = useState<RecordFor<CaseInbox>>(), [detailRecord, setDetail] = useState<RecordFor<Detail>>();
   const [receiptRecord, setReceipt] = useState<RecordFor<CaseResult>>(), [reasonRecord, setReason] = useState<RecordFor<string>>();
+  const lookupInput = useRef<HTMLInputElement>(null);
   const [keyRecord, setKey] = useState<RecordFor<string>>(), [selectedAction, setAction] = useState<CaseAction>('ACKNOWLEDGE');
   const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState('');
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [position, setPosition] = useState(0);
@@ -80,7 +84,7 @@ export default function LinehaulIncidentHandlingPanel({ onBusy }: { onBusy: (bus
   async function open(id: string, b = binding) {
     const turn = ++generation.current;setReading(true);setError('');setDetail(undefined);setReason(undefined);
     try {
-      const [r, handling, history] = await Promise.all([operationsClient.readHandlingReport(site, id), operationsClient.readIncidentCase(site, id), operationsClient.readIncidentCaseHistory(site, id)]);
+      const [r, handling, history] = await readTogether([operationsClient.readHandlingReport(site, id), operationsClient.readIncidentCase(site, id), operationsClient.readIncidentCaseHistory(site, id)]);
       const h = r.handlingAtReport;
       if (!h || h.caseId !== handling.case.caseId || h.policyVersion !== handling.case.policyVersion || h.ackDueAt !== handling.case.ackDueAt || h.resolutionDueAt !== handling.case.resolutionDueAt || history.caseId !== handling.case.caseId || history.total !== handling.case.version) throw new CustomerApiError('RESPONSE_INVALID');
       if (current(turn, b)) {setDetail({ binding: b, value: { report: r, handling, history } });setAction(handling.allowedActions[0] ?? 'ACKNOWLEDGE');}
@@ -124,7 +128,7 @@ export default function LinehaulIncidentHandlingPanel({ onBusy }: { onBusy: (bus
   async function recover() {
     if (running.current || !actor || !site) return;
     const original = pending, key = original?.key ?? lookupKey;
-    if (!tripUuid(key)) {setError('Nhập mã yêu cầu gốc hợp lệ.');return;}
+    if (!tripUuid(key)) {setError(invalidLookup);lookupInput.current?.focus();return;}
     const turn = ++generation.current, b = binding;running.current = true;setWriting(true);setError('');
     try {await finish(await operationsClient.recoverIncidentCase(site, key, original?.command), turn, b, original);}
     catch (e) {if (current(turn, b)) {if (e instanceof CustomerApiError && e.status === 404) {setUncertain(!!original);setError(original ? 'Chưa thấy biên nhận cho yêu cầu đang chờ. Kết quả chưa được xác định; không tạo yêu cầu mới thay thế.' : 'Chưa thấy biên nhận cho mã đã nhập. Kiểm tra mã yêu cầu và địa điểm. Thông báo này chỉ áp dụng cho việc tra cứu biên nhận.');}else report(e);}}
@@ -134,7 +138,7 @@ export default function LinehaulIncidentHandlingPanel({ onBusy }: { onBusy: (bus
   return <section className="si-page sm-page st-page li-handling" aria-labelledby="incident-handling-title">
     <header><h1 id="incident-handling-title">Xử lý báo cáo chuyến</h1><p>Tiếp nhận, chuyển đầu kia của chuyến và kết thúc xử lý báo cáo theo quyền tại địa điểm.</p></header>
     <div className="si-filters"><label>Địa điểm xử lý<select value={site} disabled={locked} onChange={e => setSite(e.target.value)}><option value="" disabled>Chọn địa điểm</option>{scopedSites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select></label><button disabled={locked || !site} onClick={() => void load(site, binding, cursors, position)}>Tải lại hàng đợi</button><button disabled={locked} onClick={() => void directory()}>Kiểm tra lại địa điểm</button></div>
-    {reading && <p role="status">Đang kiểm tra hồ sơ hiện hành…</p>}{error && <p role="alert">{error}</p>}
+    {reading && <p role="status">Đang kiểm tra hồ sơ hiện hành…</p>}{error && <p role="alert" id="incident-handling-error">{error}</p>}
     {!reading && !scopedSites.length && !error && <p>Chưa có địa điểm trong phạm vi hiện hành.</p>}
     {uncertain && <div role="status"><p>Yêu cầu đang chờ xác định kết quả. Mã yêu cầu: {pending?.key ?? lookupKey}</p><button disabled={writing} onClick={() => void recover()}>Tra cứu yêu cầu gốc</button><button disabled={writing || !pending} onClick={() => void submit(true)}>Thử lại đúng yêu cầu</button></div>}
 
@@ -146,6 +150,10 @@ export default function LinehaulIncidentHandlingPanel({ onBusy }: { onBusy: (bus
       <h3>Lịch sử xử lý</h3><ol className="li-history">{detail.history.items.map(e => <li key={e.eventId}><p>{time(e.occurredAt)} · {e.action === 'REPORTED' ? 'Tài xế gửi báo cáo' : caseActionLabel[e.action]} · Phiên bản {e.version}</p><p>{e.reason}</p></li>)}</ol>{detail.history.nextAfterVersion && <button disabled={locked} onClick={() => void moreHistory()}>Tải thêm lịch sử</button>}
     </section>}
     {receipt && <section className="li-receipt" aria-labelledby="incident-command-receipt"><h2 id="incident-command-receipt">Biên nhận yêu cầu</h2><p role="status">Đã ghi nhận {caseActionLabel[receipt.event.action as CaseAction]}, phiên bản {receipt.case.version}{receipt.receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}.</p><p className="li-meta">Đây là kết quả của yêu cầu gốc. Hiện trạng hồ sơ được hiển thị riêng ở phần chi tiết.</p><details><summary>Chi tiết biên nhận</summary><dl className="li-receipt-facts"><dt>Mã yêu cầu</dt><dd><code>{receipt.receipt.operationId}</code></dd><dt>Phiên bản tại thời điểm ghi nhận</dt><dd>{receipt.case.version}</dd></dl></details></section>}
-    <form className="si-filters li-recovery" aria-label="Tra cứu biên nhận yêu cầu" onSubmit={e => {e.preventDefault();void recover();}}><label>Mã yêu cầu gốc<input value={pending?.key ?? lookupKey} maxLength={36} disabled={reading || writing || !!pending} onChange={e => setKey({ binding, value: e.target.value })} /></label><button disabled={reading || writing || !site || !(pending?.key ?? lookupKey)}>Tra cứu biên nhận</button></form>
+    <form className="si-filters li-recovery" aria-label="Tra cứu biên nhận yêu cầu" onSubmit={e => {e.preventDefault();void recover();}}><label>Mã yêu cầu gốc<input
+      ref={lookupInput} value={pending?.key ?? lookupKey} disabled={reading || writing || !!pending}
+      autoComplete="off" spellCheck={false} autoCapitalize="none" aria-invalid={error === invalidLookup}
+      aria-describedby={error === invalidLookup ? 'incident-handling-error' : undefined}
+      onChange={e => { if (error === invalidLookup) setError(''); setKey({ binding, value: e.target.value }); }} /></label><button disabled={reading || writing || !site || !(pending?.key ?? lookupKey)}>Tra cứu biên nhận</button></form>
   </section>;
 }

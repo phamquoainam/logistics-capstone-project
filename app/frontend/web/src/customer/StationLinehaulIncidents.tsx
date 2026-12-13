@@ -1,5 +1,6 @@
 import LinehaulIncidentHandlingPanel from './LinehaulIncidentHandlingPanel';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLinehaulSites } from './useLinehaulSites';
 import { CustomerApiError } from './client';
 import { operationsClient } from './operations-client';
 import { incidentTypeLabel } from './linehaul-incidents';
@@ -20,38 +21,91 @@ function message(error: unknown): string {
   }
   return 'Nguồn báo cáo chưa khả dụng. Tải lại để kiểm tra.';
 }
+const invalidTrip = 'ID chuyến chưa hợp lệ. Nhập UUID gồm 36 ký tự hoặc để trống để xem tất cả chuyến.';
 function IncidentReportHistory() {
-  const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
+  const tripField = useRef<HTMLInputElement>(null);
+
   const [tripInput, setTripInput] = useState(''), [trip, setTrip] = useState<string>();
   const [page, setPage] = useState<IncidentInbox>(), [detail, setDetail] = useState<IncidentReport>();
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [position, setPosition] = useState(0);
   const [reading, setReading] = useState(true), [error, setError] = useState('');
-  const generation = useRef(0), lifetime = useRef({ active: true });
-  const load = useCallback(async (code: string, filter: string | undefined, pages: (string | undefined)[], index: number) => {
-    const owner = lifetime.current, turn = ++generation.current;setReading(true);setError('');setPage(undefined);setDetail(undefined);
-    try { const result = await operationsClient.listLinehaulIncidents(code, filter, pages[index]);if (owner.active && turn === generation.current) {setPage(result);setTrip(filter);setCursors(pages);setPosition(index);} }
-    catch (error) {if (owner.active && turn === generation.current) setError(message(error));}
-    finally {if (owner.active && turn === generation.current) setReading(false);}
-  }, []);
-  useEffect(() => {
-    const owner = { active: true };lifetime.current = owner;
-    void operationsClient.listIncidentSites().then(items => {if (owner.active) {setSites(items);const first = items[0]?.code ?? '';setSite(first);if (first) void load(first, undefined, [undefined], 0);else setReading(false);}}).catch(error => {if (owner.active) {setError(message(error));setReading(false);}});
-    return () => {owner.active = false;};
-  }, [load]);
+  const generation = useRef(0);
+  const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
+    operationsClient.listIncidentSites,
+    code => { if (code) void load(code, undefined, [undefined], 0); else setReading(false); },
+    failure => { report(failure); setReading(false); },
+  );
+  useEffect(() => () => { ++generation.current; }, []);
+
+  function report(failure: unknown) {
+    setError(message(failure));
+    if (failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403)) {
+      clearSites();
+      setTripInput('');
+      setTrip(undefined);
+      setCursors([undefined]);
+      setPosition(0);
+      setPage(undefined);
+      setDetail(undefined);
+    }
+  }
+
+  async function load(code: string, filter: string | undefined, pages: (string | undefined)[], index: number) {
+    const turn = ++generation.current;
+    setReading(true);
+    setError('');
+    setPage(undefined);
+    setDetail(undefined);
+    // A retry must repeat the submitted query, even when the first read fails.
+    setTrip(filter);
+    setTripInput(filter ?? '');
+    setCursors(pages);
+    setPosition(index);
+    try {
+      const result = await operationsClient.listLinehaulIncidents(code, filter, pages[index]);
+      if (turn === generation.current) setPage(result);
+    } catch (failure) {
+      if (turn === generation.current) report(failure);
+    } finally {
+      if (turn === generation.current) setReading(false);
+    }
+  }
+
+  function reload() {
+    if (site) return void load(site, trip, cursors, position);
+    setReading(true);
+    setError('');
+    retrySites();
+  }
+
   async function open(id: string) {
-    const owner = lifetime.current, turn = ++generation.current;setReading(true);setError('');setDetail(undefined);
-    try {const result = await operationsClient.readLinehaulIncident(site, id);if (owner.active && turn === generation.current) setDetail(result);}
-    catch (error) {if (owner.active && turn === generation.current) {setPage(undefined);setError(message(error));}}
-    finally {if (owner.active && turn === generation.current) setReading(false);}
+    const turn = ++generation.current;
+    setReading(true);
+    setError('');
+    setDetail(undefined);
+    try {
+      const result = await operationsClient.readLinehaulIncident(site, id);
+      if (turn === generation.current) setDetail(result);
+    } catch (failure) {
+      if (turn === generation.current) {
+        setPage(undefined);
+        report(failure);
+      }
+    } finally {
+      if (turn === generation.current) setReading(false);
+    }
   }
   return <section className="si-page sm-page st-page" aria-labelledby="linehaul-incidents-title">
     <header><h1 id="linehaul-incidents-title">Báo cáo chuyến</h1><p>Lời báo trễ, sự cố hoặc đề nghị đổi tuyến do tài xế được phân công gửi.</p></header>
-    <form className="si-filters" onSubmit={event => {event.preventDefault();const value = tripInput.trim();if (value && !tripUuid(value)) {setError('ID chuyến chưa hợp lệ.');return;}void load(site, value || undefined, [undefined], 0);}}>
-      <label>Địa điểm<select value={site} disabled={reading} onChange={event => {setSite(event.target.value);setTripInput('');void load(event.target.value, undefined, [undefined], 0);}}><option value="" disabled>Chọn địa điểm</option>{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select></label>
-      <label>ID chuyến<input value={tripInput} maxLength={36} disabled={reading} onChange={event => setTripInput(event.target.value)} /></label>
-      <button disabled={reading || !site}>Lọc</button><button type="button" disabled={reading || !site} onClick={() => void load(site, trip, cursors, position)}>Tải lại</button>
+    <form className="si-filters" onSubmit={event => {event.preventDefault();if (reading || !site) return;const value = tripInput;if (value && !tripUuid(value)) {setError(invalidTrip);tripField.current?.focus();return;}void load(site, value || undefined, [undefined], 0);}}>
+      <label>Địa điểm<select value={site} disabled={reading || !sites.length} onChange={event => {setSite(event.target.value);void load(event.target.value, undefined, [undefined], 0);}}><option value="" disabled>Chọn địa điểm</option>{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select></label>
+      <label>ID chuyến<input ref={tripField} value={tripInput} disabled={reading || !site}
+        autoComplete="off" spellCheck={false} autoCapitalize="none" aria-invalid={error === invalidTrip}
+        aria-describedby={error === invalidTrip ? 'incident-history-error' : undefined}
+        onChange={event => { if (error === invalidTrip) setError(''); setTripInput(event.target.value); }} /></label>
+      <button disabled={reading || !site}>Lọc</button><button type="button" disabled={reading} onClick={reload}>Tải lại</button>
     </form>
-    {error && <p role="alert">{error}</p>}{reading && <p role="status">Đang tải báo cáo hiện hành…</p>}
+    {error && <p role="alert" id="incident-history-error">{error}</p>}{reading && <p role="status">Đang tải báo cáo hiện hành…</p>}
     {!reading && !error && !sites.length && <p>Chưa có địa điểm trong phạm vi được cấp.</p>}
     {page && <><p>{page.total} báo cáo trong phạm vi địa điểm.</p><div className="si-table"><table><caption>Báo cáo do tài xế gửi</caption><thead><tr><th>Thời gian</th><th>Chuyến</th><th>Loại báo cáo</th><th>Lý do</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(row => <tr key={row.reportId}><td>{time(row.reportedAt)}</td><td>{'AP-T-' + row.tripId.replaceAll('-', '')}</td><td>{incidentTypeLabel[row.type]}</td><td>{row.reason}</td><td><button disabled={reading} onClick={() => void open(row.reportId)}>Xem báo cáo {row.reportSequence}</button></td></tr>)}</tbody></table></div>
       {!page.items.length && <p>Chưa có báo cáo phù hợp trong phạm vi đã kiểm tra.</p>}
