@@ -138,3 +138,27 @@ for (const [business, width] of [[false, 390], [true, 1280]] as const) {
     }
   });
 }
+
+for (const business of [false, true]) {
+  test(`${business ? 'Business' : 'Personal'} keeps the header and inbox unread counts in sync when paging`, async ({ page, context }) => {
+    const api = await setup(context, business);
+    api.state.total = 21;
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
+    await page.goto(api.path);
+    const center = page.locator('.sn-center');
+    const entry = page.locator('.sn-entry');
+    await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 21');
+    await expect(entry.locator('.sn-count')).toHaveText('21');
+
+    const reads = () => api.calls.filter(call => call.path.endsWith('/unread-count')).length;
+    const before = reads();
+    // Another session read the notices while this page was open.
+    api.state.readAt = '2026-12-04T00:01:00Z';
+    await center.getByRole('button', { name: 'Trang tiếp', exact: true }).click();
+    await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 0');
+    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 0 chưa đọc');
+    await expect(entry.locator('.sn-count')).toHaveCount(0);
+    expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(0);
+    expect(reads()).toBe(before + 1);
+  });
+}
