@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useShareReadDenial } from './PrivateShipmentTimeline';
 import { publicReference } from './public-tracking';
 import './public-tracking.css';
 
@@ -8,11 +9,16 @@ export function PublicTrackingShare({ scopeKey, load }: { scopeKey: string; load
 function Share({ load }: { load: () => Promise<string> }) {
   const [reference, setReference] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const generation = useRef(0);
+  const handleDenial = useShareReadDenial();
   useEffect(() => () => { generation.current++; }, []);
   async function read() {
     const epoch = ++generation.current; setBusy(true); setMessage(''); setReference('');
     try { const value = await load(); if (!publicReference(value)) throw new Error('RESPONSE_INVALID'); if (generation.current === epoch) setReference(value); }
-    catch { if (generation.current === epoch) setMessage('Chưa lấy được mã chia sẻ. Hãy kiểm tra phiên, quyền đọc và trạng thái dịch vụ rồi thử lại.'); }
+    catch (failure) {
+      if (generation.current === epoch && !handleDenial(failure)) {
+        setMessage('Chưa lấy được mã chia sẻ. Hãy kiểm tra phiên, quyền đọc và trạng thái dịch vụ rồi thử lại.');
+      }
+    }
     finally { if (generation.current === epoch) setBusy(false); }
   }
   const link = reference ? window.location.origin + '/tracking#' + reference : '';

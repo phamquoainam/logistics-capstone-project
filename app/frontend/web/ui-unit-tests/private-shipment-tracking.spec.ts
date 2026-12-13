@@ -483,3 +483,46 @@ test('Personal lookup never restores a previous Station receipt while rechecking
   await expect(results).not.toContainText('CURRENT-ORIGIN');
   expect(api.calls).toHaveLength(previousReads);
 });
+
+for (const business of [false, true]) {
+  test((business ? 'Business' : 'Personal') + ' denied sharing recheck clears private detail and retries the owning read', async ({ page, context }) => {
+    const api = await setup(context, business, true);
+    api.state.delivery = 'COMPLETE';
+    const reference = 'APT-' + 'a'.repeat(64);
+    let status = 200;
+    let reads = 0;
+    await context.route('**' + api.detail + '/tracking-reference', route => {
+      reads++;
+      return route.fulfill({ status, headers: { 'Cache-Control': 'no-store' }, json: status === 200 ? { reference }
+        : { code: status === 503 ? 'PUBLIC_TRACKING_UNAVAILABLE' : 'RESOURCE_NOT_FOUND' } });
+    });
+    await page.goto(api.path);
+    const share = page.locator('.pt-share');
+    const result = page.getByRole('region', { name: 'Xác nhận giao hàng đã ghi nhận' });
+    const issue = share.getByRole('button', { name: 'Lấy mã tra cứu công khai' });
+    await expect(result).toContainText('giao đủ tất cả 2 kiện');
+    for (const next of [503, business ? 403 : 404]) {
+      status = 200;
+      await issue.click();
+      await expect(share.getByLabel('Mã tra cứu', { exact: true })).toHaveValue(reference);
+      status = next;
+      await share.getByRole('button', { name: 'Kiểm tra lại mã chia sẻ' }).click();
+      await expect(share.locator('input, a')).toHaveCount(0);
+      if (next === 503) {
+        await expect(share.getByRole('status')).toContainText('Chưa lấy được mã');
+        await expect(result).toContainText('giao đủ tất cả 2 kiện');
+      }
+    }
+    await expect(page.getByRole('tabpanel')).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText(/CURRENT-ORIGIN|giao đủ tất cả 2 kiện|UNPAID/);
+    const retry = page.getByRole('button', { name: 'Tải lại hành trình', exact: true });
+    await expect(retry).toBeFocused();
+    const fresh = page.waitForResponse(r => new URL(r.url()).pathname === api.detail && r.request().method() === 'GET');
+    await retry.press('Enter');
+    expect((await fresh).status()).toBe(200);
+    await expect(result).toContainText('giao đủ tất cả 2 kiện');
+    await expect(issue).toBeVisible();
+    await expect(share.locator('input, a')).toHaveCount(0);
+    expect(reads).toBe(4);
+  });
+}

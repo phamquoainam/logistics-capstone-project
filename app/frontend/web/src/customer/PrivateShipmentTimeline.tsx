@@ -9,7 +9,7 @@ import { shipmentDate } from './shipment-management';
 type Denial = { delivery: boolean; message: string };
 const TrackingDenial = createContext<((denial: Denial) => void) | null>(null);
 
-// Both projections require the same current Shipment read. Remove its whole
+// Tracking and share code requests require the same Shipment read. Remove its whole
 // detail (including pending responses and any open share link) on access loss.
 // A retry remounts the owning reader before it can request either projection.
 export function ShipmentTrackingBoundary({ children, lookup = false }: { children: ReactNode; lookup?: boolean }) {
@@ -34,6 +34,18 @@ function denialMessage(failure: unknown, delivery: boolean) {
   if (failure.status === 403 || failure.status === 404) return delivery
     ? 'Quyền xem kết quả giao hàng không còn hiệu lực.'
     : 'Không có quyền xem hành trình này hoặc quyền truy cập đã thay đổi.';
+}
+
+// The share code is private until the owner chooses to share it. Source
+// outages only clear that code. A denied Shipment read invalidates the detail.
+export function useShareReadDenial() {
+  const deny = useContext(TrackingDenial);
+  return (failure: unknown) => {
+    const message = denialMessage(failure, false);
+    if (!message || !deny) return false;
+    deny({ delivery: false, message });
+    return true;
+  };
 }
 
 type Shipment = { id: string; parcels: readonly { id: string; parcelNumber: number }[] };

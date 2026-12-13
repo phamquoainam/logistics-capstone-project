@@ -107,6 +107,17 @@ test('completed Customer shipment and notice persist through the real browser wi
   expect(reference).toMatch(/^APT-[0-9a-f]{64}$/);
   const share = await page.getByLabel('Liên kết chia sẻ', { exact: true }).inputValue();
   expect(share).toBe(origin + '/tracking#' + reference);
+  if (organization) {
+    const [recheck] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'GET' && r.url() === origin + api + '/shipments/' + shipment + '/tracking-reference'),
+      page.getByRole('button', { name: 'Kiểm tra lại mã chia sẻ', exact: true }).click(),
+    ]);
+    expect(recheck.status()).toBe(200);
+    expect(recheck.headers()['cache-control']).toContain('no-store');
+    await expect(page.getByLabel('Mã tra cứu', { exact: true })).toHaveValue(reference);
+    await expect(page.getByLabel('Liên kết chia sẻ', { exact: true })).toHaveValue(share);
+    await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
+  }
 
   await page.getByRole('link', { name: /^Thông báo vận đơn,/ }).click();
   await expect(page.getByRole('heading', { name: 'Thông báo vận đơn', exact: true })).toBeVisible();
