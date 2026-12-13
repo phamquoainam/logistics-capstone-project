@@ -243,6 +243,10 @@ export function CourierDeliveryReleasePanel({ selected, service }: { selected: C
   }
   const editable = workspace && labels && !workspace.completed && !workspace.courierConfirmed && !uncertain;
   const unavailable = busy || readingLabel;
+  // The workspace parser verifies every scan against the exact load. Only the server can allow confirmation.
+  const allScanned = workspace != null && workspace.scans.parcelIds.length === workspace.load.items.length;
+  const canCheck = allScanned && workspace.canConfirm && !unavailable;
+  const canSubmit = canCheck && checked;
   return <View style={styles.section}>
     <Pressable accessibilityRole="button" disabled={unavailable} style={styles.button} onPress={() => void refresh()}><Text style={styles.action}>{opened ? 'Làm mới nhận tải' : 'Nhận tải từ Station'}</Text></Pressable>
     {busy && <ActivityIndicator testID="delivery-release-loading" />}
@@ -254,24 +258,36 @@ export function CourierDeliveryReleasePanel({ selected, service }: { selected: C
       {workspace.completed ? <><Text style={styles.text}>Đã hoàn tất bàn giao tại Station.</Text><Text selectable style={styles.text}>Mã bàn giao: {workspace.completed.movementId}</Text></>
         : workspace.courierConfirmed ? <Text style={styles.text}>Bạn đã xác nhận kiểm đủ tải. Chờ Station hoàn tất; người giữ kiện chưa được suy ra từ xác nhận này.</Text> : null}
       {editable && <>
-        {!busy && !camera && workspace.scans.parcelIds.length > 0 &&
-          <OutstandingLabels load={labels} scans={workspace.scans} />}
-        <Pressable accessibilityRole="button" disabled={unavailable} style={styles.button} onPress={() => void enableCamera()}><Text style={styles.action}>Quét kiện bằng camera</Text></Pressable>
-        {camera && !busy ? <>
-          <CameraView ref={cameraRef} testID="delivery-release-camera" style={styles.camera} facing="back"
-            barcodeScannerSettings={{ barcodeTypes: bookingLabelBarcodeTypes }} onCameraReady={() => setCameraReady(true)}
-            onBarcodeScanned={Platform.OS === 'android' ? undefined : event => scan(event.data)}
-            onMountError={() => { closeCamera(); setError('Không mở được camera. Hãy nhập mã trên kiện.'); }} />
-          {Platform.OS === 'android' ? <Pressable accessibilityRole="button" accessibilityState={{ busy: readingLabel }}
-            disabled={!cameraReady || readingLabel} style={[styles.button, (!cameraReady || readingLabel) && styles.disabled]}
-            onPress={() => void readLabelPhoto()}><Text style={styles.action}>{readingLabel ? 'Đang đọc mã…' : 'Chụp để đọc mã'}</Text></Pressable> : null}
-        </> : null}
-        <TextInput accessibilityLabel="Mã kiện nhận tải" value={barcode} editable={!unavailable} onChangeText={setBarcode} autoCapitalize="none" autoCorrect={false} maxLength={37} style={styles.input} placeholder="AP-P-…" />
-        <Pressable accessibilityRole="button" disabled={unavailable || !barcode} style={styles.button} onPress={() => scan(barcode.trim())}><Text style={styles.action}>Đối chiếu mã đã nhập</Text></Pressable>
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked, disabled: unavailable || !workspace.canConfirm }} disabled={unavailable || !workspace.canConfirm}
-          style={styles.button} onPress={() => setChecked(value => !value)}><Text style={styles.text}>{checked ? '☑' : '☐'} Tôi đã kiểm tra đủ toàn bộ tải</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={unavailable || !workspace.canConfirm || !checked} style={[styles.button, (!workspace.canConfirm || !checked) && styles.disabled]}
-          onPress={() => void execute({ operation: 'CONFIRM', body: { loadChecked: true } })}><Text style={styles.action}>Xác nhận đã kiểm đủ tải</Text></Pressable>
+        {!allScanned && <>
+          {!busy && !camera && workspace.scans.parcelIds.length > 0 &&
+            <OutstandingLabels load={labels} scans={workspace.scans} />}
+          <Pressable accessibilityRole="button" disabled={unavailable} style={styles.button} onPress={() => void enableCamera()}><Text style={styles.action}>Quét kiện bằng camera</Text></Pressable>
+          {camera && !busy ? <>
+            <CameraView ref={cameraRef} testID="delivery-release-camera" style={styles.camera} facing="back"
+              barcodeScannerSettings={{ barcodeTypes: bookingLabelBarcodeTypes }} onCameraReady={() => setCameraReady(true)}
+              onBarcodeScanned={Platform.OS === 'android' ? undefined : event => scan(event.data)}
+              onMountError={() => { closeCamera(); setError('Không mở được camera. Hãy nhập mã trên kiện.'); }} />
+            {Platform.OS === 'android' ? <Pressable accessibilityRole="button" accessibilityState={{ busy: readingLabel }}
+              disabled={!cameraReady || readingLabel} style={[styles.button, (!cameraReady || readingLabel) && styles.disabled]}
+              onPress={() => void readLabelPhoto()}><Text style={styles.action}>{readingLabel ? 'Đang đọc mã…' : 'Chụp để đọc mã'}</Text></Pressable> : null}
+          </> : null}
+          <TextInput accessibilityLabel="Mã kiện nhận tải" value={barcode} editable={!unavailable} onChangeText={setBarcode} autoCapitalize="none" autoCorrect={false} maxLength={37} style={styles.input} placeholder="AP-P-…" />
+          <Pressable accessibilityRole="button" disabled={unavailable || !barcode} style={styles.button} onPress={() => scan(barcode.trim())}><Text style={styles.action}>Đối chiếu mã đã nhập</Text></Pressable>
+        </>}
+        {allScanned && !workspace.canConfirm && (
+          <Text accessibilityLiveRegion="polite" style={styles.text}>
+            Chưa thể xác nhận. Chọn “Làm mới nhận tải” để kiểm tra trạng thái tại Station.
+          </Text>
+        )}
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked, disabled: !canCheck }} disabled={!canCheck}
+          style={styles.button} onPress={() => setChecked(value => !value)}>
+          <Text style={styles.text}>{checked ? '☑' : '☐'} Tôi đã kiểm tra đủ toàn bộ tải</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canSubmit }} disabled={!canSubmit}
+          style={[styles.button, styles.confirm, !canSubmit && styles.confirmDisabled]}
+          onPress={() => void execute({ operation: 'CONFIRM', body: { loadChecked: true } })}>
+          <Text style={[styles.action, canSubmit && styles.confirmText]}>Xác nhận đã kiểm đủ tải</Text>
+        </Pressable>
       </>}
     </View>}
   </View>;
@@ -280,6 +296,9 @@ const styles = StyleSheet.create({
   section: { borderTopWidth: 1, borderTopColor: courierTheme.colors.border, marginTop: 12, paddingTop: 8, gap: 8 },
   outstanding: { borderStartColor: courierTheme.colors.brandOrange, borderStartWidth: 3, paddingStart: 10, gap: 4 },
   button: { minHeight: courierTheme.minimumTouchSize, paddingVertical: 10, justifyContent: 'center' },
+  confirm: { alignItems: 'center', paddingHorizontal: 12, borderRadius: 6, backgroundColor: courierTheme.colors.action },
+  confirmDisabled: { backgroundColor: courierTheme.colors.border },
+  confirmText: { color: courierTheme.colors.surface },
   action: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.action },
   text: { fontSize: 13, color: courierTheme.colors.ink, lineHeight: 20 }, heading: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.ink },
   error: { fontSize: 13, color: '#8a1c17', lineHeight: 20 }, input: { minHeight: courierTheme.minimumTouchSize, borderWidth: 1, borderColor: courierTheme.colors.fieldBorder, borderRadius: 6, padding: 10 },
