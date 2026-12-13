@@ -748,7 +748,13 @@ test('station staff scans all parcel labels and atomically accepts custody with 
   labelStage = 'LABEL_PRIVACY';expect(pdf.headers()['cache-control']).toContain('no-store');expect(pdf.headers()['content-disposition']).toContain('attachment;');
   labelStage = 'LABEL_ACTIONS';
   await expect(page.getByRole('link', { name: 'Lưu PDF', exact: true })).toBeVisible();await expect(page.getByRole('link', { name: 'Mở bản in PDF', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Tải / In nhãn', exact: true })).toBeEnabled();if (previousUrl) await expect(save).not.toHaveAttribute('href', previousUrl);
+  await expect(page.getByRole('button', { name: 'Tải / In nhãn', exact: true })).toBeEnabled();
+  if (previousUrl) {
+    await expect(save).not.toHaveAttribute('href', previousUrl);
+    await expect.poll(() => page.evaluate(async url => {
+      try { return (await fetch(url)).ok; } catch { return false; }
+    }, previousUrl)).toBe(false);
+  }
   labelStage = 'LABEL_DOWNLOAD';const downloadEvent = page.waitForEvent('download');await page.getByRole('link', { name: 'Lưu PDF', exact: true }).click();const download = await downloadEvent;
   labelStage = 'LABEL_FILE_BINDING';expect(download.suggestedFilename()).toBe('argopost-simulation-' + shipmentPath.split('/').at(-1) + '.pdf');
   const target = process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/customer-label-' + labelRead + '.pdf';await download.saveAs(target);
@@ -777,7 +783,30 @@ test('station staff scans all parcel labels and atomically accepts custody with 
     enteringStationPhase('ACCEPT');
     await stationPage.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();await expect(stationPage.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();
     await expect(stationPage.getByRole('button', { name: 'Đăng xuất', exact: true })).toBeEnabled();
-    enteringStationPhase('ACCEPT_RECOVERY');await stationPage.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(stationPage.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(stationPage.locator('.so-intake')).toContainText('UNPAID');expect(acceptanceWrites).toBe(1);enteringStationPhase('RELOAD');await stationPage.reload();await expect(stationPage.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();
+    enteringStationPhase('ACCEPT_RECOVERY');
+    await stationPage.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();
+    const intake = stationPage.locator('.so-intake');
+    await expect(intake).toContainText('Đã tiếp nhận tại Station');
+    await expect(intake).toContainText('UNPAID');
+    expect(acceptanceWrites).toBe(1);
+    const shipmentCode = intake.locator('.so-heading h2');
+    const acceptance = intake.getByRole('region', { name: 'Sự kiện tiếp nhận đã lưu', exact: true }).locator('code');
+    await expect(shipmentCode).toBeVisible();
+    await expect(acceptance).toHaveCount(1);
+    const code = await shipmentCode.innerText();
+    const eventId = await acceptance.innerText();
+
+    enteringStationPhase('RELOAD');
+    await stationPage.reload();
+    await expect(stationPage.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();
+    // The shell mounts before station admission and the requested shipment finish loading.
+    await expect(stationPage.locator('#intake-station')).toHaveValue('SIM-DROP-A1');
+    await expect(shipmentCode).toHaveText(code);
+    await expect(intake).toContainText('Đã tiếp nhận tại Station');
+    await expect(acceptance).toHaveText(eventId);
+    await expect(intake).toContainText('UNPAID');
+    await expect(stationPage.getByRole('button', { name: 'Đăng xuất', exact: true })).toBeEnabled();
+    expect(acceptanceWrites).toBe(1);
     stationLogoutStep = 'CURRENT_AUTH'; enteringStationPhase('LOGOUT');
     expect((await stationPage.request.get(origin + '/api/v1/customer-auth/me', { headers: { Authorization: 'Bearer ' + stationAccess } })).status()).toBe(200);
     stationLogoutStep = 'SUBMIT'; enteringStationPhase('LOGOUT');
