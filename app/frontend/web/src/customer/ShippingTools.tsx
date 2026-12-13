@@ -44,9 +44,15 @@ function Tracking() {
   }
   return <><form className="pw-panel st-search" onSubmit={e => { e.preventDefault(); void search(); }}><label htmlFor="tracking-codes">Mã vận đơn</label><textarea id="tracking-codes" rows={3} maxLength={2048} disabled={busy} value={text} onChange={e => { setText(e.target.value); setResults(undefined); setError(''); }} placeholder="Nhập mã AP-SIM-…; phân tách bằng dòng mới hoặc dấu phẩy" /><div className="st-form-footer"><span>Tối đa 10 mã khác nhau · Chỉ vận đơn thuộc tài khoản của bạn</span><button className="pw-primary" disabled={busy}>{busy ? 'Đang tra cứu…' : 'Tra cứu vận đơn'}</button></div>{error && <p role="alert">{error}</p>}</form>{results && <section className="st-tracking-results" aria-label="Kết quả tra cứu">{results.map(r => r.data ? <ShipmentTrackingBoundary key={r.code} lookup><TrackingResult record={r.data} input={text} /></ShipmentTrackingBoundary> : <article key={r.code} className="pw-panel st-empty"><h2 className="st-code">{r.code}</h2><p>{r.unknown ? 'Chưa xác nhận được kết quả. Hãy thử lại; không suy ra vận đơn không tồn tại.' : 'Không tìm thấy vận đơn phù hợp hoặc bạn không có quyền truy cập.'}</p></article>)}</section>}</>;
 }
+// Closing a result discards its receipt. A new expansion must wait for a fresh read.
+function TrackingResultDetails({ shipment }: { shipment: PilotShipmentView['shipment'] }) {
+  const source = useShipmentHandling(shipment.id, true, shipment);
+  return <><HandlingBadge source={source} /><HandlingDetail shipment={shipment} source={source} tab={2} /></>;
+}
+
 function TrackingResult({ record, input }: { record: PilotShipmentView; input: string }) {
-  const [open, setOpen] = useState(false), source = useShipmentHandling(record.shipment.id, open, record.shipment);
-  return <article className="pw-panel st-tracking-result"><header><h2 className="st-code">{record.shipment.code}</h2><Link to={'/personal/shipments/' + record.shipment.id + '?tab=tracking'} state={{ managementReturn: '/personal/lookup?view=tracking', trackingInput: input }}>Chi tiết vận đơn</Link></header><p>{record.shipment.quote.route.originCode} → {record.shipment.quote.route.destinationCode} · Đường bộ tiêu chuẩn · {record.shipment.parcels.length} kiện</p><button className="pw-secondary" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Thu gọn hành trình' : 'Xem trạng thái & hành trình'}</button>{open && <><HandlingBadge source={source} /><HandlingDetail shipment={record.shipment} source={source} tab={2} /></>}</article>;
+  const [open, setOpen] = useState(false);
+  return <article className="pw-panel st-tracking-result"><header><h2 className="st-code">{record.shipment.code}</h2><Link to={'/personal/shipments/' + record.shipment.id + '?tab=tracking'} state={{ managementReturn: '/personal/lookup?view=tracking', trackingInput: input }}>Chi tiết vận đơn</Link></header><p>{record.shipment.quote.route.originCode} → {record.shipment.quote.route.destinationCode} · Đường bộ tiêu chuẩn · {record.shipment.parcels.length} kiện</p><button className="pw-secondary" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Thu gọn hành trình' : 'Xem trạng thái & hành trình'}</button>{open && <TrackingResultDetails shipment={record.shipment} />}</article>;
 }
 
 const blankMeasurements = (): MeasuredParcel => ({ weightGrams: NaN, lengthMm: NaN, widthMm: NaN, heightMm: NaN, declaredValueVnd: 0 });
