@@ -19,8 +19,11 @@ test('Manifest Draft lists only the parcel still held at its Hub after a second 
   const data: Input = JSON.parse(readFileSync(resolve(dir, 'manifest-custody-private.json'), 'utf8'));
   const eligiblePath = '/api/v1/ops/sites/' + data.siteId + '/manifests/eligible';
   const mutations: string[] = [];
+  const scans: string[] = [];
   page.on('request', request => {
-    if (new URL(request.url()).pathname.startsWith('/api/v1/ops/') && request.method() !== 'GET') {
+    const url = new URL(request.url());
+    if (url.pathname === eligiblePath && url.searchParams.has('barcode')) scans.push(url.searchParams.get('barcode')!);
+    if (url.pathname.startsWith('/api/v1/ops/') && request.method() !== 'GET') {
       mutations.push(request.method());
     }
   });
@@ -85,9 +88,42 @@ test('Manifest Draft lists only the parcel still held at its Hub after a second 
   expect((await reload).status()).toBe(200);
   await expect(eligible.getByText(data.heldBarcode, { exact: true })).toBeVisible();
   await expect(eligible.getByText(data.movedBarcode, { exact: true })).toHaveCount(0);
+  const scan = page.getByLabel('Quét hoặc nhập mã kiện đủ điều kiện');
+  const clear = page.getByRole('button', { name: 'Xóa mã đang nhập', exact: true });
+  const save = page.getByRole('button', { name: 'Lưu Draft', exact: true });
+  await expect(scan).toHaveValue(data.movedBarcode);
+  await clear.click();
+  await expect(scan).toBeFocused();
+  await scan.pressSequentially(data.heldBarcode + 'f');
+  await scan.press('Enter');
+  await expect(scan).toHaveValue(data.heldBarcode + 'f');
+  expect(await scan.evaluate((field: HTMLInputElement) => field.validity.patternMismatch)).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Danh sách đang chỉnh sửa · 0 kiện' })).toBeVisible();
+  await clear.click();
+  const held = eligibleResponse(data.heldBarcode);
+  await scan.fill(data.heldBarcode);
+  await scan.press('Enter');
+  const accepted = await held;
+  expect(accepted.status()).toBe(200);
+  expect(await accepted.json()).toMatchObject({
+    total: 1, items: [{ barcode: data.heldBarcode, reference: { parcelId: data.heldParcelId } }],
+  });
+  const edited = page.getByRole('table', { name: 'Danh sách kiện của Manifest' });
+  await expect(edited.getByRole('cell', { name: data.heldBarcode, exact: true })).toBeVisible();
+  await expect(scan).toHaveValue('');
+  await expect(save).toBeEnabled();
+  await scan.fill(data.movedBarcode);
+  await expect(save).toBeDisabled();
+  await clear.click();
+  await expect(scan).toBeFocused();
+  await expect(save).toBeEnabled();
+  await expect(edited.getByRole('cell', { name: data.heldBarcode, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Danh sách đang chỉnh sửa · 1 kiện' })).toBeVisible();
+  expect(scans).toEqual([data.movedBarcode, data.heldBarcode]);
   expect(mutations).toEqual([]);
   writeFileSync(resolve(dir, 'manifest-draft-availability-proof-safe.json'), JSON.stringify({
     initialEligibilityFault: 503, verifiedDraftRemainedVisible: true, recoveredEligibilityStatus: 200,
+    overlongRejectedBeforeLookup: true, heldScanStatus: 200, pendingScanBlocksSave: true, clearPreservesDraft: true,
     heldParcelCount: 1, movedParcelExcluded: true, manifestMutations: 0,
   }), { flag: 'wx' });
 });
