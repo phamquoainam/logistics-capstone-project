@@ -12,7 +12,17 @@ for (const { mode, rowAction, heading } of [
     const api = await merchantWorkFixture(context);
     await page.goto(path);
     await page.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click();
-    await page.getByRole('button', { name: mode, exact: true }).click();
+    await page.getByRole('button', { name: mode, exact: true }).press('Enter');
+    for (const [group, active] of [
+      ['Chi tiết địa điểm', 'Chuẩn bị & Bàn giao'],
+      ['Công việc tại địa điểm', mode],
+    ]) {
+      const nav = page.getByRole('navigation', { name: group });
+      const selected = nav.getByRole('button', { pressed: true });
+      await expect(selected).toHaveAccessibleName(active);
+      await expect(selected).toHaveCSS('text-decoration-line', 'underline');
+      await expect(nav.getByRole('button', { pressed: false }).first()).not.toHaveCSS('text-decoration-line', 'underline');
+    }
     const open = page.getByRole('button', { name: rowAction, exact: true });
     await open.focus();
     await page.keyboard.press('Enter');
