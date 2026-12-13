@@ -16,6 +16,31 @@ spec.loader.exec_module(reports)
 
 
 class ReportGuardTests(unittest.TestCase):
+    def test_failed_delivery_policy_methods_match_source_and_are_mandatory(self):
+        name = reports.BASE + 'orders.internal.domain.FailedDeliveryPolicyTests'
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+        methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
+        self.assertNotIn('@Disabled', source)
+        self.assertEqual(10, len(set(methods)))
+        for mode in ('architecture', 'foundation'):
+            self.assertNotIn(name, reports.expected_suites(mode))
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(methods, reports.expected_suites(mode)[name])
+            for change in ('missing', 'skipped'):
+                with self.subTest(mode=mode, change=change):
+                    self.fixture(mode)
+                    suite = ET.parse(self.source / ('TEST-' + name + '.xml')).getroot()
+                    case = suite.find('testcase')
+                    if change == 'missing':
+                        suite.remove(case)
+                        suite.set('tests', str(len(methods) - 1))
+                    else:
+                        ET.SubElement(case, 'skipped')
+                        suite.set('skipped', '1')
+                    self.save(suite)
+                    self.assertFalse(self.check(mode))
+
     def test_customer_admission_unit_methods_cannot_be_missing_or_skipped(self):
         for mode in ('h2','postgres'):
             for suffix,methods in reports.CUSTOMER_ADMISSION_UNIT_REQUIRED.items():

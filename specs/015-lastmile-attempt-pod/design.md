@@ -102,6 +102,22 @@ chỉ phân loại để xem xét. Việc duyệt, ghi và thực thi cần quy�
 Giữ lịch sử thất bại tách khỏi nguồn hoàn tất V74 chỉ có DELIVERED và POD.
 Không ghi thất bại vào luồng sự kiện thành công hoặc thay đổi cursor của luồng đó.
 
+**Xung đột với POD.** Trước khi ghi hoặc sử dụng một thất bại, Orders phải kiểm tra
+cả bằng chứng POD đã được chấp nhận và nguồn terminal trên đúng kiện, lần xuất
+và phân công. Terminal trả `NONE` riêng lẻ chưa loại trừ POD đã được chấp nhận.
+Nếu hai kết quả mâu thuẫn hoặc không thể xác minh, `FailedDeliveryReads` trả
+`Unavailable`. Không chuyển mã ảnh hay nội dung POD cho trạm.
+
+Khi triển khai phần ghi, kiểm cả hai thứ tự tranh chấp trong giao dịch thật.
+Giữ thứ tự nhóm khóa của workflow hoàn tất giao, cùng thứ tự UUID trong từng nhóm
+và khóa terminal của từng kiện đến commit. Đọc lại nguồn sau khi lấy khóa.
+
+- Nếu ACCEPT thắng, bảo toàn POD và chặn ghi thất bại hoặc nhận trả mâu thuẫn,
+  kể cả trước COMPLETE. Chưa công bố đã giao chỉ vì có ảnh.
+- Nếu xác nhận thất bại thắng, chặn ACCEPT và COMPLETE của lần xuất đó.
+  Lần giao mới không sử dụng bằng chứng của lần cũ. Các kiện khác giữ nguyên
+  kết quả và vẫn truy vấn được theo ID sự kiện gốc.
+
 **Bàn giao tại trạm.** Theo [BC-067 và BC-077](../016-returns-reverse-logistics/spec.md),
 Courier vẫn giữ kiện sau khi ghi thất bại hoặc gửi yêu cầu. OPS-11 xác minh trạm được
 chỉ định từ nguồn có thẩm quyền, quyền Staff tại trạm, toàn bộ tập kiện trả thực tế,
