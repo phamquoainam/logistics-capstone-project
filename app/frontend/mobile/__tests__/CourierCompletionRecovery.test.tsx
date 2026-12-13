@@ -8,6 +8,7 @@ import type { CourierDeliveryLoad } from '../src/features/delivery/courierDelive
 import * as SecureStore from 'expo-secure-store';
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { CourierDeliveryCompletionPanel } from '../src/features/delivery/CourierDeliveryCompletionPanel';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
 
@@ -39,25 +40,25 @@ it('replaces an evicted unaccepted upload only after a distinct server reservati
  await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const old=(await f.store.getPending())!;if(old.kind!=='UPLOAD')throw new Error('fixture');f.fileIds.delete(old.input.fileId);
  f.api.reserveCourierPod.mockImplementationOnce(async()=>{expect((await f.store.getPending())?.prior?.idempotencyKey).toBe(old.idempotencyKey);expect(f.files.remove).not.toHaveBeenCalled();return{podId:nextPod,expiresAt:'2026-12-06T12:05:00Z',receipt:f.receipt(nextPod,1)};});
  f.api.uploadCourierPod.mockImplementationOnce(async()=>{const saved=(await f.store.getPending())!;expect(saved.prior).toBeUndefined();f.api.getCourierDeliveryCompletion.mockResolvedValue({...f.detail(),acceptedPodId:nextPod});return{podId:nextPod,completionVersion:1,acceptedAt:'2026-12-06T12:00:00Z',receipt:f.receipt(nextPod,1)};});
- const result=await f.service.replacePhoto(f.load,binding,f.photo);expect(result.state).toBe('NONE');expect(result.acceptedPodId).toBe(nextPod);expect(await f.store.getPending()).toBeNull();expect(f.files.remove).toHaveBeenCalledWith(old.input.fileId);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();f.service.dispose();
+ const result=await f.service.replacePhoto(f.load,binding,f.photo,(await f.store.getPending())!);expect(result.state).toBe('NONE');expect(result.acceptedPodId).toBe(nextPod);expect(await f.store.getPending()).toBeNull();expect(f.files.remove).toHaveBeenCalledWith(old.input.fileId);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();f.service.dispose();
 });
 it('reconciles an old upload accepted during replacement without accepting or completing the replacement',async()=>{
  const f=fixture();f.api.uploadCourierPod.mockRejectedValueOnce(new Error('old reply lost'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();
- f.api.reserveCourierPod.mockImplementationOnce(async()=>{f.accept();throw new CourierApiError({status:409,code:'STATE_CONFLICT'});});await expect(f.service.replacePhoto(f.load,binding,f.photo)).rejects.toMatchObject({status:409});expect((await f.store.getPending())?.prior?.kind).toBe('UPLOAD');
- expect((await f.service.reconcile()).acceptedPodId).toBe(POD);expect(await f.store.getPending()).toBeNull();expect(f.fileIds.size).toBe(0);expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();f.service.dispose();
+ f.api.reserveCourierPod.mockImplementationOnce(async()=>{f.accept();throw new CourierApiError({status:409,code:'STATE_CONFLICT'});});await expect(f.service.replacePhoto(f.load,binding,f.photo,(await f.store.getPending())!)).rejects.toMatchObject({status:409});expect((await f.store.getPending())?.prior?.kind).toBe('UPLOAD');
+ expect((await f.service.reconcile((await f.store.getPending())!)).acceptedPodId).toBe(POD);expect(await f.store.getPending()).toBeNull();expect(f.fileIds.size).toBe(0);expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();f.service.dispose();
 });
 it('keeps the ambiguous old request inside the replacement journal across restart until a new reservation is acknowledged',async()=>{
  const f=fixture();f.api.reserveCourierPod.mockRejectedValueOnce(new Error('old reply lost'));
  await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const old=(await f.store.getPending())!;
  f.api.reserveCourierPod.mockRejectedValueOnce(new Error('new reply lost'));
- await expect(f.service.replacePhoto(f.load,binding,f.photo)).rejects.toThrow('new reply lost');
+ await expect(f.service.replacePhoto(f.load,binding,f.photo,(await f.store.getPending())!)).rejects.toThrow('new reply lost');
  const replacement=(await f.store.getPending())!;expect(replacement.kind).toBe('RESERVE');expect(replacement.prior).toEqual({kind:old.kind,idempotencyKey:old.idempotencyKey,input:old.input});expect(replacement.idempotencyKey).not.toBe(old.idempotencyKey);
  expect(f.files.cleanupExcept).toHaveBeenLastCalledWith([expect.any(String),expect.any(String)]);expect(f.files.remove).not.toHaveBeenCalled();f.service.dispose();const restored=f.build();expect(await restored.pending()).toEqual(replacement);restored.dispose();
 });
 it('restores the exact original request if replacement staging fails and the unsent replacement is discarded',async()=>{
  const f=fixture();f.api.reserveCourierPod.mockRejectedValueOnce(new Error('old reply lost'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const old=(await f.store.getPending())!;
- f.files.save.mockRejectedValueOnce(new Error('cache failed'));await expect(f.service.replacePhoto(f.load,binding,f.photo)).rejects.toThrow('cache failed');expect((await f.store.getPending())?.kind).toBe('STAGING');
- await f.service.discardStaged();expect(await f.store.getPending()).toEqual(old);expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);f.service.dispose();
+ f.files.save.mockRejectedValueOnce(new Error('cache failed'));await expect(f.service.replacePhoto(f.load,binding,f.photo,(await f.store.getPending())!)).rejects.toThrow('cache failed');expect((await f.store.getPending())?.kind).toBe('STAGING');
+ await f.service.discardStaged((await f.store.getPending())!);expect(await f.store.getPending()).toEqual(old);expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);f.service.dispose();
 });
 it('rejects a late reservation across logout and same-account relogin without uploading or erasing the original request',async()=>{
  const f=fixture();let entered!:()=>void,finish!:(value:{podId:string;expiresAt:string;receipt:ReturnType<typeof f.receipt>})=>void;
@@ -73,28 +74,28 @@ it('journals staging and each original key before writes, keeps accepted photo n
 it('recovers an ambiguous reservation after service restart with the exact original reserve request',async()=>{
  const f=fixture();f.api.reserveCourierPod.mockRejectedValueOnce(new Error('connection lost'));
  await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow('connection lost');const pending=await f.store.getPending();expect(pending?.kind).toBe('RESERVE');const first=f.api.reserveCourierPod.mock.calls[0];f.service.dispose();
- const restored=f.build();await restored.retry();expect(f.api.reserveCourierPod.mock.calls[1]).toEqual(first);expect(await f.store.getPending()).toBeNull();expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();restored.dispose();
+ const restored=f.build();await restored.retry((await f.store.getPending())!);expect(f.api.reserveCourierPod.mock.calls[1]).toEqual(first);expect(await f.store.getPending()).toBeNull();expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();restored.dispose();
 });
 it('keeps raw-upload original key and private copy on ambiguity, and can reconcile an actually accepted server POD without resending',async()=>{
  const f=fixture();f.api.uploadCourierPod.mockImplementationOnce(async()=>{f.accept();throw new Error('reply lost');});await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow('reply lost');
- const saved=await f.store.getPending();expect(saved?.kind).toBe('UPLOAD');expect(f.files.remove).not.toHaveBeenCalled();f.service.dispose();const restored=f.build();expect((await restored.reconcile()).acceptedPodId).toBe(POD);expect(await f.store.getPending()).toBeNull();expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();restored.dispose();
+ const saved=await f.store.getPending();expect(saved?.kind).toBe('UPLOAD');expect(f.files.remove).not.toHaveBeenCalled();f.service.dispose();const restored=f.build();expect((await restored.reconcile((await f.store.getPending())!)).acceptedPodId).toBe(POD);expect(await f.store.getPending()).toBeNull();expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();restored.dispose();
 });
 it('retries an unconfirmed upload with identical key and metadata after restart',async()=>{
- const f=fixture();f.api.uploadCourierPod.mockRejectedValueOnce(new Error('request lost'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const first=f.api.uploadCourierPod.mock.calls[0];f.service.dispose();const restored=f.build();await restored.retry();expect(f.api.uploadCourierPod.mock.calls[1]).toEqual(first);expect(await f.store.getPending()).toBeNull();restored.dispose();
+ const f=fixture();f.api.uploadCourierPod.mockRejectedValueOnce(new Error('request lost'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const first=f.api.uploadCourierPod.mock.calls[0];f.service.dispose();const restored=f.build();await restored.retry((await f.store.getPending())!);expect(f.api.uploadCourierPod.mock.calls[1]).toEqual(first);expect(await f.store.getPending()).toBeNull();restored.dispose();
 });
 it('requires explicit delivery and keeps completion original key until a genuine server terminal response is recovered',async()=>{
  const f=fixture();await f.service.sendPhoto(f.load,binding,f.photo);const detail=await f.service.detail(f.load,binding);
  await expect(f.service.complete(f.load,binding,detail,false)).rejects.toMatchObject({status:409});expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
- f.api.completeCourierDelivery.mockImplementationOnce(async()=>{f.delivered();throw new Error('reply lost');});await expect(f.service.complete(f.load,binding,detail,true)).rejects.toThrow('reply lost');expect((await f.store.getPending())?.kind).toBe('COMPLETE');const first=f.api.completeCourierDelivery.mock.calls[0];f.service.dispose();const restored=f.build();expect((await restored.retry()).state).toBe('DELIVERED');expect(f.api.completeCourierDelivery.mock.calls[1]).toEqual(first);expect(await f.store.getPending()).toBeNull();restored.dispose();
+ f.api.completeCourierDelivery.mockImplementationOnce(async()=>{f.delivered();throw new Error('reply lost');});await expect(f.service.complete(f.load,binding,detail,true)).rejects.toThrow('reply lost');expect((await f.store.getPending())?.kind).toBe('COMPLETE');const first=f.api.completeCourierDelivery.mock.calls[0];f.service.dispose();const restored=f.build();expect((await restored.retry((await f.store.getPending())!)).state).toBe('DELIVERED');expect(f.api.completeCourierDelivery.mock.calls[1]).toEqual(first);expect(await f.store.getPending()).toBeNull();restored.dispose();
 });
 it('does no photo or network write if durable staging fails and allows only unsent staging to be discarded',async()=>{
  const f=fixture();jest.spyOn(f.store,'setPending').mockRejectedValueOnce(new Error('secure failure'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow('secure failure');expect(f.files.save).not.toHaveBeenCalled();expect(f.api.reserveCourierPod).not.toHaveBeenCalled();
- f.files.save.mockRejectedValueOnce(new Error('local write failed'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow('local write failed');expect((await f.store.getPending())?.kind).toBe('STAGING');await f.service.discardStaged();expect(await f.store.getPending()).toBeNull();expect(f.api.reserveCourierPod).not.toHaveBeenCalled();f.service.dispose();
+ f.files.save.mockRejectedValueOnce(new Error('local write failed'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow('local write failed');expect((await f.store.getPending())?.kind).toBe('STAGING');await f.service.discardStaged((await f.store.getPending())!);expect(await f.store.getPending()).toBeNull();expect(f.api.reserveCourierPod).not.toHaveBeenCalled();f.service.dispose();
 });
 it('rejects foreign origin/account and late auth generation without deleting or mutating an ambiguous original',async()=>{
  const f=fixture();f.api.reserveCourierPod.mockRejectedValueOnce(new CourierApiError({status:403,code:'AUTHORITY_REQUIRED'}));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toMatchObject({code:'DELIVERY_COMPLETION_FORBIDDEN'});expect(f.snapshot().status).toBe('AUTHENTICATED');const original=await f.store.getPending();
  f.set({...f.snapshot(),accountId:OP,subject:{accountId:OP,displayName:'Other Courier',securityVersion:1}});await expect(f.service.pending()).rejects.toThrow('COMPLETION_PENDING_OTHER_CONTEXT');expect(await f.store.getPending()).toEqual(original);
- const foreign=new CourierDeliveryCompletionService(f.api as unknown as CourierNativeApiClient,{getSnapshot:()=>({...f.snapshot(),accountId:ACCOUNT,subject:{accountId:ACCOUNT,displayName:'Original',securityVersion:1}}),subscribe:()=>()=>undefined,runAuthenticated:async<T,>(work:(token:string)=>Promise<T>)=>work('native')},{...f.options,origin:'https://localhost:19443'});await expect(foreign.retry()).rejects.toThrow('COMPLETION_PENDING_OTHER_CONTEXT');expect(await f.store.getPending()).toEqual(original);foreign.dispose();f.service.dispose();
+ const foreign=new CourierDeliveryCompletionService(f.api as unknown as CourierNativeApiClient,{getSnapshot:()=>({...f.snapshot(),accountId:ACCOUNT,subject:{accountId:ACCOUNT,displayName:'Original',securityVersion:1}}),subscribe:()=>()=>undefined,runAuthenticated:async<T,>(work:(token:string)=>Promise<T>)=>work('native')},{...f.options,origin:'https://localhost:19443'});await expect(foreign.retry((await f.store.getPending())!)).rejects.toThrow('COMPLETION_PENDING_OTHER_CONTEXT');expect(await f.store.getPending()).toEqual(original);foreign.dispose();f.service.dispose();
 });
 it('keeps a closed bounded SecureStore journal without image bytes paths credentials or client authority',async()=>{
  const f=fixture();f.api.reserveCourierPod.mockRejectedValueOnce(new Error('lost'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const pending=(await f.store.getPending())!;
@@ -121,6 +122,82 @@ async function interruptedUploadPanel() {
  await waitFor(()=>expect(screen.queryByTestId('delivery-completion-loading')).toBeNull());
  return{...f,screen,props,assignments,assignmentApi,original};
 }
+it.each(['retry', 'reconcile', 'discardStaged', 'replacePhoto'] as const)(
+  'blocks %s if a saved photo changed even with the same key and binding',
+  async action => {
+    const f = fixture();
+    const shown: PendingCourierCompletion = {
+      accountId: ACCOUNT, origin: f.options.origin, reference, idempotencyKey: OP,
+      kind: action === 'discardStaged' ? 'STAGING' : 'RESERVE', input: { fileId: POD, content },
+    };
+    const newer = { ...shown, input: { ...shown.input, content: { ...content, sha256: 'b'.repeat(64) } } };
+    await f.store.setPending(newer);
+    const attempt = action === 'replacePhoto'
+      ? f.service.replacePhoto(f.load, binding, f.photo, shown)
+      : f.service[action](shown);
+    await expect(attempt).rejects.toThrow('COMPLETION_PENDING_CHANGED');
+    expect(await f.store.getPending()).toEqual(newer);
+    expect(f.events).toEqual([]);
+    expect(f.files.cleanupExcept).not.toHaveBeenCalled();
+    expect(f.api.getCourierDeliveryCompletion).not.toHaveBeenCalled();
+    expect(f.api.reserveCourierPod).not.toHaveBeenCalled();
+    expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+    f.service.dispose();
+  },
+);
+
+it('rejects a different completion key before clearing the journal or sending the delivery', async () => {
+  const f = fixture();
+  const shown: PendingCourierCompletion = {
+    accountId: ACCOUNT, origin: f.options.origin, reference, idempotencyKey: OP,
+    kind: 'COMPLETE', input: { podId: POD, delivered: true },
+  };
+  const newer = { ...shown, idempotencyKey: f.options.key() };
+  await f.store.setPending(newer);
+  await expect(f.service.retry(shown)).rejects.toThrow('COMPLETION_PENDING_CHANGED');
+  expect(await f.store.getPending()).toEqual(newer);
+  expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+  expect(f.files.cleanupExcept).not.toHaveBeenCalled();
+  f.service.dispose();
+});
+
+it('releases the selected parcel for another photo only after discarding the shown unsent staging', async () => {
+  const f = fixture();
+  f.files.save.mockRejectedValueOnce(new Error('local write failed'));
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toThrow('local write failed');
+  const screen = await render(<CourierDeliveryCompletionPanel service={f.service} load={f.load}
+    binding={binding} onClose={() => undefined} />);
+  const discard = await screen.findByText('Bỏ ảnh chưa gửi');
+  expect(screen.queryByText('Mở camera chụp ảnh POD')).toBeNull();
+  await fireEvent.press(discard);
+  expect(await screen.findByText('Mở camera chụp ảnh POD')).toBeTruthy();
+  expect(screen.queryByText('Bỏ ảnh chưa gửi')).toBeNull();
+  expect(f.api.reserveCourierPod).not.toHaveBeenCalled();
+  expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+  expect(await f.store.getPending()).toBeNull();
+  f.service.dispose();
+});
+
+it('does not replay a different operation when the journal changes after the recovery button is rendered', async () => {
+  const f = await interruptedUploadPanel();
+  const button = await f.screen.findByText('Gửi lại đúng yêu cầu giao hàng đã lưu');
+  const newer: PendingCourierCompletion = {
+    kind: 'COMPLETE', idempotencyKey: OP, input: { podId: POD, delivered: true },
+    accountId: f.original.accountId, origin: f.original.origin, reference: f.original.reference,
+  };
+  await f.store.setPending(newer);
+  await fireEvent.press(button);
+  await waitFor(() => expect(f.screen.queryByTestId('delivery-completion-loading')).toBeNull());
+  expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+  expect(await f.store.getPending()).toEqual(newer);
+  expect(await f.screen.findByText(/Yêu cầu đã lưu đã thay đổi/)).toBeTruthy();
+  expect(f.screen.queryByText('Gửi lại đúng yêu cầu giao hàng đã lưu')).toBeNull();
+  expect(await f.screen.findByText('Gửi lại xác nhận đã giao kiện')).toBeTruthy();
+  expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+  f.service.dispose();
+  f.assignments.dispose();
+});
+
 it('mounts one recovery owner for an interrupted upload in the selected Parcel',async()=>{
  const f=await interruptedUploadPanel();
  expect(f.screen.getAllByText('Kiểm tra kết quả giao hàng trên máy chủ')).toHaveLength(1);
