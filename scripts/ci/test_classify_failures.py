@@ -312,6 +312,36 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
              'location': {'file': '/private/secret-identity', 'line': 640}}]}]), encoding='utf-8')
         return child
 
+    facility = 'merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance'
+
+    def test_facility_failure_uses_only_its_own_source_and_closed_stage(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            spec = Path(__file__).resolve().parents[2] / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
+            lines = spec.read_text(encoding='utf-8').splitlines()
+            line, = [i for i, text in enumerate(lines, 1) if "stage('MERCHANT_TOOLS_LABELS')" in text]
+            child = self.fixture(root, name=self.facility, stack=f'at /private/customer-entry.spec.ts:{line}:12',
+                                 message='Expected: 200\nReceived: 503\nBearer private-token')
+            (child / 'facility-stage.json').write_text('{"stage":"MERCHANT_TOOLS_LABELS"}', encoding='utf-8')
+            (child / 'station-page-private.json').write_text('{"phase":"FIRST_SCAN"}', encoding='utf-8')
+            self.assertEqual({'cases': [{'source': 'CUSTOMER_FACILITY', 'status': 'failed',
+                'kind': 'ASSERTION_OR_OTHER', 'line': line, 'stage': 'MERCHANT_TOOLS_LABELS'}],
+                'unavailable': 0}, module.browser_failures(root))
+
+    def test_facility_rejects_foreign_lines_unknown_stages_and_similar_titles(self):
+        for observation in ('{"stage":"private-token"}', '{"stage":"SITE_FORM","extra":1}',
+                            '{"stage":["SITE_FORM"]}', '{"stage":"DONE"}', '[]', '{', 'x' * 4097):
+            with self.subTest(observation=observation[:30]), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                child = self.fixture(root, name=self.facility)  # default stack line is in the Station case
+                (child / 'facility-stage.json').write_text(observation, encoding='utf-8')
+                self.assertEqual([{'source': 'CUSTOMER_FACILITY', 'status': 'failed',
+                    'kind': 'ASSERTION_OR_OTHER', 'line': None}], module.browser_failures(root)['cases'])
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root, name=self.facility + ' private-token')
+            self.assertEqual([], module.browser_failures(root)['cases'])
+
     def test_literal_station_case_has_only_finite_labels_and_one_stack_line(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary);self.fixture(root)

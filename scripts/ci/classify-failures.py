@@ -97,10 +97,18 @@ _BROWSER_SOURCES = {
     'Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit': ('CORE', 'admin-core.spec.ts'),
 }
 
+_CUSTOMER_FACILITY = 'merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance'
+# Last entered group only. Never treat the cleanup marker as proof of success.
+_FACILITY_STAGES = frozenset(('SITE_CREATE', 'SITE_FORM', 'SITE_CONTACT', 'SITE_METADATA',
+    'SITE_SAVE', 'SITE_TEAM', 'SITE_BOOKING', 'MERCHANT_TOOLS_QUOTE', 'MERCHANT_TOOLS_LOOKUP',
+    'ORGANIZATION_SUPPORT_HUB', 'MERCHANT_TOOLS_LABELS', 'PREPARATION', 'HANDOVER'))
 _CUSTOMER_STATION_SOURCES = {
     'station staff scans all parcel labels and atomically accepts custody with visible Personal tracking':
         ('CUSTOMER_STATION', 'customer-entry.spec.ts'),
 }
+
+
+_CUSTOMER_SOURCES = {**_CUSTOMER_STATION_SOURCES, _CUSTOMER_FACILITY: ('CUSTOMER_FACILITY', 'customer-entry.spec.ts')}
 
 
 # Only the last entered operation group, never completed-state evidence or DOM.
@@ -248,6 +256,12 @@ def _customer_station_fence_lines(lines):
     if not isinstance(lines, list) or len(lines) > 4096 or len(_CUSTOMER_STATION_SOURCES) != 1:
         return None
     name = next(iter(_CUSTOMER_STATION_SOURCES))
+    return _customer_case_fence_lines(lines, name)
+
+
+def _customer_case_fence_lines(lines, name):
+    if name not in _CUSTOMER_SOURCES or not isinstance(lines, list) or len(lines) > 4096:
+        return None
     prefix = "test('" + name + "',"
     starts = [i for i, line in enumerate(lines) if isinstance(line, str) and line.startswith(prefix)]
     if len(starts) != 1:
@@ -262,6 +276,10 @@ def _customer_station_fence_lines(lines):
 
 
 def _customer_station_fence():
+    return _customer_case_fence(next(iter(_CUSTOMER_STATION_SOURCES)))
+
+
+def _customer_case_fence(name):
     """Read the fixed trusted checkout source, never a path from a report."""
     root = Path(__file__).resolve().parents[2]
     path = root / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
@@ -272,18 +290,21 @@ def _customer_station_fence():
             raw = stream.read(262145)
         if len(raw) > 262144:
             return None
-        return _customer_station_fence_lines(raw.decode('utf-8').splitlines())
+        return _customer_case_fence_lines(raw.decode('utf-8').splitlines(), name)
     except (OSError, UnicodeError, ValueError, RuntimeError):
         return None
 
 
 def _customer_station_line(errors):
+    return _customer_case_line(errors, _customer_station_fence())
+
+
+def _customer_case_line(errors, fence):
     """Only one in-case TypeScript stack location, never messages or snippets.
 
     A line locates an observation; it is not a culprit or physical-outcome claim.
     Conflicting, foreign or malformed TypeScript frames fail closed to null.
     """
-    fence = _customer_station_fence()
     if fence is None:
         return None
     locations = set()
@@ -400,7 +421,7 @@ def browser_failures(directory):
             # Playwright can hit the suite deadline before any case records a failure.
             if customer and report.get('status') == 'timedout':
                 result['customerSuiteTimeouts'] = result.get('customerSuiteTimeouts', 0) + 1
-            sources = (_CUSTOMER_STATION_SOURCES if customer else _OPERATIONS_SOURCES if child.name.startswith('operations-browser-')
+            sources = (_CUSTOMER_SOURCES if customer else _OPERATIONS_SOURCES if child.name.startswith('operations-browser-')
                        else _NETWORK_SOURCES if child.name.startswith('network-https-') else _BROWSER_SOURCES)
             failed = [c for c in report['cases'] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name'] in sources and c.get('status') in ('failed', 'timedOut', 'interrupted')]
             if not failed:
@@ -427,7 +448,16 @@ def browser_failures(directory):
                     entry['scenario'] = _NETWORK_SCENARIOS[case['name']]
                     entry['observedLines'] = observations
                     entry['line'] = observations[0] if len(observations) == 1 else None
-                if customer:
+                if source == 'CUSTOMER_FACILITY':
+                    entry['line'] = _customer_case_line(errors, _customer_case_fence(_CUSTOMER_FACILITY))
+                    try:
+                        marker = read(child / 'facility-stage.json', 4096)
+                        if (isinstance(marker, dict) and set(marker) == {'stage'}
+                                and isinstance(marker['stage'], str) and marker['stage'] in _FACILITY_STAGES):
+                            entry['stage'] = marker['stage']
+                    except (OSError, ValueError, RecursionError):
+                        pass
+                elif customer:
                     entry['line'] = _customer_station_line(errors)
                     try:
                         observation = _customer_station_observation(read(child / 'station-page-private.json', 4096))
