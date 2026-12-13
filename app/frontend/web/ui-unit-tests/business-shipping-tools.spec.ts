@@ -76,3 +76,31 @@ test('Business invalidates a prepared PDF while the ZIP rechecks the same shipme
   await page.goto(base + '/labels');
   await checkBundleReauthorization(page, true);
 });
+
+test('reopening the same Business label rechecks authority and recovers after a denied read', async ({ page, context }) => {
+  const api = await businessToolsFixture(context);
+  await page.goto(base + '/labels');
+  const open = page.getByRole('button', { name: 'Xem / In PDF', exact: true }).first();
+  const preview = page.getByRole('region', { name: 'Bản nhãn riêng tư' });
+  const link = preview.getByRole('link', { name: 'Lưu PDF' });
+  await open.click();
+  await expect(link).toHaveAttribute('href', /^blob:/);
+  const old = await link.getAttribute('href');
+  if (!old) throw new Error('Missing initial Business label');
+  api.state.labelDenied = true;
+  await open.press('Enter');
+  await expect(preview.getByRole('alert')).toContainText('Không tải được nhãn');
+  await expect(preview.getByRole('link')).toHaveCount(0);
+  await expect(preview.locator('object')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async url => {
+    try { return (await fetch(url)).ok; } catch { return false; }
+  }, old)).toBe(false);
+  api.state.labelDenied = false;
+  await open.press('Enter');
+  await expect(link).toHaveAttribute('href', /^blob:/);
+  await expect(link).not.toHaveAttribute('href', old);
+  await expect(preview.getByRole('alert')).toHaveCount(0);
+  const reads = api.calls.filter(c => c.path.endsWith('/labels'));
+  expect(reads).toHaveLength(3);
+  expect(reads.every(c => c.method === 'GET' && c.path === reads[0].path)).toBe(true);
+});
