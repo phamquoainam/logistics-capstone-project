@@ -104,7 +104,7 @@ function CourierApplication({
   );
   useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
   const resolvedReleaseStore = useMemo(() => deliveryReleaseStore ?? new ExpoCourierDeliveryReleaseStore(), [deliveryReleaseStore]);
-  const deliveryRelease = useMemo(() => new CourierDeliveryReleaseService(resolvedApi, sessionManager, resolvedReleaseStore), [resolvedApi, sessionManager, resolvedReleaseStore]);
+  const deliveryRelease = useMemo(() => new CourierDeliveryReleaseService(resolvedApi, sessionManager, resolvedReleaseStore, baseUrl ?? DEFAULT_BASE_URL), [resolvedApi, sessionManager, resolvedReleaseStore, baseUrl]);
   useEffect(() => () => deliveryRelease.dispose(), [deliveryRelease]);
   const completionStore = useMemo(() => deliveryCompletionStore ?? new ExpoCourierCompletionStore(), [deliveryCompletionStore]);
   const uploadFiles = useMemo(() => podUploadFiles ?? new ExpoCourierPodUploadFiles(), [podUploadFiles]);
