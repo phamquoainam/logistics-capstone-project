@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { parseRoutedReceivingWorkspace, parseRoutedReceivingResult, parseRoutedIncomingPage, validRoutedReceivingCommand, parseReceivingWorkspace } from '../src/customer/linehaul-receiving';
 import type { RoutedReceivingCommand } from '../src/customer/linehaul-receiving';
 import { routedPartialFixture, receiver } from './fixtures/linehaul-routed-receiving';
-import { id, parcel, second, site } from './fixtures/linehaul-receiving';
+import { id, parcel, second, site, stamp } from './fixtures/linehaul-receiving';
 
 test('routed receiving keeps original destination and captured arrival separately from current partial custody', () => {
   const w = routedPartialFixture(), parsed = parseRoutedReceivingWorkspace(w, receiver, w.trip.id);
@@ -87,4 +87,28 @@ test('later reconciliation and uncommitted scans do not advance the last custody
   expect(read.destinationHeldParcelIds).toEqual([parcel]);
   expect(read.reconciliation.remainingParcelIds).toEqual([second]);
   expect(read.canConfirm).toBe(false);
+});
+
+test('receiving requires each confirmation to have its own movement and consecutive trip version', () => {
+  const w = routedPartialFixture();
+  w.trip.state = 'RECEIVED';
+  w.trip.version++;
+  w.effectiveRoute.tripVersion = w.trip.version;
+  w.scans.push({ id: id(23), kind: 'PARCEL', value: w.trip.items[1].barcode, classification: 'MATCHED', parcelId: second, observedAt: stamp });
+  w.reconciliation.remainingParcelIds = [];
+  w.reconciliation.missingParcelIds = [];
+  const first = w.receivingReceipts[0];
+  const last = { ...first, id: id(33), movementId: id(34), tripVersion: w.trip.version,
+    items: [{ ...first.items[0], parcelId: second, scanId: id(23) }] };
+  w.receivingReceipts.push(last);
+  w.destinationHeldParcelIds = [second];
+  expect(parseRoutedReceivingWorkspace(w, receiver, w.trip.id).receivingReceipts).toHaveLength(2);
+  for (const [reason, receipts] of Object.entries({
+    reusedMovement: [first, { ...last, movementId: first.movementId }],
+    reusedRevision: [first, { ...last, tripVersion: first.tripVersion }],
+    missingRevision: [{ ...last, items: [...first.items, ...last.items] }],
+    staleRevision: [{ ...first, items: [...first.items, ...last.items] }]
+  })) {
+    expect.soft(() => parseRoutedReceivingWorkspace({ ...w, receivingReceipts: receipts }, receiver, w.trip.id), reason).toThrow();
+  }
 });

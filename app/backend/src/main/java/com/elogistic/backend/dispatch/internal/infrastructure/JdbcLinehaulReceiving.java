@@ -117,9 +117,14 @@ public final class JdbcLinehaulReceiving implements LinehaulReceiving {
         }
         if(!observedValid.containsAll(valid)||r.sealVerified()&&!observedSeal)throw fail(TRANSFER_UNAVAILABLE);
         var received=new HashSet<UUID>();var receiptIds=new HashSet<UUID>();var movements=new HashSet<UUID>();
+        // After ARRIVE only a confirmation advances the trip. Every revision
+        // up to this snapshot must be backed by one distinct receipt.
+        if (trip.version() - arrival.tripVersion() != workspace.receivingReceipts().size()) throw fail(TRANSFER_UNAVAILABLE);
+        var confirmedVersions = new HashSet<Long>();
         for(var receipt:workspace.receivingReceipts()) {
             if(receipt==null||!id(receipt.id())||!receiptIds.add(receipt.id())||!id(receipt.movementId())||!movements.add(receipt.movementId())||!arrival.id().equals(receipt.arrivalId())
-                ||!version(receipt.tripVersion())||receipt.tripVersion()<=arrival.tripVersion()||receipt.tripVersion()>trip.version()||receipt.confirmedAt()==null||receipt.confirmedAt().isBefore(arrival.occurredAt())
+                ||!version(receipt.tripVersion())||receipt.tripVersion()<=arrival.tripVersion()||receipt.tripVersion()>trip.version()
+                ||!confirmedVersions.add(receipt.tripVersion())||receipt.confirmedAt()==null||receipt.confirmedAt().isBefore(arrival.occurredAt())
                 ||receipt.items().isEmpty()||receipt.items().size()>200)throw fail(TRANSFER_UNAVAILABLE);
             for(var item:receipt.items()) {
                 var scan=item==null?null:scans.get(item.scanId());

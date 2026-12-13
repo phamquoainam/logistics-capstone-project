@@ -112,7 +112,7 @@ class LinehaulReceivingTests {
     @Test void wrongDestinationCausalScanAndInventedHoldersNeverIssueAView()throws Exception {
         var connection=nativeResource();var port=new JdbcLinehaulReceiving(source,true,"TEST");var workspace=received();var json=tools.jackson.databind.json.JsonMapper.builder().build();
         var raw=new java.util.concurrent.atomic.AtomicReference<>(json.writeValueAsString(workspace));ownerMetadata(connection,mode->raw.get());
-        for(int kind=0;kind<5;kind++) {
+        for(int kind=0;kind<7;kind++) {
             var node=(tools.jackson.databind.node.ObjectNode)json.readTree(json.writeValueAsString(workspace));
             switch(kind) {
                 case 0 -> ((tools.jackson.databind.node.ObjectNode)node.get("trip").get("route")).put("destinationSiteId",UUID.randomUUID().toString());
@@ -120,6 +120,11 @@ class LinehaulReceivingTests {
                 case 2 -> ((tools.jackson.databind.node.ObjectNode)node.get("scans").get(0)).put("parcelId",UUID.randomUUID().toString());
                 case 3 -> node.put("canConfirm",true);
                 case 4 -> ((tools.jackson.databind.node.ArrayNode)node.get("destinationHeldParcelIds")).add(UUID.randomUUID().toString());
+                case 5 -> ((tools.jackson.databind.node.ObjectNode)node.get("trip")).put("version",6);
+                case 6 -> {
+                    ((tools.jackson.databind.node.ObjectNode)node.get("trip")).put("version",6);
+                    ((tools.jackson.databind.node.ObjectNode)node.get("receivingReceipts").get(0)).put("tripVersion",6);
+                }
             }
             raw.set(json.writeValueAsString(node));var called=new java.util.concurrent.atomic.AtomicBoolean();
             rejects(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,()->port.detail(access,site,trip,view->{called.set(true);return null;}));assertFalse(called.get());

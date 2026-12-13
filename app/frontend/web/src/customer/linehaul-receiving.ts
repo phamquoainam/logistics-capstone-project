@@ -71,9 +71,16 @@ function physicalWorkspace(value: unknown, site: string, id?: string, routedTrip
     return d as ReceivingDiscrepancy;
   }));
   const accepted = new Set<string>();
-  const receivingReceipts = unique(list(w.receivingReceipts, 200).map(value => {
+  const receipts = list(w.receivingReceipts, 200);
+  // A confirmation advances the trip once and creates its own movement.
+  if (trip.version - Number(arrival.tripVersion) !== receipts.length) return invalid();
+  const movements = new Set<string>(), confirmedVersions = new Set<number>();
+  const receivingReceipts = unique(receipts.map(value => {
     const receipt = object(value, ['id', 'movementId', 'arrivalId', 'tripVersion', 'items', 'confirmedAt']);
     if (!tripUuid(receipt.id) || !tripUuid(receipt.movementId) || receipt.arrivalId !== arrival.id || !positive(receipt.tripVersion) || receipt.tripVersion <= Number(arrival.tripVersion) || receipt.tripVersion > trip.version || !date(receipt.confirmedAt)) return invalid();
+    if (movements.has(receipt.movementId) || confirmedVersions.has(receipt.tripVersion)) return invalid();
+    movements.add(receipt.movementId);
+    confirmedVersions.add(receipt.tripVersion);
     const confirmed = instantNanos(receipt.confirmedAt);
     if (confirmed < arrived || confirmed > updated || (receipt.tripVersion === trip.version && confirmed !== updated)) return invalid();
     const items = list(receipt.items, 200).map(value => {
