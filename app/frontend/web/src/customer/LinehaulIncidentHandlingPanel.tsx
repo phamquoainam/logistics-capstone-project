@@ -69,9 +69,20 @@ export default function LinehaulIncidentHandlingPanel({ onBusy }: { onBusy: (bus
     const turn = ++generation.current;clearPrivate();setError('');setReading(true);
     for (const [key, p] of pendingRequests) if (p.actor !== actor) pendingRequests.delete(key);
     if (!actor) {setSites(undefined);setReading(false);return;}
-    try {const items = await operationsClient.listIncidentSites();if (alive.current && generation.current === turn) {setSites({ binding: authority, value: items });setSite(old => items.some(s => s.code === old) ? old : items[0]?.code ?? '');}}
-    catch (e) {if (alive.current && generation.current === turn) report(e);}
-    finally {if (alive.current && generation.current === turn) setReading(false);}
+    try {
+      const items = await operationsClient.listIncidentSites();
+      if (!alive.current || generation.current !== turn) return;
+      setSites({ binding: authority, value: items });
+      setSite(old => items.some(s => s.code === old) ? old : items[0]?.code ?? '');
+      // The first queue read releases the lock. Briefly enabling the site
+      // selector between the two reads can drop keyboard focus on the next render.
+      if (!items.length) setReading(false);
+    } catch (failure) {
+      if (alive.current && generation.current === turn) {
+        report(failure);
+        setReading(false);
+      }
+    }
   }, [actor, authority, clearPrivate, report]);
   useEffect(() => {alive.current = true;void directory();return () => {alive.current = false;};}, [directory]);
   useEffect(() => {

@@ -155,3 +155,27 @@ test('Ops can open an incident one microsecond after the acknowledgment deadline
   await expect(page.locator('section[aria-labelledby="handling-case-detail"] dd').filter({ hasText: 'Quá hạn' })).toHaveCount(1);
   expect(state.writes).toEqual([]);
 });
+
+test('the handling site remains a stable tab stop from its first enabled state', async ({ page }) => {
+  // Observe only the first directory → queue transition. Enabling the select for a
+  // single render can divert Tab or drop focus before the first queue arrives.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(records => {
+      for (const record of records) {
+        const field = record.target;
+        if (field instanceof HTMLSelectElement && field.closest('.li-handling') && record.oldValue === null) {
+          field.dataset.relocked = 'true';
+        }
+      }
+    });
+    observer.observe(document, { subtree: true, attributes: true, attributeFilter: ['disabled'], attributeOldValue: true });
+  });
+  const state = await fixture(page);
+  const mode = page.getByRole('button', { name: 'Xử lý báo cáo', exact: true });
+  const siteField = page.getByRole('combobox', { name: /^Địa điểm xử lý/ });
+  await mode.focus();
+  await page.keyboard.press('Tab');
+  await expect(siteField).toBeFocused();
+  expect(await siteField.getAttribute('data-relocked')).toBeNull();
+  expect(state.writes).toEqual([]);
+});
