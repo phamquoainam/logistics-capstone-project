@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 final class DeliveryNoticePublicationProbe implements CompletedDeliveryOccurrences {
     private final CompletedDeliveryOccurrences source;
     private int polls, events, lookups, summaries, committed, rolledBack, unknown, unavailable;
+    private int beforeCommit;
     private boolean observing;
     private long longestMillis;
 
@@ -39,6 +40,9 @@ final class DeliveryNoticePublicationProbe implements CompletedDeliveryOccurrenc
         if (!observing) {
             long start = System.nanoTime();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                // Registered at first source lookup, before the recipient's
+                // commit checks. A rollback after this point is not a feed error.
+                @Override public void beforeCommit(boolean readOnly) { beforeCommit++; }
                 @Override public void afterCompletion(int status) {
                     observing = false;
                     if (status == STATUS_COMMITTED) committed++;
@@ -91,7 +95,7 @@ final class DeliveryNoticePublicationProbe implements CompletedDeliveryOccurrenc
             String report = "DELIVERY_NOTICE_BEFORE_CUSTOMER polls=" + polls + " events=" + events
                 + " lookups=" + lookups + " summaries=" + summaries + " unavailable=" + unavailable
                 + " committed=" + committed + " rolledBack=" + rolledBack + " unknown=" + unknown
-                + " longestMillis=" + longestMillis + " total=" + rows.getInt("total")
+                + " beforeCommit=" + beforeCommit + " longestMillis=" + longestMillis + " total=" + rows.getInt("total")
                 + " queued=" + rows.getInt("queued") + " blocked=" + rows.getInt("blocked")
                 + " failed=" + rows.getInt("failed") + " published=" + rows.getInt("published")
                 + " firstAttempt=" + rows.getInt("first_attempt") + " alreadyRead=" + rows.getInt("already_read")

@@ -2549,7 +2549,7 @@ class CustomerRecipientEligibilityInventoryTests(unittest.TestCase):
 class ShipmentNoticeConsumerInventoryTests(unittest.TestCase):
     def test_consumer_cases_match_source_and_cannot_be_missing_or_skipped(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        self.assertEqual(24, sum(map(len, reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.values())))
+        self.assertEqual(26, sum(map(len, reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.values())))
         for name, methods in reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)); self.assertNotIn('@Disabled', source)

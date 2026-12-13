@@ -264,6 +264,58 @@ class RetainedShipmentNoticesTests {
         verify(notices,never()).enqueue(any(),any());verify(notices).publish(any(),any());
         assertTrue(order.indexOf("IDENTITY_LOCKED")<order.indexOf("MERCHANT_CURRENT"));
     }
+    @Test void deliveryWholeProofExpiresOnReturnAndFailureWithinSameTransaction(){
+        business();
+        delivery();
+        var saved = new AtomicReference<ShipmentNoticeBindings.Access>();
+        var subset = Set.of(otherParcel);
+        doAnswer(i -> {
+            ShipmentNoticeBindings.Access proof = i.getArgument(0);
+            saved.set(proof);
+            proof.requireCurrent(resource(), shipment, subset);
+            assertThrows(ShipmentNotices.Failure.class, () -> proof.requireCurrent(resource(), shipment, wholeParcels));
+            return new ShipmentNoticeBindings.Shipment(scope, wholeParcels, event.occurredAt().minusSeconds(60));
+        }).when(shipments).whole(any(), eq(shipment), eq(subset));
+        doAnswer(i -> {
+            var proof = saved.get();
+            assertNotNull(proof);
+            assertThrows(ShipmentNotices.Failure.class, () -> proof.requireCurrent(resource(), shipment, subset));
+            return UUID.randomUUID();
+        }).when(notices).enqueue(any(), any());
+        assertEquals(ShipmentNotices.Outcome.PUBLISHED, deliver(finalEvent));
+
+        clearInvocations(notices);
+        saved.set(null);
+        doAnswer(i -> {
+            saved.set(i.getArgument(0));
+            saved.get().requireCurrent(resource(), shipment, subset);
+            throw new ShipmentNoticeBindings.Unavailable();
+        }).when(shipments).whole(any(), eq(shipment), eq(subset));
+        tx.executeWithoutResult(status -> {
+            assertThrows(ShipmentNotices.Failure.class, () -> composition.processDelivery(finalEvent));
+            assertNotNull(saved.get());
+            assertThrows(ShipmentNotices.Failure.class, () -> saved.get().requireCurrent(resource(), shipment, subset));
+        });
+        verifyNoInteractions(notices);
+    }
+    @Test void deliveryCurrentnessBracketsEachWholeReadWithoutDuplicateAdjacentEventLookup(){
+        business();
+        delivery();
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(i -> {
+            reads.incrementAndGet();
+            return completed.stream().filter(e -> e.id().equals(i.getArgument(0))).findFirst();
+        }).when(delivery).find(any());
+        doAnswer(i -> {
+            var access = (ShipmentNoticeRecipients.Access)i.getArgument(0);
+            int before = reads.get();
+            access.requireCurrent(resource(), org);
+            assertEquals(2, reads.get() - before, "One live lookup on each side of the owning read");
+            return Optional.of(owner);
+        }).when(recipients).initialOwnerReference(any(), eq(org));
+        assertEquals(ShipmentNotices.Outcome.PUBLISHED, deliver(finalEvent));
+        verify(recipients, atLeastOnce()).initialOwnerReference(any(), eq(org));
+    }
     @Test void deliveryMissingForeignOrChangingWholeBindingCannotBecomeNoticeAuthority(){
         delivery();wholeParcels=Set.of(parcel);assertThrows(ShipmentNotices.Failure.class,()->deliver(finalEvent));verifyNoInteractions(notices);
         wholeParcels=Set.of(parcel,otherParcel);completed.clear();assertThrows(ShipmentNotices.Failure.class,()->deliver(finalEvent));verifyNoInteractions(notices);
