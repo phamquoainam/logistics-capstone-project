@@ -6,7 +6,7 @@ import { routedPartialFixture } from '../unit-tests/fixtures/linehaul-routed-rec
 import { id, site, parcel, second, stamp, receivingFixture, scannedFixture } from '../unit-tests/fixtures/linehaul-receiving';
 
 // Intercepted API presentation tests only, not integrated Mobile/API/PG acceptance.
-type State = { directory?: 'offline' | 'empty' | 'ready'; w: ReceivingWorkspace; denied: boolean; loseConfirm: boolean; currentUnavailable: boolean; beforeArrival: boolean; recoveryMissing: boolean; writes: { key: string; body: Record<string, unknown>; version: string }[]; results: Map<string, ReceivingResult> };
+type State = { missingFirstPage?: boolean; directory?: 'offline' | 'empty' | 'ready'; w: ReceivingWorkspace; denied: boolean; loseConfirm: boolean; currentUnavailable: boolean; beforeArrival: boolean; recoveryMissing: boolean; writes: { key: string; body: Record<string, unknown>; version: string }[]; results: Map<string, ReceivingResult> };
 function originalFixture(): ReceivingWorkspace {
   const w = receivingFixture();const e: EffectiveRoute = { schemaVersion: 'LINEHAUL_EFFECTIVE_ROUTE_2', tripId: w.trip.id, tripVersion: w.trip.version, assignmentId: w.trip.assignment.id, assignmentVersion: w.trip.assignment.version, manifestId: w.trip.manifestId, manifestVersion: w.trip.manifestVersion, sealId: w.trip.seal.id, routeKind: 'ORIGINAL', routeVersion: 0, routeRevisionId: null, originalDestinationSiteId: w.trip.route.destinationSiteId, effectiveLeg: structuredClone(w.trip.route), continuationStatus: 'NOT_CAPTURED', continuations: [] };
   return { ...w, schemaVersion: 'LINEHAUL_RECEIVING_ROUTING_2', effectiveRoute: e, arrivalRoute: { ...structuredClone(e), tripVersion: w.arrival.tripVersion } };
@@ -31,6 +31,7 @@ async function fixture(page: Page, s: State) {
       const item = items.find(i => path.endsWith(i.parcelId));return item ? reply(item) : reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
     }
     if (path.endsWith('/incoming-trips')) {
+      if (s.missingFirstPage) return reply({ schemaVersion: 'LINEHAUL_RECEIVING_PAGE_ROUTING_2', siteId: currentSite, items: [], total: 1, nextAfter: null });
       const { seal, items, provenance, ...head } = s.w.trip;expect(provenance).toBe('LOCAL_TEST');
       const trip = { ...head, ...(s.beforeArrival ? { state: 'IN_TRANSIT', version: 4 } : {}), sealId: seal.id, itemCount: items.length };
       return reply({ schemaVersion: 'LINEHAUL_RECEIVING_PAGE_ROUTING_2', siteId: currentSite, items: [{ trip, effectiveRoute: { ...s.w.effectiveRoute, tripVersion: trip.version } }], total: 1, nextAfter: null });
@@ -427,4 +428,18 @@ test('a pending scan prevents partial receipt and reconciliation without discard
   await expect(reconcile).toBeEnabled();
   await scan(page, 'PARCEL', receivingFixture().trip.items[1].barcode);
   await expect(page.getByRole('button', { name: 'Xác nhận nhận 2 kiện hợp lệ' })).toBeEnabled();
+});
+
+test('a missing first page never masquerades as an empty receiving queue and reload can recover', async ({ page }) => {
+  const s = state();
+  s.missingFirstPage = true;
+  await fixture(page, s);
+  await expect(page.getByRole('alert')).toContainText('Tải lại');
+  await expect(page.getByText('Không có chuyến đến trong phạm vi hiện hành.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Mở / })).toHaveCount(0);
+  s.missingFirstPage = false;
+  await page.getByRole('button', { name: 'Tải lại danh sách' }).click();
+  await open(page);
+  await expect(page.getByRole('heading', { name: s.w.trip.code })).toBeVisible();
+  expect(s.writes).toHaveLength(0);
 });

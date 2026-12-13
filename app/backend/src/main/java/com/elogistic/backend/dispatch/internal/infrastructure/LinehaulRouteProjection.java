@@ -43,7 +43,15 @@ final class LinehaulRouteProjection {
             if(item==null||item.trip()==null)throw unavailable();validate(item.trip(),item.effectiveRoute());
             if(previous!=null&&previous.toString().compareTo(item.trip().id().toString())>=0)throw unavailable();previous=item.trip().id();
         }
-        if(value.nextAfter()!=null&&(value.items().size()!=limit||!Objects.equals(value.nextAfter(),previous)||value.items().isEmpty()))throw unavailable();
+        // The count covers all visible trips, including those before a cursor.
+        int size = value.items().size();
+        if (value.nextAfter() != null) {
+            if (size == 0 || size != limit || value.total() <= size || !value.nextAfter().equals(previous)) {
+                throw unavailable();
+            }
+        } else if (after == null && value.total() != size) {
+            throw unavailable();
+        }
         return value;
     }
     private static void validate(LinehaulPlanning.Summary t,LinehaulEffectiveRoute e){

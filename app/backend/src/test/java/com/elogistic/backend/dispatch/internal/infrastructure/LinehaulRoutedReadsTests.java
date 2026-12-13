@@ -57,6 +57,16 @@ class LinehaulRoutedReadsTests {
     @Test void wholePageProofAndCursorValidationNeverDropMalformedMembers(){
         var item=summary(value(true));var good=new LinehaulPlanning.RoutedPage("LINEHAUL_TRIP_PAGE_ROUTING_2",List.of(item),1,null);assertEquals(good,LinehaulRouteProjection.page(JSON.writeValueAsString(good),null,25));
         denied(TRANSFER_UNAVAILABLE,()->LinehaulRouteProjection.page(JSON.writeValueAsString(good),id(20),25));
+        var emptyTail = new LinehaulPlanning.RoutedPage(good.schemaVersion(), List.of(), 1, null);
+        assertEquals(emptyTail, LinehaulRouteProjection.page(JSON.writeValueAsString(emptyTail), id(20), 25));
+        var first = new LinehaulPlanning.RoutedPage(good.schemaVersion(), List.of(item), 2, id(20));
+        assertEquals(first, LinehaulRouteProjection.page(JSON.writeValueAsString(first), null, 1));
+        for (var malformed : List.of(emptyTail,
+                new LinehaulPlanning.RoutedPage(good.schemaVersion(), List.of(item), 2, null),
+                new LinehaulPlanning.RoutedPage(good.schemaVersion(), List.of(item), 1, id(20)))) {
+            denied(TRANSFER_UNAVAILABLE, () -> LinehaulRouteProjection.page(JSON.writeValueAsString(malformed), null, 1));
+        }
+        assertEquals(good, LinehaulRouteProjection.page(JSON.writeValueAsString(good), id(19), 1));
         for(var bad:List.of(new LinehaulPlanning.RoutedPage("UNKNOWN",List.of(),0,null),new LinehaulPlanning.RoutedPage("LINEHAUL_TRIP_PAGE_ROUTING_2",List.of(item,item),2,null),new LinehaulPlanning.RoutedPage("LINEHAUL_TRIP_PAGE_ROUTING_2",List.of(item),0,null),new LinehaulPlanning.RoutedPage("LINEHAUL_TRIP_PAGE_ROUTING_2",List.of(item),2,id(99))))denied(TRANSFER_UNAVAILABLE,()->LinehaulRouteProjection.page(JSON.writeValueAsString(bad),null,25));
     }
     @Test void disabledForeignAndUnsupportedPhysicalReadsNeverQuery()throws Exception{

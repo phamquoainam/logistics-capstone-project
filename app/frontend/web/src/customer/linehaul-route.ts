@@ -15,6 +15,24 @@ export function validRouteReference(value: RouteReference): boolean {
   return !!value && Object.keys(value).length === 2 && Object.hasOwn(value, 'routeVersion') && Object.hasOwn(value, 'routeRevisionId') && Number.isSafeInteger(value.routeVersion)
     && (value.routeVersion === 0 ? value.routeRevisionId === null : value.routeVersion > 0 && tripUuid(value.routeRevisionId));
 }
+export function validateRoutedTripPage(
+  items: readonly { trip: Pick<LifecycleSummary, 'id'> }[],
+  total: unknown, nextAfter: unknown, limit: number, after?: string,
+) {
+  if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < items.length || items.length > limit) return invalid();
+  let previous = after;
+  for (const { trip } of items) {
+    if (previous !== undefined && trip.id <= previous) return invalid();
+    previous = trip.id;
+  }
+  // Trips before a cursor count toward the total even when this page is empty.
+  if (nextAfter === null) {
+    if (after === undefined && total !== items.length) return invalid();
+  } else if (!tripUuid(nextAfter) || items.length !== limit || !items.length || nextAfter !== previous || total <= items.length) {
+    return invalid();
+  }
+}
+
 export function parseEffectiveRoute(value: unknown, trip: LifecycleTrip | LifecycleSummary): EffectiveRoute {
   const e = object(value, ['schemaVersion', 'tripId', 'tripVersion', 'assignmentId', 'assignmentVersion', 'manifestId', 'manifestVersion', 'sealId', 'routeKind', 'routeVersion', 'routeRevisionId', 'originalDestinationSiteId', 'effectiveLeg', 'continuationStatus', 'continuations']);
   if (e.schemaVersion !== 'LINEHAUL_EFFECTIVE_ROUTE_2' || e.tripId !== trip.id || e.tripVersion !== trip.version || e.assignmentId !== trip.assignment.id || e.assignmentVersion !== trip.assignment.version

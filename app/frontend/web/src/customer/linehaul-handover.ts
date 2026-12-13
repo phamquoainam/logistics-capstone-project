@@ -2,7 +2,7 @@ import { isLinehaulInstant, instantNanos } from './linehaul-time';
 import { CustomerApiError } from './client';
 import { parseHandoverTrip, parseOriginLifecycleTrip, tripUuid } from './linehaul-planning';
 import { parseRoutedOriginTrip, parseRoutedOriginSummary } from './linehaul-planning';
-import { parseEffectiveRoute, validRouteReference } from './linehaul-route';
+import { parseEffectiveRoute, validateRoutedTripPage, validRouteReference } from './linehaul-route';
 import type { EffectiveRoute, RouteReference } from './linehaul-route';
 import type { HandoverTrip, LifecycleSummary, LifecycleTrip } from './linehaul-planning';
 
@@ -86,9 +86,9 @@ function parseRoutedWorkspace(w: Record<string, unknown>, site: string, id?: str
 }
 export function parseRoutedHandoverPage(value: unknown, site: string, limit: number, after?: string): RoutedHandoverPage {
   const p = object(value, ['schemaVersion', 'siteId', 'items', 'total', 'nextAfter', 'canHandover']);
-  if (p.schemaVersion !== 'LINEHAUL_HANDOVER_PAGE_ROUTING_2' || p.siteId !== site || typeof p.canHandover !== 'boolean' || !Array.isArray(p.items) || p.items.length > limit || !Number.isSafeInteger(p.total) || Number(p.total) < p.items.length || p.nextAfter !== null && !tripUuid(p.nextAfter)) return invalid();
+  if (p.schemaVersion !== 'LINEHAUL_HANDOVER_PAGE_ROUTING_2' || p.siteId !== site || typeof p.canHandover !== 'boolean' || !Array.isArray(p.items) || p.items.length > limit) return invalid();
   const items = p.items.map(value => { const i = object(value, ['trip', 'effectiveRoute']), trip = parseRoutedOriginSummary(i.trip, site);return { trip, effectiveRoute: parseEffectiveRoute(i.effectiveRoute, trip) }; });
-  if (items.some((i, n) => after !== undefined && i.trip.id <= after || n > 0 && i.trip.id <= items[n - 1].trip.id) || p.nextAfter !== null && (items.length !== limit || p.nextAfter !== items.at(-1)?.trip.id)) return invalid();
+  validateRoutedTripPage(items, p.total, p.nextAfter, limit, after);
   return { ...p, items } as RoutedHandoverPage;
 }
 export function validRoutedHandoverCommand(operation: HandoverOperation, command: RoutedHandoverCommand): boolean { return validHandoverCommand(operation, command) && validRouteReference(command.routing); }

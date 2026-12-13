@@ -86,6 +86,15 @@ test('routed handover keeps original route separate and accepts only its explici
   expect(parseRoutedHandoverPage(p, site, 25).items[0].trip.id).toBe(w.trip.id);
   for (const bad of [{ ...p, items: [head] }, { ...p, nextAfter: id(99) }, { ...p, items: [p.items[0], p.items[0]] }, { ...p, siteId: id(99) }]) expect(() => parseRoutedHandoverPage(bad, site, 25)).toThrow();
   expect(() => parseRoutedHandoverPage(p, site, 25, w.trip.id)).toThrow();
+  const emptyTail = { ...p, items: [] };
+  const truncated = { ...p, total: 2 };
+  const phantomNext = { ...p, nextAfter: w.trip.id };
+  for (const bad of [emptyTail, truncated, phantomNext]) {
+    expect(() => parseRoutedHandoverPage(bad, site, 1)).toThrow('RESPONSE_INVALID');
+  }
+  expect(parseRoutedHandoverPage({ ...truncated, nextAfter: w.trip.id }, site, 1).nextAfter).toBe(w.trip.id);
+  expect(parseRoutedHandoverPage(emptyTail, site, 1, w.trip.id).items).toHaveLength(0);
+
 });
 test('routed wire denies stale mismatched nullable coercions and incomplete or cyclic continuation sources', () => {
   const w = routed(), e = w.effectiveRoute;

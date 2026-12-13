@@ -1,7 +1,7 @@
 import { isLinehaulInstant as date, instantNanos } from './linehaul-time';
 import { CustomerApiError } from './client';
 import { parseIncomingTrip, parseRoutedOriginTrip, parseRoutedOriginSummary, tripUuid } from './linehaul-planning';
-import { parseEffectiveRoute, validRouteReference } from './linehaul-route';
+import { parseEffectiveRoute, validateRoutedTripPage, validRouteReference } from './linehaul-route';
 import type { EffectiveRoute, RouteReference } from './linehaul-route';
 import type { LifecycleTrip, LifecycleSummary } from './linehaul-planning';
 
@@ -134,9 +134,9 @@ export function parseRoutedReceivingWorkspace(value: unknown, site: string, id?:
 }
 export function parseRoutedIncomingPage(value: unknown, site: string, limit: number, after?: string): RoutedReceivingPage {
   const p = object(value, ['schemaVersion', 'siteId', 'items', 'total', 'nextAfter']);
-  if (p.schemaVersion !== 'LINEHAUL_RECEIVING_PAGE_ROUTING_2' || p.siteId !== site || !Number.isSafeInteger(p.total) || Number(p.total) < 0 || p.nextAfter !== null && !tripUuid(p.nextAfter)) return invalid();
+  if (p.schemaVersion !== 'LINEHAUL_RECEIVING_PAGE_ROUTING_2' || p.siteId !== site) return invalid();
   const items = list(p.items, limit).map(value => { const item = object(value, ['trip', 'effectiveRoute']), trip = parseRoutedOriginSummary(item.trip, originalOrigin(item.trip)), effectiveRoute = parseEffectiveRoute(item.effectiveRoute, trip);if (effectiveRoute.effectiveLeg.destinationSiteId !== site) return invalid();return { trip, effectiveRoute }; });
-  if (Number(p.total) < items.length || items.some((x, n) => after !== undefined && x.trip.id <= after || n > 0 && x.trip.id <= items[n - 1].trip.id) || p.nextAfter !== null && (items.length !== limit || p.nextAfter !== items.at(-1)?.trip.id)) return invalid();
+  validateRoutedTripPage(items, p.total, p.nextAfter, limit, after);
   return { ...p, items } as RoutedReceivingPage;
 }
 export function parseRoutedReceivingResult(value: unknown, site: string, key: string, operation: ReceivingOperation, command: RoutedReceivingCommand): RoutedReceivingResult {

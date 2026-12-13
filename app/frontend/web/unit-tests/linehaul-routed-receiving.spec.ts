@@ -35,6 +35,15 @@ test('routed receiving page checks current Site and exact sorted cursor rather t
   expect(parseRoutedIncomingPage({ ...page, items: [] }, receiver, 1, w.trip.id).total).toBe(1);
   for (const bad of [{ ...page, siteId: site }, { ...page, total: 0 }, { ...page, total: '1' }, { ...page, items: [row, row] }, { ...page, nextAfter: id(99) }, { ...page, items: [{ ...row, effectiveRoute: null }] }, { ...page, unavailable: true }]) expect(() => parseRoutedIncomingPage(bad, receiver, 1)).toThrow('RESPONSE_INVALID');
   expect(() => parseRoutedIncomingPage(page, receiver, 1, w.trip.id)).toThrow('RESPONSE_INVALID');
+  const emptyTail = { ...page, items: [] };
+  const truncated = { ...page, total: 2 };
+  const phantomNext = { ...page, nextAfter: w.trip.id };
+  for (const bad of [emptyTail, truncated, phantomNext]) {
+    expect(() => parseRoutedIncomingPage(bad, receiver, 1)).toThrow('RESPONSE_INVALID');
+  }
+  expect(parseRoutedIncomingPage({ ...truncated, nextAfter: w.trip.id }, receiver, 1).nextAfter).toBe(w.trip.id);
+  expect(parseRoutedIncomingPage(emptyTail, receiver, 1, w.trip.id).items).toHaveLength(0);
+
 });
 test('routed command receipts bind captured proof original key version and references for replay and recovery', () => {
   const w = routedPartialFixture();const command: RoutedReceivingCommand = { tripId: w.trip.id, expectedVersion: 6, scan: null, scanIds: [id(21), id(22)], damagedParcelIds: null, routing: { routeVersion: 1, routeRevisionId: id(74) } };
