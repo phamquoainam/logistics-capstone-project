@@ -560,3 +560,33 @@ test('receiving clears a saved receipt on denial while the other read is pending
   await expect(page.getByLabel('Mã quét', { exact: true })).toBeVisible();
   await checkReceiptDenial(page, '/incoming-trips', '/receiving', () => submitSeal(page, receivingFixture().trip.seal.id), /^Điểm tiếp nhận/);
 });
+
+test('inventory distinguishes an edited barcode from the applied query and returns focus to the selected row', async ({ page }) => {
+  const s = state();
+  const [item, other] = s.w.trip.items;
+  s.w.destinationHeldParcelIds = [item.parcelId];
+  await fixture(page, s);
+  await page.setViewportSize({ width: 390, height: 660 });
+  await page.goto('/ops/inventory');
+  const query = page.getByLabel('Mã kiện', { exact: true });
+  await query.fill(item.barcode);
+  await page.getByRole('button', { name: 'Xem tồn kho', exact: true }).click();
+  const row = page.getByRole('button', { name: 'Xem kiện ' + item.barcode });
+  await row.focus();
+  await row.press('Enter');
+  const heading = page.getByRole('heading', { name: 'Chi tiết kiện' });
+  await expect(heading).toBeVisible();
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await page.getByRole('button', { name: 'Đóng chi tiết' }).click();
+  await expect(row).toBeFocused();
+  await query.fill(other.barcode);
+  await expect(query).toHaveAccessibleDescription(/chưa áp dụng/i);
+  const summary = page.locator('.si-results');
+  await expect(summary).toContainText(item.barcode);
+  await expect(summary).not.toContainText(other.barcode);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await query.fill(item.barcode);
+  await expect(query).toHaveAccessibleDescription('');
+  await expect(row).toBeVisible();
+});
