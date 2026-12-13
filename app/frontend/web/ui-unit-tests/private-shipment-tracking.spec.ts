@@ -24,7 +24,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
     wrongQuotedLength: false,
     wrongShipmentCode: false,
     emptyPage: undefined as 'first' | 'continuation' | undefined,
-    managementMismatch: undefined as 'parcel' | 'preparation' | 'station' | 'obligation' | undefined,
+    managementMismatch: undefined as 'parcel' | 'preparation' | 'station' | 'obligation' | 'channel' | 'source reference' | undefined,
     delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, invalidDeliveryDate: false, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null, afterEventGate: undefined as Promise<void> | undefined }, calls: URL[] = [];
   const event = (n: number, type = 'HANDOVER_CONFIRMED') => ({ id: toolsId(900 + n), type, occurredAt: '2026-12-04T01:00:00Z', siteCode: ['ARRIVED', 'RECEIVING_CONFIRMED'].includes(type) ? 'DEST-HUB' : 'CURRENT-ORIGIN', parcelIds: [state.foreign ? toolsId(9999) : shipment.parcels[0].id] });
   await context.route('**/api/v1/**', async route => {
@@ -81,7 +81,10 @@ async function setup(context: BrowserContext, business = false, multi = false) {
       } else if (state.managementMismatch === 'obligation') {
         snapshot.obligation.id = toolsId(7790);
       }
-      const item = { ...toolsItem(), record: snapshot, status: 'AT_STATION' as const, handling: station }, data = toolsPage([item]);
+      const item = { ...toolsItem(), record: snapshot, status: 'AT_STATION' as const, handling: station };
+      if (state.managementMismatch === 'channel') item.source.sourceChannel = 'OTHER';
+      if (state.managementMismatch === 'source reference') item.source.sourceOrderReference = 'OTHER-ORDER';
+      const data = toolsPage([item]);
       data.schemaVersion = 'ORGANIZATION_MANAGEMENT_2'; data.summary.waitingForHandover = '0'; return reply(data);
     }
     if (business && path === base + '/shipment-preparations/' + toolsItem().record.shipment.preparationId) return reply({ ...toolsDraft(), input: shipment.input, state: 'BOOKED', version: 2, allowedActions: [] }, 200, '"v2"');
@@ -467,7 +470,7 @@ test('leaving the Business timeline cancels the legacy fallback after a late 503
   expect(api.calls.map(url => url.searchParams.get('schemaVersion'))).toEqual(['PRIVATE_LINEHAUL_TRACKING_2']);
 });
 
-for (const mismatch of ['parcel', 'preparation', 'station', 'obligation'] as const) {
+for (const mismatch of ['parcel', 'preparation', 'station', 'obligation', 'channel', 'source reference'] as const) {
   test('Business rejects conflicting ' + mismatch + ' in the Station record before opening Tracking', async ({ page, context }) => {
     const api = await setup(context, true, true);
     api.state.managementMismatch = mismatch;
