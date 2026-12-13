@@ -1,6 +1,7 @@
 import { quoteMatchesDraft } from './business-shipping-tools';
 import { parcelServiceIssues, quotedFeeBreakdown, quoteMatchesParcels } from './shipping-entry';
 import { ShipmentManagement } from './ShipmentManagement';
+import { ShipmentTrackingBoundary } from './PrivateShipmentTimeline';
 import { HandlingBadge, HandlingDetail, useShipmentHandling } from './ShipmentHandling';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -125,7 +126,7 @@ export function PersonalShipmentManagement({ lookup = false, draftView }: { look
 }
 export function PilotShipmentDetail() {
   const { id = '' } = useParams();
-  return <ShipmentDetail key={id} id={id} />;
+  return <ShipmentTrackingBoundary key={id}><ShipmentDetail id={id} /></ShipmentTrackingBoundary>;
 }
 function ShipmentDetail({ id }: { id: string }) {
   const [detailParameters, setDetailParameters] = useSearchParams(), location = useLocation();
@@ -137,13 +138,17 @@ function ShipmentDetail({ id }: { id: string }) {
   const tabIndex = detailTabs.indexOf(detailParameters.get('tab') as typeof detailTabs[number]), tab = tabIndex < 0 ? 0 : tabIndex;
   function selectTab(index: number) { const next = new URLSearchParams(detailParameters); if (index === 0) next.delete('tab'); else next.set('tab', detailTabs[index]); setDetailParameters(next, { replace: true, state: location.state }); }
   useEffect(() => { let active = true; setData(undefined); setError(''); customerClient.readPilotShipment(id).then(v => { if (active) setData(v); }).catch(async e => { if (e instanceof CustomerApiError && e.status === 404) { try { const legacy = await customerClient.readShippingDraft(id); if (active) navigate('/personal/drafts/' + legacy.id, { replace: true }); return; } catch { /* Only known404 permits legacy read fallback, never a mutation. */ } } if (active) setError(errorMessage(e)); }); return () => { active = false; }; }, [id, revision, navigate]);
+  function focusTab(index: number) {
+    selectTab(index);
+    document.getElementById('pilot-detail-tab-' + index)?.focus();
+  }
   const tabs = ['Tổng quan', 'Kiện hàng', 'Hành trình', 'Lấy hàng & Giao hàng', 'Cước & COD', 'Chứng từ', 'Yêu cầu & Hỗ trợ', 'Lịch sử'];
   return <section className="sd-page"><div className="pw-page-heading"><div><span className="pw-eyebrow">VẬN ĐƠN</span><h1 tabIndex={-1}>Chi tiết vận đơn</h1></div><Link className="pw-secondary" to={analyticsReturn ?? listReturn ?? '/personal/shipments'} state={location.state}>{analyticsReturn ? /^\/personal\/overview(?:\?|$)/.test(analyticsReturn) ? 'Về Tổng quan' : 'Quay lại danh sách' : listReturn?.startsWith('/personal/labels') ? 'Danh sách nhãn' : listReturn?.startsWith('/personal/lookup') ? 'Về tra cứu' : 'Danh sách vận đơn'}</Link></div>
     {error ? <div className="cp-notice cp-error"><p role="alert">{error}</p><button onClick={() => setRevision(v => v + 1)}>Tải lại chi tiết vận đơn</button></div> : !data ? <p role="status">Đang tải vận đơn…</p> : <>
       <div className="pb-shipment-heading"><h2 className="pb-code">{data.shipment.code}</h2><HandlingBadge source={source} /><span className="pb-unpaid">UNPAID</span><button type="button" className="sd-link" onClick={source.reload}>Làm mới trạng thái</button></div>
-      <div className="sd-tabs" role="tablist" aria-label="Chi tiết vận đơn">{tabs.map((name, i) => <button role="tab" tabIndex={tab === i ? 0 : -1} aria-selected={tab === i} aria-controls="pilot-detail-panel" id={'pilot-detail-tab-' + i} key={name} onClick={() => selectTab(i)} onKeyDown={event => { const next = event.key === 'ArrowRight' ? (i + 1) % tabs.length : event.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : undefined; if (next !== undefined) { event.preventDefault(); selectTab(next); document.getElementById('pilot-detail-tab-' + next)?.focus(); } }}>{name}</button>)}</div>
+      <div className="sd-tabs" role="tablist" aria-label="Chi tiết vận đơn">{tabs.map((name, i) => <button role="tab" tabIndex={tab === i ? 0 : -1} aria-selected={tab === i} aria-controls="pilot-detail-panel" id={'pilot-detail-tab-' + i} key={name} onClick={() => selectTab(i)} onKeyDown={event => { const next = event.key === 'ArrowRight' ? (i + 1) % tabs.length : event.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : undefined; if (next !== undefined) { event.preventDefault(); focusTab(next); } }}>{name}</button>)}</div>
       <section className="pw-panel sd-detail" id="pilot-detail-panel" role="tabpanel" aria-labelledby={'pilot-detail-tab-' + tab}>
-        {[1, 2, 3, 5, 7].includes(tab) ? <HandlingDetail shipment={data.shipment} tab={tab} source={source} /> : tab === 0 ? <>
+        {[1, 2, 3, 5, 7].includes(tab) ? <HandlingDetail shipment={data.shipment} tab={tab} source={source} onViewTracking={() => focusTab(detailTabs.indexOf('tracking'))} /> : tab === 0 ? <>
           <h2>{data.shipment.input.reference ?? 'Thông tin vận đơn'}</h2><dl className="se-facts"><div><dt>Ngày Booking</dt><dd>{shipmentDate(data.shipment.createdAt)}</dd></div><div><dt>Dịch vụ / tuyến</dt><dd>Đường bộ tiêu chuẩn · {data.shipment.quote.route.originCode} → {data.shipment.quote.route.destinationCode}</dd></div><div><dt>Hình thức bàn giao</dt><dd>Station Drop-off · {data.shipment.quote.route.dropOffCode}</dd></div><div><dt>Số kiện</dt><dd>{data.shipment.parcels.length}</dd></div><div><dt>ETA</dt><dd>Chưa có cam kết thời gian giao</dd></div></dl>
           {(['sender', 'recipient'] as const).map((kind, i) => <div key={kind} className="sd-contact-summary"><h3>{i === 0 ? 'Người gửi' : 'Người nhận'} · Địa chỉ tự khai, chưa xác minh</h3><p>{data.shipment.input[kind].name} · {data.shipment.input[kind].phone}</p><address>{data.shipment.input[kind].address.addressLine}, {data.shipment.input[kind].address.locality}, {data.shipment.input[kind].address.administrativeArea}</address></div>)}
           {data.shipment.input.instructions && <p className="se-review-note"><strong>Ghi chú:</strong> {data.shipment.input.instructions}</p>}<p className="pw-small">Thông tin được chụp tại Booking; thay đổi sổ địa chỉ không sửa vận đơn này. Customer không thể trực tiếp sửa Tracking hoặc hủy Shipment sau tiếp nhận.</p>

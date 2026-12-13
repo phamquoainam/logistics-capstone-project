@@ -523,3 +523,183 @@ expectations, not full CI PASS. The same three container owners/lifecycle, origi
 cases, status/skip/privacy guards and frozen migrations remain. Full exact-head CI,
 normal integration, real owning-source/worker composition and runtime/postmerge
 acceptance remain required; this contribution does not complete CUS-05.f or M3/M4.
+
+
+## Courier credential origin isolation - P0 remediation
+
+Persisted refresh credentials use an origin-scoped SecureStore v2 key and a closed
+{version:2,origin,audience:COURIER,refreshToken} envelope. The configured root HTTPS
+origin is canonicalized once (host/default port); credentials, query, fragment and
+path prefixes are rejected. The Native client exposes its fixed origin; App binds
+the OS store to that same trusted configuration and remounts its full private
+session subtree on endpoint change. A bound client refuses mismatched or unbound
+storage before any credential read/network request. Unbound OS stores cannot read
+or write refresh material. Unknown legacy/global or malformed/mismatched values
+are never forwarded, guessed, migrated or erased. Other origins' valid credentials
+and all release/linehaul/POD journals/photos remain independent.
+
+Per-origin OS operations serialize across store instances. Session lifecycle epochs
+invalidate late restore/refresh/login/logout/context results; App retires the old
+manager without deleting the old origin's credentials. A stale failure cannot clear
+newer credentials, and an old refresh cannot resurrect a logged-out session.
+Same-origin refresh rotation, single-flight refresh and logout remain mandatory;
+access tokens stay memory-only and storage unavailability has no plaintext fallback.
+The existing private in-memory API/store adapter pair remains caller-owned; actual
+Native HTTPS clients always expose origin metadata and require matching storage.
+
+Nine additive actual-client/manager/SecureStore-adapter component cases cover
+same-origin restore/rotation/logout, cross-origin0requests, legacy/malformed scope,
+normalization, in-flight restore/dispose, refresh/logout, old restore/new login,
+in-flight logout/new origin and App endpoint replacement. Synthetic vault/fetch
+only; not real tokens, network, device acceptance or an Identity/IAM/API change.
+New shared helper: app/frontend/mobile/src/platform/api/courierOrigin.ts.
+
+
+<a id="native-identity-m0-hooks"></a>
+## Focused M0 Native Identity hooks — SOURCE/TEST, 09/12/2026
+
+[Triết's smallest input request](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7538614423)
+is implemented in the existing synchronous, owner-thread
+[Trip test Host](../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/LinehaulIncidentNativeHttpsHost.java).
+The [test-only control](../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/CourierNativeIdentityControl.java)
+uses the SAME existing fixture Customer, Driver, finite grants and genuine IAM
+engine. It adds no Main provider/endpoint, DB function/privilege, account,
+policy, regrant or named-target activation. Handling-r2 is independent.
+
+| Owner-thread Host call | Exact output / permitted effect |
+|---|---|
+| `customerControl()` | Existing verified Customer account ID and its existing transient credential, for private owner-bound payload only. Customer is checked ACTIVE/verified without a Staff principal in the SAME database. Credential `toString()` is redacted; the password is registered in private credential-audit inputs. No enrollment or extra comparator account is created by this hook. |
+| `identitySnapshot()` | Read-only, consistent PG snapshot of the exact Driver account/version/security/state, Staff purpose/state/environment, credential-presence/verification booleans, exact grant/site IDs/state/version/original dates, COURIER session IDs/security/deadlines/revocation, refresh IDs/session/deadline/revocation and the selected grant's actual revoke command key. It exposes no token/hash, email, database handle or command capability. Bounded overflow is unavailable, never truncated into an apparently complete result. |
+| `revokeAdmission()` | Exactly one existing `REVOKE_SITE` Workforce command for the original origin `LINEHAUL_INCIDENT_REPORT` grant, using the existing owning Root admission. It requires an actual open current Native session. The post-command snapshot verifies only this grant became REVOKED/version+1, all grant IDs/original expiries stayed exact, account/security versions advanced once, all old Native sessions/refreshes were revoked, and the genuine receipt key matches. Repeated calls return the same immutable result; no regrant/renewal or caller-selected account/action is accepted. |
+
+All three calls require the original owner thread and original fixed deadline;
+the Host additionally requires its actual prepared descriptor/process to remain
+current. Foreign-thread, closed, expired, absent-source or wrong-principal access
+fails closed. Closing the Host/control drops its private callbacks and references.
+The existing parent fixture cleans every remaining original grant; it verifies
+an already-revoked selected grant instead of issuing a second revoke. Existing
+same-record report/Ops/PG checks remain mandatory.
+
+Consumer sequence: use the Customer input for actual App N02/UI01; record Driver
+snapshots immediately around actual installed login/logout for U01/D01; first open
+the protected task, then invoke `revokeAdmission()` on the owner thread for N01,
+and observe the NEXT real App request denial plus private-context clearing.
+Persist actual IDs and before/after device/API/PG observations privately. These
+inputs and component tests do not prove device criteria by themselves. N03 and
+pending/original-key/unknown404 recovery remain independently executable.
+
+The narrow SDK build adds this control to the ordered length-prefixed compiled
+helper aggregate (12 owning classes). Bind the actual consumed source, actual
+JAR/helper/certificate/APK tuple for any later authorized run; never relabel the
+4347/6b/11-class aggregate or an old APK. This source handoff starts no certificate,
+APK activation, Native/shared window, cap increase or named-target migration.
+Actual focused results/current source and remaining CI/device/merge evidence are
+published in the [existing M0 handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7530625253).
+
+
+Focused component qualification: **11 PASS / 0 skip**, including eight existing
+SDK descriptor/TLS/lifetime cases, two new control boundary cases and the SAME
+existing genuine Customer/Booking/Intake/Seal/Planning → Driver login/report →
+existing IAM revoke → exact grant/session read-back case (245.675s). Original
+expiry, all other grant records and original report/physical business invariants
+are retained. Exact five-stage lifecycle, actual owned PG/Ryuk/volume/run-label
+absence and the canonical credential audit passed. The existing generated-DB and
+JWT/refresh registries stay strict; the old Customer credential uses the separate
+closed `native-customer-control-secrets.json` private audit input. Exact mandatory
+catalog adds only these three new Java identities; all old identities/skips stay.
+These are scoped source/component results, not installed-device or full hosted
+CI/merge/postmerge PASS. Current guard-run disposition and exact source remain in
+the existing handoff linked above.
+
+<a id="native-auth-only-m0-runner"></a>
+## Independent auth-only M0 runner — SOURCE/TEST, 09/12/2026
+
+[Triet's concrete request](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7541090428)
+needs the three existing Identity controls without an upstream Booking/Intake/Seal
+browser prerequisite. This test-only increment reuses those controls unchanged;
+it does not remove full business/Native CUR-06 acceptance or infer that the
+reported Operations receipt timeout is a product defect.
+
+Entrypoint:
+`com.elogistic.backend.identity.internal.infrastructure.CourierNativeAuthOnlyHttpsRuntime`
+from **the exact owning `app/backend` working directory**, after Java21 compilation
+and Main packaging. Required properties remain `task.c.enabled=true`,
+`demo.test.database=postgres`, `test.pod.full-application=true` and the actual
+`test.pod.full-application-jar`. Task-C private directory/execution ID, pinned
+PG18/Ryuk isolation, opt-in and canonical privacy/cleanup policy are unchanged.
+`verify` runs actual HTTPS/JWT/profile/logout/revoke/refresh Source/Test checks;
+an owning test consumer class is the alternate sole argument.
+
+External consumer implements package-local
+`CourierNativeAuthOnlyHttpsHost.Consumer.accept(CourierNativeAuthOnlyHttpsHost host)`.
+It additionally requires `test.pod.native-host-prepared` from the existing PREPARED
+TLS/source/compiled-helper/JAR descriptor **before** any cohort creation/APK build.
+Bind the actual fresh APK to that exact tuple. There is no dummy or nullable Trip
+context, fake task, report ID, transport action or report prerequisite. The Host
+exposes `origin()`, `publicDescriptor()`, `publicCertificate()`, `tls()`, transient
+redacted `credentials()` and the SAME `customerControl()`, `identitySnapshot()`,
+`revokeAdmission()` controls. It never exposes a DataSource, owner role or generic
+IAM command. All calls require the original owner thread, actual live Main process,
+original finite deadline and current descriptor. Closure retires secrets/controls
+and the one-shot preparation; it cannot renew or reopen the original lease.
+
+The isolated fixture uses existing Root/Admin onboarding, public verified Customer
+enrollment, existing genuine Network Site commands and SYSTEM Workforce invitation
+plus actual SMTP proof activation. It supplies only the original six finite
+Source/Test prerequisites: SITE_READ, LINEHAUL_TRIP_READ and LINEHAUL_INCIDENT_REPORT
+at two actual Sites, one original 900-second expiry. There are no additional named
+principals, shared-target scopes/windows, grants, API/schema/SQL/Runtime privileges
+or trust authority. The disposable cohort's ephemeral fixture identities are new
+owned test inputs, never installed onto named19443/5743. Preparation/build precedes
+the fixed grant clock; there is no automatic renewal.
+
+The actual protected `/api/v1/courier-auth/me` read is sufficient to observe
+next-request invalidation after the existing selected REPORT grant revoke.
+No Booking, Quote, Parcel, obligation, custody movement, Manifest, Trip or incident
+report is created: owning private read-back verifies all nine commercial/physical
+tables remain empty before/after the callback and cleanup. Business gates are OFF.
+The existing Customer input is checked before use; a Customer cannot gain Courier
+admission. Existing full incident/report SDK acceptance remains independent.
+
+Cleanup walks **all** original grants even if a consumer fails. An already-revoked
+selected grant is checked against exact original account/Site/action/dates,
+version+1 and its actual original Workforce revoke receipt; it is not revoked
+twice. Remaining grants use the existing genuine IAM engine. Zero ACTIVE Driver
+grants and zero unrevoked COURIER sessions/refreshes plus empty business facts are
+verified before releasing the owned DB. Canonical five-stage and actual PG/Ryuk/
+volume/run-label absence plus credential audit remain required qualification.
+
+Current exact source/evidence and readiness are published in the
+[existing M0 handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7530625253).
+Scoped runner/API/component evidence is not installed Native U01/D01/N01/N02/N03,
+fullM0, hosted CI, protected merge or postmerge PASS. Historical a98 hooks/6b Native
+success and failed CLOSED preparations retain their original source/binding.
+
+
+<a id="support-own-receipt-admission-20261209"></a>
+### Existing SUPPORT own-command receipt transport
+
+Nam request/contract b88d00d6978f620794d728d93ac9bfbce3831df0 extends the already
+accepted scoped receipt recovery transport. Identity adds only the existing
+SUPPORT chain matcher `/api/v1/support-operations/receipts/*/*` and closed GET
+`/receipts/(ASSIGN|TRANSITION)/[0-9a-f-]{36}`. No method, operation, purpose,
+issuer, session, grant, role, schema, DB ACL, target or activation authority is added.
+Defaults remain disabled and the same current Staff SUPPORT admission runs before
+any handler. Unsupported methods/operations stay denied; Customer/other-purpose
+credentials do not fall back into Staff admission.
+
+Nam owns the original-actor-only Orders receipt reader, HTTP key/query validation,
+client/UI and genuine business consumer acceptance. ASSIGN still needs current
+SUPPORT_TRIAGE; TRANSITION needs current SUPPORT_HANDLE and the exact current
+assignment. Immutable own receipt metadata never grants current Ticket visibility
+or proves assignment currentness. See the [accepted transport clarification](https://github.com/phamquoainam/logistics-capstone-project/blob/b88d00d6978f620794d728d93ac9bfbce3831df0/docs/implementation/personal-support-ticket-contract.proposed.md#staff-receipt-transport-correction--sup-01-2026-12-09)
+in Nam's b88 source; it is an owning dependency reference, not a new decision gate.
+
+Verification: unchanged Main reproduced the missing-path regression RED; corrected
+source passes 61 guard/configuration/security/Architecture cases, 0skip, including
+an actual Spring FilterChainProxy built from ProductionStaffWebConfiguration that
+routes both receipt paths to the existing default-off SUPPORT guard before any
+handler. The closed GET allowlist rejects other operations/methods and malformed
+paths. No full Orders receipt, installed Native, shared-target or FullDoD claim;
+Nam's current filter-chain PG/consumer verification and final required CI/legal
+merge/postmerge remain independently required. All named windows stay CLOSED.

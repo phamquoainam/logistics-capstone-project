@@ -20,12 +20,17 @@ public final class JdbcShipmentNoticeRecipients implements ShipmentNoticeRecipie
         this.source=Objects.requireNonNull(source);this.jdbc=new JdbcTemplate(source);this.workspaces=Objects.requireNonNull(workspaces);this.enabled=enabled;this.environment=Objects.requireNonNull(environment);
     }
     private static boolean id(UUID value){return value!=null&&!value.equals(new UUID(0,0));}
-    private Object currentResource(Access access,UUID org){
+    private ConnectionHolder physical(Access access, UUID org) {
         Object resource=TransactionSynchronizationManager.getResource(source);
         if(!enabled||access==null||!id(org)||!TransactionSynchronizationManager.isActualTransactionActive()||!(resource instanceof ConnectionHolder holder))throw new Unavailable();
         try{if(holder.getConnection().getAutoCommit()||holder.getConnection().getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)throw new Unavailable();}
         catch(SQLException unavailable){throw new Unavailable();}
-        access.requireCurrent(resource,org);return resource;
+        return holder;
+    }
+    private ConnectionHolder currentResource(Access access, UUID org) {
+        var holder = physical(access, org);
+        access.requireCurrent(holder, org);
+        return holder;
     }
     @Override public Optional<UUID> initialOwnerReference(Access access,UUID org){
         Object resource=currentResource(access,org);
@@ -39,25 +44,62 @@ public final class JdbcShipmentNoticeRecipients implements ShipmentNoticeRecipie
             if(currentResource(access,org)!=resource)throw new Unavailable();return found.stream().findFirst();
         }catch(DataAccessException unavailable){throw new Unavailable();}
     }
-    @Override public boolean current(Access access,UUID org,UUID recipient,UUID facility){
-        Object resource=currentResource(access,org);
-        if(!id(recipient)||facility!=null&&!id(facility))throw new Unavailable();
-        if(!access.eligibleAccount(recipient)){if(currentResource(access,org)!=resource)throw new Unavailable();return false;}
-        var owner=initialOwnerReference(access,org);
-        if(owner.isEmpty()||!owner.get().equals(recipient))return false;
-        // Derived initial Owner only, private to this read verification. This is
-        // not a native CustomerAdmission.Context or a publicly usable mutation access.
-        var read=new BusinessWorkspaces.Access(){
-            public UUID accountId(){requireCurrent();return recipient;}
-            public void requireCurrent(){if(currentResource(access,org)!=resource)throw new Unavailable();}
-            public boolean eligibleAccount(UUID value){requireCurrent();return access.eligibleAccount(value);}
-        };
-        try{
-            boolean allowed=workspaces.inOrganization(read,org,scope->{scope.requireInitialOwner();scope.requireActiveFacility(facility);boolean yes=scope.permits("shipment.draft.read",facility);scope.requireCurrent();return yes;});
-            if(currentResource(access,org)!=resource)throw new Unavailable();return allowed;
-        }catch(BusinessWorkspaces.Failure failure){
-            if("BUSINESS_CONTEXT_UNAVAILABLE".equals(failure.getMessage())){if(currentResource(access,org)!=resource)throw new Unavailable();return false;}
+    @Override public boolean current(Access access, UUID org, UUID recipient, UUID facility) {
+        var resource = currentResource(access, org);
+        var connection = resource.getConnection();
+        var thread = Thread.currentThread();
+        if (!id(recipient) || facility != null && !id(facility)) throw new Unavailable();
+        if (!access.eligibleAccount(recipient)) {
+            if (currentResource(access, org) != resource) throw new Unavailable();
+            return false;
+        }
+        var owner = initialOwnerReference(access, org);
+        if (owner.isEmpty() || !owner.get().equals(recipient)) return false;
+
+        // Discovery just revalidated the full source. Bound this derived access
+        // to one synchronous, locked workspace read. Internal scope checks must
+        // not recursively rediscover the Shipment via Identity. No eligibility
+        // result is cached; consult the real Identity view for the exact owner.
+        class WorkspaceRead implements BusinessWorkspaces.Access {
+            private boolean live = true;
+
+            @Override public void requireCurrent() {
+                if (!live || Thread.currentThread() != thread || physical(access, org) != resource
+                        || resource.getConnection() != connection) throw new Unavailable();
+            }
+            @Override public UUID accountId() { requireCurrent(); return recipient; }
+            @Override public boolean eligibleAccount(UUID value) {
+                requireCurrent();
+                if (!recipient.equals(value)) throw new Unavailable();
+                return access.eligibleAccount(value);
+            }
+        }
+        var read = new WorkspaceRead();
+        boolean allowed;
+        try {
+            read.requireCurrent();
+            allowed = workspaces.inOrganization(read, org, scope -> {
+                // The workspace lock may have waited. Recheck the owning
+                // proof after admission, before using any permission.
+                read.requireCurrent();
+                access.requireCurrent(resource, org);
+                scope.requireInitialOwner();
+                scope.requireActiveFacility(facility);
+                boolean permitted = scope.permits("shipment.draft.read", facility);
+                scope.requireCurrent();
+                return permitted;
+            });
+        } catch (BusinessWorkspaces.Failure failure) {
+            if (!"BUSINESS_CONTEXT_UNAVAILABLE".equals(failure.getMessage())) throw new Unavailable();
+            allowed = false;
+        } catch (DataAccessException failure) {
             throw new Unavailable();
-        }catch(DataAccessException unavailable){throw new Unavailable();}
+        } finally {
+            read.live = false;
+        }
+        // Recheck even on denial so an outage cannot become a permanent block.
+        if (Thread.currentThread() != thread || currentResource(access, org) != resource
+                || resource.getConnection() != connection) throw new Unavailable();
+        return allowed;
     }
 }

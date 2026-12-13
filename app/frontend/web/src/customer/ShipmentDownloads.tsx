@@ -4,7 +4,7 @@ import type { ManagementPage } from './client';
 import { labelZip, managementCsv } from './shipment-management';
 import type { ManagementColumn } from './shipment-management';
 
-export function ShipmentDownloads({ data, selected, columns, query }: { data: ManagementPage; selected: string[]; columns: ManagementColumn[]; query: string }) {
+export function ShipmentDownloads({ data, selected, columns, query, onLabelRequest }: { onLabelRequest?: () => void; data: ManagementPage; selected: string[]; columns: ManagementColumn[]; query: string }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
   const lifecycle = useRef({ active: true, running: false }), urls = useRef(new Set<string>());
   useEffect(() => { const current = lifecycle.current; current.active = true; const objects = urls.current; return () => { current.active = false; for (const url of objects) URL.revokeObjectURL(url); objects.clear(); }; }, []);
@@ -25,6 +25,7 @@ export function ShipmentDownloads({ data, selected, columns, query }: { data: Ma
     const items = data.items.filter(i => selected.includes(i.record.shipment.id)), identity = customerClient.getSnapshot();
     if (items.length !== selected.length || identity.status !== 'authenticated') return;
     lifecycle.current.running = true; setBusy(true); setError(''); setMessage('');
+    onLabelRequest?.();
     const files: { name: string; bytes: Uint8Array<ArrayBuffer> }[] = []; let size = 0;
     try {
       for (const { record: { shipment } } of items) {

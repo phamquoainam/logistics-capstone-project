@@ -17,6 +17,33 @@ spec.loader.exec_module(module)
 
 
 class SafeFailureClassificationTests(unittest.TestCase):
+
+    def test_notice_failure_exposes_only_exact_case_literal_kind_and_allowed_source_line(self):
+        name = 'com.elogistic.backend.demo.PostgresTestcontainersTests'
+        method = 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'
+        frame = 'at com.elogistic.backend.workflow.internal.web.ShipmentNoticePersistencePostgresCases.retainedConsumerSqlBindings(ShipmentNoticePersistencePostgresCases.java:207)'
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory); suite = ET.Element('testsuite')
+            error = ET.SubElement(ET.SubElement(suite, 'testcase', classname=name, name=method), 'error', message='NOTICE_SOURCE_UNAVAILABLE private@example.invalid Bearer secret')
+            error.text = 'private resource and SQL\n    ' + frame
+            ET.ElementTree(suite).write(source / 'TEST-notice.xml')
+            result = module.classify(source, {name: [method]})
+            self.assertEqual({'suite': name, 'test': method, 'kind': 'NOTICE_SOURCE_UNAVAILABLE',
+                'location': {'source': 'ShipmentNoticePersistencePostgresCases.java', 'line': 207}}, result['cases'][0])
+            for private in ('private', 'example.invalid', 'Bearer', 'secret', 'resource', 'SQL', 'at com.'):
+                self.assertNotIn(private, json.dumps(result))
+
+    def test_notice_context_rejects_foreign_case_frame_or_out_of_range_line(self):
+        name = 'com.elogistic.backend.demo.PostgresTestcontainersTests'
+        method = 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'
+        frame = 'at com.elogistic.backend.workflow.internal.web.ShipmentNoticePersistencePostgresCases.initialOwnerReadScope(ShipmentNoticePersistencePostgresCases.java:154)'
+        self.assertEqual({}, module.notice_failure_context('foreign.Suite', method, 'NOTICE_SOURCE_UNAVAILABLE', frame))
+        self.assertEqual({}, module.notice_failure_context(name, 'otherCase', 'NOTICE_SOURCE_UNAVAILABLE', frame))
+        for invalid in (frame.replace(':154', ':0'), frame.replace(':154', ':451'), frame.replace('.initialOwnerReadScope(', '.unknown('), frame + ' private@example.invalid', frame.replace('(ShipmentNoticePersistence', '(Foreign')):
+            self.assertEqual({}, module.notice_failure_context(name, method, 'arbitrary-private-message', invalid))
+        self.assertEqual({}, module.notice_failure_context(name, method, 'FOREIGN_NOTICE_SOURCE_UNAVAILABLE_SUFFIX', ''))
+
+
     def test_network_failure_exposes_only_case_bound_owning_source_line(self):
         name = module.BIA_SUITE
         method = 'networkGenuineHttpsRegistryLifecycle'
@@ -285,6 +312,36 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
              'location': {'file': '/private/secret-identity', 'line': 640}}]}]), encoding='utf-8')
         return child
 
+    facility = 'merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance'
+
+    def test_facility_failure_uses_only_its_own_source_and_closed_stage(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            spec = Path(__file__).resolve().parents[2] / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
+            lines = spec.read_text(encoding='utf-8').splitlines()
+            line, = [i for i, text in enumerate(lines, 1) if "stage('MERCHANT_TOOLS_LABELS')" in text]
+            child = self.fixture(root, name=self.facility, stack=f'at /private/customer-entry.spec.ts:{line}:12',
+                                 message='Expected: 200\nReceived: 503\nBearer private-token')
+            (child / 'facility-stage.json').write_text('{"stage":"MERCHANT_TOOLS_LABELS"}', encoding='utf-8')
+            (child / 'station-page-private.json').write_text('{"phase":"FIRST_SCAN"}', encoding='utf-8')
+            self.assertEqual({'cases': [{'source': 'CUSTOMER_FACILITY', 'status': 'failed',
+                'kind': 'ASSERTION_OR_OTHER', 'line': line, 'stage': 'MERCHANT_TOOLS_LABELS'}],
+                'unavailable': 0}, module.browser_failures(root))
+
+    def test_facility_rejects_foreign_lines_unknown_stages_and_similar_titles(self):
+        for observation in ('{"stage":"private-token"}', '{"stage":"SITE_FORM","extra":1}',
+                            '{"stage":["SITE_FORM"]}', '{"stage":"DONE"}', '[]', '{', 'x' * 4097):
+            with self.subTest(observation=observation[:30]), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                child = self.fixture(root, name=self.facility)  # default stack line is in the Station case
+                (child / 'facility-stage.json').write_text(observation, encoding='utf-8')
+                self.assertEqual([{'source': 'CUSTOMER_FACILITY', 'status': 'failed',
+                    'kind': 'ASSERTION_OR_OTHER', 'line': None}], module.browser_failures(root)['cases'])
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root, name=self.facility + ' private-token')
+            self.assertEqual([], module.browser_failures(root)['cases'])
+
     def test_literal_station_case_has_only_finite_labels_and_one_stack_line(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary);self.fixture(root)
@@ -545,6 +602,44 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
 
 
 class BiaReviewDiagnosticTests(unittest.TestCase):
+    def test_business_return_exports_only_closed_step_and_http_results(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            child, _ = self.fixture(root)
+            path = child / 'safe-business-return.json'
+            self.assertNotIn('businessReturn', module.browser_failures(root)['cases'][0])
+            for step in ('NAVIGATE', 'UNPAID', 'OPEN_TRACKING', 'STATION_EVENT', 'VERIFIED'):
+                requests = [{'source': s, 'ms': i, 'status': 503 if i == 3 else 200}
+                            for i, s in enumerate(('SESSION', 'SHIPMENT', 'PREPARATION', 'MANAGEMENT'))]
+                path.write_text(json.dumps(dict(step=step, requests=requests, elapsedMs=1234)), encoding='utf-8')
+                report = module.browser_failures(root)
+                self.assertEqual(0, report['unavailable'])
+                self.assertEqual({'step': step, 'responses': [
+                    {'source': r['source'], 'status': r['status']} for r in requests]},
+                    report['cases'][0]['businessReturn'])
+                self.assertNotIn('1234', json.dumps(report))
+
+    def test_bad_business_return_does_not_leak_or_hide_the_browser_failure(self):
+        event = dict(source='SESSION', ms=1, status=200)
+        data = dict(step='UNPAID', requests=[event], elapsedMs=42)
+        private = 'token@example.invalid'
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            child, _ = self.fixture(root)
+            path = child / 'safe-business-return.json'
+            for bad in [dict(data, url=private), dict(data, step=private), dict(data, elapsedMs=True),
+                        dict(data, requests=[event] * 25), dict(data, requests=[event, dict(event, ms=0)]),
+                        'x' * 4097, None, *[dict(data, requests=[dict(event, **change)]) for change in (
+                            dict(source=private), dict(url=private), dict(ms=False), dict(ms=43),
+                            dict(status=True), dict(status=600), dict(status=private))]]:
+                path.write_text(json.dumps(bad), encoding='utf-8')
+                report = module.browser_failures(root)
+                self.assertEqual(1, report['unavailable'])
+                self.assertEqual('failed', report['cases'][0]['status'])
+                self.assertIn('review', report['cases'][0])
+                self.assertNotIn('businessReturn', report['cases'][0])
+                self.assertNotIn(private, json.dumps(report))
+
     def fixture(self, root):
         child = root / 'admin-core-browser-owned';child.mkdir()
         name = 'Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit'

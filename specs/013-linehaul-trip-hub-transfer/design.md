@@ -98,6 +98,8 @@ UI/channel: Internal scoped channel — Ghi nhận hành trình và các mốc v
 
 ### DES-BC-240
 
+The [accepted handling-r2 supplement](../../contracts/linehaul-transfer/incident-report.md#handling-r2-accepted-20261209) binds forwardV76, three private tables, one finite Ops HANDLE action, two added Runtime entrypoints and owner-only policy provisioning. Public Dispatch port `LinehaulIncidentHandling` reuses current Native/Ops physical admission and existing receipt/audit. Explicit v2 wire selection preserves immutable v1 history and original replay; no duplicate LOCAL/TEST business engine, cross-domain internals or automatic target policy setup. Actual source/tests/UI/Native/CI/merge evidence remains required.
+
 REQ-V3-BC-240: Báo trễ, sự cố hoặc thay đổi hành trình. Backend application boundary: dispatch xử lý trip/seal/manifest/custody; HTTP/machine/channel adapter gọi public API, không cross-module repository. Query lọc trước paging; command check current state tại commit.
 
 API cần: Báo trễ, sự cố hoặc thay đổi hành trình; input validation, result tối thiểu, lỗi/conditional/recovery được duyệt trước code. Data owner: dispatch; resource trip/seal/manifest/custody. DB schema/unique business key/version/transition exact cần contract review; không auto tạo bảng theo label.

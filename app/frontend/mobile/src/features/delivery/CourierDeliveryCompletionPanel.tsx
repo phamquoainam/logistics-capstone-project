@@ -1,0 +1,255 @@
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { courierTheme } from '../../components/courierTheme';
+import { CourierApiError } from '../../platform/api/courierNativeApi';
+import { createExpoPodPhotoCapture } from '../../platform/evidence/expoPodPhotoCapture';
+import type { PendingCourierCompletion } from '../../platform/secure-storage/courierCompletionStorage';
+import type { CourierDeliveryLoad, CourierDeliveryItem } from './courierDeliveryAssignments';
+import { sameCompletionReference, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
+import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
+import type { CapturedPodPhoto, CourierPodPhotoCapture } from './courierPodPhoto';
+
+function message(failure: unknown): string {
+  if (failure instanceof CourierApiError) {
+    if (failure.status === 401) return 'Phiên đã thay đổi. Vui lòng đăng nhập lại.';
+    if (failure.status === 403) return 'Bạn chưa có quyền xác nhận giao kiện này.';
+    if ([404,409,412].includes(failure.status)) return 'Phân công hoặc trạng thái kiện đã thay đổi. Kiểm tra lại trên máy chủ trước khi tiếp tục.';
+    if (failure.status === 422) return 'Ảnh không được chấp nhận. Kiểm tra lại ảnh và yêu cầu đã lưu.';
+    if (failure.status === 400) return 'Thông tin ảnh hoặc kiện không hợp lệ.';
+  }
+  if (failure instanceof Error) {
+    if (failure.message === 'COMPLETION_PENDING_CHANGED') return 'Yêu cầu đã lưu đã thay đổi. Kiểm tra lại trước khi tiếp tục.';
+    if (failure.message === 'COMPLETION_PENDING_OTHER_CONTEXT') return 'Có yêu cầu chưa rõ kết quả thuộc tài khoản hoặc máy chủ khác trên thiết bị. Hãy trở về đúng tài khoản và máy chủ để khôi phục.';
+    if (failure.message === 'POD_LOCAL_FILE_UNAVAILABLE') return 'Ảnh tạm không còn hoặc đã thay đổi. Kiểm tra kết quả trên máy chủ; chưa thể gửi lại ảnh này.';
+    if (failure.message.includes('SECURE_STORAGE')) return 'Chưa thể lưu yêu cầu an toàn trên thiết bị. Chưa gửi thao tác mới.';
+  }
+  return 'Chưa thể xác minh kết quả. Yêu cầu đã gửi sẽ được giữ để bạn kiểm tra hoặc gửi lại đúng yêu cầu đó.';
+}
+function fact(value: CourierCompletionDetail): string {
+  return value.state === 'DELIVERED' ? `Máy chủ đã ghi nhận giao kiện lúc ${new Date(value.deliveredAt!).toLocaleString('vi-VN')}.`
+    : value.acceptedPodId ? 'Máy chủ đã chấp nhận ảnh POD. Kiện chưa được xác nhận đã giao.' : 'Máy chủ chưa ghi nhận giao kiện hoặc ảnh POD được chấp nhận.';
+}
+interface RecoveryProps {
+  service: CourierDeliveryCompletionService;
+  selected?: CourierCompletionReference;
+  onResolved?: (value: CourierCompletionDetail) => void;
+  onPendingChange?: (value: PendingCourierCompletion | null) => void;
+}
+export function CourierDeliveryCompletionRecovery({
+  service, selected, onResolved, onPendingChange,
+}: RecoveryProps) {
+  const [pending, setPending] = useState<PendingCourierCompletion | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [owner, setOwner] = useState<CourierDeliveryCompletionService | null>(null);
+  const scope = useRef<{ active: boolean; running: boolean } | null>(null);
+  useEffect(() => {
+    const turn = { active: true, running: false };
+    scope.current = turn;
+    async function restore() {
+      let value: PendingCourierCompletion | null = null;
+      let problem = '';
+      try {
+        value = await service.pending();
+      } catch (failure) {
+        problem = message(failure);
+      }
+      if (!turn.active) return;
+      setPending(value);
+      setBusy(false);
+      setNotice('');
+      setError(problem);
+      setOwner(service);
+    }
+    void restore();
+    return () => { turn.active = false; };
+  }, [service]);
+  if (owner !== service) return null;
+  const mismatch = !!pending && !!selected && !sameCompletionReference(pending.reference, selected);
+  async function recover(action: 'RETRY' | 'READ' | 'DISCARD') {
+    const turn = scope.current;
+    if (!turn?.active || turn.running || !pending || mismatch) return;
+    turn.running = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      if (action === 'DISCARD') {
+        await service.discardStaged(pending);
+        if (turn.active) setNotice('Đã bỏ ảnh chưa gửi.');
+      } else {
+        const value = await (action === 'READ' ? service.reconcile(pending) : service.retry(pending));
+        if (!turn.active) return;
+        if (onResolved) onResolved(value);
+        else setNotice(fact(value));
+      }
+    } catch (failure) {
+      if (turn.active) setError(message(failure));
+    } finally {
+      if (turn.active) {
+        try {
+          const next = await service.pending();
+          if (turn.active) {
+            setPending(next);
+            onPendingChange?.(next);
+          }
+        } catch (failure) {
+          if (turn.active) {
+            setPending(null);
+            setError(message(failure));
+          }
+        }
+      }
+      turn.running = false;
+      if (turn.active) setBusy(false);
+    }
+  }
+  if (mismatch) return (
+    <Text accessibilityRole="alert" style={styles.text}>
+      Có yêu cầu giao hàng khác đang chờ. Quay lại danh sách để kiểm tra yêu cầu đã lưu.
+    </Text>
+  );
+  if(!pending&&!error&&!notice)return null;
+  return <View style={styles.section}>
+    {pending&&<><Text style={styles.text}>Có yêu cầu giao hàng cần kiểm tra kết quả.</Text>
+      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('RETRY')}><Text style={styles.action}>{pending.kind === 'COMPLETE' ? 'Gửi lại xác nhận đã giao kiện' : 'Gửi lại đúng yêu cầu giao hàng đã lưu'}</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('READ')}><Text style={styles.action}>Kiểm tra kết quả giao hàng trên máy chủ</Text></Pressable>
+      {pending.kind==='STAGING'&&<Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void recover('DISCARD')}><Text style={styles.action}>Bỏ ảnh chưa gửi</Text></Pressable>}</>}
+    {busy&&<ActivityIndicator/>}{error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}{notice?<Text accessibilityLiveRegion="polite" style={styles.text}>{notice}</Text>:null}
+  </View>;
+}
+interface Props {
+  service: CourierDeliveryCompletionService;
+  load: CourierDeliveryLoad;
+  binding: CourierDeliveryItem['binding'];
+  onClose(): void;
+  captureFactory?: typeof createExpoPodPhotoCapture;
+  revealPod?: (panel: React.RefObject<View | null>) => void;
+}
+/** One selected Parcel replaces the release scanner, keeping only one camera mounted. */
+export function CourierDeliveryCompletionPanel({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture,revealPod}:Props) {
+  const panel = useRef<View>(null);
+  const revealActions = () => revealPod?.(panel);
+  const [detail,setDetail]=useState<CourierCompletionDetail|null>(null),[pending,setPending]=useState<PendingCourierCompletion|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[camera,setCamera]=useState(false),[ready,setReady]=useState(false),[checked,setChecked]=useState(false),[photo,setPhoto]=useState<CapturedPodPhoto|null>(null),[sequence,setSequence]=useState(0);
+  const cameraRef=useRef<CameraView|null>(null),readyRef=useRef(false),live=useRef(true),running=useRef(false);const [permission,requestPermission]=useCameraPermissions();
+  const capture=useRef<CourierPodPhotoCapture|null>(null);
+  const [cleanupPending, setCleanupPending] = useState(false);
+  useEffect(()=>{live.current=true;const owned=captureFactory(()=>cameraRef.current,()=>readyRef.current);capture.current=owned;return()=>{live.current=false;readyRef.current=false;capture.current=null;try{owned.clear();}catch{/* No foreign cache paths are removed after a failed exact cleanup. */}};},[captureFactory]);
+  useEffect(()=>{let current=true;void Promise.all([service.detail(load,binding),service.pending()]).then(([value,original])=>{if(current){setDetail(value);setPending(original);}}).catch(failure=>{if(current){setDetail(null);setError(message(failure));}}).finally(()=>{if(current)setBusy(false);});return()=>{current=false;};},[service,load,binding]);
+  async function run(action:()=>Promise<CourierCompletionDetail>) {
+    if(running.current)return;running.current=true;setBusy(true);setError('');setChecked(false);
+    try {const value=await action();if(live.current)setDetail(value);}
+    catch(failure){if(live.current){setDetail(null);setError(message(failure));}}
+    finally{try{const original=await service.pending();if(live.current){setPending(original);setSequence(value=>value+1);}}catch(failure){if(live.current)setError(message(failure));}running.current=false;if(live.current)setBusy(false);}
+  }
+  function clearLocalPhoto(): boolean {
+    // clear() invalidates the preview even if removing its file fails. Only the
+    // capture owner retains the file for retry. Server results stay independent.
+    if (!live.current || !capture.current) return false;
+    setPhoto(null);
+    try {
+      capture.current.clear();
+      setCleanupPending(false);
+      return true;
+    } catch {
+      setCleanupPending(true);
+      return false;
+    }
+  }
+  async function openCamera() {
+    try {
+      const allowed = permission?.granted || (await requestPermission()).granted;
+      if (!live.current) return;
+      if (!allowed) { setError('Cần quyền camera để chụp ảnh giao hàng.'); return; }
+      setError('');
+      if (!clearLocalPhoto()) return;
+      readyRef.current = false;
+      setReady(false);
+      setCamera(true);
+    }
+    catch(failure){if(live.current)setError(message(failure));}
+  }
+  async function takePhoto() {
+    if(running.current||!readyRef.current)return;running.current=true;setBusy(true);setError('');
+    try {const original=service.captureScope(load,binding);const value=await capture.current!.capture({requireCurrent:()=>{if(!live.current)throw new Error('PHOTO_SCOPE_CHANGED');original.requireCurrent();}});if(live.current){setPhoto(value);setCamera(false);}}
+    catch(failure){if(live.current)setError(message(failure));}
+    finally{running.current=false;if(live.current)setBusy(false);}
+  }
+  const selected = { assignmentId: load.assignment.id, assignmentVersion: load.assignment.version, ...binding };
+  const canReplace = !!pending && !pending.prior && (pending.kind === 'RESERVE' || pending.kind === 'UPLOAD')
+    && sameCompletionReference(pending.reference, selected);
+  const barcode=load.labels.find(label=>label.parcelId===binding.parcelId&&label.shipmentId===binding.shipmentId)?.barcode;
+  const canCapture = detail?.state === 'NONE' && !detail.acceptedPodId && (!pending || canReplace);
+  const capturing = canCapture && (camera || !!photo);
+  const status = detail && <Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>;
+  const policy = <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>;
+  // Keep the parcel, media and controls together even before the ScrollView can reveal the expanded panel.
+  return <View ref={panel} collapsable={false} style={styles.section} testID="courier-delivery-completion">
+    <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={onClose}><Text style={styles.action}>Quay lại danh sách kiện</Text></Pressable>
+    <Text accessibilityRole="header" style={styles.heading}>Chi tiết kiện</Text><Text selectable style={styles.text}>{barcode}</Text>
+    {busy&&<ActivityIndicator accessibilityLabel="Đang kiểm tra trạng thái kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
+    {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+    {!capturing && status}
+    {cleanupPending && <>
+      <Text accessibilityRole="alert" style={styles.error}>Chưa thể xóa ảnh tạm trên thiết bị. Hãy thử xóa lại để bảo vệ thông tin người nhận.</Text>
+      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={clearLocalPhoto}>
+        <Text style={styles.action}>Thử xóa lại ảnh tạm</Text>
+      </Pressable>
+    </>}
+    <CourierDeliveryCompletionRecovery
+      service={service}
+      selected={selected}
+      key={sequence}
+      onPendingChange={setPending}
+      onResolved={value => {
+        if (!sameCompletionReference(value, selected)) return;
+        setError('');
+        if (value.acceptedPodId) {
+          setCamera(false);
+          if (photo) clearLocalPhoto();
+        }
+        setDetail(value);
+        setChecked(false);
+      }}
+    />
+    {canCapture&&<>
+      {canReplace&&<Text style={styles.text}>Ảnh cũ chưa được máy chủ chấp nhận. Bạn có thể chụp ảnh thay thế; yêu cầu cũ được giữ đến khi máy chủ xác nhận.</Text>}
+      {!capturing && policy}
+      {!camera&&!photo&&!cleanupPending&&<Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void openCamera()}><Text style={styles.primaryText}>Mở camera chụp ảnh POD</Text></Pressable>}
+      {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} onLayout={revealActions} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
+        <Pressable accessibilityRole="button" onLayout={revealActions} disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
+      {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} onLayout={revealActions} accessibilityLabel="Ảnh POD vừa chụp"/>
+        <Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void run(async()=>{
+          try {
+            return await (canReplace ? service.replacePhoto(load,binding,photo,pending) : service.sendPhoto(load,binding,photo));
+          } finally {
+            // Recovery uses the journal's private copy. This preview must never become a replacement.
+            clearLocalPhoto();
+          }
+        })}><Text style={styles.primaryText}>{canReplace?'Gửi ảnh thay thế':'Gửi ảnh POD này'}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onLayout={revealActions} onPress={()=>void openCamera()}><Text style={styles.action}>Chụp lại ảnh POD</Text></Pressable></>}
+      {capturing && status}
+      {capturing && policy}
+    </>}
+    {detail?.state==='NONE'&&detail.acceptedPodId&&!pending&&<>
+      <Pressable accessibilityRole="checkbox" accessibilityState={{checked,disabled:busy}} disabled={busy} style={styles.button} onPress={()=>setChecked(value=>!value)}><Text style={styles.text}>{checked?'☑':'☐'} Tôi đã trao kiện này cho người nhận</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityState={{disabled:busy||!checked}} disabled={busy||!checked} style={[styles.button,styles.primary,(!checked||busy)&&styles.disabled]} onPress={()=>void run(()=>service.complete(load,binding,detail,true))}><Text style={styles.primaryText}>Xác nhận đã giao kiện</Text></Pressable>
+    </>}
+    <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void run(()=>service.detail(load,binding))}><Text style={styles.action}>Làm mới trạng thái giao kiện</Text></Pressable>
+  </View>;
+}
+const styles = StyleSheet.create({
+  section: { borderTopWidth: 1, borderTopColor: courierTheme.colors.border, paddingTop: 10, gap: 8 },
+  button: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', paddingVertical: 10 },
+  primary: { backgroundColor: courierTheme.colors.action, paddingHorizontal: 12, borderRadius: 8 },
+  primaryText: { color: courierTheme.colors.surface, fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  action: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.action },
+  text: { fontSize: 13, color: courierTheme.colors.ink, lineHeight: 20 },
+  heading: { fontSize: 15, fontWeight: '600', color: courierTheme.colors.ink },
+  error: { fontSize: 13, color: '#8a1c17', lineHeight: 20 },
+  camera: { height: 240 },
+  photo: { height: 240, resizeMode: 'contain' },
+  disabled: { opacity: 0.55 },
+});

@@ -65,6 +65,22 @@ public final class LinehaulHandoverWorkflow {
         }
         return new LinehaulHandover.Workspace(trip.labels(items),workspace.scans(),workspace.driverConfirmed(),workspace.handover(),workspace.canHandover());
     }
+    private LinehaulHandover.RoutedWorkspace routedLabelled(LinehaulHandover.RoutedView view,boolean ownOpsReceipt,boolean originDetail){
+        var original=view.routedWorkspace();return original.labels(labelled(view,ownOpsReceipt,originDetail));
+    }
+    private LinehaulHandover.RoutedResult routedResult(LinehaulHandover.RoutedView view,boolean ownOpsReceipt){return new LinehaulHandover.RoutedResult(routedLabelled(view,ownOpsReceipt,false),view.receipt());}
+    public LinehaulHandover.RoutedPage routedList(OperationalStaffAdmission.Context c,UUID site,UUID after,int limit){return handovers.routedList(access(c),site,after,limit);}
+    public LinehaulHandover.RoutedPage courierRoutedList(CourierAdmission.Context c,UUID after,int limit){return handovers.courierRoutedList(access(c),after,limit);}
+    public LinehaulHandover.RoutedWorkspace routedDetail(OperationalStaffAdmission.Context c,UUID site,UUID trip){return handovers.routedDetail(access(c),site,trip,true,v->routedLabelled(v,false,true));}
+    public LinehaulHandover.RoutedWorkspace courierRoutedDetail(CourierAdmission.Context c,UUID trip){return handovers.courierRoutedDetail(access(c),trip,v->routedLabelled(v,false,false));}
+    public LinehaulHandover.RoutedResult routedRecover(OperationalStaffAdmission.Context c,UUID site,UUID key){return handovers.routedRecover(access(c),site,key,v->routedResult(v,true));}
+    public LinehaulHandover.RoutedResult courierRoutedRecover(CourierAdmission.Context c,UUID key){return handovers.courierRoutedRecover(access(c),key,v->routedResult(v,false));}
+    public LinehaulHandover.RoutedResult routedCommand(OperationalStaffAdmission.Context c,UUID site,UUID key,LinehaulHandover.Operation operation,LinehaulHandover.RoutedCommand command){
+        var result=handovers.routedCommandWithSource(access(c),site,key,operation,command,current->planning.currentRoutedCoverage(c,site,current),v->routedResult(v,true));
+        ops.meaningfulAction(c);return result;
+    }
+    public LinehaulHandover.RoutedResult courierRoutedCommand(CourierAdmission.Context c,UUID key,LinehaulHandover.Operation operation,LinehaulHandover.RoutedCommand command){return handovers.courierRoutedCommand(access(c),key,operation,command,v->routedResult(v,false));}
+
     private LinehaulHandover.Result result(LinehaulHandover.View view,boolean ownOpsReceipt){return new LinehaulHandover.Result(labelled(view,ownOpsReceipt,false),view.receipt());}
     public LinehaulHandover.Page list(OperationalStaffAdmission.Context c,UUID site,UUID after,int limit){return handovers.list(access(c),site,after,limit);}
     public LinehaulHandover.Workspace detail(OperationalStaffAdmission.Context c,UUID site,UUID trip){return handovers.detail(access(c),site,trip,v->labelled(v,false,true));}

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { checkBundleReauthorization, checkLabelReauthorization } from './support/private-label-check';
 import type { BrowserContext, Page } from '@playwright/test';
 import { managementFixture } from './support/management-fixture';
 import { toolsCatalog } from './support/shipping-tools-fixture';
@@ -88,9 +89,46 @@ test('private PDF denial never exposes a prepared link or a partial ZIP', async 
 });
 test('labels pagination keeps search and never includes Draft or fabricated receipt/POD', async ({ page, context }) => {
   await fixture(context, { count: 25 }); await page.goto('/personal/labels?search=AP-SIM-&page=2'); await expect(page.getByRole('heading', { name: 'Trang này không có nhãn' })).toBeVisible(); await page.getByRole('button', { name: 'Về trang đầu, giữ bộ lọc' }).click(); await expect(page.locator('.st-label-list tbody tr')).toHaveCount(20);
-  await page.getByText('Biên nhận bàn giao & Proof of Delivery', { exact: true }).click(); await expect(page.locator('.st-document-scope')).toContainText('Chưa có chứng từ'); await expect(page.getByRole('button', { name: /Tạo mã|Xác nhận bàn giao|Tải POD/ })).toHaveCount(0);
+  await page.getByText('Biên nhận bàn giao & Proof of Delivery', { exact: true }).click(); await expect(page.locator('.st-document-scope')).toContainText('không cung cấp bản tải xuống'); await expect(page.getByRole('button', { name: /Tạo mã|Xác nhận bàn giao|Tải POD/ })).toHaveCount(0);
 });
 for (const width of [1440, 390]) test(`tools stay within ${width}px and retain native keyboard-readable forms`, async ({ page, context }) => {
   await fixture(context); await page.setViewportSize({ width, height: 960 });
   for (const [path, name] of [['/personal/lookup?view=estimate', 'estimate'], ['/personal/lookup?view=coverage', 'coverage'], ['/personal/labels', 'labels']]) { await page.goto(path); await expect(page.getByRole('heading', { level: 1 })).toBeVisible(); if (name === 'labels') await expect(page.locator('.st-label-list tbody tr')).toHaveCount(2); else await expect(page.locator('.st-catalog,.st-estimate').first()).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.screenshot({ path: `../../../.demo/lookup-label-review/${name}-${width}.png`, fullPage: true, animations: 'disabled' }); }
+});
+
+test('Personal removes the previous private PDF during reauthorization and after denial', async ({ page, context }) => {
+  await fixture(context);
+  await page.goto('/personal/labels');
+  await page.getByRole('button', { name: 'Xem / In nhãn', exact: true }).first().click();
+  await checkLabelReauthorization(page);
+});
+
+test('Personal invalidates a prepared PDF while the ZIP rechecks the same shipment', async ({ page, context }) => {
+  await fixture(context);
+  await page.goto('/personal/labels');
+  await checkBundleReauthorization(page, false);
+});
+
+test('Personal retires the old PDF when the same label row is reopened', async ({ page, context }) => {
+  const options = { deniedPdf: false };
+  await fixture(context, options);
+  await page.goto('/personal/labels');
+  const open = page.getByRole('button', { name: 'Xem / In nhãn', exact: true }).first();
+  const prepare = page.getByRole('button', { name: 'Tải / In nhãn', exact: true });
+  const save = page.getByRole('link', { name: 'Lưu PDF', exact: true });
+  await open.click();
+  await prepare.click();
+  await expect(save).toHaveAttribute('href', /^blob:/);
+  const old = await save.getAttribute('href');
+  if (!old) throw new Error('Missing prepared label');
+  options.deniedPdf = true;
+  await open.press('Enter');
+  await expect(save).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Mở bản in PDF' })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async url => {
+    try { return (await fetch(url)).ok; } catch { return false; }
+  }, old)).toBe(false);
+  await prepare.click();
+  await expect(page.locator('.sl-label').getByRole('alert')).toContainText('Không thể tải nhãn');
+  await expect(save).toHaveCount(0);
 });
