@@ -19,10 +19,28 @@ import org.springframework.web.servlet.HandlerMapping;
 import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Isolated delivery read host only. Observe Browser session reads and subsequent
+/** Isolated delivery read host only. Observe Browser sign-in and session reads and subsequent
  * Java notice POSTs without adding headers, authentication, database reads or retries. */
 final class DeliveryNoticeReadProbe extends OncePerRequestFilter implements Ordered {
-    private static final String ME = "/api/v1/customer-auth/me";
+    // File names come only from this closed list. Never persist headers, bodies or request paths.
+    private enum BrowserOperation {
+        CSRF("GET", "csrf"), LOGIN("POST", "login"), REFRESH("POST", "refresh"), ME("GET", "me");
+        final String method;
+        final String path;
+        final String reportName;
+        BrowserOperation(String method, String action) {
+            this.method = method;
+            this.path = "/api/v1/customer-auth/" + action;
+            this.reportName = "browser-" + action + "-failure-private.json";
+        }
+        static BrowserOperation match(HttpServletRequest request) {
+            for (var operation : values()) {
+                if (operation.method.equals(request.getMethod()) && operation.path.equals(request.getRequestURI()))
+                    return operation;
+            }
+            return null;
+        }
+    }
     private final AtomicReference<Path> browser = new AtomicReference<>();
     private final AtomicReference<Watch> armed = new AtomicReference<>();
     @Override public int getOrder() { return Ordered.HIGHEST_PRECEDENCE; }
@@ -86,9 +104,9 @@ final class DeliveryNoticeReadProbe extends OncePerRequestFilter implements Orde
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
         Path directory = browser.get();
-        boolean sessionRead = directory != null && "GET".equals(request.getMethod()) && ME.equals(request.getRequestURI());
+        BrowserOperation operation = directory == null ? null : BrowserOperation.match(request);
         // Browser requests can overlap. Each read owns its worker until that same request returns.
-        Watch watch = sessionRead ? new Watch("GET", ME) : armed.get();
+        Watch watch = operation == null ? armed.get() : new Watch(operation.method, operation.path);
         if (watch == null || !watch.begin(request)) {
             chain.doFilter(request, response);
             return;
@@ -103,16 +121,17 @@ final class DeliveryNoticeReadProbe extends OncePerRequestFilter implements Orde
             chain.doFilter(request, response);
         } finally {
             watch.finish(request, response);
-            if (sessionRead && response.getStatus() == 503) {
-                writeSessionFailure(directory, start, watch.report(response.getHeader("X-Request-Id")));
+            if (operation != null && response.getStatus() == 503) {
+                writeSessionFailure(directory, operation, start, watch.report(response.getHeader("X-Request-Id")));
             }
         }
     }
 
-    private static void writeSessionFailure(Path directory, long start, Map<String, String> report) {
+    private static void writeSessionFailure(Path directory, BrowserOperation operation, long start,
+            Map<String, String> report) {
         var result = Map.of("status", 503, "elapsedMillis", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
             "dispatch", report.get("dispatch"), "sampleAfterOneSecond", report.get("sample"));
-        writeDiagnostic(directory, "browser-me-failure-private.json", result);
+        writeDiagnostic(directory, operation.reportName, result);
     }
 
     private static void writeDiagnostic(Path directory, String name, Map<String, ?> result) {

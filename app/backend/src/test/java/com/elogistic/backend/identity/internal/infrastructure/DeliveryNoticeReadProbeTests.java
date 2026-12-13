@@ -126,6 +126,26 @@ class DeliveryNoticeReadProbeTests {
         assertEquals("NO_MVC_HANDLER_OBSERVED", report.get("dispatch").asString());
         assertFalse(report.toString().contains("private"));
         assertEquals(6, calls.get());
+        for (String stage : List.of("login", "csrf", "refresh")) {
+            String method = stage.equals("csrf") ? "GET" : "POST";
+            String uri = "/api/v1/customer-auth/" + stage;
+            Path observation = directory.resolve("browser-" + stage + "-failure-private.json");
+            var count = new AtomicInteger();
+            respond(method, uri, 503, count);
+            probe.observeBrowser(directory, () -> {
+                respond(method.equals("GET") ? "POST" : "GET", uri, 503, count);
+                respond(method, uri + "/other", 503, count);
+                respond(method, uri, 401, count);
+                respond(method, uri, 200, count);
+                assertFalse(Files.exists(observation));
+                respond(method, uri, 503, count);
+            });
+            assertEquals(6, count.get());
+            var failure = JsonMapper.builder().build().readTree(Files.readAllBytes(observation));
+            assertEquals(report.propertyNames(), failure.propertyNames());
+            assertEquals(503, failure.get("status").asInt());
+            assertFalse(failure.toString().contains("private"));
+        }
     }
 
     @Test void browserFailureSurvivesMissingDiagnosticDirectoryAndDisarmsObservation() throws Exception {

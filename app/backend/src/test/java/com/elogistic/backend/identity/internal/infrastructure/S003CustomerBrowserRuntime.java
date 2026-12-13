@@ -251,8 +251,9 @@ final class S003CustomerBrowserRuntime {
                     if (checkpoint == CustomerCheckpoint.RELEASED) {
                         phase = "RELEASED_CUSTOMER_BROWSER";
                         try (var control = new InboxControl(smtp, origin, "customer@example.invalid", false)) {
-                            node(web, directory, origin, control, pin, "playwright-released-runtime.config.ts",
-                                organization, shipment, parcels);
+                            context.getBean(DeliveryNoticeReadProbe.class).observeBrowser(directory, () ->
+                                node(web, directory, origin, control, pin, "playwright-released-runtime.config.ts",
+                                    organization, shipment, parcels));
                             var report = JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
                             assertEquals("passed", report.get("status").asString());
                             assertEquals(1, report.get("passed").asInt());
