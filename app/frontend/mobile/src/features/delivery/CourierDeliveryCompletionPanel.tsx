@@ -181,12 +181,17 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   const canReplace = !!pending && !pending.prior && (pending.kind === 'RESERVE' || pending.kind === 'UPLOAD')
     && sameCompletionReference(pending.reference, selected);
   const barcode=load.labels.find(label=>label.parcelId===binding.parcelId&&label.shipmentId===binding.shipmentId)?.barcode;
+  const canCapture = detail?.state === 'NONE' && !detail.acceptedPodId && (!pending || canReplace);
+  const capturing = canCapture && (camera || !!photo);
+  const status = detail && <Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>;
+  const policy = <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>;
+  // Keep the parcel, media and controls together even before the ScrollView can reveal the expanded panel.
   return <View ref={panel} collapsable={false} style={styles.section} testID="courier-delivery-completion">
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={onClose}><Text style={styles.action}>Quay lại danh sách kiện</Text></Pressable>
     <Text accessibilityRole="header" style={styles.heading}>Chi tiết kiện</Text><Text selectable style={styles.text}>{barcode}</Text>
     {busy&&<ActivityIndicator accessibilityLabel="Đang kiểm tra trạng thái kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
     {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
-    {detail?<Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>:null}
+    {!capturing && status}
     {cleanupPending && <>
       <Text accessibilityRole="alert" style={styles.error}>Chưa thể xóa ảnh tạm trên thiết bị. Hãy thử xóa lại để bảo vệ thông tin người nhận.</Text>
       <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={clearLocalPhoto}>
@@ -204,19 +209,21 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
         setChecked(false);
       }}
     />
-    {detail?.state==='NONE'&&!detail.acceptedPodId&&(!pending||canReplace)&&<>
+    {canCapture&&<>
       {canReplace&&<Text style={styles.text}>Ảnh cũ chưa được máy chủ chấp nhận. Bạn có thể chụp ảnh thay thế; yêu cầu cũ được giữ đến khi máy chủ xác nhận.</Text>}
-      <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>
+      {!capturing && policy}
       {!camera&&!photo&&!cleanupPending&&<Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void openCamera()}><Text style={styles.primaryText}>Mở camera chụp ảnh POD</Text></Pressable>}
       {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} onLayout={revealActions} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
-        <Pressable accessibilityRole="button" disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
+        <Pressable accessibilityRole="button" onLayout={revealActions} disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
       {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} onLayout={revealActions} accessibilityLabel="Ảnh POD vừa chụp"/>
         <Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void run(async()=>{
           const value = await (canReplace ? service.replacePhoto(load,binding,photo,pending) : service.sendPhoto(load,binding,photo));
           clearLocalPhoto();
           return value;
         })}><Text style={styles.primaryText}>{canReplace?'Gửi ảnh thay thế':'Gửi ảnh POD này'}</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void openCamera()}><Text style={styles.action}>Chụp lại ảnh POD</Text></Pressable></>}
+        <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onLayout={revealActions} onPress={()=>void openCamera()}><Text style={styles.action}>Chụp lại ảnh POD</Text></Pressable></>}
+      {capturing && status}
+      {capturing && policy}
     </>}
     {detail?.state==='NONE'&&detail.acceptedPodId&&!pending&&<>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked,disabled:busy}} disabled={busy} style={styles.button} onPress={()=>setChecked(value=>!value)}><Text style={styles.text}>{checked?'☑':'☐'} Tôi đã trao kiện này cho người nhận</Text></Pressable>

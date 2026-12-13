@@ -43,6 +43,41 @@ it.each(['parcelId', 'shipmentId', 'assignmentId', 'assignmentVersion'] as const
   },
 );
 
+it('keeps the selected parcel and capture actions together when the media lays out before its buttons', async () => {
+  const f = fixture(2);
+  const revealPod = jest.fn();
+  const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding}
+    onClose={() => undefined} captureFactory={f.captureFactory} revealPod={revealPod} />);
+  const policy = /Ảnh được giữ riêng trong 7 ngày/;
+  const status = 'Máy chủ chưa ghi nhận giao kiện hoặc ảnh POD được chấp nhận.';
+  const parcel = f.load.labels[0].barcode;
+  await ui.findByText(status);
+  expect(ui.getByText(policy)).toBeOnTheScreen();
+  await fireEvent.press(ui.getByText('Mở camera chụp ảnh POD'));
+  const camera = await ui.findByTestId('delivery-pod-camera');
+  await fireEvent(camera, 'layout', { nativeEvent: { layout: { height: 240 } } });
+  await fireEvent(camera, 'cameraReady');
+  revealPod.mockClear();
+  await fireEvent(ui.getByRole('button', { name: 'Chụp ảnh POD' }), 'layout',
+    { nativeEvent: { layout: { height: 48 } } });
+  expect(revealPod).toHaveBeenCalledTimes(1);
+  expect(ui.getByText(parcel)).toBeOnTheScreen();
+  expect(ui.queryByText(f.load.labels[1].barcode)).toBeNull();
+  expect(ui.getAllByText(/Chụp ảnh POD|Ảnh được giữ riêng|Máy chủ chưa/).map(node => node.props.children))
+    .toEqual(['Chụp ảnh POD', status, expect.stringMatching(policy)]);
+
+  await fireEvent.press(ui.getByText('Chụp ảnh POD'));
+  await ui.findByTestId('delivery-pod-preview');
+  revealPod.mockClear();
+  await fireEvent(ui.getByRole('button', { name: 'Chụp lại ảnh POD' }), 'layout',
+    { nativeEvent: { layout: { height: 48 } } });
+  expect(revealPod).toHaveBeenCalledTimes(1);
+  expect(ui.getAllByText(/Gửi ảnh POD này|Chụp lại ảnh POD|Ảnh được giữ riêng|Máy chủ chưa/).map(node => node.props.children))
+    .toEqual(['Gửi ảnh POD này', 'Chụp lại ảnh POD', status, expect.stringMatching(policy)]);
+  expect(f.service.sendPhoto).not.toHaveBeenCalled();
+  expect(f.service.complete).not.toHaveBeenCalled();
+});
+
 it('reveals the parcel and POD actions when the camera or preview opens, without sending a photo', async () => {
   const f = fixture();
   const revealPod = jest.fn();
