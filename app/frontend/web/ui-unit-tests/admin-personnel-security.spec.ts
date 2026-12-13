@@ -192,3 +192,34 @@ test('incident and privacy screens keep missing sources honest and mobile layout
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '../../../.demo/personnel-security-mobile.png', fullPage: true });
 });
+
+test('Workforce displays active and revoked transfer grants without hiding site access or allowing a second revocation', async ({ page, context }) => {
+  await fixture(context);
+  const path = '/api/v1/admin/workforce';
+  const staff = { accountId: target, displayName: 'Điều phối thử nghiệm', maskedEmail: 'o•••@example.invalid', purpose: 'OPERATIONS', accountStatus: 'ACTIVE', version: 2 };
+  const items = ['SITE_READ', 'TRANSFER_INCIDENT_HANDLE', 'TRANSFER_REROUTE'].map((permission, index) => ({
+    id: '40000000-0000-4000-8000-00000000000' + (index + 1), accountId: target, siteId: other, permission,
+    state: index === 2 ? 'REVOKED' : 'ACTIVE', version: index === 2 ? 2 : 1,
+    effectiveFrom: new Date(Date.now() - 60000).toISOString(), effectiveTo: new Date(Date.now() + 3600000).toISOString(),
+  }));
+  await context.route(origin + path + '**', async route => {
+    const request = route.request();
+    expect(request.method()).toBe('GET');
+    const name = new URL(request.url()).pathname;
+    const headers = { 'Cache-Control': 'no-store' };
+    if (name === path) return route.fulfill({ headers, json: { items: [staff], nextCursor: null } });
+    if (name === path + '/' + target) return route.fulfill({ headers: { ...headers, ETag: '"v2"' }, json: staff });
+    if (name === path + '/' + target + '/sites') return route.fulfill({ headers, json: { items } });
+    return route.fallback();
+  });
+  await page.goto(origin + '/admin/security/staff?tab=workforce');
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  const history = page.getByRole('table', { name: 'Lịch sử quyền địa điểm của Staff' });
+  await expect(history.getByText('Xem địa điểm', { exact: true })).toBeVisible();
+  const active = history.getByRole('row').filter({ hasText: 'Xử lý sự cố chuyến' });
+  await expect(active.getByRole('button')).toBeEnabled();
+  const revoked = history.getByRole('row').filter({ hasText: 'Đổi tuyến chuyến trung chuyển' });
+  await expect(revoked).toContainText('Đã thu hồi');
+  await expect(revoked.getByRole('button')).toHaveCount(0);
+  await expect(page.getByLabel('Quyền được cấp').locator('option[value="TRANSFER_REROUTE"]')).toHaveText('Đổi tuyến chuyến trung chuyển');
+});

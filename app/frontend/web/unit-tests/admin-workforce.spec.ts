@@ -52,3 +52,25 @@ test('workforce accepts current transport receiving eligibility and assignment p
   expect(codes('OPERATIONS')).toContain('TRANSFER_INCIDENT_READ');expect(codes('OPERATIONS')).not.toContain('LINEHAUL_INCIDENT_REPORT');expect(codes('COURIER')).not.toContain('TRANSFER_INCIDENT_READ');
   expect(codes('SUPPORT')).toEqual([]);expect(codes('FINANCE')).toEqual([]);
 });
+
+const siteRead = { id: key, accountId: target, siteId: site, permission: 'SITE_READ', state: 'ACTIVE', effectiveFrom: new Date(now).toISOString(), effectiveTo: new Date(now + 3600000).toISOString(), version: 1 };
+test('workforce keeps mixed site history readable and limits incident handling and reroute options to Operations', () => {
+  for (const permission of ['TRANSFER_INCIDENT_HANDLE', 'TRANSFER_REROUTE']) {
+    for (const state of ['ACTIVE', 'REVOKED']) {
+      const items = [siteRead, { ...siteRead, id: actor, permission, state, version: state === 'ACTIVE' ? 1 : 2 }];
+      expect(parseWorkforceSites({ items }, target)).toEqual(items);
+      expect(() => parseWorkforceSites({ items }, actor)).toThrow();
+    }
+    for (const purpose of ['OPERATIONS', 'COURIER', 'SUPPORT', 'FINANCE'] as const) {
+      const option = workforcePermissionsForPurpose(purpose).find(([code]) => code === permission);
+      if (purpose === 'OPERATIONS') expect(option?.[1]).toBeTruthy();
+      else expect(option).toBeUndefined();
+    }
+  }
+});
+
+test('workforce rejects unknown or malformed site permissions and states in a mixed response', () => {
+  for (const invalid of [{ permission: 'TRANSFER_UNKNOWN' }, { permission: ['SITE_READ'] }, { state: ['ACTIVE'] }]) {
+    expect(() => parseWorkforceSites({ items: [siteRead, { ...siteRead, id: actor, ...invalid }] }, target)).toThrow();
+  }
+});
