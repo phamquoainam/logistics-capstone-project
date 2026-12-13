@@ -1797,6 +1797,22 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **[CUS-05 · Kiểm tra nguồn đơn Business](https://github.com/phamquoainam/logistics-capstone-project/commit/aa3e9a19ec3555a836e92dbf1a4ad320a6009a01)**.
+  Hai ca Edge tái hiện việc mở Tracking khi kênh bán hoặc mã đơn nguồn
+  của hồ sơ đã đặt khác bản quản lý. Sau sửa, trang chi tiết dừng trước
+  khi đọc hành trình và cho phép tải lại. Đã kiểm cả hai nhánh lỗi và
+  khôi phục. [Ghép thử](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)
+  PR182 `49cc68ae`, PR202 `9fdad992` và `aa3e9a19` cho Web tree `1de81e3e`,
+  đạt 529 unit và 209 ca Edge mô phỏng. [Hoàng đối chiếu](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7611296539)
+  cùng 518 tệp và 112 ca Edge.
+  Lượt Business đổi tuyến `77ccd657` dùng bản TEST riêng `c9d44d01`
+  (nền `dd6b74ca` có PR202, thêm `61fbd843` và `aa3e9a19`). Web `6057d9a2`,
+  JAR `083685a7`, HTTPS, PG18 và ClamAV đạt 8/8 Edge, 1/1 JUnit. Đã kiểm nhận
+  tại Hub thay thế, phân công và xuất giao hai kiện, Tracking trước và sau
+  giao, thông báo, Pool và đọc lại biên nhận. Hai sự kiện giao đã commit,
+  không rollback, một thông báo đúng chưa đọc, một cảnh báo từ tác vụ nền.
+  Đã dọn tài nguyên TEST, giữ 106 volume. Lượt này dùng client Courier HTTPS
+  và ảnh thử. Còn nghiệm thu Android, CI bản tích hợp, merge và hậu kiểm.
 - **[CUS-05 · Mã vận đơn và định danh từng kiện](https://github.com/phamquoainam/logistics-capstone-project/commit/1539704abc6180ce9decd1e104b073a9b7ba101d)**.
   Trước sửa, Personal chấp nhận mã đúng định dạng của vận đơn khác và hai kiện
   có cùng ID. Đã tái hiện bằng phản hồi kiểm thử. Personal kiểm mã theo
