@@ -89,3 +89,18 @@ test('current-leg controls fit narrow Operations viewport', async ({ page }) => 
   await expect(page.getByLabel('Lý do (bắt buộc)', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('an overlong scan cannot reload sorting for just its prefix', async ({ page }) => {
+  const s = state();
+  await fixture(page, s);
+  const field = page.getByLabel('Quét hoặc nhập mã kiện', { exact: true });
+  await field.pressSequentially(barcode + '1');
+  await field.press('Enter');
+  await expect(field).toHaveValue(barcode + '1');
+  expect(await field.evaluate(input => (input as HTMLInputElement).validity.patternMismatch)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Xác nhận tuyến', exact: true })).toBeEnabled();
+  await field.fill(barcode);
+  await field.press('Enter');
+  await expect(page.getByRole('button', { name: 'Xem kiện', exact: true })).toBeEnabled();
+  expect(s.writes).toEqual([]);
+});

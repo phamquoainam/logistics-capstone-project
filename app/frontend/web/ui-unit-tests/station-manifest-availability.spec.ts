@@ -206,3 +206,41 @@ test('opens detail in view, shows a single verified Site and keeps actions acces
   }
   expect(writes).toEqual([]);
 });
+
+test('an overlong scan cannot add the parcel identified by its prefix to the Draft', async ({ page }) => {
+  const { eligibility, writes } = await openFixture(page, true, 200);
+  const scan = page.getByLabel('Quét hoặc nhập mã kiện đủ điều kiện');
+  const valid = barcode(candidate.parcelId);
+  await expect(scan).toBeEnabled();
+  const reads = eligibility.length;
+  await scan.pressSequentially(valid + 'f');
+  await scan.press('Enter');
+  await expect(scan).toHaveValue(valid + 'f');
+  await expect(scan).toBeFocused();
+  expect(await scan.evaluate(input => (input as HTMLInputElement).validity.patternMismatch)).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Danh sách đang chỉnh sửa · 1 kiện' })).toBeVisible();
+  expect(eligibility).toHaveLength(reads);
+  await scan.press('End');
+  await scan.press('Backspace');
+  await scan.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Danh sách đang chỉnh sửa · 2 kiện' })).toBeVisible();
+  expect(eligibility).toHaveLength(reads + 1);
+  expect(writes).toEqual([]);
+});
+
+test('an overlong Manifest filter cannot open results for just its prefix', async ({ page }) => {
+  const { writes } = await openFixture(page, true, 200);
+  const field = page.getByLabel('Mã Manifest', { exact: true });
+  await expect(page.getByRole('heading', { name: code, exact: true })).toBeFocused();
+  await expect(field).toBeEnabled();
+  await field.pressSequentially(code + '0');
+  await field.press('Enter');
+  await expect(field).toHaveValue(code + '0');
+  expect(await field.evaluate(input => (input as HTMLInputElement).validity.patternMismatch)).toBe(true);
+  await expect(page.getByRole('heading', { name: code, exact: true })).toBeVisible();
+  await field.fill(code);
+  await field.press('Enter');
+  await expect(page.getByRole('button', { name: 'Xem Manifest', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: code, exact: true })).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

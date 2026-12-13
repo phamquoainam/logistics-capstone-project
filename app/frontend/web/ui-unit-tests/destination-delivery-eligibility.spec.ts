@@ -340,3 +340,20 @@ test('malformed or ambiguous site metadata is unavailable and never becomes an e
   await expect(page.getByRole('table')).toBeVisible();
   expect(s.writes).toEqual([]);
 });
+
+test('an overlong scan cannot show an eligible decision for just its prefix', async ({ page }) => {
+  const s = await fixture(page);
+  const field = page.getByLabel('Mã kiện', { exact: true });
+  const valid = s.value.items[0].barcode;
+  await field.pressSequentially(valid + 'a');
+  await field.press('Enter');
+  await expect(field).toHaveValue(valid + 'a');
+  expect(await field.evaluate(input => (input as HTMLInputElement).validity.patternMismatch)).toBe(true);
+  expect(s.requests).toEqual([]);
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await field.fill(valid);
+  await field.press('Enter');
+  await expect(page.getByRole('table')).toBeVisible();
+  expect(s.requests).toHaveLength(1);
+  expect(new URL(s.requests[0]).searchParams.get('parcelId')).toBe(parcel);
+});
