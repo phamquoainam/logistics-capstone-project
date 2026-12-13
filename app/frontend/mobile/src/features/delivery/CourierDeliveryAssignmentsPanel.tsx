@@ -100,7 +100,7 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
 
   return <View style={styles.section}>
     <Text style={styles.title} accessibilityRole="header">Nhiệm vụ giao hàng</Text>
-    {releaseService && <CourierDeliveryReleaseRecovery service={releaseService} />}
+    {releaseService && !detail && <CourierDeliveryReleaseRecovery service={releaseService} />}
     {/* The selected Parcel owns recovery and its pending state until it closes. */}
     {completionService && !selectedParcel && <CourierDeliveryCompletionRecovery service={completionService} />}
     {busy ? <ActivityIndicator accessibilityLabel="Đang tải nhiệm vụ giao hàng" testID="delivery-list-loading" size="small" color={courierTheme.colors.action} /> : null}
@@ -120,7 +120,7 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
       {expanded === row.id && detailError ? <Text accessibilityRole="alert" style={styles.error}>{detailError}</Text> : null}
       {expanded === row.id && detail ? <View testID="delivery-full-load">
         <Text style={styles.rowTitle}>{detail.labels.length} kiện trong phân công</Text>
-        {releaseService && !selectedParcel && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} assignmentId={detail.assignment.id} service={releaseService} />}
+        {releaseService && !selectedParcel && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} selected={detail} service={releaseService} />}
         <Text style={styles.caption}>Cập nhật {new Date(detail.assignment.updatedAt).toLocaleString('vi-VN')}</Text>
         {completionService && selectedParcel && detail.assignment.items.find(item => item.binding.parcelId === selectedParcel) && <CourierDeliveryCompletionPanel key={selectedParcel} service={completionService} load={detail} binding={detail.assignment.items.find(item => item.binding.parcelId === selectedParcel)!.binding} onClose={() => setSelectedParcel(null)} revealPod={revealPod} />}
         {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>

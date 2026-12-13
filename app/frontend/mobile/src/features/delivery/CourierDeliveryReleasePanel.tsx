@@ -4,6 +4,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, Vi
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError } from '../../platform/api/courierNativeApi';
 import { adoptExpoCameraCachePhoto, bookingLabelBarcodeTypes, captureExpoCameraPicture, decodeExpoCameraBookingLabel } from '../../platform/evidence/expoPodPhotoCapture';
+import type { PendingCourierDeliveryRelease } from '../../platform/secure-storage/courierDeliveryReleaseStorage';
 import type { CourierDeliveryLoad } from './courierDeliveryAssignments';
 import type { CourierReleaseInput, CourierReleaseWorkspace } from './courierDeliveryRelease';
 import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
@@ -15,36 +16,81 @@ function message(failure: unknown): string {
     if (failure.status === 404 || failure.status === 409 || failure.status === 412) return 'Phân công hoặc tải đã thay đổi. Làm mới để kiểm tra trước khi tiếp tục.';
     if (failure.status === 400) return 'Kiểm tra mã kiện và toàn bộ tải trước khi xác nhận.';
   }
+  if (failure instanceof Error && failure.message === 'DELIVERY_RELEASE_PENDING_CHANGED') return 'Thao tác nhận tải đã thay đổi. Kiểm tra lại yêu cầu trước khi tiếp tục.';
+  if (failure instanceof Error && failure.message === 'DELIVERY_RELEASE_PENDING_OTHER_CONTEXT') return 'Cần dùng đúng máy chủ và có quyền tại điểm giao nhận ban đầu để khôi phục nhận tải.';
+  if (failure instanceof Error && failure.message === 'DELIVERY_RELEASE_PENDING_UNBOUND') return 'Yêu cầu cũ thiếu thông tin máy chủ hoặc điểm giao nhận. Hãy đối chiếu với Station trước khi tiếp tục.';
   if (failure instanceof Error && failure.message === 'DELIVERY_RELEASE_PENDING_OTHER_ACCOUNT') return 'Có thao tác chưa rõ của tài khoản khác trên thiết bị. Cần khôi phục bằng đúng tài khoản đó.';
   if (failure instanceof Error && failure.message.includes('SECURE_STORAGE')) return 'Chưa thể lưu an toàn thao tác trên thiết bị. Chưa gửi yêu cầu.';
   return 'Chưa thể xác minh bàn giao từ Station. Hãy thử lại; chưa có biên nhận không có nghĩa là đã nhận hàng.';
 }
 
+function savedCommandText(pending: PendingCourierDeliveryRelease): string {
+  const action = pending.input.operation === 'SCAN' ? 'Quét kiện' : 'Xác nhận kiểm đủ tải';
+  return `${action} · Phân công ${pending.reference.assignmentId.slice(-8)} · Phiên bản ${pending.reference.assignmentVersion}`;
+}
+
 /** An assignment may disappear after a lost write. Recovery stays reachable on Home. */
 export function CourierDeliveryReleaseRecovery({ service }: { service: CourierDeliveryReleaseService }) {
-  const [pending, setPending] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
-  const live = useRef(true), running = useRef(false);
+  const [pending, setPending] = useState<PendingCourierDeliveryRelease | null>(null);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [owner, setOwner] = useState<CourierDeliveryReleaseService>();
+  const scope = useRef<{ active: boolean; running: boolean } | null>(null);
   React.useEffect(() => {
-    live.current = true;
-    void service.pending().then(value => { if (live.current) setPending(value !== null); })
-      .catch(failure => { if (live.current) setError(message(failure)); });
-    return () => { live.current = false; };
+    const turn = { active: true, running: false };
+    scope.current = turn;
+    async function restore() {
+      let operation: PendingCourierDeliveryRelease | null = null;
+      let problem = '';
+      try { operation = await service.pending(); }
+      catch (failure) { problem = message(failure); }
+      if (!turn.active) return;
+      setPending(operation);
+      setError(problem);
+      setNotice('');
+      setBusy(false);
+      setOwner(service);
+    }
+    void restore();
+    return () => { turn.active = false; };
   }, [service]);
+
   async function recover() {
-    if (running.current) return; running.current = true; setBusy(true); setError('');
+    const turn = scope.current;
+    if (!turn?.active || turn.running || !pending) return;
+    turn.running = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
     try {
-      const result = await service.retry();
-      if (live.current) { setPending(false); setNotice(result.workspace.completed ? 'Đã xác minh biên nhận bàn giao từ Station.' : 'Đã khôi phục thao tác nhận tải. Làm mới nhiệm vụ để xem trạng thái hiện hành.'); }
+      const result = await service.retry(pending);
+      if (!turn.active) return;
+      setPending(null);
+      setNotice(result.workspace.completed ? 'Đã xác minh biên nhận bàn giao từ Station.'
+        : 'Đã khôi phục thao tác nhận tải. Làm mới nhiệm vụ để xem trạng thái hiện hành.');
     } catch (failure) {
-      if (live.current) setError(message(failure));
-      try { const value = await service.pending(); if (live.current) setPending(value !== null); } catch { /* Preserve failure and do not disclose another account's command. */ }
-    } finally { running.current = false; if (live.current) setBusy(false); }
+      if (!turn.active) return;
+      setError(message(failure));
+      try {
+        const current = await service.pending();
+        if (turn.active) setPending(current);
+      } catch (readFailure) {
+        if (turn.active) { setPending(null); setError(message(readFailure)); }
+      }
+    } finally {
+      turn.running = false;
+      if (turn.active) setBusy(false);
+    }
   }
-  if (!pending && !error && !notice) return null;
+  if (owner !== service || (!pending && !error && !notice)) return null;
   return <View style={styles.section}>
-    {pending && <><Text style={styles.text}>Có thao tác nhận tải đã lưu cần xác minh kết quả.</Text><Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => void recover()}><Text style={styles.action}>Khôi phục nhận tải đã lưu</Text></Pressable></>}
+    {pending && <>
+      <Text style={styles.text}>{savedCommandText(pending)}</Text>
+      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => void recover()}>
+        <Text style={styles.action}>Khôi phục nhận tải đã lưu</Text>
+      </Pressable>
+    </>}
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-    {notice ? <Text style={styles.text}>{notice}</Text> : null}
+    {notice ? <Text accessibilityLiveRegion="polite" style={styles.text}>{notice}</Text> : null}
   </View>;
 }
 
@@ -74,10 +120,11 @@ function OutstandingLabels({ load, scans }: { load: CourierDeliveryLoad; scans: 
 }
 
 /** Genuine scan/attestation inputs; only the owning completed movement proves release. */
-export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignmentId: string; service: CourierDeliveryReleaseService }) {
+export function CourierDeliveryReleasePanel({ selected, service }: { selected: CourierDeliveryLoad; service: CourierDeliveryReleaseService }) {
+  const { id: assignmentId, version: assignmentVersion, siteId, courierId } = selected.assignment;
   const [workspace, setWorkspace] = useState<CourierReleaseWorkspace>(), [labels, setLabels] = useState<CourierDeliveryLoad>();
   const [opened, setOpened] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
-  const [uncertain, setUncertain] = useState(false), [checked, setChecked] = useState(false), [barcode, setBarcode] = useState('');
+  const [uncertain, setUncertain] = useState<PendingCourierDeliveryRelease | null>(null), [checked, setChecked] = useState(false), [barcode, setBarcode] = useState('');
   const [camera, setCamera] = useState(false), [permission, requestPermission] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false), [readingLabel, setReadingLabel] = useState(false);
   const cameraRef = useRef<CameraView>(null);
@@ -87,14 +134,37 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
     setCameraReady(false);
     setCamera(false);
   }
+  function showPending(value: PendingCourierDeliveryRelease | null) {
+    if (value && (value.reference.assignmentId !== assignmentId || value.reference.assignmentVersion !== assignmentVersion)) {
+      setUncertain(null);
+      setNotice('Có thao tác chờ của phân công hoặc phiên bản khác. Thu gọn phân công để kiểm tra yêu cầu đã lưu.');
+      return;
+    }
+    if (value) {
+      const { input } = value;
+      if (value.siteId !== siteId || value.accountId !== courierId || (input.operation === 'SCAN'
+        && !selected.labels.some(label => label.parcelId === input.body.parcelId
+          && label.shipmentId === input.body.shipmentId && label.barcode === input.body.barcode))) {
+        setUncertain(null);
+        setNotice('Thao tác đã lưu không khớp với danh sách kiện. Hãy làm mới nhiệm vụ để kiểm tra.');
+        return;
+      }
+    }
+    setUncertain(value);
+    if (value) setNotice(savedCommandText(value));
+  }
   async function refresh() {
-    if (running.current) return; running.current = true; setBusy(true); setOpened(true); setError(''); setNotice(''); setWorkspace(undefined); setLabels(undefined); setChecked(false); closeCamera();
+    if (running.current) return; running.current = true; setBusy(true); setUncertain(null); setOpened(true); setError(''); setNotice(''); setWorkspace(undefined); setLabels(undefined); setChecked(false); closeCamera();
     try {
       const pending = await service.pending();
       if (!live.current) return;
-      setUncertain(pending !== null);
-      if (pending) { setNotice('Có thao tác đã lưu chưa rõ kết quả. Khôi phục đúng yêu cầu trước khi quét tiếp.'); return; }
-      const current = await service.detail(assignmentId), full = await service.labels(current);
+      showPending(pending);
+      if (pending) return;
+      const current = await service.detail(assignmentId);
+      if (current.load.reference.assignmentVersion !== assignmentVersion || current.load.siteId !== siteId || current.load.courierId !== courierId) {
+        throw new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' });
+      }
+      const full = await service.labels(current);
       if (live.current) { setWorkspace(current); setLabels(full); setNotice(''); }
     } catch (failure) { if (live.current) setError(message(failure)); }
     finally { running.current = false; if (live.current) setBusy(false); }
@@ -103,11 +173,9 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
     if (running.current || !input && !uncertain || input && !workspace) return;
     running.current = true; setBusy(true); setError(''); closeCamera(); setChecked(false);
     try {
-      const result = input ? await service.command(workspace!, input) : await service.retry();
+      const result = input ? await service.command(workspace!, input) : await service.retry(uncertain!);
       if (!live.current) return;
-      setUncertain(false); setBarcode('');
-      // Recovery may belong to another formerly assigned load. Do not combine it
-      // with this screen's assignment, labels or future actions.
+      setUncertain(null); setBarcode('');
       setWorkspace(undefined); setLabels(undefined);
       setNotice(result.workspace.completed ? 'Station đã hoàn tất bàn giao. Biên nhận đã được ghi nhận.'
         : result.workspace.courierConfirmed ? 'Đã xác nhận kiểm đủ tải. Đang chờ Station hoàn tất bàn giao.' : 'Đã đối chiếu kiện với tải được giao.');
@@ -116,9 +184,9 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
       }
     } catch (failure) {
       if (live.current) {
-        setWorkspace(undefined); setLabels(undefined); setError(message(failure));
-        try { const pending = await service.pending(); if (live.current) setUncertain(pending !== null); }
-        catch { if (live.current) { setUncertain(false); setError('Không thể xác minh thao tác đã lưu. Không gửi yêu cầu mới.'); } }
+        setWorkspace(undefined); setLabels(undefined); setNotice(''); setError(message(failure));
+        try { const pending = await service.pending(); if (live.current) showPending(pending); }
+        catch { if (live.current) { setUncertain(null); setError('Không thể xác minh thao tác đã lưu. Không gửi yêu cầu mới.'); } }
       }
     } finally { running.current = false; if (live.current) setBusy(false); }
   }
