@@ -1797,6 +1797,27 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **[CUS-05 · Mã vận đơn và định danh từng kiện](https://github.com/phamquoainam/logistics-capstone-project/commit/1539704abc6180ce9decd1e104b073a9b7ba101d)**.
+  Trước sửa, Personal chấp nhận mã đúng định dạng của vận đơn khác và hai kiện
+  có cùng ID. Đã tái hiện bằng phản hồi kiểm thử. Personal kiểm mã theo
+  `PilotBookingApplication`. Personal và Business kiểm ID duy nhất và đối chiếu đủ
+  trường của từng kiện với Booking. TypeScript, ESLint, 526 unit và 171 ca Edge đạt.
+  [Lượt ghép thử](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)
+  trên `e1c230db` với `4d87c2a6`, `4f5275ba`, [PR202](https://github.com/phamquoainam/logistics-capstone-project/pull/202)
+  và `1539704a` có tree `48a8b7ad`, Web `e5528c16`. Dùng trình duyệt, Backend đóng gói,
+  HTTPS, PostgreSQL 18 và ClamAV. Personal `0d472389` đạt 2/2 Edge và 1/1 JUnit.
+  Business đổi tuyến `613f869d` đạt 8/8 Edge và 1/1 JUnit, gồm biên nhận tại Hub
+  thay thế, xuất giao, Customer trước và sau giao, đối chiếu Pool sau giao.
+  Mỗi lượt có hai sự kiện giao đã commit, không rollback, đúng một thông báo
+  chưa đọc trước khi mở Inbox và một cảnh báo từ tác vụ nền. Đã dọn tài nguyên
+  thử nghiệm và kiểm nguyên 106 volume. Dùng client Courier HTTPS TEST và ảnh
+  tổng hợp. Nghiệm thu Android, CI bản ghép, merge và hậu kiểm còn mở.
+- **[CUS-05.d · Phân trang hành trình riêng](https://github.com/phamquoainam/logistics-capstone-project/commit/61fbd843794323fcbb019028c5f6c6993f849855)**.
+  Nguồn chỉ cấp `nextEventId` khi đã thấy sự kiện tiếp theo. Với phản hồi
+  kiểm thử bị thiếu trang tiếp, cả Personal và Business từng hiển thị tổng hợp
+  theo kiện từ lịch sử chưa đủ. Nay trang báo lỗi và cho tải lại từ đầu.
+  Trang đầu rỗng vẫn hợp lệ. TypeScript, ESLint và 84/84 ca Edge với API kiểm
+  thử đạt. Hai lượt HTTPS nêu trên diễn ra trước bản sửa phân trang.
 - **[CUS-05 · Đối chiếu báo giá với từng kiện](https://github.com/phamquoainam/logistics-capstone-project/commit/4d87c2a6ef533581fa12e32683e3e458aa6dab60)**.
   Dữ liệu kiểm thử lệch 1 mm ở kiện thứ hai từng cho phép mở Tracking riêng.
   Personal và Business nay chặn đọc hành trình đến khi tải lại được thông tin
