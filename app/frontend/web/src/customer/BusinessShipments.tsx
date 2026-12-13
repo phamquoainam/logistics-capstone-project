@@ -62,7 +62,9 @@ function BusinessDetail({ context, id }: DetailProps) {
       const page = await customerClient.readOrganizationManagement(context, new URLSearchParams({ search: data.shipment.code }));
       const item = page.items.find(row => row.record.shipment.id === id);
       if (!item || !sameBooking(data, item.record) || preparation.state !== 'BOOKED'
-          || preparation.version !== data.shipment.preparationVersion + 1 || preparation.facilityId !== data.shipment.facilityId) {
+          || preparation.version !== data.shipment.preparationVersion + 1 || preparation.facilityId !== data.shipment.facilityId
+          || preparation.sourceChannel !== item.source.sourceChannel
+          || preparation.sourceOrderReference !== item.source.sourceOrderReference) {
         if (active) setResult({ key, error: 'Dữ liệu vận đơn chưa khớp. Hãy tải lại trước khi tiếp tục.' });
         return;
       }
