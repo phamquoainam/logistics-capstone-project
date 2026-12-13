@@ -136,13 +136,30 @@ test('completed Customer shipment and notice persist through the real browser wi
   expect(unread).toBeGreaterThan(0);
   await expectBadge(unread);
   expect(acknowledgements).toEqual([]);
-  await notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true }).click();
+  const noticeJourney = notice.getByRole('link', { name: 'Xem hành trình', exact: true });
+  const acknowledge = notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true });
+  // Check what keyboard and screen-reader users encounter on this exact row.
+  // The ordinal is local to the inbox, never an internal Shipment identifier.
+  const ordinal = await notice.evaluate(item => Array.from(item.parentElement?.children ?? []).indexOf(item) + 1);
+  const timestamp = await notice.locator('time').innerText();
+  const description = `Thông báo ${ordinal}. Đã xác nhận giao hàng thành công Khả dụng trong ứng dụng từ ${timestamp}`;
+  await expect(noticeJourney).toHaveAccessibleDescription(description + ' Chưa đọc');
+  await expect(acknowledge).toHaveAccessibleDescription(description + ' Chưa đọc');
+  if (organization) {
+    await acknowledge.focus();
+    await page.keyboard.press('Enter');
+  } else {
+    await acknowledge.click();
+  }
   await expect(notice.getByText('Đã đọc', { exact: true })).toBeVisible();
+  await expect(noticeJourney).toBeFocused();
+  await expect(noticeJourney).toHaveAccessibleDescription(description + ' Đã đọc');
   await expect(page.locator('.sn-unread strong')).toHaveText((unread - 1).toLocaleString('vi-VN'));
   await expectBadge(unread - 1);
   expect(acknowledgements).toEqual([true]);
   await page.reload(); await expect(notice.getByText('Đã đọc', { exact: true })).toBeVisible();
-  await expect(notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true })).toHaveCount(0);
+  await expect(acknowledge).toHaveCount(0);
+  await expect(noticeJourney).toHaveAccessibleDescription(description + ' Đã đọc');
   await expectBadge(unread - 1);
   // Bounded passive return-leg diagnosis: no URLs, IDs, bodies, tokens or images.
   const returnStarted = performance.now();
