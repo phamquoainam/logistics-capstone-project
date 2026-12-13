@@ -9,7 +9,8 @@ async function setup(context:BrowserContext,business=false){
   const scope={ownerKind:business?'BUSINESS':'PERSONAL',accountId:toolsAccount,organizationId:business?toolsContext.organizationId:null};
   const state={malformedType:false,ready:true,denied:false,foreign:false,unknownRead:false,total:1,readAt:null as string|null};
   const calls:{method:string;path:string}[]=[];
-  const notice=(index=0)=>({id:toolsId(950+index),shipmentId:toolsId(index?2000+index:951),type:state.malformedType ? ['DELIVERY_COMPLETED'] : 'HANDOVER',publishedAt:'2026-12-04T00:00:00Z',readAt:state.readAt});
+  const readIds = new Set<string>();
+  const notice=(index=0)=>({id:toolsId(950+index),shipmentId:toolsId(index?2000+index:951),type:state.malformedType ? ['DELIVERY_COMPLETED'] : 'HANDOVER',publishedAt:'2026-12-04T00:00:00Z',readAt:state.readAt ?? (readIds.has(toolsId(950+index)) ? '2026-12-04T00:01:00Z' : null)});
   await context.route('**/api/v1/**',async route=>{
     const request=route.request(),url=new URL(request.url()),path=url.pathname;
     if(!path.startsWith(base+'/shipment-notices'))return route.fallback();
@@ -18,10 +19,15 @@ async function setup(context:BrowserContext,business=false){
     const reply=(json:unknown,status=200)=>route.fulfill({status,json,headers:{'Cache-Control':'no-store'}});
     if(state.denied)return reply({code:'RESOURCE_NOT_FOUND'},404);
     if(path.endsWith('/capability'))return reply(envelope('state',state.ready?'READY':'SOURCE_NOT_READY'));
-    if(path.endsWith('/unread-count'))return reply(envelope('unread',state.readAt?'0':String(state.total)));
+    if(path.endsWith('/unread-count'))return reply(envelope('unread',state.readAt?'0':String(state.total - readIds.size)));
     if(path.endsWith('/read')){
       expect(request.method()).toBe('POST');expect(request.postData()).toBeNull();expect(request.headers()['x-csrf-token']).toBeTruthy();
-      state.readAt??='2026-12-04T00:01:00Z';if(state.unknownRead)return route.abort('failed');return reply(envelope('notice',notice()));
+      const id = path.split('/').at(-2);
+      const index = Array.from({ length: state.total }, (_, i) => toolsId(950 + i)).findIndex(value => value === id);
+      expect(index).toBeGreaterThanOrEqual(0);
+      readIds.add(toolsId(950 + index));
+      if (state.unknownRead) return route.abort('failed');
+      return reply(envelope('notice', notice(index)));
     }
     expect(url.searchParams.get('size')).toBe('20');const page=Number(url.searchParams.get('page')??0);return reply(envelope('notices',{items:Array.from({length:state.total},(_,i)=>notice(i)).slice(page*20,page*20+20),page,size:20,hasNext:state.total>(page+1)*20}));
   });
@@ -395,3 +401,43 @@ test('invalid notice pages cannot request an ambiguous or unsupported offset', a
   }
   expect(pages).toEqual(['0', '0', '0', '0']);
 });
+
+for (const business of [false, true]) for (const lostResponse of [false, true]) {
+  const outcome = lostResponse ? 'lost response' : 'success';
+  test(`${business ? 'Business' : 'Personal'} keeps the first page usable after a later page acknowledgement (${outcome})`, async ({ page, context }) => {
+    const api = await setup(context, business);
+    api.state.total = 21;
+    api.state.unknownRead = lostResponse;
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    await context.route('**/shipment-notices/*/read', async route => {
+      await pending;
+      await route.fallback();
+    });
+    await page.goto(api.path + '?page=1');
+    const center = page.locator('.sn-center');
+    const entry = page.locator('.sn-entry');
+    const mark = center.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true });
+    const started = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/' + toolsId(970) + '/read'));
+    await mark.click();
+    await started;
+    try {
+      await entry.click();
+      await expect(page).toHaveURL(api.path);
+      await expect(center.getByRole('status')).toContainText('Đang kiểm tra nguồn');
+      await expect(mark).toHaveCount(0);
+    } finally {
+      finish();
+    }
+    await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 20');
+    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 20 chưa đọc');
+    await expect(mark).toHaveCount(20);
+    await expect(mark.first()).toBeEnabled();
+    await expect(center.getByRole('alert')).toHaveCount(0);
+    await expect(center.getByRole('button', { name: 'Tải lại thông báo' })).toBeEnabled();
+    await center.getByRole('button', { name: 'Trang tiếp' }).click();
+    await expect(center.getByText('Đã đọc', { exact: true })).toBeVisible();
+    expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(1);
+  });
+}

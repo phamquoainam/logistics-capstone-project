@@ -101,7 +101,10 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
     } catch (error) {
       if (generation.current === current) setResult({ revision, error: message(error, 'mark') });
     } finally {
-      if (generation.current === current) setBusy(undefined);
+      // The bell can return to page one without unmounting this workspace.
+      // Only the originating page may apply the result, but the write has ended.
+      if (generation.current !== current) focusAfterRefresh.current = null;
+      setBusy(undefined);
       // The header may outlive this page. Recheck only the matching workspace,
       // including when the server may have committed before a lost response.
       syncUnread(scope);
