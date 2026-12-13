@@ -1797,6 +1797,24 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **[CUS-05.f · Đổi trang khi đang đánh dấu đã đọc](https://github.com/phamquoainam/logistics-capstone-project/commit/49957bfd10172f3c7c9011432e481bd7f0824f40)**.
+  Trước đây, bấm chuông quay từ trang 2 về trang đầu khi yêu cầu còn chờ làm khóa
+  các nút của hộp thông báo. Personal và Business nay mở lại thao tác khi yêu cầu
+  kết thúc, bỏ qua kết quả của trang cũ. Đạt 64/64 ca client và 90/90 ca Edge với
+  API mô phỏng, gồm thành công và mất phản hồi, mỗi ca chỉ gửi một lần.
+  [Hoàng đã tích hợp cục bộ](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7596984951).
+  [Nam kiểm Business đổi tuyến](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)
+  trên PR182 `5b7cf95c` ghép `49957bfd` (lượt `08032165`) và thêm
+  [quan sát đăng nhập](https://github.com/phamquoainam/logistics-capstone-project/commit/378137925747ef49e1d3925f1294586c02264a3f)
+  (lượt `4419b359`). Cùng Web `27b351bb`, mỗi lượt đạt Edge 8/8, JUnit 1/1 với
+  HTTPS, PG18, ClamAV và client Courier TEST. Mỗi lượt có 2 commit, 0 rollback,
+  1 thông báo chưa đọc khớp sự kiện, 1 cảnh báo nền và Pool sau giao đúng.
+  Lượt sau ghi CSRF, LOGIN, ME đều 200 khi đăng nhập trước và sau giao.
+  Chưa rõ nguyên nhân lỗi cũ trên máy Hoàng. Hai lượt không kiểm độ trễ chuyển
+  trang với dữ liệu thật và không thay nghiệm thu Android R27, CI hay sau merge.
+  [Portable lần 2](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/49098330012/job/151033759834)
+  của `5b7cf95c` đạt 85 checksum migration, 5 dịch vụ sau restart và 23 ca Browser.
+
 - **[CUS-05.f · Quay lại từ hành trình](https://github.com/phamquoainam/logistics-capstone-project/commit/77fdf6eed1770543cdccc05d008caa759863fde7)**.
   Personal và Business từng mất trang 2 khi quay lại hoặc tải lại. URL nay giữ số trang,
   hộp thông báo đọc lại theo quyền hiện hành. [Hoàng đã ghép cục bộ](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7596984951).
