@@ -141,6 +141,9 @@ export class CourierAuthSessionManager {
 
   private async applySession(session: NativeSession, epoch: number): Promise<void> {
     this.assertCurrent(epoch);
+    if (typeof session?.accountId !== 'string' || !session.accountId.trim()) {
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    }
     try {
       await this.tokenStore.setRefreshToken(session.refreshToken);
       this.assertCurrent(epoch);
@@ -152,7 +155,6 @@ export class CourierAuthSessionManager {
     }
     this.accessToken = session.accessToken;
     this.accountId = session.accountId;
-    this.status = 'AUTHENTICATED';
     this.notice = null;
   }
 
@@ -169,8 +171,9 @@ export class CourierAuthSessionManager {
         await this.clearLocalCredentials(null, epoch);
         return false;
       }
-      await this.loadContextWithCurrentAccess(epoch);
-      this.emit();
+      const context = await this.readContext(restored.accessToken, restored.accountId, epoch);
+      this.assertCurrent(epoch);
+      this.publishContext(context);
       return true;
     } catch (error) {
       const notice = error instanceof SecureStorageReadFailure
@@ -185,17 +188,12 @@ export class CourierAuthSessionManager {
     const epoch=++this.epoch;this.assertCurrent(epoch);
     const session = await this.api.login({ email, password });
     this.assertCurrent(epoch);
-    await this.applySession(session,epoch);
-    try {
-      await this.loadContextWithCurrentAccess(epoch);
-      this.emit();
-    } catch (error) {
-      this.assertCurrent(epoch);
-      if (isAuthInvalidationError(error)) {
-        await this.clearLocalCredentials('Phiên vừa tạo không còn hợp lệ. Vui lòng đăng nhập lại.',epoch);
-      }
-      throw error;
-    }
+    // Do not persist a new login until both owning reads have succeeded.
+    const context = await this.readContext(session.accessToken, session.accountId, epoch);
+    this.assertCurrent(epoch);
+    await this.applySession(session, epoch);
+    this.assertCurrent(epoch);
+    this.publishContext(context);
   }
 
   async refresh(): Promise<NativeSession> {
@@ -240,6 +238,10 @@ export class CourierAuthSessionManager {
 
       const nextSession = await this.api.refresh({ refreshToken });
       this.assertCurrent(epoch);
+      // A refresh may rotate credentials, never the principal of a pending operation.
+      if (this.accountId !== null && nextSession?.accountId !== this.accountId) {
+        throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+      }
       await this.applySession(nextSession, epoch);
       return nextSession;
     });
@@ -254,35 +256,43 @@ export class CourierAuthSessionManager {
   }
 
   async reloadContext(): Promise<void> {
-    const epoch=this.epoch;this.assertCurrent(epoch);
-    await this.runAuthenticated(async (token) => {
-      const [subject, sitesResponse] = await Promise.all([
-        this.api.getMe(token),
-        this.api.getSites(token),
-      ]);
-      this.assertCurrent(epoch);
-      this.subject = subject;
-      this.sites = sitesResponse.items;
-    });
-    this.emit();
+    const epoch = this.epoch;
+    const accountId = this.accountId;
+    const context = await this.runAuthenticated(token => this.readContext(token, accountId, epoch));
+    this.assertCurrent(epoch);
+    this.publishContext(context);
   }
 
-  private async loadContextWithCurrentAccess(epoch: number): Promise<void> {
+  private async readContext(accessToken: string, accountId: string | null, epoch: number) {
     this.assertCurrent(epoch);
-    if (!this.accessToken) {
-      throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
+    if (!accessToken || typeof accountId !== 'string' || !accountId.trim()) {
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     }
     const [subject, sitesResponse] = await Promise.all([
-      this.api.getMe(this.accessToken),
-      this.api.getSites(this.accessToken),
+      this.api.getMe(accessToken),
+      this.api.getSites(accessToken),
     ]);
     this.assertCurrent(epoch);
-    this.subject = subject;
-    this.sites = sitesResponse.items;
+    if (subject?.accountId !== accountId) {
+      await this.clearLocalCredentials('Không thể xác minh tài khoản. Vui lòng đăng nhập lại.', epoch);
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    }
+    if (!Array.isArray(sitesResponse?.items)) throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    return { subject, sites: sitesResponse.items };
+  }
+
+  private publishContext(context: { subject: CourierSubject; sites: CourierSite[] }): void {
+    this.subject = context.subject;
+    this.sites = context.sites;
+    this.status = 'AUTHENTICATED';
+    this.emit();
   }
 
   async runAuthenticated<T>(operation: (accessToken: string) => Promise<T>): Promise<T> {
     const epoch=this.epoch;this.assertCurrent(epoch);
+    if (this.status !== 'AUTHENTICATED' || this.subject?.accountId !== this.accountId) {
+      throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
+    }
     if (!this.accessToken) {
       await this.clearLocalCredentials('Phiên đăng nhập không tồn tại. Vui lòng đăng nhập lại.',epoch);
       throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
