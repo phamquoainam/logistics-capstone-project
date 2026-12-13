@@ -133,15 +133,15 @@ final class LinehaulOnwardFinalPostgresCases {
                         S003CustomerBrowserRuntime.verifyReleasedCustomerBrowser(source, shipments.getFirst(),
                             Set.copyOf(journey.parcels()));
                     }
+                }, () -> {
+                    // Use the still-current finite grants. Do not reuse a pre-assignment session.
+                    try (var login = sessions.loginIdentity(new IdentitySessionCommands.Login(staffName, password, UUID.randomUUID()))) {
+                        var ops = StationSortingCommandPostgresCases.admission(source, login.access());
+                        DestinationDeliveryPhysicalPostgresCases.verifyAfterDelivery(
+                            fixture, source, ops, journey.destination(), journey.parcels());
+                        System.out.println("OPS09_POST_DELIVERY_POOL_VERIFIED");
+                    }
                 });
-            if (completion != null) {
-                // Use the still-current finite grants. Do not reuse a pre-assignment session.
-                try (var login = sessions.loginIdentity(new IdentitySessionCommands.Login(staffName, password, UUID.randomUUID()))) {
-                    var ops = StationSortingCommandPostgresCases.admission(source, login.access());
-                    DestinationDeliveryPhysicalPostgresCases.verifyAfterDelivery(
-                        fixture, source, ops, journey.destination(), journey.parcels());
-                }
-            }
         } finally {
             for (var g : added.reversed()) revoke(scope, g);
         }

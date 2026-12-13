@@ -84,9 +84,47 @@ final class DeliveryAssignmentNativePostgresCases {
     static void verifyOnwardRelease(AdminOnboardingPostgresFixture fixture, DataSource source, String password,
             UUID staff, String staffName, UUID driver, String driverName, UUID site,
             CurrentLegCommandPostgresCases.Scope scope, List<StationParcelReads.Label> labels,
-            ReleasedCompletionCohortConsumer.DeadlineAware completion, AfterRelease afterRelease) throws Exception {
-        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,
+            ReleasedCompletionCohortConsumer.DeadlineAware completion, AfterRelease afterRelease,
+            AfterRelease checkPool) throws Exception {
+        AfterRelease flow = () -> verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,
             completion == null ? 2 : 3, completion, afterRelease);
+        if (completion == null) {
+            flow.verify();
+            return;
+        }
+        verifyCompletionAndPool(flow, () -> {
+            // A later Customer/Notice failure must not prevent the independent Ops read.
+            // Never infer delivery from a Release, empty pool or a partial attempt.
+            if (!java.time.Instant.now().isBefore(scope.until()) ||
+                    org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive() ||
+                    labels.size() != 2 || labels.getFirst().parcelId().equals(labels.getLast().parcelId())) return false;
+            var jdbc = new JdbcTemplate(source);
+            for (var label : labels) {
+                if (!Integer.valueOf(1).equals(jdbc.queryForObject("""
+                        SELECT count(*) FROM orders.terminal_delivery_revision
+                        WHERE shipment_id=? AND parcel_id=? AND revision=2 AND observation='DELIVERED'
+                          AND attempt_id IS NOT NULL AND event_id IS NOT NULL
+                        """, Integer.class, label.shipmentId(), label.parcelId()))) return false;
+            }
+            return true;
+        }, checkPool);
+    }
+
+    static void verifyCompletionAndPool(AfterRelease flow, java.util.function.BooleanSupplier canInspect,
+            AfterRelease checkPool) throws Exception {
+        try {
+            flow.verify();
+        } catch (Exception | AssertionError original) {
+            try {
+                if (canInspect.getAsBoolean()) {
+                    checkPool.verify();
+                }
+            } catch (Exception | AssertionError diagnostic) {
+                if (diagnostic != original) original.addSuppressed(diagnostic);
+            }
+            throw original;
+        }
+        checkPool.verify();
     }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
             UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels)throws Exception{
