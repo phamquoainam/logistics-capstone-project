@@ -1797,6 +1797,18 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **[CUS-05 · Bàn giao đơn Business sau khi Station nhận đủ kiện](https://github.com/phamquoainam/logistics-capstone-project/commit/5cce1ad3ced2dfdeb9438f63542e4670866cdd9f)**.
+  Trước sửa, 3 ca Edge phát hiện hướng dẫn đóng gói lại sau tiếp nhận hoặc khi
+  thiếu dữ liệu. Sau sửa, 85/85 ca giao diện mô phỏng đạt. Đã kiểm thêm bố cục
+  ở 390 và 1280 px, phím Enter và vị trí focus khi chuyển sang Hành trình.
+  Lượt TEST riêng `6ab41b79` ghép PR182 `49cc68ae`, PR202 `9fdad992`,
+  `aa3e9a19` và `5cce1ad3` (tree `fd4c7655`). Đạt 8/8 Edge, 1/1 JUnit
+  PG18 qua HTTPS và ClamAV. Giờ tiếp nhận khớp trên đơn hai kiện sau giao,
+  mở lại đúng hành trình, có một thông báo chưa đọc trước khi khách mở.
+  Có một cảnh báo scheduler. Dùng client Courier và ảnh thử. Còn kiểm APK
+  cùng lô, CI bản ghép và nghiệm thu sau merge. [Lượt Android R28](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7673412965)
+  đã hết hạn trước khi có biên nhận bàn giao.
+
 - **[CUS-05 · Kiểm tra nguồn đơn Business](https://github.com/phamquoainam/logistics-capstone-project/commit/aa3e9a19ec3555a836e92dbf1a4ad320a6009a01)**.
   Hai ca Edge tái hiện việc mở Tracking khi kênh bán hoặc mã đơn nguồn
   của hồ sơ đã đặt khác bản quản lý. Sau sửa, trang chi tiết dừng trước
