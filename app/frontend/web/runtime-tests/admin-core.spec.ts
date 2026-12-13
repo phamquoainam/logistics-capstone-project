@@ -244,8 +244,22 @@ test('Customer submission through independent review activates real Organization
           step = 'UNPAID';
           await expect(page.locator('.pb-unpaid')).toHaveText('UNPAID');
           step = 'OPEN_TRACKING';
-          await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();
+          const [projection] = await Promise.all([
+            page.waitForResponse(response => {
+              const url = new URL(response.url());
+              return response.request().method() === 'GET' && url.origin === businessOrigin
+                && url.pathname === prefix + 'shipments/' + shipment + '/tracking';
+            }),
+            page.getByRole('tab', { name: 'Hành trình', exact: true }).click(),
+          ]);
           step = 'STATION_EVENT';
+          // This host stops at Intake. Wait for both unavailable feeds before
+          // asserting the Station event so a transient first paint cannot pass.
+          expect(projection.status()).toBe(503);
+          expect((await projection.json()).code).toBe('TRACKING_SOURCE_UNAVAILABLE');
+          const panel = page.getByRole('tabpanel');
+          await expect(panel.getByRole('alert').filter({ hasText: 'Chưa tải được nguồn hành trình' })).toBeVisible();
+          await expect(panel.getByRole('alert').filter({ hasText: 'Chưa đọc được nguồn xác nhận giao hàng' })).toBeVisible();
           await expect(page.getByRole('tabpanel')).toContainText('Carrier đã tiếp nhận tại SIM-DROP-A1');
           step = 'VERIFIED';
         } finally {
