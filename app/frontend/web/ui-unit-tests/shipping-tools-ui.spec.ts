@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { checkLabelReauthorization } from './support/private-label-check';
+import { checkBundleReauthorization, checkLabelReauthorization } from './support/private-label-check';
 import type { BrowserContext, Page } from '@playwright/test';
 import { managementFixture } from './support/management-fixture';
 import { toolsCatalog } from './support/shipping-tools-fixture';
@@ -101,4 +101,10 @@ test('Personal removes the previous private PDF during reauthorization and after
   await page.goto('/personal/labels');
   await page.getByRole('button', { name: 'Xem / In nhãn', exact: true }).first().click();
   await checkLabelReauthorization(page);
+});
+
+test('Personal invalidates a prepared PDF while the ZIP rechecks the same shipment', async ({ page, context }) => {
+  await fixture(context);
+  await page.goto('/personal/labels');
+  await checkBundleReauthorization(page, false);
 });

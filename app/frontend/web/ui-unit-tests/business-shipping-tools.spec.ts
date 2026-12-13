@@ -1,3 +1,4 @@
+import { checkBundleReauthorization } from './support/private-label-check';
 import { test, expect } from '@playwright/test';
 import { businessToolsFixture, toolsItem } from './support/business-tools-fixture';
 import { organizationA } from './support/business-fixture';
@@ -68,4 +69,10 @@ for (const width of [390, 1440]) test(`Business calculator and tools stay usable
   await page.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click(); await expect(page.locator('.bst-catalog-grid')).toContainText('không phải biên nhận Carrier');
   await expect(page.locator('.bst-catalog-grid')).not.toContainText('Chưa có nguồn Carrier Acceptance');
   await expect(page.locator('.bst-catalog-grid')).toContainText('Hành trình');
+});
+
+test('Business invalidates a prepared PDF while the ZIP rechecks the same shipment', async ({ page, context }) => {
+  await businessToolsFixture(context);
+  await page.goto(base + '/labels');
+  await checkBundleReauthorization(page, true);
 });

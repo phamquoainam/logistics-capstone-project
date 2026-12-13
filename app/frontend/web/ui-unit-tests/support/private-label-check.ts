@@ -30,7 +30,7 @@ export async function checkLabelReauthorization(page: Page) {
     await expect.poll(() => reads).toBe(2);
     await expect(save).toHaveCount(0);
     await expect(print).toHaveCount(0);
-    await await expect.poll(readable).toBe(false);
+    await expect.poll(readable).toBe(false);
   } finally {
     finish();
   }
@@ -44,4 +44,43 @@ export async function checkLabelReauthorization(page: Page) {
   await expect(save).not.toHaveAttribute('href', first);
   await expect(print).toHaveAttribute('href', /^blob:/);
   expect(reads).toBe(3);
+}
+
+export async function checkBundleReauthorization(page: Page, business: boolean) {
+  const open = page.getByRole('button', { name: business ? 'Xem / In PDF' : 'Xem / In nhãn', exact: true });
+  const save = page.getByRole('link', { name: 'Lưu PDF', exact: true });
+  const preview = async () => {
+    await open.first().click();
+    if (!business) await page.getByRole('button', { name: 'Tải / In nhãn', exact: true }).click();
+    await expect(save).toHaveAttribute('href', /^blob:/);
+  };
+  await preview();
+  const old = await save.getAttribute('href');
+  if (!old) throw new Error('Missing private preview');
+  const readable = () => page.evaluate(async url => {
+    try { return (await fetch(url)).ok; } catch { return false; }
+  }, old);
+  expect(await readable()).toBe(true);
+  const table = page.locator(business ? '.om-table' : '.st-label-list table');
+  const select = table.locator('tbody tr').first().getByRole('checkbox');
+  await select.check();
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const path = business ? '**/labels' : '**/labels.pdf';
+  await page.route(path, async route => {
+    await pending;
+    await route.fulfill({ status: 404, json: { code: 'RESOURCE_NOT_FOUND' } });
+  }, { times: 1 });
+  const request = page.waitForRequest(path);
+  await page.getByRole('button', { name: 'Tải nhãn đã chọn (.zip)', exact: true }).click();
+  try {
+    expect((await request).method()).toBe('GET');
+    await expect(save).toHaveCount(0);
+    await expect.poll(readable).toBe(false);
+  } finally { finish(); }
+  await expect(page.getByRole('alert')).toContainText('Chưa tạo ZIP');
+  await expect(save).toHaveCount(0);
+  await expect.poll(readable).toBe(false);
+  await preview();
+  await expect(save).not.toHaveAttribute('href', old);
 }
