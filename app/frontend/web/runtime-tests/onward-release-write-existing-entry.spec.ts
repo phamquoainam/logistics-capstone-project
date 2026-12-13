@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loseCommittedResponse } from './lost-command-response';
 import type { ReleaseResult, ReleaseWorkspace } from '../src/customer/station-delivery-release';
 
 test('Station scans the exact load and commits release after Courier confirmation', async ({ page }) => {
@@ -86,22 +87,7 @@ test('Station scans the exact load and commits release after Courier confirmatio
   await expect(commit).toBeDisabled();
   await checked.check();
   const loseConfirmation = process.env.S003_TEST_LOST_RELEASE_RESPONSE === 'true';
-  if (loseConfirmation) {
-    // Only suppress delivery of the first real committed reply to this page.
-    // The unmodified request, response, idempotency key and DB remain observable.
-    await page.evaluate(path => {
-      const send = window.fetch;
-      window.fetch = async (...args) => {
-        const response = await send.apply(window, args);
-        if (args[1]?.method === 'POST' && response.status === 200 && response.url === location.origin + path) {
-          window.fetch = send;
-          await response.arrayBuffer();
-          throw new TypeError('Lost confirmation response');
-        }
-        return response;
-      };
-    }, release + '/confirm');
-  }
+  if (loseConfirmation) await loseCommittedResponse(page, release + '/confirm', 200);
   const committed = page.waitForResponse(r => new URL(r.url()).pathname === release + '/confirm' && r.request().method() === 'POST');
   await commit.click();
   const response = await committed;

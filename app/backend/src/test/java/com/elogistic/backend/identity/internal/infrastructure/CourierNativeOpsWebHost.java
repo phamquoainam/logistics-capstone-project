@@ -38,6 +38,11 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
         this(prepared,web,originalUntil,handling,receiving,assignmentSite==null?Set.of():
             Set.of("/api/v1/ops/sites/"+assignmentSite+"/delivery-assignments"));
     }
+    static CourierNativeOpsWebHost createTrip(CourierNativeHttpsPreparation prepared, Path web, Instant originalUntil,
+            UUID hub) throws Exception {
+        return new CourierNativeOpsWebHost(prepared, web, originalUntil, false, false,
+            Set.of("/api/v1/ops/sites/" + Objects.requireNonNull(hub) + "/transfers"));
+    }
     static CourierNativeOpsWebHost stationRelease(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil,
             UUID site,UUID assignment)throws Exception{
         String path="/api/v1/ops/sites/"+Objects.requireNonNull(site)+"/delivery-assignments/"+Objects.requireNonNull(assignment)+"/release";

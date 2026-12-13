@@ -207,6 +207,50 @@ final class LinehaulOnwardFinalPostgresCases {
                 "assignment", reference.assignmentId(), "version", reference.assignmentVersion()))));
     }
 
+    static UUID createTripWithLostResponse(AdminOnboardingPostgresFixture fixture, UUID hub, String email,
+            String password, java.time.Instant until, UUID manifest, UUID seal, UUID driver,
+            List<StationParcelReads.Label> labels) throws Exception {
+        String custody = "SELECT md5(jsonb_agg(to_jsonb(c) ORDER BY c.parcel_id)::text) FROM dispatch.pilot_custody c";
+        String before = CourierNativeAuthOnlyFixture.read(fixture, custody);
+        assertNotNull(before);
+        runOpsPage(fixture, hub, email, password, until, S003CustomerBrowserRuntime.ExistingOpsPage.TRANSFER_CREATE,
+            new java.util.HashMap<>(java.util.Map.of("manifestId", manifest, "sealId", seal, "driverId", driver,
+                "barcodes", labels.stream().map(StationParcelReads.Label::barcode).toList())));
+        assertEquals(before, CourierNativeAuthOnlyFixture.read(fixture, custody));
+        // The original command belongs to the Web session. Correlate via the sealed manifest,
+        // then recover it through the current Ops admission rather than trusting a browser file.
+        try (var connection = fixture.database().migrationConnection()) {
+            connection.setReadOnly(true);
+            connection.setAutoCommit(false);
+            try (var role = connection.createStatement()) {
+                role.execute("SET LOCAL ROLE " + fixture.database().owner());
+            }
+            try (var query = connection.prepareStatement("""
+                    SELECT r.operation_key
+                    FROM dispatch.linehaul_trip t
+                    JOIN dispatch.linehaul_manifest_allocation x ON x.trip_id=t.id
+                        AND x.manifest_id=t.manifest_id AND x.seal_id=t.seal_id
+                    JOIN dispatch.station_command_receipt r ON r.target_id=t.id AND r.site_id=t.origin_site_id
+                        AND r.operation='TRIP_CREATE' AND r.actor_id=t.created_by
+                    JOIN dispatch.station_command_audit a ON a.id=r.audit_id AND a.operation_key=r.operation_key
+                        AND a.operation=r.operation AND a.target_id=t.id AND a.result_version=t.version
+                    WHERE t.manifest_id=? AND t.seal_id=? AND t.origin_site_id=? AND t.version=1
+                    """)) {
+                query.setObject(1, manifest);
+                query.setObject(2, seal);
+                query.setObject(3, hub);
+                try (var rows = query.executeQuery()) {
+                    assertTrue(rows.next());
+                    UUID key = rows.getObject(1, UUID.class);
+                    assertFalse(rows.next());
+                    return key;
+                }
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
     static void verifyDriverOutage(AdminOnboardingPostgresFixture fixture, UUID hub, String email,
             String password, java.time.Instant until, com.elogistic.backend.dispatch.api.LinehaulPlanning.Trip trip)
             throws Exception {
@@ -249,7 +293,9 @@ final class LinehaulOnwardFinalPostgresCases {
         assertEquals(page == S003CustomerBrowserRuntime.ExistingOpsPage.RELEASE_REASSIGNMENT, reassign != null);
         try (var prepared = CourierNativeHttpsPreparation.forRun("");
              var smtp = new CustomerSmtpTestInbox(0, false, false, 250, null, 120000);
-             var frontend = releaseWrite || reassign != null
+             var frontend = page == S003CustomerBrowserRuntime.ExistingOpsPage.TRANSFER_CREATE
+                 ? CourierNativeOpsWebHost.createTrip(prepared, web, until, site)
+                 : releaseWrite || reassign != null
                  ? CourierNativeOpsWebHost.stationRelease(prepared, web, until, site, (UUID)input.get("assignment"))
                  : new CourierNativeOpsWebHost(prepared, web, until, false, false,
                      page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ASSIGNMENT ? site : null)) {
@@ -262,7 +308,8 @@ final class LinehaulOnwardFinalPostgresCases {
             settings.put("shipping.pilot.current-delivery-facts-enabled", true);
             settings.put("shipping.pilot.current-delivery-facts-policy-reference", "M4-CURRENT-DELIVERY-FACTS-20261206");
             settings.put("shipping.pilot.current-delivery-facts-policy-version", "1");
-            if (page != S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ELIGIBILITY) {
+            if (page != S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ELIGIBILITY
+                    && page != S003CustomerBrowserRuntime.ExistingOpsPage.TRANSFER_CREATE) {
                 settings.put("shipping.pilot.delivery-assignments-enabled", true);
                 settings.put("shipping.pilot.delivery-assignments-policy-reference", "M4-DELIVERY-ASSIGNMENT-LOCAL-20261206");
                 settings.put("shipping.pilot.delivery-assignments-policy-version", "1");

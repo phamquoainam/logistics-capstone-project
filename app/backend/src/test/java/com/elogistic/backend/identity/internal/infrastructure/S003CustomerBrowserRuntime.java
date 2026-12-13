@@ -460,6 +460,7 @@ final class S003CustomerBrowserRuntime {
         RELEASE_REASSIGNMENT("release-reassignment-private.json", "playwright-release-reassignment-existing-runtime.config.ts"),
         FINAL_RELEASE_WRITE("onward-release-write-private.json", "playwright-onward-release-write-existing-runtime.config.ts"),
         MANIFEST_CUSTODY("manifest-custody-private.json", "playwright-manifest-custody-existing-runtime.config.ts"),
+        TRANSFER_CREATE("transfer-create-private.json", "playwright-transfer-create-runtime.config.ts"),
         TRANSFER_DRIVER_OUTAGE("transfer-driver-outage-private.json", "playwright-transfer-driver-outage-runtime.config.ts");
         final String inputName, config;
         ExistingOpsPage(String inputName, String config) { this.inputName=inputName; this.config=config; }

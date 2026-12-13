@@ -97,11 +97,27 @@ final class CurrentLegCommandPostgresCases {
             assertEquals("SEALED",sealed.manifest().state());assertEquals(labels.size(),sealed.manifest().items().size());
             var beans=new StaticListableBeanFactory();beans.addBean("manifestWorkflow",manifests);
             var planning=new LinehaulPlanningWorkflow(ops,ca,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),new JdbcLinehaulPlanning(source,true,"TEST"),parcels,new JdbcOperationsCoverageReads(source,true,"TEST"),true,beans.getBeanProvider(StationManifestWorkflow.class));
-            var trip=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->planning.command(c,hub,UUID.randomUUID(),"CREATE",new LinehaulPlanning.Command(null,0,sealed.manifest().id(),sealed.manifest().version(),sealed.manifest().seal().id(),driver)));
+            boolean browserCreate = Boolean.getBoolean("test.onward.transfer-create-recovery-web-main");
+            LinehaulPlanning.Result trip;
+            if (browserCreate) {
+                assertTrue(Boolean.getBoolean("test.onward.transfer-driver-outage-web-main"));
+                upgradeTripPlanningFromV86(fixture);
+                var key = LinehaulOnwardFinalPostgresCases.createTripWithLostResponse(fixture, hub, staffName,
+                    password, scope.until(), sealed.manifest().id(), sealed.manifest().seal().id(), driver, labels);
+                trip = ops.execute("scoped-issued-ops", UUID.randomUUID(), c -> planning.recover(c, hub, key));
+                assertTrue(trip.receipt().replayed());
+                assertEquals(key, trip.receipt().operationId());
+                assertEquals(trip.trip().id(), trip.receipt().targetId());
+                assertEquals(driver, trip.trip().assignment().driverId());
+                assertEquals(sealed.manifest().id(), trip.trip().manifestId());
+                assertEquals(sealed.manifest().seal().id(), trip.trip().seal().id());
+            } else {
+                trip=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->planning.command(c,hub,UUID.randomUUID(),"CREATE",new LinehaulPlanning.Command(null,0,sealed.manifest().id(),sealed.manifest().version(),sealed.manifest().seal().id(),driver)));
+            }
             assertEquals(hub,trip.trip().route().originSiteId());assertEquals(destination,trip.trip().route().destinationSiteId());
             assertEquals(labels.stream().map(StationParcelReads.Label::parcelId).toList(),trip.trip().items().stream().map(LinehaulPlanning.Item::parcelId).toList());
             if (Boolean.getBoolean("test.onward.transfer-driver-outage-web-main")) {
-                upgradeTripPlanningFromV86(fixture);
+                if (!browserCreate) upgradeTripPlanningFromV86(fixture);
                 var readback = ops.execute("scoped-issued-ops", UUID.randomUUID(),
                     context -> planning.list(context, hub, null, null, null, 25));
                 assertTrue(readback.canPrepare());
