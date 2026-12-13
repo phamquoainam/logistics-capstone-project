@@ -39,6 +39,21 @@ function isAuthInvalidationError(error: unknown): boolean {
   );
 }
 
+function sessionFailureNotice(error: unknown): string {
+  if (error instanceof CourierApiError) {
+    if (error.status === 403) {
+      return 'Tài khoản không có quyền truy cập ứng dụng Courier. Vui lòng đăng nhập lại.';
+    }
+    if (error.status === 401) {
+      return 'Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.';
+    }
+    if (error.status === 503) {
+      return 'Hệ thống tạm thời gián đoạn. Vui lòng đăng nhập lại sau.';
+    }
+  }
+  return 'Không thể xác minh phiên đăng nhập. Vui lòng kiểm tra kết nối và đăng nhập lại.';
+}
+
 /**
  * Manages Courier native session state.
  * Access tokens remain strictly in memory; only the opaque refresh token
@@ -190,7 +205,7 @@ export class CourierAuthSessionManager {
     } catch (error) {
       const notice = error instanceof SecureStorageReadFailure
         ? null
-        : 'Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.';
+        : sessionFailureNotice(error);
       await this.clearLocalCredentials(notice, epoch);
       return false;
     }
@@ -221,7 +236,7 @@ export class CourierAuthSessionManager {
       if (error instanceof SecureStorageWriteFailure) throw error;
       this.assertCurrent(epoch);
       if (error instanceof SecureStorageReadFailure) throw error.originalError;
-      await this.clearLocalCredentials('Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.', epoch);
+      await this.clearLocalCredentials(sessionFailureNotice(error), epoch);
       throw error;
     }
     this.assertCurrent(epoch);
