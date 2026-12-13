@@ -108,3 +108,27 @@ test('Personal invalidates a prepared PDF while the ZIP rechecks the same shipme
   await page.goto('/personal/labels');
   await checkBundleReauthorization(page, false);
 });
+
+test('Personal retires the old PDF when the same label row is reopened', async ({ page, context }) => {
+  const options = { deniedPdf: false };
+  await fixture(context, options);
+  await page.goto('/personal/labels');
+  const open = page.getByRole('button', { name: 'Xem / In nhãn', exact: true }).first();
+  const prepare = page.getByRole('button', { name: 'Tải / In nhãn', exact: true });
+  const save = page.getByRole('link', { name: 'Lưu PDF', exact: true });
+  await open.click();
+  await prepare.click();
+  await expect(save).toHaveAttribute('href', /^blob:/);
+  const old = await save.getAttribute('href');
+  if (!old) throw new Error('Missing prepared label');
+  options.deniedPdf = true;
+  await open.press('Enter');
+  await expect(save).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Mở bản in PDF' })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async url => {
+    try { return (await fetch(url)).ok; } catch { return false; }
+  }, old)).toBe(false);
+  await prepare.click();
+  await expect(page.locator('.sl-label').getByRole('alert')).toContainText('Không thể tải nhãn');
+  await expect(save).toHaveCount(0);
+});
