@@ -22,6 +22,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
   const state = {
     wrongIntakeStation: false,
     wrongQuotedLength: false,
+    wrongShipmentCode: false,
     managementMismatch: undefined as 'parcel' | 'preparation' | 'station' | 'obligation' | undefined,
     delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, invalidDeliveryDate: false, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null, afterEventGate: undefined as Promise<void> | undefined }, calls: URL[] = [];
   const event = (n: number, type = 'HANDOVER_CONFIRMED') => ({ id: toolsId(900 + n), type, occurredAt: '2026-12-04T01:00:00Z', siteCode: ['ARRIVED', 'RECEIVING_CONFIRMED'].includes(type) ? 'DEST-HUB' : 'CURRENT-ORIGIN', parcelIds: [state.foreign ? toolsId(9999) : shipment.parcels[0].id] });
@@ -52,6 +53,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
     if (!business && path === base + '/shipments') return reply({ items: [record], page: 0, size: 20, hasNext: false });
     if (path === base + '/shipments/' + shipment.id) {
       const detail = structuredClone(record);
+      if (state.wrongShipmentCode) detail.shipment.code = 'AP-SIM-' + toolsId(7890).replaceAll('-', '');
       if (state.wrongQuotedLength) detail.shipment.quote.parcels[1].lengthMm++;
       return reply(detail, 200, '"v1"');
     }
@@ -640,3 +642,21 @@ for (const business of [false, true]) {
     expect(api.calls).toHaveLength(1);
   });
 }
+
+test('Personal blocks a different shipment code before Tracking and recovers by reloading its own details', async ({ page, context }) => {
+  const api = await setup(context, false, true);
+  api.state.wrongShipmentCode = true;
+  await page.goto(api.path);
+  const journey = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+  const error = page.getByRole('alert');
+  await expect(journey.or(error).first()).toBeVisible();
+  await expect(journey).toHaveCount(0);
+  await expect(error).toBeVisible();
+  await expect(page.getByText('AP-SIM-' + toolsId(7890).replaceAll('-', ''), { exact: false })).toHaveCount(0);
+  expect(api.calls).toHaveLength(0);
+
+  api.state.wrongShipmentCode = false;
+  await page.getByRole('button', { name: 'Tải lại chi tiết vận đơn', exact: true }).click();
+  await expect(journey).toContainText('CURRENT-ORIGIN');
+  expect(api.calls).toHaveLength(1);
+});
