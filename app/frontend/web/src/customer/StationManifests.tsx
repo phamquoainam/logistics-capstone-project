@@ -71,6 +71,7 @@ export default function StationManifests() {
   useEffect(() => { if (sealConfirm && !dialog.current?.open) dialog.current?.showModal(); else if (!sealConfirm && dialog.current?.open) dialog.current.close(); }, [sealConfirm]);
   const locked = reading || writing || uncertain;
   const canEdit = creating ? !!page?.canWrite : detail?.manifest.state === 'DRAFT' && detail.canWrite;
+  const pendingScan = canEdit && !!route && barcode.length > 0;
   const dirty = creating ? !!route : !!detail && !sameManifestSet(edited, detail.manifest.items);
   function mayDiscard() {
     return !dirty || window.confirm('Bỏ thay đổi chưa lưu của bản nháp để tiếp tục?');
@@ -154,7 +155,7 @@ export default function StationManifests() {
   async function submit(operation: ManifestOperation) {
     if (running.current || reading) return;
     if (!pending.current) {
-      if (!route || (operation === 'SEAL' ? !detail || dirty || !detail.canSeal || detail.manifest.state !== 'DRAFT' || !detail.manifest.items.length : !canEdit)) return;
+      if (!route || pendingScan || (operation === 'SEAL' ? !detail || dirty || !detail.canSeal || detail.manifest.state !== 'DRAFT' || !detail.manifest.items.length : !canEdit)) return;
       const selected = operation === 'SEAL' ? detail!.manifest.items : edited;
       pending.current = { code: site, key: crypto.randomUUID(), operation, command: { manifestId: creating ? null : detail?.manifest.id ?? null, expectedVersion: creating ? 0 : detail!.manifest.version, route: route!, items: [...selected].sort((a, b) => a.parcelId.localeCompare(b.parcelId)) } };
     }
@@ -232,12 +233,25 @@ export default function StationManifests() {
       </div> : <p>{page.total ? 'Không còn Manifest ở trang này.' : 'Không có Manifest khớp bộ lọc.'}</p>}<nav className="si-pager" aria-label="Trang Manifest"><button disabled={locked || index === 0} onClick={() => reloadList(index - 1)}>Trang trước</button><span>Trang {index + 1}</span><button disabled={locked || !page.nextAfter} onClick={() => reloadList(index + 1, [...cursors.slice(0, index + 1), page.nextAfter ?? undefined])}>Trang sau</button></nav>{!page.canWrite && <p>Bạn đang có quyền xem. Cần quyền ghi Manifest tại Station/Hub để tạo hoặc chỉnh Draft.</p>}</>}
     {(creating || detail) && <section className="si-detail sm-detail" aria-labelledby="manifest-detail"><h2 ref={detailHeading} tabIndex={-1} id="manifest-detail">{creating ? 'Tạo Draft' : detail!.manifest.code}</h2>
       {creating ? <fieldset disabled={locked}><label htmlFor="manifest-destination">Điểm đến / tuyến hiện hành</label><select id="manifest-destination" value={route?.linkId ?? ''} onChange={event => { if (!mayDiscard()) return; const selected = routes?.items.find(row => row.linkId === event.target.value); setRoute(selected); setEdited([]); setEligible(undefined); setLabels({}); setBarcode(''); if (selected) void loadEligible(selected); }}><option value="">Chọn điểm đến và tuyến</option>{routes?.items.map(row => <option key={row.linkId} value={row.linkId}>{row.destinationCode} · {row.serviceCode} · tuyến v{row.linkVersion}</option>)}</select>{routes?.nextAfter && <button onClick={() => void moreRoutes()}>Đọc thêm tuyến</button>}{routes && !routes.items.length && <p>Chưa có tuyến vật lý hiện hành được đăng ký.</p>}</fieldset> : <><dl><dt>Station/Hub lập Manifest</dt><dd>{site}</dd><dt>Điểm đến / tuyến</dt><dd>{detail!.manifest.route.destinationCode} · {detail!.manifest.route.serviceCode} · tuyến v{detail!.manifest.route.linkVersion}</dd><dt>Trạng thái</dt><dd>{detail!.manifest.state} · v{detail!.manifest.version}</dd><dt>Cập nhật</dt><dd>{time(detail!.manifest.updatedAt)}</dd></dl><button disabled={locked} onClick={() => void open(detail!.manifest.id)}>Tải lại chi tiết</button></>}
-      {detail?.manifest.state === 'SEALED' ? <p role="status">Manifest đã Seal lúc {time(detail.manifest.seal!.sealedAt)}. Danh sách {detail.manifest.items.length} kiện được giữ nguyên. Seal là lịch sử đóng danh sách; không xác nhận người đang giữ kiện.</p> : canEdit && route ? <form onSubmit={event => { event.preventDefault(); if (!locked && barcode) void loadEligible(route, undefined, barcode); }}><fieldset disabled={locked}><label htmlFor="manifest-barcode">Quét hoặc nhập mã kiện đủ điều kiện</label><input ref={scanField} id="manifest-barcode" autoComplete="off" pattern="AP-P-[0-9a-f]{32}" title="Nhập AP-P- và đúng 32 ký tự từ 0–9 hoặc a–f." spellCheck={false} autoCapitalize="none" placeholder="AP-P-…" value={barcode} onChange={event => setBarcode(event.target.value)} /><button disabled={!barcode} type="submit">Quét / thêm kiện</button></fieldset></form> : !creating && <p>Draft đang được xem theo quyền hiện hành.</p>}
+      {detail?.manifest.state === 'SEALED' ? <p role="status">Manifest đã Seal lúc {time(detail.manifest.seal!.sealedAt)}. Danh sách {detail.manifest.items.length} kiện được giữ nguyên. Seal là lịch sử đóng danh sách; không xác nhận người đang giữ kiện.</p> : canEdit && route ? <form onSubmit={event => { event.preventDefault(); if (!locked && barcode) void loadEligible(route, undefined, barcode); }}><fieldset disabled={locked}><label htmlFor="manifest-barcode">Quét hoặc nhập mã kiện đủ điều kiện</label>
+        <input ref={scanField} id="manifest-barcode" autoComplete="off" pattern="AP-P-[0-9a-f]{32}"
+          title="Nhập AP-P- và đúng 32 ký tự từ 0–9 hoặc a–f." spellCheck={false} autoCapitalize="none"
+          aria-describedby={pendingScan ? 'manifest-scan-hint' : undefined}
+          placeholder="AP-P-…" value={barcode} onChange={event => setBarcode(event.target.value)} />
+        <button disabled={!barcode} type="submit">Quét / thêm kiện</button>
+        {pendingScan && <>
+          <p id="manifest-scan-hint" role="status">Ô quét còn mã. Hãy kiểm tra hoặc xóa mã trước khi lưu hay niêm phong.</p>
+          <button type="button" onClick={() => {
+            setBarcode('');
+            scanField.current?.focus();
+          }}>Xóa mã đang nhập</button>
+        </>}
+      </fieldset></form> : !creating && <p>Draft đang được xem theo quyền hiện hành.</p>}
       {error && !uncertain && <p role="alert">{error}</p>}
       <h3>{canEdit ? 'Danh sách đang chỉnh sửa' : 'Danh sách đã lưu'} · {edited.length} kiện</h3>{dirty && <p role="status">Có thay đổi chưa lưu. Lưu Draft trước khi Seal.</p>}
       {edited.length ? <div className="si-table"><table className="sm-parcels"><caption>Danh sách kiện của Manifest</caption><thead><tr><th>Mã kiện</th><th>Quyết định</th>{canEdit && <th>Thao tác</th>}</tr></thead><tbody>{edited.map(row => <tr key={row.parcelId}><td><code>{labels[row.parcelId] ?? '—'}</code></td><td>v{row.decisionVersion}</td>{canEdit && <td><button disabled={locked} onClick={() => setEdited(previous => previous.filter(item => item.parcelId !== row.parcelId))}>Bỏ kiện</button></td>}</tr>)}</tbody></table></div> : <p>Có thể lưu bản nháp trống. Cần có kiện hợp lệ trước khi Seal.</p>}
-      {canEdit && route && <button className="cp-primary" disabled={locked || !creating && !dirty} onClick={() => void submit(creating ? 'CREATE' : 'REPLACE')}>Lưu Draft</button>}
-      {detail?.manifest.state === 'DRAFT' && <button className="cp-primary" disabled={locked || dirty || !detail.canSeal || !detail.manifest.items.length} onClick={() => setSealConfirm(true)}>Seal Manifest</button>}
+      {canEdit && route && <button className="cp-primary" disabled={locked || pendingScan || !creating && !dirty} onClick={() => void submit(creating ? 'CREATE' : 'REPLACE')}>Lưu Draft</button>}
+      {detail?.manifest.state === 'DRAFT' && <button className="cp-primary" disabled={locked || pendingScan || dirty || !detail.canSeal || !detail.manifest.items.length} onClick={() => setSealConfirm(true)}>Seal Manifest</button>}
       {canEdit && route && <section aria-labelledby="manifest-eligible">
         <h3 id="manifest-eligible">Kiện đủ điều kiện{eligible && ` · ${eligible.total}`}</h3>
         {eligible && <>

@@ -15,7 +15,7 @@ const route = {
   effectiveFrom: time, effectiveTo: null,
 };
 
-async function openFixture(page: Page, canWrite: boolean, eligibilityStatus: number, options: { secondSite?: 'offline' | 'online'; directoryDown?: boolean } = {}) {
+async function openFixture(page: Page, canWrite: boolean, eligibilityStatus: number, options: { secondSite?: 'offline' | 'online'; directoryDown?: boolean; canSeal?: boolean } = {}) {
   let directoryReads = 0;
   const secondReads: (string | null)[] = [];
   let status = eligibilityStatus;
@@ -44,9 +44,9 @@ async function openFixture(page: Page, canWrite: boolean, eligibilityStatus: num
       secondReads.push(url.searchParams.get('linkId'));
       if (options.secondSite === 'offline') return reply({ code: 'UNAVAILABLE' }, 503);
       if (path.endsWith('/routes')) return reply({ items: [], nextAfter: null });
-      return reply({ siteId: id(12), items: [], total: 0, nextAfter: null, canWrite, canSeal: false });
+      return reply({ siteId: id(12), items: [], total: 0, nextAfter: null, canWrite, canSeal: options.canSeal ?? false });
     }
-    if (path === base) return reply({ siteId: site, items: [{ ...summary, itemCount: 1 }], total: 1, nextAfter: null, canWrite, canSeal: false });
+    if (path === base) return reply({ siteId: site, items: [{ ...summary, itemCount: 1 }], total: 1, nextAfter: null, canWrite, canSeal: options.canSeal ?? false });
     if (path === base + '/routes') return reply({ items: [route], nextAfter: null });
     if (path === base + '/eligible') {
       expect(url.searchParams.get('view')).toBe('LEG_2');
@@ -58,7 +58,7 @@ async function openFixture(page: Page, canWrite: boolean, eligibilityStatus: num
     if (path === base + '/' + manifest) {
       return reply({
         manifest: { ...summary, siteId: site, items: [saved], createdBy: actor, updatedBy: actor, seal: null, provenance: 'LOCAL_TEST' },
-        canWrite, canSeal: false,
+        canWrite, canSeal: options.canSeal ?? false,
         parcels: [{ parcelId: saved.parcelId, shipmentId: saved.shipmentId, barcode: barcode(saved.parcelId) }],
       });
     }
@@ -258,5 +258,38 @@ test('a failed Manifest list cannot mask a later denial of the current Station r
   await expect(station).toHaveValue('');
   await expect(page.getByText(code, { exact: true })).toHaveCount(0);
   expect(directoryReads()).toBe(2);
+  expect(writes).toEqual([]);
+});
+
+test('a pending barcode must be resolved before sealing the saved set or saving a changed Draft', async ({ page }, info) => {
+  const { eligibility, writes } = await openFixture(page, true, 200, { canSeal: true });
+  const input = page.getByLabel('Quét hoặc nhập mã kiện đủ điều kiện');
+  const seal = page.getByRole('button', { name: 'Seal Manifest', exact: true });
+  const save = page.getByRole('button', { name: 'Lưu Draft', exact: true });
+  await expect(seal).toBeEnabled();
+  const reads = eligibility.length;
+  await input.fill(barcode(candidate.parcelId));
+  await expect(seal).toBeDisabled();
+  await expect(input).toHaveAccessibleDescription(/Ô quét còn mã/);
+  await expect(page.getByRole('heading', { name: 'Danh sách đang chỉnh sửa · 1 kiện' })).toBeVisible();
+  const clear = page.getByRole('button', { name: 'Xóa mã đang nhập' });
+  await clear.click();
+  await expect(input).toBeFocused();
+  await expect(seal).toBeEnabled();
+  await expect(save).toBeDisabled();
+  await page.getByRole('button', { name: 'Thêm kiện', exact: true }).click();
+  await expect(save).toBeEnabled();
+  await input.fill(barcode(saved.parcelId) + '9');
+  await expect(save).toBeDisabled();
+  await expect(seal).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await clear.scrollIntoViewIfNeeded();
+  await expect(clear).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('manifest-pending-scan.png') });
+  await clear.click();
+  await expect(save).toBeEnabled();
+  await expect(page.getByRole('heading', { name: 'Danh sách đang chỉnh sửa · 2 kiện' })).toBeVisible();
+  expect(eligibility).toHaveLength(reads);
   expect(writes).toEqual([]);
 });
