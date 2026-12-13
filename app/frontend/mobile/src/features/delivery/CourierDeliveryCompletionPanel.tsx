@@ -51,9 +51,18 @@ export function CourierDeliveryCompletionRecovery({service,refreshSequence=0,onR
     {busy&&<ActivityIndicator/>}{error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}{notice?<Text accessibilityLiveRegion="polite" style={styles.text}>{notice}</Text>:null}
   </View>;
 }
-interface Props {service:CourierDeliveryCompletionService;load:CourierDeliveryLoad;binding:CourierDeliveryItem['binding'];onClose():void;captureFactory?:typeof createExpoPodPhotoCapture}
+interface Props {
+  service: CourierDeliveryCompletionService;
+  load: CourierDeliveryLoad;
+  binding: CourierDeliveryItem['binding'];
+  onClose(): void;
+  captureFactory?: typeof createExpoPodPhotoCapture;
+  revealPod?: (panel: React.RefObject<View | null>) => void;
+}
 /** One selected Parcel replaces the release scanner, keeping only one camera mounted. */
-export function CourierDeliveryCompletionPanel({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture}:Props) {
+export function CourierDeliveryCompletionPanel({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture,revealPod}:Props) {
+  const panel = useRef<View>(null);
+  const revealActions = () => revealPod?.(panel);
   const [detail,setDetail]=useState<CourierCompletionDetail|null>(null),[pending,setPending]=useState<PendingCourierCompletion|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[camera,setCamera]=useState(false),[ready,setReady]=useState(false),[checked,setChecked]=useState(false),[photo,setPhoto]=useState<CapturedPodPhoto|null>(null),[sequence,setSequence]=useState(0);
   const cameraRef=useRef<CameraView|null>(null),readyRef=useRef(false),live=useRef(true),running=useRef(false);const [permission,requestPermission]=useCameraPermissions();
   const capture=useRef<CourierPodPhotoCapture|null>(null);
@@ -101,7 +110,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   }
   const canReplace=!!pending&&!pending.prior&&(pending.kind==='RESERVE'||pending.kind==='UPLOAD')&&pending.reference.assignmentId===load.assignment.id&&pending.reference.assignmentVersion===load.assignment.version&&pending.reference.parcelId===binding.parcelId&&pending.reference.shipmentId===binding.shipmentId;
   const barcode=load.labels.find(label=>label.parcelId===binding.parcelId&&label.shipmentId===binding.shipmentId)?.barcode;
-  return <View style={styles.section} testID="courier-delivery-completion">
+  return <View ref={panel} collapsable={false} style={styles.section} testID="courier-delivery-completion">
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={onClose}><Text style={styles.action}>Quay lại danh sách kiện</Text></Pressable>
     <Text accessibilityRole="header" style={styles.heading}>Chi tiết kiện</Text><Text selectable style={styles.text}>{barcode}</Text>
     {busy&&<ActivityIndicator accessibilityLabel="Đang kiểm tra trạng thái kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
@@ -118,9 +127,9 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       {canReplace&&<Text style={styles.text}>Ảnh cũ chưa được máy chủ chấp nhận. Bạn có thể chụp ảnh thay thế; yêu cầu cũ được giữ đến khi máy chủ xác nhận.</Text>}
       <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>
       {!camera&&!photo&&!cleanupPending&&<Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void openCamera()}><Text style={styles.primaryText}>Mở camera chụp ảnh POD</Text></Pressable>}
-      {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
+      {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} onLayout={revealActions} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
         <Pressable accessibilityRole="button" disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
-      {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} accessibilityLabel="Ảnh POD vừa chụp"/>
+      {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} onLayout={revealActions} accessibilityLabel="Ảnh POD vừa chụp"/>
         <Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void run(async()=>{
           const value = await (canReplace ? service.replacePhoto(load,binding,photo) : service.sendPhoto(load,binding,photo));
           clearLocalPhoto();

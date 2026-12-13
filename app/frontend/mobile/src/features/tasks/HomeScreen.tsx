@@ -1,5 +1,5 @@
 import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { CourierDeliveryAssignmentsPanel } from '../delivery/CourierDeliveryAssignmentsPanel';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
 import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
@@ -31,6 +31,19 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sitesExpanded, setSitesExpanded] = useState(false);
+  const scroll = useRef<ScrollView>(null);
+  const content = useRef<View>(null);
+
+  function revealPod(panel: React.RefObject<View | null>) {
+    const parcel = panel.current;
+    const container = content.current;
+    if (!parcel || !container) return;
+    // Use content coordinates even when the Courier opened a row far down the list.
+    parcel.measureLayout(container, (_x, top) => {
+      if (panel.current !== parcel || content.current !== container) return;
+      scroll.current?.scrollTo({ y: Math.max(0, top - 8), animated: false });
+    });
+  }
 
   async function handleRefresh() {
     if (refreshing) return;
@@ -47,59 +60,61 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.headerRow}>
-        <View style={styles.identity}>
-          <Text accessibilityRole="header" style={styles.greeting}>
-            {subject ? subject.displayName : 'Courier'}
-          </Text>
+    <ScrollView ref={scroll}>
+      <View ref={content} collapsable={false} style={styles.container}>
+        <View style={styles.headerRow}>
+          <View style={styles.identity}>
+            <Text accessibilityRole="header" style={styles.greeting}>
+              {subject ? subject.displayName : 'Courier'}
+            </Text>
+          </View>
+          <Pressable
+            testID="home-refresh-button"
+            style={[styles.refreshButton, refreshing && styles.buttonDisabled]}
+            disabled={refreshing}
+            onPress={() => void handleRefresh()}
+            accessibilityRole="button"
+            accessibilityLabel="Làm mới địa điểm và nhiệm vụ"
+            accessibilityState={{ busy: refreshing, disabled: refreshing }}
+          >
+            {refreshing ? (
+              <ActivityIndicator size="small" color={courierTheme.colors.action} />
+            ) : (
+              <Text style={styles.refreshText}>Làm mới</Text>
+            )}
+          </Pressable>
         </View>
-        <Pressable
-          testID="home-refresh-button"
-          style={[styles.refreshButton, refreshing && styles.buttonDisabled]}
-          disabled={refreshing}
-          onPress={() => void handleRefresh()}
-          accessibilityRole="button"
-          accessibilityLabel="Làm mới địa điểm và nhiệm vụ"
-          accessibilityState={{ busy: refreshing, disabled: refreshing }}
-        >
-          {refreshing ? (
-            <ActivityIndicator size="small" color={courierTheme.colors.action} />
+
+        {errorMessage ? (
+          <View style={styles.errorBox} accessibilityRole="alert">
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+        ) : null}
+
+        <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
+          securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} revealPod={revealPod} />
+
+        <View style={styles.section}>
+          <Pressable style={styles.sitesButton} accessibilityRole="button"
+            accessibilityState={{ expanded: sitesExpanded }} onPress={() => setSitesExpanded(value => !value)}>
+            <Text style={styles.sectionTitle}>Địa điểm được cấp quyền ({sites.length})</Text>
+            <Text style={styles.refreshText}>{sitesExpanded ? 'Thu gọn' : 'Xem'}</Text>
+          </Pressable>
+          {sitesExpanded && (sites.length === 0 ? (
+            <Text style={styles.emptyText}>
+              Chưa có địa điểm nào được cấp quyền đọc.
+            </Text>
           ) : (
-            <Text style={styles.refreshText}>Làm mới</Text>
-          )}
-        </Pressable>
-      </View>
-
-      {errorMessage ? (
-        <View style={styles.errorBox} accessibilityRole="alert">
-          <Text style={styles.errorText}>{errorMessage}</Text>
+            sites.map((site) => (
+              <View key={site.id} style={styles.siteRow}>
+                <Text style={styles.siteName}>{site.name}</Text>
+                <Text style={styles.siteMeta}>
+                  {site.code} · {site.type}
+                </Text>
+              </View>
+            ))
+          ))}
         </View>
-      ) : null}
-
-      <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
-        securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} />
-
-      <View style={styles.section}>
-        <Pressable style={styles.sitesButton} accessibilityRole="button"
-          accessibilityState={{ expanded: sitesExpanded }} onPress={() => setSitesExpanded(value => !value)}>
-          <Text style={styles.sectionTitle}>Địa điểm được cấp quyền ({sites.length})</Text>
-          <Text style={styles.refreshText}>{sitesExpanded ? 'Thu gọn' : 'Xem'}</Text>
-        </Pressable>
-        {sitesExpanded && (sites.length === 0 ? (
-          <Text style={styles.emptyText}>
-            Chưa có địa điểm nào được cấp quyền đọc.
-          </Text>
-        ) : (
-          sites.map((site) => (
-            <View key={site.id} style={styles.siteRow}>
-              <Text style={styles.siteName}>{site.name}</Text>
-              <Text style={styles.siteMeta}>
-                {site.code} · {site.type}
-              </Text>
-            </View>
-          ))
-        ))}
       </View>
     </ScrollView>
   );

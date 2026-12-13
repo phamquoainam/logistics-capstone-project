@@ -21,6 +21,27 @@ function fixture(count=1){
  return{load,binding,service,typed,capture,captureFactory:()=>capture as unknown as CourierPodPhotoCapture};
 }
 
+it('reveals the parcel and POD actions when the camera or preview opens, without sending a photo', async () => {
+  const f = fixture();
+  const revealPod = jest.fn();
+  const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding}
+    onClose={() => undefined} captureFactory={f.captureFactory} revealPod={revealPod} />);
+  await fireEvent.press(await ui.findByText('Mở camera chụp ảnh POD'));
+  const camera = await ui.findByTestId('delivery-pod-camera');
+  await fireEvent(camera, 'layout', { nativeEvent: { layout: { height: 240 } } });
+  expect(revealPod).toHaveBeenCalledTimes(1);
+  await fireEvent(camera, 'cameraReady');
+  await fireEvent.press(ui.getByText('Chụp ảnh POD'));
+  const preview = await ui.findByTestId('delivery-pod-preview');
+  await fireEvent(preview, 'layout', { nativeEvent: { layout: { height: 240 } } });
+  expect(revealPod).toHaveBeenCalledTimes(2);
+  await fireEvent.press(ui.getByText('Chụp lại ảnh POD'));
+  await fireEvent(await ui.findByTestId('delivery-pod-camera'), 'layout', { nativeEvent: { layout: { height: 240 } } });
+  expect(revealPod).toHaveBeenCalledTimes(3);
+  expect(f.service.sendPhoto).not.toHaveBeenCalled();
+  expect(f.service.complete).not.toHaveBeenCalled();
+});
+
 async function captureWithRemovalFailure() {
   const f = fixture();
   const remove = jest.fn().mockImplementationOnce(() => { throw new Error('private local failure'); });
