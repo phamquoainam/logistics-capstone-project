@@ -82,8 +82,8 @@ export function CourierDeliveryCompletionRecovery({
       } else {
         const value = await (action === 'READ' ? service.reconcile(pending) : service.retry(pending));
         if (!turn.active) return;
-        setNotice(fact(value));
-        onResolved?.(value);
+        if (onResolved) onResolved(value);
+        else setNotice(fact(value));
       }
     } catch (failure) {
       if (turn.active) setError(message(failure));
@@ -205,6 +205,11 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       onPendingChange={setPending}
       onResolved={value => {
         if (!sameCompletionReference(value, selected)) return;
+        setError('');
+        if (value.acceptedPodId) {
+          setCamera(false);
+          if (photo) clearLocalPhoto();
+        }
         setDetail(value);
         setChecked(false);
       }}
@@ -217,9 +222,12 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
         <Pressable accessibilityRole="button" onLayout={revealActions} disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
       {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} onLayout={revealActions} accessibilityLabel="Ảnh POD vừa chụp"/>
         <Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void run(async()=>{
-          const value = await (canReplace ? service.replacePhoto(load,binding,photo,pending) : service.sendPhoto(load,binding,photo));
-          clearLocalPhoto();
-          return value;
+          try {
+            return await (canReplace ? service.replacePhoto(load,binding,photo,pending) : service.sendPhoto(load,binding,photo));
+          } finally {
+            // Recovery uses the journal's private copy. This preview must never become a replacement.
+            clearLocalPhoto();
+          }
         })}><Text style={styles.primaryText}>{canReplace?'Gửi ảnh thay thế':'Gửi ảnh POD này'}</Text></Pressable>
         <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onLayout={revealActions} onPress={()=>void openCamera()}><Text style={styles.action}>Chụp lại ảnh POD</Text></Pressable></>}
       {capturing && status}
