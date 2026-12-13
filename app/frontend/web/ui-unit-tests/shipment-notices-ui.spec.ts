@@ -296,6 +296,8 @@ for (const business of [false, true]) {
       await navigator.locks.request('elogistics.customer.session', () => undefined);
     });
     expect(api.calls.slice(start).map(call => call.path.split('/').pop())).toEqual(['capability']);
+    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, nguồn chưa sẵn sàng');
+    await expect(entry.locator('.sn-count')).toHaveCount(0);
     await entry.click();
     await expect(page.locator('.sn-unread strong')).toHaveText('1');
     await expect(page.locator('.sn-list')).toHaveCount(1);
@@ -439,5 +441,43 @@ for (const business of [false, true]) for (const lostResponse of [false, true]) 
     await center.getByRole('button', { name: 'Trang tiếp' }).click();
     await expect(center.getByText('Đã đọc', { exact: true })).toBeVisible();
     expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(1);
+  });
+}
+
+for (const business of [false, true]) {
+  test(`${business ? 'Business' : 'Personal'} rechecks the first inbox page when the bell is opened again`, async ({ page, context }) => {
+    const api = await setup(context, business);
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 840 });
+    await page.goto(api.path);
+    const center = page.locator('.sn-center');
+    const bell = page.locator('.sn-entry');
+    await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 1');
+    await expect(center.getByRole('link', { name: 'Xem hành trình' })).toHaveAttribute('href', api.shipmentPath);
+    api.state.denied = true;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await context.route('**/shipment-notices/capability', async route => {
+      await gate;
+      await route.fallback();
+    }, { times: 1 });
+    try {
+      await bell.focus();
+      await page.keyboard.press('Enter');
+      await expect(center.getByRole('status')).toContainText('Đang kiểm tra nguồn');
+      await expect(center.locator('.sn-list, .sn-unread')).toHaveCount(0);
+      await expect(bell.locator('.sn-count')).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(center.getByRole('alert')).toContainText('Quyền truy cập');
+    await expect(center.locator('.sn-list, .sn-unread')).toHaveCount(0);
+    await expect(bell.locator('.sn-count')).toHaveCount(0);
+    api.state.denied = false;
+    api.state.readAt = '2026-12-04T00:01:00Z';
+    await bell.click();
+    await expect(center.getByText('Đã đọc', { exact: true })).toBeVisible();
+    await expect(bell).toHaveAccessibleName('Thông báo vận đơn, 0 chưa đọc');
+    await expect(center.getByRole('button', { name: 'Đánh dấu đã đọc' })).toHaveCount(0);
+    expect(api.calls.filter(call => call.method !== 'GET')).toEqual([]);
   });
 }

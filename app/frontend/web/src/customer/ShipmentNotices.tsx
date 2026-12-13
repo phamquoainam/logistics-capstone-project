@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Link, NavLink, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import type { Subject } from './client';
 import type { BusinessContext } from './business-data';
@@ -9,10 +9,11 @@ import './shipment-notices.css';
 
 const titles = { HANDOVER: 'Đã ghi nhận bàn giao vận chuyển', RECEIVING: 'Đã ghi nhận tiếp nhận tại điểm đến', DELIVERY_COMPLETED: 'Đã xác nhận giao hàng thành công' };
 // Only this module can publish an unread count decoded for the current workspace.
-type CountListener = (scope: string, count?: string) => void;
+type BadgeState = { count?: string; unavailable?: boolean };
+type CountListener = (scope: string, badge?: BadgeState) => void;
 const countListeners = new Set<CountListener>();
-function syncUnread(scope: string, count?: string) {
-  for (const update of countListeners) update(scope, count);
+function syncUnread(scope: string, badge?: BadgeState) {
+  for (const update of countListeners) update(scope, badge);
 }
 const key = (subject: Subject, context?: BusinessContext) => [subject.accountId, subject.securityVersion, context?.organizationId ?? 'PERSONAL', context?.membershipId ?? '', context?.authorityVersion ?? ''].join(':');
 const path = (context?: BusinessContext) => context ? '/merchant/' + context.organizationId : '/personal';
@@ -26,7 +27,7 @@ export function ShipmentNoticeEntry({ subject, context }: { subject: Subject; co
   return <Entry key={key(subject, context)} scope={key(subject, context)} context={context} />;
 }
 function Entry({ scope, context }: { scope: string; context?: BusinessContext }) {
-  const [value, setValue] = useState<{ count?: string; unavailable?: boolean }>();
+  const [value, setValue] = useState<BadgeState>();
   useEffect(() => {
     let active = true, revision = 0;
     async function load() {
@@ -39,12 +40,12 @@ function Entry({ scope, context }: { scope: string; context?: BusinessContext })
         if (active && current === revision) setValue({ count });
       } catch { if (active && current === revision) setValue({ unavailable: true }); }
     }
-    const sync: CountListener = (workspace, count) => {
+    const sync: CountListener = (workspace, badge) => {
       if (workspace !== scope) return;
-      if (count === undefined) { setValue(undefined); void load(); return; }
-      // The inbox finished a newer read. Ignore a late response from the header.
+      if (!badge) { setValue(undefined); void load(); return; }
+      // A new inbox read invalidates the previous badge, including late header reads.
       revision++;
-      setValue({ count });
+      setValue(badge);
     };
     countListeners.add(sync);
     void load();
@@ -59,10 +60,12 @@ function Entry({ scope, context }: { scope: string; context?: BusinessContext })
 export function ShipmentNotificationCenter({ subject, context }: { subject: Subject; context?: BusinessContext }) {
   const scope = key(subject, context); return <Center key={scope} scope={scope} context={context} />;
 }
-type Result = { revision: number; data?: NoticePage; unread?: string; unavailable?: boolean; error?: string };
+type Result = { navigation: string; revision: number; data?: NoticePage; unread?: string; unavailable?: boolean; error?: string };
 type PaginationDirection = 'previous' | 'next';
 type FocusAfterRefresh = { noticeId: string } | { direction: PaginationDirection };
 function Center({ scope, context }: { scope: string; context?: BusinessContext }) {
+  // Selecting the bell on page one is a new navigation even when the URL is identical.
+  const { key: navigation } = useLocation();
   const [params, setParams] = useSearchParams();
   const pages = params.getAll('page');
   const requested = pages.length === 1 && /^[1-9][0-9]*$/.test(pages[0]) ? Number(pages[0]) : 0;
@@ -76,20 +79,28 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
   const noticeLinkPrefix = useId();
   useEffect(() => {
     const current = ++generation.current;
+    let pending = true;
+    syncUnread(scope, {});
     async function load() {
       try {
         const capability = await customerClient.shipmentNoticeCapability(context);
         if (generation.current !== current) return;
-        if (capability === 'SOURCE_NOT_READY') { setResult({ revision, unavailable: true }); syncUnread(scope); return; }
+        if (capability === 'SOURCE_NOT_READY') { setResult({ navigation, revision, unavailable: true }); syncUnread(scope); return; }
         const [data, unread] = await Promise.all([customerClient.shipmentNotices(context, page), customerClient.shipmentNoticeUnread(context)]);
         if (generation.current === current) {
-          setResult({ revision, data, unread });
-          syncUnread(scope, unread);
+          setResult({ navigation, revision, data, unread });
+          syncUnread(scope, { count: unread });
         }
-      } catch (error) { if (generation.current === current) { setResult({ revision, error: message(error, 'load') }); syncUnread(scope); } }
+      } catch (error) { if (generation.current === current) { setResult({ navigation, revision, error: message(error, 'load') }); syncUnread(scope); } }
+      finally { pending = false; }
     }
-    void load(); return () => { generation.current = current + 1; };
-  }, [context, page, revision, scope]);
+    void load();
+    return () => {
+      generation.current = current + 1;
+      // Leaving during a pending check must not leave the persistent header loading forever.
+      if (pending) syncUnread(scope, { unavailable: true });
+    };
+  }, [context, navigation, page, revision, scope]);
   async function mark(notice: ShipmentNotice, button: HTMLButtonElement) {
     if (busy) return;
     if (document.activeElement === button) focusAfterRefresh.current = { noticeId: notice.id };
@@ -99,7 +110,7 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
       await customerClient.markShipmentNoticeRead(notice, context);
       if (generation.current === current) refresh(v => v + 1);
     } catch (error) {
-      if (generation.current === current) setResult({ revision, error: message(error, 'mark') });
+      if (generation.current === current) setResult({ navigation, revision, error: message(error, 'mark') });
     } finally {
       // The bell can return to page one without unmounting this workspace.
       // Only the originating page may apply the result, but the write has ended.
@@ -110,7 +121,7 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
       syncUnread(scope);
     }
   }
-  const current = result?.revision === revision && (!result.data || result.data.page === page) ? result : undefined;
+  const current = result?.navigation === navigation && result.revision === revision && (!result.data || result.data.page === page) ? result : undefined;
   function changePage(direction: PaginationDirection, button: HTMLButtonElement) {
     if (document.activeElement === button) focusAfterRefresh.current = { direction };
     const next = page + (direction === 'next' ? 1 : -1);
