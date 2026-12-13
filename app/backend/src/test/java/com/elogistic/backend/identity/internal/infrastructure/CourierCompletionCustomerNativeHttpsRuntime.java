@@ -306,7 +306,7 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
     }
 
     private static void verifyCustomer(DataSource source,List<StationParcelReads.Label> labels)throws Exception {
-        var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
+        var occurrences=new DeliveryNoticePublicationProbe(new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true));
         var transport=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulOccurrences(source,true,"TEST",true);
         var notices=new RetainedShipmentNotices(source,transport,new JdbcShipmentNoticeBindings(source,true),
             new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(source,new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST"),true,"TEST"),
@@ -314,7 +314,7 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         var manager=new org.springframework.jdbc.datasource.DataSourceTransactionManager(source);
         var worker=new ShipmentNoticeReconciliation(manager,transport,notices,Clock.systemUTC(),true,()->occurrences);worker.reconcile();worker.reconcile();
         UUID shipment=labels.getFirst().shipmentId();var jdbc=new JdbcTemplate(source);
-        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY' AND shipment_id=? AND notice_type='DELIVERY_COMPLETED' AND state='PUBLISHED' AND attempts=1 AND read_at IS NULL",Integer.class,shipment));
+        occurrences.verifyBeforeCustomer(jdbc,shipment);
         UUID org=jdbc.queryForObject("SELECT organization_id FROM orders.pilot_shipment WHERE id=?",UUID.class,shipment);
         S003CustomerBrowserRuntime.verifyDeliveryTracking(source,shipment,org,new HashSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList()));
     }
