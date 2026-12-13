@@ -1,7 +1,7 @@
 import { refreshLinehaul } from './linehaul-refresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { lifecycleStateLabel, tripUuid } from './linehaul-planning';
+import { lifecycleStateLabel, manifestCode, tripUuid } from './linehaul-planning';
 import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
@@ -245,10 +245,11 @@ export default function StationTransfers() {
         <caption>Danh sách chuyến</caption>
         <thead><tr>
           <th scope="col">Mã chuyến</th><th scope="col">Trạng thái</th><th scope="col">Điểm đến</th>
-          <th scope="col">Tài xế</th><th scope="col">Số kiện</th><th scope="col">Chi tiết</th>
+          <th scope="col">Manifest</th><th scope="col">Tài xế</th><th scope="col">Số kiện</th><th scope="col">Chi tiết</th>
         </tr></thead>
         <tbody>{page.items.map(t => <tr key={t.id}>
           <td><code>{t.code}</code></td><td>{lifecycleStateLabel(t.state)}</td><td>{t.route.destinationCode}</td>
+          <td><code>{manifestCode(t.manifestId)}</code></td>
           <td>{t.assignment.driverDisplayName}</td><td>{t.itemCount}</td>
           <td>{t.state === 'ASSIGNED'
             ? <button disabled={locked} onClick={() => void open(t.id)}>Mở {t.code}</button>
@@ -259,7 +260,7 @@ export default function StationTransfers() {
     {(creating || detail) && <section aria-labelledby="transfer-detail"><h2 id="transfer-detail">{creating ? 'Lập chuyến mới' : detail?.code}</h2>
       {creating && <><label>Manifest đã niêm phong<select disabled={locked} value={manifest} onChange={e => {setManifest(e.target.value);void driverOptions(e.target.value);}}><option value="">Chọn Manifest</option>{eligible?.items.map(m => <option key={m.id} value={m.id}>{m.code} · {m.route.destinationCode} · {m.itemCount} kiện</option>)}</select></label>{eligible?.nextAfter && <button disabled={locked} onClick={() => void moreManifests()}>Tải thêm Manifest</button>}{eligible && !eligible.items.length && <p>Không có Manifest đã niêm phong còn đủ điều kiện và chưa được phân bổ.</p>}</>}
       {activeRoute && <p>{site} → {activeRoute.destinationCode} · {activeRoute.serviceCode}</p>}
-      {detail && <><p>Đã phân công · Phiên bản {detail.version} · Tài xế {detail.assignment.driverDisplayName}</p><p>Mã niêm phong: {detail.seal.id} · Manifest phiên bản {detail.manifestVersion} · {time(detail.seal.sealedAt)}</p><p>Cập nhật: {time(detail.updatedAt)}</p><div className="si-table"><table><caption>{detail.items.length} kiện dự kiến</caption><thead><tr><th>Mã kiện</th><th>ID vận đơn</th></tr></thead><tbody>{detail.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{i.shipmentId}</td></tr>)}</tbody></table></div></>}
+      {detail && <><p>Đã phân công · Phiên bản {detail.version} · Tài xế {detail.assignment.driverDisplayName}</p><p>Manifest <code>{manifestCode(detail.manifestId)}</code> · Phiên bản {detail.manifestVersion}</p><p>Mã niêm phong: <code>{detail.seal.id}</code> · {time(detail.seal.sealedAt)}</p><p>Cập nhật: {time(detail.updatedAt)}</p><div className="si-table"><table><caption>{detail.items.length} kiện dự kiến</caption><thead><tr><th>Mã kiện</th><th>ID vận đơn</th></tr></thead><tbody>{detail.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{i.shipmentId}</td></tr>)}</tbody></table></div></>}
       {detail && page?.canPrepare && !drivers && <p role="status">Chưa thể tải danh sách tài xế để đổi phân công.</p>}
       {page?.canPrepare && (source || detail) && <form onSubmit={e => {e.preventDefault();void submit();}}><label>{creating ? 'Tài xế' : 'Đổi tài xế'}<select required disabled={locked} value={driver} onChange={e => setDriver(e.target.value)}><option value="">Chọn tài xế đủ quyền</option>{drivers?.items.filter(d => d.accountId !== detail?.assignment.driverId).map(d => <option key={d.accountId} value={d.accountId}>{d.displayName} · {d.accountId}</option>)}</select></label>{drivers?.nextAfter && <button type="button" disabled={locked} onClick={() => void driverOptions(detail?.manifestId ?? manifest, drivers.nextAfter ?? undefined)}>Tải thêm tài xế</button>}{drivers && !drivers.items.some(d => d.accountId !== detail?.assignment.driverId) && <p>Chưa có tài xế khác đủ quyền tại cả hai đầu tuyến.</p>}<button className="cp-primary" disabled={locked || !driver}>{writing ? 'Đang lưu…' : creating ? 'Tạo và phân công chuyến' : 'Lưu phân công mới'}</button></form>}
       <p>Lập chuyến không thay đổi người đang giữ kiện. Bàn giao thực tế cần xác nhận qua quy trình bàn giao.</p>

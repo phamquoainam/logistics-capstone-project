@@ -225,7 +225,13 @@ test('mobile Trip detail keeps controls and cargo within the viewport', async ({
   await page.goto('/ops/transfers');
   const list = page.getByRole('table', { name: 'Danh sách chuyến' });
   await expect(list).toBeVisible();
-  const index = (await list.getByRole('columnheader').allTextContents()).indexOf('Trạng thái');
+  const headings = await list.getByRole('columnheader').allTextContents();
+  const manifestIndex = headings.indexOf('Manifest');
+  expect(manifestIndex).toBeGreaterThanOrEqual(0);
+  const manifest = list.getByRole('row').nth(1).getByRole('cell').nth(manifestIndex);
+  const expectedCode = 'AP-M-' + trip.manifestId.replaceAll('-', '');
+  await expect(manifest.locator('code')).toHaveText(expectedCode);
+  const index = headings.indexOf('Trạng thái');
   expect(index).toBeGreaterThanOrEqual(0);
   const status = list.getByRole('row').nth(1).getByRole('cell').nth(index);
   const initial = await status.evaluate(cell => {
@@ -244,6 +250,7 @@ test('mobile Trip detail keeps controls and cargo within the viewport', async ({
   await page.getByRole('button',{name:'Mở '+trip.code,exact:true}).click();
   await expect(page.getByRole('cell',{name:trip.items[0].barcode,exact:true})).toBeVisible();
 
+  await expect(page.getByRole('region', { name: trip.code }).getByText(expectedCode, { exact: true })).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 test('completed trip list retains current receiving state and links to outbound history instead of reassignment',async({page})=>{

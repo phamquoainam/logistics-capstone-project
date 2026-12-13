@@ -25,6 +25,8 @@ export type TripCommand = { tripId: string | null; expectedVersion: number; mani
 export type TripResult = { trip: Trip; receipt: { operationId: string; targetId: string; operation: 'TRIP_CREATE' | 'TRIP_REASSIGN'; committedVersion: number; outcome: 'COMMITTED'; replayed: boolean } };
 export type TripFilters = { code?: string; driverId?: string };
 const invalid = (): never => { throw new CustomerApiError('RESPONSE_INVALID'); };
+// The station_manifest constraint in V60 fixes the code for each validated ID.
+export const manifestCode = (id: string) => 'AP-M-' + id.replaceAll('-', '');
 export const tripUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v) && v !== '00000000-0000-0000-0000-000000000000';
 const positive = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
 const display = (v: unknown): v is string => typeof v === 'string' && v.trim() === v && v.length > 0 && [...v].length <= 200 && !/[\u0000-\u001f\u007f]/.test(v);
@@ -129,7 +131,7 @@ export function parseTripEligible(value: unknown, site: string, limit: number, a
   const p = page(value, ['siteId', 'items', 'total', 'nextAfter'], limit, after);if (p.siteId !== site) return invalid();
   const items = (p.items as unknown[]).map(v => {
     const r = object(v, ['id', 'code', 'version', 'route', 'seal', 'itemCount']);
-    if (!tripUuid(r.id) || r.code !== 'AP-M-' + r.id.replaceAll('-', '') || !positive(r.version) || !positive(r.itemCount) || r.itemCount > 200) return invalid();
+    if (!tripUuid(r.id) || r.code !== manifestCode(r.id) || !positive(r.version) || !positive(r.itemCount) || r.itemCount > 200) return invalid();
     return { ...r, route: parseSortingRoute(r.route, site), seal: seal(r.seal, r.version) } as TripEligible;
   });return { ...p, items } as TripEligiblePage;
 }
