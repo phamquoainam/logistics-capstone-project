@@ -100,6 +100,118 @@ function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): Courier
 }
 
 describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
+  test.each(['login', 'restore'])('publishes no authenticated state during the first %s profile check', async phase => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore(phase === 'restore' ? VALID_SESSION.refreshToken : null);
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    jest.mocked(api.getMe).mockImplementationOnce(async () => {
+      started();
+      await gate;
+      return { accountId: VALID_SESSION.accountId, displayName: 'Current Courier', securityVersion: 1 };
+    });
+    const ready = phase === 'login' ? manager.login('courier@example.invalid', 'synthetic-password') : manager.restoreSession();
+    await reading;
+    const snapshot = manager.getSnapshot();
+    const operation = jest.fn(async () => 'private');
+    const premature = manager.runAuthenticated(operation).catch(() => undefined);
+    release();
+    await Promise.all([premature, ready]);
+    expect(snapshot.status).not.toBe('AUTHENTICATED');
+    expect(operation).not.toHaveBeenCalled();
+    expect(manager.getSnapshot().status).toBe('AUTHENTICATED');
+  });
+
+  test('ignores an old profile mismatch that resolves after logout and a verified new login', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    let reply!: () => void;
+    const gate = new Promise<void>(resolve => { reply = resolve; });
+    jest.mocked(api.getMe).mockImplementationOnce(async () => {
+      await gate;
+      return { accountId: '22222222-2222-4222-8222-222222222222', displayName: 'Late profile', securityVersion: 1 };
+    });
+    const delayed = manager.reloadContext();
+    await manager.logout();
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    reply();
+    await expect(delayed).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(manager.getSnapshot().subject?.accountId).toBe(VALID_SESSION.accountId);
+    expect(peek()).toBe(VALID_SESSION.refreshToken);
+  });
+
+  test('a rotated session for a different Courier cannot retry a protected operation', async () => {
+    const foreign = { ...VALID_SESSION, accountId: '22222222-2222-4222-8222-222222222222',
+      accessToken: 'different-access', refreshToken: 'C'.repeat(43) };
+    const api = createMockApi({ refresh: jest.fn(async () => foreign) });
+    const { store, peek } = createMemoryTokenStore();
+    const persist = jest.spyOn(store, 'setRefreshToken');
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    const operation = jest.fn(async (token: string) => {
+      if (token === VALID_SESSION.accessToken) throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
+      return 'unexpected retry';
+    });
+    await expect(manager.runAuthenticated(operation)).rejects.toBeDefined();
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(persist).not.toHaveBeenCalledWith(foreign.refreshToken);
+    expect(manager.getSnapshot()).toMatchObject({ status: 'UNAUTHENTICATED', accountId: null, subject: null, sites: [] });
+    expect(manager.getAccessToken()).toBeNull();
+    expect(peek()).toBeNull();
+  });
+
+  test.each(['login', 'restore', 'reload'])('rejects a mismatched current profile during %s', async phase => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(phase === 'restore' ? VALID_SESSION.refreshToken : null);
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    const login = () => manager.login('courier@example.invalid', 'synthetic-password');
+    if (phase === 'reload') await login();
+    const visible = jest.fn();
+    manager.subscribe(visible);
+    jest.mocked(api.getMe).mockResolvedValueOnce({
+      accountId: '22222222-2222-4222-8222-222222222222', displayName: 'Foreign profile', securityVersion: 1,
+    });
+    if (phase === 'restore') await expect(manager.restoreSession()).resolves.toBe(false);
+    else await expect(phase === 'login' ? login() : manager.reloadContext()).rejects.toBeDefined();
+    expect(visible).not.toHaveBeenCalledWith(expect.objectContaining({ subject: expect.objectContaining({ displayName: 'Foreign profile' }) }));
+    expect(manager.getSnapshot()).toMatchObject({ status: 'UNAUTHENTICATED', accountId: null, subject: null, sites: [] });
+    expect(api.refresh).toHaveBeenCalledTimes(phase === 'restore' ? 1 : 0);
+    expect(peek()).toBeNull();
+  });
+
+  test('Profile never renders another Courier or keeps the old private shell after an inconsistent profile response', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.press(await screen.findByTestId('tab-profile'));
+    jest.mocked(api.getMe).mockResolvedValueOnce({
+      accountId: '22222222-2222-4222-8222-222222222222', displayName: 'Foreign profile', securityVersion: 1,
+    });
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+    expect(screen.queryByText('Foreign profile')).toBeNull();
+    expect(screen.queryByTestId('tab-home')).toBeNull();
+    expect(await screen.findByTestId('courier-email-input')).toBeOnTheScreen();
+    expect(peek()).toBeNull();
+  });
+
+  test('failed first profile read cannot leave a new authenticated session or restore a partial login', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    jest.mocked(api.getSites).mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' }));
+    await expect(manager.login('courier@example.invalid', 'synthetic-password')).rejects.toMatchObject({ status: 503 });
+    expect(manager.getSnapshot()).toMatchObject({ status: 'UNAUTHENTICATED', accountId: null, subject: null, sites: [] });
+    expect(manager.getAccessToken()).toBeNull();
+    expect(peek()).toBeNull();
+    await expect(manager.restoreSession()).resolves.toBe(false);
+    expect(api.refresh).not.toHaveBeenCalled();
+  });
+
   test('logs in valid Courier, shows Home and Profile, and clears credentials on 204 logout', async () => {
     const api = createMockApi();
     const { store, peek } = createMemoryTokenStore();
