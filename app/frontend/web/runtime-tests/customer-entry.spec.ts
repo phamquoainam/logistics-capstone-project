@@ -586,6 +586,15 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     await target.getByRole('button', { name: 'Xem / In PDF', exact: true }).click();
     await expect(previewLink).toHaveAttribute('href', /^blob:/);
     await expect(previewLink).not.toHaveAttribute('href', originalUrl);
+    const beforeReprint = await previewLink.getAttribute('href');
+    if (!beforeReprint) throw new Error('Missing Business label before reprint');
+    const [reprint] = await Promise.all([
+      target.waitForResponse(response => response.url() === businessRead.url() && response.request().method() === 'GET'),
+      target.getByRole('button', { name: 'Xem / In PDF', exact: true }).press('Enter'),
+    ]);
+    expect(reprint.status()).toBe(200);
+    await expect(previewLink).toHaveAttribute('href', /^blob:/);
+    await expect(previewLink).not.toHaveAttribute('href', beforeReprint);
     await timing.action(369, 5, async () => (target.getByRole('button', { name: 'Đóng bản nhãn', exact: true }).click()));
     stage('PREPARATION'); await timing.action(370, 27, async () => (target.goto(sitePath))); await timing.action(370, 56, async () => (target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click())); await timing.action(370, 144, async () => (target.getByRole('row').filter({ hasText: shipmentCode }).getByRole('button', { name: 'Bắt đầu chuẩn bị', exact: true }).click()));
     for (const n of [1, 2]) { await timing.action(371, 31, async () => (target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('OK'))); await timing.action(371, 113, async () => (target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click())); await timing.action(371, 204, async () => (expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled())); }
