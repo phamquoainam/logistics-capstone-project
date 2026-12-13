@@ -41,6 +41,24 @@ test('a rejected cold refresh and a lost detail refresh remain distinct after lo
   expect(JSON.stringify(report)).not.toContain('hidden');
 });
 
+for (const failure of ['CSRF', 'LOGIN', 'ME']) {
+  test('a 503 during sign-in identifies only the failed step ' + failure, () => {
+    const { observation, start } = setup(origin + '/login');
+    start('/api/v1/customer-auth/refresh', 'POST').response(401);
+    observation.signingIn();
+    for (const step of ['CSRF', 'LOGIN', 'ME']) {
+      start('/api/v1/customer-auth/' + step.toLowerCase(), step === 'LOGIN' ? 'POST' : 'GET')
+        .response(step === failure ? 503 : 200);
+      if (step === failure) break;
+    }
+    const report = observation.finish();
+    expect(report.screen).toBe('LOGIN');
+    expect(report.requests.filter(r => r.status === 503)).toEqual([
+      { stage: 'SIGN_IN', step: failure, status: 503, startedMs: expect.any(Number) },
+    ]);
+  });
+}
+
 test('only same-origin milestones for the requested shipment are recorded without identifiers', () => {
   const { observation, start } = setup(origin + detail);
   observation.openingDetail();
