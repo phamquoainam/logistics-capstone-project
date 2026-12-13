@@ -10,7 +10,7 @@ Workflow: OFD→POD hoặc failed reason; COD theo giá trị chốt; orphan upl
 
 Hard minimum contracts: L009, L014, L017. Consumer/soft: none. Hard là dependency chức năng tối thiểu đã chứng minh, không buộc cả spec upstream accepted. Soft không cho phép fake missing facts.
 
-Blockers trước first use: DEC-15; DEC-16; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
+Blockers trước first use: DEC-15; [DEC-16 ngoài phạm vi đã duyệt](../015-lastmile-attempt-pod/design.md#dec16-failed-delivery); D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
 
 ## Requirements và acceptance từng BC
 

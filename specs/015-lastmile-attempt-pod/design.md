@@ -64,6 +64,66 @@ API cần: Ghi nhận bằng chứng và tăng số lần giao thất bại; inp
 
 UI/channel: Internal scoped channel — Ghi nhận bằng chứng và tăng số lần giao thất bại; action «Ghi nhận bằng chứng và tăng số lần giao thất bại» có success/deny/recovery states. Authorization: Lý do, timestamp, evidence, attempt ID độc lập; không xóa history; permission code DECISION_REQUIRED (no runtime allowlist expansion); ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R09, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-227-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
 
+<a id="dec16-failed-delivery"></a>
+### DEC-16 · Giao thất bại, giao lại và xem xét hoàn
+
+[Quyết định nghiệp vụ ngày 13/12/2026](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7590632449)
+áp dụng cho Personal và Business non-COD trong LOCAL/TEST. Phiên bản này giới hạn **ba lần
+giao thực tế cho từng kiện**, kể cả lần đầu. Số lần tối đa là tham số của chính sách có
+phiên bản. Không có giá trị mặc định khi không xác minh được nguồn.
+
+Mỗi lần giao đã xác nhận hợp lệ có ID và phiên bản riêng. Đếm suốt lịch sử của kiện,
+kể cả khi đổi Courier, đổi phân công, trả về trạm hay khởi động lại. Không đếm lần liên
+hệ, tạo phân công, xuất giao, yêu cầu dở dang hoặc phát lại. Chặn lần thứ tư. Kiện đã
+giao thành công không thể ghi thất bại, nhận trả hay giao lại.
+
+| Kết quả đã xác minh | Cách xử lý |
+|---|---|
+| Không liên lạc được hoặc người nhận vắng mặt | Còn lượt và không có hạn chế thì Dispatcher đủ quyền có thể duyệt giao lại. Hết lượt thì xem xét hoàn. |
+| Từ chối nhận | Xem xét hoàn ngay, kể cả lần đầu. |
+| Sai địa chỉ | Giữ địa chỉ đặt ban đầu và người giữ kiện, chuyển xác minh riêng. Không tự sửa địa chỉ hoặc giao lại. Hết lượt vẫn chặn lần tiếp theo. |
+| Thiếu nguồn, phiên bản không khớp hoặc lý do ngoài chính sách | Chặn thao tác. Giữ bằng chứng, lịch sử và người giữ kiện. |
+
+**Bằng chứng và phạm vi đọc.** Orders xác minh Shipment, Parcel, phiên bản phân công,
+Courier được phép, movement xuất giao, custody hiện hành, mã lý do, kết quả liên hệ
+có cấu trúc, xác nhận của Courier, giờ UTC của máy chủ và phiên bản chính sách.
+Lưu biên nhận và lịch sử kiểm toán bất biến khi có quyền ghi. Không thu số điện thoại,
+ảnh người nhận hoặc dữ liệu thừa. Không dùng POD thành công, thiếu POD, terminal hay
+kết quả rỗng làm bằng chứng giao thất bại. Danh mục mã truyền qua API và cách thu
+bằng chứng phải được đối chiếu với hợp đồng trước khi bật chức năng.
+
+**Hợp đồng đọc nội bộ.** [FailedDeliveryReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/FailedDeliveryReads.java)
+trả số lần đã xác nhận của riêng kiện, phiên bản lịch sử và chính sách. `Failed` gắn
+đúng lần thất bại với quyết định có phiên bản hoặc xác nhận chưa có quyết định.
+`NoFailure` chỉ xác nhận chưa thất bại ở lần xuất này, vẫn giữ số lần trước.
+`Unavailable` không chứng minh vắng mặt. Quyết định chỉ có giá trị trong nguồn hiện hành.
+[FailedDeliveryPolicy](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/domain/FailedDeliveryPolicy.java)
+chỉ phân loại để xem xét. Việc duyệt, ghi và thực thi cần quyền riêng.
+Giữ lịch sử thất bại tách khỏi nguồn hoàn tất V74 chỉ có DELIVERED và POD.
+Không ghi thất bại vào luồng sự kiện thành công hoặc thay đổi cursor của luồng đó.
+
+**Bàn giao tại trạm.** Theo [BC-067 và BC-077](../016-returns-reverse-logistics/spec.md),
+Courier vẫn giữ kiện sau khi ghi thất bại hoặc gửi yêu cầu. OPS-11 xác minh trạm được
+chỉ định từ nguồn có thẩm quyền, quyền Staff tại trạm, toàn bộ tập kiện trả thực tế,
+lần giao, phân công, Courier, movement xuất và phiên bản người giữ hiện hành.
+Không suy trạm từ nơi xuất hoặc client. Chỉ chuyển custody cùng biên nhận thật trong
+một giao dịch. Chỉ xuất lại khi đã nhận trả, đã được duyệt, có phân công mới và
+movement xuất mới. Lần giao mới có ID riêng. Không thay đổi kiện khác cùng tải.
+
+Kiểm quyền và nguồn tới commit. Cùng khóa và cùng nội dung chỉ trả biên nhận gốc
+sau khi kiểm quyền hiện hành. Đổi nội dung với khóa cũ phải báo xung đột.
+Không tự hoàn, xác nhận RETURNED, đổi dữ liệu Tracking/Notice hay phát sinh phí,
+hoàn tiền hoặc bồi thường. Quyết định này không cấp schema, ACL, IAM, cài đặt policy,
+kích hoạt môi trường, COD, Finance hoặc Production.
+
+**Nghiệm thu khi đủ quyền.** Kiểm giao thành công ở lần 2 và lần 3, ba lần thất bại
+và chặn lần 4, từ chối lần đầu, sai địa chỉ, quyền bị thu hồi, sai Courier, đổi phân
+công, sai phiên bản, thiếu policy, replay, ghi đồng thời và rollback. Kiểm sai trạm,
+sai người giữ, thiếu/thừa/trùng kiện và chặn xuất lại nếu chưa nhận trả. Với tải A+B,
+giữ A đã giao khi B thất bại, về trạm và giao lại. Kiểm đọc theo sự kiện gốc của A
+và phân trang hoàn tất trước và sau khi B thành công. Đối chiếu Mobile, Web, HTTPS,
+PostgreSQL, số lần giao, từng biên nhận, movement và lịch sử sau restart.
+
 ### DES-BC-299
 
 REQ-V3-BC-299: Đối chiếu delivery attempts và bằng chứng POD. Backend application boundary: orders xử lý delivery attempt/POD/instructions; HTTP/machine/channel adapter gọi public API, không cross-module repository. Query lọc trước paging; command check current state tại commit.

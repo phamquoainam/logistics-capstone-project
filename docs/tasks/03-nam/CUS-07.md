@@ -127,6 +127,11 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Có scoped management/actions; không suy ra Return/reattempt producer hoặc quyền sửa snapshot đã có.
 
 
+**13/12/2026 · Nguồn đọc cho CUR-07 và OPS-11.** [DEC-16](../../../specs/015-lastmile-attempt-pod/design.md#dec16-failed-delivery)
+chốt phạm vi nghiệp vụ. `FailedDeliveryReads` là hợp đồng Orders nội bộ.
+`FailedDeliveryPolicyTests` kiểm phân loại theo từng kiện. Chưa có provider, HTTP,
+migration, cấp quyền hay kích hoạt. Yêu cầu của Customer không duyệt giao lại hoặc chuyển custody.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

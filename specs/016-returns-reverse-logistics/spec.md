@@ -10,7 +10,7 @@ Workflow: Failed→retry hoặc approved return→returning→handed back; khôn
 
 Hard minimum contracts: L011, L015. Consumer/soft: none. Hard là dependency chức năng tối thiểu đã chứng minh, không buộc cả spec upstream accepted. Soft không cho phép fake missing facts.
 
-Blockers trước first use: DEC-09; DEC-16; D-V3-05. [Decision register](../../docs/reconciliation/v3/decisions.md).
+Blockers trước first use: DEC-09; [DEC-16 ngoài phạm vi đã duyệt](../015-lastmile-attempt-pod/design.md#dec16-failed-delivery); D-V3-05. [Decision register](../../docs/reconciliation/v3/decisions.md).
 
 ## Requirements và acceptance từng BC
 
