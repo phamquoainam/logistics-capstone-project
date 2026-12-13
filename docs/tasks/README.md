@@ -1858,10 +1858,13 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
   giao 2/2, đúng một thông báo giao đủ chưa đọc trước khi mở.
 - **[Android R29 Business](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7674257138)**
   cùng SHA, lượt riêng `e70caf02`. Sau [quét nhận tải và xuất giao](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7674208981),
-  Triết ghi nhận hai POD và hai xác nhận giao trên APK. Mốc này chỉ
-  chứng minh phía Mobile. Cần đối chiếu Customer sau giao, Pool và PG18.
-  Giữ riêng các lượt R29 với bản sửa chuông mới. Còn nghiệm thu bản
-  ghép, CI, merge và hậu kiểm.
+  [Kết quả cuối của Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7675010749)
+  và [đối chiếu của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7675047624)
+  khớp hai kiện từ tiếp nhận đến cả hai POD, Pool sau giao và Customer 2/2.
+  Trước khi mở Customer có một thông báo giao đủ chưa đọc. Ca kiểm tra đọc
+  lại `read_at` từ PG18 theo người nhận và sự kiện trước khi thử lại qua API.
+  Mỗi lô R29 có một cảnh báo scheduler, chưa xác định nguyên nhân. Giữ riêng
+  kết quả ở SHA này với bản sửa chuông mới và M4-06 trên develop.
 
 - **[CUS-05 · Bàn giao đơn Business sau khi Station nhận đủ kiện](https://github.com/phamquoainam/logistics-capstone-project/commit/5cce1ad3ced2dfdeb9438f63542e4670866cdd9f)**.
   Trước sửa, 3 ca Edge phát hiện hướng dẫn đóng gói lại sau tiếp nhận hoặc khi
