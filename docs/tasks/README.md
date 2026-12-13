@@ -1836,6 +1836,22 @@ CI của bản ghép mới hoặc hậu kiểm sau merge.
 <a id="cus05-r22-20261213"></a>
 **13/12 · CUS-05.d/e/f · SYNC_PENDING**. Các lượt LOCAL/TEST dưới đây dùng dữ liệu riêng.
 
+- **CUS-05.f · [Android Business R23](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7667677882)**.
+  Trên `f445ceb6`, Triết đã giao 2/2 kiện kèm ảnh POD và kiểm danh sách chờ giao cuối.
+  Trước khi Customer mở kết quả sau giao, chưa có thông báo. Trong hai giao dịch xử lý sự kiện,
+  một giao dịch bị hoàn tác. Lần dài nhất mất 10.016 ms. Chưa xác định được ngoại lệ gốc.
+- **Kiểm chứng riêng của Nam**. Trên nền cùng cây mã với
+  [603b2457](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7596984951),
+  [a44937b4](https://github.com/phamquoainam/logistics-capstone-project/commit/a44937b43eed40e31536cd34f74025e1744dad98)
+  tránh truy vấn lại nguồn vận đơn trong từng bước kiểm tra nội bộ của cùng một lần đọc quyền Business.
+  Giữ kiểm tra nguồn sau khi lấy khóa và trước khi trả kết quả, giữ hạn giao dịch 10 giây.
+  75/75 kiểm thử đạt. Business đổi tuyến `5ffb55f6` trên `3f7da419` đạt 8/8 Browser HTTPS và 1/1 PG18.
+  Số lần tra sự kiện giảm từ 592 xuống 400. Hai giao dịch commit, không rollback, lần dài nhất 2.849 ms.
+  Trước khi mở Customer có đúng một thông báo chưa đọc khớp sự kiện. Sau đó có một cảnh báo
+  đối soát nền. Danh sách chờ giao cuối đúng.
+  Lượt này dùng client HTTPS TEST và ClamAV thật. Còn kiểm lại trên Android, Customer sau giao,
+  CI, merge và đối chiếu trên develop.
+
 - **CUS-05.f · [PR182](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7664188258)**.
   [bc076602](https://github.com/phamquoainam/logistics-capstone-project/commit/bc076602c337248a0cf10a60790dc38ff9597bd8)
   giảm từ 6 xuống 3 câu SQL Orders mỗi lần đọc toàn vận đơn, giữ 4 lần kiểm tra hiệu lực nguồn. H2 73/73.
