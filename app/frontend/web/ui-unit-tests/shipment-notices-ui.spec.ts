@@ -48,6 +48,8 @@ for (const business of [false, true]) {
     const center = page.locator('.sn-center');
     await expect(center.getByRole('alert')).toBeVisible();
     await expect(center.locator('.sn-list')).toHaveCount(0);
+    await expect(center.getByRole('alert')).toHaveText('Chưa tải được thông báo vận đơn. Hãy chọn “Tải lại thông báo” để thử lại.');
+    await expect(center.getByRole('button', { name: 'Tải lại thông báo' })).toBeEnabled();
     await expect(center.getByRole('link', { name: 'Xem hành trình' })).toHaveCount(0);
     await expect(center.getByRole('button', { name: 'Đánh dấu đã đọc' })).toHaveCount(0);
     api.state.malformedType = false;
@@ -74,6 +76,8 @@ test('foreign response scope cannot be rendered as an authorized Personal inbox'
 test('unknown read outcome is recovered by read-only reload without a second POST',async({page,context})=>{
   const api=await setup(context);await page.goto(api.path);const center=page.locator('.sn-center');await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 1');
   api.state.unknownRead=true;await center.getByRole('button',{name:'Đánh dấu đã đọc',exact:true}).click();await expect(center.getByRole('alert')).toBeVisible();
+  await expect(center.getByRole('alert')).toHaveText('Chưa rõ thao tác đánh dấu đã đọc có thành công hay không. Chọn “Tải lại thông báo” để kiểm tra.');
+  await expect(center.getByRole('button', { name: 'Đánh dấu đã đọc' })).toHaveCount(0);
   expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(1);await center.getByRole('button',{name:'Tải lại thông báo',exact:true}).click();
   await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 0');expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(1);
 });

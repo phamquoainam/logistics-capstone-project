@@ -16,9 +16,11 @@ function syncUnread(scope: string, count?: string) {
 }
 const key = (subject: Subject, context?: BusinessContext) => [subject.accountId, subject.securityVersion, context?.organizationId ?? 'PERSONAL', context?.membershipId ?? '', context?.authorityVersion ?? ''].join(':');
 const path = (context?: BusinessContext) => context ? '/merchant/' + context.organizationId : '/personal';
-function message(error: unknown) {
+function message(error: unknown, operation: 'load' | 'mark') {
   if (error instanceof CustomerApiError && [401, 403, 404].includes(error.status ?? 0)) return 'Quyền truy cập thông báo đã thay đổi. Hãy kiểm tra phiên và không gian làm việc.';
-  return 'Chưa thể kiểm tra thông báo vận đơn. Hãy thử tải lại; thao tác đánh dấu đã đọc không được tự động gửi lại.';
+  return operation === 'load'
+    ? 'Chưa tải được thông báo vận đơn. Hãy chọn “Tải lại thông báo” để thử lại.'
+    : 'Chưa rõ thao tác đánh dấu đã đọc có thành công hay không. Chọn “Tải lại thông báo” để kiểm tra.';
 }
 export function ShipmentNoticeEntry({ subject, context }: { subject: Subject; context?: BusinessContext }) {
   return <Entry key={key(subject, context)} scope={key(subject, context)} context={context} />;
@@ -80,7 +82,7 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
           setResult({ revision, data, unread });
           syncUnread(scope, unread);
         }
-      } catch (error) { if (generation.current === current) { setResult({ revision, error: message(error) }); syncUnread(scope); } }
+      } catch (error) { if (generation.current === current) { setResult({ revision, error: message(error, 'load') }); syncUnread(scope); } }
     }
     void load(); return () => { generation.current = current + 1; };
   }, [context, page, revision, scope]);
@@ -93,7 +95,7 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
       await customerClient.markShipmentNoticeRead(notice, context);
       if (generation.current === current) refresh(v => v + 1);
     } catch (error) {
-      if (generation.current === current) setResult({ revision, error: message(error) });
+      if (generation.current === current) setResult({ revision, error: message(error, 'mark') });
     } finally {
       if (generation.current === current) setBusy(undefined);
       // The header may outlive this page. Recheck only the matching workspace,
