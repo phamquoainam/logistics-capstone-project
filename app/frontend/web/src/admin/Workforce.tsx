@@ -2,7 +2,7 @@ import { workforceSitePermissions, workforcePermissionsForPurpose } from './work
 import type { WorkforceSitePermission } from './workforce-data';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import FinanceCapabilities from './FinanceCapabilities';
-import { adminSession, AdminSessionError } from './session';
+import { adminSession, AdminSessionError, workforceOperations } from './session';
 import { identityStatus, identityUuid } from './identity-data';
 import { parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff, workforceProblem, workforcePurposes } from './workforce-data';
 import type { WorkforcePage, WorkforcePurpose, WorkforceSiteGrant, WorkforceStaff, WorkforceWrite } from './workforce-data';
@@ -22,7 +22,23 @@ export default function Workforce({ block }: { block: (value: boolean) => void }
   const pending = useRef<WorkforceWrite | undefined>(undefined), running = useRef(false), detailGeneration = useRef(0), lifetime = useRef({ active: true });
   const cursor = cursors[index], locked = busy || unknown || financeLocked, destructive = action === 'disable' || action === 'cancel';
   const financeUpdated = useCallback((version: number) => setSelected(item => item ? { ...item, version } : item), []);
-  const financeDenied = useCallback(() => { setSelected(undefined);setSites(undefined);setPage(undefined); }, []);
+  const clearStaff = useCallback(() => {
+    detailGeneration.current++;
+    setSelected(undefined);
+    setSites(undefined);
+    setPage(undefined);
+    setRevoking(undefined);
+    setRevokeReason('');
+    setRevokeConfirmed(false);
+    setSiteId('');
+    setSiteReason('');
+    setReason('');
+    setConfirmed(false);
+    setInviting(false);
+    setDisplayName('');
+    setEmail('');
+    setInviteReason('');
+  }, []);
   useEffect(() => { const owner = { active: true };lifetime.current = owner;return () => { owner.active = false; }; }, []);
   useEffect(() => { block(locked);return () => block(false); }, [block, locked]);
   useEffect(() => { if (!unknown) return;const warn = (event: BeforeUnloadEvent) => event.preventDefault();window.addEventListener('beforeunload', warn);return () => window.removeEventListener('beforeunload', warn); }, [unknown]);
@@ -50,14 +66,33 @@ export default function Workforce({ block }: { block: (value: boolean) => void }
       const receipt = await adminSession.workforceWrite(current, value => parseWorkforceReceipt(value, current.key, current.kind === 'invite' ? undefined : current.target));
       if (owner.active) await finish(current, receipt.targetId);
     } catch (failure) {
-      if (owner.active) { const code = errorCode(failure);setError(code);if (code === 'OUTCOME_UNKNOWN') setUnknown(true);else { pending.current = undefined;setUnknown(false);if (['ACCESS_DENIED', 'RESOURCE_NOT_FOUND', 'PRECONDITION_STALE'].includes(code)) { setSelected(undefined);setSites(undefined); }if (code === 'ACCESS_DENIED') setPage(undefined); } }
+      if (owner.active) { const code = errorCode(failure);setError(code);if (code === 'OUTCOME_UNKNOWN') setUnknown(true);else { pending.current = undefined;setUnknown(false);if (['ACCESS_DENIED', 'RESOURCE_NOT_FOUND', 'PRECONDITION_STALE'].includes(code)) { setSelected(undefined);setSites(undefined); }if (code === 'ACCESS_DENIED') clearStaff(); } }
     } finally { running.current = false;if (owner.active) setBusy(false); }
   }
   async function lookupOutcome() {
     if (running.current || !pending.current) return;const current = pending.current, owner = lifetime.current;running.current = true;setBusy(true);setError('');
-    try { const receipt = await adminSession.workforceRead('receipt', value => parseWorkforceReceipt(value, current.key, current.kind === 'invite' ? undefined : current.target), { key: current.key });if (owner.active) await finish(current, receipt.targetId); }
-    catch (failure) { if (owner.active) setError(errorCode(failure)); }
-    finally { running.current = false;if (owner.active) setBusy(false); }
+    try {
+      const receipt = await adminSession.workforceRead('receipt', value => {
+        const result = parseWorkforceReceipt(value, current.key, current.kind === 'invite' ? undefined : current.target);
+        if (!result.replayed || result.operation !== workforceOperations[current.kind]) {
+          throw new AdminSessionError('RESPONSE_INVALID');
+        }
+        return result;
+      }, { key: current.key });
+      if (owner.active) await finish(current, receipt.targetId);
+    } catch (failure) {
+      if (!owner.active) return;
+      const code = errorCode(failure);
+      setError(code);
+      if (code === 'ACCESS_DENIED' || code === 'SESSION_INVALID') {
+        pending.current = undefined;
+        setUnknown(false);
+        clearStaff();
+      }
+    } finally {
+      running.current = false;
+      if (owner.active) setBusy(false);
+    }
   }
   function grant() {
     if (!selected || !identityUuid(siteId) || !workforcePermissionsForPurpose(selected.purpose).some(([code]) => code === permission)) { setError('VALIDATION_FAILED');return; }
@@ -66,7 +101,7 @@ export default function Workforce({ block }: { block: (value: boolean) => void }
   }
   return <section className="wf-workspace" aria-labelledby="workforce-heading">
     <div className="ps-list-heading"><div><h2 id="workforce-heading">Staff & Địa điểm</h2><p>Mời nhân viên xác minh tài khoản, quản lý truy cập và quyền tại Station/Hub.</p></div>{page && <button className="ap-primary" disabled={locked || loading} onClick={() => { setInviting(true);setSelected(undefined);setSites(undefined);setError('');setNotice(''); }}>Mời Staff</button>}</div>
-    {error && <p role="alert" className="ap-error">{workforceProblem(error)}</p>}{notice && <p role="status" className="ps-success">{notice}</p>}
+    {error && <p role="alert" className="ap-error">{unknown && error === 'RESOURCE_NOT_FOUND' ? 'Không tìm thấy biên nhận. Chưa xác định được kết quả của yêu cầu này.' : workforceProblem(error)}</p>}{notice && <p role="status" className="ps-success">{notice}</p>}
     {unknown && pending.current && <section className="ap-panel"><h3>Chưa xác định kết quả</h3><p>Giữ nguyên nội dung và mã <code>{pending.current.key}</code>. Chưa tạo yêu cầu mới hoặc tải lại trang.</p><div className="ap-filters"><button className="ap-secondary" disabled={busy} onClick={() => { void lookupOutcome(); }}>Kiểm tra kết quả</button><button className="ap-primary" disabled={busy} onClick={() => { if (pending.current) void submit(pending.current); }}>Thử lại đúng yêu cầu</button></div></section>}
     {!unknown && <div className="ap-filters"><label>Nhóm nghiệp vụ<select value={purpose} disabled={locked} onChange={event => { setPurpose(event.target.value);firstPage(); }}><option value="">Tất cả nhóm</option>{Object.entries(workforcePurposes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Trạng thái tài khoản<select value={state} disabled={locked} onChange={event => { setState(event.target.value);firstPage(); }}><option value="">Tất cả trạng thái</option>{Object.entries(identityStatus).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><button className="ap-secondary" disabled={locked || loading} onClick={firstPage}>Tải lại từ trang đầu</button></div>}
     {loading && <p role="status">Đang tải Staff…</p>}
@@ -74,7 +109,7 @@ export default function Workforce({ block }: { block: (value: boolean) => void }
     {inviting && page && <section className="ap-panel ps-provision"><h3>Mời Staff</h3><p>Người nhận xác minh email và đặt mật khẩu trước khi đăng nhập. Lời mời chưa cấp quyền địa điểm hoặc đọc cước.</p><form onSubmit={event => { event.preventDefault();void submit({ kind: 'invite', key: crypto.randomUUID(), body: { displayName: displayName.trim(), email, purpose: invitePurpose, reason: inviteReason.trim() } }); }}><fieldset disabled={locked}><label htmlFor="workforce-name">Tên hiển thị</label><input id="workforce-name" required maxLength={120} value={displayName} onChange={event => setDisplayName(event.target.value)} /><label htmlFor="workforce-email">Email nhận lời mời</label><input id="workforce-email" required type="email" maxLength={254} autoComplete="off" autoCapitalize="none" value={email} onChange={event => setEmail(event.target.value)} /><label htmlFor="workforce-purpose">Nhóm nghiệp vụ</label><select id="workforce-purpose" value={invitePurpose} onChange={event => setInvitePurpose(event.target.value as WorkforcePurpose)}>{Object.entries(workforcePurposes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><label htmlFor="workforce-invite-reason">Lý do mời</label><textarea id="workforce-invite-reason" required maxLength={500} value={inviteReason} onChange={event => setInviteReason(event.target.value)} /></fieldset><button type="submit" className="ap-primary" disabled={locked || !displayName.trim() || !email || !inviteReason.trim()}>Gửi lời mời</button><button type="button" className="ap-secondary" disabled={locked} onClick={() => setInviting(false)}>Đóng form mời</button></form></section>}
     {selected && <section className="ap-panel ps-detail"><div className="ps-list-heading"><h3>{selected.displayName}</h3><button className="ap-secondary" disabled={locked} onClick={() => { setSelected(undefined);setSites(undefined); }}>Đóng chi tiết</button></div><dl><div><dt>Email đã ẩn</dt><dd>{selected.maskedEmail}</dd></div><div><dt>Nhóm nghiệp vụ</dt><dd>{workforcePurposes[selected.purpose]}</dd></div><div><dt>Trạng thái tài khoản</dt><dd>{identityStatus[selected.accountStatus]}</dd></div><div><dt>Mã tài khoản / Phiên bản</dt><dd><code>{selected.accountId}</code> · v{selected.version}</dd></div></dl>
       <form className="ps-action" onSubmit={event => { event.preventDefault();if (!destructive || confirmed) void submit({ kind: action, target: selected.accountId, version: selected.version, key: crypto.randomUUID(), reason: reason.trim() }); }}><h4>Quản lý truy cập</h4><fieldset disabled={locked}><label htmlFor="workforce-action">Thao tác</label><select id="workforce-action" value={action} onChange={event => { setAction(event.target.value as typeof action);setConfirmed(false); }}>{selected.accountStatus === 'PENDING_ACTIVATION' ? <><option value="resend">Gửi lại lời mời</option><option value="cancel">Hủy lời mời</option></> : selected.accountStatus === 'ACTIVE' ? <option value="disable">Khóa và thu hồi phiên</option> : <option value="reactivate">Mở lại tài khoản đã xác minh</option>}</select><label htmlFor="workforce-action-reason">Lý do thao tác</label><textarea id="workforce-action-reason" required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />{destructive && <label className="ps-confirm"><input type="checkbox" required checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Xác nhận {action === 'disable' ? 'khóa truy cập và thu hồi các phiên hiện tại' : 'hủy lời mời chưa dùng'}.</label>}</fieldset><button className="ap-primary" disabled={locked || !reason.trim() || destructive && !confirmed}>Xác nhận thao tác</button></form>
-      {selected.purpose === 'FINANCE' ? <FinanceCapabilities staff={selected} disabled={busy || unknown} block={setFinanceLocked} updated={financeUpdated} denied={financeDenied} /> : <>
+      {selected.purpose === 'FINANCE' ? <FinanceCapabilities staff={selected} disabled={busy || unknown} block={setFinanceLocked} updated={financeUpdated} denied={clearStaff} /> : <>
       <h4>Quyền địa điểm</h4>{sites?.length ? <div className="ps-table"><table><caption className="ps-sr-only">Lịch sử quyền địa điểm của Staff</caption><thead><tr><th>Địa điểm</th><th>Quyền</th><th>Hiệu lực</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{sites.map(site => <tr key={site.id}><td><code>{site.siteId}</code></td><td>{workforceSitePermissions[site.permission]}</td><td>{dateText(site.effectiveFrom)}<small>đến {dateText(site.effectiveTo)}</small></td><td>{site.state === 'REVOKED' ? 'Đã thu hồi' : Date.parse(site.effectiveTo) <= Date.now() ? 'Đã hết hiệu lực' : 'Đang cấp'} · v{site.version}</td><td>{site.state === 'ACTIVE' && <button className="ap-secondary" disabled={locked} onClick={() => { setRevoking(site);setRevokeReason('');setRevokeConfirmed(false); }}>Thu hồi</button>}</td></tr>)}</tbody></table></div> : <p>Chưa có quyền địa điểm.</p>}
       {revoking && <form className="ps-action" onSubmit={event => { event.preventDefault();if (revokeConfirmed) void submit({ kind: 'revoke', target: selected.accountId, grantId: revoking.id, version: revoking.version, key: crypto.randomUUID(), reason: revokeReason.trim() }); }}><h4>Thu hồi quyền địa điểm</h4><fieldset disabled={locked}><label htmlFor="workforce-revoke-reason">Lý do thu hồi</label><textarea id="workforce-revoke-reason" required maxLength={500} value={revokeReason} onChange={event => setRevokeReason(event.target.value)} /><label className="ps-confirm"><input type="checkbox" required checked={revokeConfirmed} onChange={event => setRevokeConfirmed(event.target.checked)} />Xác nhận thu hồi quyền và các phiên hiện tại; giữ lịch sử quyền.</label></fieldset><button className="ap-primary" disabled={locked || !revokeReason.trim() || !revokeConfirmed}>Xác nhận thu hồi</button><button type="button" className="ap-secondary" disabled={locked} onClick={() => setRevoking(undefined)}>Đóng thu hồi</button></form>}
       {(selected.purpose === 'OPERATIONS' || selected.purpose === 'COURIER') && selected.accountStatus === 'ACTIVE' ? <form className="ps-action" onSubmit={event => { event.preventDefault();grant(); }}><h4>Cấp quyền địa điểm</h4><fieldset disabled={locked}><label htmlFor="workforce-site">Mã Station/Hub</label><input id="workforce-site" required maxLength={36} autoComplete="off" value={siteId} onChange={event => setSiteId(event.target.value)} /><label htmlFor="workforce-permission">Quyền được cấp</label><select id="workforce-permission" value={permission} onChange={event => setPermission(event.target.value as typeof permission)}>{workforcePermissionsForPurpose(selected.purpose).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select><label htmlFor="workforce-from">Hiệu lực từ</label><input id="workforce-from" required type="datetime-local" step="1" value={effectiveFrom} onChange={event => setEffectiveFrom(event.target.value)} /><label htmlFor="workforce-to">Hiệu lực đến</label><input id="workforce-to" required type="datetime-local" step="1" value={effectiveTo} onChange={event => setEffectiveTo(event.target.value)} /><label htmlFor="workforce-site-reason">Lý do cấp quyền</label><textarea id="workforce-site-reason" required maxLength={500} value={siteReason} onChange={event => setSiteReason(event.target.value)} /></fieldset><p>Nhập mã địa điểm được cung cấp. Driver cần quyền xem địa điểm và đọc chuyến ở cả hai đầu, cùng chuyến thực sự được giao. Quyền của Vận hành được cấp riêng, không bao hàm nhau.</p><button className="ap-primary" disabled={locked || !identityUuid(siteId) || !siteReason.trim()}>Cấp quyền địa điểm</button></form> : <p>{selected.purpose === 'SUPPORT' ? 'Quyền nghiệp vụ CSKH được quản lý riêng; không cấp quyền Station/Hub tại đây.' : 'Chỉ cấp địa điểm sau khi tài khoản đã xác minh và đang hoạt động.'}</p>}
