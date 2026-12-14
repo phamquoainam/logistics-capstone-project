@@ -200,6 +200,50 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(manager.getSnapshot().status).toBe('AUTHENTICATED');
   });
 
+  test.each(['getMe', 'getSites'] as const)('a fast outage cannot mask a later %s authority denial', async endpoint => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    const unavailable = new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+    const denied = new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
+    let rejectRead!: (reason: Error) => void;
+    const delayed = new Promise<never>((_, reject) => { rejectRead = reject; });
+    if (endpoint === 'getMe') {
+      jest.mocked(api.getMe).mockReturnValueOnce(delayed);
+      jest.mocked(api.getSites).mockRejectedValueOnce(unavailable);
+    } else {
+      jest.mocked(api.getSites).mockReturnValueOnce(delayed);
+      jest.mocked(api.getMe).mockRejectedValueOnce(unavailable);
+    }
+    const result = manager.reloadContext().catch(error => error);
+    await Promise.resolve();
+    rejectRead(denied);
+    expect(await result).toBe(denied);
+    expect(manager.getSnapshot()).toMatchObject({ status: 'UNAUTHENTICATED', accountId: null, subject: null, sites: [] });
+    expect(manager.getAccessToken()).toBeNull();
+    expect(peek()).toBeNull();
+    expect(api.refresh).not.toHaveBeenCalled();
+  });
+
+  test('a Site outage alone keeps a current Courier signed in but cannot hide a foreign profile', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    const unavailable = new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+    jest.mocked(api.getSites).mockRejectedValue(unavailable);
+    await expect(manager.reloadContext()).rejects.toBe(unavailable);
+    expect(manager.getSnapshot().status).toBe('AUTHENTICATED');
+    expect(peek()).toBe(VALID_SESSION.refreshToken);
+    jest.mocked(api.getMe).mockResolvedValueOnce({
+      accountId: '22222222-2222-4222-8222-222222222222', displayName: 'Other Courier', securityVersion: 1,
+    });
+    await expect(manager.reloadContext()).rejects.toBeInstanceOf(CourierApiError);
+    expect(manager.getSnapshot()).toMatchObject({ status: 'UNAUTHENTICATED', accountId: null, subject: null, sites: [] });
+    expect(peek()).toBeNull();
+  });
+
   test('ignores an old profile mismatch that resolves after logout and a verified new login', async () => {
     const api = createMockApi();
     const { store, peek } = createMemoryTokenStore();
@@ -439,6 +483,11 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     const clearing = jest.spyOn(store, 'clearRefreshToken').mockImplementationOnce(async () => {
       await pending;
       await clear();
+    });
+    // The denial must also take effect before the other context read completes.
+    jest.mocked(api.getSites).mockImplementationOnce(async () => {
+      await pending;
+      return { items: [] };
     });
     jest.mocked(api.getMe).mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }));
     await fireEvent.press(screen.getByTestId('profile-refresh-button'));

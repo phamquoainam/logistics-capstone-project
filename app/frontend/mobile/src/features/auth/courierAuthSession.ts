@@ -39,6 +39,17 @@ function isAuthInvalidationError(error: unknown): boolean {
   );
 }
 
+// Profile and Sites are read in parallel. A transient failure must not win
+// the race against an authority denial on the other request.
+async function readContextPart<T>(read: () => Promise<T>) {
+  try {
+    return { ok: true as const, value: await read() };
+  } catch (error) {
+    if (isAuthInvalidationError(error)) throw error;
+    return { ok: false as const, error };
+  }
+}
+
 const localCleanupWarning = 'Không thể xóa thông tin đăng nhập trên thiết bị.';
 
 function sessionFailureNotice(error: unknown): string {
@@ -305,15 +316,19 @@ export class CourierAuthSessionManager {
     if (!accessToken || typeof accountId !== 'string' || !accountId.trim()) {
       throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     }
-    const [subject, sitesResponse] = await Promise.all([
-      this.api.getMe(accessToken),
-      this.api.getSites(accessToken),
+    const [profile, sites] = await Promise.all([
+      readContextPart(() => this.api.getMe(accessToken)),
+      readContextPart(() => this.api.getSites(accessToken)),
     ]);
     this.assertCurrent(epoch);
+    if (!profile.ok) throw profile.error;
+    const subject = profile.value;
     if (subject?.accountId !== accountId) {
       await this.clearLocalCredentials('Không thể xác minh tài khoản. Vui lòng đăng nhập lại.', epoch);
       throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     }
+    if (!sites.ok) throw sites.error;
+    const sitesResponse = sites.value;
     if (!Array.isArray(sitesResponse?.items)) throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     return { subject, sites: sitesResponse.items };
   }
