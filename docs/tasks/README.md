@@ -1425,16 +1425,26 @@ vào `7c7831ac` với APK `cd074600`.
 
 [Phiên 175efe4b](https://github.com/phamquoainam/logistics-capstone-project/pull/204#issuecomment-7697923807)
 dừng sau khi Courier quét Seal và 1/2 kiện Personal. Business chưa quét.
-Cả hai chuyến vẫn chờ bàn giao, bốn kiện còn ở trạm gửi. Đã thu hồi 44/44
-quyền tạm. [Mỗi bên phải đọc lại chi tiết theo phiên mới](https://github.com/phamquoainam/logistics-capstone-project/pull/204#issuecomment-7698037428)
-và quét Seal cùng hai kiện bằng khóa mới. Giữ lịch sử, không tạo lại đơn hoặc chuyến.
+Khi đóng phiên, cả hai chuyến vẫn chờ bàn giao và cả bốn kiện ở trạm gửi.
+Đã thu hồi 44/44 quyền tạm và giữ [lịch sử quét theo phiên](https://github.com/phamquoainam/logistics-capstone-project/pull/204#issuecomment-7698037428).
 
 Sau khi [tái hiện lỗi đọc mã thứ hai](https://github.com/phamquoainam/logistics-capstone-project/pull/204#issuecomment-7698256616),
 Camera2 và ML Kit đã đọc đủ nhãn gốc của cả hai đơn khi kiểm tra ngoại tuyến.
-[PR206](https://github.com/phamquoainam/logistics-capstone-project/pull/206) tại `fb7314d1`
-còn cần kiểm tra camera trong ứng dụng. Chưa có bằng chứng bàn giao hai phía,
-vận chuyển, nhận hàng, xét điều kiện, phân công, xuất giao, Delivery/POD,
-Tracking và thông báo đến cuối luồng trên cùng hai đơn.
+
+**Phiên 9d921802 · Đã đóng** trên 19443/V87 với [PR206](https://github.com/phamquoainam/logistics-capstone-project/pull/206)
+tại `fb7314d1`, Backend/Web `c4277623`. [Android đã đọc lại cả hai chuyến và quét đủ Seal cùng 2/2 kiện Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/206#issuecomment-7704154430).
+Hai bên đã xác nhận bàn giao tại trạm gửi. PostgreSQL ghi nhận một lần chuyển
+giao, DEPART và ARRIVE đúng chuyến Personal. [Đối chiếu trước khi dừng](https://github.com/phamquoainam/logistics-capstone-project/pull/206#issuecomment-7704283161)
+xác nhận Personal đã đến Hub (`ARRIVED` v4), chưa có biên nhận và Courier còn
+giữ hai kiện. Công cụ không đọc được trạng thái trên dòng chuyến Android.
+Business vẫn `ASSIGNED` v1, chưa quét và hai kiện còn ở trạm gửi.
+Đã thu hồi 44/44 quyền tạm, đóng phiên đăng nhập và giữ chín volume.
+
+Tiếp tục bằng kiểm tra chỉ đọc trên đúng hai chuyến. Xác minh lại Personal trước
+khi Hub nhận hàng, không gửi lại lệnh bàn giao, khởi hành hoặc đến nơi. Business
+bắt đầu từ bàn giao tại trạm gửi. Còn thiếu chặng Hub đến trạm cuối, xét điều
+kiện giao, phân công, xuất giao, Delivery/POD, Tracking, thông báo và kiểm chứng
+sau merge trên cùng hai đơn.
 
 **Điểm kết thúc:** MVP có thể demo trọn luồng Drop-off non-COD; mọi deliverable P0 bắt buộc và read-back đã đạt, full scope từng P0 task được đối chiếu trước khi ghi 27/27. Nếu task còn phần ngoài mốc chưa đạt thì không tick parent. M0–M4 acceptance không đồng nghĩa đã có Pickup, COD, Returns hay toàn platform.
 
