@@ -35,6 +35,15 @@ const COURIER_TRANSPORT_OPERATIONS = {
   ARRIVE: 'TRANSPORT_ARRIVE',
 } as const;
 
+function requireAssignedDriver(
+  trip: { assignment: { driverId: string } },
+  accountId: string | null,
+): void {
+  if (!accountId || trip?.assignment?.driverId !== accountId) {
+    throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+  }
+}
+
 function expectedReceiptOperation(
   operation: Extract<PendingCourierLinehaulOperation, { kind: 'SCAN' | 'CONFIRM' }>,
 ): (typeof COURIER_HANDOVER_OPERATIONS)[typeof operation.kind] {
@@ -51,6 +60,7 @@ function assertOperationResult(
   result: CourierLinehaulResult,
   operation: Extract<PendingCourierLinehaulOperation, { kind: 'SCAN' | 'CONFIRM' }>,
 ): void {
+  requireAssignedDriver(result?.workspace?.trip, operation.accountId);
   if (
     result.workspace.trip.id !== operation.tripId ||
     result.receipt.targetId !== operation.tripId ||
@@ -87,6 +97,7 @@ function assertTransportOperationResult(
   result: CourierLinehaulTransportResult,
   operation: Extract<PendingCourierLinehaulOperation, { kind: 'DEPART' | 'ARRIVE' }>,
 ): void {
+  requireAssignedDriver(result?.workspace?.trip, operation.accountId);
   const routing = operation.body.routing;
   if (
     !result ||
@@ -142,34 +153,44 @@ export class CourierLinehaulHandoverService {
     this.createOperationKey = params.createOperationKey ?? Crypto.randomUUID;
   }
 
-  listHandovers(params?: { after?: string; limit?: number }): Promise<CourierLinehaulTripPage> {
-    return this.sessionManager.runAuthenticated((accessToken) =>
+  async listHandovers(params?: { after?: string; limit?: number }): Promise<CourierLinehaulTripPage> {
+    const page = await this.sessionManager.runAuthenticated((accessToken) =>
       this.api.getCourierHandovers(accessToken, params),
     );
+    const { accountId } = this.sessionManager.getSnapshot();
+    for (const trip of page.items) requireAssignedDriver(trip, accountId);
+    return page;
   }
 
-  listTransportTrips(
+  async listTransportTrips(
     params?: { after?: string; limit?: number },
   ): Promise<CourierLinehaulTransportTripPage> {
-    return this.sessionManager.runAuthenticated((accessToken) =>
+    const page = await this.sessionManager.runAuthenticated((accessToken) =>
       this.api.getCourierTransportTrips(accessToken, params),
     );
+    const { accountId } = this.sessionManager.getSnapshot();
+    for (const trip of page.items) requireAssignedDriver(trip, accountId);
+    return page;
   }
 
-  getHandover(
+  async getHandover(
     tripId: string,
   ): Promise<{ workspace: CourierLinehaulWorkspace; etag: string }> {
-    return this.sessionManager.runAuthenticated((accessToken) =>
+    const result = await this.sessionManager.runAuthenticated((accessToken) =>
       this.api.getCourierHandover(accessToken, tripId),
     );
+    requireAssignedDriver(result.workspace.trip, this.sessionManager.getSnapshot().accountId);
+    return result;
   }
 
-  getTransportWorkspace(
+  async getTransportWorkspace(
     tripId: string,
   ): Promise<{ workspace: CourierLinehaulTransportWorkspace; etag: string }> {
-    return this.sessionManager.runAuthenticated((accessToken) =>
+    const result = await this.sessionManager.runAuthenticated((accessToken) =>
       this.api.getCourierTransportWorkspace(accessToken, tripId),
     );
+    requireAssignedDriver(result.workspace.trip, this.sessionManager.getSnapshot().accountId);
+    return result;
   }
 
   async scan(
@@ -294,7 +315,7 @@ export class CourierLinehaulHandoverService {
             const route = current.workspace.schemaVersion === 'LINEHAUL_TRANSPORT_ROUTING_2'
               ? current.workspace.effectiveRoute : null;
             const allowed = pending.kind === 'DEPART' ? current.workspace.canDepart : current.workspace.canArrive;
-            if (!route || current.etag !== pending.etag || !allowed
+            if (!route || current.workspace.trip.assignment.driverId !== accountId || current.etag !== pending.etag || !allowed
                 || route.routeVersion !== routing.routeVersion || route.routeRevisionId !== routing.routeRevisionId) {
               throw new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' });
             }
@@ -320,6 +341,7 @@ export class CourierLinehaulHandoverService {
             requireCurrent?.();
             const route = workspace.effectiveRoute;
             if (workspace.schemaVersion !== 'LINEHAUL_HANDOVER_ROUTING_2' || !route || etag !== pending.etag
+                || workspace.trip.assignment.driverId !== accountId
                 || !workspace.canHandover || workspace.driverConfirmed || workspace.trip.state !== 'ASSIGNED'
                 || route.routeVersion !== routing.routeVersion || route.routeRevisionId !== routing.routeRevisionId) {
               throw new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' });
