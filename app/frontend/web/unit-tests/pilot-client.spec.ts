@@ -37,3 +37,24 @@ test('pilot shipment accepts only matched immutable UNPAID obligation and no car
 test('pilot unknown booking never retries POST and receipt does not fabricate payment', async () => {
   let writes = 0; const f = fixture((_path, init) => { if (init.method === 'POST') { writes++; throw new Error('synthetic lost reply'); } return Response.json({ targetId: shipmentId, outcome: 'COMMITTED' }); }); await f.client.initialize(); await expect(f.client.confirmPilotBooking(draftId, 1, quoteId, key)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' }); expect(await f.client.pilotBookingReceipt(key)).toEqual({ targetId: shipmentId }); expect(writes).toBe(1);
 });
+
+test('Personal requires distinct Parcel IDs even when the measurements and fees are identical', async () => {
+  const view = structuredClone(booked);
+  const { shipment, obligation } = view;
+  shipment.input.parcels.push({ ...parcel });
+  shipment.quote.parcels.push({ ...shipment.quote.parcels[0] });
+  shipment.quote.feeLines.push({ ...shipment.quote.feeLines[0], parcelNumber: 2 });
+  shipment.quote.totalVnd *= 2;
+  shipment.totalVnd *= 2;
+  obligation.amountVnd *= 2;
+  shipment.parcels.push({ ...shipment.parcels[0], parcelNumber: 2, id: '10000000-0000-4000-8000-000000000099' });
+  const f = fixture(() => Response.json(view, { headers: { ETag: '"v1"' } }));
+  await f.client.initialize();
+  expect((await f.client.readPilotShipment(shipmentId)).shipment.parcels).toHaveLength(2);
+  const original = shipment.parcels[1].facts;
+  shipment.parcels[1].facts = Object.assign({}, original, { unexpected: true });
+  await expect(f.client.readPilotShipment(shipmentId)).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
+  shipment.parcels[1].facts = original;
+  shipment.parcels[1].id = shipment.parcels[0].id;
+  await expect(f.client.readPilotShipment(shipmentId)).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
+});

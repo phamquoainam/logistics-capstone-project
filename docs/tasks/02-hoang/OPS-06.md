@@ -218,3 +218,53 @@ Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/r
 Chỉ dùng dữ liệu/credential/test key được phép; không tự đặt chính sách nghiệp vụ chưa thống nhất. Nếu thiếu policy chỉ block phần bị ảnh hưởng; giữ các task độc lập tiếp tục.
 
 [← Task Directory](../README.md)
+
+
+### 09/12 — Current custody in Manifest Eligible (P0 correction)
+
+Nam's [genuine producer request](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7524411688)
+confirmed frozen03a source AND applied V60 reader: unfiltered6candidate rows
+included4Parcels already out of Hub; the retained requireHeld guard rejected the
+page404 while current Draft detail/exact held-barcode reads were200. This is a
+material current-read regression, not a timeout/selector correction. Historical
+M2 single-cohort evidence stays valid; affected current eligibility is reopened.
+
+Forward `V74_1__manifest_eligible_current_custody.sql` (Flyway74.1) replaces only
+`dispatch.station_manifest_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)` and adds
+canonical SITE/exact-site/currentCourier-null plus original environment/provenance
+predicates BEFORE both total and keyset/limit selection. No applied migration,
+Java requireHeld/currentness/auth, write rule, object/role/membership/EXECUTE or ACL
+is changed.74.1 follows NamV74 without forcing independent incidentV75.
+
+Own genuine issued-native PG continuation creates real Booking/Intake→HubReceiving,
+sorts both Parcels, leaves the existing empty Hub Draft, moves one Parcel through
+a separate sealed second leg/Handover/Transport/FinalReceiving, and keeps the
+other at Hub. Mixed2historical/1moved/1held detail/exact/unfiltered/total/cursor
+and unchanged custody/sort/allocation/receipt snapshots PASS. Separate actual
+V74→74.1 and fresh74.1 PASS: all old checksums, functionOID/owner/ACL/search_path,
+roles/memberships/relations and every other function definition unchanged;
+preexisting legacy pilot_custody SELECT remains exactly as baseline, not a new
+grant. This is2scopedPGPASS across compatible runs, not one combined green run.
+Safe proof260173deb48ccacd8de930d529965554e06b35ca30e24584bfd793d10d90d460; migrationSHAdb5a4b4ffacc99c17cebf407eeed53be7874ab66667fdada1cc1b729e09203dc, FlywayCRC477691195.
+Initial compiler/setup/count and false baseline-SELECT assumptions are retained
+as test preparation failures, not relabelled genuineRED. Nam's genuineRED is
+reused. Product fix bytes are identical across the mixed PASS and final schema
+PASS; only the schema fixture expectation was corrected between them.
+
+Source/test handoff is usable; post-fix genuine ManifestHTTP/browser/shared19443,
+new-head requiredCI/legalmerge/postmerge remain. No target/flags/grants/window
+was opened. Nam3482 is CLOSED43revoke/0authority; keep all retained business
+records and9volumes, no replay/reset. FullM3/M4/OPS06currentDoD is not DONE.
+
+
+### 9 December — current-custody source CI verified
+
+The source-only Manifest correction is present in Namdb2 and Hoang4347. Both
+have six content/digest-qualified checks, respectivelyPG2053+5 and2067+5 exact
+allowed skips; both new Manifest methods pass with original guard/owner/ACL/
+history assertions retained. [Current source artifacts and limits](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7528142957).
+This supersedes only the earlier pending-CI observation. Post-fix unfiltered
+Manifest HTTP/browser on the shared cohort, legal merge and postmerge remain
+unverified. Historical M2 evidence stays valid in its recorded scope; the current
+regression remains TESTING/SYNC_PENDING in the Task Directory. No target apply,
+new scope/window, changed migration or new runtime acceptance is claimed here.

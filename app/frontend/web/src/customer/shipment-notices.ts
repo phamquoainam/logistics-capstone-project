@@ -1,3 +1,4 @@
+export const MAX_NOTICE_PAGE = 100000;
 export type NoticeScope = Readonly<{ ownerKind: 'PERSONAL' | 'BUSINESS'; accountId: string; organizationId: string | null }>;
 export type ShipmentNotice = Readonly<{ id: string; shipmentId: string; type: 'HANDOVER' | 'RECEIVING' | 'DELIVERY_COMPLETED'; publishedAt: string; readAt: string | null }>;
 export type NoticePage = Readonly<{ items: readonly ShipmentNotice[]; page: number; size: 20; hasNext: boolean }>;
@@ -22,13 +23,13 @@ function envelope(value: unknown, scope: NoticeScope, field: string): asserts va
 }
 function notice(value: unknown): ShipmentNotice {
   object(value, ['id', 'shipmentId', 'type', 'publishedAt', 'readAt']); noticeId(value.id); noticeId(value.shipmentId);
-  check(['HANDOVER', 'RECEIVING', 'DELIVERY_COMPLETED'].includes(String(value.type)));
+  check(value.type === 'HANDOVER' || value.type === 'RECEIVING' || value.type === 'DELIVERY_COMPLETED');
   const published = instant(value.publishedAt); if (value.readAt !== null) check(instant(value.readAt) >= published);
   return Object.freeze({ ...value }) as ShipmentNotice;
 }
 export function decodeNoticePage(value: unknown, scope: NoticeScope, page: number): NoticePage {
   envelope(value, scope, 'notices'); const data = value.notices; object(data, ['items', 'page', 'size', 'hasNext']);
-  check(Number.isSafeInteger(page) && page >= 0 && page <= 100000 && data.page === page && data.size === 20 && typeof data.hasNext === 'boolean');
+  check(Number.isSafeInteger(page) && page >= 0 && page <= MAX_NOTICE_PAGE && data.page === page && data.size === 20 && typeof data.hasNext === 'boolean');
   check(Array.isArray(data.items) && data.items.length <= 20 && (!data.hasNext || data.items.length === 20));
   const items = data.items.map(notice); check(new Set(items.map(n => n.id)).size === items.length);
   return Object.freeze({ items: Object.freeze(items), page, size: 20, hasNext: data.hasNext });

@@ -125,6 +125,37 @@ class IdentitySessionApplicationTests {
         assertTrue(real.verify("legacy",hash));assertFalse(real.verify("wrong",hash));assertFalse(real.verify("legacy",null));assertFalse(real.verify("legacy","invalid"));
     }
 
+    @Test void constructingSessionCredentialsDoesNotRehashUnusedDummyPasswords() {
+        // Warm class initialization before measuring subsequent independent instances.
+        new ProtectedSessionCredentials();
+        try(var encoders=mockConstruction(org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder.class,
+            (encoder,context)->assertEquals(List.of(12),context.arguments()))) {
+            new ProtectedSessionCredentials();new ProtectedSessionCredentials();
+            assertEquals(2,encoders.constructed().size());
+            for(var encoder:encoders.constructed())verify(encoder,never()).encode(any());
+        }
+    }
+    @Test void missingVerifierStillPaysBCrypt12ComparisonWithoutAuthentication() {
+        new ProtectedSessionCredentials();
+        String synthetic="$2b$12$"+".".repeat(53);
+        try(var encoders=mockConstruction(org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder.class,
+            (encoder,context)->{
+                assertEquals(List.of(12),context.arguments());
+                when(encoder.encode(any())).thenReturn(synthetic);
+                // Even a matching dummy value must never authenticate an unusable verifier.
+                when(encoder.matches(any(),any())).thenReturn(true);
+            })) {
+            var real=new ProtectedSessionCredentials();assertEquals(1,encoders.constructed().size());
+            assertFalse(real.verify("legacy",null));assertFalse(real.verify("legacy","malformed"));
+            assertTrue(real.verify("legacy",synthetic));
+            var values=org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(encoders.constructed().getFirst(),times(3)).matches(eq("legacy"),values.capture());
+            assertEquals(values.getAllValues().get(0),values.getAllValues().get(1));
+            assertTrue(values.getAllValues().getFirst().matches("\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}"));
+            assertEquals(synthetic,values.getAllValues().get(2));
+        }
+    }
+
     private void rejectsUnownedStoreTransaction(javax.sql.DataSource source) {
         var entered=new java.util.concurrent.atomic.AtomicBoolean();
         var store=new com.elogistic.backend.identity.internal.infrastructure.JdbcIdentitySessionStore(source);

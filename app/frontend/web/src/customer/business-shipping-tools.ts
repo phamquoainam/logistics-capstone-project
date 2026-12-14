@@ -1,4 +1,5 @@
 import type { OrganizationManagementItem, OrganizationManagementPage } from './business-management-data';
+import { quoteMatchesParcels } from './shipping-entry';
 import type { BusinessQuoteView, BusinessPreparation } from './client';
 
 /** Monotonic countdown can never exceed the duration reported by the server. */
@@ -8,7 +9,7 @@ export function remainingBusinessQuoteSeconds(view: BusinessQuoteView, deadline:
 
 export function quoteMatchesDraft(view: BusinessQuoteView, draft: BusinessPreparation) {
   const q = view.quote;
-  return q.organizationId === draft.organizationId && q.preparationId === draft.id && q.preparationVersion === draft.version && q.facilityId === draft.facilityId && q.parcels.length === draft.input.parcels.length && q.parcels.every((p, i) => ['weightGrams', 'lengthMm', 'widthMm', 'heightMm'].every(k => p[k as keyof typeof p] === draft.input.parcels[i][k as keyof typeof p]));
+  return q.organizationId === draft.organizationId && q.preparationId === draft.id && q.preparationVersion === draft.version && q.facilityId === draft.facilityId && quoteMatchesParcels(q, draft.input.parcels);
 }
 
 export type LookupKind = 'SHIPMENT' | 'PARCEL' | 'REFERENCE';

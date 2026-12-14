@@ -22,6 +22,17 @@ test('private source payload, unknown types and extra envelope fields cannot ent
   for(const item of [{...notice,sourceEventId:org},{...notice,pod:'private'},{...notice,phone:'private'},{...notice,type:'ASSIGNED'},{...notice,type:'ARRIVED'}])expect(()=>decodeNoticePage(envelope(personal,'notices',{...page,items:[item]}),personal,0)).toThrow();
   expect(()=>decodeNoticePage({...envelope(personal,'notices',page),internal:true},personal,0)).toThrow();
 });
+test('notice types must be scalar strings even when an array converts to an allowed name', () => {
+  for (const scope of [personal, business]) {
+    for (const type of ['HANDOVER', 'RECEIVING', 'DELIVERY_COMPLETED']) {
+      const inbox = (value: unknown) => envelope(scope, 'notices', { ...page, items: [{ ...notice, type: value }] });
+      expect(decodeNoticePage(inbox(type), scope, 0).items[0].type).toBe(type);
+      for (const malformed of [[type], [[type]], null, { type }, true]) {
+        expect(() => decodeNoticePage(inbox(malformed), scope, 0)).toThrow('NOTICE_RESPONSE_INVALID');
+      }
+    }
+  }
+});
 test('paging, duplicate identity and unsupported response versions fail closed',()=>{
   for(const value of [{...page,size:50},{...page,page:1},{...page,hasNext:true},{...page,items:[notice,notice]}])expect(()=>decodeNoticePage(envelope(personal,'notices',value),personal,0)).toThrow();
   expect(()=>decodeNoticePage({...envelope(personal,'notices',page),schemaVersion:'UNKNOWN'},personal,0)).toThrow();

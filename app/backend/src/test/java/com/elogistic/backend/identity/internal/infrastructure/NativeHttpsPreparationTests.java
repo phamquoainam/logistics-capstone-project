@@ -1,0 +1,195 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
+import com.elogistic.backend.orders.api.StationParcelReads;
+import java.nio.file.*;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
+import tools.jackson.databind.json.JsonMapper;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** TLS/descriptor/lifetime component fixtures only; no business cohort, grant or device. */
+class NativeHttpsPreparationTests {
+    @TempDir Path root;
+    final JsonMapper json=JsonMapper.builder().build();
+    CourierNativeHttpsPreparation prepare()throws Exception{return CourierNativeHttpsPreparation.prepare(root.resolve("prepared-"+UUID.randomUUID()),null);}
+    @Test void preparedMaterialHasPublicBindingsButNoAuthorityOrBusinessCredentials()throws Exception{
+        try(var p=prepare()){
+            var d=json.readTree(Files.readString(p.descriptor));assertEquals(1,d.get("schemaVersion").asInt());assertEquals("PREPARED",d.get("phase").asString());assertEquals("SOURCE_TEST",d.get("mode").asString());assertEquals("TEST",d.get("environment").asString());assertTrue(d.get("authorityExpiresAt").isNull());assertEquals(p.origin.toString(),d.get("origin").asString());assertEquals(CourierNativeHttpsPreparation.sha(p.certificate.getEncoded()),d.get("certificateDerSha256").asString());assertEquals(CourierNativeHttpsPreparation.helperHash(),d.get("helperSha256").asString());assertFalse(Files.exists(p.directory.resolve("cohort-consumed.marker")));assertFalse(Files.readString(p.descriptor).contains(p.password));assertThrows(IllegalStateException.class,p::requireCurrent);
+        }
+    }
+    @Test void readyKeepsOriginalDeadlineAndCannotRenewOrSurviveClose()throws Exception{
+        var p=prepare();Instant original=Instant.now().plusSeconds(30);p.ready(original);assertEquals(original.toString(),json.readTree(Files.readString(p.descriptor)).get("authorityExpiresAt").asString());p.requireCurrent();assertThrows(AssertionError.class,()->p.ready(original.plusSeconds(900)));p.close();assertEquals("CLOSED",json.readTree(Files.readString(p.descriptor)).get("phase").asString());assertFalse(Files.exists(p.directory.resolve("server.p12")));assertFalse(Files.exists(p.directory.resolve("handle-private.properties")));assertThrows(IllegalStateException.class,p::requireCurrent);p.close();
+    }
+    @Test void expiredOriginalScopeCannotBecomeReady()throws Exception{
+        try(var p=prepare()){assertThrows(AssertionError.class,()->p.ready(Instant.now().minusSeconds(1)));assertEquals("PREPARED",json.readTree(Files.readString(p.descriptor)).get("phase").asString());assertThrows(IllegalStateException.class,p::requireCurrent);}
+    }
+    @Test void changedPreparedPublicBindingCannotBeLoadedAsTheOriginal()throws Exception{
+        try(var p=prepare()){String original=Files.readString(p.descriptor);String replacement=original.replace(p.origin.toString(),"https://127.0.0.1:1");assertNotEquals(original,replacement);Files.writeString(p.descriptor,replacement);assertThrows(AssertionError.class,()->CourierNativeHttpsPreparation.load(p.directory));Files.writeString(p.descriptor,original);var reloaded=CourierNativeHttpsPreparation.load(p.directory);assertEquals(p.origin,reloaded.origin);assertEquals(p.metadata,reloaded.metadata);}
+    }
+    @Test void legacyConsumerStaysCompatibleAndDeadlineAwareConsumerRejectsMissingDeadline()throws Exception{
+        var calls=new AtomicInteger();ReleasedCompletionCohortConsumer old=(f,s,i,r,ref,l,n,p)->calls.incrementAndGet();Instant original=Instant.now().plusSeconds(30);old.accept(null,null,null,null,null,List.of(),null,null,original);assertEquals(1,calls.get());var observed=new AtomicReference<Instant>();ReleasedCompletionCohortConsumer.DeadlineAware aware=(f,s,i,r,ref,l,n,p,until)->observed.set(until);assertThrows(IllegalStateException.class,()->aware.accept(null,null,null,null,null,List.of(),null,null));aware.accept(null,null,null,null,null,List.of(),null,null,original);assertSame(original,observed.get());
+    }
+    @Test void escapedOrForeignThreadHostCannotExposeCohortCredentials()throws Exception{
+        var p=prepare();var ref=new StationDeliveryRelease.Reference(UUID.randomUUID(),1);UUID shipment=UUID.randomUUID(),a=UUID.randomUUID(),b=UUID.randomUUID();var labels=List.of(new StationParcelReads.Label(a,shipment,"AP-P-"+a.toString().replace("-","")),new StationParcelReads.Label(b,shipment,"AP-P-"+b.toString().replace("-","")));var host=new CourierNativeHttpsHost(p,ref,labels,"synthetic@example.invalid","x".repeat(43));
+        try(host){host.activate(()->true,Instant.now().plusSeconds(30));assertEquals(ref,host.reference());assertFalse(host.credentials().toString().contains("x".repeat(43)));try(var pool=Executors.newSingleThreadExecutor()){var failure=assertThrows(ExecutionException.class,()->pool.submit(host::credentials).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());}}
+        assertThrows(IllegalStateException.class,host::credentials);
+    }
+    @Test void tripSpecificHostKeepsOriginalDeadlineAndCannotExposeCredentialsAfterProcessOrCallbackEnds()throws Exception{
+        var p=prepare();Instant original=Instant.now().plusSeconds(30);var alive=new AtomicBoolean(true);
+        var t=new com.elogistic.backend.dispatch.api.LinehaulIncidentReports.TripContext("LINEHAUL_INCIDENT_CONTEXT_1",UUID.randomUUID(),"Synthetic Trip",1,"ASSIGNED",UUID.randomUUID(),UUID.randomUUID(),1,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),1,UUID.randomUUID());
+        var host=new LinehaulIncidentNativeHttpsHost(p,t,"synthetic@example.invalid","x".repeat(43),alive::get,original);
+        try(host){
+            var observed=new AtomicInteger();LinehaulIncidentNativeHttpsHost.Consumer oldConsumer=h->{assertSame(host,h);observed.incrementAndGet();};
+            oldConsumer.accept(host);oldConsumer.afterHandling(host);assertEquals(1,observed.get(),"Existing SAM consumer keeps its original single callback");
+            var followed=new LinehaulIncidentNativeHttpsHost.Consumer(){public void accept(LinehaulIncidentNativeHttpsHost h){h.requireCurrent();observed.incrementAndGet();}public void afterHandling(LinehaulIncidentNativeHttpsHost h){h.requireCurrent();observed.incrementAndGet();}};
+            followed.accept(host);followed.afterHandling(host);assertEquals(3,observed.get());
+            assertFalse(host.incidentHandling());assertSame(t,host.context());assertEquals(original.toString(),json.readTree(Files.readString(p.descriptor)).get("authorityExpiresAt").asString());assertFalse(host.credentials().toString().contains("x".repeat(43)));
+            assertThrows(AssertionError.class,()->new LinehaulIncidentNativeHttpsHost(p,t,"synthetic@example.invalid","x".repeat(43),alive::get,original.plusSeconds(30)));
+            try(var pool=Executors.newSingleThreadExecutor()){var failure=assertThrows(ExecutionException.class,()->pool.submit(host::credentials).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());}
+            alive.set(false);assertThrows(IllegalStateException.class,host::credentials);
+        }
+        assertThrows(IllegalStateException.class,host::context);assertFalse(Files.exists(p.directory.resolve("server.p12")));
+    }
+
+    @Test void authOnlyHostKeepsOriginalDeadlineOwnerProcessAndClosureWithoutTripContext()throws Exception{
+        var p=prepare();Instant original=Instant.now().plusSeconds(30);var alive=new AtomicBoolean(true);
+        try(var control=new CourierNativeIdentityControl(UUID.randomUUID(),UUID.randomUUID(),original,()->{throw new IllegalStateException("UNIT_SOURCE_NOT_INSTALLED");},()->{throw new IllegalStateException("UNIT_SOURCE_NOT_INSTALLED");},()->{throw new IllegalStateException("UNIT_REVOKER_NOT_INSTALLED");});
+            var host=new CourierNativeAuthOnlyHttpsHost(p,"synthetic@example.invalid","x".repeat(43),alive::get,original,control)){
+            assertEquals(p.origin,host.origin());assertEquals(original.toString(),json.readTree(Files.readString(p.descriptor)).get("authorityExpiresAt").asString());
+            assertFalse(host.credentials().toString().contains("x".repeat(43)));assertThrows(IllegalStateException.class,host::identitySnapshot);
+            try(var pool=Executors.newSingleThreadExecutor()){
+                var failure=assertThrows(ExecutionException.class,()->pool.submit(host::credentials).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());
+                failure=assertThrows(ExecutionException.class,()->pool.submit(()->{host.close();return true;}).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());
+            }
+            host.requireCurrent();alive.set(false);assertThrows(IllegalStateException.class,host::credentials);alive.set(true);
+            host.close();assertThrows(IllegalStateException.class,host::credentials);assertThrows(IllegalStateException.class,host::customerControl);assertThrows(IllegalStateException.class,host::revokeAdmission);
+            assertFalse(Files.exists(p.directory.resolve("server.p12")));assertEquals("CLOSED",json.readTree(Files.readString(p.descriptor)).get("phase").asString());
+        }
+    }
+
+    @Test void owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary()throws Exception{
+        try(var p=prepare()){
+            Path web=root.resolve("web"),assets=web.resolve("dist-customer");Files.createDirectories(assets.resolve("assets"));
+            Files.writeString(assets.resolve("index.html"),"<main>Owned Ops UI</main>");Files.writeString(assets.resolve("assets/app.js"),"export const owned=true;");
+            Files.createDirectories(assets.resolve("media"));
+            byte[] logo=Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jwVQAAAAASUVORK5CYII=");
+            Files.write(assets.resolve("media/argopost-logo-primary.png"),logo);
+            Files.writeString(assets.resolve("media/private.txt"),"not an allowed media asset");
+            Files.writeString(root.resolve("private.txt"),"not a public asset");
+            var hits=new AtomicInteger();var backend=com.sun.net.httpserver.HttpsServer.create(new java.net.InetSocketAddress("127.0.0.1",p.origin.getPort()),0);
+            backend.setHttpsConfigurator(new com.sun.net.httpserver.HttpsConfigurator(p.serverTls()));
+            backend.createContext("/",x->{try(x){hits.incrementAndGet();assertEquals("Bearer component-opaque",x.getRequestHeaders().getFirst("Authorization"));byte[] body="actual upstream bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8);x.getResponseHeaders().set("Cache-Control","no-store");x.getResponseHeaders().add("Set-Cookie","__Host-component=x; Path=/; Secure; HttpOnly; SameSite=Strict");x.sendResponseHeaders(200,body.length);x.getResponseBody().write(body);}});backend.start();
+            try(var client=java.net.http.HttpClient.newBuilder().sslContext(p.tls()).followRedirects(java.net.http.HttpClient.Redirect.NEVER).build();
+                var host=new CourierNativeOpsWebHost(p,web,Instant.now().plusSeconds(30))){
+                p.ready(Instant.now().plusSeconds(30));host.start(()->true);
+                java.util.function.BiFunction<String,String,java.net.http.HttpResponse<String>> call=(method,path)->{
+                    try{return client.send(java.net.http.HttpRequest.newBuilder(host.origin().resolve(path)).timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque").method(method,java.net.http.HttpRequest.BodyPublishers.noBody()).build(),java.net.http.HttpResponse.BodyHandlers.ofString());}
+                    catch(Exception e){throw new IllegalStateException(e);}
+                };
+                assertEquals("<main>Owned Ops UI</main>",call.apply("GET","/ops/linehaul-incidents").body());assertEquals(0,hits.get());
+                assertEquals(200,call.apply("GET","/assets/app.js").statusCode());assertEquals(404,call.apply("GET","/assets/%2e%2e/%2e%2e/private.txt").statusCode());
+                var media=client.send(java.net.http.HttpRequest.newBuilder(host.origin().resolve("/media/argopost-logo-primary.png")).timeout(java.time.Duration.ofSeconds(5)).GET().build(),java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+                assertEquals(200,media.statusCode());assertEquals("image/png",media.headers().firstValue("Content-Type").orElseThrow());assertArrayEquals(logo,media.body());
+                assertEquals("no-store",media.headers().firstValue("Cache-Control").orElseThrow());assertEquals("nosniff",media.headers().firstValue("X-Content-Type-Options").orElseThrow());assertEquals(0,hits.get());
+                assertEquals(404,call.apply("GET","/media/private.txt").statusCode());assertEquals(404,call.apply("GET","/media/missing.png").statusCode());assertEquals(404,call.apply("GET","/media/%2e%2e/private.txt").statusCode());assertEquals(404,call.apply("POST","/media/argopost-logo-primary.png").statusCode());
+                var api=call.apply("GET","/api/v1/ops/sites");assertEquals(200,api.statusCode());assertEquals("actual upstream bytes",api.body());assertEquals("no-store",api.headers().firstValue("Cache-Control").orElseThrow());assertEquals(1,api.headers().allValues("Set-Cookie").size());assertEquals(1,hits.get());
+                assertEquals(404,call.apply("POST","/api/v1/ops/sites/confirm").statusCode());assertEquals(404,call.apply("GET","/api/v1/system/iam").statusCode());assertEquals(404,call.apply("GET","/api/v1/ops/%2e%2e/system/iam").statusCode());assertEquals(1,hits.get());
+                UUID assignmentSite=UUID.randomUUID();
+                String assignmentPath="/api/v1/ops/sites/"+assignmentSite+"/delivery-assignments";
+                assertEquals(404,call.apply("POST",assignmentPath).statusCode());assertEquals(1,hits.get());
+                host.close();assertThrows(IllegalStateException.class,()->call.apply("GET","/api/v1/ops/sites"));
+                // Explicit handling mode adds exactly its owning closed command route.
+                try(var writer=new CourierNativeOpsWebHost(p,web,Instant.now().plusSeconds(30),true)){
+                    writer.start(()->true);String command="/api/v1/ops/sites/"+UUID.randomUUID()+"/linehaul-incidents/"+UUID.randomUUID()+"/handling/commands";
+                    var post=java.net.http.HttpRequest.newBuilder(writer.origin().resolve(command)).timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque").POST(java.net.http.HttpRequest.BodyPublishers.ofString("owned exact command body")).build();
+                    assertEquals(200,client.send(post,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode());assertEquals(2,hits.get());
+                    for(String forbidden:List.of("/api/v1/ops/sites/confirm",command+"/extra","/api/v1/system/iam")){
+                        post=java.net.http.HttpRequest.newBuilder(writer.origin().resolve(forbidden)).timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque").POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                        assertEquals(404,client.send(post,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode());assertEquals(2,hits.get());
+                    }
+                }
+                try(var writer=new CourierNativeOpsWebHost(p,web,Instant.now().plusSeconds(30),false,false,assignmentSite)){
+                    writer.start(()->true);
+                    var paths=List.of(assignmentPath,"/api/v1/ops/sites/"+UUID.randomUUID()+"/delivery-assignments",
+                        assignmentPath+"/"+UUID.randomUUID()+"/reassign",assignmentPath+"/"+UUID.randomUUID()+"/release/confirm");
+                    for(int i=0;i<paths.size();i++){
+                        var post=java.net.http.HttpRequest.newBuilder(writer.origin().resolve(paths.get(i)))
+                            .timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque")
+                            .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                        assertEquals(i==0?200:404,client.send(post,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode());
+                        assertEquals(3,hits.get());
+                    }
+                }
+                var releaseAssignment=UUID.randomUUID();
+                String releasePath=assignmentPath+"/"+releaseAssignment+"/release";
+                try(var writer=CourierNativeOpsWebHost.stationRelease(p,web,Instant.now().plusSeconds(30),assignmentSite,releaseAssignment)){
+                    writer.start(()->true);
+                    var allowed=List.of(releasePath+"/scans",releasePath+"/confirm");
+                    var denied=List.of(assignmentPath,releasePath+"/extra",
+                        assignmentPath+"/"+UUID.randomUUID()+"/release/confirm",
+                        "/api/v1/ops/sites/"+UUID.randomUUID()+"/delivery-assignments/"+releaseAssignment+"/release/confirm",
+                        "/api/v1/courier/delivery-assignments/"+releaseAssignment+"/release/confirm");
+                    for(String path:java.util.stream.Stream.concat(allowed.stream(),denied.stream()).toList()){
+                        var post=java.net.http.HttpRequest.newBuilder(writer.origin().resolve(path))
+                            .timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque")
+                            .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                        assertEquals(allowed.contains(path)?200:404,client.send(post,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode());
+                    }
+                    assertEquals(5,hits.get());
+                }
+            }finally{backend.stop(0);}
+        }
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void owningOpsFrontendRejectsStaleEntryBeforeStartupAndLaterBundleChanges() throws Exception {
+        Path web = root.resolve("web");
+        Path assets = Files.createDirectories(web.resolve("dist-customer/assets"));
+        Path entry = assets.resolve("index-current.js");
+        byte[] current = "export const receivingRetainsPendingDamage = true;".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Path index = assets.getParent().resolve("index.html");
+        String html = "<script type=\"module\" crossorigin src=\"/assets/index-current.js\"></script>";
+        Files.writeString(index, html);
+        Files.writeString(entry, "export const receivingRetainsPendingDamage = false;");
+        String key = CourierNativeOpsWebHost.EXPECTED_ENTRY_SHA256;
+        String original = System.setProperty(key, CourierNativeHttpsPreparation.sha(current));
+        try (var prepared = prepare()) {
+            var stale = assertThrows(IllegalStateException.class, () -> CourierNativeOpsWebHost.verifyExpectedEntry(web));
+            assertEquals("OWNED_WEB_ENTRY_SHA256_MISMATCH", stale.getMessage());
+            assertThrows(IllegalStateException.class,
+                () -> new CourierNativeOpsWebHost(prepared, web, Instant.now().plusSeconds(30)));
+            Files.write(entry, current);
+            Files.writeString(index, html + html);
+            var ambiguous = assertThrows(IllegalStateException.class, () -> CourierNativeOpsWebHost.verifyExpectedEntry(web));
+            assertEquals("OWNED_WEB_MODULE_ENTRY_AMBIGUOUS", ambiguous.getMessage());
+            Files.writeString(index, html);
+            assertEquals(2, CourierNativeOpsWebHost.verifyExpectedEntry(web).size());
+            try (var host = new CourierNativeOpsWebHost(prepared, web, Instant.now().plusSeconds(30));
+                 var client = java.net.http.HttpClient.newBuilder().sslContext(prepared.tls()).build()) {
+                host.start(() -> true);
+                var login = java.net.http.HttpRequest.newBuilder(host.origin().resolve("/ops/login")).GET().build();
+                var script = java.net.http.HttpRequest.newBuilder(host.origin().resolve("/assets/index-current.js")).GET().build();
+                var bytes = java.net.http.HttpResponse.BodyHandlers.ofByteArray();
+                assertEquals(200, client.send(login, bytes).statusCode());
+                var serving = client.send(script, bytes);
+                assertEquals(200, serving.statusCode());
+                assertArrayEquals(current, serving.body());
+                Files.writeString(entry, "export const receivingRetainsPendingDamage = false;");
+                assertEquals(503, client.send(script, bytes).statusCode());
+                Files.writeString(index, html + "<!-- modified after binding -->");
+                assertEquals(503, client.send(login, bytes).statusCode());
+            }
+        } finally {
+            if (original == null) System.clearProperty(key);
+            else System.setProperty(key, original);
+        }
+    }
+}

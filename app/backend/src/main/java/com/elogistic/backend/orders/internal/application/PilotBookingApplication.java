@@ -17,7 +17,22 @@ public final class PilotBookingApplication implements PilotShipments {
     @Override public Shipment confirm(ShippingDrafts.Access a,UUID id,long version,UUID quoteId,UUID key,UUID shipmentId,PilotQuotes.Quote q){
         current(a);var d=requireBookable(a,id,version);if(q==null||shipmentId==null||key==null||!q.id().equals(quoteId)||!q.accountId().equals(a.accountId())||!q.draftId().equals(id)||q.draftVersion()!=version||!shipmentId.equals(q.consumedBy())||q.totalVnd()<1||d.input().parcels().size()!=q.parcels().size()||!clock.instant().isBefore(q.expiresAt()))throw fail(QUOTE_INVALID);
         for(int i=0;i<q.parcels().size();i++){var p=d.input().parcels().get(i);var quoted=q.parcels().get(i);if(p.weightGrams()!=quoted.weightGrams()||p.lengthMm()!=quoted.lengthMm()||p.widthMm()!=quoted.widthMm()||p.heightMm()!=quoted.heightMm())throw fail(QUOTE_INVALID);}
-        Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);List<Parcel> parcels=new ArrayList<>();int number=0;for(var p:d.input().parcels())parcels.add(new Parcel(UUID.randomUUID(),++number,p));var result=new Shipment(shipmentId,a.accountId(),"AP-SIM-"+shipmentId.toString().replace("-",""),id,version,"CONFIRMED","NOT_ACCEPTED",d.input(),q,q.totalVnd(),now,parcels);store.insert(result);drafts.save(d,new ShippingDrafts.Draft(id,a.accountId(),"BOOKED",d.input(),version+1,d.createdAt(),now),"confirmPilotBooking",a.requestId());store.receipt(a.accountId(),key,new PilotShipmentStore.BookingReceipt(id,version,quoteId,shipmentId),now);a.requireCurrent();a.meaningfulAction();return result;
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        Instant bookedAt = store.bookingTimestamp(now);
+        List<Parcel> parcels = new ArrayList<>();
+        int number = 0;
+        for (var parcel : d.input().parcels()) {
+            parcels.add(new Parcel(UUID.randomUUID(), ++number, parcel));
+        }
+        var result = new Shipment(shipmentId, a.accountId(), "AP-SIM-" + shipmentId.toString().replace("-", ""),
+            id, version, "CONFIRMED", "NOT_ACCEPTED", d.input(), q, q.totalVnd(), bookedAt, parcels);
+        store.insert(result);
+        drafts.save(d, new ShippingDrafts.Draft(id, a.accountId(), "BOOKED", d.input(), version + 1, d.createdAt(), now),
+            "confirmPilotBooking", a.requestId());
+        store.receipt(a.accountId(), key, new PilotShipmentStore.BookingReceipt(id, version, quoteId, shipmentId), bookedAt);
+        a.requireCurrent();
+        a.meaningfulAction();
+        return result;
     }
     @Override public Shipment get(ShippingDrafts.Access a,UUID id){current(a);if(id==null)throw fail(VALIDATION_FAILED);var result=store.find(a.accountId(),id);a.requireCurrent();return result;}
     @Override public Page list(ShippingDrafts.Access a,int page,String search,String status){current(a);if(page<0||search!=null&&(search.isBlank()||search.length()>160||search.codePoints().anyMatch(Character::isISOControl))||status!=null&&!Set.of("WAITING_FOR_HANDOVER","AT_STATION").contains(status))throw fail(VALIDATION_FAILED);var rows=store.list(a.accountId(),page,search,status);a.requireCurrent();return new Page(rows.stream().limit(20).toList(),page,20,rows.size()>20);}

@@ -13,7 +13,7 @@ export function formatCourierAuthError(error: unknown): string {
       case 'IDEMPOTENCY_CONFLICT':
         return 'Mã xác thực đã được sử dụng với nội dung khác.';
       case 'RATE_LIMITED':
-        return error.retryAfterSeconds
+        return Number.isSafeInteger(error.retryAfterSeconds) && (error.retryAfterSeconds ?? 0) > 0
           ? `Thao tác quá nhanh. Vui lòng thử lại sau ${error.retryAfterSeconds} giây.`
           : 'Thao tác quá nhanh. Vui lòng thử lại sau.';
       case 'AUTHORITY_REQUIRED':
@@ -27,7 +27,10 @@ export function formatCourierAuthError(error: unknown): string {
         if (error.status === 403) {
           return 'Tài khoản không có quyền truy cập ứng dụng Courier.';
         }
-        return `Không thể xử lý yêu cầu (${error.code}).`;
+        if (error.status >= 500) {
+          return 'Hệ thống tạm thời gián đoạn. Vui lòng thử lại sau.';
+        }
+        return 'Không thể xử lý yêu cầu. Vui lòng kiểm tra thông tin và thử lại.';
     }
   }
 

@@ -25,6 +25,36 @@ public final class JdbcStationParcelReads implements StationParcelReads {
         if(binding==null||!id(binding.parcelId())||!id(binding.shipmentId()))throw invalid();
     }
     private static boolean id(UUID id){return id!=null&&!id.equals(new UUID(0,0));}
+    private void assignmentPhysical(ConnectionHolder holder,java.sql.Connection connection,Thread thread) {
+        if(!enabled||Thread.currentThread()!=thread
+                ||!TransactionSynchronizationManager.isActualTransactionActive()
+                ||!TransactionSynchronizationManager.isSynchronizationActive()
+                ||TransactionSynchronizationManager.getResource(source)!=holder
+                ||holder.getConnection()!=connection)throw unavailable();
+        try {
+            if(connection.getAutoCommit()
+                    ||connection.getTransactionIsolation()!=java.sql.Connection.TRANSACTION_READ_COMMITTED)throw unavailable();
+        } catch(java.sql.SQLException failure){throw unavailable();}
+    }
+    @Override public List<Label> deliveryAssignmentLabels(DeliveryAssignmentAccess access,List<Binding> bindings) {
+        Object resource=TransactionSynchronizationManager.getResource(source);
+        if(access==null||!(resource instanceof ConnectionHolder holder))throw unavailable();
+        var connection=holder.getConnection();var thread=Thread.currentThread();
+        Runnable current=()->{
+            assignmentPhysical(holder,connection,thread);access.requireCurrent(holder);
+            assignmentPhysical(holder,connection,thread);
+        };
+        current.run();
+        if(bindings==null||bindings.size()>100)throw invalid();
+        var refs=new ArrayList<Binding>();var unique=new HashSet<UUID>();
+        for(var binding:bindings){valid(binding);if(!unique.add(binding.parcelId()))throw invalid();refs.add(binding);}
+        refs.forEach(access::requireAssigned);current.run();
+        var rows=immutableLabelRows(refs);
+        current.run();refs.forEach(access::requireAssigned);current.run();
+        // The native issuer retains private checks through commit. Never retain
+        // its public proof here after the owning callback has expired.
+        return rows;
+    }
     private Object recordedCurrent(RecordedAccess access) {
         Object physical=TransactionSynchronizationManager.getResource(source);
         if(!enabled||access==null||!TransactionSynchronizationManager.isActualTransactionActive()
@@ -113,6 +143,12 @@ public final class JdbcStationParcelReads implements StationParcelReads {
         for(var binding:bindings){valid(binding);if(!unique.add(binding.parcelId()))throw invalid();refs.add(binding);}
         for(var binding:refs)access.requireHeld(binding);
         if(refs.isEmpty()){access.requireCurrent(physical);return List.of();}
+        var result=immutableLabelRows(refs);
+        refs.forEach(access::requireHeld);access.requireCurrent(physical);return result;
+    }
+    /** Shared immutable Orders projection, called only inside an admitted reader. */
+    private List<Label> immutableLabelRows(List<Binding> refs) {
+        if(refs.isEmpty())return List.of();
         List<Object> args=new ArrayList<>();for(var ref:refs){args.add(ref.parcelId());args.add(ref.shipmentId());}
         String predicates=String.join(" OR ",Collections.nCopies(refs.size(),"(p.id=? AND p.shipment_id=?)"));
         var found=jdbc.query("SELECT p.id,p.shipment_id FROM orders.pilot_parcel p JOIN orders.pilot_shipment s ON s.id=p.shipment_id WHERE s.booking_state='CONFIRMED' AND ("+predicates+")",
@@ -120,8 +156,8 @@ public final class JdbcStationParcelReads implements StationParcelReads {
         var byId=new HashMap<UUID,Label>();for(var row:found)if(byId.put(row.parcelId(),row)!=null)throw unavailable();
         if(byId.size()!=refs.size())throw unavailable();
         var result=new ArrayList<Label>();
-        for(var ref:refs){var row=byId.get(ref.parcelId());if(row==null||!row.shipmentId().equals(ref.shipmentId()))throw unavailable();access.requireHeld(ref);result.add(row);}
-        access.requireCurrent(physical);return List.copyOf(result);
+        for(var ref:refs){var row=byId.get(ref.parcelId());if(row==null||!row.shipmentId().equals(ref.shipmentId()))throw unavailable();result.add(row);}
+        return List.copyOf(result);
     }
     @Override public List<Parcel> get(Access access,List<Binding> bindings) {
         Object physical=current(access);
