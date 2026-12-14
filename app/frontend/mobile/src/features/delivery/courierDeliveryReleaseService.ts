@@ -58,11 +58,7 @@ export class CourierDeliveryReleaseService {
     if (value.load.reference.assignmentId !== assignmentId) throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     return value;
   }
-  /** Immutable labels are consumed from the actual assignment owner, never derived as proof. */
-  async labels(workspace: CourierReleaseWorkspace): Promise<CourierDeliveryLoad> {
-    const value = await this.authorized(token => this.api.getCourierDeliveryLoad ? this.api.getCourierDeliveryLoad(token, workspace.load.reference.assignmentId)
-      : Promise.reject(new CourierApiError({ status: 503, code: 'ASSIGNMENT_UNAVAILABLE' })));
-    this.own(workspace);
+  private requireMatchingLoad(workspace: CourierReleaseWorkspace, value: CourierDeliveryLoad): void {
     const assignment = value.assignment;
     if (assignment.id !== workspace.load.reference.assignmentId || assignment.version !== workspace.load.reference.assignmentVersion
       || assignment.siteId !== workspace.load.siteId || assignment.courierId !== workspace.load.courierId
@@ -70,6 +66,15 @@ export class CourierDeliveryReleaseService {
         const current = workspace.load.items[index];
         return item.binding.parcelId !== current.binding.parcelId || item.binding.shipmentId !== current.binding.shipmentId || item.custodyVersion !== current.custodyVersion;
       })) throw new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' });
+  }
+  /** Immutable labels are consumed from the actual assignment owner, never derived as proof. */
+  async labels(workspace: CourierReleaseWorkspace, selected: CourierDeliveryLoad): Promise<CourierDeliveryLoad> {
+    this.own(workspace);
+    this.requireMatchingLoad(workspace, selected);
+    const value = await this.authorized(token => this.api.getCourierDeliveryLoad ? this.api.getCourierDeliveryLoad(token, workspace.load.reference.assignmentId)
+      : Promise.reject(new CourierApiError({ status: 503, code: 'ASSIGNMENT_UNAVAILABLE' })));
+    this.own(workspace);
+    this.requireMatchingLoad(workspace, value);
     return value;
   }
   async pending(): Promise<PendingCourierDeliveryRelease | null> {
