@@ -41,6 +41,29 @@ final class WorkforceBrowserRuntime {
         boolean inviteOnly = nativeEmail != null;
         Path web=Path.of("../frontend/web").toAbsolutePath().normalize();assertTrue(Files.isRegularFile(web.resolve("dist-customer/index.html")),"CURRENT_WORKFORCE_BROWSER_BUILD_REQUIRED");
         Path parent=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toRealPath(),dir=Files.createDirectory(parent.resolve("workforce-browser-"+UUID.randomUUID()));
+        try (AutoCloseable cleanup = inviteOnly ? () -> removeInvitationSecrets(dir) : null) {
+            return exerciseInDirectory(source, fixture, rootPassword, nativeEmail, staffPassword, web, dir);
+        }
+    }
+
+    // Own only the three secrets in this newly created, per-run browser directory.
+    // Keep the public certificate, invitation ID and reports available for read-back.
+    private static void removeInvitationSecrets(Path directory) throws java.io.IOException {
+        java.io.IOException failure = null;
+        for (String name : List.of("server.p12", "fixture-login.json", "mail.json")) {
+            try {
+                Files.deleteIfExists(directory.resolve(name));
+            } catch (java.io.IOException error) {
+                if (failure == null) failure = error;
+                else failure.addSuppressed(error);
+            }
+        }
+        if (failure != null) throw failure;
+    }
+
+    private static UUID exerciseInDirectory(DataSource source, AdminOnboardingPostgresFixture fixture,
+            String rootPassword, String nativeEmail, String staffPassword, Path web, Path dir) throws Exception {
+        boolean inviteOnly = nativeEmail != null;
         String storePassword=PostgresTestcontainersSupport.password(),readerPassword=PostgresTestcontainersSupport.password();var cert=AdminBrowserRuntime.certificate(dir,storePassword);String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));
         int port;try(var listener=new java.net.ServerSocket()){listener.bind(new InetSocketAddress("127.0.0.1",0));port=listener.getLocalPort();}String origin="https://127.0.0.1:"+port;
         var jdbc = new JdbcTemplate(source);
@@ -91,12 +114,6 @@ final class WorkforceBrowserRuntime {
                 UUID account=jdbc.queryForObject("SELECT id FROM identity.user_account WHERE email='workforce-browser@example.invalid' AND status='ACTIVE' AND email_verified AND auth_version=6",UUID.class);assertNotNull(account);assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.operational_site_assignment WHERE account_id=? AND site_id=? AND state='REVOKED' AND version=2",Integer.class,account,station));
                 return account;
             }finally{spool.shutdownNow();assertTrue(spool.awaitTermination(6,TimeUnit.SECONDS),"WORKFORCE_BROWSER_MAIL_BRIDGE_CLEANUP_FAILED");}
-        } finally {
-            // A native run needs only the invitation ID after this temporary browser host closes.
-            if (inviteOnly) {
-                Files.deleteIfExists(dir.resolve("fixture-login.json"));
-                Files.deleteIfExists(dir.resolve("mail.json"));
-            }
         }
     }
 }
