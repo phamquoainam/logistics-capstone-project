@@ -82,6 +82,17 @@ final class DeliveryAssignmentNativePostgresCases {
             return winner.assignment();
         }
     }
+    private static void assertOnlyTask(DeliveryAssignments.Page page, UUID id, UUID site, UUID courier, long version) {
+        assertNull(page.nextAfter());
+        assertEquals(1, page.items().size());
+        var task = page.items().getFirst();
+        assertEquals(id, task.id());
+        assertEquals(site, task.siteId());
+        assertEquals(courier, task.courierId());
+        assertEquals(version, task.version());
+        assertEquals(DeliveryAssignments.State.ASSIGNED, task.state());
+        assertEquals(2, task.parcelCount());
+    }
     private static DeliveryAssignments.OpsAccess ops(JdbcOperationalStaffAdmission issuer,OperationalStaffAdmission.Context c){
         return new DeliveryAssignments.OpsAccess(){
             public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
@@ -362,6 +373,13 @@ final class DeliveryAssignmentNativePostgresCases {
             }
             var own=first.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(first,c),id));
             assertEquals(created.assignment(),own.assignment());assertEquals(new HashSet<>(labels),new HashSet<>(own.labels()));
+            // CUR-01: the task list must filter the current version, even for two Couriers at one Site.
+            var emptyPage = new DeliveryAssignments.Page(List.of(), null);
+            var firstPage = first.execute("assignment-courier", UUID.randomUUID(),
+                    c -> assignments.courierList(courier(first, c), null, 25));
+            assertOnlyTask(firstPage, id, site, driver, 1);
+            assertEquals(emptyPage, second.execute("assignment-courier", UUID.randomUUID(),
+                    c -> assignments.courierList(courier(second, c), null, 25)));
             assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND,assertThrows(DeliveryAssignments.Failure.class,
                 ()->second.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(second,c),id))).code());
             var bindings=items.stream().map(DeliveryAssignments.Item::binding).toList();
@@ -380,10 +398,19 @@ final class DeliveryAssignmentNativePostgresCases {
             assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND,assertThrows(DeliveryAssignments.Failure.class,
                 ()->first.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(first,c),id))).code());
             assertEquals(other,second.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(second,c),id)).assignment().courierId());
+            assertEquals(emptyPage, first.execute("assignment-courier", UUID.randomUUID(),
+                    c -> assignments.courierList(courier(first, c), null, 25)));
+            var secondPage = second.execute("assignment-courier", UUID.randomUUID(),
+                    c -> assignments.courierList(courier(second, c), null, 25));
+            assertOnlyTask(secondPage, id, site, other, 2);
             assertEquals(DeliveryAssignments.Code.PRECONDITION_STALE,assertThrows(DeliveryAssignments.Failure.class,
                 ()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,UUID.randomUUID(),new DeliveryAssignments.Reassign(id,1,driver)))).code());
             var revoked=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,UUID.randomUUID(),new DeliveryAssignments.Revoke(id,2)));
             assertEquals(DeliveryAssignments.State.REVOKED,revoked.assignment().state());assertEquals(3,revoked.assignment().version());
+            for (var viewer : List.of(first, second)) {
+                assertEquals(emptyPage, viewer.execute("assignment-courier", UUID.randomUUID(),
+                        c -> assignments.courierList(courier(viewer, c), null, 25)));
+            }
             assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND,assertThrows(DeliveryAssignments.Failure.class,
                 ()->second.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(second,c),id))).code());
             var absent=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->facts.read(ops(issuer,c),site,bindings,CurrentDeliveryFacts.View::result));
