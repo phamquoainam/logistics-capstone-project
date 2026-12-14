@@ -7,6 +7,19 @@ import { deliveryUuid, type CourierDeliveryLoad, type CourierDeliveryItem } from
 import { sameCompletionReference, parseCourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
 import type { CapturedPodPhoto, PodPhotoScope } from './courierPodPhoto';
 
+/** SecureStore round-trips this bounded JSON without rewriting it. Match the whole
+ * command, including superseded requests, before treating a preview as recoverable. */
+export function samePendingCompletion(a: PendingCourierCompletion | null, b: PendingCourierCompletion | null) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** These two local writes precede any reservation or upload for this photo. */
+export class PodDraftSaveError extends Error {
+  constructor(readonly staging: PendingCourierCompletion, cause: unknown) {
+    super(cause instanceof Error ? cause.message : 'POD_DRAFT_SAVE_FAILED');
+  }
+}
+
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
 type Options = { store: CourierCompletionStore; files: CourierPodUploadFiles; origin: string; key?: () => string };
 const scope = (value: CourierAuthSnapshot) => JSON.stringify([value.status,value.accountId,value.subject?.securityVersion,value.sites.map(site => [site.id,site.version]).sort()]);
@@ -78,6 +91,27 @@ export class CourierDeliveryCompletionService {
     if (this.writing) throw new Error('COMPLETION_BUSY'); this.writing = true;
     try { return await work(); } finally { this.writing = false; }
   }
+  private async saveDraft(staging: PendingCourierCompletion, photo: CapturedPodPhoto, original: PodPhotoScope, retry = false) {
+    if (staging.kind !== 'STAGING') throw new Error('COMPLETION_PENDING_CHANGED');
+    const { content, fileId } = staging.input;
+    const actual = photo.metadata();
+    if (content.bytes !== actual.bytes || content.mime !== actual.mime || content.sha256 !== actual.sha256) {
+      throw new Error('COMPLETION_PENDING_CHANGED');
+    }
+    const { store, files } = this.configured();
+    try {
+      if (!retry) await store.setPending(staging);
+      original.requireCurrent();
+      await files.save(fileId, photo);
+    } catch (failure) {
+      original.requireCurrent();
+      if (failure instanceof CourierApiError) throw failure;
+      photo.metadata(); // Recheck the original camera scope before offering the draft again.
+      throw new PodDraftSaveError(staging, failure);
+    }
+    original.requireCurrent();
+    return this.send(staging, original);
+  }
   async sendPhoto(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding'], photo: CapturedPodPhoto): Promise<CourierCompletionDetail> {
     return this.exclusive(async () => {
       const reference = this.own(load,binding), original = this.guard(), options = this.configured();
@@ -85,16 +119,14 @@ export class CourierDeliveryCompletionService {
       options.files.cleanupExcept(null);
       const content = { ...photo.metadata() }; if (!validPodContent(content)) throw new Error('POD_CONTENT_INVALID');
       const staging: PendingCourierCompletion = { accountId: this.current().accountId!, origin: this.origin!, reference, idempotencyKey: this.key(), kind: 'STAGING', input: { fileId: this.key(),content } };
-      await options.store.setPending(staging); original.requireCurrent();
-      await options.files.save(staging.input.fileId,photo); original.requireCurrent();
-      return this.send(staging,original);
+      return this.saveDraft(staging, photo, original);
     });
   }
   /** Explicit replacement of an unaccepted photo. The server serializes the new
    * reservation; retain the old original until its supersession is acknowledged. */
   async replacePhoto(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding'], photo: CapturedPodPhoto, expected: PendingCourierCompletion): Promise<CourierCompletionDetail> {
     return this.exclusive(async () => {
-      const reference=this.own(load,binding), original=this.guard(), options=this.configured(), previous=await this.recoveryIntent(expected, original);
+      const reference=this.own(load,binding), original=this.guard(), previous=await this.recoveryIntent(expected, original);
       if (previous.prior || (previous.kind !== 'RESERVE' && previous.kind !== 'UPLOAD')
         || !sameCompletionReference(previous.reference, reference)) throw new Error('COMPLETION_PENDING_MUST_BE_RECOVERED');
       const actual=await this.read(reference,original);
@@ -102,8 +134,7 @@ export class CourierDeliveryCompletionService {
       const content={...photo.metadata()}, idempotencyKey=this.key(), fileId=this.key();
       if (!validPodContent(content)||idempotencyKey===previous.idempotencyKey||fileId===previous.input.fileId) throw new Error('COMPLETION_KEY_UNAVAILABLE');
       const staging: PendingCourierCompletion={accountId:previous.accountId,origin:previous.origin,reference,idempotencyKey,kind:'STAGING',input:{fileId,content},prior:previous.kind==='UPLOAD'?{kind:'UPLOAD',idempotencyKey:previous.idempotencyKey,input:previous.input}:{kind:'RESERVE',idempotencyKey:previous.idempotencyKey,input:previous.input}};
-      await options.store.setPending(staging);original.requireCurrent();
-      await options.files.save(fileId,photo);original.requireCurrent();return this.send(staging,original);
+      return this.saveDraft(staging, photo, original);
     });
   }
   async complete(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding'], detail: CourierCompletionDetail, delivered: boolean): Promise<CourierCompletionDetail> {
@@ -121,17 +152,16 @@ export class CourierDeliveryCompletionService {
   private async recoveryIntent(expected: PendingCourierCompletion, original: PodPhotoScope) {
     const current = await this.pending();
     original.requireCurrent();
-    // SecureStore round-trips this bounded JSON record without rewriting it.
-    // Fail closed on any change, including the body or a superseded request.
-    if (!current || JSON.stringify(current) !== JSON.stringify(expected)) {
+    if (!current || !samePendingCompletion(current, expected)) {
       throw new Error('COMPLETION_PENDING_CHANGED');
     }
     return current;
   }
-  async retry(expected: PendingCourierCompletion): Promise<CourierCompletionDetail> {
+  async retry(expected: PendingCourierCompletion, draft?: CapturedPodPhoto): Promise<CourierCompletionDetail> {
     return this.exclusive(async () => {
       const original = this.guard();
       const pending = await this.recoveryIntent(expected, original);
+      if (draft) return this.saveDraft(pending, draft, original, true);
       return this.send(pending, original);
     });
   }
@@ -140,7 +170,20 @@ export class CourierDeliveryCompletionService {
       const original = this.guard();
       const pending = await this.recoveryIntent(expected, original);
       const detail = await this.read(pending.reference,original);
-      if (pending.prior?.kind==='UPLOAD' && detail.acceptedPodId===pending.prior.input.podId && pending.kind!=='COMPLETE') {
+      // The read can outlive the displayed intent. Only resolve the exact request
+      // still in the journal, even if another request targets the same parcel.
+      await this.recoveryIntent(pending, original);
+      if (pending.kind === 'COMPLETE') {
+        if (detail.acceptedPodId !== pending.input.podId) {
+          throw new CourierApiError({ status: 409, code: 'STATE_CONFLICT' });
+        }
+        if (detail.state === 'DELIVERED') {
+          await this.configured().store.clearPending();
+          original.requireCurrent();
+        }
+        return detail;
+      }
+      if (pending.prior?.kind==='UPLOAD' && detail.acceptedPodId===pending.prior.input.podId) {
         // Accepted evidence is immutable: the replacement can no longer supersede
         // this original. Keep the original upload key until cleanup is journaled.
         const {prior,...base}=pending;
@@ -175,10 +218,14 @@ export class CourierDeliveryCompletionService {
   private async send(saved: PendingCourierCompletion, original: PodPhotoScope): Promise<CourierCompletionDetail> {
     const options = this.configured(); let value = saved; original.requireCurrent();
     if (value.accountId !== this.current().accountId || value.origin !== this.origin) throw new Error('COMPLETION_PENDING_OTHER_CONTEXT');
+    if (value.kind === 'STAGING') {
+      await options.files.withBytes(value.input.fileId,value.input.content,original,async () => undefined);
+      // Saving and verifying bytes can outlive the intent. Check before deleting files or reserving a POD.
+      await this.recoveryIntent(value, original);
+    }
     // Keep this original file across restart; remove only unrelated files in our own directory.
     options.files.cleanupExcept(value.kind === 'COMPLETE' ? null : value.prior ? [value.input.fileId,value.prior.input.fileId] : value.input.fileId);
     if (value.kind === 'STAGING') {
-      await options.files.withBytes(value.input.fileId,value.input.content,original,async () => undefined); original.requireCurrent();
       value = {...value,kind:'RESERVE'}; await options.store.setPending(value); original.requireCurrent();
     }
     if (value.kind === 'RESERVE') {

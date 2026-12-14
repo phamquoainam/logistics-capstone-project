@@ -214,6 +214,48 @@ describe('CUR03 recovery binding', () => {
     h.service.dispose();
   });
 
+  it.each(['new session', 'released', 'unavailable'] as const)(
+    'reads current progress instead of presenting a replayed scan snapshot as live (%s)', async state => {
+      const h = harness(), scan = savedScan();
+      await h.store.setPending(scan);
+      const previous = workspace();
+      previous.scans.parcelIds = previous.load.items.map(item => item.binding.parcelId);
+      previous.canConfirm = true;
+      const replay = result(previous, scan.input);
+      replay.receipt.replayed = true;
+      h.api.commandCourierDeliveryRelease.mockResolvedValueOnce(replay);
+      if (state === 'released') {
+        const released = workspace();
+        released.courierConfirmed = released.opsConfirmed = true;
+        released.completed = { movementId: SHIPMENT, confirmedAt: '2026-12-06T09:00:00Z' };
+        h.set(released);
+      }
+      if (state === 'unavailable') {
+        h.api.getCourierDeliveryRelease.mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'RELEASE_UNAVAILABLE' }));
+      }
+      const ui = await render(<CourierDeliveryReleasePanel selected={selectedLoad(h.current())} service={h.service} />);
+      await fireEvent.press(ui.getByText('Nhận tải từ Station'));
+      await fireEvent.press(await ui.findByText('Khôi phục đúng yêu cầu đã lưu'));
+      expect(h.api.getCourierDeliveryRelease).toHaveBeenCalledWith('native-access', ID);
+      expect(ui.queryByText('Đã đối chiếu 2/2 kiện')).toBeNull();
+      expect(ui.queryByText('Khôi phục đúng yêu cầu đã lưu')).toBeNull();
+      expect(h.pending()).toBeNull();
+      if (state === 'released') {
+        expect(await ui.findByText(`Mã bàn giao: ${SHIPMENT}`)).toBeOnTheScreen();
+      } else {
+        if (state === 'unavailable') {
+          expect(ui.getByText(/Đã có biên nhận cho thao tác này/)).toBeOnTheScreen();
+          expect(ui.queryByTestId('delivery-release-workspace')).toBeNull();
+          await fireEvent.press(ui.getByText('Làm mới nhận tải'));
+        }
+        expect(await ui.findByText('Đã đối chiếu 0/2 kiện')).toBeOnTheScreen();
+        expect(ui.getByRole('checkbox')).toBeDisabled();
+      }
+      expect(h.api.commandCourierDeliveryRelease).toHaveBeenCalledTimes(1);
+      expect(h.store.clearPending).toHaveBeenCalledTimes(1);
+      h.service.dispose();
+    },
+  );
   it('rejects a stale assignment detail before requesting labels or showing the camera', async () => {
     const h = harness();
     const stale = workspace();
@@ -437,6 +479,32 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
     await fireEvent.press(screen.getByRole('checkbox')); await fireEvent.press(screen.getByRole('button',{name:'Xác nhận đã kiểm đủ tải'}));
     expect(await screen.findByText('Đã xác nhận kiểm đủ tải. Đang chờ Station hoàn tất bàn giao.')).toBeOnTheScreen();
     expect(screen.queryByText('Đã hoàn tất bàn giao tại Station.')).toBeNull(); h.service.dispose();
+  });
+  it.each([false, true])('reopens a confirmed load in a new session without reporting missing scans (released=%s)', async released => {
+    const h = harness();
+    const value = workspace();
+    value.courierConfirmed = true;
+    value.opsConfirmed = released;
+    value.completed = released ? { movementId: KEY, confirmedAt: '2026-12-06T09:00:00Z' } : null;
+    // Station reads scans for the current session, but confirmation and movement survive a new login.
+    h.set(parseCourierReleaseWorkspace(value, ID));
+    const screen = await render(<CourierDeliveryReleasePanel selected={selectedLoad(value)} service={h.service} />);
+    await fireEvent.press(screen.getByText('Nhận tải từ Station'));
+    await screen.findByTestId('delivery-release-workspace');
+    expect(screen.queryByText(/Đã đối chiếu|chưa quét/i)).toBeNull();
+    expect(screen.getByText(released ? 'Đã bàn giao 2 kiện' : 'Đã kiểm đủ 2 kiện')).toBeOnTheScreen();
+    if (released) {
+      expect(screen.getByText(`Mã bàn giao: ${KEY}`)).toBeOnTheScreen();
+      expect(screen.queryByText(/chờ Station/i)).toBeNull();
+    } else {
+      expect(screen.getByText(/chờ Station/i)).toBeOnTheScreen();
+      expect(screen.queryByText(/Mã bàn giao|Đã bàn giao/i)).toBeNull();
+    }
+    expect(screen.queryByText('Quét kiện bằng camera')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+    expect(h.current().scans.parcelIds).toEqual([]);
+    h.service.dispose();
   });
   it('shows the outstanding label from the current load and clears it after a scan or a failed refresh', async () => {
     const h = harness();
