@@ -18,7 +18,9 @@ import static org.mockito.Mockito.*;
 
 /** Explicit callback fixtures; these do not attest installed Native or IAM. */
 class CourierNativeIdentityControlTests {
-    @Test void refreshCountsOnlyExactPostsAndDistinguishesIncompleteAndDenied(@org.junit.jupiter.api.io.TempDir Path dir)throws Exception{
+    @org.junit.jupiter.api.io.TempDir Path dir;
+
+    @Test void refreshCountsOnlyExactPostsAndDistinguishesIncompleteAndDenied()throws Exception{
         var log = (ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(CourierNativeAuthOnlyHttpsHost.REFRESH_LOG);
         var old = log.getLevel();
         var encoder = new ch.qos.logback.classic.encoder.PatternLayoutEncoder();
