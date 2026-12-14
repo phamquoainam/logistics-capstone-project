@@ -1,5 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.identity.internal.ProductionCourierConfiguration;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.*;
@@ -26,6 +27,13 @@ public final class CourierNativeAuthOnlyHttpsRuntime {
         var result=call(client,origin,"POST","/api/v1/courier-auth/login",Map.of("email",email,"password",password),null);assertEquals(200,result.statusCode(),"AUTH_ONLY_GENUINE_NATIVE_LOGIN");
         var j=JSON.readTree(result.body());var s=new Session(j.get("accessToken").asString(),j.get("refreshToken").asString());protect(s.access());protect(s.refresh());return s;
     }
+    static boolean expiryRequested() {
+        return switch (System.getProperty("test.courier.auth-only-expiry", "false")) {
+            case "true" -> true;
+            case "false" -> false;
+            default -> throw new IllegalArgumentException("INVALID_COURIER_EXPIRY_OPTION");
+        };
+    }
     static void withHost(AdminOnboardingPostgresFixture fixture,String login,String password,Instant originalUntil,CourierNativeIdentityControl identity,
         CourierNativeHttpsPreparation prepared,CourierNativeAuthOnlyHttpsHost.Consumer consumer)throws Exception{
         assertTrue(Boolean.getBoolean("test.pod.full-application"),"AUTH_ONLY_REQUIRES_FULL_MAIN_JAR");assertNotNull(prepared.jar);
@@ -33,15 +41,20 @@ public final class CourierNativeAuthOnlyHttpsRuntime {
         Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();String origin=prepared.origin.toString();
         try(var smtp=new CustomerSmtpTestInbox(0,false,false,250,null,120000)){
             var p=S003CustomerBrowserRuntime.properties(web,prepared.directory,prepared.password,origin,prepared.origin.getPort(),smtp.port());p.putAll(fixture.runtimeSettings());
-            for(String flag:List.of("support.tickets.enabled","support.tickets.organization-enabled","business.team.enabled","business.workspace.enabled","identity.operations.enabled",
-                "identity.admin-dashboard.enabled","dispatch.network-write.enabled","merchant.network-coverage-write.enabled",
-                "shipping.pilot.enabled","shipping.pilot.station-inventory-enabled","shipping.pilot.station-sorting-enabled","shipping.pilot.station-manifest-enabled",
-                "shipping.pilot.linehaul-planning-enabled","shipping.pilot.linehaul-handover-enabled","shipping.pilot.linehaul-transport-enabled","shipping.pilot.linehaul-incident-reports-enabled"))p.put(flag,false);
+            for (String flag : ProductionCourierConfiguration.AUTH_ONLY_DISABLED_FEATURES) p.put(flag, false);
+            p.put("logging.level." + CourierNativeAuthOnlyHttpsHost.REFRESH_LOG, "TRACE");
+            p.put("logging.pattern.console", CourierNativeAuthOnlyHttpsHost.CONSOLE_PATTERN);
+            p.put("spring.output.ansi.enabled", "never");
+            if (expiryRequested()) p.put("spring.profiles.include", "courier-auth-only-expiry");
             p.put("identity.courier-native.enabled",true);p.put("identity.courier-native.environment","TEST");
             p.put("PG_DB_URL",fixture.database().url());p.put("PG_RUNTIME_USER",fixture.database().runtime());p.put("PG_RUNTIME_PASSWORD",fixture.database().runtimePassword());
             try(var process=CourierCompletionFullBackendProcess.start(p,prepared.directory,prepared.tls(),origin);
                 var issued=new CourierNativeAuthOnlyHttpsHost(prepared,login,password,process::isAlive,originalUntil,identity)){
-                CourierNativeAuthOnlyFixture.emptyBusiness(fixture);consumer.accept(issued);issued.requireCurrent();CourierNativeAuthOnlyFixture.emptyBusiness(fixture);
+                CourierNativeAuthOnlyFixture.emptyBusiness(fixture);
+                assertEquals(new CourierNativeAuthOnlyHttpsHost.RefreshCounts(0,0,0),issued.refreshCounts());
+                if (expiryRequested()) assertTrue(Instant.now().plusSeconds(120).isBefore(originalUntil),
+                        "INSUFFICIENT_ORIGINAL_WINDOW_FOR_EXPIRY");
+                consumer.accept(issued);issued.requireCurrent();CourierNativeAuthOnlyFixture.emptyBusiness(fixture);
             }finally{p.clear();}
         }
     }
@@ -58,15 +71,43 @@ public final class CourierNativeAuthOnlyHttpsRuntime {
             assertEquals(before.accountId().toString(),subject.get("accountId").asString());assertEquals(before.securityVersion(),subject.get("securityVersion").asLong());
 
             var admitted=host.identitySnapshot();assertEquals(before.grants(),admitted.grants());assertEquals(before.securityVersion(),admitted.securityVersion());assertEquals(1,admitted.sessions().stream().filter(s->s.revokedAt()==null).count());
+            if (expiryRequested()) {
+                var issued = admitted.sessions().getFirst();
+                Instant deadline = issued.createdAt().plusSeconds(120);
+                assertEquals(deadline,issued.absoluteExpiresAt());
+                assertEquals(deadline,issued.idleExpiresAt());
+                assertEquals(1,admitted.refreshes().size());
+                assertEquals(issued.id(),admitted.refreshes().getFirst().sessionId());
+                assertEquals(deadline,admitted.refreshes().getFirst().expiresAt());
+                assertTrue(admitted.observedAt().isBefore(deadline));
+                assertTrue(admitted.grants().stream().allMatch(g -> g.effectiveTo().isAfter(deadline.plusSeconds(1))),
+                        "EXPIRY_MUST_PRECEDE_ORIGINAL_GRANT_END");
+                Thread.sleep(Duration.between(admitted.observedAt(),deadline).plusMillis(100));
+                host.requireCurrent();
+                var expired = host.identitySnapshot();
+                assertFalse(expired.observedAt().isBefore(deadline));
+                assertEquals(admitted.sessions(),expired.sessions());
+                assertEquals(new CourierNativeAuthOnlyHttpsHost.RefreshCounts(0,0,0),host.refreshCounts());
+                assertEquals(401,call(client,origin,"POST","/api/v1/courier-auth/refresh",Map.of("refreshToken",first.refresh()),null).statusCode());
+                var denied = host.identitySnapshot();
+                assertEquals(new CourierNativeAuthOnlyHttpsHost.RefreshCounts(1,1,1),host.refreshCounts());
+                assertEquals(admitted.securityVersion(),denied.securityVersion());
+                assertEquals(admitted.grants(),denied.grants());
+                assertEquals(admitted.sessions(),denied.sessions());
+                assertEquals(admitted.refreshes(),denied.refreshes());
+                return;
+            }
             assertEquals(204,call(client,origin,"POST","/api/v1/courier-auth/logout",Map.of("refreshToken",first.refresh()),null).statusCode());
             assertEquals(401,call(client,origin,"GET","/api/v1/courier-auth/me",null,first.access()).statusCode());
             assertEquals(401,call(client,origin,"POST","/api/v1/courier-auth/refresh",Map.of("refreshToken",first.refresh()),null).statusCode());
+            assertEquals(new CourierNativeAuthOnlyHttpsHost.RefreshCounts(1,1,1),host.refreshCounts());
             var second=login(client,origin,credentials.login(),credentials.password());
             assertEquals(200,call(client,origin,"GET","/api/v1/courier-auth/me",null,second.access()).statusCode());
             var revoked=host.revokeAdmission();assertSame(revoked,host.revokeAdmission());assertNotNull(revoked.operationKey());
             assertEquals(1,revoked.after().grants().stream().filter(g->g.state().equals("REVOKED")).count());
             assertEquals(401,call(client,origin,"GET","/api/v1/courier-auth/me",null,second.access()).statusCode(),"NEXT_PROTECTED_PROFILE_READ_REJECTS_REVOKED_ADMISSION");
             assertEquals(401,call(client,origin,"POST","/api/v1/courier-auth/refresh",Map.of("refreshToken",second.refresh()),null).statusCode());
+            assertEquals(new CourierNativeAuthOnlyHttpsHost.RefreshCounts(2,2,2),host.refreshCounts());
             assertTrue(host.identitySnapshot().sessions().stream().allMatch(s->s.revokedAt()!=null));
         }
     }
@@ -75,6 +116,7 @@ public final class CourierNativeAuthOnlyHttpsRuntime {
         // Fail before TLS/cohort construction, not after browser prerequisites or grant activation.
         assertTrue(Files.isRegularFile(Path.of("pom.xml"))&&Files.isDirectory(Path.of("src/main/java/com/elogistic/backend")),"EXACT_BACKEND_WORKING_DIRECTORY_REQUIRED");
         assertTrue(Files.isRegularFile(Path.of(Objects.requireNonNull(System.getProperty("test.pod.full-application-jar")))));assertTrue(Files.isDirectory(Path.of("target/classes")));
+        expiryRequested(); // Reject malformed launch settings before provisioning any test subject.
         boolean verification="verify".equals(args[0]);
         if(!verification&&System.getProperty("test.pod.native-host-prepared","").isBlank())throw new IllegalArgumentException("External Native requires PREPARED artifact binding before cohort creation");
         CourierNativeAuthOnlyHttpsHost.Consumer consumer;

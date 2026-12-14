@@ -25,9 +25,16 @@ public record IdentitySession(UUID id, UUID accountId, long authVersion, Instant
     }
 
     public static IdentitySession open(UUID id, IdentityAccount account, Instant now) {
-        require(account != null && account.active() && now != null, SESSION_INVALID);
+        return open(id, account, now, ABSOLUTE);
+    }
+
+    /** A trusted policy may shorten the initial lifetime. Rotation never reopens a session. */
+    public static IdentitySession open(UUID id, IdentityAccount account, Instant now, Duration lifetime) {
+        require(account != null && account.active() && now != null && lifetime != null
+            && lifetime.isPositive() && lifetime.compareTo(ABSOLUTE) <= 0, SESSION_INVALID);
+        Instant expires = now.plus(lifetime);
         return new IdentitySession(id, account.id(), account.version().authVersion(), now,
-            now.plus(ABSOLUTE), now, now.plus(IDLE), null);
+            expires, now, earlier(now.plus(IDLE), expires), null);
     }
 
     public void admit(IdentityAccount currentAccount, Instant now) {
