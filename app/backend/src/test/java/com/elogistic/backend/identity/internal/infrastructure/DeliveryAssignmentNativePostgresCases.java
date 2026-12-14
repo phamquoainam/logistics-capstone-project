@@ -414,6 +414,10 @@ final class DeliveryAssignmentNativePostgresCases {
                 go.countDown();var outcomes=new ArrayList<Object>();for(var task:tasks)outcomes.add(task.get(30,TimeUnit.SECONDS));
                 assertEquals(1,outcomes.stream().filter(DeliveryAssignments.Result.class::isInstance).count());
                 assertEquals(1,outcomes.stream().filter(DeliveryAssignments.Code.STATE_CONFLICT::equals).count());
+                var assigned = outcomes.stream().filter(DeliveryAssignments.Result.class::isInstance)
+                        .map(DeliveryAssignments.Result.class::cast).findFirst().orElseThrow().assignment();
+                issuer.execute("scoped-issued-ops", UUID.randomUUID(), c -> commands.execute(ops(issuer, c), site,
+                        UUID.randomUUID(), new DeliveryAssignments.Revoke(assigned.id(), assigned.version())));
             }
             // Genuine scope revocation invalidates the candidate, without using
             // assignment writes as discovery or modifying private Identity rows.
@@ -424,6 +428,27 @@ final class DeliveryAssignmentNativePostgresCases {
             });
             var remaining=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->candidateReader.list(ops(issuer,c),site,null,1));
             assertEquals(List.of(driver),remaining.items().stream().map(DeliveryAssignmentCandidates.Candidate::accountId).toList());assertNull(remaining.nextAfter());
+            // DSP-01-N02: a stale selection must fail even when both parcels are free.
+            var headersBefore = jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_assignment", Long.class);
+            var revisionsBefore = jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_assignment_revision", Long.class);
+            var denied = assertThrows(DeliveryAssignments.Failure.class, () ->
+                    issuer.execute("scoped-issued-ops", UUID.randomUUID(), c -> commands.execute(ops(issuer, c),
+                            site, UUID.randomUUID(), new DeliveryAssignments.Create(other, items))));
+            assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED, denied.code());
+            assertEquals(headersBefore, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_assignment", Long.class));
+            assertEquals(revisionsBefore, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_assignment_revision", Long.class));
+            var afterDenial = issuer.execute("scoped-issued-ops", UUID.randomUUID(),
+                    c -> facts.read(ops(issuer, c), site, bindings, CurrentDeliveryFacts.View::result));
+            var unassigned = assertInstanceOf(CurrentDeliveryFacts.Available.class, afterDenial).snapshot().items();
+            assertEquals(items.size(), unassigned.size());
+            for (var item : unassigned) assertInstanceOf(CurrentDeliveryFacts.None.class, item.assignment());
+            // Same Dispatcher and versions, with a Courier still authorized at this Site.
+            var control = issuer.execute("scoped-issued-ops", UUID.randomUUID(),
+                    c -> commands.execute(ops(issuer, c), site, UUID.randomUUID(), create));
+            assertFalse(control.receipt().replayed());
+            assertEquals(driver, control.assignment().courierId());
+            assertEquals(DeliveryAssignments.State.ASSIGNED, control.assignment().state());
+            assertEquals(Set.copyOf(items), Set.copyOf(control.assignment().items()));
             var ends=java.time.Instant.now().plusSeconds(8);
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),other,site,"DELIVERY_ASSIGNMENT_READ",ends,scope.administration(),scope.workforce(),scope.assignments());
             var expired=assertThrows(DeliveryAssignments.Failure.class,()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{
