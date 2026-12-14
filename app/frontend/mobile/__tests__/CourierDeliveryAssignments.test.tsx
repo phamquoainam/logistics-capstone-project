@@ -92,6 +92,32 @@ describe('own Courier assignment source', () => {
     expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(1);
     service.dispose();
   });
+  it('distinguishes two loads at the same Station by the visible assignment code and current action', async () => {
+    const secondId = '55555555-5555-4555-8555-5555a1b2c3d4';
+    const second = load(2);
+    second.assignment.id = secondId;
+    const api = {
+      getCourierDeliveryAssignments: jest.fn().mockResolvedValue({
+        items: [summary(2), { ...summary(2), id: secondId }], nextAfter: null,
+      }),
+      getCourierDeliveryLoad: jest.fn().mockResolvedValue(second),
+    } as unknown as CourierNativeApiClient;
+    const manager = session(), service = new CourierDeliveryAssignmentService(api, manager);
+    const screen = await render(<CourierDeliveryAssignmentsPanel service={service} accountId={ACCOUNT}
+      securityVersion={1} sites={manager.getSnapshot().sites} refreshSequence={0} />);
+    const first = await screen.findByRole('button', { name: /Xem .*2 kiện.*Destination.*33333333/, expanded: false });
+    const target = screen.getByRole('button', { name: /Xem .*2 kiện.*Destination.*a1b2c3d4/, expanded: false });
+    expect(first).toHaveProp('testID', `delivery-assignment-${ID}`);
+    expect(target).toHaveProp('testID', `delivery-assignment-${secondId}`);
+    await fireEvent.press(target);
+    expect(await screen.findByText('2 kiện trong phân công')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: /Thu gọn .*a1b2c3d4/, expanded: true }));
+    expect(screen.queryByText('2 kiện trong phân công')).toBeNull();
+    expect(api.getCourierDeliveryLoad).toHaveBeenCalledTimes(1);
+    expect(api.getCourierDeliveryLoad).toHaveBeenCalledWith('native-access', secondId);
+    service.dispose();
+  });
+
   it('clears previously visible assignments after detail access is revoked and reloads from the first page', async () => {
     const rows = Array.from({ length: 25 }, (_, index) => ({
       ...summary(), id: index === 0 ? ID : `44444444-4444-4444-8444-${String(index).padStart(12, '0')}`,
