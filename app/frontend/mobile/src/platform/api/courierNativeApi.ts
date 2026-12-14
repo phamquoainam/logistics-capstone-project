@@ -249,12 +249,14 @@ export interface RecoveryRequest {
 }
 
 export class CourierApiError extends Error {
+  readonly fromHttpResponse: boolean;
   readonly status: number;
   readonly code: CourierApiErrorCode | string;
   readonly requestId?: string;
   readonly retryAfterSeconds?: number;
 
   constructor(params: {
+    fromHttpResponse?: boolean;
     status: number;
     code: CourierApiErrorCode | string;
     message?: string;
@@ -263,6 +265,7 @@ export class CourierApiError extends Error {
   }) {
     super(params.message ?? params.code);
     this.name = 'CourierApiError';
+    this.fromHttpResponse = params.fromHttpResponse === true;
     this.status = params.status;
     this.code = params.code;
     this.requestId = params.requestId;
@@ -377,6 +380,7 @@ async function parseRejectedError(response: Response): Promise<CourierApiError> 
   }
 
   return new CourierApiError({
+    fromHttpResponse: true,
     status: response.status,
     code,
     requestId,
@@ -484,15 +488,30 @@ export function createCourierNativeApiClient(config: {
     return (await response.json()) as TResponse;
   }
 
+  async function readHandover(path: string, accessToken: string) {
+    let response: Response;
+    try {
+      response = await getWithBearerResponse(path, accessToken);
+    } catch (error) {
+      if (error instanceof TypeError) throw new CourierApiError({ status: 0, code: 'NETWORK_ERROR' });
+      throw error;
+    }
+    try {
+      const value: unknown = await response.json();
+      return { response, value };
+    } catch {
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    }
+  }
+
   async function getCourierWorkspace(
     accessToken: string,
     tripId: string,
   ): Promise<{ workspace: CourierLinehaulWorkspace; etag: string }> {
-    const response = await getWithBearerResponse(
+    const { response, value } = await readHandover(
       `/api/v1/courier/trips/${encodeURIComponent(tripId)}/handover${config.handoverRoutingV2 ? '?view=ROUTING_2' : ''}`,
       accessToken,
     );
-    const value: unknown = await response.json();
     let workspace: CourierLinehaulWorkspace;
     try {
       workspace = config.handoverRoutingV2
@@ -758,7 +777,7 @@ export function createCourierNativeApiClient(config: {
         query.set('view', 'ROUTING_2');
         query.set('limit', String(limit));
         if (params?.after !== undefined) query.set('after', params.after);
-        const value = await getWithBearer<unknown>(`/api/v1/courier/handovers?${query}`, accessToken);
+        const { value } = await readHandover(`/api/v1/courier/handovers?${query}`, accessToken);
         try { return parseCourierRoutedHandoverPage(value, limit, params?.after); }
         catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
       }
