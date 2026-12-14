@@ -120,7 +120,11 @@ function OutstandingLabels({ load, scans }: { load: CourierDeliveryLoad; scans: 
 }
 
 /** Genuine scan/attestation inputs; only the owning completed movement proves release. */
-export function CourierDeliveryReleasePanel({ selected, service }: { selected: CourierDeliveryLoad; service: CourierDeliveryReleaseService }) {
+export function CourierDeliveryReleasePanel({ selected, service, onAssignmentFailure }: {
+  selected: CourierDeliveryLoad;
+  service: CourierDeliveryReleaseService;
+  onAssignmentFailure?: (failure: unknown) => void;
+}) {
   const { id: assignmentId, version: assignmentVersion, siteId, courierId } = selected.assignment;
   const [workspace, setWorkspace] = useState<CourierReleaseWorkspace>(), [labels, setLabels] = useState<CourierDeliveryLoad>();
   const [opened, setOpened] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -153,6 +157,16 @@ export function CourierDeliveryReleasePanel({ selected, service }: { selected: C
     setUncertain(value);
     if (value) setNotice(savedCommandText(value));
   }
+  async function readLabels(current: CourierReleaseWorkspace) {
+    try {
+      return await service.labels(current, selected);
+    } catch (failure) {
+      // Only the assignment read can invalidate the parent list. A denial
+      // from the separate load-confirmation endpoint stays in this panel.
+      if (live.current) onAssignmentFailure?.(failure);
+      throw failure;
+    }
+  }
   async function refresh() {
     if (running.current) return; running.current = true; setBusy(true); setUncertain(null); setOpened(true); setError(''); setNotice(''); setWorkspace(undefined); setLabels(undefined); setChecked(false); closeCamera();
     try {
@@ -161,10 +175,8 @@ export function CourierDeliveryReleasePanel({ selected, service }: { selected: C
       showPending(pending);
       if (pending) return;
       const current = await service.detail(assignmentId);
-      if (current.load.reference.assignmentVersion !== assignmentVersion || current.load.siteId !== siteId || current.load.courierId !== courierId) {
-        throw new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' });
-      }
-      const full = await service.labels(current);
+      if (!live.current) return;
+      const full = await readLabels(current);
       if (live.current) { setWorkspace(current); setLabels(full); setNotice(''); }
     } catch (failure) { if (live.current) setError(message(failure)); }
     finally { running.current = false; if (live.current) setBusy(false); }
@@ -180,7 +192,7 @@ export function CourierDeliveryReleasePanel({ selected, service }: { selected: C
       setNotice(result.workspace.completed ? 'Station đã hoàn tất bàn giao. Biên nhận đã được ghi nhận.'
         : result.workspace.courierConfirmed ? 'Đã xác nhận kiểm đủ tải. Đang chờ Station hoàn tất bàn giao.' : 'Đã đối chiếu kiện với tải được giao.');
       if (result.workspace.load.reference.assignmentId === assignmentId) {
-        const full = await service.labels(result.workspace); if (live.current) { setWorkspace(result.workspace); setLabels(full); }
+        const full = await readLabels(result.workspace); if (live.current) { setWorkspace(result.workspace); setLabels(full); }
       }
     } catch (failure) {
       if (live.current) {

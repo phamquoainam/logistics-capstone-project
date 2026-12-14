@@ -5,6 +5,8 @@ import { Platform } from 'react-native';
 import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import { parseCourierReleaseWorkspace, parseCourierReleaseResult, type CourierReleaseWorkspace, type CourierReleaseInput } from '../src/features/delivery/courierDeliveryRelease';
+import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
+import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
 import { CourierDeliveryReleaseService } from '../src/features/delivery/courierDeliveryReleaseService';
 import { CourierDeliveryReleasePanel, CourierDeliveryReleaseRecovery } from '../src/features/delivery/CourierDeliveryReleasePanel';
 import { ExpoCourierDeliveryReleaseStore, type PendingCourierDeliveryRelease } from '../src/platform/secure-storage/courierDeliveryReleaseStorage';
@@ -80,6 +82,50 @@ function savedScan(): PendingCourierDeliveryRelease {
 }
 
 describe('CUR03 recovery binding', () => {
+  it.each(['denied', 'changed items', 'changed version', 'release only'] as const)(
+    'rechecks the displayed assignment before exposing release controls (%s)', async reason => {
+      const h = harness();
+      const assignments = new CourierDeliveryAssignmentService({
+        getCourierDeliveryAssignments: async () => ({
+          items: [{ id: ID, siteId: SITE, courierId: ACCOUNT, version: 1, state: 'ASSIGNED',
+            parcelCount: 2, updatedAt: '2026-12-06T08:00:00Z' }], nextAfter: null,
+        }),
+        getCourierDeliveryLoad: h.api.getCourierDeliveryLoad,
+      } as unknown as CourierNativeApiClient, h.manager);
+      const ui = await render(<CourierDeliveryAssignmentsPanel service={assignments} releaseService={h.service}
+        accountId={ACCOUNT} securityVersion={1} sites={h.manager.getSnapshot().sites} refreshSequence={0} />);
+      await fireEvent.press(await ui.findByTestId(`delivery-assignment-${ID}`));
+      const barcode = selectedLoad(workspace()).labels[0].barcode;
+      expect(await ui.findByText(barcode)).toBeOnTheScreen();
+      const denied = new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
+      if (reason === 'denied') h.api.getCourierDeliveryLoad.mockRejectedValueOnce(denied);
+      if (reason === 'release only') h.api.getCourierDeliveryRelease.mockRejectedValueOnce(denied);
+      if (reason === 'changed version') h.set({ ...workspace(), load: {
+        ...workspace().load, reference: { assignmentId: ID, assignmentVersion: 2 },
+      } });
+      if (reason === 'changed items') {
+        const changed = workspace();
+        changed.load.items[0].binding.parcelId = KEY;
+        h.set(changed);
+      }
+      await fireEvent.press(ui.getByText('Nhận tải từ Station'));
+      expect(ui.queryByTestId('delivery-release-workspace')).toBeNull();
+      expect(ui.queryByText('Quét kiện bằng camera')).toBeNull();
+      if (reason === 'release only') {
+        expect(ui.getByText('Bạn chưa có quyền nhận tải tại Station này.')).toBeOnTheScreen();
+        expect(ui.getByText(barcode)).toBeOnTheScreen();
+      } else {
+        expect(ui.queryByText(barcode)).toBeNull();
+        expect(ui.queryByTestId('delivery-full-load')).toBeNull();
+        expect(ui.getByText('Thử lại')).toBeOnTheScreen();
+      }
+      expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+      expect(h.manager.getSnapshot().status).toBe('AUTHENTICATED');
+      h.service.dispose();
+      assignments.dispose();
+    },
+  );
+
   it('does not clear an unresolved scan when a denial arrives after logout and same-account login', async () => {
     const h = harness(), scan = savedScan();
     await h.store.setPending(scan);

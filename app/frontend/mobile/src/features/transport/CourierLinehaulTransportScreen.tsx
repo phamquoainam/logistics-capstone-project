@@ -145,11 +145,23 @@ function CourierLinehaulTransportState({
   }, [clearWorkspace]);
 
   const loadTrips = useCallback(async (request: number) => {
-    const page = await service.listTransportTrips({ limit: 50 });
+    let page;
+    try {
+      page = await service.listTransportTrips({ limit: 50 });
+    } catch (error) {
+      if (!live.current || requestId.current !== request) return;
+      setTrips([]);
+      setNextAfter(null);
+      setNotice(null);
+      throw error;
+    }
     if (!live.current || requestId.current !== request) return;
     setTrips(page.items);
     setNextAfter(page.nextAfter);
-    const selected = page.items.find((trip) => trip.id === selectedTripIdRef.current) ?? page.items[0];
+    const selected = page.items.find((trip) => trip.id === selectedTripIdRef.current)
+      ?? page.items.find(trip => trip.state === 'IN_TRANSIT' || trip.state === 'HANDOVER_CONFIRMED')
+      ?? page.items[0];
+    if (!selected || selected.id !== selectedTripIdRef.current) setNotice(null);
     if (!selected) {
       selectedTripIdRef.current = null;
       setSelectedTripId(null);
@@ -164,6 +176,7 @@ function CourierLinehaulTransportState({
 
   const refresh = useCallback(async (retryOriginal = false) => {
     const request = ++requestId.current;
+    setLoadingMore(false);
     setLoading(true);
     setErrorMessage(null);
     setCanRetryOriginal(false);
@@ -210,6 +223,7 @@ function CourierLinehaulTransportState({
   async function selectTrip(tripId: string) {
     if (busy) return;
     const request = ++requestId.current;
+    setLoadingMore(false);
     selectedTripIdRef.current = tripId;
     setSelectedTripId(tripId);
     clearWorkspace();
@@ -229,7 +243,7 @@ function CourierLinehaulTransportState({
   }
 
   async function loadMore() {
-    if (!nextAfter || loadingMore || busy) return;
+    if (!nextAfter || loading || loadingMore || busy) return;
     const request = requestId.current;
     setLoadingMore(true);
     setErrorMessage(null);
@@ -354,9 +368,11 @@ function CourierLinehaulTransportState({
         {loading && trips.length === 0 ? (
           <ActivityIndicator testID="transport-loading" color="#0f52ba" />
         ) : trips.length === 0 ? (
-          <Text testID="transport-empty" style={styles.metaText}>
-            Chưa có chuyến vận chuyển được giao.
-          </Text>
+          !errorMessage && !pendingRecovery && (
+            <Text testID="transport-empty" style={styles.metaText}>
+              Chưa có chuyến vận chuyển được giao.
+            </Text>
+          )
         ) : (
           <View style={styles.tripList}>
             {trips.map((trip) => (
@@ -380,7 +396,7 @@ function CourierLinehaulTransportState({
                 testID="transport-load-more"
                 style={styles.secondaryButton}
                 onPress={() => void loadMore()}
-                disabled={loadingMore}
+                disabled={loading || loadingMore || busy}
                 accessibilityRole="button"
               >
                 {loadingMore ? (
