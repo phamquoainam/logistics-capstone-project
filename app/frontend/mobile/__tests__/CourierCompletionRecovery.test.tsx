@@ -88,6 +88,61 @@ it('requires explicit delivery and keeps completion original key until a genuine
  await expect(f.service.complete(f.load,binding,detail,false)).rejects.toMatchObject({status:409});expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
  f.api.completeCourierDelivery.mockImplementationOnce(async()=>{f.delivered();throw new Error('reply lost');});await expect(f.service.complete(f.load,binding,detail,true)).rejects.toThrow('reply lost');expect((await f.store.getPending())?.kind).toBe('COMPLETE');const first=f.api.completeCourierDelivery.mock.calls[0];f.service.dispose();const restored=f.build();expect((await restored.retry((await f.store.getPending())!)).state).toBe('DELIVERED');expect(f.api.completeCourierDelivery.mock.calls[1]).toEqual(first);expect(await f.store.getPending()).toBeNull();restored.dispose();
 });
+async function interruptedDelivery() {
+  const f = fixture();
+  const accepted = await f.service.sendPhoto(f.load, binding, f.photo);
+  f.api.completeCourierDelivery.mockRejectedValueOnce(new Error('reply lost'));
+  await expect(f.service.complete(f.load, binding, accepted, true)).rejects.toThrow('reply lost');
+  const original = await f.store.getPending();
+  if (original?.kind !== 'COMPLETE') throw new Error('expected the original delivery intent');
+  f.service.dispose();
+  return { ...f, original, service: f.build() };
+}
+
+it('releases the saved delivery after a matching terminal read without resubmitting the confirmation', async () => {
+  const f = await interruptedDelivery();
+  const screen = await render(<CourierDeliveryCompletionPanel service={f.service} load={f.load}
+    binding={binding} onClose={() => undefined} />);
+  const check = 'Kiểm tra kết quả giao hàng trên máy chủ';
+  await fireEvent.press(await screen.findByText(check));
+  await waitFor(() => expect(screen.getByText(check)).toBeEnabled());
+  expect(await f.store.getPending()).toEqual(f.original);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+
+  f.delivered();
+  await fireEvent.press(screen.getByText(check));
+  expect(await screen.findByText(/Máy chủ đã ghi nhận giao kiện lúc/)).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText('Gửi lại xác nhận đã giao kiện')).toBeNull());
+  expect(await f.store.getPending()).toBeNull();
+  expect(f.api.completeCourierDelivery).toHaveBeenCalledTimes(1);
+  expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);
+  f.service.dispose();
+});
+
+it('keeps the original confirmation when the terminal result is for a different proof', async () => {
+  const f = await interruptedDelivery();
+  f.delivered();
+  f.api.getCourierDeliveryCompletion.mockResolvedValueOnce({ ...f.detail(), acceptedPodId: OP });
+  await expect(f.service.reconcile(f.original)).rejects.toMatchObject({ status: 409, code: 'STATE_CONFLICT' });
+  expect(await f.store.getPending()).toEqual(f.original);
+  expect(f.api.completeCourierDelivery).toHaveBeenCalledTimes(1);
+  f.service.dispose();
+});
+
+it('does not clear a newer request written during the terminal read', async () => {
+  const f = await interruptedDelivery();
+  const newer = { ...f.original, idempotencyKey: OP };
+  f.api.getCourierDeliveryCompletion.mockImplementationOnce(async () => {
+    await f.store.setPending(newer);
+    f.delivered();
+    return f.detail();
+  });
+  await expect(f.service.reconcile(f.original)).rejects.toThrow('COMPLETION_PENDING_CHANGED');
+  expect(await f.store.getPending()).toEqual(newer);
+  expect(f.api.completeCourierDelivery).toHaveBeenCalledTimes(1);
+  f.service.dispose();
+});
+
 it('does no photo or network write if durable staging fails and allows only unsent staging to be discarded',async()=>{
  const f=fixture();jest.spyOn(f.store,'setPending').mockRejectedValueOnce(new Error('secure failure'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow('secure failure');expect(f.files.save).not.toHaveBeenCalled();expect(f.api.reserveCourierPod).not.toHaveBeenCalled();
  f.files.save.mockRejectedValueOnce(new Error('local write failed'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow('local write failed');expect((await f.store.getPending())?.kind).toBe('STAGING');await f.service.discardStaged((await f.store.getPending())!);expect(await f.store.getPending()).toBeNull();expect(f.api.reserveCourierPod).not.toHaveBeenCalled();f.service.dispose();
