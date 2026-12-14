@@ -112,7 +112,7 @@ function CourierLinehaulHandoverState({
   const [trips, setTrips] = useState<CourierLinehaulTripSummary[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
-  const [workspace, setWorkspace] = useState<CourierLinehaulWorkspace | null>(null);
+  const [workspace, setWorkspace] = useState<(CourierLinehaulWorkspace & { readId: number }) | null>(null);
   const [etag, setEtag] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMoreService, setLoadingMoreService] = useState<CourierLinehaulHandoverService | null>(null);
@@ -172,7 +172,7 @@ function CourierLinehaulHandoverState({
     if (response.workspace.trip.id !== tripId) {
       throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     }
-    setWorkspace(response.workspace);
+    setWorkspace({ ...response.workspace, readId: version });
     setEtag(response.etag);
   }, [currentRead]);
 
@@ -315,14 +315,17 @@ function CourierLinehaulHandoverState({
     }
   }
 
-  async function reloadWorkspace(expectedVersion: number, tripId: string, prefix: string) {
+  async function reloadWorkspace(expectedVersion: number, tripId: string, prefix: string, keepPreview = false) {
     if (!currentRead(expectedVersion) || selectedTripIdRef.current !== tripId) return;
-    const version = beginRead();
+    // Keep the native preview attached only for this scan's own readback.
+    // Invalidate frames immediately. No new scan until the fresh GET succeeds.
+    const version = keepPreview ? ++readVersion.current : beginRead();
     try {
       const response = await service.getHandover(tripId);
       acceptWorkspace(tripId, response, version);
     } catch (error) {
       if (!currentRead(version)) return;
+      clearDetail();
       clearDeniedResource(error);
       const failure = readFailure('DETAIL', error);
       setErrorMessage({ ...failure, message: `${prefix} ${failure.message}` });
@@ -331,7 +334,7 @@ function CourierLinehaulHandoverState({
     }
   }
 
-  async function submitScan(rawValue: string) {
+  async function submitScan(rawValue: string, fromCamera: boolean) {
     if (!workspace || !etag || workspace.trip.id !== selectedTripIdRef.current || busy || pendingRecovery || isTripCompleted(workspace)) return;
     if (workspace.schemaVersion === 'LINEHAUL_HANDOVER_ROUTING_2' && !workspace.canHandover) return;
 
@@ -370,6 +373,7 @@ function CourierLinehaulHandoverState({
       } catch (error) {
         if (currentContext(context)) setPendingRecovery(true);
         if (currentRead(version)) {
+          ++readVersion.current;
           clearDeniedResource(error);
           setErrorMessage(formatHandoverError(error, true));
         }
@@ -378,29 +382,35 @@ function CourierLinehaulHandoverState({
       if (!currentRead(version)) return;
       setManualCode('');
       setNotice('Lần quét đã được máy chủ ghi nhận; thao tác này chưa chuyển quyền giữ kiện.');
-      await reloadWorkspace(version, tripId, 'Máy chủ đã ghi nhận lần quét nhưng không tải lại được trạng thái.');
+      await reloadWorkspace(version, tripId, 'Máy chủ đã ghi nhận lần quét nhưng không tải lại được trạng thái.', fromCamera);
     } finally {
       if (currentContext(context)) setBusyService(null);
     }
   }
 
-  async function dispatchScan(value: string) {
+  async function dispatchScan(value: string, fromCamera: boolean) {
+    if (!workspace || !currentRead(workspace.readId)) return;
     const context = contextVersion.current;
     if (processingCommand.current === context || busy || pendingRecovery) return;
     processingCommand.current = context;
     try {
-      await submitScan(value);
+      await submitScan(value, fromCamera);
     } finally {
       if (processingCommand.current === context) processingCommand.current = null;
     }
   }
 
-  function handleBarcodeScanned(event: { data: string }) {
-    return dispatchScan(event.data);
+  async function handleBarcodeScanned(event: { data: string }) {
+    // The last label can still be in frame. It must not take the command
+    // lock from a different label delivered in the same camera batch.
+    if (workspace?.scans.sealVerified && (event.data === workspace.trip.seal.id ||
+        workspace.trip.items.some(item => item.barcode === event.data &&
+          workspace.scans.parcelIds.includes(item.parcelId)))) return;
+    return dispatchScan(event.data, true);
   }
 
   function submitManualCode() {
-    if (manualCode.trim()) void dispatchScan(manualCode);
+    if (manualCode.trim()) void dispatchScan(manualCode, false);
   }
 
   async function submitDriverConfirmation() {
@@ -430,6 +440,7 @@ function CourierLinehaulHandoverState({
       } catch (error) {
         if (currentContext(context)) setPendingRecovery(true);
         if (currentRead(version)) {
+          ++readVersion.current;
           clearDeniedResource(error);
           setErrorMessage(formatHandoverError(error, true));
         }
@@ -448,14 +459,14 @@ function CourierLinehaulHandoverState({
     workspace.scans.parcelIds.includes(item.parcelId),
   ) ?? false;
   const tripCompleted = workspace ? isTripCompleted(workspace) : false;
-  const canScan =
+  const scanEligible =
     Boolean(workspace) &&
     workspace?.trip.state === 'ASSIGNED' &&
     (workspace.schemaVersion !== 'LINEHAUL_HANDOVER_ROUTING_2' || workspace.canHandover) &&
     !workspace?.driverConfirmed &&
     !tripCompleted &&
-    !busy &&
     !pendingRecovery;
+  const canScan = scanEligible && !busy;
 
   const isScanError = errorMessage !== null && typeof errorMessage !== 'string' && 'scan' in errorMessage;
   const readError = errorMessage && typeof errorMessage !== 'string' && 'diagnostic' in errorMessage
@@ -602,13 +613,18 @@ function CourierLinehaulHandoverState({
             </View>
           ) : (
             <>
-              {canScan && !allParcelsScanned ? (
+              {scanEligible && !allParcelsScanned && (!busy || permission?.granted) ? (
                 <View testID="handover-scan-panel" style={styles.cameraSection}>
                   <Text style={styles.subheading}>
                     {workspace.scans.sealVerified
                       ? 'Quét lần lượt từng kiện còn thiếu'
                       : 'Quét Seal của Manifest trước'}
                   </Text>
+                  {permission?.granted && (
+                    <Text style={styles.metaText} accessibilityLiveRegion="polite">
+                      {busy ? 'Đang đối chiếu với máy chủ…' : 'Chỉ để một mã chưa quét trong khung hình.'}
+                    </Text>
+                  )}
                   {permission?.granted && isScanError && errorAlert}
                   {permission?.granted ? (
                     <CameraView
@@ -616,7 +632,7 @@ function CourierLinehaulHandoverState({
                       style={styles.camera}
                       facing="back"
                       barcodeScannerSettings={{ barcodeTypes: ['qr', 'code128'] }}
-                      onBarcodeScanned={canScan ? handleBarcodeScanned : undefined}
+                      onBarcodeScanned={handleBarcodeScanned}
                     />
                   ) : (
                     <View style={styles.cameraUnavailable}>
