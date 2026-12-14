@@ -1440,11 +1440,25 @@ giữ hai kiện. Công cụ không đọc được trạng thái trên dòng ch
 Business vẫn `ASSIGNED` v1, chưa quét và hai kiện còn ở trạm gửi.
 Đã thu hồi 44/44 quyền tạm, đóng phiên đăng nhập và giữ chín volume.
 
-Tiếp tục bằng kiểm tra chỉ đọc trên đúng hai chuyến. Xác minh lại Personal trước
-khi Hub nhận hàng, không gửi lại lệnh bàn giao, khởi hành hoặc đến nơi. Business
-bắt đầu từ bàn giao tại trạm gửi. Còn thiếu chặng Hub đến trạm cuối, xét điều
-kiện giao, phân công, xuất giao, Delivery/POD, Tracking, thông báo và kiểm chứng
-sau merge trên cùng hai đơn.
+**Phiên ee6d7c96 · Đã đóng · SYNC_PENDING** · [PR206, `fb7314d1`](https://github.com/phamquoainam/logistics-capstone-project/pull/206#issuecomment-7705139307)
+đạt 8/8 kiểm tra. Với APK `d87452c4` trên cùng 19443/V87, hai đơn đã
+[đi qua Hub và đến trạm cuối](https://github.com/phamquoainam/logistics-capstone-project/pull/206#issuecomment-7706028712).
+Cả bốn chuyến đều `RECEIVED` v5, mỗi biên nhận đủ hai kiện. Bốn kiện đủ
+điều kiện giao trước phân công. Đã đối chiếu Tracking riêng tư, tra cứu
+công khai và thông báo trước giao.
+
+[Biên bản đóng phiên và PostgreSQL](https://github.com/phamquoainam/logistics-capstone-project/pull/206#issuecomment-7706229245)
+ghi nhận phân công Personal v1 và hai lượt quét của trạm. Courier chưa
+quét hay xác nhận nhận tải. Cả bốn kiện vẫn ở `NAM-M3-FINAL-A2`. Công cụ
+Android mất tham chiếu dòng phân công trước khi chạm. Bản sửa mới được
+kiểm tra ngoại tuyến. Đã thu hồi 44/44 quyền tạm, vô hiệu hóa phiên và
+giữ nguyên chín volume.
+
+Khi được phép tiếp tục, mở đúng phân công Personal đã lưu. Đối chiếu lại
+các lượt quét theo phiên hiện hành, chỉ quét phần còn thiếu bằng khóa mới.
+Business chưa tạo phân công và cần xét lại điều kiện trước khi tạo.
+Còn thiếu nhận tải, xuất giao hai phía, ảnh POD, xác nhận giao từng kiện,
+Tracking và thông báo sau giao, merge và kiểm chứng trên develop.
 
 **Điểm kết thúc:** MVP có thể demo trọn luồng Drop-off non-COD; mọi deliverable P0 bắt buộc và read-back đã đạt, full scope từng P0 task được đối chiếu trước khi ghi 27/27. Nếu task còn phần ngoài mốc chưa đạt thì không tick parent. M0–M4 acceptance không đồng nghĩa đã có Pickup, COD, Returns hay toàn platform.
 
