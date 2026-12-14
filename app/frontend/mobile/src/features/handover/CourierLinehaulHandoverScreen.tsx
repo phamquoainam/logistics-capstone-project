@@ -62,6 +62,28 @@ function formatHandoverError(error: unknown, pendingOperation = false): string {
     : 'Không thể tải trạng thái chuyển giao. Hãy kiểm tra kết nối rồi làm mới.';
 }
 
+type ReadFailure = { message: string; diagnostic: string };
+
+function readFailure(stage: 'LIST' | 'DETAIL' | 'RECOVERY', error: unknown): ReadFailure {
+  // A local decoder failure uses status 502 too. Only label a real HTTP response
+  // with its numeric status. Never expose server codes, body, URL or identifiers.
+  let kind = 'LOCAL';
+  let message = formatHandoverError(error, stage === 'RECOVERY');
+  if (error instanceof CourierApiError) {
+    if (error.fromHttpResponse && Number.isInteger(error.status) && error.status >= 100 && error.status <= 599) {
+      kind = `HTTP_${error.status}`;
+      if (stage === 'LIST' && error.status === 404) message = 'Không tải được danh sách chuyến. Hãy làm mới.';
+    } else if (error.code === 'INVALID_RESPONSE') {
+      kind = 'INVALID_RESPONSE';
+      message = 'Dữ liệu bàn giao không hợp lệ. Hãy làm mới trước khi tiếp tục.';
+    } else if (error.code === 'NETWORK_ERROR') {
+      kind = 'NETWORK';
+      message = 'Không kết nối được với máy chủ. Kiểm tra kết nối rồi làm mới.';
+    }
+  }
+  return { message, diagnostic: `handover-diagnostic-${stage}-${kind}` };
+}
+
 function isResourceDenial(error: unknown): boolean {
   return error instanceof CourierApiError && [401, 403, 404].includes(error.status);
 }
@@ -103,7 +125,7 @@ function CourierLinehaulHandoverState({
   const [manualCode, setManualCode] = useState('');
   const [canRetryOriginal, setCanRetryOriginal] = useState(false);
   const recoveryRunning = useRef(false);
-  const [errorMessage, setErrorMessage] = useState<string | { scan: string } | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | ReadFailure | { scan: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const processingCommand = useRef<number | null>(null);
   const selectedTripIdRef = useRef<string | null>(null);
@@ -158,11 +180,24 @@ function CourierLinehaulHandoverState({
     version: number,
     preferredTripId: string | null = selectedTripIdRef.current,
   ) => {
-    const page = await service.listHandovers({ limit: 50 });
+    let page;
+    try {
+      page = await service.listHandovers({ limit: 50 });
+    } catch (error) {
+      if (!currentRead(version)) return;
+      setTrips([]);
+      setNextAfter(null);
+      selectedTripIdRef.current = null;
+      setSelectedTripId(null);
+      clearDeniedResource(error);
+      setErrorMessage(current => current ?? readFailure('LIST', error));
+      return;
+    }
     if (!currentRead(version)) return;
     setTrips(page.items);
     setNextAfter(page.nextAfter);
-    const selected = page.items.find((trip) => trip.id === preferredTripId) ?? page.items[0];
+    const selected = page.items.find((trip) => trip.id === preferredTripId)
+      ?? page.items.find(trip => trip.state === 'ASSIGNED') ?? page.items[0];
     if (!selected) {
       selectedTripIdRef.current = null;
       setSelectedTripId(null);
@@ -172,7 +207,7 @@ function CourierLinehaulHandoverState({
     setSelectedTripId(selected.id);
     const response = await service.getHandover(selected.id);
     acceptWorkspace(selected.id, response, version);
-  }, [acceptWorkspace, currentRead, service]);
+  }, [acceptWorkspace, clearDeniedResource, currentRead, service]);
 
   const refresh = useCallback(async (version: number, retryOriginal = false) => {
     setCanRetryOriginal(false);
@@ -187,7 +222,7 @@ function CourierLinehaulHandoverState({
         setPendingRecovery(true);
         setCanRetryOriginal(error instanceof Error && error.message === 'LINEHAUL_ORIGINAL_OPERATION_UNKNOWN');
         clearDeniedResource(error);
-        setErrorMessage(formatHandoverError(error, true));
+        setErrorMessage(readFailure('RECOVERY', error));
       }
       if (!currentRead(version)) return;
       try {
@@ -195,7 +230,7 @@ function CourierLinehaulHandoverState({
       } catch (error) {
         if (!currentRead(version)) return;
         clearDeniedResource(error);
-        setErrorMessage((current) => current ?? formatHandoverError(error));
+        setErrorMessage((current) => current ?? readFailure('DETAIL', error));
       }
     } finally {
       if (currentRead(version)) setLoading(false);
@@ -251,7 +286,7 @@ function CourierLinehaulHandoverState({
     } catch (error) {
       if (!currentRead(version)) return;
       clearDeniedResource(error);
-      setErrorMessage(formatHandoverError(error));
+      setErrorMessage(readFailure('DETAIL', error));
     } finally {
       if (currentRead(version)) setLoading(false);
     }
@@ -274,7 +309,7 @@ function CourierLinehaulHandoverState({
     } catch (error) {
       if (!currentRead(version)) return;
       clearDeniedResource(error);
-      setErrorMessage(formatHandoverError(error));
+      setErrorMessage(readFailure('LIST', error));
     } finally {
       if (currentContext(context)) setLoadingMoreService(null);
     }
@@ -289,7 +324,8 @@ function CourierLinehaulHandoverState({
     } catch (error) {
       if (!currentRead(version)) return;
       clearDeniedResource(error);
-      setErrorMessage(`${prefix} ${formatHandoverError(error)}`);
+      const failure = readFailure('DETAIL', error);
+      setErrorMessage({ ...failure, message: `${prefix} ${failure.message}` });
     } finally {
       if (currentRead(version)) setLoading(false);
     }
@@ -421,7 +457,9 @@ function CourierLinehaulHandoverState({
     !busy &&
     !pendingRecovery;
 
-  const isScanError = errorMessage !== null && typeof errorMessage !== 'string';
+  const isScanError = errorMessage !== null && typeof errorMessage !== 'string' && 'scan' in errorMessage;
+  const readError = errorMessage && typeof errorMessage !== 'string' && 'diagnostic' in errorMessage
+    ? errorMessage : null;
   const errorAlert = errorMessage && (
     <View
       testID="handover-error"
@@ -430,7 +468,9 @@ function CourierLinehaulHandoverState({
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
     >
-      <Text style={styles.errorText}>{isScanError ? errorMessage.scan : errorMessage}</Text>
+      <Text style={styles.errorText}>
+        {typeof errorMessage === 'string' ? errorMessage : 'scan' in errorMessage ? errorMessage.scan : errorMessage.message}
+      </Text>
     </View>
   );
 
@@ -457,7 +497,7 @@ function CourierLinehaulHandoverState({
           </Pressable>
         </View>
 
-        {!isScanError && errorAlert}
+        {readError ? <View testID={readError.diagnostic}>{errorAlert}</View> : !isScanError && errorAlert}
         {canRetryOriginal && (
           <Pressable accessibilityRole="button" style={styles.secondaryButton} disabled={loading || busy}
             onPress={() => void retryOriginal()} testID="handover-retry-original">
@@ -472,12 +512,17 @@ function CourierLinehaulHandoverState({
 
         {loading && trips.length === 0 ? (
           <ActivityIndicator testID="handover-loading" color="#0f52ba" />
-        ) : trips.length === 0 ? (
-          <Text testID="handover-empty" style={styles.metaText}>
-            Chưa có chuyến đường dài được giao.
-          </Text>
+        ) : trips.length === 0 && !nextAfter ? (
+          !errorMessage && !pendingRecovery && (
+            <Text testID="handover-empty" style={styles.metaText}>
+              Chưa có chuyến cần bàn giao.
+            </Text>
+          )
         ) : (
           <View style={styles.tripList}>
+            {!trips.length && !errorMessage && (
+              <Text style={styles.metaText}>Trang này chỉ có chuyến đã qua bước bàn giao. Hãy tải thêm chuyến.</Text>
+            )}
             {trips.map((trip) => (
               <Pressable
                 key={trip.id}
@@ -502,7 +547,7 @@ function CourierLinehaulHandoverState({
                 testID="handover-load-more"
                 style={styles.secondaryButton}
                 onPress={() => void loadMore()}
-                disabled={loadingMore}
+                disabled={loadingMore || loading || busy}
                 accessibilityRole="button"
               >
                 {loadingMore ? (

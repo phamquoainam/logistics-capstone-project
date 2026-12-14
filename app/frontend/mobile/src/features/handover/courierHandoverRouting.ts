@@ -29,10 +29,13 @@ export function parseCourierRoutedHandoverPage(value: unknown, limit: number, af
   const page = exact(value, ['schemaVersion', 'siteId', 'items', 'total', 'nextAfter', 'canHandover']);
   if (page.schemaVersion !== 'LINEHAUL_HANDOVER_PAGE_ROUTING_2' || page.siteId !== null || page.canHandover !== false) invalid();
   const result = parseCourierRoutedTripPage(page, limit, after);
-  return { ...result, items: result.items.map(item => {
-    if (!isHandoverState(item.state)) invalid();
-    return { ...item, state: item.state };
-  }) };
+  if (result.nextAfter !== null ? result.total <= result.items.length
+    : after === undefined && result.total !== result.items.length) invalid();
+  // V82 lists all six phases. Validate every row and the raw cursor before
+  // selecting the two phases that permit a Courier handover detail read.
+  const items = result.items.flatMap(item =>
+    isHandoverState(item.state) ? [{ ...item, state: item.state }] : []);
+  return { ...result, items };
 }
 
 export function parseCourierRoutedHandoverWorkspace(value: unknown, tripId: string): CourierRoutedHandoverWorkspace {
