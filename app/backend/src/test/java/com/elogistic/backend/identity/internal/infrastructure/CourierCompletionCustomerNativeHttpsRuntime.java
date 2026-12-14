@@ -112,6 +112,12 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                 properties.put("identity.operations.enabled",true);
                 properties.put("identity.operations.environment","TEST");
                 properties.put("shipping.pilot.station-inventory-enabled",true);
+                // Only the pre-release LoadConsumer writes scans. Its booked route and
+                // historical tariff readers require the same TEST mode and sorting gate.
+                if (releaseStep != null) {
+                    properties.put("identity.admin-dashboard.environment", "TEST");
+                    properties.put("shipping.pilot.station-sorting-enabled", true);
+                }
                 properties.put("shipping.pilot.delivery-assignments-enabled",true);
                 properties.put("shipping.pilot.delivery-assignments-policy-reference","M4-DELIVERY-ASSIGNMENT-LOCAL-20261206");
                 properties.put("shipping.pilot.delivery-assignments-policy-version","1");
