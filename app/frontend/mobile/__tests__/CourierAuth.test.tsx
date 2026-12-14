@@ -325,8 +325,13 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(peek()).toBeNull();
   });
 
-  test('Scan routes to the current Courier tasks without enabling a general scanner or submitting a command', async () => {
+  test.each(['empty', 'unavailable'] as const)('Scan keeps delivery reachable when Handover is %s without submitting a command', async state => {
     const api = createMockApi();
+    if (state === 'unavailable') {
+      jest.mocked(api.getCourierHandovers).mockRejectedValueOnce(
+        new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' }),
+      );
+    }
     const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
     const operations = { getPending: jest.fn(async () => null), setPending: jest.fn(), clearPending: jest.fn() };
     const screen = await render(<App api={api} tokenStore={store} linehaulOperationStore={operations} />);
@@ -340,7 +345,13 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(1);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Mở chuyến bàn giao' }));
-    expect(await screen.findByTestId('handover-empty')).toBeOnTheScreen();
+    if (state === 'unavailable') {
+      expect(await screen.findByText(/Chưa đọc được tuyến bàn giao/)).toBeOnTheScreen();
+      expect(screen.queryByTestId('handover-empty')).toBeNull();
+      expect(screen.getByTestId('handover-refresh')).toBeEnabled();
+    } else {
+      expect(await screen.findByTestId('handover-empty')).toBeOnTheScreen();
+    }
     expect(screen.getByTestId('tab-handover')).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
     expect(screen.queryByTestId('handover-camera')).toBeNull();
     expect(api.getCourierHandovers).toHaveBeenCalledTimes(1);
@@ -354,6 +365,7 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(screen.getByTestId('tab-home')).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
     expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(2);
     expect(screen.queryByTestId('scan-unavailable')).toBeNull();
+    expect(screen.queryByTestId('handover-error')).toBeNull();
     expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
   });
 
