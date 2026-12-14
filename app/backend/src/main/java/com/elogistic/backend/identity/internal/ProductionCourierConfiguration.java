@@ -3,7 +3,9 @@ package com.elogistic.backend.identity.internal;
 import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.identity.internal.infrastructure.*;
 import com.elogistic.backend.identity.internal.web.*;
+import com.elogistic.backend.identity.internal.domain.IdentitySession;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.*;
 import java.util.function.Function;
 import javax.sql.DataSource;
@@ -28,6 +30,24 @@ public class ProductionCourierConfiguration {
             throw new IllegalStateException("COURIER_LOCAL_TEST_ISOLATION_REQUIRED");
         return true;
     }
+    public static final List<String> AUTH_ONLY_DISABLED_FEATURES = List.of("support.tickets.enabled", "support.tickets.organization-enabled", "business.team.enabled", "business.workspace.enabled", "identity.operations.enabled",
+                "identity.admin-dashboard.enabled", "dispatch.network-write.enabled", "merchant.network-coverage-write.enabled",
+                "shipping.pilot.enabled", "shipping.pilot.station-inventory-enabled", "shipping.pilot.station-sorting-enabled", "shipping.pilot.station-manifest-enabled",
+                "shipping.pilot.linehaul-planning-enabled", "shipping.pilot.linehaul-handover-enabled", "shipping.pilot.linehaul-transport-enabled", "shipping.pilot.linehaul-incident-reports-enabled");
+
+    // No arbitrary timeouts in configuration. Only the isolated auth-only launcher opts in.
+    static Duration sessionLifetime(Environment environment) {
+        var profiles = Set.of(environment.getActiveProfiles());
+        if (!profiles.contains("courier-auth-only-expiry")) return IdentitySession.ABSOLUTE;
+        if (!enabled(environment)
+                || !profiles.equals(Set.of("customer","identity","postgres","courier-auth-only-expiry"))
+                || !"TEST".equals(environment.getProperty("identity.courier-native.environment"))
+                || !"127.0.0.1".equals(environment.getProperty("server.address"))
+                || !"true".equals(environment.getProperty("server.ssl.enabled"))
+                || AUTH_ONLY_DISABLED_FEATURES.stream().anyMatch(key -> !"false".equals(environment.getProperty(key))))
+            throw new IllegalStateException("COURIER_AUTH_ONLY_TEST_REQUIRED");
+        return Duration.ofSeconds(120);
+    }
     private static IllegalStateException unavailable(){return new IllegalStateException("COURIER_UNAVAILABLE");}
     private static ProductionCourierComposition.Services disabled(){
         var admission=new CourierAdmission(){
@@ -37,6 +57,7 @@ public class ProductionCourierConfiguration {
     }
     @Bean @DependsOnDatabaseInitialization
     ProductionCourierComposition.Services courierServices(DataSource source,Environment environment){
+        Duration lifetime = sessionLifetime(environment);
         if(!enabled(environment))return disabled();
         Map<String,byte[]> verifiers=Map.of(),encryptors=Map.of();byte[] limiter=null;
         try{
@@ -51,7 +72,7 @@ public class ProductionCourierConfiguration {
             for(byte[] key:verifiers.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            return ProductionCourierComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),clock,available);
+            return ProductionCourierComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),clock,available,lifetime);
         }catch(Exception invalid){throw new IllegalStateException("COURIER_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }

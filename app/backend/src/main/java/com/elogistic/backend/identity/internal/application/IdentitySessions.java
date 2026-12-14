@@ -16,21 +16,29 @@ public final class IdentitySessions implements IdentitySessionCommands {
     private final SessionAdmission admission;
     private final Clock clock;
     private final boolean customerIdentifier;
+    private final Duration lifetime;
     public IdentitySessions(IdentitySessionStore store, SessionCredentials credentials, SessionAdmission admission, Clock clock) {
-        this(store, credentials, admission, clock, false);
+        this(store, credentials, admission, clock, false, IdentitySession.ABSOLUTE);
     }
-    private IdentitySessions(IdentitySessionStore store, SessionCredentials credentials, SessionAdmission admission, Clock clock, boolean customerIdentifier) {
+    private IdentitySessions(IdentitySessionStore store, SessionCredentials credentials, SessionAdmission admission, Clock clock, boolean customerIdentifier, Duration lifetime) {
         this.store=Objects.requireNonNull(store);this.credentials=Objects.requireNonNull(credentials);
         this.admission=Objects.requireNonNull(admission);this.clock=Objects.requireNonNull(clock);
         this.customerIdentifier=customerIdentifier;
+        if (lifetime == null || !lifetime.isPositive() || lifetime.compareTo(IdentitySession.ABSOLUTE) > 0)
+            throw new IllegalArgumentException("INVALID_SESSION_LIFETIME");
+        this.lifetime=lifetime;
     }
     /** Same session state machine; composition MUST supply the isolated customer store/admission. */
     public static IdentitySessions customer(IdentitySessionStore store, SessionCredentials credentials, SessionAdmission admission, Clock clock) {
-        return new IdentitySessions(store, credentials, admission, clock, true);
+        return new IdentitySessions(store, credentials, admission, clock, true, IdentitySession.ABSOLUTE);
     }
     /** Fixed Staff composition reuses the same credential/session engine with exact email syntax. */
     public static IdentitySessions staff(IdentitySessionStore store, SessionCredentials credentials, SessionAdmission admission, Clock clock) {
-        return new IdentitySessions(store, credentials, admission, clock, true);
+        return staff(store, credentials, admission, clock, IdentitySession.ABSOLUTE);
+    }
+    public static IdentitySessions staff(IdentitySessionStore store, SessionCredentials credentials,
+                                         SessionAdmission admission, Clock clock, Duration lifetime) {
+        return new IdentitySessions(store, credentials, admission, clock, true, lifetime);
     }
     private Instant now() { return clock.instant().truncatedTo(ChronoUnit.MICROS); }
     private static IdentityCommandFailure fail(IdentityCommandFailure.Code code) { return new IdentityCommandFailure(code); }
@@ -47,7 +55,7 @@ public final class IdentitySessions implements IdentitySessionCommands {
             boolean matches=credentials.verify(c.password(),verifier);
             if(!matches || account.isEmpty() || !account.get().active()
                 || account.get().activation()!=IdentityAccount.Activation.VERIFIED || !tx.eligibleRealm(account.get().id()))throw fail(INVALID_CREDENTIALS);
-            Instant time=now();var session=IdentitySession.open(UUID.randomUUID(),account.get(),time);
+            Instant time=now();var session=IdentitySession.open(UUID.randomUUID(),account.get(),time,lifetime);
             byte[] token=credentials.newRefreshToken(),digest=null;
             try {
                 digest=credentials.digest(token);
