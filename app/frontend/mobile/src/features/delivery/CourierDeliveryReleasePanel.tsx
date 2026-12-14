@@ -266,7 +266,12 @@ export function CourierDeliveryReleasePanel({ selected, service, onAssignmentFai
     {opened && notice ? <Text accessibilityRole="summary" style={styles.text}>{notice}</Text> : null}
     {opened && uncertain && <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => void execute()}><Text style={styles.action}>Khôi phục đúng yêu cầu đã lưu</Text></Pressable>}
     {workspace && labels && <View testID="delivery-release-workspace">
-      <Text accessibilityLiveRegion="polite" style={styles.heading}>Đã đối chiếu {workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện</Text>
+      {/* Scans belong to this session. A new login can have zero scans for an already confirmed load. */}
+      <Text accessibilityLiveRegion="polite" style={styles.heading}>
+        {workspace.completed ? `Đã bàn giao ${workspace.load.items.length} kiện`
+          : workspace.courierConfirmed ? `Đã kiểm đủ ${workspace.load.items.length} kiện`
+          : `Đã đối chiếu ${workspace.scans.parcelIds.length}/${workspace.load.items.length} kiện`}
+      </Text>
       {workspace.completed ? <><Text style={styles.text}>Đã hoàn tất bàn giao tại Station.</Text><Text selectable style={styles.text}>Mã bàn giao: {workspace.completed.movementId}</Text></>
         : workspace.courierConfirmed ? <Text style={styles.text}>Bạn đã xác nhận kiểm đủ tải. Chờ Station hoàn tất; người giữ kiện chưa được suy ra từ xác nhận này.</Text> : null}
       {editable && <>
