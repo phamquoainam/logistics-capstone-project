@@ -183,20 +183,34 @@ export function CourierDeliveryReleasePanel({ selected, service, onAssignmentFai
   }
   async function execute(input?: CourierReleaseInput) {
     if (running.current || !input && !uncertain || input && !workspace) return;
-    running.current = true; setBusy(true); setError(''); closeCamera(); setChecked(false);
+    running.current = true; setBusy(true); setError(''); setNotice(''); closeCamera(); setChecked(false);
+    let received = false;
     try {
       const result = input ? await service.command(workspace!, input) : await service.retry(uncertain!);
       if (!live.current) return;
+      received = true;
       setUncertain(null); setBarcode('');
       setWorkspace(undefined); setLabels(undefined);
-      setNotice(result.workspace.completed ? 'Station đã hoàn tất bàn giao. Biên nhận đã được ghi nhận.'
-        : result.workspace.courierConfirmed ? 'Đã xác nhận kiểm đủ tải. Đang chờ Station hoàn tất bàn giao.' : 'Đã đối chiếu kiện với tải được giao.');
-      if (result.workspace.load.reference.assignmentId === assignmentId) {
-        const full = await readLabels(result.workspace); if (live.current) { setWorkspace(result.workspace); setLabels(full); }
-      }
+      // Replay proves the original write, but its scans and canConfirm belong to the original session.
+      const current = result.receipt.replayed ? await service.detail(assignmentId) : result.workspace;
+      if (!live.current) return;
+      const full = await readLabels(current);
+      if (!live.current) return;
+      setWorkspace(current); setLabels(full);
+      setNotice(current.completed ? 'Station đã hoàn tất bàn giao. Biên nhận đã được ghi nhận.'
+        : current.courierConfirmed ? 'Đã xác nhận kiểm đủ tải. Đang chờ Station hoàn tất bàn giao.'
+        : result.receipt.replayed ? 'Đã khôi phục biên nhận. Số kiện đã quét tính theo phiên hiện tại.'
+        : 'Đã đối chiếu kiện với tải được giao.');
     } catch (failure) {
       if (live.current) {
-        setWorkspace(undefined); setLabels(undefined); setNotice(''); setError(message(failure));
+        setWorkspace(undefined); setLabels(undefined);
+        if (received) {
+          const reason = failure instanceof CourierApiError && [401, 403, 404, 409, 412].includes(failure.status)
+            ? message(failure) : 'Chưa tải được trạng thái hiện tại. Chọn “Làm mới nhận tải” để thử lại.';
+          setError(`Đã có biên nhận cho thao tác này. ${reason}`);
+          return;
+        }
+        setError(message(failure));
         try { const pending = await service.pending(); if (live.current) showPending(pending); }
         catch { if (live.current) { setUncertain(null); setError('Không thể xác minh thao tác đã lưu. Không gửi yêu cầu mới.'); } }
       }
@@ -266,7 +280,12 @@ export function CourierDeliveryReleasePanel({ selected, service, onAssignmentFai
     {opened && notice ? <Text accessibilityRole="summary" style={styles.text}>{notice}</Text> : null}
     {opened && uncertain && <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => void execute()}><Text style={styles.action}>Khôi phục đúng yêu cầu đã lưu</Text></Pressable>}
     {workspace && labels && <View testID="delivery-release-workspace">
-      <Text accessibilityLiveRegion="polite" style={styles.heading}>Đã đối chiếu {workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện</Text>
+      {/* Scans belong to this session. A new login can have zero scans for an already confirmed load. */}
+      <Text accessibilityLiveRegion="polite" style={styles.heading}>
+        {workspace.completed ? `Đã bàn giao ${workspace.load.items.length} kiện`
+          : workspace.courierConfirmed ? `Đã kiểm đủ ${workspace.load.items.length} kiện`
+          : `Đã đối chiếu ${workspace.scans.parcelIds.length}/${workspace.load.items.length} kiện`}
+      </Text>
       {workspace.completed ? <><Text style={styles.text}>Đã hoàn tất bàn giao tại Station.</Text><Text selectable style={styles.text}>Mã bàn giao: {workspace.completed.movementId}</Text></>
         : workspace.courierConfirmed ? <Text style={styles.text}>Bạn đã xác nhận kiểm đủ tải. Chờ Station hoàn tất; người giữ kiện chưa được suy ra từ xác nhận này.</Text> : null}
       {editable && <>

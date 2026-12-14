@@ -200,6 +200,50 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(manager.getSnapshot().status).toBe('AUTHENTICATED');
   });
 
+  test.each(['getMe', 'getSites'] as const)('a fast outage cannot mask a later %s authority denial', async endpoint => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    const unavailable = new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+    const denied = new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
+    let rejectRead!: (reason: Error) => void;
+    const delayed = new Promise<never>((_, reject) => { rejectRead = reject; });
+    if (endpoint === 'getMe') {
+      jest.mocked(api.getMe).mockReturnValueOnce(delayed);
+      jest.mocked(api.getSites).mockRejectedValueOnce(unavailable);
+    } else {
+      jest.mocked(api.getSites).mockReturnValueOnce(delayed);
+      jest.mocked(api.getMe).mockRejectedValueOnce(unavailable);
+    }
+    const result = manager.reloadContext().catch(error => error);
+    await Promise.resolve();
+    rejectRead(denied);
+    expect(await result).toBe(denied);
+    expect(manager.getSnapshot()).toMatchObject({ status: 'UNAUTHENTICATED', accountId: null, subject: null, sites: [] });
+    expect(manager.getAccessToken()).toBeNull();
+    expect(peek()).toBeNull();
+    expect(api.refresh).not.toHaveBeenCalled();
+  });
+
+  test('a Site outage alone keeps a current Courier signed in but cannot hide a foreign profile', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    const unavailable = new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+    jest.mocked(api.getSites).mockRejectedValue(unavailable);
+    await expect(manager.reloadContext()).rejects.toBe(unavailable);
+    expect(manager.getSnapshot().status).toBe('AUTHENTICATED');
+    expect(peek()).toBe(VALID_SESSION.refreshToken);
+    jest.mocked(api.getMe).mockResolvedValueOnce({
+      accountId: '22222222-2222-4222-8222-222222222222', displayName: 'Other Courier', securityVersion: 1,
+    });
+    await expect(manager.reloadContext()).rejects.toBeInstanceOf(CourierApiError);
+    expect(manager.getSnapshot()).toMatchObject({ status: 'UNAUTHENTICATED', accountId: null, subject: null, sites: [] });
+    expect(peek()).toBeNull();
+  });
+
   test('ignores an old profile mismatch that resolves after logout and a verified new login', async () => {
     const api = createMockApi();
     const { store, peek } = createMemoryTokenStore();
@@ -325,17 +369,47 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(peek()).toBeNull();
   });
 
-  test('authenticated Scan stays unavailable without a registered producer and can return Home', async () => {
+  test.each(['empty', 'unavailable'] as const)('Scan keeps delivery reachable when Handover is %s without submitting a command', async state => {
     const api = createMockApi();
+    if (state === 'unavailable') {
+      jest.mocked(api.getCourierHandovers).mockRejectedValueOnce(
+        new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' }),
+      );
+    }
     const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
-    const screen = await render(<App api={api} tokenStore={store} />);
+    const operations = { getPending: jest.fn(async () => null), setPending: jest.fn(), clearPending: jest.fn() };
+    const screen = await render(<App api={api} tokenStore={store} linehaulOperationStore={operations} />);
     await screen.findByTestId('home-tasks-empty');
     await fireEvent.press(screen.getByTestId('tab-scan'));
     expect(await screen.findByTestId('scan-unavailable')).toBeOnTheScreen();
     expect(screen.queryByText(/Fixture M0|ASG-M0|PKG-M0|JPG mẫu/)).toBeNull();
     expect(screen.queryByTestId('request-camera-button')).toBeNull();
     expect(screen.queryByTestId('upload-evidence-button')).toBeNull();
-    await fireEvent.press(screen.getByTestId('tab-home'));
+    expect(api.getCourierHandovers).not.toHaveBeenCalled();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Mở chuyến bàn giao' }));
+    if (state === 'unavailable') {
+      expect(await screen.findByText(/Chưa đọc được tuyến bàn giao/)).toBeOnTheScreen();
+      expect(screen.queryByTestId('handover-empty')).toBeNull();
+      expect(screen.getByTestId('handover-refresh')).toBeEnabled();
+    } else {
+      expect(await screen.findByTestId('handover-empty')).toBeOnTheScreen();
+    }
+    expect(screen.getByTestId('tab-handover')).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
+    expect(screen.queryByTestId('handover-camera')).toBeNull();
+    expect(api.getCourierHandovers).toHaveBeenCalledTimes(1);
+    expect(api.scanCourierHandover).not.toHaveBeenCalled();
+    expect(operations.getPending).toHaveBeenCalledTimes(1);
+    expect(operations.setPending).not.toHaveBeenCalled();
+    expect(operations.clearPending).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('tab-scan'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Mở phân công giao hàng' }));
+    expect(screen.getByTestId('tab-home')).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('scan-unavailable')).toBeNull();
+    expect(screen.queryByTestId('handover-error')).toBeNull();
     expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
   });
 
@@ -394,6 +468,81 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     await screen.findByTestId('courier-email-input');
     expect(screen.getByText(/Quyền truy cập đã bị thu hồi/i)).toBeOnTheScreen();
     expect(peek()).toBeNull();
+  });
+
+  test('a revoked Courier loses the private Profile before the device finishes clearing credentials', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.press(await screen.findByTestId('tab-profile'));
+    expect(screen.getByText(VALID_SESSION.accountId)).toBeOnTheScreen();
+
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const clear = store.clearRefreshToken;
+    const clearing = jest.spyOn(store, 'clearRefreshToken').mockImplementationOnce(async () => {
+      await pending;
+      await clear();
+    });
+    // The denial must also take effect before the other context read completes.
+    jest.mocked(api.getSites).mockImplementationOnce(async () => {
+      await pending;
+      return { items: [] };
+    });
+    jest.mocked(api.getMe).mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }));
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+    try {
+      expect(clearing).toHaveBeenCalledTimes(1);
+      expect(peek()).not.toBeNull();
+      expect(screen.queryByText(VALID_SESSION.accountId)).toBeNull();
+      expect(screen.queryByText('Nguyễn Văn Courier')).toBeNull();
+      expect(screen.queryByTestId('tab-profile')).toBeNull();
+      expect(screen.queryByTestId('courier-primary-submit')).toBeNull();
+      expect(screen.getByText('Đang đăng xuất…')).toBeOnTheScreen();
+    } finally {
+      await act(async () => { release(); await pending; });
+    }
+    expect(await screen.findByTestId('courier-email-input')).toBeOnTheScreen();
+    expect(screen.getByText(/quyền truy cập đã bị thu hồi/i)).toBeOnTheScreen();
+    expect(peek()).toBeNull();
+  });
+
+  test('a 401 followed by an unreadable device credential cannot leave the Courier shell authenticated', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    const previous = manager.captureCurrentSession(VALID_SESSION.accountId);
+    jest.spyOn(store, 'getRefreshToken').mockRejectedValueOnce(new Error('private storage detail'));
+    const protectedRead = jest.fn().mockRejectedValue(new CourierApiError({ status: 401, code: 'SESSION_INVALID' }));
+    await expect(manager.runAuthenticated(protectedRead)).rejects.toBeDefined();
+    expect(manager.getSnapshot()).toMatchObject({
+      status: 'UNAUTHENTICATED', accountId: null, subject: null, sites: [],
+      notice: expect.stringMatching(/không thể đọc phiên/i),
+    });
+    expect(manager.getSnapshot().notice).not.toMatch(/private storage detail|hết hạn|thu hồi/i);
+    expect(manager.getAccessToken()).toBeNull();
+    expect(previous).toThrow();
+    expect(peek()).toBeNull();
+    await expect(manager.runAuthenticated(protectedRead)).rejects.toMatchObject({ code: 'SESSION_INVALID' });
+    expect(protectedRead).toHaveBeenCalledTimes(1);
+    expect(api.refresh).not.toHaveBeenCalled();
+  });
+
+
+  test('a failed secure read at startup explains the device issue without claiming expiry or local deletion', async () => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    jest.spyOn(store, 'getRefreshToken').mockRejectedValueOnce(new Error('private read detail'));
+    jest.spyOn(store, 'clearRefreshToken').mockRejectedValueOnce(new Error('private erase detail'));
+    const screen = await render(<App api={api} tokenStore={store} />);
+
+    await screen.findByTestId('courier-email-input');
+    expect(screen.getByText(/không thể đọc phiên/i)).toBeOnTheScreen();
+    expect(screen.getByText(/không thể xóa thông tin đăng nhập/i)).toBeOnTheScreen();
+    expect(screen.queryByText(/private read|private erase|hết hạn|thu hồi/i)).toBeNull();
+    expect(screen.queryByTestId('tab-profile')).toBeNull();
+    expect(api.refresh).not.toHaveBeenCalled();
   });
 
   test('logout cuts off private data and new work even while SecureStore is still reading', async () => {

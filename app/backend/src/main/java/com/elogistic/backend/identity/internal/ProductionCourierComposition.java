@@ -16,8 +16,14 @@ public final class ProductionCourierComposition {
     public record Services(CourierAdmission admission,StaffRequestContext requests,ProductionCourierGuard guard,StaffInvitationDeliveryWorker delivery,StaffInvitationDeliveryWorker recoveryDelivery){}
     public static Services create(DataSource source,ProductionAccessTokens tokens,InvitationProtection protection,
             IdentityRateLimiter limiter,SmtpCustomerDelivery transport,Clock clock,BooleanSupplier available){
+        return create(source, tokens, protection, limiter, transport, clock, available,
+            com.elogistic.backend.identity.internal.domain.IdentitySession.ABSOLUTE);
+    }
+    static Services create(DataSource source, ProductionAccessTokens tokens, InvitationProtection protection,
+            IdentityRateLimiter limiter, SmtpCustomerDelivery transport, Clock clock, BooleanSupplier available,
+            Duration lifetime) {
         var requests=new ProductionCourierRequestAdmission(limiter);
-        var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),requests,clock);
+        var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),requests,clock,lifetime);
         CustomerAccessVerifier verifier=encoded->{var claim=tokens.verify(encoded);return new CustomerAccessVerifier.Claim(claim.sessionId(),claim.accountId(),claim.authVersion(),claim.issuedAt(),claim.expiresAt());};
         var admission=new JdbcCourierAdmission(source,verifier,requests,clock);
         var authentication=new ProductionCourierAuthenticationHttp(sessions,JdbcStaffInvitationActivation.courier(source,protection,clock),new JdbcCourierRecovery(source,protection,clock),limiter,tokens,clock);

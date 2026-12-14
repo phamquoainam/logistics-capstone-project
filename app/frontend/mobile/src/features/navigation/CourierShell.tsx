@@ -66,7 +66,10 @@ export function CourierShell({
             deliveryCompletion={deliveryCompletion}
           />
         ) : activeTab === 'SCAN' ? (
-          <ScannerEvidenceScreen />
+          <ScannerEvidenceScreen
+            onOpenDelivery={snapshot.accountId && deliveryAssignments ? () => setActiveTab('HOME') : undefined}
+            onOpenHandover={snapshot.accountId ? () => setActiveTab('HANDOVER') : undefined}
+          />
         ) : activeTab === 'HANDOVER' ? (
           snapshot.accountId ? (
             <CourierLinehaulHandoverScreen

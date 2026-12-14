@@ -44,6 +44,23 @@ test('damage must partition remaining expected set and cannot be confirmed throu
   expect(() => parseReceivingWorkspace({ ...w, canConfirm: true }, site)).toThrow();
   expect(() => parseReceivingWorkspace({ ...w, reconciliation: { ...w.reconciliation, missingParcelIds: [parcel, second] } }, site)).toThrow();
 });
+test('damage recovery requires the submitted scan and an open case for that same parcel', () => {
+  const w = scannedFixture();
+  const command = { tripId: w.trip.id, expectedVersion: w.trip.version, scan: null, scanIds: [id(21), id(22)], damagedParcelIds: [parcel] };
+  const receipt = { operationId: id(40), targetId: w.trip.id, operation: 'RECEIVING_RECONCILE', committedVersion: w.trip.version, outcome: 'COMMITTED', replayed: true };
+  const read = (scanIds = command.scanIds) => parseReceivingResult({ workspace: w, receipt }, site, id(40), 'RECONCILE', { ...command, scanIds });
+  expect(() => read()).toThrow('RESPONSE_INVALID');
+  w.reconciliation.damagedParcelIds = [parcel];
+  w.reconciliation.validScannedParcelIds = [];
+  w.canConfirm = false;
+  w.reconciliation.discrepancies = [{ id: id(30), kind: 'DAMAGED', parcelId: second, extraLocator: null, state: 'OPEN', recordedAt: stamp }];
+  expect(() => read()).toThrow('RESPONSE_INVALID');
+  w.reconciliation.discrepancies[0].parcelId = parcel;
+  expect(() => read([id(21)])).toThrow('RESPONSE_INVALID');
+  expect(() => read([id(22), id(99)])).toThrow('RESPONSE_INVALID');
+  expect(read().receipt.replayed).toBe(true);
+});
+
 test('original-key receipts bind requested command version refs and fresh201/replay bodies identically', () => {
   const command = { tripId: id(3), expectedVersion: 5, scan: null, scanIds: [id(21), id(22)], damagedParcelIds: null };
   const receipt = { operationId: id(40), targetId: id(3), operation: 'RECEIVING_CONFIRM', committedVersion: 6, outcome: 'COMMITTED', replayed: false };

@@ -223,3 +223,65 @@ test('Workforce displays active and revoked transfer grants without hiding site 
   await expect(revoked.getByRole('button')).toHaveCount(0);
   await expect(page.getByLabel('Quyền được cấp').locator('option[value="TRANSFER_REROUTE"]')).toHaveText('Đổi tuyến chuyến trung chuyển');
 });
+
+// A lost response must not turn an unrelated receipt into a successful revocation.
+for (const scenario of ['denied', 'recovered'] as const) {
+  test('Workforce receipt recovery after a lost site revocation is ' + scenario, async ({ context, page }) => {
+    await fixture(context);
+    const staff = { accountId: target, displayName: 'Synthetic Courier', maskedEmail: 'c•••@example.invalid', purpose: 'COURIER', accountStatus: 'ACTIVE', version: 8 };
+    const siteId = '40000000-0000-4000-8000-000000000001';
+    const grant = { id: other, accountId: target, siteId, permission: 'SITE_READ', state: 'ACTIVE', effectiveFrom: new Date(Date.now() - 60000).toISOString(), effectiveTo: new Date(Date.now() + 3600000).toISOString(), version: 1 };
+    const root = '/api/v1/admin/workforce';
+    const writes: string[] = [];
+    let lookups = 0;
+    await context.route(origin + root + '**', route => {
+      const request = route.request(), path = new URL(request.url()).pathname;
+      const reply = (json: object, status = 200) => route.fulfill({ status, headers: { 'Cache-Control': 'no-store' }, json });
+      if (request.method() === 'POST' && path === root + '/' + target + '/sites/' + other + '/revoke') {
+        writes.push(request.headers()['idempotency-key']);
+        return route.abort('failed');
+      }
+      if (path === root + '-commands/' + writes[0]) {
+        lookups++;
+        if (scenario === 'denied') return reply({ code: 'AUTHORITY_REQUIRED' }, 403);
+        if (lookups === 1) return reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
+        return reply({ operationId: writes[0], targetId: target, operation: lookups === 2 ? 'GRANT_SITE' : 'REVOKE_SITE', committedVersion: 9, outcome: 'COMMITTED', replayed: lookups !== 3 });
+      }
+      const current = writes.length ? { ...staff, version: 9 } : staff;
+      if (path === root) return reply({ items: [current], nextCursor: null });
+      if (path === root + '/' + target) return route.fulfill({ headers: { 'Cache-Control': 'no-store', ETag: '"v' + current.version + '"' }, json: current });
+      if (path === root + '/' + target + '/sites') return reply({ items: [writes.length ? { ...grant, state: 'REVOKED', version: 2 } : grant] });
+      return reply({}, 404);
+    });
+    await page.goto(origin + '/admin/security/staff?tab=workforce');
+    await page.getByRole('row').filter({ hasText: staff.displayName }).getByRole('button', { name: 'Chi tiết' }).click();
+    await page.getByRole('button', { name: 'Thu hồi', exact: true }).click();
+    await page.getByLabel('Lý do thu hồi', { exact: true }).fill('Synthetic scope withdrawal');
+    await page.getByLabel(/Xác nhận thu hồi quyền/).check();
+    await page.getByRole('button', { name: 'Xác nhận thu hồi', exact: true }).click();
+    const lookup = page.getByRole('button', { name: 'Kiểm tra kết quả' });
+    await lookup.click();
+    if (scenario === 'denied') {
+      await expect(page.getByRole('alert')).toContainText('không còn quyền');
+      await expect(page.getByText(staff.displayName, { exact: true })).toHaveCount(0);
+      await expect(page.getByText(siteId, { exact: true })).toHaveCount(0);
+      await expect(page.getByLabel('Lý do thu hồi', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu' })).toHaveCount(0);
+    } else {
+      await expect(page.getByRole('alert')).toContainText('Không tìm thấy');
+      for (let i = 0; i < 2; i++) {
+        await lookup.click();
+        await expect(page.getByRole('alert')).toContainText('Phản hồi chưa hợp lệ');
+        await expect(page.getByText(writes[0], { exact: true })).toBeVisible();
+      }
+      await lookup.click();
+      await expect(page.getByRole('status')).toContainText(writes[0]);
+      await expect(lookup).toHaveCount(0);
+      const row = page.getByRole('row').filter({ hasText: siteId });
+      await expect(row).toContainText('Đã thu hồi');
+      await expect(row.getByRole('button')).toHaveCount(0);
+    }
+    expect(writes).toHaveLength(1);
+    expect(lookups).toBe(scenario === 'denied' ? 1 : 4);
+  });
+}

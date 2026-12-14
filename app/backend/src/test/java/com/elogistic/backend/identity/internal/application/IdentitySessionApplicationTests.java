@@ -48,6 +48,41 @@ class IdentitySessionApplicationTests {
         try(var r=app.loginIdentity(login("legacy"))) {assertEquals(A,r.access().accountId());assertEquals(NOW.plusSeconds(900),r.access().expiresAt());assertEquals(NOW.plusSeconds(28800),r.absoluteExpiresAt());}
         verify(tx).insertSession(any());verify(tx).insertRefresh(any(),isNull(),any(),any(),eq(NOW));verify(tx).audit(A,REQUEST,"IDENTITY_LOGIN",NOW);
     }
+    @Test void shorterStaffLifetimeBindsLoginRotationAndExactExpiry() {
+        var lifetime = Duration.ofSeconds(120);
+        var deadline = NOW.plus(lifetime);
+        var clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        for (Duration invalid : List.of(Duration.ZERO, Duration.ofSeconds(-1), IdentitySession.ABSOLUTE.plusSeconds(1)))
+            assertThrows(IllegalArgumentException.class,()->IdentitySessions.staff(store,crypto,admission,clock,invalid));
+        when(tx.findUsername("session@example.invalid")).thenReturn(Optional.of(A));
+        var staff = IdentitySessions.staff(store,crypto,admission,clock,lifetime);
+        try (var r = staff.loginIdentity(new Login("session@example.invalid","legacy",REQUEST))) {
+            assertEquals(deadline,r.access().expiresAt());
+            assertEquals(deadline,r.absoluteExpiresAt());
+        }
+        var saved = org.mockito.ArgumentCaptor.forClass(IdentitySession.class);
+        verify(tx).insertSession(saved.capture());
+        var issued = saved.getValue();
+        assertEquals(deadline,issued.idleExpiresAt());
+        assertEquals(deadline,issued.absoluteExpiresAt());
+        assertEquals(deadline,issued.activity(account,IdentitySession.Activity.USER_ACTION,NOW.plusSeconds(60)).idleExpiresAt());
+        verify(tx).insertRefresh(any(),isNull(),eq(issued),any(),eq(NOW));
+        when(tx.findRefresh(any())).thenReturn(Optional.of(new IdentitySessionStore.Refresh(TID,issued.id(),deadline,null,null)));
+        when(accounts.sessionAccount(issued.id())).thenReturn(Optional.of(A));
+        when(accounts.lockSession(issued.id())).thenReturn(Optional.of(issued));
+        var family = RefreshFamily.issue(issued,account,TID,NOW);
+        when(tx.family(issued)).thenReturn(Optional.of(family));
+        var lastSecond = IdentitySessions.staff(store,crypto,admission,Clock.fixed(deadline.minusSeconds(1),ZoneOffset.UTC),lifetime);
+        try (var t = token(); var rotated = lastSecond.refreshIdentity(t)) {
+            assertEquals(deadline,rotated.absoluteExpiresAt());
+            assertEquals(deadline,rotated.access().expiresAt());
+        }
+        verify(tx).insertRefresh(any(),eq(TID),eq(issued),any(),eq(deadline.minusSeconds(1)));
+        var expired = IdentitySessions.staff(store,crypto,admission,Clock.fixed(deadline,ZoneOffset.UTC),lifetime);
+        try (var t = token()) { rejected(SESSION_INVALID,()->expired.refreshIdentity(t)); }
+        verify(tx,times(2)).insertRefresh(any(),any(),any(),any(),any());
+        verify(tx,never()).revokeFamily(any(),any());
+    }
     @Test void wrongPasswordHasNoWrites() {
         when(crypto.verify(anyString(),any())).thenReturn(false);rejected(INVALID_CREDENTIALS,()->app.loginIdentity(login("legacy")));verify(tx,never()).insertSession(any());
     }

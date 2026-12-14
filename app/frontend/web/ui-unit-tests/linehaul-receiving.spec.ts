@@ -97,6 +97,32 @@ test('lost confirmation recovers original receipt while failed current read neve
   await expect(page.getByRole('cell', { name: 'Hiện giữ tại điểm đích', exact: true })).toHaveCount(0);await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true })).toHaveCount(0);
   expect(s.writes.filter(w => 'scanIds' in w.body)).toHaveLength(1);
 });
+test('a reconciliation receipt missing the reported damage cannot unlock confirmation', async ({ page }) => {
+  const s = state();
+  await fixture(page, s);
+  await open(page);
+  await scanFirst(page);
+  const barcode = s.w.trip.items[0].barcode;
+  await page.getByRole('checkbox', { name: 'Hư hỏng ' + barcode, exact: true }).check();
+  let originalKey = '';
+  await page.route('**/receiving/reconciliations*', async route => {
+    originalKey = route.request().headers()['idempotency-key'];
+    await route.fulfill({ status: 201, headers: { 'Cache-Control': 'no-store' }, json: {
+      workspace: s.w,
+      receipt: { operationId: originalKey, targetId: s.w.trip.id, operation: 'RECEIVING_RECONCILE',
+        committedVersion: s.w.trip.version, outcome: 'COMMITTED', replayed: false },
+    } });
+  }, { times: 1 });
+  await page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch' }).click();
+  await expect(page.getByRole('button', { name: 'Tra cứu yêu cầu gốc' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Biên nhận yêu cầu' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Xác nhận nhận/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Thử lại đúng yêu cầu' }).click();
+  await expect(page.getByRole('row').filter({ hasText: barcode })).toContainText('Hồ sơ hư hỏng đang mở');
+  expect(s.writes.at(-1)).toMatchObject({ key: originalKey, body: { damagedParcelIds: [parcel] } });
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 0 kiện hợp lệ' })).toBeDisabled();
+});
+
 test('recorded damaged Parcel stays unreceived and cannot be included in confirmation', async ({ page }) => {
   const s = state();await fixture(page, s);await open(page);await scanFirst(page);await page.getByRole('checkbox', { name: 'Hư hỏng ' + s.w.trip.items[0].barcode, exact: true }).check();
   await expect(page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true })).toBeDisabled();await page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true }).click();
