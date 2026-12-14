@@ -140,7 +140,20 @@ export class CourierDeliveryCompletionService {
       const original = this.guard();
       const pending = await this.recoveryIntent(expected, original);
       const detail = await this.read(pending.reference,original);
-      if (pending.prior?.kind==='UPLOAD' && detail.acceptedPodId===pending.prior.input.podId && pending.kind!=='COMPLETE') {
+      // The read can outlive the displayed intent. Only resolve the exact request
+      // still in the journal, even if another request targets the same parcel.
+      await this.recoveryIntent(pending, original);
+      if (pending.kind === 'COMPLETE') {
+        if (detail.acceptedPodId !== pending.input.podId) {
+          throw new CourierApiError({ status: 409, code: 'STATE_CONFLICT' });
+        }
+        if (detail.state === 'DELIVERED') {
+          await this.configured().store.clearPending();
+          original.requireCurrent();
+        }
+        return detail;
+      }
+      if (pending.prior?.kind==='UPLOAD' && detail.acceptedPodId===pending.prior.input.podId) {
         // Accepted evidence is immutable: the replacement can no longer supersede
         // this original. Keep the original upload key until cleanup is journaled.
         const {prior,...base}=pending;
