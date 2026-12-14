@@ -5,6 +5,8 @@ import com.elogistic.backend.dispatch.api.CarrierNetworkCommands;
 import com.elogistic.backend.merchant.api.CoverageAdministration;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcCoverageAdministration;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkCommands;
+import com.elogistic.backend.dispatch.api.CarrierNetworkReads;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkReads;
 import com.elogistic.backend.identity.api.*;
 import com.elogistic.backend.identity.api.admin.*;
 import com.elogistic.backend.identity.internal.application.IdentitySessions;
@@ -66,6 +68,8 @@ final class NetworkRegistryPostgresCases {
                 UUID linkKey=UUID.randomUUID();var activeLink=new CarrierNetworkCommands.LinkInput(created.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",start.plusSeconds(120),null);
                 var linked=authority.executeNetwork(request,c->registry.createLink(c,linkKey,activeLink,"Owned directed Station to Hub"));assertFalse(linked.replayed());
                 assertTrue(authority.executeNetwork(request,c->registry.createLink(c,linkKey,activeLink,"Owned directed Station to Hub")).replayed());
+                var adminReads = new JdbcAdminAdmission(source, requests, () -> request, policy, Clock.systemUTC());
+                verifyNetworkEffectiveTime(source, adminReads, created.targetId(), linked.targetId(), start);
                 stationNetworkProjection(source,created.targetId(),hub.targetId(),linked.targetId(),start.plusSeconds(180));
                 var reverse=new CarrierNetworkCommands.LinkInput(hub.targetId(),created.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-B1","SIM-DROP-B1",start.plusSeconds(150),null);
                 assertEquals(1,authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),reverse,"Owned mapped Hub origin")).committedVersion());
@@ -367,6 +371,45 @@ final class NetworkRegistryPostgresCases {
     }
     /** SQL/ACL component test on genuine registry outputs. The held pair/clock are scoped
      * fixtures here; this does not claim issued OPS/Inventory or Sorting runtime acceptance. */
+    private static void verifyNetworkEffectiveTime(javax.sql.DataSource source, AdminAdmission admission,
+            UUID station, UUID link, Instant start) {
+        // Station v2 is inactive at +60s. It reopens at +90s, then the first link starts at +120s.
+        // Advance the business clock between projection queries, keeping the real session clock.
+        for (boolean list : List.of(false, true)) {
+            Clock clock = new Clock() {
+                private Instant now = start.plusSeconds(60);
+                public ZoneId getZone() { return ZoneOffset.UTC; }
+                public Clock withZone(ZoneId zone) { return Clock.fixed(now, zone); }
+                public Instant instant() {
+                    Instant current = now;
+                    now = start.plusSeconds(120);
+                    return current;
+                }
+            };
+            var network = new JdbcCarrierNetworkReads(source, clock);
+            for (long version : List.of(2L, 3L)) {
+                var snapshot = admission.execute(context -> {
+                    CarrierNetworkReads.Access access = () -> {
+                        admission.requireCurrent(context);
+                        context.require(AdminReadContext.ENTRY);
+                        context.require(AdminReadContext.NETWORK);
+                    };
+                    if (!list) return network.site(access, station);
+                    var page = network.sites(access, new CarrierNetworkReads.SiteQuery(null, "STATION", "SIM-A1", 0, 10));
+                    assertEquals(1, page.total());
+                    assertEquals(1, page.items().size());
+                    return page.items().getFirst();
+                });
+                assertEquals(station, snapshot.id());
+                assertEquals(version, snapshot.version());
+                assertEquals(version == 2 ? "INACTIVE" : "ACTIVE", snapshot.state());
+                assertEquals(version == 2 ? List.of() : List.of(link),
+                    snapshot.outgoing().stream().map(CarrierNetworkReads.SiteLink::id).toList(),
+                    "Site and links must share one effective instant per " + (list ? "list" : "detail"));
+            }
+        }
+    }
+
     private static void stationNetworkProjection(javax.sql.DataSource source,UUID origin,UUID destination,UUID link,Instant at){
         var jdbc=new JdbcTemplate(source);
         var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
