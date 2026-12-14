@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import { CourierLinehaulHandoverScreen } from '../src/features/handover/CourierLinehaulHandoverScreen';
@@ -10,7 +10,7 @@ import { createCourierNativeApiClient, type NativeSession } from '../src/platfor
 import type { PendingCourierLinehaulOperation } from '../src/platform/secure-storage/courierLinehaulOperationStorage';
 
 jest.mock('expo-camera', () => ({
-  CameraView: () => null,
+  CameraView: jest.requireActual('react-native').View,
   useCameraPermissions: () => [{ granted: false }, jest.fn(async () => ({ granted: false }))],
 }));
 
@@ -67,7 +67,7 @@ function response(value: unknown, status = 200, headers: Record<string, string> 
   });
 }
 
-async function setup(initialPending: PendingCourierLinehaulOperation | null = null) {
+async function setup(initialPending: PendingCourierLinehaulOperation | null = null, items = current.trip.items) {
   let pending = initialPending;
   let refreshToken: string | null = null;
   let detail = current;
@@ -75,7 +75,7 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
   let nextOperation = 0;
   let handover: CourierRoutedHandoverWorkspace = {
     schemaVersion: 'LINEHAUL_HANDOVER_ROUTING_2',
-    trip: { ...current.trip, state: 'ASSIGNED', version: 2 },
+    trip: { ...current.trip, state: 'ASSIGNED', version: 2, items },
     scans: { sealVerified: false, parcelIds: [] }, driverConfirmed: false, handover: null, canHandover: true,
     effectiveRoute: { ...currentRoute, tripVersion: 2 },
   };
@@ -103,7 +103,12 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
       const body = JSON.parse(String(options?.body));
       const confirm = path.endsWith('/confirmations');
       if (confirm) handover = { ...handover, driverConfirmed: true };
-      else handover = { ...handover, scans: { sealVerified: true, parcelIds: body.kind === 'SEAL' ? [] : [parcelId] } };
+      else if (body.kind === 'SEAL') handover = { ...handover, scans: { sealVerified: true, parcelIds: [] } };
+      else {
+        const item = handover.trip.items.find(candidate => candidate.barcode === body.value);
+        if (!item) throw new Error('Unexpected parcel');
+        handover = { ...handover, scans: { ...handover.scans, parcelIds: [...handover.scans.parcelIds, item.parcelId] } };
+      }
       return response({
         workspace: handover,
         receipt: { operationId: new Headers(options?.headers).get('Idempotency-Key'), targetId: tripId,
@@ -402,6 +407,70 @@ describe('Courier route-aware transport contract', () => {
     expect(screen.getByTestId('transport-trip-' + id(1))).toBeOnTheScreen();
     expect(screen.getByTestId('transport-trip-' + tripId)).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
   });
+
+  test('keeps one routed camera through Seal and two labels, ignoring stale callbacks and repeated frames', async () => {
+    const first = current.trip.items[0];
+    const second = { ...first, parcelId: id(18), barcode: 'AP-P-' + id(18).replaceAll('-', '') };
+    const fixture = await setup(null, [first, second]);
+    const camera = jest.requireMock('expo-camera');
+    const permission = jest.spyOn(camera, 'useCameraPermissions').mockReturnValue([{ granted: true }, jest.fn()]);
+    try {
+      const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={fixture.service} />);
+      const preview = await screen.findByTestId('handover-camera');
+      const callback = () => screen.getByTestId('handover-camera').props.onBarcodeScanned as
+        (event: { data: string }) => Promise<void>;
+      const scans = () => fixture.fetcher.mock.calls.filter(([url]) => String(url).includes('/handover/scans'));
+      const sealFrame = callback();
+      await act(async () => sealFrame({ data: sealId }));
+      expect(screen.getByText('Đã quét 0 / 2 kiện.')).toBeOnTheScreen();
+      const beforeFirst = callback();
+      await act(async () => beforeFirst({ data: sealId }));
+      expect(screen.queryByTestId('handover-error')).toBeNull();
+      const detail = fixture.service.getHandover.bind(fixture.service);
+      let resume!: () => void;
+      const paused = new Promise<void>(resolve => { resume = resolve; });
+      const read = jest.spyOn(fixture.service, 'getHandover').mockImplementationOnce(async trip => {
+        await paused;
+        return detail(trip);
+      });
+      let updating!: Promise<void>;
+      await act(async () => { updating = beforeFirst({ data: first.barcode }); });
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      expect(screen.getByTestId('handover-camera') === preview).toBe(true);
+      const duringReload = callback();
+      await act(async () => duringReload({ data: second.barcode }));
+      expect(scans()).toHaveLength(2);
+      await act(async () => { resume(); await updating; });
+      expect(screen.getByText('Đã quét 1 / 2 kiện.')).toBeOnTheScreen();
+      expect(screen.getByTestId('handover-camera') === preview).toBe(true);
+      await act(async () => {
+        await sealFrame({ data: sealId });
+        await beforeFirst({ data: first.barcode });
+        await duringReload({ data: second.barcode });
+        await callback()({ data: first.barcode });
+      });
+      expect(scans()).toHaveLength(2);
+      expect(screen.queryByTestId('handover-error')).toBeNull();
+      await act(async () => {
+        const ready = callback();
+        await Promise.all([ready({ data: first.barcode }), ready({ data: second.barcode })]);
+      });
+      expect(screen.queryByTestId('handover-camera')).toBeNull();
+      expect(screen.getByTestId('handover-courier-confirm')).toBeDisabled();
+      expect(scans().map(([, options]) => JSON.parse(String(options?.body)))).toEqual([
+        { kind: 'SEAL', value: sealId, routing: routeReference },
+        { kind: 'PARCEL', value: first.barcode, routing: routeReference },
+        { kind: 'PARCEL', value: second.barcode, routing: routeReference },
+      ]);
+      const headers = scans().map(([, options]) => new Headers(options?.headers));
+      expect(headers.every(h => h.get('If-Match') === '"i2"')).toBe(true);
+      expect(new Set(headers.map(h => h.get('Idempotency-Key'))).size).toBe(3);
+      expect(fixture.pending()).toBeNull();
+    } finally {
+      permission.mockRestore();
+    }
+  });
+
 
   test('uses manual Seal and Parcel inputs with routed Handover and sends the exact proof for each step', async () => {
     const fixture = await setup();
