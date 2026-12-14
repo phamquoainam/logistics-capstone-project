@@ -21,6 +21,67 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Real owning commands/Identity/PG after genuine fresh Booking and two receiving legs.
  * Token verifier and scan observations remain component fixtures, never Mobile/UAT. */
 final class DeliveryAssignmentNativePostgresCases {
+    /** DSP-01-N03: two independently admitted dispatchers contend for the same physical load. */
+    private static DeliveryAssignments.Assignment raceDispatchers(AdminOnboardingPostgresFixture fixture,
+            DataSource source, CurrentLegCommandPostgresCases.Scope scope, IdentitySessions sessions,
+            String password, UUID site, UUID staff, JdbcOperationalStaffAdmission issuer,
+            DeliveryAssignmentCommands commands, JdbcDestinationDeliveryFacts physical,
+            List<DeliveryAssignments.Item> items, UUID driver, UUID other) throws Exception {
+        String email = "second-dispatcher-" + UUID.randomUUID() + "@example.invalid";
+        UUID colleague = AssignmentPermissionCompatibilityPostgresCases.activate(source, fixture, scope.workforce(),
+                scope.request(), email, password, WorkforceCommands.Purpose.OPERATIONS);
+        assertNotEquals(staff, colleague);
+        // V86 requires the inventory and receiving reads for the physical eligibility check.
+        for (String permission : List.of("SITE_READ", "STATION_INVENTORY_READ", "RECEIVING_READ",
+                "DELIVERY_ELIGIBILITY_READ", "DELIVERY_ASSIGNMENT_READ", "DELIVERY_ASSIGNMENT_WRITE")) {
+            LinehaulPlanningCommandPostgresCases.grant(source, scope.request(), colleague, site, permission,
+                    scope.until(), scope.administration(), scope.workforce(), scope.assignments());
+        }
+        try (var login = sessions.loginIdentity(new IdentitySessionCommands.Login(email, password, UUID.randomUUID()));
+             var pool = Executors.newFixedThreadPool(2)) {
+            var peer = StationSortingCommandPostgresCases.admission(source, login.access());
+            record Dispatch(UUID actor, JdbcOperationalStaffAdmission admission, UUID target) {}
+            var entrants = List.of(new Dispatch(staff, issuer, driver), new Dispatch(colleague, peer, other));
+            var ready = new CyclicBarrier(2);
+            var attempts = new ArrayList<Future<DeliveryAssignments.Result>>();
+            for (var entrant : entrants) {
+                attempts.add(pool.submit(() -> {
+                    var admission = entrant.admission();
+                    var eligible = admission.execute("scoped-issued-ops", UUID.randomUUID(), c -> {
+                        var access = ops(admission, c);
+                        assertEquals(entrant.actor(), access.accountId());
+                        return physical.list(access, site, null, null, 50, view -> view.page().items().stream()
+                                .map(i -> new DeliveryAssignments.Item(new StationParcelReads.Binding(i.parcelId(), i.shipmentId()),
+                                        i.custodyVersion())).toList());
+                    });
+                    assertEquals(Set.copyOf(items), Set.copyOf(eligible));
+                    ready.await(10, TimeUnit.SECONDS);
+                    try {
+                        return admission.execute("scoped-issued-ops", UUID.randomUUID(), c -> {
+                            var access = ops(admission, c);
+                            assertEquals(entrant.actor(), access.accountId());
+                            return commands.execute(access, site, UUID.randomUUID(),
+                                    new DeliveryAssignments.Create(entrant.target(), items));
+                        });
+                    } catch (DeliveryAssignments.Failure denied) {
+                        assertEquals(DeliveryAssignments.Code.STATE_CONFLICT, denied.code());
+                        return null;
+                    }
+                }));
+            }
+            var first = attempts.getFirst().get(30, TimeUnit.SECONDS);
+            var second = attempts.getLast().get(30, TimeUnit.SECONDS);
+            assertNotEquals(first == null, second == null, "Exactly one dispatcher must win");
+            var winner = first != null ? first : second;
+            assertFalse(winner.receipt().replayed());
+            assertEquals(first != null ? driver : other, winner.assignment().courierId());
+            assertEquals(site, winner.assignment().siteId());
+            assertEquals(DeliveryAssignments.State.ASSIGNED, winner.assignment().state());
+            assertEquals(1, winner.assignment().version());
+            assertEquals(Set.copyOf(items), Set.copyOf(winner.assignment().items()));
+            return winner.assignment();
+        }
+    }
     private static DeliveryAssignments.OpsAccess ops(JdbcOperationalStaffAdmission issuer,OperationalStaffAdmission.Context c){
         return new DeliveryAssignments.OpsAccess(){
             public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
@@ -327,6 +388,20 @@ final class DeliveryAssignmentNativePostgresCases {
                 ()->second.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(second,c),id))).code());
             var absent=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->facts.read(ops(issuer,c),site,bindings,CurrentDeliveryFacts.View::result));
             for(var fact:assertInstanceOf(CurrentDeliveryFacts.Available.class,absent).snapshot().items())assertInstanceOf(CurrentDeliveryFacts.None.class,fact.assignment());
+            var winner = raceDispatchers(fixture, source, scope, opsSessions, password, site, staff,
+                    issuer, commands, physical, items, driver, other);
+            var committed = issuer.execute("scoped-issued-ops", UUID.randomUUID(),
+                    c -> facts.read(ops(issuer, c), site, bindings, CurrentDeliveryFacts.View::result));
+            var currentItems = assertInstanceOf(CurrentDeliveryFacts.Available.class, committed).snapshot().items();
+            assertEquals(items.size(), currentItems.size());
+            for (var item : currentItems) {
+                assertEquals(new CurrentDeliveryFacts.ActiveAssignment(winner.id(), winner.courierId(), site, winner.version()),
+                        assertInstanceOf(CurrentDeliveryFacts.Present.class, item.assignment()).value());
+            }
+            assertEquals(before, custody(fixture));
+            // Free the exact set through the owner before the original same-issuer race.
+            issuer.execute("scoped-issued-ops", UUID.randomUUID(), c -> commands.execute(ops(issuer, c), site,
+                    UUID.randomUUID(), new DeliveryAssignments.Revoke(winner.id(), winner.version())));
             // Independent original native transactions contend for the same exact
             // Parcel set. Only one new assignment may become current.
             try(var executor=Executors.newFixedThreadPool(2)){
