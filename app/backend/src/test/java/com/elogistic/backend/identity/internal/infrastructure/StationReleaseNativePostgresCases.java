@@ -81,7 +81,27 @@ final class StationReleaseNativePostgresCases {
         assertEquals(firstDigest,mutableDigest(fixture));
         assertThrows(org.springframework.dao.DataAccessException.class,()->ops.run(scanKey,"SCAN",command(assignment,labels.getLast(),null),null));
         assertThrows(org.springframework.dao.DataAccessException.class,()->ops.run(UUID.randomUUID(),"SCAN",firstCommand,null));
-        driver.run(UUID.randomUUID(),"SCAN",firstCommand,null);
+        // CUR-03-N04: two authenticated Couriers submit the same label for the same load.
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var ready = new CyclicBarrier(2);
+            var own = pool.submit(() -> {
+                ready.await(10, TimeUnit.SECONDS);
+                return driver.run(UUID.randomUUID(), "SCAN", firstCommand, null);
+            });
+            var denied = pool.submit(() -> {
+                ready.await(10, TimeUnit.SECONDS);
+                return assertThrows(org.springframework.dao.DataAccessException.class,
+                        () -> foreign.run(UUID.randomUUID(), "SCAN", firstCommand, null));
+            });
+            var receipt = JSON.readTree(own.get(30, TimeUnit.SECONDS)).get("result").get("receipt");
+            assertFalse(receipt.get("replayed").asBoolean());
+            var failure = assertInstanceOf(SQLException.class, denied.get(30, TimeUnit.SECONDS).getMostSpecificCause());
+            assertEquals("23514", failure.getSQLState());
+            assertTrue(failure.getMessage().contains("RESOURCE_NOT_FOUND"));
+        }
+        assertEquals(courier.toString(), scalar(fixture,
+                "SELECT string_agg(actor_id::text, ',') FROM dispatch.delivery_release_scan WHERE side='COURIER'"
+                + " AND assignment_id='" + assignment + "' AND parcel_id='" + labels.getFirst().parcelId() + "'"));
         assertThrows(org.springframework.dao.DataAccessException.class,()->driver.run(UUID.randomUUID(),"CONFIRM",confirm,null));
         assertThrows(org.springframework.dao.DataAccessException.class,()->ops.run(UUID.randomUUID(),"CONFIRM",confirm,null));
         assertEquals(heldBefore,scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY parcel_id)::text) FROM dispatch.pilot_custody t"));
