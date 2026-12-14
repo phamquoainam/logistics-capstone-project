@@ -396,6 +396,76 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(peek()).toBeNull();
   });
 
+  test('a revoked Courier loses the private Profile before the device finishes clearing credentials', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.press(await screen.findByTestId('tab-profile'));
+    expect(screen.getByText(VALID_SESSION.accountId)).toBeOnTheScreen();
+
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const clear = store.clearRefreshToken;
+    const clearing = jest.spyOn(store, 'clearRefreshToken').mockImplementationOnce(async () => {
+      await pending;
+      await clear();
+    });
+    jest.mocked(api.getMe).mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }));
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+    try {
+      expect(clearing).toHaveBeenCalledTimes(1);
+      expect(peek()).not.toBeNull();
+      expect(screen.queryByText(VALID_SESSION.accountId)).toBeNull();
+      expect(screen.queryByText('Nguyễn Văn Courier')).toBeNull();
+      expect(screen.queryByTestId('tab-profile')).toBeNull();
+      expect(screen.queryByTestId('courier-primary-submit')).toBeNull();
+      expect(screen.getByText('Đang đăng xuất…')).toBeOnTheScreen();
+    } finally {
+      await act(async () => { release(); await pending; });
+    }
+    expect(await screen.findByTestId('courier-email-input')).toBeOnTheScreen();
+    expect(screen.getByText(/quyền truy cập đã bị thu hồi/i)).toBeOnTheScreen();
+    expect(peek()).toBeNull();
+  });
+
+  test('a 401 followed by an unreadable device credential cannot leave the Courier shell authenticated', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    const previous = manager.captureCurrentSession(VALID_SESSION.accountId);
+    jest.spyOn(store, 'getRefreshToken').mockRejectedValueOnce(new Error('private storage detail'));
+    const protectedRead = jest.fn().mockRejectedValue(new CourierApiError({ status: 401, code: 'SESSION_INVALID' }));
+    await expect(manager.runAuthenticated(protectedRead)).rejects.toBeDefined();
+    expect(manager.getSnapshot()).toMatchObject({
+      status: 'UNAUTHENTICATED', accountId: null, subject: null, sites: [],
+      notice: expect.stringMatching(/không thể đọc phiên/i),
+    });
+    expect(manager.getSnapshot().notice).not.toMatch(/private storage detail|hết hạn|thu hồi/i);
+    expect(manager.getAccessToken()).toBeNull();
+    expect(previous).toThrow();
+    expect(peek()).toBeNull();
+    await expect(manager.runAuthenticated(protectedRead)).rejects.toMatchObject({ code: 'SESSION_INVALID' });
+    expect(protectedRead).toHaveBeenCalledTimes(1);
+    expect(api.refresh).not.toHaveBeenCalled();
+  });
+
+
+  test('a failed secure read at startup explains the device issue without claiming expiry or local deletion', async () => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    jest.spyOn(store, 'getRefreshToken').mockRejectedValueOnce(new Error('private read detail'));
+    jest.spyOn(store, 'clearRefreshToken').mockRejectedValueOnce(new Error('private erase detail'));
+    const screen = await render(<App api={api} tokenStore={store} />);
+
+    await screen.findByTestId('courier-email-input');
+    expect(screen.getByText(/không thể đọc phiên/i)).toBeOnTheScreen();
+    expect(screen.getByText(/không thể xóa thông tin đăng nhập/i)).toBeOnTheScreen();
+    expect(screen.queryByText(/private read|private erase|hết hạn|thu hồi/i)).toBeNull();
+    expect(screen.queryByTestId('tab-profile')).toBeNull();
+    expect(api.refresh).not.toHaveBeenCalled();
+  });
+
   test('logout cuts off private data and new work even while SecureStore is still reading', async () => {
     const api = createMockApi();
     const { store, peek } = createMemoryTokenStore();
