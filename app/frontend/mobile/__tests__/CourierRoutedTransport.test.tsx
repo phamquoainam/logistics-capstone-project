@@ -160,6 +160,126 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
   };
 }
 
+function originalTrip(n: number, state: 'ASSIGNED' | 'IN_TRANSIT' | 'ARRIVED' | 'RECEIVING' | 'RECEIVED') {
+  const version = { ASSIGNED: 1, IN_TRANSIT: 3, ARRIVED: 4, RECEIVING: 5, RECEIVED: 6 }[state];
+  const binding = { tripId: id(n), assignmentId: id(100 + n), manifestId: id(200 + n), sealId: id(300 + n) };
+  const trip = {
+    id: binding.tripId, code: 'TRIP-' + n, version, state, manifestId: binding.manifestId, manifestVersion: 2,
+    assignment: { ...current.trip.assignment, id: binding.assignmentId }, route: originalLeg,
+    createdAt: date, updatedAt: date, sealId: binding.sealId, itemCount: 2,
+  };
+  return { trip, effectiveRoute: { ...departureRoute, ...binding, tripVersion: version } };
+}
+
+function handoverPage(items: ReturnType<typeof originalTrip>[], total = items.length, nextAfter: string | null = null) {
+  return response({ schemaVersion: 'LINEHAUL_HANDOVER_PAGE_ROUTING_2', siteId: null, canHandover: false,
+    items, total, nextAfter });
+}
+
+function originalDetail(n: number) {
+  const { trip: { sealId, itemCount, ...trip }, effectiveRoute } = originalTrip(n, 'ASSIGNED');
+  const items = Array.from({ length: itemCount }, (_, i) => {
+    const parcelId = id(400 + 2 * n + i);
+    return { parcelId, shipmentId: id(700 + n), barcode: 'AP-P-' + parcelId.replaceAll('-', '') };
+  });
+  return response({ schemaVersion: 'LINEHAUL_HANDOVER_ROUTING_2', effectiveRoute,
+    trip: { ...trip, items, seal: { id: sealId, manifestVersion: 2, sealedAt: date }, provenance: 'LOCAL_TEST' },
+    scans: { sealVerified: false, parcelIds: [] }, driverConfirmed: false, handover: null, canHandover: true,
+  }, 200, { ETag: '"i1"' });
+}
+
+describe('Courier ROUTING_2 handover list', () => {
+  test('keeps both assigned trips selectable amid history without opening a historical detail', async () => {
+    const { fetcher, service } = await setup();
+    fetcher.mockResolvedValueOnce(handoverPage([
+      originalTrip(20, 'RECEIVED'), originalTrip(21, 'ASSIGNED'), originalTrip(22, 'IN_TRANSIT'),
+      originalTrip(23, 'ARRIVED'), originalTrip(24, 'RECEIVING'), originalTrip(25, 'ASSIGNED'),
+    ])).mockResolvedValueOnce(originalDetail(21)).mockResolvedValueOnce(originalDetail(25));
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={service} />);
+    await screen.findByTestId('handover-manual-code');
+    expect(screen.getByTestId('handover-trip-' + id(21))).toBeOnTheScreen();
+    expect(screen.queryByTestId('handover-trip-' + id(20))).toBeNull();
+    await fireEvent.press(screen.getByTestId('handover-trip-' + id(25)));
+    await screen.findByText(new RegExp(id(325)));
+    expect(fetcher.mock.calls.map(([url]) => String(url)).filter(url => url.includes('/handover'))).toEqual([
+      origin + '/api/v1/courier/handovers?view=ROUTING_2&limit=50',
+      origin + '/api/v1/courier/trips/' + id(21) + '/handover?view=ROUTING_2',
+      origin + '/api/v1/courier/trips/' + id(25) + '/handover?view=ROUTING_2',
+    ]);
+  });
+
+  test('preserves the server cursor even when the whole page is history', async () => {
+    const { service, fetcher } = await setup();
+    fetcher.mockResolvedValueOnce(handoverPage(Array.from({ length: 50 }, (_, i) => originalTrip(20 + i, 'RECEIVED')), 51, id(69)))
+      .mockResolvedValueOnce(handoverPage([originalTrip(70, 'ASSIGNED')], 51));
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={service} />);
+    const next = await screen.findByTestId('handover-load-more');
+    expect(screen.queryByTestId('handover-empty')).toBeNull();
+    await fireEvent.press(next);
+    await screen.findByTestId('handover-trip-' + id(70));
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('view=ROUTING_2&limit=50&after=' + id(69)))).toBe(true);
+  });
+
+  test.each([
+    ['HTTP_502', async () => response({ code: 'INVALID_RESPONSE', message: 'private-test' }, 502)],
+    ['HTTP_503', async () => response({ code: 'private-test' }, 503)],
+    ['NETWORK', async () => { throw new TypeError('private-test'); }],
+    ['INVALID_RESPONSE', async () => new Response('private-test', { status: 200 })],
+    ['INVALID_RESPONSE', async () => handoverPage([], 2)],
+    ['INVALID_RESPONSE', async () => handoverPage([originalTrip(11, 'ASSIGNED'), originalTrip(10, 'RECEIVED')])],
+    ['INVALID_RESPONSE', async () => {
+      const bad = originalTrip(20, 'RECEIVED');
+      bad.effectiveRoute.sealId = id(99);
+      return handoverPage([bad, originalTrip(21, 'ASSIGNED')]);
+    }],
+  ] as const)('distinguishes list %s from a successful empty read without disclosing raw errors', async (kind, fail) => {
+    const { service, fetcher } = await setup();
+    fetcher.mockImplementationOnce(fail).mockResolvedValueOnce(handoverPage([]));
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={service} />);
+    await screen.findByTestId('handover-diagnostic-LIST-' + kind);
+    expect(screen.getByTestId('handover-error')).toHaveProp('accessibilityRole', 'alert');
+    expect(screen.queryByTestId('handover-empty')).toBeNull();
+    expect(screen.queryByText(/private-test/)).toBeNull();
+    await fireEvent.press(screen.getByTestId('handover-refresh'));
+    await screen.findByTestId('handover-empty');
+    expect(screen.queryByTestId('handover-error')).toBeNull();
+  });
+
+  test('removes stale trips and scan controls on a disconnected reload, then recovers on request', async () => {
+    const { service, fetcher } = await setup();
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={service} />);
+    await screen.findByTestId('handover-manual-code');
+    fetcher.mockRejectedValueOnce(new TypeError('private-test'));
+    await fireEvent.press(screen.getByTestId('handover-refresh'));
+    await screen.findByTestId('handover-diagnostic-LIST-NETWORK');
+    expect(screen.queryByTestId('handover-trip-' + tripId)).toBeNull();
+    expect(screen.queryByTestId('handover-scan-panel')).toBeNull();
+    expect(screen.queryByTestId('handover-empty')).toBeNull();
+    await fireEvent.press(screen.getByTestId('handover-refresh'));
+    await screen.findByTestId('handover-manual-code');
+    expect(screen.queryByTestId('handover-error')).toBeNull();
+  });
+
+  test('keeps recovery separate from a successful empty list', async () => {
+    const { service, fetcher } = await setup();
+    jest.spyOn(service, 'reconcilePending').mockRejectedValueOnce(new Error('LINEHAUL_PENDING_OPERATION_CORRUPT'));
+    fetcher.mockResolvedValueOnce(handoverPage([]));
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={service} />);
+    await screen.findByTestId('handover-diagnostic-RECOVERY-LOCAL');
+    expect(screen.queryByTestId('handover-empty')).toBeNull();
+    expect(screen.queryByTestId('handover-scan-panel')).toBeNull();
+  });
+
+  test('distinguishes a rejected detail from a rejected list', async () => {
+    const { service, fetcher } = await setup();
+    fetcher.mockResolvedValueOnce(handoverPage([originalTrip(21, 'ASSIGNED')])).mockResolvedValueOnce(response(null, 404));
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={service} />);
+    await screen.findByTestId('handover-diagnostic-DETAIL-HTTP_404');
+    expect(screen.queryByTestId('handover-trip-' + id(21))).toBeNull();
+    expect(screen.queryByTestId('handover-empty')).toBeNull();
+  });
+});
+
 describe('Courier route-aware transport contract', () => {
   test('uses manual Seal and Parcel inputs with routed Handover and sends the exact proof for each step', async () => {
     const fixture = await setup();
