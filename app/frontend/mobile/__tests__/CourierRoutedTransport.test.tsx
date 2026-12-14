@@ -67,7 +67,10 @@ function response(value: unknown, status = 200, headers: Record<string, string> 
   });
 }
 
-async function setup(initialPending: PendingCourierLinehaulOperation | null = null) {
+async function setup(
+  initialPending: PendingCourierLinehaulOperation | null = null,
+  history: 'none' | 'mixed' | 'full-page' | 'invalid' = 'none',
+) {
   let pending = initialPending;
   let refreshToken: string | null = null;
   let detail = current;
@@ -95,9 +98,24 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
     if (path.endsWith('/handovers')) {
       const { seal, items, provenance, ...summary } = handover.trip;
       expect(provenance).toBe('LOCAL_TEST');
+      const active = { trip: { ...summary, sealId: seal.id, itemCount: items.length }, effectiveRoute: handover.effectiveRoute };
+      const past = (n: number) => {
+        const ids = { manifestId: id(200 + n), sealId: id(300 + n) };
+        const assignment = { ...summary.assignment, id: id(400 + n) };
+        const previousId = id(100 + n).replace(/^1/, '0');
+        return {
+          trip: { ...summary, ...ids, id: previousId, assignment, version: 6, state: 'RECEIVED', itemCount: items.length },
+          effectiveRoute: { ...departureRoute, ...ids, tripId: previousId, tripVersion: 6,
+            assignmentId: history === 'invalid' ? id(99) : assignment.id },
+        };
+      };
+      const firstPage = !url.searchParams.has('after');
+      const rows = history === 'full-page' && firstPage
+        ? Array.from({ length: 50 }, (_, i) => past(i))
+        : history === 'mixed' || history === 'invalid' ? [past(0), active] : [active];
       return response({ schemaVersion: 'LINEHAUL_HANDOVER_PAGE_ROUTING_2', siteId: null, canHandover: false,
-        items: [{ trip: { ...summary, sealId: seal.id, itemCount: items.length }, effectiveRoute: handover.effectiveRoute }],
-        total: 1, nextAfter: null });
+        items: rows, total: history === 'full-page' ? 51 : rows.length,
+        nextAfter: rows.length === 50 ? rows[49].trip.id : null });
     }
     if (path.endsWith('/handover/scans') || path.endsWith('/handover/confirmations')) {
       const body = JSON.parse(String(options?.body));
@@ -161,6 +179,37 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
 }
 
 describe('Courier route-aware transport contract', () => {
+  test('opens the assigned handover when the list starts with a received trip', async () => {
+    const fixture = await setup(null, 'mixed');
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={fixture.service} />);
+    expect(await screen.findByText('Điểm đến hiện hành: NEW-HUB')).toBeOnTheScreen();
+    expect(screen.getByTestId('handover-trip-' + tripId)).toBeOnTheScreen();
+    expect(screen.queryByTestId('handover-error')).toBeNull();
+    const reads = fixture.fetcher.mock.calls.map(([url]) => new URL(String(url)).pathname);
+    expect(reads.filter(path => path.endsWith('/handover'))).toEqual(['/api/v1/courier/trips/' + tripId + '/handover']);
+  });
+
+  test('keeps the original cursor when every trip on the first page was received', async () => {
+    const fixture = await setup(null, 'full-page');
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={fixture.service} />);
+    await fireEvent.press(await screen.findByTestId('handover-load-more'));
+    const next = await screen.findByTestId('handover-trip-' + tripId);
+    expect(screen.queryByTestId('handover-load-more')).toBeNull();
+    expect(fixture.fetcher.mock.calls.some(([url]) =>
+      new URL(String(url)).searchParams.get('after') === id(149).replace(/^1/, '0'))).toBe(true);
+    await fireEvent.press(next);
+    expect(await screen.findByText('Điểm đến hiện hành: NEW-HUB')).toBeOnTheScreen();
+  });
+
+  test('rejects an invalid historical route before filtering and does not claim an empty inbox', async () => {
+    const fixture = await setup(null, 'invalid');
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={fixture.service} />);
+    expect(await screen.findByTestId('handover-error')).toBeOnTheScreen();
+    expect(screen.queryByTestId('handover-empty')).toBeNull();
+    expect(screen.queryByTestId('handover-trip-' + tripId)).toBeNull();
+    expect(fixture.fetcher.mock.calls.some(([url]) => String(url).includes('/handover?'))).toBe(false);
+  });
+
   test('uses manual Seal and Parcel inputs with routed Handover and sends the exact proof for each step', async () => {
     const fixture = await setup();
     const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={fixture.service} />);

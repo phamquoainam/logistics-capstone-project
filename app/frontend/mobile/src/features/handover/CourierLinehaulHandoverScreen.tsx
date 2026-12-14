@@ -472,12 +472,17 @@ function CourierLinehaulHandoverState({
 
         {loading && trips.length === 0 ? (
           <ActivityIndicator testID="handover-loading" color="#0f52ba" />
-        ) : trips.length === 0 ? (
-          <Text testID="handover-empty" style={styles.metaText}>
-            Chưa có chuyến đường dài được giao.
-          </Text>
+        ) : trips.length === 0 && !nextAfter ? (
+          !errorMessage && (
+            <Text testID="handover-empty" style={styles.metaText}>
+              Chưa có chuyến cần bàn giao.
+            </Text>
+          )
         ) : (
           <View style={styles.tripList}>
+            {trips.length === 0 && !errorMessage ? (
+              <Text style={styles.metaText}>Trang này không có chuyến cần bàn giao.</Text>
+            ) : null}
             {trips.map((trip) => (
               <Pressable
                 key={trip.id}
