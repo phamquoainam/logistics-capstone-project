@@ -1447,6 +1447,7 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulIncidentHttpTests'] = [
 # Narrow owner-thread M0 SDK input hooks, reviewed against actual test source.
 CUR01_IDENTITY_HOOK_UNIT = BASE + 'identity.internal.infrastructure.CourierNativeIdentityControlTests'
 REQUIRED[CUR01_IDENTITY_HOOK_UNIT] = [
+    'refreshCountsOnlyExactPostsAndDistinguishesIncompleteAndDenied',
     'foreignThreadClosedAndExpiredControlsCannotReadCredentialsOrMutate',
     'unavailableOrWrongPrincipalAndNoOpenNativeSessionNeverCauseARevocation',
 ]

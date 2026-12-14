@@ -37,11 +37,16 @@ public final class CourierNativeAuthOnlyHttpsRuntime {
                 "identity.admin-dashboard.enabled","dispatch.network-write.enabled","merchant.network-coverage-write.enabled",
                 "shipping.pilot.enabled","shipping.pilot.station-inventory-enabled","shipping.pilot.station-sorting-enabled","shipping.pilot.station-manifest-enabled",
                 "shipping.pilot.linehaul-planning-enabled","shipping.pilot.linehaul-handover-enabled","shipping.pilot.linehaul-transport-enabled","shipping.pilot.linehaul-incident-reports-enabled"))p.put(flag,false);
+            p.put("logging.level." + CourierNativeAuthOnlyHttpsHost.REFRESH_LOG, "TRACE");
+            p.put("logging.pattern.console", CourierNativeAuthOnlyHttpsHost.CONSOLE_PATTERN);
+            p.put("spring.output.ansi.enabled", "never");
             p.put("identity.courier-native.enabled",true);p.put("identity.courier-native.environment","TEST");
             p.put("PG_DB_URL",fixture.database().url());p.put("PG_RUNTIME_USER",fixture.database().runtime());p.put("PG_RUNTIME_PASSWORD",fixture.database().runtimePassword());
             try(var process=CourierCompletionFullBackendProcess.start(p,prepared.directory,prepared.tls(),origin);
                 var issued=new CourierNativeAuthOnlyHttpsHost(prepared,login,password,process::isAlive,originalUntil,identity)){
-                CourierNativeAuthOnlyFixture.emptyBusiness(fixture);consumer.accept(issued);issued.requireCurrent();CourierNativeAuthOnlyFixture.emptyBusiness(fixture);
+                CourierNativeAuthOnlyFixture.emptyBusiness(fixture);
+                assertEquals(new CourierNativeAuthOnlyHttpsHost.RefreshCounts(0,0,0),issued.refreshCounts());
+                consumer.accept(issued);issued.requireCurrent();CourierNativeAuthOnlyFixture.emptyBusiness(fixture);
             }finally{p.clear();}
         }
     }
@@ -61,12 +66,14 @@ public final class CourierNativeAuthOnlyHttpsRuntime {
             assertEquals(204,call(client,origin,"POST","/api/v1/courier-auth/logout",Map.of("refreshToken",first.refresh()),null).statusCode());
             assertEquals(401,call(client,origin,"GET","/api/v1/courier-auth/me",null,first.access()).statusCode());
             assertEquals(401,call(client,origin,"POST","/api/v1/courier-auth/refresh",Map.of("refreshToken",first.refresh()),null).statusCode());
+            assertEquals(new CourierNativeAuthOnlyHttpsHost.RefreshCounts(1,1,1),host.refreshCounts());
             var second=login(client,origin,credentials.login(),credentials.password());
             assertEquals(200,call(client,origin,"GET","/api/v1/courier-auth/me",null,second.access()).statusCode());
             var revoked=host.revokeAdmission();assertSame(revoked,host.revokeAdmission());assertNotNull(revoked.operationKey());
             assertEquals(1,revoked.after().grants().stream().filter(g->g.state().equals("REVOKED")).count());
             assertEquals(401,call(client,origin,"GET","/api/v1/courier-auth/me",null,second.access()).statusCode(),"NEXT_PROTECTED_PROFILE_READ_REJECTS_REVOKED_ADMISSION");
             assertEquals(401,call(client,origin,"POST","/api/v1/courier-auth/refresh",Map.of("refreshToken",second.refresh()),null).statusCode());
+            assertEquals(new CourierNativeAuthOnlyHttpsHost.RefreshCounts(2,2,2),host.refreshCounts());
             assertTrue(host.identitySnapshot().sessions().stream().allMatch(s->s.revokedAt()!=null));
         }
     }
