@@ -7,7 +7,7 @@ import { createExpoPodPhotoCapture } from '../../platform/evidence/expoPodPhotoC
 import type { PendingCourierCompletion } from '../../platform/secure-storage/courierCompletionStorage';
 import type { CourierDeliveryLoad, CourierDeliveryItem } from './courierDeliveryAssignments';
 import { sameCompletionReference, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
-import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
+import { PodDraftSaveError, samePendingCompletion, type CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import type { CapturedPodPhoto, CourierPodPhotoCapture } from './courierPodPhoto';
 
 function invalidatesCapture(failure: unknown): boolean {
@@ -143,28 +143,68 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   const cameraRef=useRef<CameraView|null>(null),readyRef=useRef(false),live=useRef(true),running=useRef(false);const [permission,requestPermission]=useCameraPermissions();
   const capture=useRef<CourierPodPhotoCapture|null>(null);
   const captureTurn = useRef<object | null>(null);
+  const [failedStage, setFailedStage] = useState<PendingCourierCompletion | null>(null);
   const [cleanupPending, setCleanupPending] = useState(false);
   useEffect(()=>{live.current=true;const owned=captureFactory(()=>cameraRef.current,()=>readyRef.current);capture.current=owned;return()=>{live.current=false;readyRef.current=false;capture.current=null;try{owned.clear();}catch{/* No foreign cache paths are removed after a failed exact cleanup. */}};},[captureFactory]);
   useEffect(()=>{let current=true;void Promise.all([service.detail(load,binding),service.pending()]).then(([value,original])=>{if(current){setDetail(value);setPending(original);}}).catch(failure=>{if(current){setDetail(null);setError(message(failure));}}).finally(()=>{if(current)setBusy(false);});return()=>{current=false;};},[service,load,binding]);
-  async function run(action:()=>Promise<CourierCompletionDetail>) {
-    if(running.current)return;running.current=true;setBusy(true);setError('');setChecked(false);
+  async function run(action: () => Promise<CourierCompletionDetail>, submittingPhoto = false) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError('');
+    setChecked(false);
+    let unsent: PendingCourierCompletion | undefined;
     try {
       const value = await action();
       if (live.current) applyDetail(value);
     } catch (failure) {
-      if (live.current) {
+      if (!live.current) return;
+      if (submittingPhoto && failure instanceof PodDraftSaveError) {
+        unsent = failure.staging;
+      } else {
         if (invalidatesCapture(failure)) retireCapture();
         setDetail(null);
         setError(message(failure));
       }
+    } finally {
+      let retain = false;
+      try {
+        const saved = await service.pending();
+        if (live.current) {
+          setPending(saved);
+          setSequence(value => value + 1);
+          if (failedStage && !samePendingCompletion(saved, failedStage)) retireCapture();
+          if (unsent && photo) {
+            const staged = samePendingCompletion(saved, unsent);
+            if (staged || samePendingCompletion(saved, pending)) {
+              photo.metadata();
+              setFailedStage(staged ? unsent : null);
+              retain = true;
+              setError('Chưa lưu được ảnh trên thiết bị. Ảnh chưa gửi. Hãy thử lại trước khi rời màn hình.');
+            } else {
+              setDetail(null);
+              setError(message(new Error('COMPLETION_PENDING_CHANGED')));
+            }
+          }
+        }
+      } catch (failure) {
+        if (live.current) {
+          setDetail(null);
+          setError(message(failure));
+        }
+      }
+      // Once a request may have left the device, only the journal can recover it.
+      if (submittingPhoto && !retain && captureTurn.current) clearLocalPhoto();
+      running.current = false;
+      if (live.current) setBusy(false);
     }
-    finally{try{const original=await service.pending();if(live.current){setPending(original);setSequence(value=>value+1);}}catch(failure){if(live.current)setError(message(failure));}running.current=false;if(live.current)setBusy(false);}
   }
   function clearLocalPhoto(): boolean {
     // clear() invalidates the preview even if removing its file fails. Only the
     // capture owner retains the file for retry. Server results stay independent.
     if (!live.current || !capture.current) return false;
     captureTurn.current = null;
+    setFailedStage(null);
     setPhoto(null);
     try {
       capture.current.clear();
@@ -225,7 +265,9 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   const canReplace = !!pending && !pending.prior && (pending.kind === 'RESERVE' || pending.kind === 'UPLOAD')
     && sameCompletionReference(pending.reference, selected);
   const barcode=load.labels.find(label=>label.parcelId===binding.parcelId&&label.shipmentId===binding.shipmentId)?.barcode;
-  const canCapture = detail?.state === 'NONE' && !detail.acceptedPodId && (!pending || canReplace);
+  const stagedDraft = failedStage && photo && pending?.kind === 'STAGING'
+    && samePendingCompletion(failedStage, pending) ? failedStage : null;
+  const canCapture = detail?.state === 'NONE' && !detail.acceptedPodId && (!pending || canReplace || !!stagedDraft);
   const capturing = canCapture && (camera || !!photo);
   const status = detail && <Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>;
   const policy = <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>;
@@ -242,7 +284,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
         <Text style={styles.action}>Thử xóa lại ảnh tạm</Text>
       </Pressable>
     </>}
-    <CourierDeliveryCompletionRecovery
+    {!(stagedDraft && capturing) && <CourierDeliveryCompletionRecovery
       service={service}
       selected={selected}
       key={sequence}
@@ -257,7 +299,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
         setError('');
         applyDetail(value);
       }}
-    />
+    />}
     {canCapture&&<>
       {canReplace&&<Text style={styles.text}>Ảnh cũ chưa được máy chủ chấp nhận. Bạn có thể chụp ảnh thay thế; yêu cầu cũ được giữ đến khi máy chủ xác nhận.</Text>}
       {!capturing && policy}
@@ -265,15 +307,18 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} onLayout={revealActions} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
         <Pressable accessibilityRole="button" onLayout={revealActions} disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
       {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} onLayout={revealActions} accessibilityLabel="Ảnh POD vừa chụp"/>
-        <Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void run(async()=>{
-          try {
-            return await (canReplace ? service.replacePhoto(load,binding,photo,pending) : service.sendPhoto(load,binding,photo));
-          } finally {
-            // Recovery uses the journal's private copy. This preview must never become a replacement.
+        <Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]}
+          onPress={() => void run(() => stagedDraft ? service.retry(stagedDraft, photo)
+            : canReplace ? service.replacePhoto(load,binding,photo,pending) : service.sendPhoto(load,binding,photo), true)}>
+          <Text style={styles.primaryText}>{stagedDraft ? 'Thử lưu và gửi ảnh' : canReplace ? 'Gửi ảnh thay thế' : 'Gửi ảnh POD này'}</Text>
+        </Pressable>
+        {stagedDraft ? <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onLayout={revealActions}
+          onPress={() => void run(async () => {
+            await service.discardStaged(stagedDraft);
             clearLocalPhoto();
-          }
-        })}><Text style={styles.primaryText}>{canReplace?'Gửi ảnh thay thế':'Gửi ảnh POD này'}</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onLayout={revealActions} onPress={()=>void openCamera()}><Text style={styles.action}>Chụp lại ảnh POD</Text></Pressable></>}
+            return service.detail(load, binding);
+          })}><Text style={styles.action}>Bỏ ảnh chưa gửi</Text></Pressable>
+        : <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onLayout={revealActions} onPress={()=>void openCamera()}><Text style={styles.action}>Chụp lại ảnh POD</Text></Pressable>}</>}
       {capturing && status}
       {capturing && policy}
     </>}
