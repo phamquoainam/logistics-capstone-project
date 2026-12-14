@@ -214,6 +214,48 @@ describe('CUR03 recovery binding', () => {
     h.service.dispose();
   });
 
+  it.each(['new session', 'released', 'unavailable'] as const)(
+    'reads current progress instead of presenting a replayed scan snapshot as live (%s)', async state => {
+      const h = harness(), scan = savedScan();
+      await h.store.setPending(scan);
+      const previous = workspace();
+      previous.scans.parcelIds = previous.load.items.map(item => item.binding.parcelId);
+      previous.canConfirm = true;
+      const replay = result(previous, scan.input);
+      replay.receipt.replayed = true;
+      h.api.commandCourierDeliveryRelease.mockResolvedValueOnce(replay);
+      if (state === 'released') {
+        const released = workspace();
+        released.courierConfirmed = released.opsConfirmed = true;
+        released.completed = { movementId: SHIPMENT, confirmedAt: '2026-12-06T09:00:00Z' };
+        h.set(released);
+      }
+      if (state === 'unavailable') {
+        h.api.getCourierDeliveryRelease.mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'RELEASE_UNAVAILABLE' }));
+      }
+      const ui = await render(<CourierDeliveryReleasePanel selected={selectedLoad(h.current())} service={h.service} />);
+      await fireEvent.press(ui.getByText('Nhận tải từ Station'));
+      await fireEvent.press(await ui.findByText('Khôi phục đúng yêu cầu đã lưu'));
+      expect(h.api.getCourierDeliveryRelease).toHaveBeenCalledWith('native-access', ID);
+      expect(ui.queryByText('Đã đối chiếu 2/2 kiện')).toBeNull();
+      expect(ui.queryByText('Khôi phục đúng yêu cầu đã lưu')).toBeNull();
+      expect(h.pending()).toBeNull();
+      if (state === 'released') {
+        expect(await ui.findByText(`Mã bàn giao: ${SHIPMENT}`)).toBeOnTheScreen();
+      } else {
+        if (state === 'unavailable') {
+          expect(ui.getByText(/Đã có biên nhận cho thao tác này/)).toBeOnTheScreen();
+          expect(ui.queryByTestId('delivery-release-workspace')).toBeNull();
+          await fireEvent.press(ui.getByText('Làm mới nhận tải'));
+        }
+        expect(await ui.findByText('Đã đối chiếu 0/2 kiện')).toBeOnTheScreen();
+        expect(ui.getByRole('checkbox')).toBeDisabled();
+      }
+      expect(h.api.commandCourierDeliveryRelease).toHaveBeenCalledTimes(1);
+      expect(h.store.clearPending).toHaveBeenCalledTimes(1);
+      h.service.dispose();
+    },
+  );
   it('rejects a stale assignment detail before requesting labels or showing the camera', async () => {
     const h = harness();
     const stale = workspace();
