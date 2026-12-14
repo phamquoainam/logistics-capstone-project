@@ -325,17 +325,35 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(peek()).toBeNull();
   });
 
-  test('authenticated Scan stays unavailable without a registered producer and can return Home', async () => {
+  test('Scan routes to the current Courier tasks without enabling a general scanner or submitting a command', async () => {
     const api = createMockApi();
     const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
-    const screen = await render(<App api={api} tokenStore={store} />);
+    const operations = { getPending: jest.fn(async () => null), setPending: jest.fn(), clearPending: jest.fn() };
+    const screen = await render(<App api={api} tokenStore={store} linehaulOperationStore={operations} />);
     await screen.findByTestId('home-tasks-empty');
     await fireEvent.press(screen.getByTestId('tab-scan'));
     expect(await screen.findByTestId('scan-unavailable')).toBeOnTheScreen();
     expect(screen.queryByText(/Fixture M0|ASG-M0|PKG-M0|JPG mẫu/)).toBeNull();
     expect(screen.queryByTestId('request-camera-button')).toBeNull();
     expect(screen.queryByTestId('upload-evidence-button')).toBeNull();
-    await fireEvent.press(screen.getByTestId('tab-home'));
+    expect(api.getCourierHandovers).not.toHaveBeenCalled();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Mở chuyến bàn giao' }));
+    expect(await screen.findByTestId('handover-empty')).toBeOnTheScreen();
+    expect(screen.getByTestId('tab-handover')).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
+    expect(screen.queryByTestId('handover-camera')).toBeNull();
+    expect(api.getCourierHandovers).toHaveBeenCalledTimes(1);
+    expect(api.scanCourierHandover).not.toHaveBeenCalled();
+    expect(operations.getPending).toHaveBeenCalledTimes(1);
+    expect(operations.setPending).not.toHaveBeenCalled();
+    expect(operations.clearPending).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('tab-scan'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Mở phân công giao hàng' }));
+    expect(screen.getByTestId('tab-home')).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('scan-unavailable')).toBeNull();
     expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
   });
 
