@@ -14,6 +14,7 @@ function message(error: unknown): string {
     if (error.status === 401) return 'Phiên truy cập đã thay đổi. Vui lòng đăng nhập lại.';
     if (error.status === 403) return 'Bạn chưa được cấp quyền xem nhiệm vụ giao hàng.';
     if (error.status === 404) return 'Nhiệm vụ không còn được giao cho bạn. Hãy làm mới danh sách.';
+    if (error.status === 412) return 'Phân công đã thay đổi. Hãy tải lại danh sách trước khi xem kiện.';
     if (error.status === 502) return 'Chưa thể xác minh thông tin nhiệm vụ. Hãy thử lại.';
   }
   return 'Chưa thể tải nhiệm vụ giao hàng. Hãy thử lại sau.';
@@ -80,7 +81,19 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
     void readPage(after);
   }
 
-  async function toggle(id: string) {
+  function invalidateAssignment(failure: unknown) {
+    if (!(failure instanceof CourierApiError) || ![401, 403, 404, 412].includes(failure.status)) return;
+    rowsRef.current = [];
+    setRows([]);
+    setNextAfter(null);
+    setDetail(null);
+    setExpanded(null);
+    setSelectedParcel(null);
+    setError(message(failure));
+  }
+
+  async function toggle(row: CourierDeliverySummary) {
+    const { id } = row;
     if (expanded === id) { detailRequest.current++; setExpanded(null); setSelectedParcel(null); setDetail(null); setDetailError(null); setDetailBusy(false); return; }
     const request = ++detailRequest.current;
     setExpanded(id); setSelectedParcel(null); setDetail(null); setDetailError(null); setDetailBusy(true); setVisible(25);
@@ -88,13 +101,16 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
       if (!service) throw new CourierApiError({ status: 503, code: 'ASSIGNMENT_UNAVAILABLE' });
       const load = await service.detail(id);
       if (request !== detailRequest.current) return;
+      const { assignment } = load;
+      if (assignment.id !== row.id || assignment.version !== row.version || assignment.siteId !== row.siteId
+        || assignment.courierId !== row.courierId || assignment.items.length !== row.parcelCount) {
+        throw new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' });
+      }
       setDetail(load);
     } catch (failure) {
       if (request !== detailRequest.current) return;
       setDetail(null); setDetailError(message(failure));
-      if (failure instanceof CourierApiError && failure.status === 404) {
-        rowsRef.current = []; setRows([]); setNextAfter(null); setError(message(failure)); setExpanded(null);
-      }
+      invalidateAssignment(failure);
     } finally { if (request === detailRequest.current) setDetailBusy(false); }
   }
 
@@ -111,7 +127,7 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
     {!error ? rows.map(row => <View key={row.id} style={styles.row}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: expanded === row.id }}
         accessibilityLabel={`Xem ${row.parcelCount} kiện tại ${sites.find(site => site.id === row.siteId)?.name ?? 'điểm giao nhận'}`}
-        disabled={busy} onPress={() => void toggle(row.id)} testID={`delivery-assignment-${row.id}`} style={styles.assignment}>
+        disabled={busy} onPress={() => void toggle(row)} testID={`delivery-assignment-${row.id}`} style={styles.assignment}>
         <Text style={styles.rowTitle}>{sites.find(site => site.id === row.siteId)?.name ?? 'Điểm giao nhận'}</Text>
         <Text style={styles.caption}>{row.parcelCount} kiện · Mã phân công {row.id.slice(-8)}</Text>
         <Text style={styles.buttonText}>{expanded === row.id ? 'Thu gọn' : 'Xem danh sách kiện'}</Text>
@@ -120,7 +136,7 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
       {expanded === row.id && detailError ? <Text accessibilityRole="alert" style={styles.error}>{detailError}</Text> : null}
       {expanded === row.id && detail ? <View testID="delivery-full-load">
         <Text style={styles.rowTitle}>{detail.labels.length} kiện trong phân công</Text>
-        {releaseService && !selectedParcel && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} selected={detail} service={releaseService} />}
+        {releaseService && !selectedParcel && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} selected={detail} service={releaseService} onAssignmentFailure={invalidateAssignment} />}
         <Text style={styles.caption}>Cập nhật {new Date(detail.assignment.updatedAt).toLocaleString('vi-VN')}</Text>
         {completionService && selectedParcel && detail.assignment.items.find(item => item.binding.parcelId === selectedParcel) && <CourierDeliveryCompletionPanel key={selectedParcel} service={completionService} load={detail} binding={detail.assignment.items.find(item => item.binding.parcelId === selectedParcel)!.binding} onClose={() => setSelectedParcel(null)} revealPod={revealPod} />}
         {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
