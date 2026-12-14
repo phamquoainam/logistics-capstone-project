@@ -18,7 +18,7 @@ export interface CourierAuthSnapshot {
 class SecureStorageWriteFailure extends Error { constructor(){super('SECURE_STORAGE_WRITE_FAILED');} }
 
 class SecureStorageReadFailure extends Error {
-  constructor(readonly originalError: unknown) {
+  constructor() {
     super('SECURE_STORAGE_READ_FAILED');
   }
 }
@@ -39,7 +39,12 @@ function isAuthInvalidationError(error: unknown): boolean {
   );
 }
 
+const localCleanupWarning = 'Không thể xóa thông tin đăng nhập trên thiết bị.';
+
 function sessionFailureNotice(error: unknown): string {
+  if (error instanceof SecureStorageReadFailure) {
+    return 'Không thể đọc phiên đã lưu trên thiết bị. Vui lòng đăng nhập lại.';
+  }
   if (error instanceof CourierApiError) {
     if (error.status === 403) {
       return 'Tài khoản không có quyền truy cập ứng dụng Courier. Vui lòng đăng nhập lại.';
@@ -153,16 +158,23 @@ export class CourierAuthSessionManager {
   }
 
   private async clearLocalCredentials(notice: string | null = null, epoch = this.epoch): Promise<void> {
-    if(this.disposed || epoch !== this.epoch) return;
-    const clearingEpoch=++this.epoch;
-    this.clearMemory('UNAUTHENTICATED', notice);
+    if (this.disposed || epoch !== this.epoch) return;
+    const clearingEpoch = ++this.epoch;
+    const hideShell = this.status === 'AUTHENTICATED';
+    // Unmount private screens before the first device I/O. Keep sign-in
+    // unavailable until the previous credential can no longer be deleted late.
+    this.clearMemory(hideShell ? 'SIGNING_OUT' : 'UNAUTHENTICATED', null);
+    if (hideShell) this.emit();
     try {
       this.assertCurrent(clearingEpoch);
       await this.tokenStore.clearRefreshToken();
     } catch {
-      // Fail closed: memory credentials are already cleared.
+      notice = notice ? notice + ' ' + localCleanupWarning : localCleanupWarning;
     }
-    if(!this.disposed && clearingEpoch === this.epoch) this.emit();
+    if (this.disposed || clearingEpoch !== this.epoch) return;
+    this.status = 'UNAUTHENTICATED';
+    this.notice = notice;
+    this.emit();
   }
 
   private async applySession(session: NativeSession, epoch: number): Promise<void> {
@@ -203,10 +215,7 @@ export class CourierAuthSessionManager {
       this.publishContext(context);
       return true;
     } catch (error) {
-      const notice = error instanceof SecureStorageReadFailure
-        ? null
-        : sessionFailureNotice(error);
-      await this.clearLocalCredentials(notice, epoch);
+      await this.clearLocalCredentials(sessionFailureNotice(error), epoch);
       return false;
     }
   }
@@ -235,7 +244,6 @@ export class CourierAuthSessionManager {
     } catch (error) {
       if (error instanceof SecureStorageWriteFailure) throw error;
       this.assertCurrent(epoch);
-      if (error instanceof SecureStorageReadFailure) throw error.originalError;
       await this.clearLocalCredentials(sessionFailureNotice(error), epoch);
       throw error;
     }
@@ -259,8 +267,8 @@ export class CourierAuthSessionManager {
       let refreshToken: string | null;
       try {
         refreshToken = await this.tokenStore.getRefreshToken();
-      } catch (error) {
-        throw new SecureStorageReadFailure(error);
+      } catch {
+        throw new SecureStorageReadFailure();
       }
       this.assertCurrent(epoch);
       if (!refreshToken) return null;
@@ -400,9 +408,8 @@ export class CourierAuthSessionManager {
     }
 
     this.assertCurrent(epoch);
-    const localWarning = 'Không thể xóa thông tin đăng nhập trên thiết bị.';
     this.status = 'UNAUTHENTICATED';
-    this.notice = localFailure ? localWarning : 'Đang chờ máy chủ xác nhận đăng xuất.';
+    this.notice = localFailure ? localCleanupWarning : 'Đang chờ máy chủ xác nhận đăng xuất.';
     this.emit();
 
     let serverRevoked = false;
@@ -420,8 +427,8 @@ export class CourierAuthSessionManager {
     if (this.epoch === epoch) {
       if (localFailure) {
         this.notice = serverRevoked
-          ? localWarning + ' Máy chủ đã thu hồi phiên.'
-          : localWarning + ' Máy chủ chưa xác nhận thu hồi phiên. Vui lòng giữ thiết bị bên mình và liên hệ hỗ trợ.';
+          ? localCleanupWarning + ' Máy chủ đã thu hồi phiên.'
+          : localCleanupWarning + ' Máy chủ chưa xác nhận thu hồi phiên. Vui lòng giữ thiết bị bên mình và liên hệ hỗ trợ.';
       } else {
         this.notice = serverRevoked
           ? null
