@@ -10,6 +10,9 @@ import { sameCompletionReference, type CourierCompletionDetail, type CourierComp
 import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import type { CapturedPodPhoto, CourierPodPhotoCapture } from './courierPodPhoto';
 
+function invalidatesCapture(failure: unknown): boolean {
+  return failure instanceof CourierApiError && [401, 403, 404, 409, 412].includes(failure.status);
+}
 function message(failure: unknown): string {
   if (failure instanceof CourierApiError) {
     if (failure.status === 401) return 'Phiên đã thay đổi. Vui lòng đăng nhập lại.';
@@ -34,10 +37,11 @@ interface RecoveryProps {
   service: CourierDeliveryCompletionService;
   selected?: CourierCompletionReference;
   onResolved?: (value: CourierCompletionDetail) => void;
+  onInvalidated?: () => void;
   onPendingChange?: (value: PendingCourierCompletion | null) => void;
 }
 export function CourierDeliveryCompletionRecovery({
-  service, selected, onResolved, onPendingChange,
+  service, selected, onResolved, onInvalidated, onPendingChange,
 }: RecoveryProps) {
   const [pending, setPending] = useState<PendingCourierCompletion | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,7 +90,10 @@ export function CourierDeliveryCompletionRecovery({
         else setNotice(fact(value));
       }
     } catch (failure) {
-      if (turn.active) setError(message(failure));
+      if (turn.active) {
+        if (invalidatesCapture(failure)) onInvalidated?.();
+        setError(message(failure));
+      }
     } finally {
       if (turn.active) {
         try {
@@ -135,19 +142,29 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   const [detail,setDetail]=useState<CourierCompletionDetail|null>(null),[pending,setPending]=useState<PendingCourierCompletion|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[camera,setCamera]=useState(false),[ready,setReady]=useState(false),[checked,setChecked]=useState(false),[photo,setPhoto]=useState<CapturedPodPhoto|null>(null),[sequence,setSequence]=useState(0);
   const cameraRef=useRef<CameraView|null>(null),readyRef=useRef(false),live=useRef(true),running=useRef(false);const [permission,requestPermission]=useCameraPermissions();
   const capture=useRef<CourierPodPhotoCapture|null>(null);
+  const captureTurn = useRef<object | null>(null);
   const [cleanupPending, setCleanupPending] = useState(false);
   useEffect(()=>{live.current=true;const owned=captureFactory(()=>cameraRef.current,()=>readyRef.current);capture.current=owned;return()=>{live.current=false;readyRef.current=false;capture.current=null;try{owned.clear();}catch{/* No foreign cache paths are removed after a failed exact cleanup. */}};},[captureFactory]);
   useEffect(()=>{let current=true;void Promise.all([service.detail(load,binding),service.pending()]).then(([value,original])=>{if(current){setDetail(value);setPending(original);}}).catch(failure=>{if(current){setDetail(null);setError(message(failure));}}).finally(()=>{if(current)setBusy(false);});return()=>{current=false;};},[service,load,binding]);
   async function run(action:()=>Promise<CourierCompletionDetail>) {
     if(running.current)return;running.current=true;setBusy(true);setError('');setChecked(false);
-    try {const value=await action();if(live.current)setDetail(value);}
-    catch(failure){if(live.current){setDetail(null);setError(message(failure));}}
+    try {
+      const value = await action();
+      if (live.current) applyDetail(value);
+    } catch (failure) {
+      if (live.current) {
+        if (invalidatesCapture(failure)) retireCapture();
+        setDetail(null);
+        setError(message(failure));
+      }
+    }
     finally{try{const original=await service.pending();if(live.current){setPending(original);setSequence(value=>value+1);}}catch(failure){if(live.current)setError(message(failure));}running.current=false;if(live.current)setBusy(false);}
   }
   function clearLocalPhoto(): boolean {
     // clear() invalidates the preview even if removing its file fails. Only the
     // capture owner retains the file for retry. Server results stay independent.
     if (!live.current || !capture.current) return false;
+    captureTurn.current = null;
     setPhoto(null);
     try {
       capture.current.clear();
@@ -158,23 +175,50 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       return false;
     }
   }
+  function retireCapture() {
+    readyRef.current = false;
+    setReady(false);
+    setCamera(false);
+    if (captureTurn.current) clearLocalPhoto();
+  }
+  function applyDetail(value: CourierCompletionDetail) {
+    if (value.acceptedPodId) retireCapture();
+    setDetail(value);
+    setChecked(false);
+  }
   async function openCamera() {
+    // Keep an existing preview valid while permission for a retake is pending.
+    const turn = captureTurn.current ??= {};
     try {
       const allowed = permission?.granted || (await requestPermission()).granted;
-      if (!live.current) return;
+      if (!live.current || captureTurn.current !== turn) return;
       if (!allowed) { setError('Cần quyền camera để chụp ảnh giao hàng.'); return; }
       setError('');
       if (!clearLocalPhoto()) return;
+      captureTurn.current = {};
       readyRef.current = false;
       setReady(false);
       setCamera(true);
     }
-    catch(failure){if(live.current)setError(message(failure));}
+    catch(failure){if(live.current && captureTurn.current === turn)setError(message(failure));}
   }
   async function takePhoto() {
-    if(running.current||!readyRef.current)return;running.current=true;setBusy(true);setError('');
-    try {const original=service.captureScope(load,binding);const value=await capture.current!.capture({requireCurrent:()=>{if(!live.current)throw new Error('PHOTO_SCOPE_CHANGED');original.requireCurrent();}});if(live.current){setPhoto(value);setCamera(false);}}
-    catch(failure){if(live.current)setError(message(failure));}
+    const turn = captureTurn.current;
+    if (!turn || running.current || !readyRef.current) return;
+    running.current=true;setBusy(true);setError('');
+    try {
+      const original = service.captureScope(load, binding);
+      const value = await capture.current!.capture({ requireCurrent: () => {
+        if (!live.current || turn !== captureTurn.current) throw new Error('PHOTO_SCOPE_CHANGED');
+        original.requireCurrent();
+      } });
+      if (live.current && turn === captureTurn.current) { setPhoto(value); setCamera(false); }
+    } catch (failure) {
+      if (live.current && turn === captureTurn.current) {
+        if (invalidatesCapture(failure)) { retireCapture(); setDetail(null); }
+        setError(message(failure));
+      }
+    }
     finally{running.current=false;if(live.current)setBusy(false);}
   }
   const selected = { assignmentId: load.assignment.id, assignmentVersion: load.assignment.version, ...binding };
@@ -203,15 +247,15 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       selected={selected}
       key={sequence}
       onPendingChange={setPending}
+      onInvalidated={() => {
+        retireCapture();
+        setDetail(null);
+        setChecked(false);
+      }}
       onResolved={value => {
         if (!sameCompletionReference(value, selected)) return;
         setError('');
-        if (value.acceptedPodId) {
-          setCamera(false);
-          if (photo) clearLocalPhoto();
-        }
-        setDetail(value);
-        setChecked(false);
+        applyDetail(value);
       }}
     />
     {canCapture&&<>
