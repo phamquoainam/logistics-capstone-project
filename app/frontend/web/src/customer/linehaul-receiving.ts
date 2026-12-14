@@ -103,12 +103,24 @@ function physicalReceipt(value: unknown, workspace: ReceivingWorkspace, key: str
   const receipt = object(value, ['operationId', 'targetId', 'operation', 'committedVersion', 'outcome', 'replayed']);
   if (receipt.operationId !== key || receipt.targetId !== command.tripId || receipt.operation !== 'RECEIVING_' + operation || receipt.committedVersion !== workspace.trip.version || workspace.trip.version !== command.expectedVersion + (operation === 'CONFIRM' ? 1 : 0) || receipt.outcome !== 'COMMITTED' || typeof receipt.replayed !== 'boolean') return invalid();
   if (operation === 'SCAN' && !workspace.scans.some(s => s.kind === command.scan?.kind && s.value === command.scan.value)) return invalid();
-  if (operation === 'CONFIRM') {
+  if (operation !== 'SCAN') {
     const ids = new Set(command.scanIds);
     const submitted = workspace.scans.filter(scan => ids.has(scan.id));
-    const accepted = workspace.receivingReceipts.filter(r => r.tripVersion === workspace.trip.version);
-    if (submitted.length !== ids.size || !submitted.some(scan => scan.kind === 'SEAL' && scan.classification === 'MATCHED')
-      || accepted.length !== 1 || !accepted[0].items.every(item => ids.has(item.scanId))) return invalid();
+    if (submitted.length !== ids.size) return invalid();
+    if (operation === 'RECONCILE') {
+      // Older open cases may coexist. Each newly reported parcel needs its own
+      // submitted scan and damage record before the UI can discard the draft.
+      const { damagedParcelIds, discrepancies } = workspace.reconciliation;
+      for (const parcelId of command.damagedParcelIds ?? []) {
+        if (!submitted.some(scan => scan.kind === 'PARCEL' && scan.classification === 'MATCHED' && scan.parcelId === parcelId)
+          || !damagedParcelIds.includes(parcelId)
+          || !discrepancies.some(issue => issue.kind === 'DAMAGED' && issue.state === 'OPEN' && issue.parcelId === parcelId)) return invalid();
+      }
+    } else {
+      const accepted = workspace.receivingReceipts.filter(r => r.tripVersion === workspace.trip.version);
+      if (!submitted.some(scan => scan.kind === 'SEAL' && scan.classification === 'MATCHED')
+        || accepted.length !== 1 || !accepted[0].items.every(item => ids.has(item.scanId))) return invalid();
+    }
   }
   return receipt as ReceivingResult['receipt'];
 }
