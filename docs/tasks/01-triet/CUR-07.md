@@ -165,6 +165,12 @@ Courier chọn độc lập lý do, kết quả liên hệ và xác minh tại �
 - Sai địa chỉ và không tiếp cận được là hai lý do riêng, đều không đủ điều kiện giao lại. Địa chỉ chưa rõ cần xác minh. Không tự đổi địa chỉ hay người giữ kiện.
 - [Quyền DELIVERY_FAILURE_CONFIRM](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7744648355) mới duyệt SOURCE/TEST LOCAL/TEST. Hoàng phụ trách IAM. Chỉ đúng Site, phân công và phiên bản, Courier đang giữ kiện, kiểm lại đến commit. Chưa cấp grant, DB ACL, quyền ghi thật hoặc mở target.
 
+### Phạm vi quyền BC-074 · SOURCE/TEST
+
+Đã ghép [DeliveryFailureSiteScope](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/domain/DeliveryFailureSiteScope.java) từ [Hoàng 2e76c8fc](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7744946309). Trong callback Identity đang hiệu lực, kiểm cùng giao dịch với đúng Courier và Station, đủ SITE_READ, DELIVERY_ASSIGNMENT_READ và DELIVERY_FAILURE_CONFIRM tại thời điểm hiện hành. Áp dụng khi gửi mới, tra biên nhận và phát lại. Quyền DELIVERY_CONFIRM không đủ để báo giao thất bại.
+
+Trước commit, bên giữ giao dịch phải kiểm lại phiên, các bản cấp và phân công bằng nguồn hiện hành, đối chiếu đúng kiện, người giữ, lần xuất, lịch sử Orders và tình trạng POD. Thu hồi, hết hạn, đổi phiên bản hoặc thay bản cấp đều chặn. Chưa đăng ký provider runtime hay thay đổi quyền hiện có.
+
 ### Mobile · Chọn lý do trước bước kiểm tra
 
 [Chi tiết kiện](../../../app/frontend/mobile/src/features/delivery/CourierDeliveryCompletionPanel.tsx) chỉ mở [bản nháp](../../../app/frontend/mobile/src/features/delivery/CourierFailureDraft.tsx) khi có danh sách lý do của đúng phân công, phiên bản, Shipment và Parcel. Kiểm tra lại trạng thái và yêu cầu chờ khi mở. Không cho chọn thất bại khi có ảnh đang xử lý, POD đã được tiếp nhận hoặc kiện đã giao. Đổi lý do phải xác nhận lại. Hủy, đổi kiện hoặc đưa ứng dụng về nền sẽ bỏ lựa chọn.
