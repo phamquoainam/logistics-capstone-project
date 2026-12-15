@@ -53,6 +53,33 @@ class CourierDeliveryCompletionCommandsTests {
     private void proof(CourierDeliveryCompletions.ReleasedProof proof){
         assertTrue(ordersLive&&releaseLive);proof.requireCurrent(resource);proof.requireExact(reference,binding);assertEquals(courier,proof.courierId());assertEquals(site,proof.siteId());assertEquals(movement,proof.releaseMovementId());assertEquals(6,proof.currentCustodyVersion());escaped.set(proof);
     }
+    @Test void destinationRequiresTheSameLiveReleaseAndUnchangedPendingParcel() {
+        var address = new CourierDeliveryCompletions.DeliveryAddress("Test line", "Test locality", "Test area");
+        when(pending.deliveryAddress(any())).thenAnswer(c -> {
+            proof(c.getArgument(0));
+            return Optional.of(address);
+        });
+        var result = commands().destination(access, reference, binding);
+        assertEquals(address, result.deliveryAddress());
+        assertEquals(CourierDeliveryCompletions.NativeDetail.from(detail(null, false)), result.detail());
+        assertEquals(List.of("ORDERS", "DISPATCH"), order);
+        assertFalse(result.toString().contains("Test line"));
+        assertThrows(CourierDeliveryCompletions.Failure.class, () -> escaped.get().requireExact(reference, binding));
+        doReturn(Optional.empty()).when(pending).deliveryAddress(any());
+        assertEquals(CourierDeliveryCompletions.Code.SOURCE_UNAVAILABLE, assertThrows(CourierDeliveryCompletions.Failure.class,
+            () -> commands().destination(access, reference, binding)).code());
+        doReturn(detail(pod, true)).when(pending).detail();
+        assertNull(commands().destination(access, reference, binding).deliveryAddress());
+        doReturn(Optional.of(address)).when(pending).deliveryAddress(any());
+        assertThrows(CourierDeliveryCompletions.Failure.class, () -> commands().destination(access, reference, binding));
+    }
+    @Test void destinationDeniesOutsideApprovedEnvironmentBeforeReadingOrders() {
+        var other = mock(CourierDeliveryCompletionCommands.Access.class);
+        when(other.environment()).thenReturn("PRODUCTION");
+        assertEquals(CourierDeliveryCompletions.Code.AUTHORITY_REQUIRED, assertThrows(CourierDeliveryCompletions.Failure.class,
+            () -> commands().destination(other, reference, binding)).code());
+        verify(pending, never()).deliveryAddress(any());
+    }
     @Test void ordersLocksPrecedeFullReleasedProofAndUseCurrentCustodyInsteadOfAssignmentObservation(){
         when(pending.reservePod(eq(key),eq(content()),any())).thenAnswer(c->{proof(c.getArgument(2));return new CourierDeliveryCompletions.Reservation(pod,object,content(),Instant.parse("2026-12-06T12:05:00Z"),receipt(pod,1));});
         var value=commands().reserve(access,reference,binding,1,key,content());assertEquals(List.of("ORDERS","DISPATCH"),order);assertEquals(pod,value.podId());assertNotEquals(object,value.podId());assertEquals(operation,value.receipt().operationId());

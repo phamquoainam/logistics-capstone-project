@@ -4,7 +4,7 @@ import { completionOrigin, validPendingCompletion, type CourierCompletionStore, 
 import type { CourierPodUploadFiles } from '../../platform/evidence/courierPodUploadFiles';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { deliveryUuid, type CourierDeliveryLoad, type CourierDeliveryItem } from './courierDeliveryAssignments';
-import { sameCompletionReference, parseCourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
+import { parseCourierDestination, type CourierDestination, sameCompletionReference, parseCourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
 import type { CapturedPodPhoto, PodPhotoScope } from './courierPodPhoto';
 
 /** SecureStore round-trips this bounded JSON without rewriting it. Match the whole
@@ -78,6 +78,14 @@ export class CourierDeliveryCompletionService {
     try { return parseCourierCompletionDetail(value,reference); } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
   }
   async detail(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding']): Promise<CourierCompletionDetail> { return this.read(this.own(load,binding)); }
+  async destination(load: CourierDeliveryLoad, binding: CourierDeliveryItem['binding']): Promise<CourierDestination> {
+    const reference = this.own(load, binding);
+    const value = await this.authorized(token => this.api.getCourierDestination
+      ? this.api.getCourierDestination(token, reference) : Promise.reject(this.unavailable()));
+    this.own(load, binding);
+    try { return parseCourierDestination(value, reference); }
+    catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+  }
   private configured(): Options { if (!this.options) throw this.unavailable(); return this.options; }
   private unavailable() { return new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' }); }
   private key(): string { const key = (this.configured().key ?? Crypto.randomUUID)().toLowerCase(); if (!deliveryUuid(key)) throw new Error('COMPLETION_KEY_UNAVAILABLE'); return key; }

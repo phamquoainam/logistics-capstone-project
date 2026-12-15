@@ -1948,6 +1948,8 @@ REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionRegistrationTests'] 
 ]
 
 REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
+    'destinationRequiresTheSameLiveReleaseAndUnchangedPendingParcel',
+    'destinationDeniesOutsideApprovedEnvironmentBeforeReadingOrders',
     'ordersLocksPrecedeFullReleasedProofAndUseCurrentCustodyInsteadOfAssignmentObservation',
     'foreignCourierCannotReadCompletionEvenWithAConstructedReleasedSnapshot',
     'releasedProofCannotSubstitutePhysicalResourceOrCrossThread',
@@ -1959,6 +1961,7 @@ REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.web.CourierDeliveryCompletionHttpTests'] = [
+    'destinationIsExplicitBoundNoStoreAndRejectsMixedOrRepeatedSelectors',
     'getUsesExactTwoQueriesCurrentNativeBindingAndClosedPublicDetail',
     'reserveAndDeliveredUseExactOriginalKeyVersionAndServerReceipts',
     'uploadClosesDiscoveryAndPermitTransactionsBeforeInspectionAndReauthorizesAcceptance',

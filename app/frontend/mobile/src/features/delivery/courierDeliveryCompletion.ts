@@ -41,6 +41,41 @@ export function parseCourierCompletionDetail(value: unknown, requested: CourierC
   return value as unknown as CourierCompletionDetail;
 }
 
+/** The address is confined to an explicit read, never a command or its journal. */
+export interface CourierDeliveryAddress {
+  addressLine: string;
+  locality: string;
+  administrativeArea: string;
+}
+export interface CourierDestination {
+  detail: CourierCompletionDetail;
+  deliveryAddress: CourierDeliveryAddress | null;
+}
+function addressText(value: unknown, limit: number): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > limit * 2) invalid();
+  const chars = Array.from(value);
+  if (chars.length > limit || chars.some(char => {
+    const code = char.codePointAt(0)!;
+    return code < 32 || (code >= 127 && code <= 159) || (code >= 0xd800 && code <= 0xdfff);
+  })) invalid();
+  return value;
+}
+export function parseCourierDestination(value: unknown, requested: CourierCompletionReference): CourierDestination {
+  exact(value, ['detail', 'deliveryAddress']);
+  const detail = parseCourierCompletionDetail(value.detail, requested);
+  const address = value.deliveryAddress;
+  if (detail.state === 'DELIVERED') {
+    if (address !== null) invalid();
+    return { detail, deliveryAddress: null };
+  }
+  exact(address, ['addressLine', 'locality', 'administrativeArea']);
+  return { detail, deliveryAddress: {
+    addressLine: addressText(address.addressLine, 500),
+    locality: addressText(address.locality, 160),
+    administrativeArea: addressText(address.administrativeArea, 160),
+  } };
+}
+
 export interface CourierCompletionReceipt { operationId: string; targetId: string; committedVersion: 1 | 2; replayed: boolean; recordedAt: string }
 export interface CourierPodReservation { podId: string; expiresAt: string; receipt: CourierCompletionReceipt }
 export interface CourierAcceptedPod { podId: string; completionVersion: 1; acceptedAt: string; receipt: CourierCompletionReceipt }
