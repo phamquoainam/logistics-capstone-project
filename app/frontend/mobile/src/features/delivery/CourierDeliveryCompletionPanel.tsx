@@ -154,9 +154,13 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     setError('');
     setChecked(false);
     let unsent: PendingCourierCompletion | undefined;
+    let current: CourierCompletionDetail | undefined;
     try {
       const value = await action();
-      if (live.current) applyDetail(value);
+      if (live.current) {
+        applyDetail(value);
+        current = value;
+      }
     } catch (failure) {
       if (!live.current) return;
       if (submittingPhoto && failure instanceof PodDraftSaveError) {
@@ -171,6 +175,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       try {
         const saved = await service.pending();
         if (live.current) {
+          if (saved) current = undefined;
           setPending(saved);
           setSequence(value => value + 1);
           if (failedStage && !samePendingCompletion(saved, failedStage)) retireCapture();
@@ -188,6 +193,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
           }
         }
       } catch (failure) {
+        current = undefined;
         if (live.current) {
           setDetail(null);
           setError(message(failure));
@@ -198,6 +204,12 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       running.current = false;
       if (live.current) setBusy(false);
     }
+    return current;
+  }
+  async function startDelivery() {
+    // A parcel can stay open while access, the accepted POD or the pending request changes.
+    const fresh = await run(() => service.detail(load, binding));
+    if (live.current && fresh?.state === 'NONE' && !fresh.acceptedPodId) await openCamera();
   }
   function clearLocalPhoto(): boolean {
     // clear() invalidates the preview even if removing its file fails. Only the
@@ -303,7 +315,13 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     {canCapture&&<>
       {canReplace&&<Text style={styles.text}>Ảnh cũ chưa được máy chủ chấp nhận. Bạn có thể chụp ảnh thay thế; yêu cầu cũ được giữ đến khi máy chủ xác nhận.</Text>}
       {!capturing && policy}
-      {!camera&&!photo&&!cleanupPending&&<Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void openCamera()}><Text style={styles.primaryText}>Mở camera chụp ảnh POD</Text></Pressable>}
+      {!camera && !photo && !cleanupPending && <Pressable accessibilityRole="button"
+        accessibilityState={{ disabled: busy }} disabled={busy}
+        style={[styles.button, styles.primary, busy && styles.disabled]}
+        onPress={() => void (canReplace ? openCamera() : startDelivery())}>
+        {!canReplace && <Text style={styles.primaryText}>Bắt đầu giao</Text>}
+        <Text style={canReplace ? styles.primaryText : styles.cameraHint}>Mở camera chụp ảnh POD</Text>
+      </Pressable>}
       {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} onLayout={revealActions} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
         <Pressable accessibilityRole="button" onLayout={revealActions} disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
       {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} onLayout={revealActions} accessibilityLabel="Ảnh POD vừa chụp"/>
@@ -338,6 +356,7 @@ const styles = StyleSheet.create({
   text: { fontSize: 13, color: courierTheme.colors.ink, lineHeight: 20 },
   heading: { fontSize: 15, fontWeight: '600', color: courierTheme.colors.ink },
   error: { fontSize: 13, color: '#8a1c17', lineHeight: 20 },
+  cameraHint: { color: courierTheme.colors.surface, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   camera: { height: 240 },
   photo: { height: 240, resizeMode: 'contain' },
   disabled: { opacity: 0.55 },
