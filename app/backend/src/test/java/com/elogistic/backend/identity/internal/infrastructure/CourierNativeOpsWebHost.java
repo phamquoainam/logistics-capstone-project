@@ -93,6 +93,41 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
     private static void reply(HttpExchange x,int status,byte[] bytes)throws java.io.IOException{
         x.sendResponseHeaders(status,status==204||status==304?-1:bytes.length);if(status!=204&&status!=304)x.getResponseBody().write(bytes);
     }
+    // Match the opt-in Playwright timing groups. Never emit raw paths, query strings or headers.
+    static String timingGroup(String method, String path) {
+        if (!"GET".equals(method)) return null;
+        if ("/api/v1/ops/sites".equals(path)) return "SITES";
+        if (!path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/[^/]+")) return null;
+        return switch (path.substring(path.lastIndexOf('/') + 1)) {
+            case "delivery-assignments" -> "ASSIGNMENTS";
+            case "delivery-eligibility" -> "ELIGIBILITY";
+            case "delivery-assignment-candidates" -> "CANDIDATES";
+            default -> null;
+        };
+    }
+
+    private HttpResponse<byte[]> relay(HttpRequest request) throws java.io.IOException, InterruptedException {
+        String group = "1".equals(System.getenv("S003_TEST_ASSIGNMENT_TIMING"))
+            ? timingGroup(request.method(), request.uri().getPath()) : null;
+        long start = System.nanoTime();
+        int status = 0;
+        String result = "RELAY_FAILED";
+        try {
+            var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            status = response.statusCode();
+            result = "UPSTREAM";
+            return response;
+        } catch (HttpTimeoutException timeout) {
+            result = "RELAY_TIMEOUT";
+            throw timeout;
+        } finally {
+            if (group != null) {
+                System.out.printf("OPS_TEST_GET %s %s status=%d elapsedMs=%d%n", group, result, status,
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+            }
+        }
+    }
+
     private void serve(HttpExchange x)throws java.io.IOException{
         try(x){
             x.getResponseHeaders().set("Cache-Control","no-store");x.getResponseHeaders().set("X-Content-Type-Options","nosniff");x.getResponseHeaders().set("Referrer-Policy","no-referrer");
@@ -106,7 +141,7 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
                     if(!backend.getAuthority().equals(target.getAuthority()))throw new IllegalArgumentException("OWNED_API_TARGET_REQUIRED");
                     var request=HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(10));
                     x.getRequestHeaders().forEach((name,values)->{if(!HOP.contains(name.toLowerCase(Locale.ROOT))&&!name.toLowerCase(Locale.ROOT).startsWith("x-forwarded-"))for(String value:values)request.header(name,value);});
-                    var response=client.send(request.method(method,body.length==0?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofByteArray(body)).build(),HttpResponse.BodyHandlers.ofByteArray());
+                    var response=relay(request.method(method,body.length==0?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofByteArray(body)).build());
                     response.headers().map().forEach((name,values)->{if(!HOP.contains(name.toLowerCase(Locale.ROOT)))x.getResponseHeaders().put(name,new ArrayList<>(values));});
                     reply(x,response.statusCode(),response.body());return;
                 }

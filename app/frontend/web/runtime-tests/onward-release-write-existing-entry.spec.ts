@@ -3,6 +3,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loseCommittedResponse } from './lost-command-response';
 import type { ReleaseResult, ReleaseWorkspace } from '../src/customer/station-delivery-release';
+import { observeAssignmentTiming } from './support/customer-facility-timing';
+
+let timing: ReturnType<typeof observeAssignmentTiming> | undefined;
+test.beforeEach(({ page }) => { timing = observeAssignmentTiming(page, 'release-write'); });
+test.afterEach(({}, info) => { timing?.finish(info.status ?? 'interrupted'); });
 
 test('Station scans the exact load and commits release after Courier confirmation', async ({ page }) => {
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!;

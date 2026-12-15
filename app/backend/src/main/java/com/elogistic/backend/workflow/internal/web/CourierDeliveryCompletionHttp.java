@@ -53,14 +53,19 @@ public final class CourierDeliveryCompletionHttp {
             T value=work.apply(access(c));if(meaningful)courier.meaningfulAction(c);return value;
         });
     }
-    @GetMapping(ROOT+"/delivery")
-    public ResponseEntity<CourierDeliveryCompletions.NativeDetail> detail(@PathVariable String assignmentId,@PathVariable String parcelId,HttpServletRequest http){
-        return response(safe(()->admitted(requests.current(),false,a->{
-            if(!http.getParameterMap().keySet().equals(Set.of("shipmentId","assignmentVersion")))throw problem(400,"VALIDATION_FAILED");
+    @GetMapping(ROOT + "/delivery")
+    public ResponseEntity<?> detail(@PathVariable String assignmentId, @PathVariable String parcelId, HttpServletRequest http) {
+        return safe(() -> admitted(requests.current(), false, access -> {
+            var keys = http.getParameterMap().keySet();
+            boolean destination = keys.equals(Set.of("shipmentId", "assignmentVersion", "view"));
+            if (destination ? !"destination".equals(parameter(http, "view"))
+                    : !keys.equals(Set.of("shipmentId", "assignmentVersion"))) throw problem(400, "VALIDATION_FAILED");
             noBody(http);
-            return commands.detail(a,new CourierDeliveryCompletions.Reference(uuid(assignmentId),number(parameter(http,"assignmentVersion"))),
-                new StationParcelReads.Binding(uuid(parcelId),uuid(parameter(http,"shipmentId"))));
-        })),v->v.completionVersion());
+            var reference = new CourierDeliveryCompletions.Reference(uuid(assignmentId), number(parameter(http, "assignmentVersion")));
+            var binding = new StationParcelReads.Binding(uuid(parcelId), uuid(parameter(http, "shipmentId")));
+            if (destination) return response(commands.destination(access, reference, binding), value -> value.detail().completionVersion());
+            return response(commands.detail(access, reference, binding), CourierDeliveryCompletions.NativeDetail::completionVersion);
+        }));
     }
     @PostMapping(value=ROOT+"/pod-reservations",consumes="application/json")
     public ResponseEntity<CourierDeliveryCompletions.NativeReservation> reserve(@PathVariable String assignmentId,@PathVariable String parcelId,HttpServletRequest http){

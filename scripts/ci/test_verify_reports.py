@@ -395,8 +395,8 @@ class ReportGuardTests(unittest.TestCase):
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
         # DEC-16 adds ten mandatory policy cases to H2 and PostgreSQL.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1504, 17),
-                                      ('postgres', 2203, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1509, 17),
+                                      ('postgres', 2208, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

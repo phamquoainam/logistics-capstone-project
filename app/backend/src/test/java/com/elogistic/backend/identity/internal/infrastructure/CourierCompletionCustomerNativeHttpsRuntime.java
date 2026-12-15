@@ -58,6 +58,16 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         if(Files.getFileStore(path).supportsFileAttributeView("posix"))Files.setPosixFilePermissions(path,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
     }
     static ReleasedCompletionCohortConsumer.DeadlineAware consumer(CourierNativeHttpsPreparation prepared,CourierNativeHttpsHost.Consumer consumer){
+        boolean revoke = Boolean.getBoolean("test.onward.revoke-delivery-confirm");
+        if (revoke != (consumer instanceof CourierNativeHttpsHost.RevocationConsumer)) {
+            throw new IllegalArgumentException("Revocation requires explicit TEST mode and matching device consumer");
+        }
+        if (revoke) {
+            return (ReleasedCompletionCohortConsumer.RevocationLoad)
+                (fixture, source, issuer, release, reference, labels, login, password, until, releaseStep) ->
+                    withHost(fixture, source, issuer, release, reference, labels, login, password, until, prepared,
+                        consumer, assertInstanceOf(NativeDeliveryRevocation.class, releaseStep));
+        }
         if (consumer instanceof CourierNativeHttpsHost.LoadConsumer load) {
             return (ReleasedCompletionCohortConsumer.NativeLoad)
                 (fixture, source, issuer, release, reference, labels, login, password, until, releaseStep) ->
@@ -143,12 +153,22 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                     issued.requireCurrent();
                     baseline = CourierCompletionWriterPostgresCases.unrelated(fixture);
                 }
-                if(consumer==null)verifyHttp(issued,client,source,directory);else consumer.accept(issued);
+                if (consumer instanceof CourierNativeHttpsHost.RevocationConsumer negative) {
+                    assertInstanceOf(NativeDeliveryRevocation.class, releaseStep).exercise(issued, negative);
+                } else if (consumer == null) {
+                    verifyHttp(issued, client, source, directory);
+                } else {
+                    consumer.accept(issued);
+                }
 
             }
             }
             assertThrows(IllegalStateException.class,issued::requireCurrent,"A closed Host is never reusable Native authority");
             assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+            if (consumer instanceof CourierNativeHttpsHost.RevocationConsumer) {
+                assertInstanceOf(NativeDeliveryRevocation.class, releaseStep);
+                return;
+            }
             var jdbc=new JdbcTemplate(source);assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Integer.class));
             verifyDeliveredOutsideStation(fixture,reference,labels);
             verifyCustomer(source,labels);
@@ -197,6 +217,50 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         } catch (java.io.IOException | RuntimeException ignored) { /* Preserve the original HTTP failure. */ }
     }
 
+    private static void assertPodState(DataSource source, Path directory, UUID parcel, int accepted) throws Exception {
+        var jdbc = new JdbcTemplate(source);
+        assertEquals(accepted, jdbc.queryForObject(
+                "SELECT count(*) FROM orders.delivery_pod_evidence WHERE parcel_id=? AND screening_status='CLEAN'", Integer.class, parcel));
+        assertEquals(accepted, jdbc.queryForObject(
+                "SELECT count(*) FROM orders.delivery_pod_evidence WHERE parcel_id=?", Integer.class, parcel));
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT count(*) FROM orders.delivery_attempt WHERE parcel_id=?", Integer.class, parcel));
+        Path root = directory.resolve("pod");
+        var objects = jdbc.queryForList("SELECT server_object_id::text FROM orders.delivery_pod_evidence WHERE parcel_id=?",
+                String.class, parcel);
+        assertEquals(accepted, objects.size());
+        try (var paths = Files.walk(root)) {
+            assertEquals(objects, paths.filter(Files::isRegularFile).filter(p -> !p.equals(root.resolve(".private-evidence-identity")))
+                    .map(root::relativize).map(Path::toString).toList(), "PRIVATE_FILE_INVENTORY");
+        }
+    }
+
+    private static void verifyDestination(HttpClient client, String origin, String token, String detail,
+                                          DataSource source, UUID shipment, String legacyBody) throws Exception {
+        var legacy = JSON.readTree(legacyBody);
+        assertFalse(legacy.has("deliveryAddress"));
+        String destination = detail + "&view=destination";
+        assertEquals(401, call(client, origin, "GET", destination, null, null, null, null, null).statusCode());
+        assertEquals(400, call(client, origin, "GET", destination + "&view=destination",
+            null, null, token, null, null).statusCode());
+        var response = call(client, origin, "GET", destination, null, null, token, null, null);
+        assertEquals(200, response.statusCode());
+        var body = JSON.readTree(response.body());
+        assertEquals(Set.of("detail", "deliveryAddress"), body.propertyNames());
+        assertTrue(legacy.equals(body.get("detail")), "GET_DETAIL_UNCHANGED");
+        var address = body.get("deliveryAddress");
+        var fields = Set.of("addressLine", "locality", "administrativeArea");
+        assertEquals(fields, address.propertyNames());
+        var booked = new JdbcTemplate(source).queryForObject("""
+            SELECT (draft_snapshot #> '{recipient,address}')::text FROM orders.pilot_shipment WHERE id=?
+            """, String.class, shipment);
+        var snapshot = JSON.readTree(booked);
+        for (var field : fields) {
+            assertTrue(address.get(field).isString() && address.get(field).equals(snapshot.get(field)),
+                "DESTINATION_DIFFERS_FROM_BOOKING");
+        }
+    }
+
     private static void verifyHttp(CourierNativeHttpsHost issued,HttpClient client,DataSource source,Path directory)throws Exception {
         issued.requireCurrent();String origin=issued.origin().toString();var labels=issued.labels();var credentials=issued.credentials();
         String login=credentials.login(),password=credentials.password();
@@ -216,12 +280,48 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                             String detail=route+"/delivery?shipmentId="+label.shipmentId()+"&assignmentVersion="+reference.assignmentVersion();
                             assertEquals(401,call(client,origin,"GET",detail,null,null,null,null,null).statusCode());
                             var initial=call(client,origin,"GET",detail,null,null,token,null,null);assertEquals(200,initial.statusCode());assertEquals("NONE",JSON.readTree(initial.body()).get("state").asString());
+                            verifyDestination(client, origin, token, detail, source, label.shipmentId(), initial.body());
                             var body=new HashMap<String,Object>();body.put("shipmentId",label.shipmentId());body.put("assignmentVersion",reference.assignmentVersion());body.put("mime","image/png");body.put("bytes",image.length);body.put("sha256",hash);
                             var invalid=new HashMap<>(body);invalid.put("serverObjectId",UUID.randomUUID());
                             assertEquals(400,call(client,origin,"POST",route+"/pod-reservations",json(invalid),"application/json",token,1L,UUID.randomUUID()).statusCode());
+                            if (parcelNumber == 1) {
+                                var unsupported = new HashMap<>(body);
+                                unsupported.put("mime", "application/pdf");
+                                var refused = call(client, origin, "POST", route+"/pod-reservations", json(unsupported),
+                                        "application/json", token, 1L, UUID.randomUUID());
+                                assertEquals(400, refused.statusCode(), "UNSUPPORTED_POD_TYPE");
+                                assertEquals(0, new JdbcTemplate(source).queryForObject(
+                                        "SELECT count(*) FROM orders.delivery_pod_reservation WHERE parcel_id=?", Integer.class, label.parcelId()));
+                                assertPodState(source, directory, label.parcelId(), 0);
+                            }
                             UUID reserveKey=UUID.randomUUID();var reservation=call(client,origin,"POST",route+"/pod-reservations",json(body),"application/json",token,1L,reserveKey);assertEquals(200,reservation.statusCode(),"REGISTERED_NATIVE_RESERVE");
                             var reserved=JSON.readTree(reservation.body());UUID pod=UUID.fromString(reserved.get("podId").asString());assertFalse(reserved.get("receipt").get("replayed").asBoolean());assertNotEquals(reserveKey.toString(),reserved.get("receipt").get("operationId").asString());assertFalse(reservation.body().contains("serverObjectId"));
-                            var uploaded=call(client,origin,"PUT",route+"/pod/"+pod,image,"image/png",token,1L,UUID.randomUUID());assertEquals(200,uploaded.statusCode(),"REGISTERED_NATIVE_RAW_PUT");var accepted=JSON.readTree(uploaded.body());assertEquals(pod.toString(),accepted.get("podId").asString());assertEquals(1,accepted.get("completionVersion").asLong());assertFalse(uploaded.body().contains("serverObjectId"));
+                            if (parcelNumber == 1) {
+                                var wrongType = call(client, origin, "PUT", route+"/pod/"+pod, image,
+                                        "image/jpeg", token, 1L, UUID.randomUUID());
+                                assertEquals(400, wrongType.statusCode(), "POD_MIME_DISAGREES_WITH_RESERVATION");
+                                assertPodState(source, directory, label.parcelId(), 0);
+                                var wrongBytes = call(client, origin, "PUT", route+"/pod/"+pod, new byte[image.length],
+                                        "image/png", token, 1L, UUID.randomUUID());
+                                assertEquals(422, wrongBytes.statusCode(), "POD_BYTES_DISAGREE_WITH_RESERVATION");
+                                assertEquals("POD_REJECTED", JSON.readTree(wrongBytes.body()).path("code").asString());
+                                assertPodState(source, directory, label.parcelId(), 0);
+                                var afterDenials = call(client, origin, "GET", detail, null, null, token, null, null);
+                                assertEquals(200, afterDenials.statusCode());
+                                assertEquals(JSON.readTree(initial.body()), JSON.readTree(afterDenials.body()));
+                            }
+                            UUID uploadKey = UUID.randomUUID();
+                            var uploaded=call(client,origin,"PUT",route+"/pod/"+pod,image,"image/png",token,1L,uploadKey);assertEquals(200,uploaded.statusCode(),"REGISTERED_NATIVE_RAW_PUT");var accepted=JSON.readTree(uploaded.body());assertEquals(pod.toString(),accepted.get("podId").asString());assertEquals(1,accepted.get("completionVersion").asLong());assertFalse(uploaded.body().contains("serverObjectId"));
+                            if (parcelNumber == 1) {
+                                assertPodState(source, directory, label.parcelId(), 1);
+                                var retry = call(client, origin, "PUT", route+"/pod/"+pod, image, "image/png", token, 1L, uploadKey);
+                                assertEquals(200, retry.statusCode(), "ORIGINAL_UPLOAD_RETRY");
+                                var replayed = JSON.readTree(retry.body()).get("receipt");
+                                assertTrue(replayed.get("replayed").asBoolean());
+                                assertEquals(accepted.get("receipt").get("operationId"), replayed.get("operationId"));
+                                assertEquals(accepted.get("receipt").get("recordedAt"), replayed.get("recordedAt"));
+                                assertPodState(source, directory, label.parcelId(), 1);
+                            }
                             assertEquals("NONE",JSON.readTree(call(client,origin,"GET",detail,null,null,token,null,null).body()).get("state").asString(),"Accepted POD alone is not Delivered");
                             UUID completeKey=UUID.randomUUID();byte[] completion=json(Map.of("shipmentId",label.shipmentId(),"assignmentVersion",reference.assignmentVersion(),"podId",pod,"delivered",true));
                             var completed=call(client,origin,"POST",route+"/delivered",completion,"application/json",token,1L,completeKey);
@@ -231,6 +331,14 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                             assertEquals(200, completed.statusCode(), "REGISTERED_NATIVE_COMPLETE");
                             var result=JSON.readTree(completed.body());assertEquals("DELIVERED",result.get("detail").get("state").asString());assertEquals(2,result.get("detail").get("completionVersion").asLong());assertFalse(result.get("receipt").get("replayed").asBoolean());assertNotEquals(completeKey.toString(),result.get("receipt").get("operationId").asString());
                             var replay=call(client,origin,"POST",route+"/delivered",completion,"application/json",token,1L,completeKey);assertEquals(200,replay.statusCode());var duplicate=JSON.readTree(replay.body());assertTrue(duplicate.get("receipt").get("replayed").asBoolean());assertEquals(result.get("receipt").get("operationId"),duplicate.get("receipt").get("operationId"));
+                            var after = call(client, origin, "GET", detail + "&view=destination", null, null, token, null, null);
+                            assertEquals(200, after.statusCode());
+                            var delivered = JSON.readTree(after.body());
+                            assertEquals(Set.of("detail", "deliveryAddress"), delivered.propertyNames());
+                            assertTrue(delivered.get("deliveryAddress").isNull());
+                            assertFalse(result.get("detail").has("deliveryAddress"));
+                            assertTrue(result.get("detail").equals(delivered.get("detail")));
+                            assertTrue(duplicate.get("detail").equals(delivered.get("detail")));
                         }
                     } finally {Arrays.fill(image,(byte)0);}
                 } finally {

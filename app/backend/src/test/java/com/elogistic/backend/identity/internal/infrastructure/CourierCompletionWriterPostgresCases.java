@@ -155,6 +155,25 @@ final class CourierCompletionWriterPostgresCases {
             var binding=new StationParcelReads.Binding(label.parcelId(),label.shipmentId());
             var ref=new Reference(reference.assignmentId(),reference.assignmentVersion());
             assertEquals(1,run.run(binding,(pending,released)->pending.detail()).completionVersion());
+            var expectedDestination = jdbc.queryForObject("""
+                SELECT draft_snapshot->'recipient'->'address'->>'addressLine',
+                       draft_snapshot->'recipient'->'address'->>'locality',
+                       draft_snapshot->'recipient'->'address'->>'administrativeArea'
+                  FROM orders.pilot_shipment WHERE id=?
+                """, (rs, n) -> new DeliveryAddress(rs.getString(1), rs.getString(2), rs.getString(3)),
+                binding.shipmentId());
+            var expiredPending = new AtomicReference<Pending>();
+            var expiredProof = new AtomicReference<ReleasedProof>();
+            var destination = run.run(binding, (pending, released) -> {
+                expiredPending.set(pending);
+                expiredProof.set(released);
+                return pending.deliveryAddress(released);
+            });
+            assertEquals(expectedDestination, destination.orElseThrow());
+            assertEquals(Code.AUTHORITY_REQUIRED, assertThrows(Failure.class,
+                () -> expiredPending.get().deliveryAddress(expiredProof.get())).code());
+            assertEquals(Code.AUTHORITY_REQUIRED, assertThrows(Failure.class,
+                () -> run.run(binding, (pending, released) -> pending.deliveryAddress(null))).code());
             var initialNative=nativeCall(issuer,a->nativeCommands.detail(a,ref,binding));
             assertEquals(NativeDetail.from(run.run(binding,(pending,released)->pending.detail())),initialNative);
             var beforeMissingPod=unrelated(fixture);
@@ -219,6 +238,7 @@ final class CourierCompletionWriterPostgresCases {
             assertEquals(NativeDetail.from(detail),nativeCall(issuer,a->nativeCommands.detail(a,ref,binding)));
             var nativeReplay=nativeCall(issuer,a->nativeCommands.complete(a,ref,binding,1,completionKey,reserved.id(),true));assertTrue(nativeReplay.receipt().replayed());assertEquals(completed.operationId(),nativeReplay.receipt().operationId());assertEquals(NativeDetail.from(detail),nativeReplay.detail());
             assertEquals(2,detail.completionVersion());assertEquals(TerminalDeliveryFacts.State.DELIVERED,detail.state());assertEquals(reserved.id(),detail.acceptedPodId());
+            assertTrue(run.run(binding, (pending, released) -> pending.deliveryAddress(released)).isEmpty());
             long afterPosition=last;var page=retained(issuer,()->occurrences.forShipment(binding.shipmentId(),afterPosition,50));assertEquals(1,page.items().size());var event=page.items().getFirst();
             assertEquals(++last,event.position());assertEquals(binding,event.binding());assertEquals(ref,event.assignment());assertEquals(detail.deliveredAt(),event.occurredAt());
             assertEquals(event,retained(issuer,()->occurrences.find(event.id())).orElseThrow());

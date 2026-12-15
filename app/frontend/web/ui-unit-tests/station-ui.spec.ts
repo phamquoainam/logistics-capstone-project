@@ -213,3 +213,64 @@ test('Station removes the previous private PDF during reauthorization and after 
   await expect(page.getByText('1/1 kiện đã scan', { exact: false })).toBeVisible();
   await checkLabelReauthorization(page);
 });
+
+test('Ops shows only pending receipt during history, rejects missing or mismatched history and recovers without repeating acceptance', async ({ page, context }) => {
+  const f = await fixture(context);
+  const origin = 'https://operations.example.invalid', site = draft, stationCode = f.scan.stationCode;
+  let accepted = false, writes = 0, reads = 0;
+  const receipt = { operation: 'ACCEPT', targetId: scanId, shipmentId: shipment, outcome: 'COMMITTED' };
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await context.route(origin + '/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (!path.startsWith('/api/')) return route.fulfill({ response: await context.request.get('http://127.0.0.1:5181' + path) });
+    const reply = (json: unknown) => route.fulfill({ json });
+    if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-ops-csrf-token-123456' });
+    if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), expiresAt: new Date(Date.now() + 900000).toISOString(), accountId: actor });
+    if (path.endsWith('/me')) return reply({ accountId: actor, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
+    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: stationCode, name: 'Synthetic Station', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'STATION_INTAKE'], effectiveFrom: f.scan.scannedAt, effectiveTo: null }] });
+    if (path.includes('/receipts/')) return reply(receipt);
+    if (path.endsWith('/intake-receipt')) {
+      reads++;
+      await gate;
+      return reply({ shipmentId: shipment, stationCode, acceptance: reads === 1 ? null : {
+        actorId: actor, occurredAt: f.scan.scannedAt, receipt: { ...receipt, targetId: reads === 2 ? quoteId : scanId },
+        parcels: [{ parcelId: parcel, scanId, stationCode }],
+      } });
+    }
+    if (path.endsWith('/acceptance')) { writes++; accepted = true; }
+    const data = f.view(), s = data.cargo.shipment, handling = data.cargo.handling;
+    if (accepted) {
+      handling.state = 'AT_STATION'; handling.version = 1; handling.parcels[0].state = 'AT_STATION';
+      handling.events.push({ id: quoteId, type: 'CARRIER_ACCEPTED_AT_STATION', stationCode, occurredAt: f.scan.scannedAt, provenance: 'SIMULATION' });
+    }
+    return reply({ ...data, scans: [f.scan], cargo: { shipmentId: shipment, shipmentCode: s.code, ownerType: 'PERSONAL', accountId: owner,
+      organizationId: null, facilityId: null, quoteId, totalVnd: s.totalVnd, createdAt: s.createdAt, input: s.input,
+      route: s.quote.route, parcels: s.parcels, handling } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + '/ops/station');
+  await page.locator('#intake-barcode').fill(f.barcode);
+  await page.locator('#intake-barcode').press('Enter');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện' }).click();
+  const verified = page.getByRole('region', { name: 'Receipt tiếp nhận' });
+  const retry = page.getByRole('button', { name: 'Kiểm tra kết quả đã lưu' });
+  try {
+    await expect(page.getByText(/Đang đối chiếu lịch sử tiếp nhận/)).toContainText(scanId);
+    await expect(page.locator('main.so-main')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('#intake-barcode')).toBeDisabled();
+    await expect(verified).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { release(); }
+  await expect(retry).toBeEnabled();
+  await expect(verified).toHaveCount(0);
+  await retry.click();
+  await expect(page.getByRole('alert')).toContainText('Chưa xác nhận được kết quả');
+  await expect(verified).toHaveCount(0);
+  await retry.click();
+  await expect(verified).toContainText('Tiếp nhận bởi bạn');
+  await expect(verified).toContainText(scanId);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect([writes, reads]).toEqual([1, 3]);
+});

@@ -45,6 +45,31 @@ class CourierDeliveryCompletionHttpTests {
     private String complete(){return "{\"shipmentId\":\""+shipment+"\",\"assignmentVersion\":3,\"podId\":\""+pod+"\",\"delivered\":true}";}
     private static void status(int expected,Runnable work){assertEquals(expected,assertThrows(CustomerProfileHttp.HttpProblem.class,work::run).status);}
     private void access(CourierDeliveryCompletionCommands.Access a){assertTrue(live);assertEquals(context.actor().accountId(),a.accountId());assertEquals(context.sessionId(),a.sessionId());assertEquals(5,a.securityVersion());assertEquals(context.requestId(),a.requestId());assertEquals("TEST",a.environment());a.requireCurrent(resource);}
+    @Test void destinationIsExplicitBoundNoStoreAndRejectsMixedOrRepeatedSelectors() {
+        var destination = new CourierDeliveryCompletionCommands.Destination(detail(),
+            new CourierDeliveryCompletions.DeliveryAddress("Test line", "Test locality", "Test area"));
+        when(commands.destination(any(), eq(reference()), eq(binding()))).thenAnswer(c -> {
+            access(c.getArgument(0));
+            return destination;
+        });
+        var r = new MockHttpServletRequest();
+        r.addParameter("shipmentId", shipment.toString());
+        r.addParameter("assignmentVersion", "3");
+        r.addParameter("view", "destination");
+        var result = http().detail(assignment.toString(), parcel.toString(), r);
+        assertEquals(destination, result.getBody());
+        assertEquals("no-store", result.getHeaders().getFirst("Cache-Control"));
+        assertEquals(0, meaningful);
+        r.addParameter("view", "destination");
+        status(400, () -> http().detail(assignment.toString(), parcel.toString(), r));
+        r.setParameter("view", "profile");
+        status(400, () -> http().detail(assignment.toString(), parcel.toString(), r));
+        r.setParameter("view", "destination");
+        r.addParameter("siteId", UUID.randomUUID().toString());
+        status(400, () -> http().detail(assignment.toString(), parcel.toString(), r));
+        verify(commands, times(1)).destination(any(), any(), any());
+        verifyNoMoreInteractions(commands);
+    }
     @Test void getUsesExactTwoQueriesCurrentNativeBindingAndClosedPublicDetail(){
         var escaped=new ArrayList<CourierDeliveryCompletionCommands.Access>();
         when(commands.detail(any(),eq(reference()),eq(binding()))).thenAnswer(c->{var a=c.<CourierDeliveryCompletionCommands.Access>getArgument(0);access(a);escaped.add(a);return detail();});

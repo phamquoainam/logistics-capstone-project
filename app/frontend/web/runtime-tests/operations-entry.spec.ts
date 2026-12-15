@@ -3,6 +3,11 @@ import { test, expect } from '@playwright/test';
 import type { Request, Response, Page } from '@playwright/test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { observeAssignmentTiming } from './support/customer-facility-timing';
+
+let timing: ReturnType<typeof observeAssignmentTiming> | undefined;
+test.beforeEach(({ page }) => { timing = observeAssignmentTiming(page, 'intake'); });
+test.afterEach(({}, info) => { timing?.finish(info.status ?? 'interrupted'); });
 
 test('verified Operations Staff accepts both real Customer parcels at its assigned Station without changing UNPAID', async ({ browser, page, context }) => {
   const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
@@ -173,14 +178,28 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     }
     expect(scanPosts).toBe(2);
     await expect(page.locator('.so-intake .so-heading')).toContainText('Chưa tiếp nhận');
+    const historyPath = '/api/v1/ops/sites/' + trace.siteId + '/shipments/' + trace.shipmentId + '/intake-receipt';
+    const isHistory = (r: Response) => r.request().method() === 'GET' && r.url() === origin + historyPath;
+    async function checkHistory(response: Response) {
+      expect(response.status()).toBe(200);
+      const history = await response.json();
+      expect(history).toMatchObject({ shipmentId: trace.shipmentId, stationCode: 'SIM-DROP-A1',
+        acceptance: { actorId: trace.actorId, receipt: { operation: 'ACCEPT', targetId: trace.acceptanceId, shipmentId: trace.shipmentId, outcome: 'COMMITTED' } } });
+      expect(history.acceptance.parcels).toHaveLength(2);
+      expect(history.acceptance.parcels).toEqual(expect.arrayContaining(trace.parcelIds.map((parcelId, i) =>
+        ({ parcelId, scanId: trace.scanIds[i], stationCode: 'SIM-DROP-A1' }))));
+    }
+    const historyResponse = page.waitForResponse(isHistory);
     const accepted = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/acceptance'));
     const receiptResponse = page.waitForResponse(response => new URL(response.url()).pathname.includes('/receipts/'));
     await page.getByRole('checkbox', { name: /Tôi đã đối chiếu đủ kiện/ }).check(); await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();const acceptance = await accepted;await observe(acceptance);expect(acceptance.status()).toBe(200);
     expect(acceptancePosts).toBe(1);const actual = await acceptance.json() as { cargo: { handling: { events: { id: string }[] } } };trace.eventIds = actual.cargo.handling.events.map(event => event.id);
     const receipt = await receiptResponse;await observe(receipt);expect(receipt.status()).toBe(200);const committed = await receipt.json() as { operation: string; targetId: string; shipmentId: string; outcome: string };expect(committed).toMatchObject({ operation: 'ACCEPT', shipmentId: trace.shipmentId, outcome: 'COMMITTED' });trace.acceptanceId = committed.targetId;
+    await checkHistory(await historyResponse);
     await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toContainText(trace.acceptanceId);await expect(page.locator('.so-intake .so-heading')).toContainText('Đã tiếp nhận tại Station'); await expect(page.locator('.so-intake')).toContainText('UNPAID');saveTrace('ACCEPTED');await capturedDatabase('after');
     const readBack = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/shipments/' + trace.shipmentId));
-    await page.reload();await observe(await readBack);await expect(page.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(page.getByRole('region', { name: 'Sự kiện tiếp nhận đã lưu', exact: true })).toContainText(trace.eventIds[0]);
+    const historyReload = page.waitForResponse(isHistory);
+    await page.reload();await observe(await readBack);await checkHistory(await historyReload);await expect(page.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(page.getByRole('region', { name: 'Sự kiện tiếp nhận đã lưu', exact: true })).toContainText(trace.eventIds[0]);
     await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toContainText(trace.acceptanceId);await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toContainText('Tiếp nhận bởi bạn');await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toContainText('Đã nhận đủ 2 kiện');
     await page.getByRole('button', { name: 'Tải / In nhãn', exact: true }).click(); await expect(page.getByRole('link', { name: 'Lưu PDF', exact: true })).toBeVisible();
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-desktop.png', fullPage: true, animations: 'disabled' });

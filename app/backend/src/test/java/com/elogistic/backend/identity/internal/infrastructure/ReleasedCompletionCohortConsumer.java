@@ -56,6 +56,9 @@ interface ReleasedCompletionCohortConsumer {
                 String login, String password, java.time.Instant until, ReleaseStep releaseStep) throws Exception;
     }
 
+    /** Separate from a successful two-parcel delivery. Only created for an opted-in device consumer. */
+    @FunctionalInterface interface RevocationLoad extends NativeLoad {}
+
     ReleasedCompletionCohortConsumer DEFAULT=(fixture,source,issuer,release,reference,labels,login,password)->
         CourierCompletionWriterPostgresCases.verify(fixture,source,issuer,release,reference,labels);
 }

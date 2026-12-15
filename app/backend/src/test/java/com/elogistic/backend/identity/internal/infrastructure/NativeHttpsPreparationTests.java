@@ -36,7 +36,41 @@ class NativeHttpsPreparationTests {
     @Test void legacyConsumerStaysCompatibleAndDeadlineAwareConsumerRejectsMissingDeadline()throws Exception{
         var calls=new AtomicInteger();ReleasedCompletionCohortConsumer old=(f,s,i,r,ref,l,n,p)->calls.incrementAndGet();Instant original=Instant.now().plusSeconds(30);old.accept(null,null,null,null,null,List.of(),null,null,original);assertEquals(1,calls.get());var observed=new AtomicReference<Instant>();ReleasedCompletionCohortConsumer.DeadlineAware aware=(f,s,i,r,ref,l,n,p,until)->observed.set(until);assertThrows(IllegalStateException.class,()->aware.accept(null,null,null,null,null,List.of(),null,null));aware.accept(null,null,null,null,null,List.of(),null,null,original);assertSame(original,observed.get());
     }
+    private static void verifyOneShotRevocation() throws Exception {
+        var actions = new AtomicInteger();
+        var active = new AtomicBoolean(true);
+        Runnable current = () -> {
+            if (!active.get()) throw new IllegalStateException("expired");
+        };
+        var once = new NativeDeliveryRevocation.Once(current, actions::incrementAndGet);
+        try (once; var pool = Executors.newSingleThreadExecutor()) {
+            assertThrows(IllegalStateException.class, once::requireCompleted);
+            var failure = assertThrows(ExecutionException.class, () -> pool.submit(once).get(5, TimeUnit.SECONDS));
+            assertInstanceOf(IllegalStateException.class, failure.getCause());
+            assertEquals(0, actions.get());
+            once.run();
+            once.requireCompleted();
+            assertThrows(IllegalStateException.class, once::run);
+        }
+        var escaped = new NativeDeliveryRevocation.Once(current, actions::incrementAndGet);
+        escaped.close();
+        assertThrows(IllegalStateException.class, escaped::run);
+        active.set(false);
+        try (var expired = new NativeDeliveryRevocation.Once(current, actions::incrementAndGet)) {
+            assertThrows(IllegalStateException.class, expired::run);
+            assertThrows(IllegalStateException.class, expired::requireCompleted);
+        }
+        active.set(true);
+        try (var failed = new NativeDeliveryRevocation.Once(current, () -> { throw new IllegalArgumentException(); })) {
+            assertThrows(IllegalArgumentException.class, failed::run);
+            assertThrows(IllegalStateException.class, failed::requireCompleted);
+            assertThrows(IllegalStateException.class, failed::run);
+        }
+        assertEquals(1, actions.get());
+    }
+
     @Test void escapedOrForeignThreadHostCannotExposeCohortCredentials()throws Exception{
+        verifyOneShotRevocation();
         var p=prepare();var ref=new StationDeliveryRelease.Reference(UUID.randomUUID(),1);UUID shipment=UUID.randomUUID(),a=UUID.randomUUID(),b=UUID.randomUUID();var labels=List.of(new StationParcelReads.Label(a,shipment,"AP-P-"+a.toString().replace("-","")),new StationParcelReads.Label(b,shipment,"AP-P-"+b.toString().replace("-","")));var host=new CourierNativeHttpsHost(p,ref,labels,"synthetic@example.invalid","x".repeat(43));
         try(host){host.activate(()->true,Instant.now().plusSeconds(30));assertEquals(ref,host.reference());assertFalse(host.credentials().toString().contains("x".repeat(43)));try(var pool=Executors.newSingleThreadExecutor()){var failure=assertThrows(ExecutionException.class,()->pool.submit(host::credentials).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());}}
         assertThrows(IllegalStateException.class,host::credentials);
@@ -75,6 +109,14 @@ class NativeHttpsPreparationTests {
     }
 
     @Test void owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary()throws Exception{
+        String base = "/api/v1/ops/sites/" + UUID.randomUUID() + "/";
+        assertEquals("SITES", CourierNativeOpsWebHost.timingGroup("GET", "/api/v1/ops/sites"));
+        assertEquals("ASSIGNMENTS", CourierNativeOpsWebHost.timingGroup("GET", base + "delivery-assignments"));
+        assertEquals("ELIGIBILITY", CourierNativeOpsWebHost.timingGroup("GET", base + "delivery-eligibility"));
+        assertEquals("CANDIDATES", CourierNativeOpsWebHost.timingGroup("GET", base + "delivery-assignment-candidates"));
+        assertNull(CourierNativeOpsWebHost.timingGroup("POST", base + "delivery-assignments"));
+        assertNull(CourierNativeOpsWebHost.timingGroup("GET", base + "delivery-assignments/" + UUID.randomUUID()));
+        assertNull(CourierNativeOpsWebHost.timingGroup("GET", "/api/v1/ops-auth/me"));
         try(var p=prepare()){
             Path web=root.resolve("web"),assets=web.resolve("dist-customer");Files.createDirectories(assets.resolve("assets"));
             Files.writeString(assets.resolve("index.html"),"<main>Owned Ops UI</main>");Files.writeString(assets.resolve("assets/app.js"),"export const owned=true;");
