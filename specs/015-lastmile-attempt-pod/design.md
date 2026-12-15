@@ -102,6 +102,18 @@ chỉ phân loại để xem xét. Việc duyệt, ghi và thực thi cần quy�
 Giữ lịch sử thất bại tách khỏi nguồn hoàn tất V74 chỉ có DELIVERED và POD.
 Không ghi thất bại vào luồng sự kiện thành công hoặc thay đổi cursor của luồng đó.
 
+**Bằng chứng trong lần đọc.** `View.evidence()` chỉ trả `AttemptEvidence` khi kết quả
+là `Failed` và khớp toàn bộ lần xuất, phiên bản phân công, người giữ sau xuất, nguồn
+lịch sử, phiên bản lần giao, số lần và quyết định. Orders xác minh lý do, kết quả liên
+hệ có cấu trúc, xác nhận của Courier và giờ máy chủ UTC. Chỉ chuyển trạng thái đã
+kiểm chứng kết quả liên hệ cho consumer. Không nhận cờ xác minh từ client hay đưa
+chi tiết liên hệ vào nhật ký. Với `NoFailure` và `Unavailable`, không trả bằng chứng.
+Nếu thiếu xác nhận hoặc dữ liệu mâu thuẫn thì trả `Unavailable`.
+
+Bộ xét `DEC-16` chỉ diễn giải phiên bản `2026-12-13` có giới hạn ba lần. Khi sai mã,
+phiên bản hoặc giới hạn, chặn xét theo bộ quy tắc này. Không dùng quy tắc cũ để
+phân loại một chính sách có thời hạn khác. Giữ nguyên lịch sử của từng phiên bản.
+
 **Xung đột với POD.** Trước khi ghi hoặc sử dụng một thất bại, Orders phải kiểm tra
 cả bằng chứng POD đã được chấp nhận và nguồn terminal trên đúng kiện, lần xuất
 và phân công. Terminal trả `NONE` riêng lẻ chưa loại trừ POD đã được chấp nhận.

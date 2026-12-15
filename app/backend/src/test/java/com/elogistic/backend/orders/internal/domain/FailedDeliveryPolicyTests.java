@@ -5,6 +5,7 @@ import com.elogistic.backend.orders.api.DeliveryRestrictionReads.Check;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads.Policy;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +31,13 @@ class FailedDeliveryPolicyTests {
 
     private Failed failure(int count) { return new Failed(release, source, count, attempt, new NoDecision()); }
 
-    private Evidence verified(int count, Reason reason) { return new Evidence(release, source, attempt, count, reason); }
+    private final Instant failedAt = Instant.parse("2026-12-13T03:10:00Z");
+
+    private AttemptEvidence evidence(Failed failed, Reason reason) {
+        return new AttemptEvidence(failed, reason, true, true, failedAt);
+    }
+
+    private AttemptEvidence verified(int count, Reason reason) { return evidence(failure(count), reason); }
 
     @Test void firstTwoFailuresPermitReviewOnlyAndThirdPrecludesAnotherAttempt() {
         for (Reason reason : new Reason[]{Reason.UNREACHABLE, Reason.RECIPIENT_ABSENT}) {
@@ -47,16 +54,24 @@ class FailedDeliveryPolicyTests {
     @Test void policyLimitIsNotAProductConstant() {
         var other = new Source(revision(), new Policy("test-only", "2"), 1);
         var failure = new Failed(release, other, 1, attempt, new NoDecision());
-        assertEquals(RETURN_REVIEW, review(failure, new Evidence(release, other, attempt, 1, Reason.UNREACHABLE), restrictions));
+        assertThrows(IllegalArgumentException.class, () -> new NoFailure(release, other, 1));
+        assertThrows(IllegalArgumentException.class, () -> new Failed(release, other, 2, attempt, new NoDecision()));
+        assertEquals(BLOCKED, review(failure, evidence(failure, Reason.UNREACHABLE), restrictions));
         assertEquals(BLOCKED, review(failure, verified(1, Reason.UNREACHABLE), restrictions));
         assertThrows(IllegalArgumentException.class, () -> new Source(revision(), source.policy(), 0));
+        var incompatible = new Source(revision(), new Policy("CUR-07", "2026-12-15"), 2);
+        var first = new Failed(release, incompatible, 1, attempt, new NoDecision());
+        assertEquals(BLOCKED, review(first, evidence(first, Reason.RECIPIENT_ABSENT), restrictions));
+        var wrongLimit = new Source(revision(), source.policy(), 2);
+        var mismatched = new Failed(release, wrongLimit, 1, attempt, new NoDecision());
+        assertEquals(BLOCKED, review(mismatched, evidence(mismatched, Reason.RECIPIENT_ABSENT), restrictions));
     }
 
     @Test void refusalNeverNeedsThreeFailuresAndAnAddressRequiresVerification() {
         assertEquals(RETURN_REVIEW, review(failure(1), verified(1, Reason.REFUSED), restrictions));
         assertEquals(ADDRESS_VERIFICATION, review(failure(1), verified(1, Reason.WRONG_ADDRESS), restrictions));
         assertEquals(ADDRESS_VERIFICATION, review(failure(3), verified(3, Reason.WRONG_ADDRESS), restrictions));
-        assertEquals(BLOCKED, review(failure(1), verified(1, null), restrictions));
+        assertThrows(NullPointerException.class, () -> verified(1, null));
     }
 
     @Test void anOpenReleaseCanHavePreviousAttemptsButNeverProvesFailure() {
@@ -65,7 +80,8 @@ class FailedDeliveryPolicyTests {
         assertEquals(2, open.confirmedAttempts());
         assertEquals(BLOCKED, review(open, verified(1, Reason.UNREACHABLE), restrictions));
         assertThrows(IllegalArgumentException.class, () -> new NoFailure(next, source, 3));
-        assertEquals(BLOCKED, review(failure(2), new Evidence(next, source, attempt, 2, Reason.UNREACHABLE), restrictions));
+        var otherRelease = new Failed(next, source, 2, attempt, new NoDecision());
+        assertEquals(BLOCKED, review(failure(2), evidence(otherRelease, Reason.UNREACHABLE), restrictions));
     }
 
     @Test void missingSourceOrDecisionIsNeverASubstituteForVerifiedAbsence() {
@@ -75,6 +91,14 @@ class FailedDeliveryPolicyTests {
         }
         assertEquals(BLOCKED, review(null, verified(1, Reason.UNREACHABLE), restrictions));
         assertEquals(BLOCKED, review(failure(1), null, restrictions));
+        var failed = failure(1);
+        var absent = Reason.RECIPIENT_ABSENT;
+        assertThrows(NullPointerException.class, () -> new AttemptEvidence(failed, absent, true, true, null));
+        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(failed, absent, false, true, failedAt));
+        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(failed, absent, true, false, failedAt));
+        var current = evidence(failed, absent);
+        assertEquals(failedAt, current.failedAt());
+        assertEquals("AttemptEvidence[redacted]", current.toString());
         assertEquals(BLOCKED, review(failure(1), verified(1, Reason.UNREACHABLE), null));
         assertThrows(NullPointerException.class, () -> new Failed(release, source, 1, attempt, null));
     }
@@ -88,7 +112,8 @@ class FailedDeliveryPolicyTests {
 
     @Test void staleRevisionOrExistingDispositionCannotOpenAnotherReview() {
         var stale = new Revision(attempt.id(), 2);
-        assertEquals(BLOCKED, review(failure(1), new Evidence(release, source, stale, 1, Reason.RECIPIENT_ABSENT), restrictions));
+        var otherRevision = new Failed(release, source, 1, stale, new NoDecision());
+        assertEquals(BLOCKED, review(failure(1), evidence(otherRevision, Reason.RECIPIENT_ABSENT), restrictions));
         var wrong = new Decision(revision(), stale, Kind.RETURN_REVIEW);
         assertThrows(IllegalArgumentException.class, () -> new Failed(release, source, 1, attempt, wrong));
         var original = new Decision(revision(), attempt, Kind.RETURN_REVIEW);
@@ -99,7 +124,7 @@ class FailedDeliveryPolicyTests {
     @Test void inconsistentCountOrPolicyHistoryIsBlockedEvenForReturnReview() {
         assertEquals(BLOCKED, review(failure(1), verified(3, Reason.REFUSED), restrictions));
         var changed = new Source(new Revision(source.history().id(), 2), source.policy(), 3);
-        var current = new Evidence(release, changed, attempt, 1, Reason.UNREACHABLE);
+        var current = evidence(new Failed(release, changed, 1, attempt, new NoDecision()), Reason.UNREACHABLE);
         assertEquals(BLOCKED, review(failure(1), current, restrictions));
         assertEquals(BLOCKED, review(failure(1), verified(1, Reason.REFUSED), null));
         var sibling = facts(new Binding(randomUUID(), parcel.shipmentId()), clear);
@@ -111,7 +136,7 @@ class FailedDeliveryPolicyTests {
             var leg = new Release(parcel, revision(), randomUUID(), randomUUID(), 2L * count);
             var history = new Source(new Revision(source.history().id(), count), source.policy(), 3);
             var failed = new Failed(leg, history, count, revision(), new NoDecision());
-            var current = new Evidence(leg, history, failed.attempt(), count, Reason.RECIPIENT_ABSENT);
+            var current = evidence(failed, Reason.RECIPIENT_ABSENT);
             var expected = count < 3 ? REATTEMPT_REVIEW : RETURN_REVIEW;
             assertEquals(expected, review(failed, current, restrictions));
             assertEquals(expected, review(failed, current, restrictions));
