@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.domain;
 
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts;
+import com.elogistic.backend.dispatch.api.DeliveryReattemptLink;
 import com.elogistic.backend.dispatch.api.ReleasedDeliveryAssignments;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
@@ -15,10 +16,6 @@ import java.util.UUID;
  * facts under live authority. Snapshots never issue an assignment or a transfer.
  */
 public final class DeliveryReattemptPolicy {
-    // Binding for new non-COD cohorts only, never a default for earlier histories.
-    static final DeliveryRestrictionReads.Policy POLICY = new DeliveryRestrictionReads.Policy("CUR-07", "2026-12-15");
-    private static final Duration WINDOW = Duration.ofHours(24);
-
     public enum Decision { REATTEMPT_REVIEW, HAND_BACK_REQUEST_ONLY, BLOCKED }
 
     public record Review(String environment, UUID dispatcherSiteId, Instant serverNow, boolean verifiedNonCod,
@@ -44,7 +41,8 @@ public final class DeliveryReattemptPolicy {
         if (review == null || !review.verifiedNonCod()
                 || !("LOCAL".equals(review.environment()) || "TEST".equals(review.environment()))
                 || !(result instanceof FailedDeliveryReads.Failed failed)
-                || !POLICY.equals(failed.source().policy()) || failed.source().maxAttempts() != 2
+                || !DeliveryReattemptLink.POLICY.equals(failed.source().policy())
+                || failed.source().maxAttempts() != DeliveryReattemptLink.MAX_ATTEMPTS
                 || !(failed.disposition() instanceof FailedDeliveryReads.NoDecision)
                 || evidence == null || !failed.equals(evidence.failure())
                 || review.serverNow() == null || review.serverNow().isBefore(evidence.failedAt())
@@ -55,7 +53,7 @@ public final class DeliveryReattemptPolicy {
         }
 
         if (failed.confirmedAttempts() == failed.source().maxAttempts()
-                || Duration.between(evidence.failedAt(), review.serverNow()).compareTo(WINDOW) >= 0) {
+                || Duration.between(evidence.failedAt(), review.serverNow()).compareTo(DeliveryReattemptLink.WINDOW) >= 0) {
             return Decision.HAND_BACK_REQUEST_ONLY;
         }
         var restrictions = available.snapshot();

@@ -146,6 +146,15 @@ Chưa đăng ký HTTP, quyền hay dữ liệu mới. [Phụ thuộc Orders và 
 - [Quyết định 15/12](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7739784960) khác [DEC-16 ngày 13/12](https://github.com/phamquoainam/logistics-capstone-project/blob/95381e8abe563664a6f7a9d2b0073050b422f401/specs/015-lastmile-attempt-pod/design.md#dec16-failed-delivery). Orders đã [xác nhận phiên bản `CUR-07 / 2026-12-15`](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7740661766) cho lô mới Personal và Business non-COD. Không áp hồi tố, không đọc lịch sử ba lần theo giới hạn hai lần. Không coi việc không liên lạc được là hẹn lại. Sai địa chỉ cần xác minh riêng.
 - [OPS-11](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7739554334) cần Station được chỉ định, xác nhận Courier và biên nhận Station khớp phiên bản, tập kiện, người giữ và movement. Không suy Station nhận từ nơi xuất. Việc xét giao lại chưa cấp phân công, xác nhận nhận trả hay xuất mới. Nếu vẫn đúng Courier đang giữ kiện và đủ điều kiện, không bắt buộc trả về Station trước lần hai. Vẫn cần phân công mới, giữ liên kết với bằng chứng custody hiện tại.
 
+### Phân công lần hai theo từng kiện · SOURCE/TEST
+
+[Dispatch và Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7742311095) giữ hai tham chiếu riêng. [DeliveryReattemptLink](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/DeliveryReattemptLink.java) áp dụng sau quyết định giao lại. Bước xét trước khi phân công vẫn dùng DeliveryReattemptPolicy.
+
+- Phân công mới có ID riêng, phiên bản, Station, Courier và thời điểm ghi theo máy chủ. Mỗi kiện gắn với đúng lịch sử Orders, quyết định REATTEMPT_APPROVED, lần thất bại đầu và phiên bản của từng nguồn. Chỉ tạo liên kết khi đủ điều kiện trong cửa sổ 24 giờ. Không dùng thời điểm đọc để tính lại cửa sổ tạo phân công.
+- Giữ nguyên Shipment/Parcel, ID và phiên bản phân công xuất gốc, khóa biên nhận xác nhận của Ops, movement và phiên bản custody sau xuất. Đối chiếu biên nhận gốc với toàn bộ tải đã lưu, hai xác nhận và tập quét. Không thay ID trong lệnh RELEASED của V73/V74. Việc đọc lịch sử không phụ thuộc người đang giữ các kiện khác cùng tải.
+- Khi A đã giao còn B được giao lại, lệnh trên B phải dùng đúng phân công mới. Kiểm riêng người giữ B, movement và phiên bản hiện tại. B về trạm thật làm mất hiệu lực bằng chứng giữ B. Không tạo movement khi chỉ phân công lại, không mở lại A. Một lần giao thực tế tiếp theo cần ID lần giao riêng.
+- Kết quả đối chiếu không cấp quyền. Provider còn phải kiểm quyền, đúng môi trường, lịch sử nguyên vẹn, quyết định, chặn nghiệp vụ, POD đã nhận và terminal đến commit trên cùng giao dịch. Không có provider, guard DB hoặc quyền ghi mới. [Đối chiếu OPS-11](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7742536772).
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

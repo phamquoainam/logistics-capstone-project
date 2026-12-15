@@ -1946,6 +1946,14 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
     'legacyNoneAndEmptyAttestationDoNotRequireCompletionStorage',
 ]
 
+REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
+    'secondAssignmentUsesOriginalMovementOnlyForTheExactUnfinishedParcel',
+    'receiptMustMatchTheEntireArchivedLoadAndBothConfirmations',
+    'changedHolderMovementOrVersionInvalidatesOnlyCurrentUse',
+    'approvalMustBeFreshAndCannotReuseTheOriginalAssignmentOrChangeSite',
+    'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
+]
+
 REQUIRED[BASE + 'dispatch.internal.domain.DeliveryReattemptPolicyTests'] = [
     'onlyTheFirstAbsenceOrRescheduleWithinTheServerWindowCanRetry',
     'refusalOrSecondFailureOnlyPermitsRequestingHandback',
