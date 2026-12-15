@@ -312,6 +312,39 @@ it('keeps server acceptance separate from a failed local cleanup and never resen
   expect(service.complete).not.toHaveBeenCalled();
 });
 
+it.each(['lost access', 'delivered elsewhere', 'accepted elsewhere', 'new pending request'])(
+  'checks current status before starting capture when the parcel has %s',
+  async change => {
+    const f = fixture();
+    const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load}
+      binding={f.binding} onClose={() => undefined} captureFactory={f.captureFactory} />);
+    const start = await ui.findByRole('button', { name: /Bắt đầu giao/ });
+    if (change === 'lost access') {
+      f.service.detail.mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'FORBIDDEN' }));
+    } else if (change === 'new pending request') {
+      (f.service.pending as jest.Mock).mockResolvedValue({
+        kind: 'UPLOAD', reference: { assignmentId: ASSIGNMENT, assignmentVersion: 3, ...f.binding }, input: { podId: POD },
+      });
+    } else {
+      const accepted = { ...await f.service.detail(), acceptedPodId: POD };
+      f.service.detail.mockResolvedValueOnce(change === 'accepted elsewhere' ? accepted : {
+        ...accepted, completionVersion: 2, state: 'DELIVERED', deliveredAt: '2026-12-06T12:00:00Z',
+      });
+    }
+    await fireEvent.press(start);
+    const outcome = change === 'lost access' ? /chưa có quyền xác nhận/
+      : change === 'delivered elsewhere' ? /Máy chủ đã ghi nhận giao kiện lúc/
+      : change === 'accepted elsewhere' ? /Máy chủ đã chấp nhận ảnh POD/
+      : /Có yêu cầu giao hàng cần kiểm tra kết quả/;
+    expect(await ui.findByText(outcome)).toBeOnTheScreen();
+    expect(ui.queryByText('Bắt đầu giao')).toBeNull();
+    expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();
+    expect(f.service.sendPhoto).not.toHaveBeenCalled();
+    expect(f.service.complete).not.toHaveBeenCalled();
+    expect(f.service.retry).not.toHaveBeenCalled();
+  },
+);
+
 it('captures and previews a photo, waits for actual accepted POD and requires separate explicit delivered attestation',async()=>{
  const f=fixture(),ui=await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding} onClose={()=>undefined} captureFactory={f.captureFactory}/>);
  await fireEvent.press(await ui.findByText('Mở camera chụp ảnh POD'));const camera=await ui.findByTestId('delivery-pod-camera');await fireEvent(camera,'cameraReady');await fireEvent.press(ui.getByText('Chụp ảnh POD'));await ui.findByTestId('delivery-pod-preview');expect(f.capture.capture).toHaveBeenCalledTimes(1);expect(f.service.sendPhoto).not.toHaveBeenCalled();
@@ -381,6 +414,7 @@ it('opens a read-only parcel check and offers no delivery action when Station re
   expect(await ui.findByText(/Phân công hoặc trạng thái kiện đã thay đổi/)).toBeOnTheScreen();
   expect(f.service.detail).toHaveBeenCalledWith(f.load, items[1].binding);
   expect(ui.queryByText('Giao kiện và ảnh POD')).toBeNull();
+  expect(ui.queryByText('Bắt đầu giao')).toBeNull();
   expect(ui.queryByText('Mở camera chụp ảnh POD')).toBeNull();
   expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
   expect(f.service.sendPhoto).not.toHaveBeenCalled();
