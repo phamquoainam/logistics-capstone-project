@@ -1,11 +1,15 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY, origin = process.env.S003_BROWSER_ORIGIN;
 if (!directory || !origin) throw new Error('OWNED_WORKFORCE_BROWSER_CONTEXT_REQUIRED');
-type Fixture = { username: string; password: string; staffPassword: string; stationId: string; readerUsername: string; readerPassword: string };
-async function fixture(): Promise<Fixture> { return JSON.parse(await readFile(resolve(directory!, 'fixture-login.json'), 'utf8')) as Fixture; }
+type InviteCredentials = { username: string; password: string; staffPassword: string };
+type Fixture = InviteCredentials & { stationId: string; readerUsername: string; readerPassword: string };
+type NativeInvite = InviteCredentials & { nativeEmail: string };
+async function fixture<T extends Fixture | NativeInvite = Fixture>(): Promise<T> {
+  return JSON.parse(await readFile(resolve(directory!, 'fixture-login.json'), 'utf8')) as T;
+}
 async function login(page: Page, username: string, password: string) {
   await page.goto('/admin/login');await page.getByLabel('Tên đăng nhập', { exact: true }).fill(username);await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/auth/login');await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();const result = await response;expect(result.status()).toBe(200);await expect(page).toHaveURL(/\/admin$/);return (await result.json() as { accessToken: string }).accessToken;
@@ -21,11 +25,38 @@ async function session(password: string) {
 }
 async function workforce(page: Page) { await page.goto('/admin/security/staff?tab=workforce');await expect(page.getByRole('heading', { name: 'Staff & Địa điểm', exact: true })).toBeVisible();await expect(page.getByRole('button', { name: 'Mời Staff', exact: true })).toBeVisible(); }
 
+async function inviteCourier(page: Page, f: InviteCredentials, email: string) {
+  await login(page, f.username, f.password);
+  await workforce(page);
+  await page.getByRole('button', { name: 'Mời Staff', exact: true }).click();
+  await page.locator('#workforce-name').fill('Courier browser thử nghiệm');
+  await page.locator('#workforce-email').fill(email);
+  await page.locator('#workforce-purpose').selectOption('COURIER');
+  await page.locator('#workforce-invite-reason').fill('Genuine owned browser invitation');
+  const invited = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/workforce/invitations' && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Gửi lời mời', exact: true }).click();
+  const created = await invited;
+  expect(created.status()).toBe(201);
+  const target = (await created.json() as { targetId: string }).targetId;
+  await expect(page.getByRole('heading', { name: 'Courier browser thử nghiệm', exact: true })).toBeVisible();
+  expect((await native('courier-auth/activation', 'POST', { token: await mail(), password: f.staffPassword })).status).toBe(204);
+  return target;
+}
+
+if (process.env.WORKFORCE_NATIVE_INVITE === 'true') {
+  test('M0 native invitation through Admin and SMTP', async ({ page }) => {
+    const f = await fixture<NativeInvite>();
+    expect(f.nativeEmail).toMatch(/^auth-native-[a-f0-9-]{36}@example\.invalid$/);
+    const target = await inviteCourier(page, f, f.nativeEmail);
+    expect(target).toMatch(/^[a-f0-9-]{36}$/);
+    await writeFile(resolve(directory!, 'native-invited-id.txt'), target, { flag: 'wx' });
+  });
+}
+
 test('genuine HTTPS workforce invitation site scope and revocation', async ({ page }) => {
-  const f = await fixture();await login(page, f.username, f.password);await workforce(page);await page.getByRole('button', { name: 'Mời Staff', exact: true }).click();
-  await page.locator('#workforce-name').fill('Courier browser thử nghiệm');await page.locator('#workforce-email').fill('workforce-browser@example.invalid');await page.locator('#workforce-purpose').selectOption('COURIER');await page.locator('#workforce-invite-reason').fill('Genuine owned browser invitation');
-  const invited = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/workforce/invitations' && r.request().method() === 'POST');await page.getByRole('button', { name: 'Gửi lời mời', exact: true }).click();const created = await invited;expect(created.status()).toBe(201);const target = (await created.json() as { targetId: string }).targetId;
-  await expect(page.getByRole('heading', { name: 'Courier browser thử nghiệm', exact: true })).toBeVisible();expect((await native('courier-auth/activation', 'POST', { token: await mail(), password: f.staffPassword })).status).toBe(204);const beforeGrant = await session(f.staffPassword);
+  const f = await fixture();
+  const target = await inviteCourier(page, f, 'workforce-browser@example.invalid');
+  const beforeGrant = await session(f.staffPassword);
   await workforce(page);await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();await expect(page.locator('#workforce-site')).toBeVisible();await page.locator('#workforce-site').fill(f.stationId);await page.locator('#workforce-site-reason').fill('Genuine Station scope through browser');
   const grant = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/workforce/' + target + '/sites' && r.request().method() === 'POST');await page.getByRole('button', { name: 'Cấp quyền địa điểm', exact: true }).click();expect((await grant).status()).toBe(201);await expect(page.getByRole('button', { name: 'Thu hồi', exact: true })).toBeVisible();
   expect((await native('courier/sites', 'GET', undefined, beforeGrant.accessToken)).status).toBe(401);const assigned = await session(f.staffPassword), ownSites = await native('courier/sites', 'GET', undefined, assigned.accessToken);expect(ownSites.status).toBe(200);expect((await ownSites.json() as { items: { id: string }[] }).items.map(site => site.id)).toEqual([f.stationId]);

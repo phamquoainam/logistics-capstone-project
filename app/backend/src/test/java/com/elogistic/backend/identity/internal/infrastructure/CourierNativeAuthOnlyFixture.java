@@ -29,6 +29,7 @@ final class CourierNativeAuthOnlyFixture {
             assertEquals("0",read(f,"SELECT count(*) FROM "+table),"AUTH_ONLY_NO_COMMERCIAL_OR_PHYSICAL_FACTS:"+table);
     }
     static void run(PostgreSQLContainer pg,Consumer consumer)throws Exception{
+        boolean fromBrowser = CourierNativeAuthOnlyHttpsRuntime.browserInviteRequested();
         Objects.requireNonNull(consumer);String password=PostgresTestcontainersSupport.password();UUID realm=UUID.randomUUID();
         try(var fixture=new AdminOnboardingPostgresFixture(pg,realm,false)){
             var db=fixture.database();db.flyway("latest").migrate();fixture.staffOperator();
@@ -50,12 +51,18 @@ final class CourierNativeAuthOnlyFixture {
             }
             // The existing actual public enrollment/SMTP verification needs no UI bundle or Booking.
             S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
+            // The Admin browser host must be closed before the Courier-only JAR starts.
+            String email = "auth-native-" + UUID.randomUUID() + "@example.invalid";
+            String courierPassword = fromBrowser ? PostgresTestcontainersSupport.password() : password;
+            UUID invited = fromBrowser
+                    ? WorkforceBrowserRuntime.inviteForNative(source, fixture, password, email, courierPassword)
+                    : null;
             var roots=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
             try(var root=roots.loginIdentity(new IdentitySessionCommands.Login(read(fixture,"SELECT username FROM identity.user_account WHERE id='"+fixture.rootAccount()+"'::uuid"),password,UUID.randomUUID()))){
                 UUID request=UUID.randomUUID();var administration=new JdbcStaffAdministration(source,requests(root.access(),request),Clock.systemUTC(),"TEST");
                 var workforce=new JdbcWorkforceCommands(source,administration,fixture.protection());var assignments=new JdbcWorkforceSiteAssignments(source);
-                String email="auth-native-"+UUID.randomUUID()+"@example.invalid";
-                UUID driver=LinehaulPlanningCommandPostgresCases.invite(fixture,source,password,email,request,workforce);
+                UUID driver = fromBrowser ? Objects.requireNonNull(invited)
+                        : LinehaulPlanningCommandPostgresCases.invite(fixture,source,password,email,request,workforce);
                 var grants=new ArrayList<WorkforceSiteAssignments.Grant>();Instant originalUntil=Instant.now().plusSeconds(900).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                 try{
                     // Exactly the original two-site M0/incident prerequisite profile. No task/Trip is fabricated.
@@ -67,7 +74,7 @@ final class CourierNativeAuthOnlyFixture {
                         UUID key=UUID.randomUUID();revoke(request,driver,selected,administration,workforce,assignments,key);return key;
                     })){
                         var before=control.snapshot();assertEquals(6,before.grants().size());assertTrue(before.grants().stream().allMatch(g->g.state().equals("ACTIVE")));assertEquals("COURIER",before.principalPurpose());
-                        consumer.accept(fixture,driver,email,password,originalUntil,control);emptyBusiness(fixture);
+                        consumer.accept(fixture,driver,email,courierPassword,originalUntil,control);emptyBusiness(fixture);
                     }
                 }finally{
                     Throwable failure=null;

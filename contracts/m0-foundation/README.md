@@ -653,6 +653,21 @@ or trust authority. The disposable cohort's ephemeral fixture identities are new
 owned test inputs, never installed onto named19443/5743. Preparation/build precedes
 the fixed grant clock; there is no automatic renewal.
 
+For CUR-01-U01, the optional SOURCE/TEST switch
+`-Dtest.courier.auth-only-browser-invite=true` replaces only the invitation step.
+Build the current Web customer bundle and prepare the APK, helper and JAR together
+from the same checkout. Use the existing backend working directory and private
+test directory. The existing loopback Workforce browser host signs the fixture
+Root in through the Admin UI and invites one Courier. The test activates that
+invitation over HTTPS using the local SMTP proof. PostgreSQL must show the
+same active, verified account ID and zero Site grants before the browser host
+closes. The ordinary six grants and the original clock then apply to that ID.
+The Courier-only JAR still has no Workforce UI. Compare the invitation ID in the
+private browser result with the native identity snapshot and the app Profile.
+The default remains the direct Workforce command. An explicit browser run never
+falls back to a second invitation. HTTP verification alone cannot establish
+installed Android acceptance.
+
 The actual protected `/api/v1/courier-auth/me` read is sufficient to observe
 next-request invalidation after the existing selected REPORT grant revoke.
 No Booking, Quote, Parcel, obligation, custody movement, Manifest, Trip or incident

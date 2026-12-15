@@ -27,6 +27,19 @@ public final class CourierNativeAuthOnlyHttpsRuntime {
         var result=call(client,origin,"POST","/api/v1/courier-auth/login",Map.of("email",email,"password",password),null);assertEquals(200,result.statusCode(),"AUTH_ONLY_GENUINE_NATIVE_LOGIN");
         var j=JSON.readTree(result.body());var s=new Session(j.get("accessToken").asString(),j.get("refreshToken").asString());protect(s.access());protect(s.refresh());return s;
     }
+    static boolean browserInviteRequested() {
+        return switch (System.getProperty("test.courier.auth-only-browser-invite", "false")) {
+            case "false" -> false;
+            case "true" -> {
+                if (!Boolean.getBoolean("test.pod.full-application") ||
+                        !Files.isRegularFile(Path.of("../frontend/web/dist-customer/index.html"))) {
+                    throw new IllegalStateException("AUTH_ONLY_BROWSER_BUILD_REQUIRED");
+                }
+                yield true;
+            }
+            default -> throw new IllegalArgumentException("INVALID_COURIER_BROWSER_INVITE_OPTION");
+        };
+    }
     static boolean expiryRequested() {
         return switch (System.getProperty("test.courier.auth-only-expiry", "false")) {
             case "true" -> true;
@@ -117,6 +130,7 @@ public final class CourierNativeAuthOnlyHttpsRuntime {
         assertTrue(Files.isRegularFile(Path.of("pom.xml"))&&Files.isDirectory(Path.of("src/main/java/com/elogistic/backend")),"EXACT_BACKEND_WORKING_DIRECTORY_REQUIRED");
         assertTrue(Files.isRegularFile(Path.of(Objects.requireNonNull(System.getProperty("test.pod.full-application-jar")))));assertTrue(Files.isDirectory(Path.of("target/classes")));
         expiryRequested(); // Reject malformed launch settings before provisioning any test subject.
+        browserInviteRequested();
         boolean verification="verify".equals(args[0]);
         if(!verification&&System.getProperty("test.pod.native-host-prepared","").isBlank())throw new IllegalArgumentException("External Native requires PREPARED artifact binding before cohort creation");
         CourierNativeAuthOnlyHttpsHost.Consumer consumer;

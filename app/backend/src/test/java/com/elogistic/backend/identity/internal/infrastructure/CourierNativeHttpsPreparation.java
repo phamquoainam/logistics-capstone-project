@@ -26,6 +26,7 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
     static String helperHash()throws Exception{
         var digest=MessageDigest.getInstance("SHA-256");
         for(Class<?> type:List.of(CourierCompletionCustomerNativeHttpsRuntime.class,CourierCompletionFullBackendProcess.class,CourierNativeHttpsHost.class,CourierNativeHttpsPreparation.class,LinehaulIncidentNativeHttpsRuntime.class,LinehaulIncidentNativeHttpsHost.class,CourierNativeIdentityControl.class,LinehaulIncidentReportPostgresCases.class,NetworkRegistryPostgresCases.class,S003CustomerBrowserRuntime.class,CourierNativeOpsWebHost.class,IdentityGrantApplicationTests.class,CourierNativeAuthOnlyFixture.class,CourierNativeAuthOnlyHttpsHost.class,CourierNativeAuthOnlyHttpsRuntime.class,LinehaulPlanningCommandPostgresCases.class,LinehaulIncidentHandlingNativeHttpsRuntime.class,
+                WorkforceBrowserRuntime.class,WorkforceBrowserRuntime.Host.class,WorkforceHttpsRuntime.Host.class,
                 LinehaulRerouteContextPostgresCases.class,LinehaulRoutedHandoverMainHttpsPostgresCases.class,
                 RoutedLinehaulNativeHost.class,RoutedLinehaulNativeHost.Consumer.class,RoutedLinehaulNativeHost.TransportKeys.class,
                 RoutedLinehaulNativeHost.TransportKeyReader.class,
