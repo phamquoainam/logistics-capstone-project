@@ -923,6 +923,51 @@ describe('Courier handover API wire', () => {
     expect(confirmResult.workspace.handover).toBeNull();
   });
 
+  test('a failed Handover preview permits retry or manual input and retires late camera events', async () => {
+    const { permissionSpy, requestPermission } = denyCamera();
+    permissionSpy.mockReturnValue([{ granted: true }, requestPermission]);
+    try {
+      let current = RESULT.workspace;
+      const api = createApi({
+        getCourierHandovers: async () => handoverPage([current]),
+        getCourierHandover: async () => ({ workspace: current, etag: ETAG }),
+        scanCourierHandover: async () => {
+          current = { ...current, scans: { sealVerified: true, parcelIds: [] } };
+          return { ...RESULT, workspace: current };
+        },
+      });
+      const service = new CourierLinehaulHandoverService({
+        api, sessionManager: await createSessionManager(api), operationStore: createOperationStore().store,
+        createOperationKey: () => OPERATION_KEY,
+      });
+      const scan = jest.spyOn(service, 'scan');
+      const screen = await render(<CourierLinehaulHandoverScreen accountId={ACCOUNT_ID} service={service} />);
+      const camera = await screen.findByTestId('handover-camera');
+      const first = camera.props;
+      const seal = current.trip.seal.id;
+      await fireEvent(camera, 'mountError', { message: 'private device diagnostic' });
+      expect(screen.queryByTestId('handover-camera')).toBeNull();
+      expect(screen.getByText(/Không mở được camera/)).toBeOnTheScreen();
+      expect(screen.queryByText(/private device diagnostic|Camera chưa được cấp quyền/)).toBeNull();
+      await fireEvent.changeText(screen.getByTestId('handover-manual-code'), seal);
+      await fireEvent.press(screen.getByRole('button', { name: 'Thử lại camera' }));
+      expect(requestPermission).not.toHaveBeenCalled();
+      const retry = screen.getByTestId('handover-camera');
+      await act(async () => {
+        first.onMountError({ message: 'late failure' });
+        await first.onBarcodeScanned({ data: seal });
+      });
+      expect(scan).not.toHaveBeenCalled();
+      expect(retry).toBeOnTheScreen();
+      await fireEvent(retry, 'mountError', { message: 'still unavailable' });
+      expect(screen.getByTestId('handover-manual-code')).toHaveDisplayValue(seal);
+      await fireEvent.press(screen.getByTestId('handover-manual-submit'));
+      await screen.findByText('Quét lần lượt từng kiện còn thiếu');
+      expect(scan).toHaveBeenCalledTimes(1);
+      expect(scan).toHaveBeenCalledWith(ACCOUNT_ID, TRIP_ID, ETAG, { kind: 'SEAL', value: seal });
+    } finally { permissionSpy.mockRestore(); }
+  });
+
   test('does not turn a longer manual code into a valid Handover parcel on keyboard submit', async () => {
     const { permissionSpy } = denyCamera();
     try {

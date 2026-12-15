@@ -103,12 +103,41 @@ export function CourierLinehaulHandoverScreen(props: CourierLinehaulHandoverScre
   return <CourierLinehaulHandoverState key={`${props.accountId}:${scope.generation}`} {...props} />;
 }
 
+function HandoverCamera({ onScan, onFailure }: {
+  onScan: (event: { data: string }) => Promise<void>;
+  onFailure: () => void;
+}) {
+  // A native callback may outlive its preview, even after a retry on the same Trip.
+  const active = useRef(true);
+  React.useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+
+  return (
+    <CameraView
+      testID="handover-camera"
+      style={styles.camera}
+      facing="back"
+      barcodeScannerSettings={{ barcodeTypes: ['qr', 'code128'] }}
+      onBarcodeScanned={event => active.current ? onScan(event) : undefined}
+      onMountError={() => {
+        if (!active.current) return;
+        active.current = false;
+        onFailure();
+      }}
+    />
+  );
+}
+
 function CourierLinehaulHandoverState({
   accountId,
   service,
   keyboardVerticalOffset = 0,
 }: CourierLinehaulHandoverScreenProps) {
   const [permission, requestPermission] = useCameraPermissions();
+  const [cameraFailed, setCameraFailed] = useState(false);
+  const showCamera = permission?.granted && !cameraFailed;
   const [trips, setTrips] = useState<CourierLinehaulTripSummary[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
@@ -266,6 +295,8 @@ function CourierLinehaulHandoverState({
 
   async function enableCamera() {
     setErrorMessage(null);
+    setCameraFailed(false);
+    if (permission?.granted) return;
     try {
       await requestPermission();
     } catch {
@@ -474,7 +505,7 @@ function CourierLinehaulHandoverState({
   const errorAlert = errorMessage && (
     <View
       testID="handover-error"
-      style={isScanError && !permission?.granted ? undefined : styles.errorBox}
+      style={isScanError && !showCamera ? undefined : styles.errorBox}
       accessible
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
@@ -613,30 +644,24 @@ function CourierLinehaulHandoverState({
             </View>
           ) : (
             <>
-              {scanEligible && !allParcelsScanned && (!busy || permission?.granted) ? (
+              {scanEligible && !allParcelsScanned && (!busy || showCamera) ? (
                 <View testID="handover-scan-panel" style={styles.cameraSection}>
                   <Text style={styles.subheading}>
                     {workspace.scans.sealVerified
                       ? 'Quét lần lượt từng kiện còn thiếu'
                       : 'Quét Seal của Manifest trước'}
                   </Text>
-                  {permission?.granted && (
+                  {showCamera && (
                     <Text style={styles.metaText} accessibilityLiveRegion="polite">
                       {busy ? 'Đang đối chiếu với máy chủ…' : 'Chỉ để một mã chưa quét trong khung hình.'}
                     </Text>
                   )}
-                  {permission?.granted && isScanError && errorAlert}
-                  {permission?.granted ? (
-                    <CameraView
-                      testID="handover-camera"
-                      style={styles.camera}
-                      facing="back"
-                      barcodeScannerSettings={{ barcodeTypes: ['qr', 'code128'] }}
-                      onBarcodeScanned={handleBarcodeScanned}
-                    />
+                  {showCamera && isScanError && errorAlert}
+                  {showCamera ? (
+                    <HandoverCamera onScan={handleBarcodeScanned} onFailure={() => setCameraFailed(true)} />
                   ) : (
                     <View style={styles.cameraUnavailable}>
-                      {permission?.canAskAgain !== false && (
+                      {(permission?.granted || permission?.canAskAgain !== false) && (
                         <Pressable
                           testID="handover-request-camera"
                           style={styles.secondaryButton}
@@ -645,13 +670,15 @@ function CourierLinehaulHandoverState({
                           accessibilityRole="button"
                         >
                           <Text style={styles.secondaryButtonText}>
-                            {permission ? 'Cấp quyền camera' : 'Đang kiểm tra camera...'}
+                            {permission?.granted ? 'Thử lại camera' : permission ? 'Cấp quyền camera' : 'Đang kiểm tra camera...'}
                           </Text>
                         </Pressable>
                       )}
                       {isScanError ? errorAlert : (
-                        <Text style={styles.metaText}>
-                          Camera chưa được cấp quyền. Bạn có thể nhập đúng mã in trên Seal hoặc kiện.
+                        <Text style={styles.metaText} accessibilityLiveRegion="polite">
+                          {permission?.granted
+                            ? 'Không mở được camera. Thử lại hoặc nhập mã in trên Seal hoặc kiện.'
+                            : 'Camera chưa được cấp quyền. Bạn có thể nhập đúng mã in trên Seal hoặc kiện.'}
                         </Text>
                       )}
                       <TextInput
