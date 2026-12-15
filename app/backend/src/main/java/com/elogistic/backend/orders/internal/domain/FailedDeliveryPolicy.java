@@ -1,10 +1,13 @@
 package com.elogistic.backend.orders.internal.domain;
 
+import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Failed;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.NoDecision;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Result;
+import com.elogistic.backend.orders.api.StationParcelReads;
+import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -54,6 +57,24 @@ public final class FailedDeliveryPolicy {
             case RECIPIENT_ABSENT, RECIPIENT_RESCHEDULED -> reviewRestrictions(restrictions);
             case WRONG_ADDRESS, UNREACHABLE -> Review.BLOCKED;
         };
+    }
+
+    /**
+     * Additional veto for a failed-attempt command. The owning workflow must first
+     * verify the live assignment and possession, including the original release
+     * link on reattempt. This check never authorizes a write or proves failure.
+     */
+    public static boolean completionOpenForFailure(CourierDeliveryCompletions.View view, Object resource,
+                                                   CourierDeliveryCompletions.Reference currentAssignment,
+                                                   StationParcelReads.Binding binding, long expectedVersion) {
+        if (view == null || resource == null || currentAssignment == null || binding == null || expectedVersion < 1)
+            return false;
+        view.requireCurrent(resource);
+        var detail = view.detail();
+        view.requireCurrent(resource);
+        return detail != null && currentAssignment.equals(detail.reference()) && binding.equals(detail.binding())
+                && detail.completionVersion() == expectedVersion && detail.state() == TerminalDeliveryFacts.State.NONE
+                && detail.acceptedPodId() == null;
     }
 
     private static boolean matches(Result result, AttemptEvidence current, DeliveryRestrictionReads.Result restrictions) {

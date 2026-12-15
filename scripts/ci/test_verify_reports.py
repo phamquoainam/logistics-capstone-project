@@ -71,7 +71,7 @@ class ReportGuardTests(unittest.TestCase):
         source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
         self.assertNotIn('@Disabled', source)
-        self.assertEqual(13, len(set(methods)))
+        self.assertEqual(15, len(set(methods)))
         for mode in ('architecture', 'foundation'):
             self.assertNotIn(name, reports.expected_suites(mode))
         for mode in ('h2', 'postgres'):
@@ -394,9 +394,9 @@ class ReportGuardTests(unittest.TestCase):
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
-        # DEC-16 and CUR-07 add thirteen mandatory policy cases to H2 and PostgreSQL.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1512, 17),
-                                      ('postgres', 2211, 5), ('foundation', 5, 0)]:
+        # DEC-16 and CUR-07 add fifteen mandatory policy cases to H2 and PostgreSQL.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1514, 17),
+                                      ('postgres', 2213, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

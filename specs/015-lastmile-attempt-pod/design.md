@@ -95,6 +95,38 @@ Kiểm cả hai phía mốc 24 giờ, phân công sai người hoặc sai trạm
 từ chối ngay lần đầu, chặn lần ba và kết quả khác nhau giữa các kiện. Chỉ kiểm
 SOURCE/TEST đến khi có quyền ghi, lưu trữ và kích hoạt riêng.
 
+**Lần giao thứ hai và kiểm tra POD · 16/12/2026 · SOURCE/TEST.**
+[Liên kết của Dispatch](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7743409083)
+giữ phân công hiện hành riêng với phân công gốc trong `Release`. Trước lần giao
+thứ hai, đối chiếu quyết định của lần một, tập kiện và biên nhận gốc, rồi kiểm tra
+người giữ, movement và phiên bản hiện tại của đúng kiện được giao lại. Không
+dùng lại quyền của lệnh cũ. Khi lần hai thất bại, ghi nhận ID lần giao độc lập
+và phiên bản phân công **mới** cùng liên kết xuất gốc. Giữ nguyên lần một.
+`Failed.attempt` là ID và phiên bản của lần đã xác nhận. `Source.history`
+là ID và phiên bản lịch sử của kiện. Không dùng số lần giao, phiên bản hoàn tất
+hay phiên bản phân công thay cho phiên bản lịch sử. Khi nguồn tiến lên, liên kết
+cũ chỉ để đối chiếu lịch sử. Thiếu quan hệ giữa hai phân công thì chặn thao tác.
+
+Trước khi xác nhận giao thất bại, Orders dùng `completionOpenForFailure` với
+`CourierDeliveryCompletions.View` của cùng giao dịch và phân công hiện hành.
+Đối chiếu Shipment, Parcel và phiên bản hoàn tất. Chỉ qua kiểm tra này khi
+terminal là `NONE` và chưa có POD được chấp nhận. Kiểm nguồn trước và sau đọc.
+Đây là điều kiện loại trừ, chưa chứng minh có lần giao thất bại hay cấp quyền ghi.
+V73/V74 hiện chưa chứng minh phân công mới qua movement cũ. Phải có nguồn
+Dispatch, kiểm tra tại DB và kiểm tra tới commit tương thích trước khi bật.
+
+**Khôi phục lệnh dự kiến cho Native.** Dùng lại quy ước
+[CourierDeliveryCompletionHttp](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierDeliveryCompletionHttp.java).
+Giữ khóa gốc gắn với thao tác, actor, phạm vi, phân công và phiên bản, kiện,
+phiên bản lịch sử dự kiến và nội dung xác nhận. Nếu mất phản hồi, xác minh lại
+quyền và tra biên nhận theo đúng khóa trước khi thử tiếp. Khớp thì trả biên nhận
+gốc, không đếm thêm. Đổi nội dung với cùng khóa trả 409 `IDEMPOTENCY_CONFLICT`.
+Thiếu biên nhận không đủ để kết luận lệnh chưa được ghi. Không tự sinh khóa mới.
+Chặn đầu vào sai (400), phiên hết hiệu lực (401), thiếu quyền (403), sai tài nguyên
+(404), xung đột trạng thái (409), phiên bản cũ (412), thiếu điều kiện phiên bản
+(428) hoặc nguồn không xác minh được (503). Chưa mở endpoint hay cấp quyền
+tra cứu mới. Không dùng quyền hoàn tất giao để suy ra quyền báo thất bại.
+
 **Lịch sử · DEC-16 / 2026-12-13.** Chỉ dùng `FailedDeliveryPolicy.review` cho
 đúng phiên bản này. Không áp điều kiện của lô mới cho các lần giao đã ghi.
 

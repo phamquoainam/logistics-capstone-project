@@ -617,6 +617,8 @@ REQUIRED[BASE + 'orders.internal.domain.FailedDeliveryPolicyTests'] = [
     'inconsistentCountOrPolicyHistoryIsBlockedEvenForReturnReview',
     'reviewUsesTheLifetimeCountAcrossDifferentAssignmentsAndReleaseMovements',
     'exactPositiveReferencesAndReleasedCustodyAreRequired',
+    'acceptedPodBlocksFailureEvenBeforeDeliveredIsCommitted',
+    'secondAttemptRequiresLiveCompletionOfTheExactCurrentAssignmentAndParcel',
     'newCohortRetryClosesExactlyAtTwentyFourHoursAfterTheFirstFailure',
     'refusalAndSecondFailureOnlyAllowAHandbackRequest',
     'newPolicyRejectsOldHistoryStaleAttemptsAndBlockedOrMissingRestrictions',

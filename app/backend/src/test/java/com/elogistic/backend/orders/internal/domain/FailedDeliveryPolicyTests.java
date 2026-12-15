@@ -1,10 +1,12 @@
 package com.elogistic.backend.orders.internal.domain;
 
+import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads.Check;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads.Policy;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import com.elogistic.backend.orders.api.TerminalDeliveryFacts.State;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -150,6 +152,57 @@ class FailedDeliveryPolicyTests {
         assertThrows(IllegalArgumentException.class, () -> new Revision(randomUUID(), 0));
         assertThrows(IllegalArgumentException.class, () -> new Release(parcel, revision(), zero, randomUUID(), 2));
         assertThrows(IllegalArgumentException.class, () -> new Release(parcel, revision(), randomUUID(), randomUUID(), 1));
+    }
+
+    private final CourierDeliveryCompletions.Reference assigned =
+            new CourierDeliveryCompletions.Reference(release.assignment().id(), release.assignment().version());
+    private final Object transaction = new Object();
+
+    private final class CompletionView implements CourierDeliveryCompletions.View {
+        private final CourierDeliveryCompletions.Detail detail;
+        private int checks;
+        private boolean revoked;
+
+        CompletionView(CourierDeliveryCompletions.Detail detail) { this.detail = detail; }
+
+        public CourierDeliveryCompletions.Detail detail() {
+            assertEquals(1, checks);
+            return detail;
+        }
+
+        public void requireCurrent(Object resource) {
+            assertSame(transaction, resource);
+            if (++checks > 1 && revoked) throw new IllegalStateException("REVOKED");
+        }
+    }
+
+    @Test void acceptedPodBlocksFailureEvenBeforeDeliveredIsCommitted() {
+        var pending = new CompletionView(new CourierDeliveryCompletions.Detail(assigned, parcel, 1, State.NONE, null, null));
+        assertTrue(completionOpenForFailure(pending, transaction, assigned, parcel, 1));
+        assertEquals(2, pending.checks);
+        var accepted = new CompletionView(new CourierDeliveryCompletions.Detail(assigned, parcel, 1, State.NONE, randomUUID(), null));
+        assertFalse(completionOpenForFailure(accepted, transaction, assigned, parcel, 1));
+        assertEquals(2, accepted.checks);
+        var delivered = new CompletionView(new CourierDeliveryCompletions.Detail(assigned, parcel, 2,
+                State.DELIVERED, randomUUID(), failedAt));
+        assertFalse(completionOpenForFailure(delivered, transaction, assigned, parcel, 2));
+        assertFalse(completionOpenForFailure(new CompletionView(null), transaction, assigned, parcel, 1));
+        assertFalse(completionOpenForFailure(null, transaction, assigned, parcel, 1));
+    }
+
+    @Test void secondAttemptRequiresLiveCompletionOfTheExactCurrentAssignmentAndParcel() {
+        var next = new CourierDeliveryCompletions.Reference(randomUUID(), 1);
+        var detail = new CourierDeliveryCompletions.Detail(next, parcel, 1, State.NONE, null, null);
+        assertTrue(completionOpenForFailure(new CompletionView(detail), transaction, next, parcel, 1));
+        assertFalse(completionOpenForFailure(new CompletionView(detail), transaction, assigned, parcel, 1));
+        var stale = new CourierDeliveryCompletions.Reference(next.assignmentId(), 2);
+        assertFalse(completionOpenForFailure(new CompletionView(detail), transaction, stale, parcel, 1));
+        assertFalse(completionOpenForFailure(new CompletionView(detail), transaction, next, parcel, 2));
+        for (var other : new Binding[]{new Binding(randomUUID(), parcel.shipmentId()), new Binding(parcel.parcelId(), randomUUID())})
+            assertFalse(completionOpenForFailure(new CompletionView(detail), transaction, next, other, 1));
+        var revoked = new CompletionView(detail);
+        revoked.revoked = true;
+        assertThrows(IllegalStateException.class, () -> completionOpenForFailure(revoked, transaction, next, parcel, 1));
     }
 
     private Failed currentFailure(int count) {
