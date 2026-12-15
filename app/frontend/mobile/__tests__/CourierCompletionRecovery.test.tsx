@@ -1,3 +1,6 @@
+import App from '../App';
+import * as Crypto from 'expo-crypto';
+import { ExpoSecureTokenStore } from '../src/platform/secure-storage/courierTokenStorage';
 import { CourierDeliveryCompletionService } from '../src/features/delivery/courierDeliveryCompletionService';
 import { CourierApiError, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import { ExpoCourierCompletionStore, validPendingCompletion, type PendingCourierCompletion } from '../src/platform/secure-storage/courierCompletionStorage';
@@ -89,6 +92,66 @@ it('requires explicit delivery and keeps completion original key until a genuine
  await expect(f.service.complete(f.load,binding,detail,false)).rejects.toMatchObject({status:409});expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
  f.api.completeCourierDelivery.mockImplementationOnce(async()=>{f.delivered();throw new Error('reply lost');});await expect(f.service.complete(f.load,binding,detail,true)).rejects.toThrow('reply lost');expect((await f.store.getPending())?.kind).toBe('COMPLETE');const first=f.api.completeCourierDelivery.mock.calls[0];f.service.dispose();const restored=f.build();expect((await restored.retry((await f.store.getPending())!)).state).toBe('DELIVERED');expect(f.api.completeCourierDelivery.mock.calls[1]).toEqual(first);expect(await f.store.getPending()).toBeNull();restored.dispose();
 });
+it.each([401, 403])('protects a pending delivery when confirmation returns HTTP %i in the signed-in app', async status => {
+  const f = fixture();
+  f.service.dispose();
+  f.accept();
+  const tokens = new ExpoSecureTokenStore(f.options.origin);
+  const { id, siteId, courierId, version, state, updatedAt } = f.load.assignment;
+  const row = { id, siteId, courierId, version, state, updatedAt, parcelCount: 1 };
+  const refreshToken = 'A'.repeat(43);
+  const denied = new CourierApiError({ status, code: status === 401 ? 'SESSION_INVALID' : 'AUTHORITY_REQUIRED' });
+  const refresh = jest.fn().mockRejectedValue(denied);
+  const complete = jest.fn().mockRejectedValue(denied);
+  const api = {
+    ...f.api,
+    login: async () => ({ accountId: ACCOUNT, accessToken: 'access', refreshToken }),
+    refresh,
+    getMe: async () => f.snapshot().subject,
+    getSites: async () => ({ items: f.snapshot().sites }),
+    getCourierDeliveryAssignments: async () => ({ items: [row], nextAfter: null }),
+    getCourierDeliveryLoad: async () => f.load,
+    completeCourierDelivery: complete,
+  } as unknown as CourierNativeApiClient;
+  const screen = await render(<App api={api} baseUrl={f.options.origin} tokenStore={tokens}
+    deliveryCompletionStore={f.store} podUploadFiles={f.options.files} />);
+  await fireEvent.changeText(await screen.findByTestId('courier-email-input'), 'courier@example.invalid');
+  await fireEvent.changeText(screen.getByTestId('courier-password-input'), 'synthetic-password');
+  await fireEvent.press(screen.getByTestId('courier-primary-submit'));
+  await fireEvent.press(await screen.findByTestId(`delivery-assignment-${id}`));
+  await fireEvent.press(await screen.findByText('Xem chi tiết kiện 1'));
+  await fireEvent.press(await screen.findByRole('checkbox'));
+  expect(await tokens.getRefreshToken()).toBe(refreshToken);
+  const key = jest.spyOn(Crypto, 'randomUUID').mockReturnValueOnce(OP);
+  try {
+    await fireEvent.press(screen.getByText('Xác nhận đã giao kiện'));
+  } finally {
+    key.mockRestore();
+  }
+
+  if (status === 401) {
+    expect(await screen.findByTestId('courier-email-input')).toBeOnTheScreen();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(await tokens.getRefreshToken()).toBeNull();
+    expect(screen.queryByTestId('delivery-full-load')).toBeNull();
+    expect(screen.queryByText(f.load.labels[0].barcode)).toBeNull();
+    expect(screen.queryByText('Gửi lại xác nhận đã giao kiện')).toBeNull();
+  } else {
+    expect(await screen.findByText('Bạn chưa có quyền xác nhận giao kiện này.')).toBeOnTheScreen();
+    expect(screen.getByText('Kiểm tra kết quả giao hàng trên máy chủ')).toBeEnabled();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(await tokens.getRefreshToken()).toBe(refreshToken);
+  }
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByText(/Máy chủ đã ghi nhận giao kiện lúc/)).toBeNull();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(f.api.uploadCourierPod).not.toHaveBeenCalled();
+  const original = await f.store.getPending();
+  expect(original).toEqual({ kind: 'COMPLETE', accountId: ACCOUNT, origin: f.options.origin,
+    reference, idempotencyKey: OP, input: { podId: POD, delivered: true } });
+  expect(complete).toHaveBeenCalledWith('access', reference, OP, 1, { podId: POD, delivered: true });
+});
+
 async function interruptedDelivery() {
   const f = fixture();
   const accepted = await f.service.sendPhoto(f.load, binding, f.photo);

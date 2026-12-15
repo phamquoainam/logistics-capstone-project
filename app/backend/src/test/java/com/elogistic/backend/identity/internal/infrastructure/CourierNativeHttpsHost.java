@@ -15,6 +15,14 @@ final class CourierNativeHttpsHost implements AutoCloseable {
     interface LoadConsumer extends Consumer {
         LoadReceipts scanAndConfirmLoad(CourierNativeHttpsHost host) throws Exception;
     }
+    /** Separate TEST-only device path. The host supplies the exact grant action after Release. */
+    interface RevocationConsumer extends LoadConsumer {
+        void verifyRevocation(CourierNativeHttpsHost host, Runnable revokeDeliveryConfirm) throws Exception;
+
+        @Override default void accept(CourierNativeHttpsHost host) {
+            throw new IllegalStateException("Revocation requires the explicit negative run");
+        }
+    }
     record LoadReceipts(List<UUID> scans, UUID confirmation) {
         LoadReceipts {
             scans = List.copyOf(scans);
