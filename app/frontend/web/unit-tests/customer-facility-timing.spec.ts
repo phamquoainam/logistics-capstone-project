@@ -124,6 +124,17 @@ test('onward diagnostics separate failed, finished and pending GETs without iden
     expect(page.eventNames()).toEqual([]);
     expect(existsSync(directory + '/assignment-timing.jsonl')).toBe(false);
     process.env.S003_TEST_ASSIGNMENT_TIMING = '1';
+    const intake = observeAssignmentTiming(page as unknown as Page, 'intake');
+    const key = '22222222-1111-4444-9999-333333333333';
+    const receipt = req('/' + site + '/receipts/' + key);
+    const history = req('/' + site + '/shipments/' + key + '/intake-receipt');
+    for (const r of [receipt, history, req('/' + site + '/receipts/' + key, 'POST'), req('/' + site + '/delivery-assignments')]) page.emit('request', r);
+    page.emit('response', { request: () => receipt, status: () => 200 });
+    page.emit('requestfinished', receipt);
+    intake.finish('failed');
+    const output = readFileSync(directory + '/intake-timing.jsonl', 'utf8');
+    for (const value of [secret, site, origin, key, path]) expect(output).not.toContain(value);
+    expect(output.trim().split('\n').map(line => JSON.parse(line).kind)).toEqual(['INTAKE_RECEIPT', 'INTAKE_HISTORY', undefined]);
     const observer = observeAssignmentTiming(page as unknown as Page, 'assignment');
     const sites = req(''), list = req('/' + site + '/delivery-assignments');
     const pool = req('/' + site + '/delivery-eligibility');

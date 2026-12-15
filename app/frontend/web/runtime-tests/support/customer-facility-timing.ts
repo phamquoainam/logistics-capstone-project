@@ -5,7 +5,7 @@ import type { Page, Request, Response } from '@playwright/test';
 const stages = new Set(['START', 'SITE_CREATE', 'SITE_FORM', 'SITE_CONTACT', 'SITE_METADATA', 'SITE_SAVE', 'SITE_TEAM', 'SITE_BOOKING', 'SITE_QUOTE', 'SITE_PARCELS', 'SITE_MANAGEMENT', 'SITE_FINANCE', 'MERCHANT_TOOLS_QUOTE', 'MERCHANT_TOOLS_LOOKUP', 'ORGANIZATION_SUPPORT_HUB', 'ORGANIZATION_TEAM_SELF', 'ORGANIZATION_TEAM_INVITATION', 'MERCHANT_TOOLS_LABELS', 'PREPARATION', 'HANDOVER', 'DONE', 'CLEANUP']);
 const results = new Set(['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
 const methods = new Set(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']);
-const kinds = new Set(['QUOTE', 'BOOKING', 'HANDOVER', 'FACILITY', 'PREPARATION', 'PDF', 'OTHER_API', 'SITES', 'ASSIGNMENTS', 'ELIGIBILITY', 'CANDIDATES']);
+const kinds = new Set(['QUOTE', 'BOOKING', 'HANDOVER', 'FACILITY', 'PREPARATION', 'PDF', 'OTHER_API', 'SITES', 'ASSIGNMENTS', 'ELIGIBILITY', 'CANDIDATES', 'INTAKE_RECEIPT', 'INTAKE_HISTORY']);
 export function facilityRequestKind(rawUrl: string): string | undefined {
   try {
     const path = new URL(rawUrl).pathname;
@@ -91,7 +91,12 @@ function assignmentRead(path: string) {
   }
 }
 
-type Phase = 'assignment' | 'release-write';
+function intakeRead(path: string) {
+  if (/^\/api\/v1\/ops\/sites\/[a-f0-9-]{36}\/receipts\/[a-f0-9-]{36}$/.test(path)) return 'INTAKE_RECEIPT';
+  if (/^\/api\/v1\/ops\/sites\/[a-f0-9-]{36}\/shipments\/[a-f0-9-]{36}\/intake-receipt$/.test(path)) return 'INTAKE_HISTORY';
+}
+
+type Phase = 'assignment' | 'release-write' | 'intake';
 export function observeAssignmentTiming(page: Page, phase: Phase) {
   return observeTiming(page, process.env.S003_BROWSER_ORIGIN!, process.env.S003_BROWSER_PRIVATE_DIRECTORY!, defaultIo, phase);
 }
@@ -110,7 +115,7 @@ function observeTiming(page: Page, origin: string, directory: string, io: Timing
     let url: URL;
     try { url = new URL(request.url()); } catch { return; }
     if (url.origin !== origin) return;
-    const kind = mode === 'facility' ? facilityRequestKind(request.url()) : assignmentRead(url.pathname);
+    const kind = mode === 'facility' ? facilityRequestKind(request.url()) : mode === 'intake' ? intakeRead(url.pathname) : assignmentRead(url.pathname);
     if (kind) pending.set(request, { kind, at: performance.now(), status: 0 });
   };
   // Capture status on receipt of headers. The body may still be pending when an assertion fails.
