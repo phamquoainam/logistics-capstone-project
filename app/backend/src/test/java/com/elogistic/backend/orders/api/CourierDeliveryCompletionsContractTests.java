@@ -8,6 +8,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Actual ABI/response contract; no writer, released permission or AV fixture is acceptance. */
 class CourierDeliveryCompletionsContractTests {
+    @Test void deliveryAddressIsBoundedRedactedAndContainsOnlyApprovedFields() {
+        var mapper = JsonMapper.builder().build();
+        var line = "Đ".repeat(499) + "🚚";
+        var address = new CourierDeliveryCompletions.DeliveryAddress(line, "X".repeat(160), "Y".repeat(160));
+        var wire = mapper.readTree(mapper.writeValueAsString(address));
+        assertEquals(Set.of("addressLine", "locality", "administrativeArea"), wire.propertyNames());
+        assertEquals(line, wire.get("addressLine").asString());
+        assertEquals("DeliveryAddress[redacted]", address.toString());
+        for (String bad : Arrays.asList(null, "", " ", " X", "X ", "a\nb", "a\u007fb", line + "Z")) {
+            var failure = assertThrows(CourierDeliveryCompletions.Failure.class,
+                () -> new CourierDeliveryCompletions.DeliveryAddress(bad, "X", "Y"));
+            assertEquals(CourierDeliveryCompletions.Code.SOURCE_UNAVAILABLE, failure.code());
+        }
+        assertThrows(CourierDeliveryCompletions.Failure.class,
+            () -> new CourierDeliveryCompletions.DeliveryAddress(line, "X".repeat(161), "Y"));
+        assertThrows(CourierDeliveryCompletions.Failure.class,
+            () -> new CourierDeliveryCompletions.DeliveryAddress(line, "X", "Y".repeat(161)));
+    }
+
     @Test void completedDeliveryAndEventKeepTheirClosedMetadataProjections() {
         var mapper = JsonMapper.builder().build();
         var binding = new StationParcelReads.Binding(UUID.randomUUID(), UUID.randomUUID());

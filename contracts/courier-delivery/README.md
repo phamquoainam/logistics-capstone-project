@@ -6,14 +6,15 @@ Approval covers exactly three append-only Orders tables with bounded Runtime
 SELECT/INSERT, terminal Attempt/event/server-time extension and one Courier Site
 DELIVERY_CONFIRM. No new Runtime EXECUTE/role/login/grant/target activation.
 
-## CUR-04 delivery address on detail reads (proposed, inactive)
+## CUR-04 delivery address on detail reads
 
 [CUR-04 §4](../../docs/tasks/01-triet/CUR-04.md#4-frontend-uxui--screen-specification)
 requires the delivery destination. [BC-223](../../specs/014-delivery-dispatch-and-route/spec.md#req-v3-bc-223--xem-tuyến-giao-bản-đồ-và-điểm-dừng)
-leaves permission mapping open. [Consumer request](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7730960853).
-This proposal grants no access. The current GET and command schemas remain unchanged.
+limits this disclosure to the following LOCAL/TEST decision accepted on 2026-12-15.
+See the [Orders handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7731282078).
+The decision adds no grant, database privilege, runtime window or Production access.
 
-* Nam proposes `CourierDeliveryCompletions.Pending.deliveryAddress(ReleasedProof)`
+* Orders provides `CourierDeliveryCompletions.Pending.deliveryAddress(ReleasedProof)`
   returning `Optional<DeliveryAddress>` in the existing GET callback. The only fields
   are `addressLine`, `locality`, `administrativeArea` from the recipient address in
   the immutable Booking snapshot, limited to 500, 160 and 160 Unicode code points
@@ -32,7 +33,7 @@ This proposal grants no access. The current GET and command schemas remain uncha
   address on completion, lost authority or a change of selection or session.
   Do not include names, phone numbers or instructions. Keep the shared
   `NativeDetail`, completion and replay responses, receipts, events, journals,
-  logs, list results and Customer Tracking/Notice free of the address.
+  logs, caches, list results and Customer Tracking/Notice free of the address.
 
 ## Existing producer and ownership
 

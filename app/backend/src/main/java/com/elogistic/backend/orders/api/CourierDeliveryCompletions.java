@@ -1,6 +1,7 @@
 package com.elogistic.backend.orders.api;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -57,6 +58,20 @@ public interface CourierDeliveryCompletions {
         public ReservationBinding { id(podId); positive(originalCompletionVersion);
             if (reference == null || binding == null) throw new IllegalArgumentException("POD_BINDING_REQUIRED");
             id(binding.parcelId()); id(binding.shipmentId()); }
+    }
+    /** GET-only destination. Keep out of NativeDetail, receipts, journals and retained events. */
+    record DeliveryAddress(String addressLine, String locality, String administrativeArea) {
+        public DeliveryAddress {
+            check(addressLine, 500);
+            check(locality, 160);
+            check(administrativeArea, 160);
+        }
+        private static void check(String value, int limit) {
+            if (value == null || value.isBlank() || !value.equals(value.strip())
+                || value.codePointCount(0, value.length()) > limit || value.codePoints().anyMatch(Character::isISOControl))
+                throw new Failure(Code.SOURCE_UNAVAILABLE);
+        }
+        @Override public String toString() { return "DeliveryAddress[redacted]"; }
     }
     record Detail(Reference reference, StationParcelReads.Binding binding, long completionVersion,
                   TerminalDeliveryFacts.State state, UUID acceptedPodId, Instant deliveredAt) {
@@ -117,6 +132,8 @@ public interface CourierDeliveryCompletions {
      * BEFORE entering the Dispatch assignment proof, and retains expected NEW
      * state privately through commit. Public callbacks expire on return. */
     interface Pending extends View {
+        /** Original released proof is mandatory. Only a verified delivered Parcel returns empty. */
+        Optional<DeliveryAddress> deliveryAddress(ReleasedProof released);
         Reservation reservePod(UUID originalKey, Content declared, ReleasedProof released);
         UploadPermit uploadPermit(UUID reservationId, ReleasedProof released);
         Receipt acceptCleanPod(UUID originalKey, UploadPermit permit, InspectedPod serverResult, ReleasedProof released);
