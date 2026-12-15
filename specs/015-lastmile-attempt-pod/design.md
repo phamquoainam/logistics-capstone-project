@@ -95,6 +95,44 @@ Kiểm cả hai phía mốc 24 giờ, phân công sai người hoặc sai trạm
 từ chối ngay lần đầu, chặn lần ba và kết quả khác nhau giữa các kiện. Chỉ kiểm
 SOURCE/TEST đến khi có quyền ghi, lưu trữ và kích hoạt riêng.
 
+<a id="cur07-contact-20261216"></a>
+**Xác minh vắng mặt tại điểm giao · quyết định ngày 16/12/2026.**
+Áp dụng cho lô mới CUR-07 Personal/Business non-COD LOCAL/TEST theo
+[quyết định của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7744134670).
+Giữ nguyên điều kiện xét giao lại ở trên. Không diễn giải lại lịch sử DEC-16.
+
+Giữ riêng kết quả liên hệ thực tế (`ContactOutcome`), xác minh địa điểm
+(`SiteVerification`) và lý do thất bại (`Reason`). Courier phải xác nhận lần
+giao thực tế. Không điền sẵn câu trả lời, không suy ra việc đã đến từ vị trí
+phân công, không thay kết quả cuộc gọi để khớp lý do đã chọn. Ba giá trị phải
+truy được về cùng lần giao, phiên bản, phân công và kiện. Không ghi PII mới,
+văn bản tự do, tọa độ, ảnh hoặc số điện thoại làm bằng chứng liên hệ.
+
+| Kết quả liên hệ | Xác minh tại điểm giao | Lý do và kết quả |
+|---|---|---|
+| `RECIPIENT_CONFIRMED_ABSENCE` | Người nhận trực tiếp xác nhận vắng. Không cần suy luận từ địa điểm | `RECIPIENT_ABSENT`, nguồn `RECIPIENT`. Có thể xét giao lại. |
+| `NO_ANSWER`, `CONNECTION_FAILED` hoặc `REACHED_WITHOUT_CONFIRMATION` | `VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT` chỉ khi Courier thực sự đến đúng nơi, đã thử liên hệ và kiểm tra tại chỗ không có người đủ điều kiện nhận | `RECIPIENT_ABSENT`, nguồn `COURIER_ON_SITE`. Giữ nguyên kết quả liên hệ. Có thể xét giao lại. |
+| `NO_ANSWER` hoặc `CONNECTION_FAILED` | `NOT_VERIFIED` hoặc `CLOSED_DOOR_ONLY` | `UNREACHABLE`. Chặn xét giao lại. |
+| `RECIPIENT_REQUESTED_RESCHEDULE` | Người nhận trực tiếp hẹn lại | `RECIPIENT_RESCHEDULED`. Có thể xét giao lại. |
+| `RECIPIENT_REFUSED` | Người nhận trực tiếp từ chối | `REFUSED`. Chỉ yêu cầu trả trạm. |
+| Không có xác nhận của người nhận | `WRONG_ADDRESS` đã xác minh hoặc `INACCESSIBLE` | Lần lượt là `WRONG_ADDRESS` cần xác minh riêng hoặc `SITE_INACCESSIBLE` cần xử lý việc tiếp cận. Không ghi vắng mặt hay tự đổi địa chỉ. |
+
+Chặn nếu thiếu dữ liệu, địa chỉ mơ hồ (`ADDRESS_UNCLEAR`), kết quả mâu thuẫn
+với ngoại lệ địa điểm, hoặc chỉ liên hệ được mà chưa xác nhận và chưa xác minh
+tại chỗ. Khi chưa thể xác định lý do thì không tự chọn lý do khác. Dữ liệu
+trống không phải `NOT_VERIFIED`. Không có lựa chọn mặc định cho ca chưa thử liên hệ.
+
+**Hợp đồng đọc và nghiệm thu.** Orders đối chiếu bằng `VerifiedContact.verify`
+và `AttemptEvidence`. Chỉ đọc nguồn vắng qua `contact().absenceSource()`.
+Cờ xác minh kiểu cũ chỉ dùng cho lịch sử ngày 13/12, không thể cấp bằng chứng
+cho lô mới. Đối chiếu hai nguồn vắng hợp lệ, cuộc gọi mất kết nối trước và sau
+xác minh tại chỗ, cửa đóng, sai địa chỉ, không vào được, chưa rõ địa chỉ, thiếu
+từng trường, xác nhận giả hoặc chọn sai lý do. Khi phát lại, thay một trong các
+dữ kiện gốc phải bị từ chối dù lý do cuối cùng giống nhau. Không dùng phân loại
+để thay quyền Dispatcher, kiểm tra người giữ, điều kiện thời gian hay biên nhận.
+Đây là quy tắc nghiệp vụ và kiểm thử kiểu dữ liệu. Vẫn cần quyền riêng để ghi
+lịch sử, mở API hoặc kích hoạt và kiểm chứng Mobile, HTTPS, PostgreSQL.
+
 **Lần giao thứ hai và kiểm tra POD · 16/12/2026 · SOURCE/TEST.**
 [Liên kết của Dispatch](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7743409083)
 giữ phân công hiện hành riêng với phân công gốc trong `Release`. Trước lần giao

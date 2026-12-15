@@ -36,7 +36,20 @@ class FailedDeliveryPolicyTests {
     private final Instant failedAt = Instant.parse("2026-12-13T03:10:00Z");
 
     private AttemptEvidence evidence(Failed failed, Reason reason) {
-        return new AttemptEvidence(failed, reason, true, true, failedAt);
+        if (failed.source().policy().equals(source.policy()))
+            return new AttemptEvidence(failed, reason, true, true, failedAt);
+        var outcome = switch (reason) {
+            case RECIPIENT_ABSENT -> ContactOutcome.RECIPIENT_CONFIRMED_ABSENCE;
+            case RECIPIENT_RESCHEDULED -> ContactOutcome.RECIPIENT_REQUESTED_RESCHEDULE;
+            case REFUSED -> ContactOutcome.RECIPIENT_REFUSED;
+            default -> ContactOutcome.NO_ANSWER;
+        };
+        var site = switch (reason) {
+            case SITE_INACCESSIBLE -> SiteVerification.INACCESSIBLE;
+            case WRONG_ADDRESS -> SiteVerification.WRONG_ADDRESS;
+            default -> SiteVerification.NOT_VERIFIED;
+        };
+        return new AttemptEvidence(failed, reason, VerifiedContact.verify(outcome, site), true, failedAt);
     }
 
     private AttemptEvidence verified(int count, Reason reason) { return evidence(failure(count), reason); }
@@ -152,6 +165,85 @@ class FailedDeliveryPolicyTests {
         assertThrows(IllegalArgumentException.class, () -> new Revision(randomUUID(), 0));
         assertThrows(IllegalArgumentException.class, () -> new Release(parcel, revision(), zero, randomUUID(), 2));
         assertThrows(IllegalArgumentException.class, () -> new Release(parcel, revision(), randomUUID(), randomUUID(), 1));
+    }
+
+    @Test void contactAndSiteIndependentlyEstablishTheSourceOfAbsence() {
+        var first = currentFailure(1);
+        var direct = VerifiedContact.verify(ContactOutcome.RECIPIENT_CONFIRMED_ABSENCE, SiteVerification.NOT_VERIFIED);
+        assertEquals(AbsenceSource.RECIPIENT, direct.absenceSource().orElseThrow());
+        assertEquals(REATTEMPT_REVIEW, reviewCurrent(first,
+                new AttemptEvidence(first, Reason.RECIPIENT_ABSENT, direct, true, failedAt), restrictions, failedAt));
+        var onsite = SiteVerification.VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT;
+        for (var outcome : new ContactOutcome[]{ContactOutcome.NO_ANSWER, ContactOutcome.CONNECTION_FAILED,
+                ContactOutcome.REACHED_WITHOUT_CONFIRMATION}) {
+            var proof = VerifiedContact.verify(outcome, onsite);
+            assertEquals(AbsenceSource.COURIER_ON_SITE, proof.absenceSource().orElseThrow());
+            var verified = new AttemptEvidence(first, Reason.RECIPIENT_ABSENT, proof, true, failedAt);
+            assertEquals(REATTEMPT_REVIEW, reviewCurrent(first, verified, restrictions, failedAt.plusSeconds(86399)));
+            assertEquals(HAND_BACK_REQUEST_ONLY, reviewCurrent(first, verified, restrictions, failedAt.plusSeconds(86400)));
+            assertEquals("VerifiedContact[redacted]", proof.toString());
+        }
+        assertNotEquals(VerifiedContact.verify(ContactOutcome.NO_ANSWER, onsite),
+                VerifiedContact.verify(ContactOutcome.CONNECTION_FAILED, onsite));
+    }
+
+    @Test void unansweredContactClosedDoorAndSiteExceptionsNeverStandInForAbsence() {
+        var first = currentFailure(1);
+        for (var outcome : new ContactOutcome[]{ContactOutcome.NO_ANSWER, ContactOutcome.CONNECTION_FAILED}) {
+            for (var site : new SiteVerification[]{SiteVerification.NOT_VERIFIED, SiteVerification.CLOSED_DOOR_ONLY,
+                    SiteVerification.WRONG_ADDRESS, SiteVerification.INACCESSIBLE}) {
+                var contact = VerifiedContact.verify(outcome, site);
+                var expected = switch (site) {
+                    case WRONG_ADDRESS -> Reason.WRONG_ADDRESS;
+                    case INACCESSIBLE -> Reason.SITE_INACCESSIBLE;
+                    default -> Reason.UNREACHABLE;
+                };
+                assertTrue(contact.absenceSource().isEmpty());
+                var actual = new AttemptEvidence(first, expected, contact, true, failedAt);
+                assertEquals(BLOCKED, reviewCurrent(first, actual, restrictions, failedAt));
+                for (var wrong : Reason.values()) {
+                    if (wrong != expected) assertThrows(IllegalArgumentException.class,
+                            () -> new AttemptEvidence(first, wrong, contact, true, failedAt));
+                }
+            }
+            assertThrows(IllegalArgumentException.class, () -> VerifiedContact.verify(outcome, SiteVerification.ADDRESS_UNCLEAR));
+        }
+    }
+
+    @Test void reschedulingAndRefusalRequireTheirOwnRecipientConfirmation() {
+        var first = currentFailure(1);
+        for (var outcome : new ContactOutcome[]{ContactOutcome.RECIPIENT_REQUESTED_RESCHEDULE, ContactOutcome.RECIPIENT_REFUSED}) {
+            var proof = VerifiedContact.verify(outcome, SiteVerification.NOT_VERIFIED);
+            var expected = outcome == ContactOutcome.RECIPIENT_REFUSED ? Reason.REFUSED : Reason.RECIPIENT_RESCHEDULED;
+            assertTrue(proof.absenceSource().isEmpty());
+            for (var reason : Reason.values()) {
+                if (reason == expected) {
+                    var evidence = new AttemptEvidence(first, reason, proof, true, failedAt);
+                    assertEquals(reason == Reason.REFUSED ? HAND_BACK_REQUEST_ONLY : REATTEMPT_REVIEW,
+                            reviewCurrent(first, evidence, restrictions, failedAt));
+                } else assertThrows(IllegalArgumentException.class,
+                        () -> new AttemptEvidence(first, reason, proof, true, failedAt));
+            }
+            assertThrows(IllegalArgumentException.class, () -> VerifiedContact.verify(outcome, SiteVerification.INACCESSIBLE));
+            assertThrows(IllegalArgumentException.class, () -> VerifiedContact.verify(outcome, SiteVerification.WRONG_ADDRESS));
+        }
+    }
+
+    @Test void missingContactAndLegacyBooleanCannotAuthorizeANewCohort() {
+        var first = currentFailure(1);
+        assertThrows(NullPointerException.class, () -> VerifiedContact.verify(null, SiteVerification.NOT_VERIFIED));
+        assertThrows(NullPointerException.class, () -> VerifiedContact.verify(ContactOutcome.NO_ANSWER, null));
+        assertThrows(IllegalArgumentException.class, () -> VerifiedContact.verify(
+                ContactOutcome.REACHED_WITHOUT_CONFIRMATION, SiteVerification.NOT_VERIFIED));
+        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(first, Reason.RECIPIENT_ABSENT, null, true, failedAt));
+        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(first, Reason.RECIPIENT_ABSENT, true, true, failedAt));
+        var proof = VerifiedContact.verify(ContactOutcome.NO_ANSWER, SiteVerification.VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT);
+        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(first, Reason.RECIPIENT_ABSENT, proof, false, failedAt));
+        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(failure(1), Reason.RECIPIENT_ABSENT, proof, true, failedAt));
+        var old = verified(1, Reason.RECIPIENT_ABSENT);
+        assertTrue(old.verifiedContact());
+        assertTrue(old.contact().absenceSource().isEmpty());
+        assertEquals(REATTEMPT_REVIEW, review(old.failure(), old, restrictions));
     }
 
     private final CourierDeliveryCompletions.Reference assigned =

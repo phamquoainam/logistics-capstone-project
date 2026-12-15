@@ -35,7 +35,7 @@ public final class FailedDeliveryPolicy {
         return switch (current.reason()) {
             case WRONG_ADDRESS -> Review.ADDRESS_VERIFICATION;
             case REFUSED -> Review.RETURN_REVIEW;
-            case RECIPIENT_RESCHEDULED -> Review.BLOCKED;
+            case RECIPIENT_RESCHEDULED, SITE_INACCESSIBLE -> Review.BLOCKED;
             case UNREACHABLE, RECIPIENT_ABSENT -> failed.confirmedAttempts() >= failed.source().maxAttempts()
                     ? Review.RETURN_REVIEW : reviewRestrictions(restrictions);
         };
@@ -55,7 +55,7 @@ public final class FailedDeliveryPolicy {
         return switch (current.reason()) {
             case REFUSED -> Review.HAND_BACK_REQUEST_ONLY;
             case RECIPIENT_ABSENT, RECIPIENT_RESCHEDULED -> reviewRestrictions(restrictions);
-            case WRONG_ADDRESS, UNREACHABLE -> Review.BLOCKED;
+            case WRONG_ADDRESS, UNREACHABLE, SITE_INACCESSIBLE -> Review.BLOCKED;
         };
     }
 
