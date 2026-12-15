@@ -2007,6 +2007,7 @@ REQUIRED[BASE + 'workflow.internal.CustomerDeliveryTrackingTests'] = [
 ]
 
 REQUIRED[BASE + 'orders.api.CourierDeliveryCompletionsContractTests'] = [
+    'completedDeliveryAndEventKeepTheirClosedMetadataProjections',
     'serverReceiptsRejectOriginalKeyWrongTargetAndWrongCommandVersion',
     'nativeProjectionCannotSerializeServerObjectContentOrOpaqueCapabilities',
 ]
