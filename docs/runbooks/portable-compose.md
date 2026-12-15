@@ -113,6 +113,27 @@ account/grant/binding audit. Backend health checks actual runtime SQL connectivi
 and HTTPS; Web health checks HTTPS through its verified Backend proxy. These are
 container probes, not invented Admin platform-health metrics.
 
+If Compose reports a host port in use, match the failed loopback binding to
+`web` (`ARGOPOST_WEB_PORT`, default 5443) or `backend` (`ARGOPOST_MAIL_PORT`,
+default 8025). Mailpit shares the backend network namespace. Check who owns
+the port before retrying. Keep an existing installation's origin and volumes intact.
+For a new installation, select free, distinct ports before first boot.
+
+If the backend is unhealthy, inspect its latest probe on the selected project.
+
+```sh
+docker inspect --format '{{range .State.Health.Log}}{{println .ExitCode .Output}}{{end}}' "$(docker compose ps -q backend)"
+```
+
+| Probe output | What to check |
+| --- | --- |
+| `ARGOPOST_BACKEND_RUNTIME_MISSING` | Check the read-only runtime mount and the material service. The database name, password file and CA certificate must exist and be readable. |
+| `ARGOPOST_BACKEND_DATABASE_UNAVAILABLE` | Check PostgreSQL readiness and the backend database connection. The HTTPS check has not run. |
+| `ARGOPOST_BACKEND_HTTPS_UNAVAILABLE` | SQL succeeded. Check backend startup and the local TLS certificate. Keep certificate verification enabled. |
+
+A successful probe exits with code 0 and no output. The probe does not print
+credentials, connection errors or response bodies.
+
 Optional developer verification (Python3, with Docker available):
 
 ```sh
