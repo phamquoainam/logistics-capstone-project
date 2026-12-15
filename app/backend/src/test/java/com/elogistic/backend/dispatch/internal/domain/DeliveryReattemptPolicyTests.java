@@ -4,21 +4,23 @@ import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.ReleasedDeliveryAssignments;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
-import com.elogistic.backend.dispatch.internal.domain.DeliveryReattemptPolicy.Evidence;
 import com.elogistic.backend.dispatch.internal.domain.DeliveryReattemptPolicy.Review;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import static com.elogistic.backend.dispatch.internal.domain.DeliveryReattemptPolicy.Decision.*;
-import static com.elogistic.backend.dispatch.internal.domain.DeliveryReattemptPolicy.Reason.*;
+import static com.elogistic.backend.orders.api.FailedDeliveryReads.Reason.*;
 import static com.elogistic.backend.dispatch.internal.domain.DeliveryReattemptPolicy.evaluate;
 import static com.elogistic.backend.orders.api.FailedDeliveryReads.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class DeliveryReattemptPolicyTests {
     private final Instant first = Instant.parse("2026-12-15T05:00:00Z");
@@ -29,7 +31,7 @@ class DeliveryReattemptPolicyTests {
             new DeliveryRestrictionReads.Policy("CUR-07", "2026-12-15"), 2);
     private final Release release = new Release(parcel, assignment, courier, movement, 5);
     private final Failed failed = new Failed(release, source, 1, attempt, new NoDecision());
-    private final Evidence absent = evidence(failed);
+    private final AttemptEvidence absent = evidence(failed);
     private final ReleasedDeliveryAssignments.Snapshot held = possession(courier, parcel, movement, 5);
     private final CurrentDeliveryFacts.ParcelFact current = new CurrentDeliveryFacts.ParcelFact(parcel,
             new CurrentDeliveryFacts.Present<>(new CurrentDeliveryFacts.ActiveAssignment(assignment.id(), courier, station, 3)),
@@ -38,8 +40,8 @@ class DeliveryReattemptPolicyTests {
             DeliveryRestrictionReads.Disposition.CLEAR, DeliveryRestrictionReads.Reason.NONE);
     private final DeliveryRestrictionReads.Result restrictions = restrictions(parcel, clear);
 
-    private Evidence evidence(Failed item) {
-        return new Evidence(item, RECIPIENT_ABSENT, true, true, first);
+    private AttemptEvidence evidence(Failed item) {
+        return new AttemptEvidence(item, RECIPIENT_ABSENT, true, true, first);
     }
 
     private DeliveryRestrictionReads.Result restrictions(StationParcelReads.Binding binding, DeliveryRestrictionReads.Check hold) {
@@ -58,7 +60,7 @@ class DeliveryReattemptPolicyTests {
     }
 
     @Test void onlyTheFirstAbsenceOrRescheduleWithinTheServerWindowCanRetry() {
-        var rescheduled = new Evidence(failed, RECIPIENT_RESCHEDULED, true, true, first);
+        var rescheduled = new AttemptEvidence(failed, RECIPIENT_RESCHEDULED, true, true, first);
         for (var proof : List.of(absent, rescheduled)) {
             assertEquals(REATTEMPT_REVIEW, evaluate(review(first.plusSeconds(86400).minusNanos(1)), failed, proof, courier));
             assertEquals(HAND_BACK_REQUEST_ONLY, evaluate(review(first.plusSeconds(86400)), failed, proof, courier));
@@ -70,7 +72,7 @@ class DeliveryReattemptPolicyTests {
     }
 
     @Test void refusalOrSecondFailureOnlyPermitsRequestingHandback() {
-        var refusal = new Evidence(failed, RECIPIENT_REFUSED, true, true, first);
+        var refusal = new AttemptEvidence(failed, REFUSED, true, true, first);
         var second = new Failed(release, source, 2, new Revision(UUID.randomUUID(), 1), new NoDecision());
         assertEquals(HAND_BACK_REQUEST_ONLY, evaluate(review(first), failed, refusal, null));
         assertEquals(HAND_BACK_REQUEST_ONLY, evaluate(review(first), second, evidence(second), courier));
@@ -134,11 +136,35 @@ class DeliveryReattemptPolicyTests {
         var changed = new Failed(release, source, 1, new Revision(attempt.id(), 2), new NoDecision());
         assertEquals(BLOCKED, evaluate(review(first), changed, absent, courier));
         assertEquals(BLOCKED, evaluate(review(first), failed, null, courier));
-        for (var invalid : List.of(new Evidence(failed, null, true, true, first),
-                new Evidence(failed, RECIPIENT_ABSENT, false, true, first),
-                new Evidence(failed, RECIPIENT_ABSENT, true, false, first),
-                new Evidence(failed, RECIPIENT_ABSENT, true, true, first.minusSeconds(11)))) {
-            assertEquals(BLOCKED, evaluate(review(first), failed, invalid, courier));
+        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(failed, RECIPIENT_ABSENT, false, true, first));
+        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(failed, RECIPIENT_ABSENT, true, false, first));
+        var early = new AttemptEvidence(failed, RECIPIENT_ABSENT, true, true, first.minusSeconds(11));
+        assertEquals(BLOCKED, evaluate(review(first), failed, early, courier));
+        for (var reason : List.of(UNREACHABLE, WRONG_ADDRESS)) {
+            var unsupported = new AttemptEvidence(failed, reason, true, true, first);
+            assertEquals(BLOCKED, evaluate(review(first), failed, unsupported, courier));
         }
+
+        Object transaction = new Object();
+        class Issued implements FailedDeliveryReads.View {
+            int checks;
+            boolean revoked;
+            Optional<AttemptEvidence> proof = Optional.of(absent);
+            public Result result() { return failed; }
+            public Optional<AttemptEvidence> evidence() { return proof; }
+            public void requireCurrent(Object resource) {
+                assertSame(transaction, resource);
+                if (++checks == 2 && revoked) throw new IllegalStateException("STALE_SOURCE");
+            }
+        }
+        var issued = new Issued();
+        assertEquals(REATTEMPT_REVIEW, DeliveryReattemptPolicy.reviewCurrent(review(first), issued, transaction, courier));
+        assertEquals(2, issued.checks);
+        issued.proof = Optional.empty();
+        assertEquals(BLOCKED, DeliveryReattemptPolicy.reviewCurrent(review(first), issued, transaction, courier));
+        var staleView = new Issued();
+        staleView.revoked = true;
+        assertThrows(IllegalStateException.class, () ->
+                DeliveryReattemptPolicy.reviewCurrent(review(first), staleView, transaction, courier));
     }
 }

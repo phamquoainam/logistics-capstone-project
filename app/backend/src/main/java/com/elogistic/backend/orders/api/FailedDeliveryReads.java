@@ -1,6 +1,8 @@
 package com.elogistic.backend.orders.api;
 
+import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -81,6 +83,23 @@ public interface FailedDeliveryReads {
         }
     }
 
+    /** Internal categories only. A contact outcome is verified by Orders, never supplied as a flag by a client. */
+    enum Reason { UNREACHABLE, RECIPIENT_ABSENT, RECIPIENT_RESCHEDULED, REFUSED, WRONG_ADDRESS }
+
+    /** Confirmation and server time belong to exactly this revision of the failure and its release. */
+    record AttemptEvidence(Failed failure, Reason reason, boolean verifiedContact,
+                           boolean courierConfirmed, Instant failedAt) {
+        public AttemptEvidence {
+            Objects.requireNonNull(failure);
+            Objects.requireNonNull(reason);
+            Objects.requireNonNull(failedAt);
+            if (!verifiedContact || !courierConfirmed)
+                throw new IllegalArgumentException("UNVERIFIED_ATTEMPT");
+        }
+
+        @Override public String toString() { return "AttemptEvidence[redacted]"; }
+    }
+
     /** Issued only inside the owning Workflow. Check exact resource, site, set, operation,
      * caller and current custody there. A receiving Station does not hold the Parcel yet. */
     interface Access {
@@ -88,6 +107,8 @@ public interface FailedDeliveryReads {
     }
     interface View {
         Result result();
+        /** Present exactly for Failed. Missing or inconsistent evidence requires Unavailable, never NoFailure. */
+        Optional<AttemptEvidence> evidence();
         void requireCurrent(Object physicalResource);
     }
     /**
