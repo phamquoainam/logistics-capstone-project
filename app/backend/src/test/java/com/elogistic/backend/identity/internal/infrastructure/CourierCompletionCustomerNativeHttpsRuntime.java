@@ -235,6 +235,32 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         }
     }
 
+    private static void verifyDestination(HttpClient client, String origin, String token, String detail,
+                                          DataSource source, UUID shipment, String legacyBody) throws Exception {
+        var legacy = JSON.readTree(legacyBody);
+        assertFalse(legacy.has("deliveryAddress"));
+        String destination = detail + "&view=destination";
+        assertEquals(401, call(client, origin, "GET", destination, null, null, null, null, null).statusCode());
+        assertEquals(400, call(client, origin, "GET", destination + "&view=destination",
+            null, null, token, null, null).statusCode());
+        var response = call(client, origin, "GET", destination, null, null, token, null, null);
+        assertEquals(200, response.statusCode());
+        var body = JSON.readTree(response.body());
+        assertEquals(Set.of("detail", "deliveryAddress"), body.propertyNames());
+        assertTrue(legacy.equals(body.get("detail")), "GET_DETAIL_UNCHANGED");
+        var address = body.get("deliveryAddress");
+        var fields = Set.of("addressLine", "locality", "administrativeArea");
+        assertEquals(fields, address.propertyNames());
+        var booked = new JdbcTemplate(source).queryForObject("""
+            SELECT (draft_snapshot #> '{recipient,address}')::text FROM orders.pilot_shipment WHERE id=?
+            """, String.class, shipment);
+        var snapshot = JSON.readTree(booked);
+        for (var field : fields) {
+            assertTrue(address.get(field).isString() && address.get(field).equals(snapshot.get(field)),
+                "DESTINATION_DIFFERS_FROM_BOOKING");
+        }
+    }
+
     private static void verifyHttp(CourierNativeHttpsHost issued,HttpClient client,DataSource source,Path directory)throws Exception {
         issued.requireCurrent();String origin=issued.origin().toString();var labels=issued.labels();var credentials=issued.credentials();
         String login=credentials.login(),password=credentials.password();
@@ -254,6 +280,7 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                             String detail=route+"/delivery?shipmentId="+label.shipmentId()+"&assignmentVersion="+reference.assignmentVersion();
                             assertEquals(401,call(client,origin,"GET",detail,null,null,null,null,null).statusCode());
                             var initial=call(client,origin,"GET",detail,null,null,token,null,null);assertEquals(200,initial.statusCode());assertEquals("NONE",JSON.readTree(initial.body()).get("state").asString());
+                            verifyDestination(client, origin, token, detail, source, label.shipmentId(), initial.body());
                             var body=new HashMap<String,Object>();body.put("shipmentId",label.shipmentId());body.put("assignmentVersion",reference.assignmentVersion());body.put("mime","image/png");body.put("bytes",image.length);body.put("sha256",hash);
                             var invalid=new HashMap<>(body);invalid.put("serverObjectId",UUID.randomUUID());
                             assertEquals(400,call(client,origin,"POST",route+"/pod-reservations",json(invalid),"application/json",token,1L,UUID.randomUUID()).statusCode());
@@ -304,6 +331,14 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                             assertEquals(200, completed.statusCode(), "REGISTERED_NATIVE_COMPLETE");
                             var result=JSON.readTree(completed.body());assertEquals("DELIVERED",result.get("detail").get("state").asString());assertEquals(2,result.get("detail").get("completionVersion").asLong());assertFalse(result.get("receipt").get("replayed").asBoolean());assertNotEquals(completeKey.toString(),result.get("receipt").get("operationId").asString());
                             var replay=call(client,origin,"POST",route+"/delivered",completion,"application/json",token,1L,completeKey);assertEquals(200,replay.statusCode());var duplicate=JSON.readTree(replay.body());assertTrue(duplicate.get("receipt").get("replayed").asBoolean());assertEquals(result.get("receipt").get("operationId"),duplicate.get("receipt").get("operationId"));
+                            var after = call(client, origin, "GET", detail + "&view=destination", null, null, token, null, null);
+                            assertEquals(200, after.statusCode());
+                            var delivered = JSON.readTree(after.body());
+                            assertEquals(Set.of("detail", "deliveryAddress"), delivered.propertyNames());
+                            assertTrue(delivered.get("deliveryAddress").isNull());
+                            assertFalse(result.get("detail").has("deliveryAddress"));
+                            assertTrue(result.get("detail").equals(delivered.get("detail")));
+                            assertTrue(duplicate.get("detail").equals(delivered.get("detail")));
                         }
                     } finally {Arrays.fill(image,(byte)0);}
                 } finally {
