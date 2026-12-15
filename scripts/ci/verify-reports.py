@@ -1946,6 +1946,15 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
     'legacyNoneAndEmptyAttestationDoNotRequireCompletionStorage',
 ]
 
+REQUIRED[BASE + 'dispatch.internal.domain.DeliveryReattemptPolicyTests'] = [
+    'onlyTheFirstAbsenceOrRescheduleWithinTheServerWindowCanRetry',
+    'refusalOrSecondFailureOnlyPermitsRequestingHandback',
+    'aDifferentSiteHolderOrProposedCourierCannotAuthorizeReassignment',
+    'staleAssignmentMissingCustodyOrCrossShipmentNeverMatches',
+    'deliveredUnassignedBlockedCodOrUnknownSourcesCannotRetry',
+    'missingEvidenceOrImpossibleChronologyDoesNotInventAFailure',
+]
+
 REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionRegistrationTests'] = [
     'originalProfileRegistersSingleCommandsAndFourRoutesWhileDefaultOffDoesNoExternalIo',
 ]

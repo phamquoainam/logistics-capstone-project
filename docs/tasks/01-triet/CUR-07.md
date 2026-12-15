@@ -123,8 +123,28 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
+**Source candidate đã đối chiếu.** V74 ghi `orders.delivery_attempt` bất biến với outcome `DELIVERED`. `CourierDeliveryCompletions` và màn hình hiện hành hỗ trợ Delivery/POD sau Release. `TerminalDeliveryFacts` đọc terminal fact theo kiện. Failed attempt, reattempt và handback cần contract trên cùng Shipment, Parcel và lịch sử assignment. [V74](https://github.com/phamquoainam/logistics-capstone-project/blob/632f692611d312392f0c6c3e6bc1df91e18eeba6/app/backend/src/main/resources/db/migration/V74__courier_delivery_completion.sql) · [Delivery completions](https://github.com/phamquoainam/logistics-capstone-project/blob/632f692611d312392f0c6c3e6bc1df91e18eeba6/app/backend/src/main/java/com/elogistic/backend/orders/api/CourierDeliveryCompletions.java).
 
+- Nam xác định lý do và evidence hợp lệ cho lần giao thất bại, điều kiện giao lại và thời điểm tạo attempt mới theo Spec 015. Attempt cũ giữ outcome đã ghi. Mỗi outcome cần xác định terminal fact và event cho Tracking/Notification.
+- Hoàng xác định quyền ở Station và biên nhận handback theo Spec 016. Trước biên nhận hai bên, custody vẫn thuộc Courier hiện hành. Kiểm exact Parcel set, Site, version hiện hành và người giữ sau commit.
+- Triết tái sử dụng màn hình công việc và cơ chế đọc lại theo khóa gốc. Acceptance bao phủ reason/evidence, actor hoặc assignment sai, conflict khi assignment đổi, retry cùng key và đúng số movement/event đã cam kết trong contract. [Spec 015](../../../specs/015-lastmile-attempt-pod/spec.md) · [Spec 016](../../../specs/016-returns-reverse-logistics/spec.md).
+
+
+### CUR-07 · Chính sách giao lại non-COD đã duyệt ngày 15/12/2026
+
+Chỉ áp dụng LOCAL/TEST. Dispatch đánh giá từng kiện sau một lần giao thất bại đã được Orders ghi nhận. Tối đa hai lần giao kể cả lần đầu. Mỗi lần có ID riêng, lý do, xác nhận của Courier và thời điểm do máy chủ ghi. Giữ nguyên lịch sử. Không dùng ảnh POD thành công làm bằng chứng thất bại.
+
+- Người nhận vắng hoặc hẹn lại cho phép Dispatcher cùng trạm tạo **phân công mới** cho chính Courier đang giữ kiện nếu chưa bị chặn và chưa đủ 24 giờ kể từ lần thất bại đầu. Tại đúng 24 giờ cửa sổ đã đóng.
+- Người nhận từ chối, hết thời hạn hoặc đã thất bại lần hai chỉ cho phép đi tiếp tới yêu cầu bàn giao về Station. Không tự chuyển người giữ, tạo movement, đánh dấu RETURNED hay xác nhận giao thành công.
+- Đánh giá nội bộ [DeliveryReattemptPolicy](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/domain/DeliveryReattemptPolicy.java) trên đúng Shipment, Parcel, Site, assignment/version và người giữ. Đầu vào từ nguồn nghiệp vụ đã xác minh, không nhận cờ quyền hoặc thời điểm từ client. Kết quả không cấp quyền ghi. Khi tích hợp, phải kiểm Dispatcher và các nguồn hiện hành trong giao dịch đến commit, giữ replay theo khóa gốc.
+
+Chưa đăng ký HTTP, quyền hay dữ liệu mới. [Phụ thuộc Orders và Station](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7739319715) còn mở. Cần hợp đồng lệnh, mã lỗi, scope IAM, lưu trữ và receipt đã thống nhất trước khi nối luồng thực.
+
+### Nối nguồn Orders và Station
+
+- Dùng nguyên [FailedDeliveryReads của Nam từ PR201](https://github.com/phamquoainam/logistics-capstone-project/blob/95381e8abe563664a6f7a9d2b0073050b422f401/app/backend/src/main/java/com/elogistic/backend/orders/api/FailedDeliveryReads.java). Chỉ xét `Failed` chưa có quyết định khi bằng chứng khớp toàn bộ kết quả, gồm lần xuất, lịch sử, phiên bản lần giao và tổng số lần đã xác nhận suốt đời kiện. Chặn cả `Unavailable` và `NoFailure`. Phải xác minh kết quả liên hệ có cấu trúc và loại trừ POD đã được chấp nhận tại nguồn Orders. Không suy ra thất bại từ `NONE`.
+- [Quyết định 15/12](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7739784960) khác [DEC-16 ngày 13/12](https://github.com/phamquoainam/logistics-capstone-project/blob/95381e8abe563664a6f7a9d2b0073050b422f401/specs/015-lastmile-attempt-pod/design.md#dec16-failed-delivery). Cặp `CUR-07` và `2026-12-15` chỉ là mã đề xuất cho kiểm thử. Không áp hồi tố, không đọc lịch sử ba lần theo giới hạn hai lần. Không coi việc không liên lạc được là hẹn lại. Sai địa chỉ cần xác minh riêng.
+- [OPS-11](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7739554334) cần Station được chỉ định, xác nhận Courier và biên nhận Station khớp phiên bản, tập kiện, người giữ và movement. Không suy Station nhận từ nơi xuất. Việc xét giao lại chưa cấp phân công, xác nhận nhận trả hay xuất mới. Chờ Orders và Dispatch thống nhất thứ tự giao dịch trước khi kích hoạt.
 
 ## 8. Implementation plan & Docker Compose
 
