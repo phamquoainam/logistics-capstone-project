@@ -319,20 +319,33 @@ final class NetworkRegistryPostgresCases {
                     else if(reroute)LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),mode==ReceivingCase.REROUTE_APPROVAL,receivingProof,completion,(f,t,d,l,p,u,a,s,ol,sc,identity)->{
                         // Genuine Network commands AFTER the original Trip exists: adding
                         // an alternative never changes the original Sorting/Seal/Trip route.
-                        Instant at=Instant.now().plusSeconds(2);
-                        var receivingConfig=new CarrierNetworkCommands.SiteConfiguration("Reroute receiving Site","Owned synthetic location","SIM-A2",null,null,"Asia/Ho_Chi_Minh",Map.of(),List.of("SITE_READ","LINEHAUL_RECEIVING"),"ACTIVE",at,null);
-                        var finalSite=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("REROUTE-FINAL-A2","STATION",receivingConfig),"Owned original Carrier-planned Final"));
-                        var alternate=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("REROUTE-ALT-HUB-A2","HUB",receivingConfig),"Owned alternate receiving Hub"));
+                        // V56 compares effectiveFrom against the individual admission transaction.
+                        // Never spend the next command's lead time creating a previous Site or Link.
+                        var finalSite=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),
+                            new CarrierNetworkCommands.SiteInput("REROUTE-FINAL-A2","STATION",rerouteSite("ACTIVE",networkTime(jdbc).plusSeconds(2))),
+                            "Owned original Carrier-planned Final"));
+                        var alternate=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),
+                            new CarrierNetworkCommands.SiteInput("REROUTE-ALT-HUB-A2","HUB",rerouteSite("ACTIVE",networkTime(jdbc).plusSeconds(2))),
+                            "Owned alternate receiving Hub"));
+                        Instant effective=Instant.MIN;
                         for(UUID[] ends:List.of(new UUID[]{hub.targetId(),finalSite.targetId()},new UUID[]{station.targetId(),alternate.targetId()},new UUID[]{alternate.targetId(),finalSite.targetId()})){
-                            var candidate=new CarrierNetworkCommands.LinkInput(ends[0],ends[1],"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",at.plusSeconds(1),null);
-                            authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),candidate,"Owned actual reroute source link"));
+                            Instant startsAt=authority.executeNetwork(request,c->{
+                                Instant linkAt=networkTime(jdbc).plusSeconds(3);
+                                var candidate=new CarrierNetworkCommands.LinkInput(ends[0],ends[1],"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",linkAt,null);
+                                registry.createLink(c,UUID.randomUUID(),candidate,"Owned actual reroute source link");
+                                return linkAt;
+                            });
+                            if(startsAt.isAfter(effective))effective=startsAt;
                         }
                         long ready=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
-                        while(Instant.now().isBefore(at.plusSeconds(1))){assertTrue(System.nanoTime()<ready,"REROUTE_NETWORK_SOURCE_EFFECTIVE_DEADLINE");Thread.sleep(25);}
+                        while(networkTime(jdbc).isBefore(effective)){
+                            assertTrue(System.nanoTime()<ready,"REROUTE_NETWORK_SOURCE_EFFECTIVE_DEADLINE");
+                            Thread.sleep(100);
+                        }
                         if(mode==ReceivingCase.REROUTE_APPROVAL)LinehaulRoutedReadPostgresCases.upgrade(f.database(),realm);
                         nativeConsumer.accept(f,t,d,l,p,u,a,s,ol,sc,identity);
                         if(mode==ReceivingCase.REROUTE_APPROVAL){
-                            var stop=new CarrierNetworkCommands.SiteConfiguration(receivingConfig.name(),receivingConfig.locationText(),receivingConfig.areaCode(),receivingConfig.latitude(),receivingConfig.longitude(),receivingConfig.timezone(),receivingConfig.operatingHours(),receivingConfig.capabilities(),"INACTIVE",Instant.now().plusSeconds(30),null);
+                            var stop=rerouteSite("INACTIVE",Instant.now().plusSeconds(30));
                             for(UUID protectedSite:List.of(alternate.targetId(),finalSite.targetId()))assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),protectedSite,1,stop,"Approved route remains open work after policy shutdown"))).code());
                             var future=jdbc.queryForObject("SELECT link_id FROM dispatch.carrier_site_link WHERE from_site_id=? AND to_site_id=?",UUID.class,alternate.targetId(),finalSite.targetId());
                             var changedLink=new CarrierNetworkCommands.LinkInput(alternate.targetId(),finalSite.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",Instant.now().plusSeconds(30),null);
@@ -346,6 +359,15 @@ final class NetworkRegistryPostgresCases {
             }
         }
     }
+    private static Instant networkTime(JdbcTemplate jdbc) {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT transaction_timestamp()", OffsetDateTime.class)).toInstant();
+    }
+
+    private static CarrierNetworkCommands.SiteConfiguration rerouteSite(String state, Instant from) {
+        return new CarrierNetworkCommands.SiteConfiguration("Reroute receiving Site","Owned synthetic location","SIM-A2",
+            null,null,"Asia/Ho_Chi_Minh",Map.of(),List.of("SITE_READ","LINEHAUL_RECEIVING"),state,from,null);
+    }
+
     /** Coordinate device scheduling after the timed PG cases and before issuing native authority. */
     private static void awaitOwnedDevicePreflight() throws Exception {
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
