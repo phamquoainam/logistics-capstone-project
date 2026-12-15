@@ -1845,6 +1845,9 @@ REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseWorkflowSuppor
 DELIVERY_ASSIGNMENT_UNIT_REQUIRED = {
     BASE + 'dispatch.internal.infrastructure.CurrentAssignmentSourceReadsTests': [
         'baselineIsAuthoritativeOnlyWithExplicitExactInitialRow',
+        'deliveredFactPreservesOwningProofAndBlocksPoolIndependentlyOfAssignment',
+        'mixedPagePreservesPerParcelFactsAndRejectsReorderedProof',
+        'unavailableMissingOrMismatchedTerminalFactsCannotBecomeAbsence',
         'activeAndReassignedFactsComeFromLatestOwningAssignment',
         'staleForeignMissingMembershipAndNullOwnerNeverBecomeNone',
         'revokedNoneRequiresCurrentGenuineRevocationVersion',

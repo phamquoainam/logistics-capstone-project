@@ -345,8 +345,8 @@ class ReportGuardTests(unittest.TestCase):
         # Add the exact current-context wire and Trip-host lifetime cases; inherited identities/skips stay intact.
         # Three explicit routed Transport wire/selector cases are additive; all old cases/skips remain.
         # Six route-aware Receiving native/wire cases are additive; old identities/skips remain.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1473, 17),
-                                      ('postgres', 2172, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1481, 17),
+                                      ('postgres', 2180, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2861,7 +2861,7 @@ class DeliveryAssignmentLabelInventoryTests(unittest.TestCase):
 
 class DeliveryAssignmentInventoryTests(unittest.TestCase):
     def test_every_assignment_case_is_frozen_and_mandatory_in_both_modes(self):
-        self.assertEqual(25, sum(map(len, reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.values())))
+        self.assertEqual(28, sum(map(len, reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.values())))
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         for name, methods in reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
