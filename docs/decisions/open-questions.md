@@ -29,7 +29,7 @@ feature decisions in009/015, not for already verified local starter tooling.
 | DEC-13 | BLOCKING | Inventory SKU units, QC quarantine, reservation source ownership | 007 | warehouse sample cases |
 | DEC-14 | CONFIG | Hub backlog threshold; manifest/leg SLA and custody signoff method | 008 | demo use cases + edge tests |
 | DEC-15 | BLOCKING | POD object provider, private bucket, max size/type, retention and signed read | 009 | secure upload/read/delete smoke |
-| DEC-16 | PARTIALLY_ACCEPTED | [Giao thất bại và giao lại](../../specs/015-lastmile-attempt-pod/design.md#dec16-failed-delivery) · Personal/Business non-COD LOCAL/TEST, 13/12/2026. Các phạm vi khác giữ quyết định riêng. | 015/016 | Chưa cấp quyền ghi hoặc kích hoạt. Giữ ranh giới POD, COD và Finance. |
+| DEC-16 | PARTIALLY_ACCEPTED | [Giao thất bại và giao lại](../../specs/015-lastmile-attempt-pod/design.md#dec16-failed-delivery) · Personal/Business non-COD LOCAL/TEST. Giữ lịch sử 13/12. [Lô mới từ quyết định 15/12](../../specs/015-lastmile-attempt-pod/design.md#cur07-20261215) có hai lần giao và thời hạn dưới 24 giờ. | 015/016 | Chưa cấp quyền ghi hoặc kích hoạt. Giữ ranh giới POD, COD và Finance. |
 | DEC-17 | BLOCKING | Route solver OR-Tools compatibility; matrix origin, fallback, constraints | 010 | native/Java solver spike and dataset |
 | DEC-18 | CONFIG | GPS accuracy and stale thresholds, background permission, transport polling/socket | 010,015 | device tests + latency measurement |
 | DEC-19 | BLOCKING | COD partial remittance, cutoff timezone, dispute and payout simulation formula | 011 | Finance review + complete sample |

@@ -67,6 +67,37 @@ UI/channel: Internal scoped channel — Ghi nhận bằng chứng và tăng số
 <a id="dec16-failed-delivery"></a>
 ### DEC-16 · Giao thất bại, giao lại và xem xét hoàn
 
+<a id="cur07-20261215"></a>
+**Lô mới · CUR-07 / 2026-12-15.** [Quyết định của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7740661766)
+áp dụng cho Personal/Business non-COD LOCAL/TEST. Mỗi kiện có tối đa **hai lần
+giao thực tế**, kể cả lần đầu. Gắn phiên bản vào nguồn lịch sử của kiện. Không
+chọn phiên bản theo ngày đọc, không đổi nghĩa lịch sử cũ và không tự áp quy tắc
+khác khi thiếu nguồn.
+
+| Sự kiện hoặc điều kiện | Kết quả được phép |
+|---|---|
+| Lần đầu thất bại vì vắng mặt hoặc người nhận hẹn lại, chưa đủ 24 giờ và không bị chặn | Dispatcher có quyền tại cùng trạm có thể duyệt phân công **mới** cho đúng Courier đang giữ kiện. Không cần trả trạm trước lần thứ hai khi đủ các điều kiện. |
+| Từ chối nhận, đã đủ 24 giờ hoặc thất bại lần hai | Chỉ yêu cầu trả trạm. Không cho giao lần ba, tự hoàn hàng hoặc thay đổi người giữ. |
+| Chưa liên lạc được, sai địa chỉ, sai phiên bản, thiếu nguồn hoặc thiếu bằng chứng | Chặn giao lại. Không suy từ mất liên lạc thành hẹn lại. Sai địa chỉ cần xác minh riêng. |
+
+`FailedDeliveryPolicy.reviewCurrent` đối chiếu nguồn hiện hành và bằng chứng của
+cùng lần giao. Tính thời gian từ giờ máy chủ UTC ghi nhận lần thất bại đầu tiên.
+Tại đúng 86.400 giây đã hết hạn. Không dùng giờ thiết bị, giờ liên hệ, giờ phát lại
+hay đổi phân công để gia hạn. Giờ trước lần thất bại không hợp lệ.
+
+Dispatch kiểm tra quyền, trạm, phân công và phiên bản, Courier đề xuất, movement
+xuất, người giữ hiện hành và chưa giao thành công trong giao dịch. Phân công mới
+giữ bằng chứng chuyển giao vật lý đã có. Không ghi movement trả hoặc xuất giả.
+Chặn lệnh cũ và kiểm tra lại nguồn đến commit. Khi thực sự trả trạm, OPS-11 phải
+có xác nhận hai phía và biên nhận hợp lệ. Không dùng yêu cầu trả làm quyền xuất lại.
+
+Kiểm cả hai phía mốc 24 giờ, phân công sai người hoặc sai trạm, lần hai có ID riêng,
+từ chối ngay lần đầu, chặn lần ba và kết quả khác nhau giữa các kiện. Chỉ kiểm
+SOURCE/TEST đến khi có quyền ghi, lưu trữ và kích hoạt riêng.
+
+**Lịch sử · DEC-16 / 2026-12-13.** Chỉ dùng `FailedDeliveryPolicy.review` cho
+đúng phiên bản này. Không áp điều kiện của lô mới cho các lần giao đã ghi.
+
 [Quyết định nghiệp vụ ngày 13/12/2026](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7590632449)
 áp dụng cho Personal và Business non-COD trong LOCAL/TEST. Phiên bản này giới hạn **ba lần
 giao thực tế cho từng kiện**, kể cả lần đầu. Số lần tối đa là tham số của chính sách có
@@ -84,7 +115,7 @@ giao thành công không thể ghi thất bại, nhận trả hay giao lại.
 | Sai địa chỉ | Giữ địa chỉ đặt ban đầu và người giữ kiện, chuyển xác minh riêng. Không tự sửa địa chỉ hoặc giao lại. Hết lượt vẫn chặn lần tiếp theo. |
 | Thiếu nguồn, phiên bản không khớp hoặc lý do ngoài chính sách | Chặn thao tác. Giữ bằng chứng, lịch sử và người giữ kiện. |
 
-**Bằng chứng và phạm vi đọc.** Orders xác minh Shipment, Parcel, phiên bản phân công,
+**Bằng chứng và phạm vi đọc của cả hai phiên bản.** Orders xác minh Shipment, Parcel, phiên bản phân công,
 Courier được phép, movement xuất giao, custody hiện hành, mã lý do, kết quả liên hệ
 có cấu trúc, xác nhận của Courier, giờ UTC của máy chủ và phiên bản chính sách.
 Lưu biên nhận và lịch sử kiểm toán bất biến khi có quyền ghi. Không thu số điện thoại,
@@ -135,8 +166,8 @@ Courier vẫn giữ kiện sau khi ghi thất bại hoặc gửi yêu cầu. OPS
 chỉ định từ nguồn có thẩm quyền, quyền Staff tại trạm, toàn bộ tập kiện trả thực tế,
 lần giao, phân công, Courier, movement xuất và phiên bản người giữ hiện hành.
 Không suy trạm từ nơi xuất hoặc client. Chỉ chuyển custody cùng biên nhận thật trong
-một giao dịch. Chỉ xuất lại khi đã nhận trả, đã được duyệt, có phân công mới và
-movement xuất mới. Lần giao mới có ID riêng. Không thay đổi kiện khác cùng tải.
+một giao dịch. Riêng DEC-16 ngày 13/12 yêu cầu nhận trả, duyệt, phân công mới và
+movement xuất mới trước khi giao lại. Lần giao mới có ID riêng. Không thay đổi kiện khác cùng tải.
 
 Kiểm quyền và nguồn tới commit. Cùng khóa và cùng nội dung chỉ trả biên nhận gốc
 sau khi kiểm quyền hiện hành. Đổi nội dung với khóa cũ phải báo xung đột.
@@ -144,7 +175,7 @@ Không tự hoàn, xác nhận RETURNED, đổi dữ liệu Tracking/Notice hay 
 hoàn tiền hoặc bồi thường. Quyết định này không cấp schema, ACL, IAM, cài đặt policy,
 kích hoạt môi trường, COD, Finance hoặc Production.
 
-**Nghiệm thu khi đủ quyền.** Kiểm giao thành công ở lần 2 và lần 3, ba lần thất bại
+**Nghiệm thu lịch sử 13/12 khi đủ quyền.** Kiểm giao thành công ở lần 2 và lần 3, ba lần thất bại
 và chặn lần 4, từ chối lần đầu, sai địa chỉ, quyền bị thu hồi, sai Courier, đổi phân
 công, sai phiên bản, thiếu policy, replay, ghi đồng thời và rollback. Kiểm sai trạm,
 sai người giữ, thiếu/thừa/trùng kiện và chặn xuất lại nếu chưa nhận trả. Với tải A+B,

@@ -151,4 +151,54 @@ class FailedDeliveryPolicyTests {
         assertThrows(IllegalArgumentException.class, () -> new Release(parcel, revision(), zero, randomUUID(), 2));
         assertThrows(IllegalArgumentException.class, () -> new Release(parcel, revision(), randomUUID(), randomUUID(), 1));
     }
+
+    private Failed currentFailure(int count) {
+        var history = new Source(revision(), new Policy("CUR-07", "2026-12-15"), 2);
+        return new Failed(release, history, count, attempt, new NoDecision());
+    }
+
+    @Test void newCohortRetryClosesExactlyAtTwentyFourHoursAfterTheFirstFailure() {
+        var first = currentFailure(1);
+        var deadline = failedAt.plusSeconds(86_400);
+        for (var reason : new Reason[]{Reason.RECIPIENT_ABSENT, Reason.RECIPIENT_RESCHEDULED}) {
+            var proof = evidence(first, reason);
+            assertEquals(BLOCKED, reviewCurrent(first, proof, restrictions, null));
+            assertEquals(BLOCKED, reviewCurrent(first, proof, restrictions, failedAt.minusNanos(1)));
+            assertEquals(REATTEMPT_REVIEW, reviewCurrent(first, proof, restrictions, failedAt));
+            assertEquals(REATTEMPT_REVIEW, reviewCurrent(first, proof, restrictions, deadline.minusNanos(1)));
+            assertEquals(HAND_BACK_REQUEST_ONLY, reviewCurrent(first, proof, restrictions, deadline));
+            assertEquals(HAND_BACK_REQUEST_ONLY, reviewCurrent(first, proof, restrictions, deadline.plusSeconds(1)));
+        }
+    }
+
+    @Test void refusalAndSecondFailureOnlyAllowAHandbackRequest() {
+        var first = currentFailure(1);
+        var second = currentFailure(2);
+        assertEquals(HAND_BACK_REQUEST_ONLY, reviewCurrent(first, evidence(first, Reason.REFUSED), restrictions, failedAt));
+        assertEquals(HAND_BACK_REQUEST_ONLY, reviewCurrent(second, evidence(second, Reason.RECIPIENT_ABSENT),
+                restrictions, failedAt));
+        assertThrows(IllegalArgumentException.class, () -> currentFailure(3));
+        for (var reason : new Reason[]{Reason.UNREACHABLE, Reason.WRONG_ADDRESS})
+            assertEquals(BLOCKED, reviewCurrent(first, evidence(first, reason), restrictions, failedAt));
+    }
+
+    @Test void newPolicyRejectsOldHistoryStaleAttemptsAndBlockedOrMissingRestrictions() {
+        var first = currentFailure(1);
+        var proof = evidence(first, Reason.RECIPIENT_ABSENT);
+        var hold = new Check(DeliveryRestrictionReads.Disposition.BLOCKING, DeliveryRestrictionReads.Reason.ACTIVE_HOLD);
+        assertEquals(BLOCKED, reviewCurrent(first, proof, facts(parcel, hold), failedAt));
+        assertEquals(BLOCKED, reviewCurrent(first, proof, facts(new Binding(randomUUID(), parcel.shipmentId()), clear), failedAt));
+        assertEquals(BLOCKED, reviewCurrent(first, proof, null, failedAt));
+        assertEquals(BLOCKED, reviewCurrent(first, null, restrictions, failedAt));
+        assertEquals(BLOCKED, reviewCurrent(currentFailure(1), proof, restrictions, failedAt));
+        var stale = new Failed(release, first.source(), 1, revision(), new NoDecision());
+        assertEquals(BLOCKED, reviewCurrent(stale, proof, restrictions, failedAt));
+        var decided = new Failed(release, first.source(), 1, attempt,
+                new Decision(revision(), attempt, Kind.REATTEMPT_APPROVED));
+        assertEquals(BLOCKED, reviewCurrent(decided, evidence(decided, Reason.RECIPIENT_ABSENT), restrictions, failedAt));
+        assertEquals(BLOCKED, reviewCurrent(failure(1), verified(1, Reason.RECIPIENT_ABSENT), restrictions, failedAt));
+        var incompatible = new Failed(release, new Source(revision(), first.source().policy(), 3), 1, attempt, new NoDecision());
+        assertEquals(BLOCKED, reviewCurrent(incompatible, evidence(incompatible, Reason.RECIPIENT_ABSENT), restrictions, failedAt));
+        assertEquals(BLOCKED, review(failure(1), verified(1, Reason.RECIPIENT_RESCHEDULED), restrictions));
+    }
 }

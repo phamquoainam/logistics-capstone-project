@@ -127,7 +127,10 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Có scoped management/actions; không suy ra Return/reattempt producer hoặc quyền sửa snapshot đã có.
 
 
-**13/12/2026 · Nguồn đọc cho CUR-07 và OPS-11.** [DEC-16](../../../specs/015-lastmile-attempt-pod/design.md#dec16-failed-delivery)
+**15/12/2026 · Nguồn đọc cho CUR-07 và OPS-11.** [Lô mới](../../../specs/015-lastmile-attempt-pod/design.md#cur07-20261215)
+dùng hai lần giao. Chỉ xét giao lại trước 24 giờ cho cùng Courier còn giữ kiện
+khi đáp ứng điều kiện. Lịch sử ba lần giữ nguyên phiên bản trước.
+ [DEC-16](../../../specs/015-lastmile-attempt-pod/design.md#dec16-failed-delivery)
 chốt phạm vi nghiệp vụ. `FailedDeliveryReads` là hợp đồng Orders nội bộ.
 `FailedDeliveryPolicyTests` kiểm phân loại theo từng kiện. Chưa có provider, HTTP,
 migration, cấp quyền hay kích hoạt. Yêu cầu của Customer không duyệt giao lại hoặc chuyển custody.

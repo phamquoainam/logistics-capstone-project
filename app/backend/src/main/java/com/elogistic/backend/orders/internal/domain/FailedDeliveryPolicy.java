@@ -5,6 +5,8 @@ import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Failed;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.NoDecision;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Result;
+import java.time.Duration;
+import java.time.Instant;
 
 /** Internal review categories, not a client reason or contact code list. */
 public final class FailedDeliveryPolicy {
@@ -14,25 +16,58 @@ public final class FailedDeliveryPolicy {
             new DeliveryRestrictionReads.Policy("DEC-16", "2026-12-13");
     private static final int DEC16_MAX_ATTEMPTS = 3;
 
-    public enum Review { REATTEMPT_REVIEW, RETURN_REVIEW, ADDRESS_VERIFICATION, BLOCKED }
+    private static final DeliveryRestrictionReads.Policy CUR07 =
+            new DeliveryRestrictionReads.Policy("CUR-07", "2026-12-15");
+    private static final int CUR07_MAX_ATTEMPTS = 2;
+    private static final Duration CUR07_WINDOW = Duration.ofHours(24);
 
-    /** Only the 13 December policy can be interpreted here. This cannot approve any action. */
+    public enum Review { REATTEMPT_REVIEW, HAND_BACK_REQUEST_ONLY, RETURN_REVIEW, ADDRESS_VERIFICATION, BLOCKED }
+
+    /** Historical DEC-16 only. Never reinterpret a new cohort when the server clock is missing. */
     public static Review review(Result result, AttemptEvidence current, DeliveryRestrictionReads.Result restrictions) {
-        if (!(result instanceof Failed failed) || !(failed.disposition() instanceof NoDecision)
-                || !DEC16.equals(failed.source().policy()) || failed.source().maxAttempts() != DEC16_MAX_ATTEMPTS
-                || current == null || !failed.equals(current.failure())
-                || !(restrictions instanceof DeliveryRestrictionReads.Available available)
-                || !failed.release().binding().equals(available.snapshot().binding())) return Review.BLOCKED;
+        if (!matches(result, current, restrictions)
+                || !DEC16.equals(current.failure().source().policy())
+                || current.failure().source().maxAttempts() != DEC16_MAX_ATTEMPTS) return Review.BLOCKED;
+        var failed = current.failure();
         return switch (current.reason()) {
             case WRONG_ADDRESS -> Review.ADDRESS_VERIFICATION;
             case REFUSED -> Review.RETURN_REVIEW;
-            case UNREACHABLE, RECIPIENT_ABSENT -> {
-                if (failed.confirmedAttempts() >= failed.source().maxAttempts()) yield Review.RETURN_REVIEW;
-                var facts = available.snapshot();
-                yield clear(facts.restriction()) && clear(facts.hold()) && clear(facts.cancellation())
-                        && clear(facts.returnDisposition()) ? Review.REATTEMPT_REVIEW : Review.BLOCKED;
-            }
+            case RECIPIENT_RESCHEDULED -> Review.BLOCKED;
+            case UNREACHABLE, RECIPIENT_ABSENT -> failed.confirmedAttempts() >= failed.source().maxAttempts()
+                    ? Review.RETURN_REVIEW : reviewRestrictions(restrictions);
         };
+    }
+
+    /** CUR-07 for new non-COD cohorts only. Dispatch must still verify the live assignment and holder. */
+    public static Review reviewCurrent(Result result, AttemptEvidence current,
+                                       DeliveryRestrictionReads.Result restrictions, Instant serverNow) {
+        if (!matches(result, current, restrictions)
+                || !CUR07.equals(current.failure().source().policy())
+                || current.failure().source().maxAttempts() != CUR07_MAX_ATTEMPTS
+                || serverNow == null || serverNow.isBefore(current.failedAt())) return Review.BLOCKED;
+        // Only attempt one can qualify, so a later timestamp cannot extend the first window.
+        if (current.failure().confirmedAttempts() >= CUR07_MAX_ATTEMPTS
+                || Duration.between(current.failedAt(), serverNow).compareTo(CUR07_WINDOW) >= 0)
+            return Review.HAND_BACK_REQUEST_ONLY;
+        return switch (current.reason()) {
+            case REFUSED -> Review.HAND_BACK_REQUEST_ONLY;
+            case RECIPIENT_ABSENT, RECIPIENT_RESCHEDULED -> reviewRestrictions(restrictions);
+            case WRONG_ADDRESS, UNREACHABLE -> Review.BLOCKED;
+        };
+    }
+
+    private static boolean matches(Result result, AttemptEvidence current, DeliveryRestrictionReads.Result restrictions) {
+        return result instanceof Failed failed && failed.disposition() instanceof NoDecision
+                && current != null && failed.equals(current.failure())
+                && restrictions instanceof DeliveryRestrictionReads.Available available
+                && failed.release().binding().equals(available.snapshot().binding());
+    }
+
+    private static Review reviewRestrictions(DeliveryRestrictionReads.Result restrictions) {
+        if (!(restrictions instanceof DeliveryRestrictionReads.Available available)) return Review.BLOCKED;
+        var facts = available.snapshot();
+        return clear(facts.restriction()) && clear(facts.hold()) && clear(facts.cancellation())
+                && clear(facts.returnDisposition()) ? Review.REATTEMPT_REVIEW : Review.BLOCKED;
     }
 
     private static boolean clear(DeliveryRestrictionReads.Check check) {

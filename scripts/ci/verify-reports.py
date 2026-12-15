@@ -617,6 +617,9 @@ REQUIRED[BASE + 'orders.internal.domain.FailedDeliveryPolicyTests'] = [
     'inconsistentCountOrPolicyHistoryIsBlockedEvenForReturnReview',
     'reviewUsesTheLifetimeCountAcrossDifferentAssignmentsAndReleaseMovements',
     'exactPositiveReferencesAndReleasedCustodyAreRequired',
+    'newCohortRetryClosesExactlyAtTwentyFourHoursAfterTheFirstFailure',
+    'refusalAndSecondFailureOnlyAllowAHandbackRequest',
+    'newPolicyRejectsOldHistoryStaleAttemptsAndBlockedOrMissingRestrictions',
 ]
 
 REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests'] = [

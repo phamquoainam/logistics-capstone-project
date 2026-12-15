@@ -84,7 +84,7 @@ public interface FailedDeliveryReads {
     }
 
     /** Internal categories only. A contact outcome is verified by Orders, never supplied as a flag by a client. */
-    enum Reason { UNREACHABLE, RECIPIENT_ABSENT, REFUSED, WRONG_ADDRESS }
+    enum Reason { UNREACHABLE, RECIPIENT_ABSENT, RECIPIENT_RESCHEDULED, REFUSED, WRONG_ADDRESS }
 
     /** Confirmation and server time belong to exactly this revision of the failure and its release. */
     record AttemptEvidence(Failed failure, Reason reason, boolean verifiedContact,
