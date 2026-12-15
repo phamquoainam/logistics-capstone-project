@@ -41,7 +41,8 @@ class DeliveryReattemptPolicyTests {
     private final DeliveryRestrictionReads.Result restrictions = restrictions(parcel, clear);
 
     private AttemptEvidence evidence(Failed item) {
-        return new AttemptEvidence(item, RECIPIENT_ABSENT, true, true, first);
+        return new AttemptEvidence(item, RECIPIENT_ABSENT, VerifiedContact.verify(
+                ContactOutcome.RECIPIENT_CONFIRMED_ABSENCE, SiteVerification.NOT_VERIFIED), true, first);
     }
 
     private DeliveryRestrictionReads.Result restrictions(StationParcelReads.Binding binding, DeliveryRestrictionReads.Check hold) {
@@ -60,8 +61,13 @@ class DeliveryReattemptPolicyTests {
     }
 
     @Test void onlyTheFirstAbsenceOrRescheduleWithinTheServerWindowCanRetry() {
-        var rescheduled = new AttemptEvidence(failed, RECIPIENT_RESCHEDULED, true, true, first);
-        for (var proof : List.of(absent, rescheduled)) {
+        var rescheduled = new AttemptEvidence(failed, RECIPIENT_RESCHEDULED, VerifiedContact.verify(
+                ContactOutcome.RECIPIENT_REQUESTED_RESCHEDULE, SiteVerification.NOT_VERIFIED), true, first);
+        var onSite = new AttemptEvidence(failed, RECIPIENT_ABSENT, VerifiedContact.verify(
+                ContactOutcome.NO_ANSWER, SiteVerification.VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT), true, first);
+        assertEquals(AbsenceSource.RECIPIENT, absent.contact().absenceSource().orElseThrow());
+        assertEquals(AbsenceSource.COURIER_ON_SITE, onSite.contact().absenceSource().orElseThrow());
+        for (var proof : List.of(absent, rescheduled, onSite)) {
             assertEquals(REATTEMPT_REVIEW, evaluate(review(first.plusSeconds(86400).minusNanos(1)), failed, proof, courier));
             assertEquals(HAND_BACK_REQUEST_ONLY, evaluate(review(first.plusSeconds(86400)), failed, proof, courier));
             assertEquals(HAND_BACK_REQUEST_ONLY, evaluate(review(first.plusSeconds(86401)), failed, proof, courier));
@@ -72,7 +78,8 @@ class DeliveryReattemptPolicyTests {
     }
 
     @Test void refusalOrSecondFailureOnlyPermitsRequestingHandback() {
-        var refusal = new AttemptEvidence(failed, REFUSED, true, true, first);
+        var refusal = new AttemptEvidence(failed, REFUSED, VerifiedContact.verify(
+                ContactOutcome.RECIPIENT_REFUSED, SiteVerification.NOT_VERIFIED), true, first);
         var second = new Failed(release, source, 2, new Revision(UUID.randomUUID(), 1), new NoDecision());
         assertEquals(HAND_BACK_REQUEST_ONLY, evaluate(review(first), failed, refusal, null));
         assertEquals(HAND_BACK_REQUEST_ONLY, evaluate(review(first), second, evidence(second), courier));
@@ -137,11 +144,21 @@ class DeliveryReattemptPolicyTests {
         assertEquals(BLOCKED, evaluate(review(first), changed, absent, courier));
         assertEquals(BLOCKED, evaluate(review(first), failed, null, courier));
         assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(failed, RECIPIENT_ABSENT, false, true, first));
-        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(failed, RECIPIENT_ABSENT, true, false, first));
-        var early = new AttemptEvidence(failed, RECIPIENT_ABSENT, true, true, first.minusSeconds(11));
+        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(failed, RECIPIENT_ABSENT, true, true, first));
+        assertThrows(IllegalArgumentException.class, () -> new AttemptEvidence(failed, RECIPIENT_ABSENT, absent.contact(), false, first));
+        var early = new AttemptEvidence(failed, RECIPIENT_ABSENT, absent.contact(), true, first.minusSeconds(11));
         assertEquals(BLOCKED, evaluate(review(first), failed, early, courier));
-        for (var reason : List.of(UNREACHABLE, WRONG_ADDRESS)) {
-            var unsupported = new AttemptEvidence(failed, reason, true, true, first);
+        for (var site : List.of(SiteVerification.NOT_VERIFIED, SiteVerification.CLOSED_DOOR_ONLY,
+                SiteVerification.WRONG_ADDRESS, SiteVerification.INACCESSIBLE)) {
+            var contact = VerifiedContact.verify(ContactOutcome.NO_ANSWER, site);
+            var reason = switch (site) {
+                case WRONG_ADDRESS -> WRONG_ADDRESS;
+                case INACCESSIBLE -> SITE_INACCESSIBLE;
+                default -> UNREACHABLE;
+            };
+            assertThrows(IllegalArgumentException.class, () ->
+                    new AttemptEvidence(failed, RECIPIENT_ABSENT, contact, true, first));
+            var unsupported = new AttemptEvidence(failed, reason, contact, true, first);
             assertEquals(BLOCKED, evaluate(review(first), failed, unsupported, courier));
         }
 

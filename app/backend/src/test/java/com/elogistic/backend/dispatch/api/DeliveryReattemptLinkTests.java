@@ -39,7 +39,8 @@ class DeliveryReattemptLinkTests {
     private AttemptEvidence evidence(Revision failed, Revision decision, Source history) {
         var disposition = new Decision(decision, failed, Kind.REATTEMPT_APPROVED);
         return new AttemptEvidence(new Failed(origin, history, 1, failed, disposition),
-                Reason.RECIPIENT_RESCHEDULED, true, true, first);
+                Reason.RECIPIENT_RESCHEDULED, VerifiedContact.verify(ContactOutcome.RECIPIENT_REQUESTED_RESCHEDULE,
+                        SiteVerification.NOT_VERIFIED), true, first);
     }
 
     private StationDeliveryRelease.Result receipt(Load issued, UUID key, UUID move) {
@@ -115,10 +116,22 @@ class DeliveryReattemptLinkTests {
         assertThrows(IllegalArgumentException.class, () -> new DeliveryReattemptLink(active, first.plusSeconds(86400), opsKey, proof));
         var pending = new Failed(origin, source, 1, attempt, new NoDecision());
         assertThrows(IllegalArgumentException.class, () -> new DeliveryReattemptLink(active, first, opsKey,
-                new AttemptEvidence(pending, Reason.RECIPIENT_ABSENT, true, true, first)));
+                new AttemptEvidence(pending, Reason.RECIPIENT_ABSENT, VerifiedContact.verify(
+                        ContactOutcome.RECIPIENT_CONFIRMED_ABSENCE, SiteVerification.NOT_VERIFIED), true, first)));
     }
 
     @Test void previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt() {
+        var reported = new AttemptEvidence(proof.failure(), Reason.RECIPIENT_ABSENT,
+                VerifiedContact.verify(ContactOutcome.RECIPIENT_CONFIRMED_ABSENCE, SiteVerification.NOT_VERIFIED), true, first);
+        var checked = new AttemptEvidence(proof.failure(), Reason.RECIPIENT_ABSENT,
+                VerifiedContact.verify(ContactOutcome.NO_ANSWER, SiteVerification.VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT),
+                true, first);
+        var approved = new DeliveryReattemptLink(active, first.plusSeconds(120), opsKey, reported);
+        var issued = new Issued();
+        issued.value = reported;
+        assertTrue(approved.matchesForCommand(next, retryB, load, receipt, current, holder, issued, transaction));
+        issued.value = checked;
+        assertFalse(approved.matchesForCommand(next, retryB, load, receipt, current, holder, issued, transaction));
         for (var other : List.of(evidence(attempt, new Revision(approval.id(), 3), source),
                 evidence(new Revision(attempt.id(), 2), approval, source),
                 evidence(attempt, approval, new Source(new Revision(source.history().id(), 7), source.policy(), 2)))) {

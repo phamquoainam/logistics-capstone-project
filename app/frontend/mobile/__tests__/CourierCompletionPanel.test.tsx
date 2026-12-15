@@ -46,17 +46,55 @@ describe('CUR-07 local failure review', () => {
     const next = () => ui.getByRole('button', { name: 'Kiểm tra trước khi gửi' });
     expect(next()).toBeDisabled();
     await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận vắng mặt' }));
+    expect(ui.queryByRole('checkbox')).toBeNull();
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận xác nhận đang vắng mặt' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Chưa kiểm tra tại chỗ' }));
     await fireEvent.press(ui.getByRole('checkbox'));
     expect(next()).toBeEnabled();
+    await fireEvent.press(ui.getByRole('button', { name: /Sửa lý do/ }));
+    expect(next()).toBeDisabled();
+    expect(ui.queryByRole('checkbox')).toBeNull();
     await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận hẹn giao lại' }));
     expect(next()).toBeDisabled();
+    expect(ui.queryByRole('checkbox')).toBeNull();
     expect(f.review.onReview).not.toHaveBeenCalled();
+    await fireEvent.press(ui.getByRole('button', { name: /Sửa kết quả liên hệ/ }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận đề nghị giao vào lúc khác' }));
+    expect(next()).toBeDisabled();
     await fireEvent.press(ui.getByRole('checkbox'));
     await fireEvent.press(next());
-    expect(f.review.onReview).toHaveBeenCalledWith(f.review.reference, 'RECIPIENT_RESCHEDULED');
+    expect(f.review.onReview).toHaveBeenCalledWith(f.review.reference, {
+      reason: 'RECIPIENT_RESCHEDULED', outcome: 'RECIPIENT_REQUESTED_RESCHEDULE', site: 'NOT_VERIFIED',
+    });
     expect(f.capture.capture).not.toHaveBeenCalled();
     expect(f.service.sendPhoto).not.toHaveBeenCalled();
     expect(f.service.complete).not.toHaveBeenCalled();
+  });
+
+  it('keeps NO_ANSWER unchanged and requires explicit on-site evidence for absence', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận vắng mặt' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Không có người trả lời' }));
+    expect(ui.queryByRole('checkbox')).toBeNull();
+    const next = () => ui.getByRole('button', { name: 'Kiểm tra trước khi gửi' });
+    for (const name of ['Chưa kiểm tra tại chỗ', 'Chỉ thấy cửa đóng', 'Chưa xác định được địa chỉ',
+      'Đã xác minh địa chỉ sai', 'Không vào được điểm giao']) {
+      await fireEvent.press(ui.getByRole('radio', { name }));
+      expect(ui.getByRole('alert')).toBeOnTheScreen();
+      expect(next()).toBeDisabled();
+      expect(ui.queryByRole('checkbox')).toBeNull();
+      await fireEvent.press(ui.getByRole('button', { name: /Sửa kiểm tra tại điểm giao/ }));
+    }
+    await fireEvent.press(ui.getByRole('radio', { name: /Tôi đã đến đúng nơi/ }));
+    expect(next()).toBeDisabled();
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await fireEvent.press(next());
+    expect(f.review.onReview).toHaveBeenCalledTimes(1);
+    expect(f.review.onReview).toHaveBeenCalledWith(f.review.reference, {
+      outcome: 'NO_ANSWER', reason: 'RECIPIENT_ABSENT', site: 'VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT',
+    });
   });
 
   it('forgets confirmation on cancel or when the owner replaces the available options', async () => {
@@ -64,6 +102,8 @@ describe('CUR-07 local failure review', () => {
     const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
     await fireEvent.press(await ui.findByText('Không giao được kiện'));
     await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận từ chối nhận hàng' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận xác nhận từ chối' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Chưa kiểm tra tại chỗ' }));
     await fireEvent.press(ui.getByRole('checkbox'));
     await fireEvent.press(ui.getByText('Quay lại chi tiết kiện'));
     await fireEvent.press(await ui.findByText('Không giao được kiện'));

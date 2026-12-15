@@ -2,62 +2,77 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { courierTheme } from '../../components/courierTheme';
 import { type CourierCompletionReference, validCompletionReference } from './courierDeliveryCompletion';
-
-const labels = {
-  RECIPIENT_ABSENT: 'Người nhận vắng mặt',
-  RECIPIENT_RESCHEDULED: 'Người nhận hẹn giao lại',
-  REFUSED: 'Người nhận từ chối nhận hàng',
-  UNREACHABLE: 'Chưa liên lạc được với người nhận',
-  WRONG_ADDRESS: 'Địa chỉ giao chưa đúng',
-} as const;
-type Reason = keyof typeof labels;
+import {
+  outcomes, reasons, sites, observationProblem, type ContactOutcome,
+  type FailureObservation, type FailureReason, type SiteVerification,
+} from './courierFailureObservation';
 
 /** In-memory presentation only. The owner still has to verify contact evidence before a write. */
 export interface FailureReview {
   reference: CourierCompletionReference;
-  reasons: readonly Reason[];
-  onReview: (reference: CourierCompletionReference, reason: Reason) => void;
+  reasons: readonly FailureReason[];
+  onReview: (reference: CourierCompletionReference, observation: FailureObservation) => void;
 }
 
 export function hasFailureOptions(review: FailureReview): boolean {
   return validCompletionReference(review.reference) && Array.isArray(review.reasons)
     && review.reasons.length > 0 && new Set(review.reasons).size === review.reasons.length
-    && review.reasons.every(reason => typeof reason === 'string' && Object.hasOwn(labels, reason));
+    && review.reasons.every(reason => typeof reason === 'string' && Object.hasOwn(reasons, reason));
+}
+
+function Choices<T extends string>({ title, options, labels, value, choose }: {
+  title: string; options: readonly T[]; labels: Record<T, string>; value: T | null; choose(option: T | null): void;
+}) {
+  return <View>
+    <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
+    {value ? <Pressable accessibilityRole="button" style={[styles.row, styles.selected]}
+      accessibilityLabel={`Sửa ${title.toLowerCase()}, ${labels[value]}`} onPress={() => choose(null)}>
+      <Text style={styles.label}>{labels[value]}</Text>
+      <Text style={styles.cancelText}>Sửa</Text>
+    </Pressable> : <View accessibilityRole="radiogroup" accessibilityLabel={title}>
+      {options.map(option => (
+        <Pressable key={option} accessibilityRole="radio" accessibilityLabel={labels[option]}
+          accessibilityState={{ checked: false }} style={styles.row}
+          onPress={() => choose(option)}>
+          <View style={styles.circle} />
+          <Text style={styles.label}>{labels[option]}</Text>
+        </Pressable>
+      ))}
+    </View>}
+  </View>;
 }
 
 export function CourierFailureDraft({ review, onCancel }: { review: FailureReview; onCancel(): void }) {
-  const [reason, setReason] = useState<Reason | null>(null);
+  const [reason, setReason] = useState<FailureReason | null>(null);
+  const [outcome, setOutcome] = useState<ContactOutcome | null>(null);
+  const [site, setSite] = useState<SiteVerification | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const ready = confirmed && reason !== null && review.reasons.includes(reason);
+  const entry = reason && outcome && site && review.reasons.includes(reason) ? { reason, outcome, site } : null;
+  const problem = entry && observationProblem(entry);
+  const ready = confirmed && entry !== null && !problem;
   return <View style={styles.form}>
-    <Text accessibilityRole="header" style={styles.heading}>Vì sao chưa giao được kiện?</Text>
-    <View accessibilityRole="radiogroup" accessibilityLabel="Lý do giao không thành công">
-      {review.reasons.map(option => {
-        const selected = reason === option;
-        return <Pressable key={option} accessibilityRole="radio" accessibilityLabel={labels[option]}
-          accessibilityState={{ checked: selected }} style={[styles.row, selected && styles.selected]}
-          onPress={() => {
-            if (!selected) { setReason(option); setConfirmed(false); }
-          }}>
-          <View style={[styles.circle, selected && styles.chosen]} />
-          <Text style={styles.label}>{labels[option]}</Text>
-        </Pressable>;
-      })}
-    </View>
-    {reason && <>
+    <Text accessibilityRole="header" style={styles.heading}>Không giao được kiện</Text>
+    <Choices title="Lý do" options={review.reasons} labels={reasons} value={reason}
+      choose={value => { setReason(value); setConfirmed(false); }} />
+    {reason && <Choices title="Kết quả liên hệ" options={Object.keys(outcomes) as ContactOutcome[]}
+      labels={outcomes} value={outcome} choose={value => { setOutcome(value); setConfirmed(false); }} />}
+    {reason && outcome && <Choices title="Kiểm tra tại điểm giao" options={Object.keys(sites) as SiteVerification[]}
+      labels={sites} value={site} choose={value => { setSite(value); setConfirmed(false); }} />}
+    {problem && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{problem}</Text>}
+    {entry && !problem && <>
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: confirmed }}
-        accessibilityLabel="Tôi đã thử giao kiện này và xác nhận lý do đã chọn"
+        accessibilityLabel="Tôi đã thử giao kiện này và xác nhận thông tin đã chọn"
         style={styles.row} onPress={() => setConfirmed(value => !value)}>
         <View style={[styles.box, confirmed && styles.chosen]}>
           {confirmed && <Text style={styles.tick}>✓</Text>}
         </View>
-        <Text style={styles.label}>Tôi đã thử giao kiện này và xác nhận lý do đã chọn.</Text>
+        <Text style={styles.label}>Tôi đã thử giao kiện này và xác nhận thông tin đã chọn.</Text>
       </Pressable>
       <Text style={styles.note}>Bạn vẫn giữ kiện cho đến khi có biên nhận bàn giao.</Text>
     </>}
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready }} disabled={!ready}
       style={[styles.next, !ready && styles.disabled]}
-      onPress={() => { if (ready) review.onReview(review.reference, reason); }}>
+      onPress={() => { if (ready) review.onReview(review.reference, entry); }}>
       <Text style={styles.nextText}>Kiểm tra trước khi gửi</Text>
     </Pressable>
     <Pressable accessibilityRole="button" style={styles.cancel} onPress={onCancel}>
@@ -68,7 +83,8 @@ export function CourierFailureDraft({ review, onCancel }: { review: FailureRevie
 
 const { colors, minimumTouchSize } = courierTheme;
 const styles = StyleSheet.create({
-  form: { gap: 8 },
+  form: { gap: 12 },
+  error: { color: '#8a1c17', fontSize: 14, lineHeight: 21 },
   heading: { fontSize: 17, fontWeight: '700', color: colors.ink },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: minimumTouchSize,
     padding: 10, borderBottomWidth: 1, borderBottomColor: colors.border },

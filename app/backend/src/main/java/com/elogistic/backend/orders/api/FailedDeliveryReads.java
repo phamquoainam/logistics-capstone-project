@@ -83,20 +83,101 @@ public interface FailedDeliveryReads {
         }
     }
 
-    /** Internal categories only. A contact outcome is verified by Orders, never supplied as a flag by a client. */
-    enum Reason { UNREACHABLE, RECIPIENT_ABSENT, RECIPIENT_RESCHEDULED, REFUSED, WRONG_ADDRESS }
+    enum Reason { UNREACHABLE, RECIPIENT_ABSENT, RECIPIENT_RESCHEDULED, REFUSED, WRONG_ADDRESS, SITE_INACCESSIBLE }
+    enum ContactOutcome {
+        NO_ANSWER, CONNECTION_FAILED, REACHED_WITHOUT_CONFIRMATION,
+        RECIPIENT_CONFIRMED_ABSENCE, RECIPIENT_REQUESTED_RESCHEDULE, RECIPIENT_REFUSED
+    }
+    enum SiteVerification {
+        NOT_VERIFIED, CLOSED_DOOR_ONLY, ADDRESS_UNCLEAR, WRONG_ADDRESS, INACCESSIBLE,
+        /** Courier reached the correct destination, tried contact and verified nobody eligible was present. */
+        VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT
+    }
+    enum AbsenceSource { RECIPIENT, COURIER_ON_SITE }
+
+    /**
+     * Orders retains the original observations. Consumers see only the verified classification.
+     * Never accept an assertion of verification from a client.
+     */
+    final class VerifiedContact {
+        private final ContactOutcome outcome;
+        private final SiteVerification site;
+        private final Reason reason;
+
+        private VerifiedContact(ContactOutcome outcome, SiteVerification site, Reason reason) {
+            this.outcome = outcome;
+            this.site = site;
+            this.reason = reason;
+        }
+
+        public static VerifiedContact verify(ContactOutcome outcome, SiteVerification site) {
+            Objects.requireNonNull(outcome);
+            Objects.requireNonNull(site);
+            if (site == SiteVerification.ADDRESS_UNCLEAR)
+                throw new IllegalArgumentException("ADDRESS_VERIFICATION_REQUIRED");
+            Reason confirmed = switch (outcome) {
+                case RECIPIENT_CONFIRMED_ABSENCE -> Reason.RECIPIENT_ABSENT;
+                case RECIPIENT_REQUESTED_RESCHEDULE -> Reason.RECIPIENT_RESCHEDULED;
+                case RECIPIENT_REFUSED -> Reason.REFUSED;
+                default -> null;
+            };
+            if (confirmed != null) {
+                if (site == SiteVerification.WRONG_ADDRESS || site == SiteVerification.INACCESSIBLE)
+                    throw new IllegalArgumentException("CONFLICTING_SITE_EVIDENCE");
+                return new VerifiedContact(outcome, site, confirmed);
+            }
+            Reason reason = switch (site) {
+                case VERIFIED_ON_SITE_NO_ELIGIBLE_RECIPIENT -> Reason.RECIPIENT_ABSENT;
+                case WRONG_ADDRESS -> Reason.WRONG_ADDRESS;
+                case INACCESSIBLE -> Reason.SITE_INACCESSIBLE;
+                case CLOSED_DOOR_ONLY, NOT_VERIFIED -> {
+                    if (outcome != ContactOutcome.NO_ANSWER && outcome != ContactOutcome.CONNECTION_FAILED)
+                        throw new IllegalArgumentException("CONTACT_EVIDENCE_INSUFFICIENT");
+                    yield Reason.UNREACHABLE;
+                }
+                case ADDRESS_UNCLEAR -> throw new IllegalArgumentException("ADDRESS_VERIFICATION_REQUIRED");
+            };
+            return new VerifiedContact(outcome, site, reason);
+        }
+
+        public Optional<AbsenceSource> absenceSource() {
+            if (reason != Reason.RECIPIENT_ABSENT || outcome == null) return Optional.empty();
+            return Optional.of(outcome == ContactOutcome.RECIPIENT_CONFIRMED_ABSENCE
+                    ? AbsenceSource.RECIPIENT : AbsenceSource.COURIER_ON_SITE);
+        }
+
+        @Override public boolean equals(Object other) {
+            return other instanceof VerifiedContact that && outcome == that.outcome && site == that.site && reason == that.reason;
+        }
+        @Override public int hashCode() { return Objects.hash(outcome, site, reason); }
+        @Override public String toString() { return "VerifiedContact[redacted]"; }
+    }
 
     /** Confirmation and server time belong to exactly this revision of the failure and its release. */
-    record AttemptEvidence(Failed failure, Reason reason, boolean verifiedContact,
+    record AttemptEvidence(Failed failure, Reason reason, VerifiedContact contact,
                            boolean courierConfirmed, Instant failedAt) {
         public AttemptEvidence {
             Objects.requireNonNull(failure);
             Objects.requireNonNull(reason);
             Objects.requireNonNull(failedAt);
-            if (!verifiedContact || !courierConfirmed)
+            if (!courierConfirmed || contact == null || contact.reason != reason)
                 throw new IllegalArgumentException("UNVERIFIED_ATTEMPT");
+            boolean historical = failure.source().policy().equals(HISTORICAL_POLICY);
+            if (historical != (contact.outcome == null) || historical && reason == Reason.SITE_INACCESSIBLE)
+                throw new IllegalArgumentException("INCOMPATIBLE_CONTACT_EVIDENCE");
         }
 
+        private static final DeliveryRestrictionReads.Policy HISTORICAL_POLICY =
+                new DeliveryRestrictionReads.Policy("DEC-16", "2026-12-13");
+
+        /** Historical DEC-16 projections do not assert a new source or rewrite their evidence. */
+        public AttemptEvidence(Failed failure, Reason reason, boolean verifiedContact,
+                               boolean courierConfirmed, Instant failedAt) {
+            this(failure, reason, verifiedContact ? new VerifiedContact(null, null, reason) : null,
+                    courierConfirmed, failedAt);
+        }
+
+        public boolean verifiedContact() { return contact != null; }
         @Override public String toString() { return "AttemptEvidence[redacted]"; }
     }
 

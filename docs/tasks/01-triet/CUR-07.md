@@ -155,6 +155,16 @@ Chưa đăng ký HTTP, quyền hay dữ liệu mới. [Phụ thuộc Orders và 
 - Khi A đã giao còn B được giao lại, lệnh trên B phải dùng đúng phân công mới. Kiểm riêng người giữ B, movement và phiên bản hiện tại. B về trạm thật làm mất hiệu lực bằng chứng giữ B. Không tạo movement khi chỉ phân công lại, không mở lại A. Một lần giao thực tế tiếp theo cần ID lần giao riêng.
 - Kết quả đối chiếu không cấp quyền. Provider còn phải kiểm quyền, đúng môi trường, lịch sử nguyên vẹn, quyết định, chặn nghiệp vụ, POD đã nhận và terminal đến commit trên cùng giao dịch. Không có provider, guard DB hoặc quyền ghi mới. [Đối chiếu OPS-11](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7742536772).
 
+### Xác minh liên hệ · cập nhật ngày 16/12/2026
+
+Áp dụng [Spec015 của Nam](https://github.com/phamquoainam/logistics-capstone-project/blob/7b58da6857669922b76aafa5343ff1dfe239ebd6/specs/015-lastmile-attempt-pod/design.md#cur07-contact-20261216) và [FailedDeliveryReads](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/FailedDeliveryReads.java) phiên bản 75913c10 thay cho cờ xác nhận cũ. Lô mới dùng VerifiedContact.verify. Cờ cũ chỉ đọc lịch sử DEC-16.
+
+Courier chọn độc lập lý do, kết quả liên hệ và xác minh tại điểm giao. Không điền sẵn. [Mobile](../../../app/frontend/mobile/src/features/delivery/courierFailureObservation.ts) chặn tổ hợp mâu thuẫn hoặc thiếu bằng chứng và yêu cầu xác nhận lại sau mỗi sửa đổi. Giữ nguyên từng quan sát khi chuyển sang bước kiểm tra. Orders xác minh lại trước khi ghi.
+
+- Không nghe máy và chỉ thấy cửa đóng chưa chứng minh vắng mặt. Nếu Courier đã đến đúng nơi, thử liên hệ và kiểm tra không có người đủ điều kiện nhận, giữ kết quả cuộc gọi và nguồn xác minh tại chỗ. Phân biệt với chính người nhận xác nhận vắng. Đổi nguồn làm mất hiệu lực đối chiếu cũ.
+- Sai địa chỉ và không tiếp cận được là hai lý do riêng, đều không đủ điều kiện giao lại. Địa chỉ chưa rõ cần xác minh. Không tự đổi địa chỉ hay người giữ kiện.
+- [Quyền DELIVERY_FAILURE_CONFIRM](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7744648355) mới duyệt SOURCE/TEST LOCAL/TEST. Hoàng phụ trách IAM. Chỉ đúng Site, phân công và phiên bản, Courier đang giữ kiện, kiểm lại đến commit. Chưa cấp grant, DB ACL, quyền ghi thật hoặc mở target.
+
 ### Mobile · Chọn lý do trước bước kiểm tra
 
 [Chi tiết kiện](../../../app/frontend/mobile/src/features/delivery/CourierDeliveryCompletionPanel.tsx) chỉ mở [bản nháp](../../../app/frontend/mobile/src/features/delivery/CourierFailureDraft.tsx) khi có danh sách lý do của đúng phân công, phiên bản, Shipment và Parcel. Kiểm tra lại trạng thái và yêu cầu chờ khi mở. Không cho chọn thất bại khi có ảnh đang xử lý, POD đã được tiếp nhận hoặc kiện đã giao. Đổi lý do phải xác nhận lại. Hủy, đổi kiện hoặc đưa ứng dụng về nền sẽ bỏ lựa chọn.
