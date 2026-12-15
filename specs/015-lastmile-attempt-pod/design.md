@@ -153,9 +153,10 @@ owning writer/proof/IAM and compatible runtime integration are still required.
 [PR132 approved three-table SOURCE/TEST scope](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7456650645)
 and [Orders owning implementation/limitations](../006-order-shipment-parcel-contract/design.md#courier-completion-sourcetest-increment--06122026)
 now resolve this subset of the design candidate. Full Spec015 and failed/Recipient/
-Finance scopes remain separate. These shapes are actual Java DTOs in
-`CourierDeliveryCompletions`; routes still need Triet's genuine workflow/HTTP
-adapter, so no working endpoint or accepted POD is claimed by their publication.
+Finance scopes remain separate. The HTTP adapter uses `CourierDeliveryCompletions`
+for the original responses and `CourierDeliveryCompletionCommands.Destination`
+for the [CUR-04 address view](../../contracts/courier-delivery/README.md#cur-04-delivery-address-on-detail-reads)
+approved on 15/12/2026 for LOCAL/TEST only.
 
 Base route agreed with the native consumer:
 `/api/v1/courier/delivery-assignments/{assignmentId}/parcels/{parcelId}`.
@@ -163,6 +164,7 @@ Base route agreed with the native consumer:
 | Operation | Request shape | Actual allowlisted response type |
 |---|---|---|
 | GET `/delivery` | exact shipmentId and assignmentVersion query values | NativeDetail: assignmentId, assignmentVersion, parcelId, shipmentId, completionVersion, state, acceptedPodId (nullable), deliveredAt (nullable) |
+| GET `/delivery` with destination view | same two query values plus exactly one `view=destination` | `detail` (NativeDetail) and `deliveryAddress` (addressLine, locality, administrativeArea, or the entire object set to null after verified DELIVERED) |
 | POST `/pod-reservations` | shipmentId, assignmentVersion, mime, bytes, sha256 | NativeReservation: podId, expiresAt, receipt |
 | PUT `/pod/{podId}` | actual JPEG/PNG bytes; binding from original reservation and current native context | NativeAcceptedPod: podId, completionVersion, acceptedAt, receipt; returned only after genuine server CLEAN/metadata commit |
 | POST `/delivered` | shipmentId, assignmentVersion, podId, delivered:true | NativeCompletion: detail (NativeDetail), receipt |
