@@ -1,5 +1,5 @@
 import type { IdentityProvisionInput } from './identity-data';
-import type { WorkforceWrite } from './workforce-data';
+import type { WorkforceReceipt, WorkforceWrite } from './workforce-data';
 import type { FinanceCapabilityWrite } from './finance-capabilities-data';
 import { networkOperation } from './network-data';
 import type { NetworkWrite } from './network-data';
@@ -12,6 +12,7 @@ export type OwnAdminProfile = Readonly<{ id: string; username: string; displayNa
 type Account = { id: string; displayName: string; signature: string; identityManagement: boolean; networkRead: boolean; networkWrite: boolean; realm: string; profile: OwnAdminProfile };
 type ScopedCommand = { id?: string; version?: number; key: string; body: unknown; method: 'POST' | 'PUT'; expected: 200 | 201; tag: boolean; resultOperation: string };
 type IdentityCommand = { operation: 'disable' | 'reactivate' | 'resend'; id: string; version: number; key: string; reason: string } | { operation: 'provision'; input: IdentityProvisionInput; key: string } | (ScopedCommand & ({ operation: 'workforce' } | { operation: 'network' }));
+export const workforceOperations = { invite: 'INVITE', resend: 'RESEND', cancel: 'CANCEL', disable: 'DISABLE', reactivate: 'REACTIVATE', grant: 'GRANT_SITE', revoke: 'REVOKE_SITE' } as const satisfies Record<WorkforceWrite['kind'], WorkforceReceipt['operation']>;
 export class AdminSessionError extends Error {
   constructor(readonly code: string) { super(code); this.name = 'AdminSessionError'; }
 }
@@ -195,8 +196,7 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
       const command = structuredClone(input), target = command.kind === 'invite' ? undefined : command.target;
       const suffix = command.kind === 'invite' ? '/invitations' : '/' + target + (command.kind === 'grant' ? '/sites' : command.kind === 'revoke' ? '/sites/' + command.grantId + '/revoke' : ['resend', 'cancel'].includes(command.kind) ? '/invitation/' + command.kind : '/state');
       const body = command.kind === 'invite' || command.kind === 'grant' ? command.body : command.kind === 'disable' || command.kind === 'reactivate' ? { state: command.kind === 'disable' ? 'DISABLED' : 'ACTIVE', reason: command.reason } : { reason: command.reason };
-      const operations = { invite: 'INVITE', resend: 'RESEND', cancel: 'CANCEL', disable: 'DISABLE', reactivate: 'REACTIVATE', grant: 'GRANT_SITE', revoke: 'REVOKE_SITE' };
-      return identityRequest('/api/v1/admin/workforce' + suffix, parse, { operation: 'workforce', id: target, version: command.kind === 'invite' ? undefined : command.version, key: command.key, body, method: command.kind === 'disable' || command.kind === 'reactivate' ? 'PUT' : 'POST', expected: command.kind === 'invite' || command.kind === 'grant' ? 201 : 200, tag: !['grant', 'revoke'].includes(command.kind), resultOperation: operations[command.kind] });
+      return identityRequest('/api/v1/admin/workforce' + suffix, parse, { operation: 'workforce', id: target, version: command.kind === 'invite' ? undefined : command.version, key: command.key, body, method: command.kind === 'disable' || command.kind === 'reactivate' ? 'PUT' : 'POST', expected: command.kind === 'invite' || command.kind === 'grant' ? 201 : 200, tag: !['grant', 'revoke'].includes(command.kind), resultOperation: workforceOperations[command.kind] });
     }),
     financeCapabilitiesRead: <T>(target: string, parse: (value: unknown) => T, key?: string): Promise<T> => ports.lock(async () => {
       if (!uuid(target) || key !== undefined && !uuid(key)) throw new AdminSessionError('VALIDATION_FAILED');

@@ -39,6 +39,21 @@ public final class JdbcShipmentNotices implements ShipmentNotices {
         return new Row(r.getObject("id",UUID.class),new Source(r.getObject("source_event_id",UUID.class),SourceKind.valueOf(r.getString("source_kind")),r.getObject("shipment_id",UUID.class),OwnerKind.valueOf(r.getString("owner_kind")),r.getObject("personal_owner_id",UUID.class),r.getObject("organization_id",UUID.class),r.getObject("facility_id",UUID.class),r.getObject("recipient_account_id",UUID.class),Type.valueOf(r.getString("notice_type"))),r.getString("state"),r.getInt("attempts"),time(r,"next_attempt_at"),time(r,"created_at"),time(r,"published_at"),time(r,"read_at"));
     }
     private void admitted(SourceAdmission admission){Objects.requireNonNull(admission).requireCurrent();transaction(true);}
+    @Override public boolean alreadyPublished(SourceAdmission admission,Source event){
+        admitted(admission);Objects.requireNonNull(event);
+        // PUBLISHED is terminal. Concurrent inbox reads may set read_at only.
+        // A miss (including a publication still in flight) takes the locked path.
+        var rows=jdbc.query("""
+            SELECT * FROM notification.shipment_notice
+             WHERE source_event_id=? AND recipient_account_id=? AND notice_type=?
+               AND channel='IN_APP' AND state='PUBLISHED'
+            """,JdbcShipmentNotices::row,event.eventId(),event.recipientId(),event.type().name());
+        boolean current=!rows.isEmpty() && admission.source(event)==Verification.CURRENT
+            && admission.recipient(event)==Verification.CURRENT;
+        if(current && (rows.size()!=1 || !rows.getFirst().source.equals(event)))throw new Failure("NOTICE_BINDING_CONFLICT");
+        admission.requireCurrent();
+        return current;
+    }
     @Override public UUID enqueue(SourceAdmission admission,Source event){
         admitted(admission);Objects.requireNonNull(event);
         var source=admission.source(event);var recipient=admission.recipient(event);
@@ -116,9 +131,14 @@ public final class JdbcShipmentNotices implements ShipmentNotices {
         if(visible.size()!=1)throw new Failure("NOTICE_NOT_FOUND");
         // Acquire/recheck owning Shipment authorization before the notice lock;
         // never reverse the Identity/Merchant/Orders -> Notification lock order.
-        access.requireShipment(visible.getFirst().source);access.requireCurrent();
+        var published=visible.getFirst();
+        access.requireShipment(published.source);
+        access.requireCurrent();
+        // Published content and a committed read_at are immutable. Only a first
+        // read can race another writer and needs the locked recheck below.
+        if(published.read!=null)return published.notice();
         var rows=jdbc.query(select+" FOR UPDATE",JdbcShipmentNotices::row,args.toArray());
-        if(rows.size()!=1||!rows.getFirst().source.equals(visible.getFirst().source))throw new Failure("NOTICE_NOT_FOUND");var row=rows.getFirst();
+        if(rows.size()!=1||!rows.getFirst().source.equals(published.source))throw new Failure("NOTICE_NOT_FOUND");var row=rows.getFirst();
         Instant read=row.read;
         if(read==null){read=now();jdbc.update("UPDATE notification.shipment_notice SET read_at=? WHERE id=? AND read_at IS NULL",Timestamp.from(read),row.id);}
         access.requireCurrent();return new Notice(row.id,row.source.shipmentId(),row.source.type(),row.published,read);

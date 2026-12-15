@@ -24,6 +24,16 @@ public interface DestinationDeliveryFacts {
     }
     record Page(String schemaVersion,Site site,List<Held> items,long total,UUID nextAfter) {
         public Page { items=List.copyOf(items); }
+
+        /** Total includes held rows before the cursor. Only the first page has a
+         * known offset. A next cursor proves at least one more row exists. */
+        public boolean matchesWindow(UUID exact, UUID after, int limit) {
+            int count = items.size();
+            if (limit < 1 || limit > 50 || total < count || count > limit) return false;
+            if (exact != null && (after != null || total > 1)) return false;
+            if (nextAfter != null && (count != limit || total <= count)) return false;
+            return after != null || count == Math.min(total, limit) && (nextAfter != null) == (total > limit);
+        }
     }
     /** Synchronous, thread/resource-bound issued proof, not a retained capability.
      * Downstream write workflows need their own locked source revalidation;

@@ -49,5 +49,35 @@ class ProductionStaffGuardTests {
         var response=new MockHttpServletResponse();guard.doFilter(request("GET","/api/v1/staff-auth/csrf"),response,new MockFilterChain());
         assertEquals(503,response.getStatus());verifyNoInteractions(auth,tokens,browser);
     }
+    @Test void personalCommandReceiptRecoveryAdmitsOnlyClosedGetOperations()throws Exception {
+        String key="10000000-0000-4000-8000-000000000001",base="/api/v1/support-operations/receipts/";
+        for(String operation:List.of("ASSIGN","TRANSITION")){
+            String path=base+operation+"/"+key;assertTrue(ProductionStaffGuard.personalOperation("GET",path));
+            for(String method:List.of("POST","PUT","PATCH","DELETE","HEAD","OPTIONS"))assertFalse(ProductionStaffGuard.personalOperation(method,path));
+            var response=new MockHttpServletResponse();var chain=new MockFilterChain();
+            ProductionStaffGuard.disabled().doFilter(request("GET",path),response,chain);
+            assertEquals(503,response.getStatus());assertEquals("no-store",response.getHeader("Cache-Control"));assertNull(chain.getRequest());
+        }
+        for(String path:List.of(base+"REPLY/"+key,base+"CARRIER_ASSIGN/"+key,base+"assign/"+key,base+"ASSIGN/"+key+"/extra",base+"ASSIGN/not-a-key","/api/v1/customer/support/receipts/ASSIGN/"+key))assertFalse(ProductionStaffGuard.personalOperation("GET",path));
+        // Actual Spring FilterChainProxy with the owning production configuration:
+        // both paths must hit the existing disabled SUPPORT guard before any handler.
+        try(var context=new org.springframework.web.context.support.AnnotationConfigWebApplicationContext()){
+            context.setServletContext(new MockServletContext());context.getEnvironment().setActiveProfiles("customer");
+            context.register(ReceiptBoundaryConfiguration.class,com.elogistic.backend.identity.internal.ProductionStaffWebConfiguration.class);context.refresh();
+            var filters=context.getBean(org.springframework.security.web.FilterChainProxy.class);
+            for(String operation:List.of("ASSIGN","TRANSITION")){
+                String path=base+operation+"/"+key;var input=request("GET",path);input.setServletPath(path);
+                var response=new MockHttpServletResponse();var controller=new MockFilterChain();filters.doFilter(input,response,controller);
+                assertEquals(503,response.getStatus());assertTrue(response.getContentAsString().contains("STAFF_UNAVAILABLE"));assertEquals("no-store",response.getHeader("Cache-Control"));assertNull(controller.getRequest());
+            }
+        }
+    }
+    @org.springframework.context.annotation.Configuration(proxyBeanMethods=false)
+    @org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
+    static class ReceiptBoundaryConfiguration {
+        @org.springframework.context.annotation.Bean com.elogistic.backend.identity.internal.ProductionStaffComposition.Services receiptBoundaryServices(){
+            return new com.elogistic.backend.identity.internal.ProductionStaffComposition.Services(mock(StaffAdmission.class),mock(StaffRequestContext.class),ProductionStaffGuard.disabled(),null);
+        }
+    }
     private static MockHttpServletRequest request(String method,String path){var r=new MockHttpServletRequest(method,path);r.setSecure(true);r.setRemoteAddr("127.0.0.1");return r;}
 }

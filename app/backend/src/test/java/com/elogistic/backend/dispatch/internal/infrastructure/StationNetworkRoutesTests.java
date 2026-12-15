@@ -111,4 +111,140 @@ class StationNetworkRoutesTests {
         var invalid=new StationNetworkRoutes.Candidate(parcel,shipment,origin,destination,link,0,c.datasetVersion(),c.serviceCode(),c.originAreaCode(),c.destinationAreaCode(),c.dropOffCode());
         assertEquals(VALIDATION_FAILED,assertThrows(StationNetworkRoutes.Failure.class,()->inTx(()->routes.validate(access(),invalid))).code());
     }
+
+    private final UUID finalSite=UUID.randomUUID(),alternate=UUID.randomUUID(),onward=UUID.randomUUID();
+    private final UUID alternateDirect=UUID.randomUUID(),alternateOnward=UUID.randomUUID();
+    private final Set<UUID> rerouteSites=new HashSet<>();
+    private StationNetworkRoutes.RerouteParcel rerouteParcel(){return new StationNetworkRoutes.RerouteParcel(parcel,shipment,
+        "CURRENT-DATASET","ROAD_STANDARD","AREA-A","AREA-B","STATION-A");}
+    private void rerouteSite(UUID site,String code,String type,String area){
+        jdbc.update("INSERT INTO dispatch.carrier_site VALUES(?,?,?)",site,code,type);
+        jdbc.update("INSERT INTO dispatch.carrier_site_version VALUES(?,1,?,'TEST','ACTIVE','SIMULATION',ARRAY['SITE_READ','LINEHAUL_RECEIVING'],?,NULL)",site,area,Timestamp.from(now.minusSeconds(60)));
+        rerouteSites.add(site);
+    }
+    private void rerouteLink(UUID id,UUID from,UUID to){
+        jdbc.update("INSERT INTO dispatch.carrier_site_link VALUES(?,1,?,?,'CURRENT-DATASET','ROAD_STANDARD','AREA-A','STATION-A',?,NULL)",id,from,to,Timestamp.from(now.minusSeconds(60)));
+    }
+    private JdbcStationNetworkRoutes rerouteSetup(){
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        rerouteSites.addAll(List.of(origin,destination));
+        jdbc.update("UPDATE dispatch.carrier_site_version SET capabilities=ARRAY['SITE_READ','LINEHAUL_RECEIVING']");
+        rerouteSite(finalSite,"FINAL-C","STATION","AREA-B");rerouteSite(alternate,"ALT-HUB","HUB","AREA-X");
+        rerouteLink(onward,destination,finalSite);rerouteLink(alternateDirect,origin,alternate);rerouteLink(alternateOnward,alternate,finalSite);
+        return new JdbcStationNetworkRoutes(source,Clock.fixed(now,ZoneOffset.UTC),false,"TEST",true);
+    }
+    private StationNetworkRoutes.RerouteAccess rerouteAccess(){return new StationNetworkRoutes.RerouteAccess(){
+        public void requireCurrent(Object actual){assertSame(TransactionSynchronizationManager.getResource(source),actual);assertInstanceOf(ConnectionHolder.class,actual);}
+        public void requireParcel(UUID p,UUID s){if(!parcel.equals(p)||!shipment.equals(s))throw new SecurityException("FOREIGN_TRIP_BINDING");}
+        public void requireSite(UUID site){if(!rerouteSites.contains(site))throw new SecurityException("EXACT_SITE_AUTHORITY_REQUIRED");}
+    };}
+    private List<StationNetworkRoutes.LinkReference> alternateRefs(){return List.of(
+        new StationNetworkRoutes.LinkReference(alternateDirect,1,origin,1,alternate,1),
+        new StationNetworkRoutes.LinkReference(alternateOnward,1,alternate,1,finalSite,1));}
+    private StationNetworkRoutes.ReroutePath original(JdbcStationNetworkRoutes network){
+        return inTx(()->network.originalContinuation(rerouteAccess(),rerouteParcel(),origin,destination,Set.of(origin),4));
+    }
+    private StationNetworkRoutes.ReroutePath alternate(JdbcStationNetworkRoutes network){
+        return inTx(()->network.alternateContinuation(rerouteAccess(),rerouteParcel(),origin,finalSite,alternateRefs(),Set.of(origin),4));
+    }
+    @Test void rerouteOriginalUniqueFinalAndExactAlternativeRetainVersionsWithoutWrites(){
+        var network=rerouteSetup();var before=jdbc.queryForList("SELECT * FROM dispatch.carrier_site_link ORDER BY link_id");
+        var planned=original(network);assertEquals(finalSite,planned.finalSiteId());assertEquals(1,planned.finalSiteVersion());
+        assertEquals(List.of(onward),planned.hops().stream().map(StationNetworkRoutes.Route::linkId).toList());
+        assertEquals("AREA-B",planned.hops().getFirst().originAreaCode());
+        var alternate=alternate(network);assertEquals(finalSite,alternate.finalSiteId());assertEquals(2,alternate.hops().size());
+        assertEquals("AREA-X",alternate.hops().getFirst().destinationAreaCode());
+        assertThrows(UnsupportedOperationException.class,()->planned.hops().clear());
+        assertEquals(before,jdbc.queryForList("SELECT * FROM dispatch.carrier_site_link ORDER BY link_id"));
+        assertEquals(1,inTx(()->routes.validate(access(),candidate())).linkVersion());
+    }
+    @Test void rerouteConvergingPathsAreAllowedButDistinctOriginalFinalsAreUnavailable(){
+        var network=rerouteSetup();UUID secondHub=UUID.randomUUID();rerouteSite(secondHub,"NEXT-HUB","HUB","AREA-Y");
+        rerouteLink(UUID.randomUUID(),destination,secondHub);rerouteLink(UUID.randomUUID(),secondHub,finalSite);
+        assertEquals(finalSite,original(network).finalSiteId());
+        UUID secondFinal=UUID.randomUUID();rerouteSite(secondFinal,"FINAL-D","STATION","AREA-B");rerouteLink(UUID.randomUUID(),secondHub,secondFinal);
+        assertEquals(ROUTE_UNAVAILABLE,assertThrows(StationNetworkRoutes.Failure.class,()->original(network)).code());
+        // A later explicit alternative still uses a frozen owning Final, never recomputes it from ambiguity.
+        assertEquals(finalSite,alternate(network).finalSiteId());
+    }
+    @Test void rerouteZeroHopOriginalFinalRetainsItsActualCurrentSiteVersion(){
+        var network=rerouteSetup();
+        jdbc.update("INSERT INTO dispatch.carrier_site_version SELECT site_id,2,area_code,environment,state,provenance,capabilities,?,NULL FROM dispatch.carrier_site_version WHERE site_id=?",Timestamp.from(now),finalSite);
+        var result=inTx(()->network.originalContinuation(rerouteAccess(),rerouteParcel(),origin,finalSite,Set.of(origin),0));
+        assertEquals(2,result.finalSiteVersion());assertTrue(result.hops().isEmpty());
+        assertEquals(ROUTE_UNAVAILABLE,assertThrows(StationNetworkRoutes.Failure.class,
+            ()->inTx(()->network.originalContinuation(rerouteAccess(),rerouteParcel(),origin,destination,Set.of(origin),0))).code());
+    }
+    @Test void rerouteLoopsVisitedDisconnectedAndOverBoundSelectionsCannotReachApproval(){
+        var network=rerouteSetup();var refs=alternateRefs();
+        var invalid=new ArrayList<List<StationNetworkRoutes.LinkReference>>();
+        invalid.add(List.of());invalid.add(Arrays.asList((StationNetworkRoutes.LinkReference)null));
+        invalid.add(List.of(refs.getLast(),refs.getFirst()));invalid.add(Collections.nCopies(6,refs.getFirst()));
+        invalid.add(List.of(new StationNetworkRoutes.LinkReference(alternateDirect,0,origin,1,alternate,1)));
+        invalid.add(List.of(refs.getFirst(),new StationNetworkRoutes.LinkReference(UUID.randomUUID(),1,alternate,1,origin,1)));
+        for(var selection:invalid)assertEquals(VALIDATION_FAILED,assertThrows(StationNetworkRoutes.Failure.class,
+            ()->inTx(()->network.alternateContinuation(rerouteAccess(),rerouteParcel(),origin,finalSite,selection,Set.of(origin),4))).code());
+        assertEquals(VALIDATION_FAILED,assertThrows(StationNetworkRoutes.Failure.class,
+            ()->inTx(()->network.alternateContinuation(rerouteAccess(),rerouteParcel(),origin,finalSite,refs,Set.of(origin,alternate),4))).code());
+        jdbc.update("DELETE FROM dispatch.carrier_site_link WHERE link_id=?",onward);
+        rerouteLink(UUID.randomUUID(),destination,origin);
+        assertEquals(ROUTE_UNAVAILABLE,assertThrows(StationNetworkRoutes.Failure.class,()->original(network)).code());
+    }
+    @Test void rerouteWrongBookedFactsExpiredOrSupersededRegistryCannotReturnClear(){
+        var network=rerouteSetup();var p=rerouteParcel();
+        var wrong=new StationNetworkRoutes.RerouteParcel(parcel,shipment,"FOREIGN",p.serviceCode(),p.bookedOriginAreaCode(),p.bookedDestinationAreaCode(),p.bookedDropOffCode());
+        assertEquals(ROUTE_UNAVAILABLE,assertThrows(StationNetworkRoutes.Failure.class,
+            ()->inTx(()->network.originalContinuation(rerouteAccess(),wrong,origin,destination,Set.of(origin),4))).code());
+        jdbc.update("UPDATE dispatch.carrier_site_link SET effective_to=? WHERE link_id=?",Timestamp.from(now),onward);
+        assertThrows(StationNetworkRoutes.Failure.class,()->original(network));
+        jdbc.update("UPDATE dispatch.carrier_site_link SET effective_to=NULL WHERE link_id=?",onward);
+        jdbc.update("INSERT INTO dispatch.carrier_site_link SELECT link_id,2,from_site_id,to_site_id,dataset_version,service_code,area_code,drop_off_code,?,NULL FROM dispatch.carrier_site_link WHERE link_id=?",Timestamp.from(now.plusSeconds(1)),alternateDirect);
+        assertEquals(2,alternate(network).hops().size());
+        jdbc.update("UPDATE dispatch.carrier_site_link SET effective_from=? WHERE link_id=? AND version=2",Timestamp.from(now),alternateDirect);
+        assertEquals(ROUTE_STALE,assertThrows(StationNetworkRoutes.Failure.class,()->alternate(network)).code());
+        jdbc.update("UPDATE dispatch.carrier_site_version SET capabilities=ARRAY['SITE_READ'] WHERE site_id=?",finalSite);
+        assertEquals(ROUTE_UNAVAILABLE,assertThrows(StationNetworkRoutes.Failure.class,()->original(network)).code());
+    }
+    @Test void rerouteActualWritableReadCommittedAndLiveParcelAndSiteProofAreRequired(){
+        var network=rerouteSetup();
+        assertEquals(ROUTE_UNAVAILABLE,assertThrows(StationNetworkRoutes.Failure.class,
+            ()->network.originalContinuation(rerouteAccess(),rerouteParcel(),origin,destination,Set.of(origin),4)).code());
+        tx.setReadOnly(true);assertThrows(StationNetworkRoutes.Failure.class,()->original(network));tx.setReadOnly(false);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        assertThrows(StationNetworkRoutes.Failure.class,()->original(network));tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        var p=rerouteParcel();var foreign=new StationNetworkRoutes.RerouteParcel(parcel,UUID.randomUUID(),p.datasetVersion(),p.serviceCode(),p.bookedOriginAreaCode(),p.bookedDestinationAreaCode(),p.bookedDropOffCode());
+        assertThrows(SecurityException.class,()->inTx(()->network.originalContinuation(rerouteAccess(),foreign,origin,destination,Set.of(origin),4)));
+        rerouteSites.remove(alternate);assertThrows(SecurityException.class,()->alternate(network));
+    }
+    @Test void rerouteRevocationIsolationAndDatabaseFailureNeverBecomeEmptyPath(){
+        var network=rerouteSetup();var base=rerouteAccess();
+        var revoked=new StationNetworkRoutes.RerouteAccess(){int checks;
+            public void requireCurrent(Object actual){base.requireCurrent(actual);if(++checks>=6)throw new SecurityException("REVOKED_AFTER_READ");}
+            public void requireParcel(UUID p,UUID s){base.requireParcel(p,s);}
+            public void requireSite(UUID site){base.requireSite(site);}
+        };
+        assertThrows(SecurityException.class,()->inTx(()->network.originalContinuation(revoked,rerouteParcel(),origin,destination,Set.of(origin),4)));
+        var changed=new StationNetworkRoutes.RerouteAccess(){
+            public void requireCurrent(Object actual){base.requireCurrent(actual);TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(java.sql.Connection.TRANSACTION_REPEATABLE_READ);}
+            public void requireParcel(UUID p,UUID s){base.requireParcel(p,s);}
+            public void requireSite(UUID site){base.requireSite(site);}
+        };
+        assertEquals(ROUTE_UNAVAILABLE,assertThrows(StationNetworkRoutes.Failure.class,
+            ()->inTx(()->network.originalContinuation(changed,rerouteParcel(),origin,destination,Set.of(origin),4))).code());
+        jdbc.execute("DROP TABLE dispatch.carrier_site_link");
+        var failure=assertThrows(StationNetworkRoutes.Failure.class,()->original(network));
+        assertEquals(ROUTE_UNAVAILABLE,failure.code());assertNull(failure.getCause());
+    }
+    @Test void rerouteLegacyDefaultAndForeignEnvironmentCannotOpenAConnection(){
+        var unavailable=org.mockito.Mockito.mock(javax.sql.DataSource.class);
+        for(var network:List.of(new JdbcStationNetworkRoutes(unavailable,Clock.systemUTC(),true,"TEST"),
+            new JdbcStationNetworkRoutes(unavailable,Clock.systemUTC(),false,"TEST",false),
+            new JdbcStationNetworkRoutes(unavailable,Clock.systemUTC(),true,"PRODUCTION",true),
+            new JdbcStationNetworkRoutes(unavailable,Clock.systemUTC(),true,null,true))){
+            assertThrows(StationNetworkRoutes.Failure.class,()->network.originalContinuation(null,rerouteParcel(),origin,destination,Set.of(origin),4));
+            assertThrows(StationNetworkRoutes.Failure.class,()->network.alternateContinuation(null,rerouteParcel(),origin,finalSite,alternateRefs(),Set.of(origin),4));
+        }
+        org.mockito.Mockito.verifyNoInteractions(unavailable);
+    }
+
 }

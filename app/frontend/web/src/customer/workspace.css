@@ -8,6 +8,8 @@
 }
 .pw-shell * {box-sizing:border-box}
 .pw-shell :is(a,button,summary,input,select,textarea):focus-visible {outline:3px solid var(--pw-orange);outline-offset:3px}
+.pw-shell .sl-tracking-actions button:focus-visible {outline-color:var(--pw-navy)}
+.pw-shell .sl-tracking-actions button[aria-disabled="true"] {cursor:wait}
 .pw-shell :is(button,input,select,textarea,summary) {font:inherit}
 .pw-shell h1:focus {outline:none}
 .pw-shell svg {width:21px;height:21px;flex-shrink:0}

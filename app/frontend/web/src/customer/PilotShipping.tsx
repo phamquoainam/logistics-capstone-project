@@ -1,13 +1,14 @@
 import { quoteMatchesDraft } from './business-shipping-tools';
-import { parcelServiceIssues, quotedFeeBreakdown } from './shipping-entry';
+import { parcelServiceIssues, quotedFeeBreakdown, quoteMatchesParcels } from './shipping-entry';
 import { ShipmentManagement } from './ShipmentManagement';
+import { ShipmentTrackingBoundary } from './PrivateShipmentTimeline';
 import { HandlingBadge, HandlingDetail, useShipmentHandling } from './ShipmentHandling';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import { detailTabs, managementReturn, shipmentDate } from './shipment-management';
-import type { PilotCatalog, PilotQuoteView, PilotShipmentView, ShippingDraft, BusinessPreparation, BusinessQuoteView } from './client';
+import type { PilotCatalog, PilotRoute, PilotQuoteView, PilotShipmentView, ShippingDraft, BusinessPreparation, BusinessQuoteView } from './client';
 import type { BusinessContext } from './business-data';
 
 export const pilotMoney = (amount: number) => amount.toLocaleString('vi-VN') + ' VND';
@@ -16,7 +17,7 @@ function errorMessage(error: unknown) { const code = error instanceof CustomerAp
 export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, existingQuoteId }: { existingQuoteId?: string; draft: ShippingDraft | BusinessPreparation; business?: BusinessContext; onEdit?: () => void; preferredRoute?: { originCode: string; destinationCode: string } }) {
   const [catalog, setCatalog] = useState<Omit<PilotCatalog, 'bookingEnabled'> & { bookingEnabled: boolean }>(), [loadError, setLoadError] = useState(''), [revision, setRevision] = useState(0), [origin, setOrigin] = useState(''), [destination, setDestination] = useState(''), [ordinary, setOrdinary] = useState(false);
   const [quote, setQuote] = useState<PilotQuoteView | BusinessQuoteView>(), [remaining, setRemaining] = useState(0), [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState('');
-  const pending = useRef<{ kind: 'quote' | 'booking'; key: string; quoteId?: string } | undefined>(undefined), running = useRef(false), mounted = useRef(true), navigate = useNavigate();
+  const pending = useRef<{ kind: 'quote'; key: string; route: PilotRoute } | { kind: 'booking'; key: string; quoteId: string } | undefined>(undefined), running = useRef(false), mounted = useRef(true), navigate = useNavigate();
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { let active = true; setLoadError(''); (business ? customerClient.readBusinessCatalog(business).then(c => { if (!c.quoteEnabled || !c.tariff) throw new CustomerApiError('PILOT_DISABLED'); return { ...c, quoteEnabled: true as const, tariff: c.tariff }; }) : customerClient.readPilotCatalog()).then(c => { if (active) { setCatalog(c); if (!existingQuoteId) { setOrigin(preferredRoute?.originCode ?? c.coverage.routes[0]?.originCode ?? ''); setDestination(preferredRoute?.destinationCode ?? c.coverage.routes[0]?.destinationCode ?? ''); } } }).catch(e => { if (active) setLoadError(errorMessage(e)); }); return () => { active = false; }; }, [revision, preferredRoute?.originCode, preferredRoute?.destinationCode, business, existingQuoteId]);
   useEffect(() => {
@@ -30,9 +31,84 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
   useEffect(() => { if (!quote) return; const initial = Date.parse(quote.quote.expiresAt) - Date.parse(quote.serverTime), start = performance.now(); const tick = () => setRemaining(Math.max(0, Math.ceil((initial - (performance.now() - start)) / 1000))); tick(); const interval = window.setInterval(tick, 1000); return () => window.clearInterval(interval); }, [quote]);
   useEffect(() => { if (!uncertain) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [uncertain]);
   function rejected(e: unknown) { const unknown = e instanceof CustomerApiError && (e.code === 'OUTCOME_UNKNOWN' || e.status >= 500); setUncertain(unknown); setError(errorMessage(unknown ? new CustomerApiError('OUTCOME_UNKNOWN') : e)); if (!unknown) pending.current = undefined; if (e instanceof CustomerApiError && ['QUOTE_EXPIRED', 'QUOTE_CONSUMED', 'PRECONDITION_STALE'].includes(e.code)) setQuote(v => v ? { ...v, usable: false } : v); }
-  async function price() { if (running.current || pending.current || !catalog || parcelServiceIssues(draft.input.parcels, catalog.tariff).length || !ordinary) return; running.current = true; setBusy(true); setError(''); const key = crypto.randomUUID(); pending.current = { kind: 'quote', key }; try { const q = await (business ? customerClient.createBusinessQuote(business, draft as BusinessPreparation, origin, destination, ordinary, key) : customerClient.createPilotQuote(draft.id, draft.version, origin, destination, ordinary, key)); if (mounted.current) { pending.current = undefined; setQuote(q); } } catch (e) { if (mounted.current) rejected(e); } finally { running.current = false; if (mounted.current) setBusy(false); } }
+  function verifyQuote(view: PilotQuoteView | BusinessQuoteView, requested: PilotRoute) {
+    const q = view.quote;
+    const matchesDraft = 'preparationId' in q
+      ? 'organizationId' in draft && quoteMatchesDraft({ ...view, quote: q }, draft)
+      : 'accountId' in draft && q.draftId === draft.id && q.draftVersion === draft.version
+        && quoteMatchesParcels(q, draft.input.parcels);
+    if (!matchesDraft || q.route.originCode !== requested.originCode || q.route.destinationCode !== requested.destinationCode
+        || q.route.dropOffCode !== requested.dropOffCode || q.route.datasetVersion !== requested.datasetVersion
+        || q.route.classification !== requested.classification) {
+      // A successful POST may already have committed. Only the original receipt may resolve it.
+      throw new CustomerApiError('OUTCOME_UNKNOWN');
+    }
+  }
+
+  async function price() {
+    if (running.current || pending.current || !catalog || !route || !ordinary
+        || parcelServiceIssues(draft.input.parcels, catalog.tariff).length) return;
+    running.current = true;
+    setBusy(true);
+    setError('');
+    setQuote(undefined);
+    const key = crypto.randomUUID();
+    pending.current = { kind: 'quote', key, route };
+    try {
+      const view = business
+        ? await customerClient.createBusinessQuote(business, draft as BusinessPreparation, origin, destination, ordinary, key)
+        : await customerClient.createPilotQuote(draft.id, draft.version, origin, destination, ordinary, key);
+      verifyQuote(view, route);
+      if (mounted.current) { pending.current = undefined; setQuote(view); }
+    } catch (error) {
+      if (mounted.current) rejected(error);
+    } finally {
+      running.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
   async function book() { if (running.current || pending.current || !quote?.usable || remaining <= 0) return; running.current = true; setBusy(true); setError(''); const key = crypto.randomUUID(); pending.current = { kind: 'booking', key, quoteId: quote.quote.id }; try { const result = await (business ? customerClient.confirmBusinessBooking(business, draft as BusinessPreparation, quote.quote.id, key) : customerClient.confirmPilotBooking(draft.id, draft.version, quote.quote.id, key)); if (mounted.current) { pending.current = undefined; navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + result.shipment.id, { replace: true }); } } catch (e) { if (mounted.current) rejected(e); } finally { running.current = false; if (mounted.current) setBusy(false); } }
-  async function resolve() { if (running.current || !pending.current) return; running.current = true; setBusy(true); const request = pending.current; try { if (request.kind === 'quote') { const r = await (business ? customerClient.businessShippingReceipt(business, 'quote', request.key) : customerClient.pilotQuoteReceipt(request.key)), q = await (business ? customerClient.readBusinessQuote(business, r.targetId) : customerClient.readPilotQuote(r.targetId)); if (('preparationId' in q.quote ? q.quote.preparationId : q.quote.draftId) !== draft.id || ('preparationVersion' in q.quote ? q.quote.preparationVersion : q.quote.draftVersion) !== draft.version) throw new CustomerApiError('RESPONSE_INVALID'); if (mounted.current) { setQuote(q); pending.current = undefined; setUncertain(false); setError(''); } } else { const r = await (business ? customerClient.businessShippingReceipt(business, 'booking', request.key) : customerClient.pilotBookingReceipt(request.key)), result = await (business ? customerClient.readBusinessShipment(business, r.targetId) : customerClient.readPilotShipment(r.targetId)); if (('preparationId' in result.shipment ? result.shipment.preparationId : result.shipment.draftId) !== draft.id || result.shipment.quote.id !== request.quoteId) throw new CustomerApiError('RESPONSE_INVALID'); if (mounted.current) { pending.current = undefined; setUncertain(false); navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + result.shipment.id, { replace: true }); } } } catch { if (mounted.current) setError('Chưa xác nhận được kết quả. Giữ nguyên trang và kiểm tra lại; không gửi thao tác mới.'); } finally { running.current = false; if (mounted.current) setBusy(false); } }
+  async function resolve() {
+    if (running.current || !pending.current) return;
+    running.current = true;
+    setBusy(true);
+    const request = pending.current;
+    try {
+      if (request.kind === 'quote') {
+        const receipt = business
+          ? await customerClient.businessShippingReceipt(business, 'quote', request.key)
+          : await customerClient.pilotQuoteReceipt(request.key);
+        const view = business
+          ? await customerClient.readBusinessQuote(business, receipt.targetId)
+          : await customerClient.readPilotQuote(receipt.targetId);
+        verifyQuote(view, request.route);
+        if (mounted.current) {
+          pending.current = undefined;
+          setQuote(view);
+          setUncertain(false);
+          setError('');
+        }
+      } else {
+        const receipt = business
+          ? await customerClient.businessShippingReceipt(business, 'booking', request.key)
+          : await customerClient.pilotBookingReceipt(request.key);
+        const { shipment } = business
+          ? await customerClient.readBusinessShipment(business, receipt.targetId)
+          : await customerClient.readPilotShipment(receipt.targetId);
+        if (('preparationId' in shipment ? shipment.preparationId : shipment.draftId) !== draft.id
+            || shipment.quote.id !== request.quoteId) throw new CustomerApiError('RESPONSE_INVALID');
+        if (mounted.current) {
+          pending.current = undefined;
+          navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + shipment.id, { replace: true });
+        }
+      }
+    } catch {
+      if (mounted.current) setError('Chưa xác nhận được kết quả. Giữ nguyên trang và kiểm tra lại, không gửi thao tác mới.');
+    } finally {
+      running.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
   const route = catalog?.coverage.routes.find(r => r.originCode === origin && r.destinationCode === destination);
   const issues = catalog ? parcelServiceIssues(draft.input.parcels, catalog.tariff) : [];
   return <section className="pw-panel pb-panel" aria-labelledby="pilot-booking-title"><h2 id="pilot-booking-title">Báo giá & đặt vận đơn mô phỏng</h2><p className="pw-small">Đường bộ tiêu chuẩn · Chỉ tuyến và điểm drop-off mô phỏng đã được duyệt.</p>{onEdit && <button type="button" className="pw-secondary pb-edit" disabled={busy || uncertain} onClick={() => { if (!running.current && !pending.current) onEdit(); }}>← Chỉnh sửa thông tin</button>}
@@ -50,7 +126,7 @@ export function PersonalShipmentManagement({ lookup = false, draftView }: { look
 }
 export function PilotShipmentDetail() {
   const { id = '' } = useParams();
-  return <ShipmentDetail key={id} id={id} />;
+  return <ShipmentTrackingBoundary key={id}><ShipmentDetail id={id} /></ShipmentTrackingBoundary>;
 }
 function ShipmentDetail({ id }: { id: string }) {
   const [detailParameters, setDetailParameters] = useSearchParams(), location = useLocation();
@@ -62,13 +138,17 @@ function ShipmentDetail({ id }: { id: string }) {
   const tabIndex = detailTabs.indexOf(detailParameters.get('tab') as typeof detailTabs[number]), tab = tabIndex < 0 ? 0 : tabIndex;
   function selectTab(index: number) { const next = new URLSearchParams(detailParameters); if (index === 0) next.delete('tab'); else next.set('tab', detailTabs[index]); setDetailParameters(next, { replace: true, state: location.state }); }
   useEffect(() => { let active = true; setData(undefined); setError(''); customerClient.readPilotShipment(id).then(v => { if (active) setData(v); }).catch(async e => { if (e instanceof CustomerApiError && e.status === 404) { try { const legacy = await customerClient.readShippingDraft(id); if (active) navigate('/personal/drafts/' + legacy.id, { replace: true }); return; } catch { /* Only known404 permits legacy read fallback, never a mutation. */ } } if (active) setError(errorMessage(e)); }); return () => { active = false; }; }, [id, revision, navigate]);
+  function focusTab(index: number) {
+    selectTab(index);
+    document.getElementById('pilot-detail-tab-' + index)?.focus();
+  }
   const tabs = ['Tổng quan', 'Kiện hàng', 'Hành trình', 'Lấy hàng & Giao hàng', 'Cước & COD', 'Chứng từ', 'Yêu cầu & Hỗ trợ', 'Lịch sử'];
   return <section className="sd-page"><div className="pw-page-heading"><div><span className="pw-eyebrow">VẬN ĐƠN</span><h1 tabIndex={-1}>Chi tiết vận đơn</h1></div><Link className="pw-secondary" to={analyticsReturn ?? listReturn ?? '/personal/shipments'} state={location.state}>{analyticsReturn ? /^\/personal\/overview(?:\?|$)/.test(analyticsReturn) ? 'Về Tổng quan' : 'Quay lại danh sách' : listReturn?.startsWith('/personal/labels') ? 'Danh sách nhãn' : listReturn?.startsWith('/personal/lookup') ? 'Về tra cứu' : 'Danh sách vận đơn'}</Link></div>
     {error ? <div className="cp-notice cp-error"><p role="alert">{error}</p><button onClick={() => setRevision(v => v + 1)}>Tải lại chi tiết vận đơn</button></div> : !data ? <p role="status">Đang tải vận đơn…</p> : <>
       <div className="pb-shipment-heading"><h2 className="pb-code">{data.shipment.code}</h2><HandlingBadge source={source} /><span className="pb-unpaid">UNPAID</span><button type="button" className="sd-link" onClick={source.reload}>Làm mới trạng thái</button></div>
-      <div className="sd-tabs" role="tablist" aria-label="Chi tiết vận đơn">{tabs.map((name, i) => <button role="tab" tabIndex={tab === i ? 0 : -1} aria-selected={tab === i} aria-controls="pilot-detail-panel" id={'pilot-detail-tab-' + i} key={name} onClick={() => selectTab(i)} onKeyDown={event => { const next = event.key === 'ArrowRight' ? (i + 1) % tabs.length : event.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : undefined; if (next !== undefined) { event.preventDefault(); selectTab(next); document.getElementById('pilot-detail-tab-' + next)?.focus(); } }}>{name}</button>)}</div>
+      <div className="sd-tabs" role="tablist" aria-label="Chi tiết vận đơn">{tabs.map((name, i) => <button role="tab" tabIndex={tab === i ? 0 : -1} aria-selected={tab === i} aria-controls="pilot-detail-panel" id={'pilot-detail-tab-' + i} key={name} onClick={() => selectTab(i)} onKeyDown={event => { const next = event.key === 'ArrowRight' ? (i + 1) % tabs.length : event.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : undefined; if (next !== undefined) { event.preventDefault(); focusTab(next); } }}>{name}</button>)}</div>
       <section className="pw-panel sd-detail" id="pilot-detail-panel" role="tabpanel" aria-labelledby={'pilot-detail-tab-' + tab}>
-        {[1, 2, 3, 5, 7].includes(tab) ? <HandlingDetail shipment={data.shipment} tab={tab} source={source} /> : tab === 0 ? <>
+        {[1, 2, 3, 5, 7].includes(tab) ? <HandlingDetail shipment={data.shipment} tab={tab} source={source} onViewTracking={() => focusTab(detailTabs.indexOf('tracking'))} /> : tab === 0 ? <>
           <h2>{data.shipment.input.reference ?? 'Thông tin vận đơn'}</h2><dl className="se-facts"><div><dt>Ngày Booking</dt><dd>{shipmentDate(data.shipment.createdAt)}</dd></div><div><dt>Dịch vụ / tuyến</dt><dd>Đường bộ tiêu chuẩn · {data.shipment.quote.route.originCode} → {data.shipment.quote.route.destinationCode}</dd></div><div><dt>Hình thức bàn giao</dt><dd>Station Drop-off · {data.shipment.quote.route.dropOffCode}</dd></div><div><dt>Số kiện</dt><dd>{data.shipment.parcels.length}</dd></div><div><dt>ETA</dt><dd>Chưa có cam kết thời gian giao</dd></div></dl>
           {(['sender', 'recipient'] as const).map((kind, i) => <div key={kind} className="sd-contact-summary"><h3>{i === 0 ? 'Người gửi' : 'Người nhận'} · Địa chỉ tự khai, chưa xác minh</h3><p>{data.shipment.input[kind].name} · {data.shipment.input[kind].phone}</p><address>{data.shipment.input[kind].address.addressLine}, {data.shipment.input[kind].address.locality}, {data.shipment.input[kind].address.administrativeArea}</address></div>)}
           {data.shipment.input.instructions && <p className="se-review-note"><strong>Ghi chú:</strong> {data.shipment.input.instructions}</p>}<p className="pw-small">Thông tin được chụp tại Booking; thay đổi sổ địa chỉ không sửa vận đơn này. Customer không thể trực tiếp sửa Tracking hoặc hủy Shipment sau tiếp nhận.</p>

@@ -74,6 +74,28 @@ class LinehaulPlanningHttpTests {
         doThrow(new org.springframework.dao.DataIntegrityViolationException("scoped",new java.sql.SQLException("ERROR: AUTHORITY_REQUIRED\nprivate detail","42501"))).when(flow).detail(opsContext,site,trip);status(403,()->http().detail(site.toString(),trip.toString(),new MockHttpServletRequest()));
         doThrow(new org.springframework.dao.DataIntegrityViolationException("scoped",new java.sql.SQLException("ERROR: private AUTHORITY_REQUIRED text","23514"))).when(flow).detail(opsContext,site,trip);status(503,()->http().detail(site.toString(),trip.toString(),new MockHttpServletRequest()));
     }
+    @Test void routingViewUsesActualSpringSelectionAndKeepsNativeEtag()throws Exception{
+        var page=new LinehaulPlanning.RoutedPage("LINEHAUL_TRIP_PAGE_ROUTING_2",List.of(),0,null);
+        when(flow.courierRoutedList(driverContext,null,25)).thenReturn(page);
+        var snapshot=new LinehaulPlanning.RoutedTrip("LINEHAUL_TRIP_ROUTING_2",result(false).trip(),null);
+        when(flow.courierRoutedDetail(driverContext,trip)).thenReturn(snapshot);
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(http()).build();
+        var list=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/courier/trips").param("view","ROUTING_2")).andReturn();
+        assertEquals(200,list.getResponse().getStatus());assertTrue(list.getResponse().getContentAsString().contains("LINEHAUL_TRIP_PAGE_ROUTING_2"));
+        var detail=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/courier/trips/"+trip).param("view","ROUTING_2")).andReturn();
+        assertEquals(200,detail.getResponse().getStatus());assertEquals("\"i1\"",detail.getResponse().getHeader("ETag"));assertTrue(detail.getResponse().getContentAsString().contains("LINEHAUL_TRIP_ROUTING_2"));
+        verify(flow).courierRoutedList(driverContext,null,25);verify(flow).courierRoutedDetail(driverContext,trip);verify(flow,never()).courierList(any(),any(),anyInt());verifyNoInteractions(transport);
+    }
+    @Test void routingViewRejectsDuplicateForeignAndUnavailableInputs(){
+        for(String invalid:List.of("","TRANSPORT_1","routing_2")){
+            var request=new MockHttpServletRequest();request.addParameter("view",invalid);status(400,()->http().assignedRouting(request));status(400,()->http().assignedRoutingDetail(trip.toString(),request));
+        }
+        var duplicate=new MockHttpServletRequest();duplicate.addParameter("view","ROUTING_2","ROUTING_2");status(400,()->http().assignedRouting(duplicate));status(400,()->http().assignedRoutingDetail(trip.toString(),duplicate));
+        var foreign=new MockHttpServletRequest();foreign.addParameter("view","ROUTING_2");foreign.addParameter("driverId",driver.toString());status(400,()->http().assignedRouting(foreign));verifyNoInteractions(flow);
+        var request=new MockHttpServletRequest();request.addParameter("view","ROUTING_2");
+        when(flow.courierRoutedList(driverContext,null,25)).thenThrow(new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE));status(503,()->http().assignedRouting(request));
+        when(flow.courierRoutedDetail(driverContext,trip)).thenThrow(new LinehaulPlanning.Failure(LinehaulPlanning.Code.AUTHORITY_REQUIRED));status(403,()->http().assignedRoutingDetail(trip.toString(),request));verifyNoInteractions(transport);
+    }
     @FunctionalInterface private interface Work{void run()throws Exception;}
     private static void status(int expected,Work work){assertEquals(expected,assertThrows(CustomerProfileHttp.HttpProblem.class,work::run).status);}
 }
