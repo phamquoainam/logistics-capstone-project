@@ -2,6 +2,11 @@ import { expect, test } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AssignmentLoad, AssignmentResult } from '../src/customer/delivery-assignments';
+import { observeAssignmentTiming } from './support/customer-facility-timing';
+
+let timing: ReturnType<typeof observeAssignmentTiming> | undefined;
+test.beforeEach(({ page }) => { timing = observeAssignmentTiming(page, 'assignment'); });
+test.afterEach(({}, info) => { timing?.finish(info.status ?? 'interrupted'); });
 
 test('Dispatcher creates one exact two-parcel assignment at the Final Station', async ({ page }) => {
   const privateDirectory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!;

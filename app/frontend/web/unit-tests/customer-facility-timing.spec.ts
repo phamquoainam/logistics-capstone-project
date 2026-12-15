@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { FacilityTiming, facilityRequestKind, observeFacilityTiming } from '../runtime-tests/support/customer-facility-timing';
+import { FacilityTiming, facilityRequestKind, observeAssignmentTiming, observeFacilityTiming } from '../runtime-tests/support/customer-facility-timing';
 
 test('diagnostics retain only codes and numbers, never raw URL, merchant input or error', async () => {
   const lines: string[] = []; let clock = 0;
@@ -102,3 +102,54 @@ for (const failurePoint of ['open', 'close'] as const) {
     } finally { delete process.env.FACILITY_BOUNDED_DIAGNOSTICS; }
   });
 }
+
+test('onward diagnostics separate failed, finished and pending GETs without identifiers', async ({}, info) => {
+  const origin = 'https://127.0.0.1:9000';
+  const directory = info.outputPath('ops');
+  mkdirSync(directory);
+  const page = new EventEmitter();
+  const site = '11111111-2222-4333-8444-555555555555';
+  const path = '/api/v1/ops/sites';
+  const secret = 'NEVER_LOG_THIS';
+  const req = (suffix: string, method = 'GET', host = origin) => ({
+    method: () => method, url: () => host + path + suffix + '?query=' + secret,
+    timing: () => ({ requestStart: 1, responseStart: 4, responseEnd: 8 }),
+  });
+  const previous = { ...process.env };
+  try {
+    process.env.S003_BROWSER_ORIGIN = origin;
+    process.env.S003_BROWSER_PRIVATE_DIRECTORY = directory;
+    delete process.env.S003_TEST_ASSIGNMENT_TIMING;
+    observeAssignmentTiming(page as unknown as Page, 'assignment').finish('passed');
+    expect(page.eventNames()).toEqual([]);
+    expect(existsSync(directory + '/assignment-timing.jsonl')).toBe(false);
+    process.env.S003_TEST_ASSIGNMENT_TIMING = '1';
+    const observer = observeAssignmentTiming(page as unknown as Page, 'assignment');
+    const sites = req(''), list = req('/' + site + '/delivery-assignments');
+    const pool = req('/' + site + '/delivery-eligibility');
+    const candidates = req('/' + site + '/delivery-assignment-candidates');
+    for (const r of [sites, list, pool, candidates, req('', 'POST'), req('', 'GET', 'https://example.invalid'),
+      req('/' + site + '/delivery-assignments/' + secret)]) page.emit('request', r);
+    page.emit('response', { request: () => sites, status: () => 503 });
+    page.emit('requestfinished', sites);
+    page.emit('requestfailed', list);
+    page.emit('response', { request: () => pool, status: () => 200 });
+    observer.finish('failed');
+    observer.finish('passed');
+    expect(page.eventNames()).toEqual([]);
+    const raw = readFileSync(directory + '/assignment-timing.jsonl', 'utf8');
+    for (const privateValue of [secret, site, origin, path]) expect(raw).not.toContain(privateValue);
+    const rows = raw.trim().split('\n').map(line => JSON.parse(line));
+    expect(rows.map(r => [r.code, r.kind, r.status])).toEqual([
+      ['HTTP_END', 'SITES', 503], ['HTTP_FAILED', 'ASSIGNMENTS', 0],
+      ['HTTP_PENDING', 'ELIGIBILITY', 200], ['HTTP_PENDING', 'CANDIDATES', 0],
+      ['RESULT', undefined, undefined],
+    ]);
+    for (const row of rows.slice(0, -1)) expect(row.durationMs).toBeGreaterThanOrEqual(0);
+    expect(rows.at(-1).result).toBe('failed');
+  } finally {
+    for (const key of ['S003_BROWSER_ORIGIN', 'S003_BROWSER_PRIVATE_DIRECTORY', 'S003_TEST_ASSIGNMENT_TIMING']) {
+      if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];
+    }
+  }
+});
