@@ -57,7 +57,7 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
         if(blocking==Reason.EFFECTIVE_CANCELLATION&&Reason.BLOCKING_PENDING_CANCELLATION.name().equals(code))return new Check(Disposition.BLOCKING,Reason.BLOCKING_PENDING_CANCELLATION);
         throw new IllegalArgumentException("DELIVERY_RESTRICTION_DISPOSITION_INVALID");
     }
-    private static boolean knownBookingFormat(String owner,String raw,UUID shipment,String quoteId,long parcelCount){
+    static boolean knownBookingFormat(String owner,String raw,UUID shipment,String quoteId,long parcelCount){
         try{
             var quote=JSON.readTree(raw);Set<String> format="PERSONAL".equals(owner)?PERSONAL_QUOTE:"BUSINESS".equals(owner)?BUSINESS_QUOTE:Set.of();
             if(format.isEmpty()||quote==null||!quote.isObject()||!quote.propertyNames().equals(format)
