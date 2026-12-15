@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppState } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from '../src/features/delivery/CourierDeliveryCompletionPanel';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
@@ -312,6 +313,40 @@ it('keeps server acceptance separate from a failed local cleanup and never resen
   expect(service.complete).not.toHaveBeenCalled();
 });
 
+it('reads a destination only on demand and hides it on background, refresh and denial', async () => {
+  const f = fixture();
+  const address = { addressLine: 'Điểm giao thử', locality: 'Phường thử', administrativeArea: 'Tỉnh thử' };
+  const destination = jest.fn(async () => ({ detail: await f.service.detail(), deliveryAddress: address }));
+  Object.assign(f.service, { destination });
+  const listeners = jest.mocked(AppState.addEventListener);
+  listeners.mockClear();
+  try {
+    const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load}
+      binding={f.binding} onClose={() => undefined} captureFactory={f.captureFactory} />);
+    const show = 'Xem địa chỉ giao';
+    await ui.findByText(show);
+    expect(destination).not.toHaveBeenCalled();
+    const change = listeners.mock.calls.find(([type]) => type === 'change')![1];
+    await fireEvent.press(ui.getByText(show));
+    expect(await ui.findByText(address.addressLine)).toBeOnTheScreen();
+    expect(destination).toHaveBeenCalledWith(f.load, f.binding);
+    await act(async () => { change('background'); });
+    expect(ui.queryByText(address.addressLine)).toBeNull();
+    await act(async () => { change('active'); });
+    expect(ui.queryByText(address.addressLine)).toBeNull();
+    await fireEvent.press(ui.getByText(show));
+    await fireEvent.press(await ui.findByText('Làm mới trạng thái giao kiện'));
+    expect(ui.queryByText(address.addressLine)).toBeNull();
+    destination.mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'FORBIDDEN' }));
+    await fireEvent.press(await ui.findByText(show));
+    expect(await ui.findByText(/chưa có quyền xác nhận/)).toBeOnTheScreen();
+    expect(ui.queryByText(show)).toBeNull();
+    expect(ui.queryByText(address.addressLine)).toBeNull();
+    expect(ui.queryByText('Bắt đầu giao')).toBeNull();
+    expect(f.service.complete).not.toHaveBeenCalled();
+  } finally { listeners.mockClear(); }
+});
+
 it.each(['lost access', 'delivered elsewhere', 'accepted elsewhere', 'new pending request'])(
   'checks current status before starting capture when the parcel has %s',
   async change => {
@@ -415,6 +450,7 @@ it('opens a read-only parcel check and offers no delivery action when Station re
   expect(f.service.detail).toHaveBeenCalledWith(f.load, items[1].binding);
   expect(ui.queryByText('Giao kiện và ảnh POD')).toBeNull();
   expect(ui.queryByText('Bắt đầu giao')).toBeNull();
+  expect(ui.queryByText('Xem địa chỉ giao')).toBeNull();
   expect(ui.queryByText('Mở camera chụp ảnh POD')).toBeNull();
   expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
   expect(f.service.sendPhoto).not.toHaveBeenCalled();
