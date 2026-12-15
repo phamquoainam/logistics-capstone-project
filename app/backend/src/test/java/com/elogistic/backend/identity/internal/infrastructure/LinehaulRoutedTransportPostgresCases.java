@@ -26,6 +26,23 @@ final class LinehaulRoutedTransportPostgresCases {
     private static LinehaulHandover.RouteReference ref(LinehaulTransport.RoutedWorkspace w){return new LinehaulHandover.RouteReference(w.effectiveRoute().routeVersion(),w.effectiveRoute().routeRevisionId());}
     private static LinehaulTransport.RoutedWorkspace read(DataSource s,CourierAdmission c,OperationalStaffAdmission o,UUID trip){return c.execute("routed-transport-component",UUID.randomUUID(),a->flow(s,c,o).transportRoutedDetail(a,trip));}
     private static LinehaulTransport.RoutedResult command(DataSource s,CourierAdmission c,OperationalStaffAdmission o,UUID key,LinehaulTransport.Operation operation,LinehaulTransport.RoutedCommand input){return c.execute("routed-transport-component",UUID.randomUUID(),a->flow(s,c,o).transportRoutedCommand(a,key,operation,input));}
+    // CUR-06-N02: even a complete Driver checklist cannot replace the Station's confirmation.
+    static void rejectDepartureBeforeHandover(AdminOnboardingPostgresFixture fixture, DataSource source,
+            CourierAdmission courier, OperationalStaffAdmission ops, UUID trip) throws Exception {
+        upgrade(fixture);
+        var before = read(source, courier, ops, trip);
+        assertEquals("ASSIGNED", before.trip().state());
+        assertEquals(LinehaulEffectiveRoute.RouteKind.REROUTED, before.effectiveRoute().routeKind());
+        assertFalse(before.canDepart());
+        assertNull(before.handoverId());
+        assertTrue(before.courierHeldParcelIds().isEmpty());
+        var input = new LinehaulTransport.RoutedCommand(trip, before.trip().version(), ref(before));
+        denied(STATE_CONFLICT, () -> command(source, courier, ops, UUID.randomUUID(), LinehaulTransport.Operation.DEPART, input));
+        assertEquals(before, read(source, courier, ops, trip));
+        assertEquals("0", owner(fixture, "SELECT count(*) FROM dispatch.linehaul_transport_event WHERE trip_id='" + trip + "'::uuid"));
+        assertEquals("0", owner(fixture, "SELECT count(*) FROM dispatch.custody_movement"));
+    }
+
     static LinehaulTransport.RoutedResult departOriginal(AdminOnboardingPostgresFixture f,DataSource s,CourierAdmission c,OperationalStaffAdmission o,UUID trip)throws Exception{
         upgrade(f);var w=read(s,c,o,trip);assertEquals(LinehaulEffectiveRoute.RouteKind.ORIGINAL,w.effectiveRoute().routeKind());assertTrue(w.canDepart());
         var r=command(s,c,o,UUID.randomUUID(),LinehaulTransport.Operation.DEPART,new LinehaulTransport.RoutedCommand(trip,w.trip().version(),ref(w)));assertEquals("IN_TRANSIT",r.workspace().trip().state());return r;
