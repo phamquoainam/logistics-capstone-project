@@ -109,6 +109,14 @@ class NativeHttpsPreparationTests {
     }
 
     @Test void owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary()throws Exception{
+        String base = "/api/v1/ops/sites/" + UUID.randomUUID() + "/";
+        assertEquals("SITES", CourierNativeOpsWebHost.timingGroup("GET", "/api/v1/ops/sites"));
+        assertEquals("ASSIGNMENTS", CourierNativeOpsWebHost.timingGroup("GET", base + "delivery-assignments"));
+        assertEquals("ELIGIBILITY", CourierNativeOpsWebHost.timingGroup("GET", base + "delivery-eligibility"));
+        assertEquals("CANDIDATES", CourierNativeOpsWebHost.timingGroup("GET", base + "delivery-assignment-candidates"));
+        assertNull(CourierNativeOpsWebHost.timingGroup("POST", base + "delivery-assignments"));
+        assertNull(CourierNativeOpsWebHost.timingGroup("GET", base + "delivery-assignments/" + UUID.randomUUID()));
+        assertNull(CourierNativeOpsWebHost.timingGroup("GET", "/api/v1/ops-auth/me"));
         try(var p=prepare()){
             Path web=root.resolve("web"),assets=web.resolve("dist-customer");Files.createDirectories(assets.resolve("assets"));
             Files.writeString(assets.resolve("index.html"),"<main>Owned Ops UI</main>");Files.writeString(assets.resolve("assets/app.js"),"export const owned=true;");
