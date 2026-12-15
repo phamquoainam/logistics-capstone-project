@@ -9,6 +9,7 @@ import type { CourierDeliveryLoad, CourierDeliveryItem } from './courierDelivery
 import { type CourierDeliveryAddress, sameCompletionReference, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
 import { PodDraftSaveError, samePendingCompletion, type CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import type { CapturedPodPhoto, CourierPodPhotoCapture } from './courierPodPhoto';
+import { CourierFailureDraft, type FailureReview, hasFailureOptions } from './CourierFailureDraft';
 
 function invalidatesCapture(failure: unknown): boolean {
   return failure instanceof CourierApiError && [401, 403, 404, 409, 412].includes(failure.status);
@@ -129,6 +130,8 @@ export function CourierDeliveryCompletionRecovery({
 }
 interface Props {
   service: CourierDeliveryCompletionService;
+  /** Absent until a current, scoped failure source is available. */
+  failureReview?: FailureReview;
   load: CourierDeliveryLoad;
   binding: CourierDeliveryItem['binding'];
   onClose(): void;
@@ -136,8 +139,13 @@ interface Props {
   revealPod?: (panel: React.RefObject<View | null>) => void;
 }
 /** One selected Parcel replaces the release scanner, keeping only one camera mounted. */
-export function CourierDeliveryCompletionPanel({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture,revealPod}:Props) {
+export function CourierDeliveryCompletionPanel({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture,revealPod,failureReview}:Props) {
   const panel = useRef<View>(null);
+  const draftScope = React.useMemo(() => ({ service, load, binding, failureReview }),
+    [service, load, binding, failureReview]);
+  const [draft, setDraft] = useState<typeof draftScope | null>(null);
+  const draftTurn = useRef<object | null>(null);
+  useEffect(() => () => { draftTurn.current = null; }, [draftScope]);
   const revealActions = () => revealPod?.(panel);
   const [detail,setDetail]=useState<CourierCompletionDetail|null>(null),[pending,setPending]=useState<PendingCourierCompletion|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[camera,setCamera]=useState(false),[ready,setReady]=useState(false),[checked,setChecked]=useState(false),[photo,setPhoto]=useState<CapturedPodPhoto|null>(null),[sequence,setSequence]=useState(0);
   const cameraRef=useRef<CameraView|null>(null),readyRef=useRef(false),live=useRef(true),running=useRef(false);const [permission,requestPermission]=useCameraPermissions();
@@ -154,7 +162,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   }
   useEffect(() => {
     const visibility = AppState.addEventListener('change', state => {
-      if (state !== 'active') hideAddress();
+      if (state !== 'active') { hideAddress(); draftTurn.current = null; setDraft(null); }
     });
     const blur = AppState.addEventListener('blur', hideAddress);
     return () => { addressTurn.current = null; visibility.remove(); blur.remove(); };
@@ -241,6 +249,16 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     const fresh = await run(() => service.detail(load, binding));
     if (live.current && fresh?.state === 'NONE' && !fresh.acceptedPodId) await openCamera();
   }
+  async function openFailureDraft(offer: FailureReview) {
+    if (running.current) return;
+    const turn = {};
+    draftTurn.current = turn;
+    const fresh = await run(() => service.detail(load, binding));
+    if (draftTurn.current !== turn) return;
+    draftTurn.current = null;
+    if (fresh?.state === 'NONE' && fresh.acceptedPodId === null
+      && sameCompletionReference(fresh, offer.reference)) setDraft(draftScope);
+  }
   function clearLocalPhoto(): boolean {
     // clear() invalidates the preview even if removing its file fails. Only the
     // capture owner retains the file for retry. Server results stay independent.
@@ -311,6 +329,17 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     && samePendingCompletion(failedStage, pending) ? failedStage : null;
   const canCapture = detail?.state === 'NONE' && !detail.acceptedPodId && (!pending || canReplace || !!stagedDraft);
   const capturing = canCapture && (camera || !!photo);
+  const review = failureReview && hasFailureOptions(failureReview)
+    && sameCompletionReference(failureReview.reference, selected)
+    && detail?.state === 'NONE' && detail.acceptedPodId === null
+    && sameCompletionReference(detail, selected) && barcode && !busy && !error && !pending
+    && !capturing && !failedStage && !cleanupPending ? failureReview : null;
+  if (review && draft === draftScope) return (
+    <View ref={panel} collapsable={false} style={styles.section} onLayout={revealActions}>
+      <Text selectable style={styles.text}>{barcode}</Text>
+      <CourierFailureDraft review={review} onCancel={() => setDraft(null)} />
+    </View>
+  );
   const status = detail && <Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>;
   const policy = <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>;
   // Keep the parcel, media and controls together even before the ScrollView can reveal the expanded panel.
@@ -363,6 +392,10 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
         onPress={() => void (canReplace ? openCamera() : startDelivery())}>
         {!canReplace && <Text style={styles.primaryText}>Bắt đầu giao</Text>}
         <Text style={canReplace ? styles.primaryText : styles.cameraHint}>Mở camera chụp ảnh POD</Text>
+      </Pressable>}
+      {review && <Pressable accessibilityRole="button" style={styles.button}
+        onPress={() => void openFailureDraft(review)}>
+        <Text style={styles.action}>Không giao được kiện</Text>
       </Pressable>}
       {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} onLayout={revealActions} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
         <Pressable accessibilityRole="button" onLayout={revealActions} disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}

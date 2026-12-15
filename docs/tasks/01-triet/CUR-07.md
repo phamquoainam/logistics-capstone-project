@@ -155,6 +155,12 @@ Chưa đăng ký HTTP, quyền hay dữ liệu mới. [Phụ thuộc Orders và 
 - Khi A đã giao còn B được giao lại, lệnh trên B phải dùng đúng phân công mới. Kiểm riêng người giữ B, movement và phiên bản hiện tại. B về trạm thật làm mất hiệu lực bằng chứng giữ B. Không tạo movement khi chỉ phân công lại, không mở lại A. Một lần giao thực tế tiếp theo cần ID lần giao riêng.
 - Kết quả đối chiếu không cấp quyền. Provider còn phải kiểm quyền, đúng môi trường, lịch sử nguyên vẹn, quyết định, chặn nghiệp vụ, POD đã nhận và terminal đến commit trên cùng giao dịch. Không có provider, guard DB hoặc quyền ghi mới. [Đối chiếu OPS-11](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7742536772).
 
+### Mobile · Chọn lý do trước bước kiểm tra
+
+[Chi tiết kiện](../../../app/frontend/mobile/src/features/delivery/CourierDeliveryCompletionPanel.tsx) chỉ mở [bản nháp](../../../app/frontend/mobile/src/features/delivery/CourierFailureDraft.tsx) khi có danh sách lý do của đúng phân công, phiên bản, Shipment và Parcel. Kiểm tra lại trạng thái và yêu cầu chờ khi mở. Không cho chọn thất bại khi có ảnh đang xử lý, POD đã được tiếp nhận hoặc kiện đã giao. Đổi lý do phải xác nhận lại. Hủy, đổi kiện hoặc đưa ứng dụng về nền sẽ bỏ lựa chọn.
+
+Đây là bước chuẩn bị trên thiết bị, chưa có nguồn cấp lý do trong ứng dụng đang chạy. Không lưu bản nháp, gửi lệnh, xác minh liên hệ, ghi attempt hay chuyển custody. Chỉ nối thao tác ghi sau khi Orders và IAM cung cấp hợp đồng và quyền tương ứng.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

@@ -22,6 +22,117 @@ function fixture(count=1){
  return{load,binding,service,typed,capture,captureFactory:()=>capture as unknown as CourierPodPhotoCapture};
 }
 
+describe('CUR-07 local failure review', () => {
+  function reviewFixture() {
+    const f = fixture(2);
+    const review = {
+      reference: { assignmentId: ASSIGNMENT, assignmentVersion: 3, ...f.binding },
+      reasons: ['RECIPIENT_ABSENT', 'RECIPIENT_RESCHEDULED', 'REFUSED'] as const,
+      onReview: jest.fn(),
+    };
+    const props = { service: f.typed, load: f.load, binding: f.binding, onClose: jest.fn(),
+      captureFactory: f.captureFactory, failureReview: review };
+    return { ...f, review, props };
+  }
+
+  it('requires a new confirmation after changing reason and only reviews this parcel', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    expect(ui.getByText(f.load.labels[0].barcode)).toBeOnTheScreen();
+    expect(ui.queryByText(f.load.labels[1].barcode)).toBeNull();
+    expect(ui.queryByText('Bắt đầu giao')).toBeNull();
+    expect(ui.getAllByRole('radio')).toHaveLength(3);
+    const next = () => ui.getByRole('button', { name: 'Kiểm tra trước khi gửi' });
+    expect(next()).toBeDisabled();
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận vắng mặt' }));
+    await fireEvent.press(ui.getByRole('checkbox'));
+    expect(next()).toBeEnabled();
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận hẹn giao lại' }));
+    expect(next()).toBeDisabled();
+    expect(f.review.onReview).not.toHaveBeenCalled();
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await fireEvent.press(next());
+    expect(f.review.onReview).toHaveBeenCalledWith(f.review.reference, 'RECIPIENT_RESCHEDULED');
+    expect(f.capture.capture).not.toHaveBeenCalled();
+    expect(f.service.sendPhoto).not.toHaveBeenCalled();
+    expect(f.service.complete).not.toHaveBeenCalled();
+  });
+
+  it('forgets confirmation on cancel or when the owner replaces the available options', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận từ chối nhận hàng' }));
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await fireEvent.press(ui.getByText('Quay lại chi tiết kiện'));
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    expect(ui.queryByRole('checkbox')).toBeNull();
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận vắng mặt' }));
+    await ui.rerender(<CourierDeliveryCompletionPanel {...f.props}
+      failureReview={{...f.review, reasons: ['REFUSED']}} />);
+    expect(ui.queryByRole('radio')).toBeNull();
+    expect(f.review.onReview).not.toHaveBeenCalled();
+  });
+
+  it('requires an exact current offer even for an undelivered parcel', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} failureReview={undefined} />);
+    await ui.findByText('Bắt đầu giao');
+    expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    for (const offer of [
+      { ...f.review, reasons: [] as const },
+      { ...f.review, reasons: ['REFUSED', 'REFUSED'] as const },
+      { ...f.review, reference: { ...f.review.reference, parcelId: f.load.labels[1].parcelId } },
+      { ...f.review, reference: { ...f.review.reference, assignmentVersion: 4 } },
+      { ...f.review, reference: { ...f.review.reference, shipmentId: POD } },
+    ]) {
+      await ui.rerender(<CourierDeliveryCompletionPanel {...f.props} failureReview={offer} />);
+      expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    }
+  });
+
+  it('checks for a newly accepted POD on entry even when the detail originally had none', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    const open = await ui.findByText('Không giao được kiện');
+    await f.service.sendPhoto();
+    await fireEvent.press(open);
+    await ui.findByText('Xác nhận đã giao kiện');
+    expect(ui.queryByRole('radio')).toBeNull();
+    expect(f.review.onReview).not.toHaveBeenCalled();
+  });
+
+  it('keeps the pending confirmation recoverable instead of opening another outcome', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    const open = await ui.findByText('Không giao được kiện');
+    jest.mocked(f.typed.pending).mockResolvedValue({
+      kind: 'COMPLETE', reference: f.review.reference, input: { podId: POD, delivered: true },
+      accountId: ACCOUNT, origin: 'https://localhost:5743', idempotencyKey: '77777777-7777-4777-8777-777777777777',
+    });
+    await fireEvent.press(open);
+    await ui.findByText('Kiểm tra kết quả giao hàng trên máy chủ');
+    expect(ui.queryByRole('radio')).toBeNull();
+    expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    expect(f.review.onReview).not.toHaveBeenCalled();
+  });
+
+  it('keeps failure unavailable during capture and after the server accepts POD while state is NONE', async () => {
+    const f = reviewFixture();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await ui.findByText('Không giao được kiện');
+    await fireEvent.press(ui.getByText('Bắt đầu giao'));
+    await ui.findByTestId('delivery-pod-camera');
+    expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    await ui.unmount();
+    await f.service.sendPhoto();
+    const accepted = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    await accepted.findByText('Xác nhận đã giao kiện');
+    expect(accepted.queryByText('Không giao được kiện')).toBeNull();
+  });
+});
+
 it.each(['parcelId', 'shipmentId', 'assignmentId', 'assignmentVersion'] as const)(
   'hides recovery actions for a saved delivery with a different %s',
   async field => {
