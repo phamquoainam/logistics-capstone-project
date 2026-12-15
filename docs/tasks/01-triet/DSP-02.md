@@ -129,6 +129,15 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
 
 
+### Đối chiếu trước khi phân công · LOCAL/TEST · SOURCE/TEST
+
+[PickupAssignmentPolicy](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/domain/PickupAssignmentPolicy.java) áp dụng [chính sách M5.1](https://github.com/phamquoainam/logistics-capstone-project/blob/08e35711f975b0b920f0432f6b07cb4a18a5cfe0/specs/010-pickup-dispatch-execution/design.md#m51-pickup-local-test-policy) với dữ liệu nội bộ do các nguồn có thẩm quyền phát hành.
+
+- Đối chiếu lựa chọn đã hiển thị với request hiện hành, Booking, Shipment và từng Parcel. Hủy, đổi phiên bản hoặc đổi tập kiện làm mất hiệu lực lựa chọn. Phải có xác nhận rõ từ Dispatch rằng chưa có phân công.
+- Coverage phải trả về đúng một Station đang hoạt động. Kiểm lại phiên bản quyết định, Station, khung giờ, múi giờ và lịch Courier. Chỉ xét Pickup non-COD còn hiệu lực tại thời điểm máy chủ. Không suy Station từ điểm Drop-off.
+- ELIGIBLE chỉ cho biết các dữ liệu đã khớp. Lúc ghi phải khóa cùng request với thao tác hủy hoặc đổi lịch, kiểm quyền và các nguồn đến commit, bảo đảm duy nhất một phân công hiện hành và giữ biên nhận theo khóa gốc.
+- [OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217) cần thêm phiên bản phân công đã ghi, bằng chứng lấy hàng từ CUR-05 và người giữ từng kiện. Phân công không làm thay đổi custody. Chưa có nguồn CUS-06, Coverage, lịch và quyền Pickup thực để chạy M5.1-02.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

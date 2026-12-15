@@ -1954,6 +1954,14 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
     'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
 ]
 
+REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
+    'onlyExactBookedParcelsAreEligibleRegardlessOfOrder',
+    'cancellationRescheduleAndAnyExistingAssignmentRemoveTheOldChoice',
+    'neitherAnAmbiguousStationNorAChangedCoverageVersionCanAssign',
+    'courierAndSlotMustStillMatchAtServerTime',
+    'onlyVerifiedLocalOrTestPickupCanEnterThePool',
+]
+
 REQUIRED[BASE + 'dispatch.internal.domain.DeliveryReattemptPolicyTests'] = [
     'onlyTheFirstAbsenceOrRescheduleWithinTheServerWindowCanRetry',
     'refusalOrSecondFailureOnlyPermitsRequestingHandback',
