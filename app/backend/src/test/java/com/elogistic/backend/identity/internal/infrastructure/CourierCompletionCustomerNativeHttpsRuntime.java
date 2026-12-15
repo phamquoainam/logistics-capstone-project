@@ -58,6 +58,16 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         if(Files.getFileStore(path).supportsFileAttributeView("posix"))Files.setPosixFilePermissions(path,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
     }
     static ReleasedCompletionCohortConsumer.DeadlineAware consumer(CourierNativeHttpsPreparation prepared,CourierNativeHttpsHost.Consumer consumer){
+        boolean revoke = Boolean.getBoolean("test.onward.revoke-delivery-confirm");
+        if (revoke != (consumer instanceof CourierNativeHttpsHost.RevocationConsumer)) {
+            throw new IllegalArgumentException("Revocation requires explicit TEST mode and matching device consumer");
+        }
+        if (revoke) {
+            return (ReleasedCompletionCohortConsumer.RevocationLoad)
+                (fixture, source, issuer, release, reference, labels, login, password, until, releaseStep) ->
+                    withHost(fixture, source, issuer, release, reference, labels, login, password, until, prepared,
+                        consumer, assertInstanceOf(NativeDeliveryRevocation.class, releaseStep));
+        }
         if (consumer instanceof CourierNativeHttpsHost.LoadConsumer load) {
             return (ReleasedCompletionCohortConsumer.NativeLoad)
                 (fixture, source, issuer, release, reference, labels, login, password, until, releaseStep) ->
@@ -143,12 +153,22 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                     issued.requireCurrent();
                     baseline = CourierCompletionWriterPostgresCases.unrelated(fixture);
                 }
-                if(consumer==null)verifyHttp(issued,client,source,directory);else consumer.accept(issued);
+                if (consumer instanceof CourierNativeHttpsHost.RevocationConsumer negative) {
+                    assertInstanceOf(NativeDeliveryRevocation.class, releaseStep).exercise(issued, negative);
+                } else if (consumer == null) {
+                    verifyHttp(issued, client, source, directory);
+                } else {
+                    consumer.accept(issued);
+                }
 
             }
             }
             assertThrows(IllegalStateException.class,issued::requireCurrent,"A closed Host is never reusable Native authority");
             assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+            if (consumer instanceof CourierNativeHttpsHost.RevocationConsumer) {
+                assertInstanceOf(NativeDeliveryRevocation.class, releaseStep);
+                return;
+            }
             var jdbc=new JdbcTemplate(source);assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Integer.class));
             verifyDeliveredOutsideStation(fixture,reference,labels);
             verifyCustomer(source,labels);

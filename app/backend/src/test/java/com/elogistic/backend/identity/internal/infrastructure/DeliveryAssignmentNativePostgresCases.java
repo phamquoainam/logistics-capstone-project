@@ -160,7 +160,9 @@ final class DeliveryAssignmentNativePostgresCases {
             AfterRelease checkPool) throws Exception {
         AfterRelease flow = () -> verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,
             completion == null ? 2 : 3, completion, afterRelease);
-        if (completion == null) {
+        if (completion == null || completion instanceof ReleasedCompletionCohortConsumer.RevocationLoad) {
+            // Post-delivery pool checks require a successful delivery. The negative run
+            // instead compares all release facts and terminal revisions after host teardown.
             flow.verify();
             return;
         }
@@ -361,20 +363,46 @@ final class DeliveryAssignmentNativePostgresCases {
                     station = reference -> LinehaulOnwardFinalPostgresCases.confirmReleaseInBrowser(
                         fixture,site,staffName,password,scope.until(),driver,labels,reference);
                 }
+                java.util.function.Function<UUID, WorkforceSiteAssignments.Grant> revokeGrant = grant -> scope.administration().execute(scope.request(),driver,c->{
+                    var plan=scope.workforce().prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(driver,1,"REVOKE_SITE",null,grant,null,null,null,"Owned released proof exact action test"));
+                    return scope.assignments().revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),1);
+                });
                 if (releaseVariant == 3 && completionConsumer instanceof ReleasedCompletionCohortConsumer.NativeLoad nativeLoad) {
                     var stationAction = station;
                     assertNotNull(browser, "Native load must consume the original Dispatcher Browser assignment");
                     assertEquals(browser.assignmentId(), releaseReference.assignmentId());
                     String custodyBeforeDevice = custody(fixture);
-                    nativeLoad.acceptWithLoad(fixture, source, first, releasePort, releaseReference, List.copyOf(labels),
-                        driverName, password, scope.until(), receipts -> {
-                            assertEquals(custodyBeforeDevice, custody(fixture), "Native load confirmation cannot move custody");
-                            StationReleaseWorkflowPostgresCases.completeDeviceLoad(fixture, labels, releaseReference, receipts,
-                                (operationKey, command) -> first.execute("assignment-courier", UUID.randomUUID(),
-                                    c -> releasePort.courierRecover(releaseCourier(first,c),operationKey,command,StationDeliveryRelease.View::workspace)),
-                                opsCall, opsRead, courierRead, stationAction);
-                            afterRelease.verify();
+                    ReleasedCompletionCohortConsumer.ReleaseStep load = receipts -> {
+                        assertEquals(custodyBeforeDevice, custody(fixture), "Native load confirmation cannot move custody");
+                        StationReleaseWorkflowPostgresCases.completeDeviceLoad(fixture, labels, releaseReference, receipts,
+                            (operationKey, command) -> first.execute("assignment-courier", UUID.randomUUID(),
+                                c -> releasePort.courierRecover(releaseCourier(first,c),operationKey,command,StationDeliveryRelease.View::workspace)),
+                            opsCall, opsRead, courierRead, stationAction);
+                        afterRelease.verify();
+                    };
+                    if (nativeLoad instanceof ReleasedCompletionCohortConsumer.RevocationLoad) {
+                        assertTrue(Boolean.getBoolean("test.onward.revoke-delivery-confirm"));
+                        assertEquals(driver, confirmGrant.accountId());
+                        assertEquals(site, confirmGrant.siteId());
+                        assertEquals("DELIVERY_CONFIRM", confirmGrant.permission());
+                        var negative = new NativeDeliveryRevocation(load, fixture, jdbc, labels, () -> {
+                            assertTrue(java.time.Instant.now().isBefore(scope.until()));
+                            var result = revokeGrant.apply(confirmGrant.id());
+                            assertEquals(confirmGrant.id(), result.id());
+                            assertEquals(driver, result.accountId());
+                            assertEquals(site, result.siteId());
+                            assertEquals("DELIVERY_CONFIRM", result.permission());
+                            assertEquals("REVOKED", result.state());
+                            assertEquals(2, result.version());
                         });
+                        nativeLoad.acceptWithLoad(fixture, source, first, releasePort, releaseReference,
+                            List.copyOf(labels), driverName, password, scope.until(), negative);
+                        negative.verifyAfterClose();
+                        System.out.println("CUR04_CONFIRM_REVOKED_UNCHANGED_DATABASE_NOT_DELIVERED");
+                        return;
+                    }
+                    nativeLoad.acceptWithLoad(fixture, source, first, releasePort, releaseReference,
+                        List.copyOf(labels), driverName, password, scope.until(), load);
                     assertDeliveryFacts(jdbc, labels);
                     return;
                 }
@@ -394,12 +422,8 @@ final class DeliveryAssignmentNativePostgresCases {
                     return;
                 }
                 ReleasedDeliveryProofPostgresCases.Read foreign=projection->second.execute("assignment-courier",UUID.randomUUID(),c->releasePort.withCurrent(releasedCourier(second,c),releaseReference,selectedBinding,projection));
-                java.util.function.Consumer<UUID> revoke=grant->scope.administration().execute(scope.request(),driver,c->{
-                    var plan=scope.workforce().prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(driver,1,"REVOKE_SITE",null,grant,null,null,null,"Owned released proof exact action test"));
-                    return scope.assignments().revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),1);
-                });
                 UUID loadGrant=jdbc.queryForObject("SELECT id FROM dispatch.operational_site_assignment WHERE account_id=? AND site_id=? AND permission='DELIVERY_LOAD_CONFIRM' AND state='ACTIVE'",UUID.class,driver,site);
-                ReleasedDeliveryProofPostgresCases.verify(fixture,source,releaseReference,selectedBinding,released,foreign,()->revoke.accept(loadGrant),()->revoke.accept(confirmGrant.id()),()->{
+                ReleasedDeliveryProofPostgresCases.verify(fixture,source,releaseReference,selectedBinding,released,foreign,()->revokeGrant.apply(loadGrant),()->revokeGrant.apply(confirmGrant.id()),()->{
                     var ends=java.time.Instant.now().plusSeconds(8).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                     LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,site,"DELIVERY_CONFIRM",ends,scope.administration(),scope.workforce(),scope.assignments());return ends;
                 });
