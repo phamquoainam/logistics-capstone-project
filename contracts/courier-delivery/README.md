@@ -27,10 +27,18 @@ The decision adds no grant, database privilege, runtime window or Production acc
   transaction and retain existing checks through commit. Deny a stale or foreign
   binding. Return empty only after verified DELIVERED. Missing or invalid source
   for an active delivery fails with SOURCE_UNAVAILABLE.
-* Triết owns the GET-only projection on
-  `/api/v1/courier/delivery-assignments/{assignmentId}/parcels/{parcelId}/delivery`
-  with existing `shipmentId` and `assignmentVersion`. Keep no-store. Clear the
-  address on completion, lost authority or a change of selection or session.
+* Triết owns the [GET detail adapter](../../specs/015-lastmile-attempt-pod/design.md#bounded-non-cod-native-completion-abi--06122026).
+  On `GET /api/v1/courier/delivery-assignments/{assignmentId}/parcels/{parcelId}/delivery`,
+  send `shipmentId` and `assignmentVersion` once each. Without a selector the
+  response is the original eight-field `NativeDetail`. Only “Xem địa chỉ giao”
+  adds `view=destination`. This returns exactly `{detail, deliveryAddress}`.
+  `detail` has the same shape and values as the original response for that
+  version. While the parcel is pending, `deliveryAddress` contains all three
+  fields above. After verified delivery it is explicitly `null`. Invalid or
+  repeated selectors return 400. Missing source data for an active delivery
+  returns 503. Authorization failures must never produce a successful response.
+* Keep `Cache-Control: no-store`. Hide the address on refresh, loss of focus,
+  starting delivery, completion, lost authority or a change of selection or session.
   Do not include names, phone numbers or instructions. Keep the shared
   `NativeDetail`, completion and replay responses, receipts, events, journals,
   logs, caches, list results and Customer Tracking/Notice free of the address.
@@ -196,7 +204,8 @@ Consumed owning Orders eae8ddcaf60eba2f0ea56e0d93110429c021ca3b and the
 9e1dbf73c5b2c68cc14eb561805278b9e142d1ea wire refinements: closed eight-field
 NativeDetail, distinct server receipt operationId, stable reservation/evidence
 POD ID, reserve/accept target POD/version1 and complete target Parcel/version2.
-Native GET uses exactly shipmentId and assignmentVersion queries; writes use
+The original GET uses exactly `shipmentId` and `assignmentVersion`. The
+[address view](#cur-04-delivery-address-on-detail-reads) is opt-in. Writes use
 original UUID key and numeric completion If-Match1; PUT sends bounded raw image
 bytes on the podId path without invented binding queries. Upload copies are
 zeroed after success or failure. Explicit delivered:true is mandatory and an
