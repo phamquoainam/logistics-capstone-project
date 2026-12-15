@@ -1,12 +1,12 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError } from '../../platform/api/courierNativeApi';
 import { createExpoPodPhotoCapture } from '../../platform/evidence/expoPodPhotoCapture';
 import type { PendingCourierCompletion } from '../../platform/secure-storage/courierCompletionStorage';
 import type { CourierDeliveryLoad, CourierDeliveryItem } from './courierDeliveryAssignments';
-import { sameCompletionReference, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
+import { type CourierDeliveryAddress, sameCompletionReference, type CourierCompletionDetail, type CourierCompletionReference } from './courierDeliveryCompletion';
 import { PodDraftSaveError, samePendingCompletion, type CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import type { CapturedPodPhoto, CourierPodPhotoCapture } from './courierPodPhoto';
 
@@ -143,6 +143,22 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   const cameraRef=useRef<CameraView|null>(null),readyRef=useRef(false),live=useRef(true),running=useRef(false);const [permission,requestPermission]=useCameraPermissions();
   const capture=useRef<CourierPodPhotoCapture|null>(null);
   const captureTurn = useRef<object | null>(null);
+  const [shown, setAddress] = useState<{
+    address: CourierDeliveryAddress; service: Props['service']; binding: Props['binding']; load: Props['load'];
+  } | null>(null);
+  const address = shown?.service === service && shown.binding === binding && shown.load === load ? shown.address : null;
+  const addressTurn = useRef<object | null>(null);
+  function hideAddress() {
+    addressTurn.current = null;
+    setAddress(null);
+  }
+  useEffect(() => {
+    const visibility = AppState.addEventListener('change', state => {
+      if (state !== 'active') hideAddress();
+    });
+    const blur = AppState.addEventListener('blur', hideAddress);
+    return () => { addressTurn.current = null; visibility.remove(); blur.remove(); };
+  }, [service, load, binding]);
   const [failedStage, setFailedStage] = useState<PendingCourierCompletion | null>(null);
   const [cleanupPending, setCleanupPending] = useState(false);
   useEffect(()=>{live.current=true;const owned=captureFactory(()=>cameraRef.current,()=>readyRef.current);capture.current=owned;return()=>{live.current=false;readyRef.current=false;capture.current=null;try{owned.clear();}catch{/* No foreign cache paths are removed after a failed exact cleanup. */}};},[captureFactory]);
@@ -153,10 +169,15 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     setBusy(true);
     setError('');
     setChecked(false);
+    hideAddress();
     let unsent: PendingCourierCompletion | undefined;
+    let current: CourierCompletionDetail | undefined;
     try {
       const value = await action();
-      if (live.current) applyDetail(value);
+      if (live.current) {
+        applyDetail(value);
+        current = value;
+      }
     } catch (failure) {
       if (!live.current) return;
       if (submittingPhoto && failure instanceof PodDraftSaveError) {
@@ -171,6 +192,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       try {
         const saved = await service.pending();
         if (live.current) {
+          if (saved) current = undefined;
           setPending(saved);
           setSequence(value => value + 1);
           if (failedStage && !samePendingCompletion(saved, failedStage)) retireCapture();
@@ -188,6 +210,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
           }
         }
       } catch (failure) {
+        current = undefined;
         if (live.current) {
           setDetail(null);
           setError(message(failure));
@@ -198,6 +221,25 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       running.current = false;
       if (live.current) setBusy(false);
     }
+    return current;
+  }
+  async function showAddress() {
+    let destination: CourierDeliveryAddress | null = null;
+    const turn = {};
+    const fresh = await run(async () => {
+      addressTurn.current = turn;
+      const result = await service.destination(load, binding);
+      destination = result.deliveryAddress;
+      return result.detail;
+    });
+    if (live.current && turn === addressTurn.current && fresh?.state === 'NONE' && destination) {
+      setAddress({ address: destination, service, binding, load });
+    }
+  }
+  async function startDelivery() {
+    // A parcel can stay open while access, the accepted POD or the pending request changes.
+    const fresh = await run(() => service.detail(load, binding));
+    if (live.current && fresh?.state === 'NONE' && !fresh.acceptedPodId) await openCamera();
   }
   function clearLocalPhoto(): boolean {
     // clear() invalidates the preview even if removing its file fails. Only the
@@ -278,6 +320,17 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     {busy&&<ActivityIndicator accessibilityLabel="Đang kiểm tra trạng thái kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
     {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
     {!capturing && status}
+    {detail?.state === 'NONE' && !capturing && !pending && !busy && <View style={styles.destination}>
+      {address && <View accessibilityLiveRegion="polite">
+        <Text accessibilityRole="header" style={styles.heading}>Địa chỉ giao</Text>
+        <Text style={styles.text}>{address.addressLine}</Text>
+        <Text style={styles.text}>{address.locality}, {address.administrativeArea}</Text>
+      </View>}
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: !!address }}
+        style={styles.button} onPress={address ? hideAddress : () => void showAddress()}>
+        <Text style={styles.action}>{address ? 'Ẩn địa chỉ giao' : 'Xem địa chỉ giao'}</Text>
+      </Pressable>
+    </View>}
     {cleanupPending && <>
       <Text accessibilityRole="alert" style={styles.error}>Chưa thể xóa ảnh tạm trên thiết bị. Hãy thử xóa lại để bảo vệ thông tin người nhận.</Text>
       <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={clearLocalPhoto}>
@@ -290,6 +343,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
       key={sequence}
       onPendingChange={setPending}
       onInvalidated={() => {
+        hideAddress();
         retireCapture();
         setDetail(null);
         setChecked(false);
@@ -303,7 +357,13 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     {canCapture&&<>
       {canReplace&&<Text style={styles.text}>Ảnh cũ chưa được máy chủ chấp nhận. Bạn có thể chụp ảnh thay thế; yêu cầu cũ được giữ đến khi máy chủ xác nhận.</Text>}
       {!capturing && policy}
-      {!camera&&!photo&&!cleanupPending&&<Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void openCamera()}><Text style={styles.primaryText}>Mở camera chụp ảnh POD</Text></Pressable>}
+      {!camera && !photo && !cleanupPending && <Pressable accessibilityRole="button"
+        accessibilityState={{ disabled: busy }} disabled={busy}
+        style={[styles.button, styles.primary, busy && styles.disabled]}
+        onPress={() => void (canReplace ? openCamera() : startDelivery())}>
+        {!canReplace && <Text style={styles.primaryText}>Bắt đầu giao</Text>}
+        <Text style={canReplace ? styles.primaryText : styles.cameraHint}>Mở camera chụp ảnh POD</Text>
+      </Pressable>}
       {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} onLayout={revealActions} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
         <Pressable accessibilityRole="button" onLayout={revealActions} disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
       {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} onLayout={revealActions} accessibilityLabel="Ảnh POD vừa chụp"/>
@@ -338,6 +398,8 @@ const styles = StyleSheet.create({
   text: { fontSize: 13, color: courierTheme.colors.ink, lineHeight: 20 },
   heading: { fontSize: 15, fontWeight: '600', color: courierTheme.colors.ink },
   error: { fontSize: 13, color: '#8a1c17', lineHeight: 20 },
+  destination: { backgroundColor: courierTheme.colors.canvas, paddingHorizontal: 12, paddingTop: 4, borderRadius: 8 },
+  cameraHint: { color: courierTheme.colors.surface, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   camera: { height: 240 },
   photo: { height: 240, resizeMode: 'contain' },
   disabled: { opacity: 0.55 },
