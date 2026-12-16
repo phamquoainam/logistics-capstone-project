@@ -215,19 +215,25 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
         var admitted = AdmissionKey.current(access);
         var actor = admitted.actor();
         if (actor == null) throw new ScopeChanged();
-        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)", (row, index) -> 0);
-        var station = read(actor, site);
-        var scope = admission.check(original.holder(), station);
-        scope.require(operation, actor, site, station.version());
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void beforeCommit(boolean readOnly) {
-                // Public Identity callbacks have expired. Re-read private Station facts on the same connection.
-                if (readOnly) throw new ScopeChanged();
-                same(original);
-                scope.requireUnchanged(read(actor, site));
-            }
-        });
         try {
+            // Match pickup_receiving_admit and the existing Identity → Network lock order.
+            // A session may have changed while either transaction lock was waiting.
+            if (operation == Operation.PICKUP_READ || operation == Operation.PICKUP_CONFIRM)
+                jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(5279420865908921433)", (row, index) -> 0);
+            jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)", (row, index) -> 0);
+            same(original);
+            admitted.requireSame(access, original.holder());
+            var station = read(actor, site);
+            var scope = admission.check(original.holder(), station);
+            scope.require(operation, actor, site, station.version());
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    // Public Identity callbacks have expired. Re-read private Station facts on the same connection.
+                    if (readOnly) throw new ScopeChanged();
+                    same(original);
+                    scope.requireUnchanged(read(actor, site));
+                }
+            });
             same(original);
             admitted.requireSame(access, original.holder());
             var result = work.apply(original.holder(), actor, scope);

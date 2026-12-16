@@ -1988,6 +1988,7 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'ambiguousDuplicateOrUnboundedGrantsCannotProvideAuthority',
     'handbackNeedsItsOwnPermissionsOnBothSidesAndTheAssignedCourier',
     'caughtRevocationAfterStationWorkStillForcesRollback',
+    'pickupLocksIdentityBeforeNetworkAndRechecksSessionAfterWaiting',
     'alreadyAbortedTransactionCannotEnterStationWork',
     'replacementSessionForSameClerkCannotFinishOriginalCommand',
     'successfulStationWorkRetainsPrivateCommitCheckOnly',

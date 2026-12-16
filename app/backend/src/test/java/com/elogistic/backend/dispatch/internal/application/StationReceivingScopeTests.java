@@ -131,6 +131,7 @@ class StationReceivingScopeTests {
         private final org.springframework.jdbc.datasource.ConnectionHolder holder =
                 new org.springframework.jdbc.datasource.ConnectionHolder(connection);
         private final JdbcStationReceivingScope adapter = new JdbcStationReceivingScope(source, "TEST", () -> true);
+        private final java.sql.Statement lock = mock(java.sql.Statement.class);
         private boolean denied;
         private UUID session = randomUUID();
         private final LinehaulHandover.OpsAccess access = new Clerk() {
@@ -143,9 +144,8 @@ class StationReceivingScopeTests {
 
         Boundary() throws java.sql.SQLException {
             when(connection.getTransactionIsolation()).thenReturn(java.sql.Connection.TRANSACTION_READ_COMMITTED);
-            var lock = mock(java.sql.Statement.class);
             when(connection.createStatement()).thenReturn(lock);
-            when(lock.executeQuery(contains("pg_advisory_xact_lock_shared"))).thenReturn(mock(java.sql.ResultSet.class));
+            when(lock.executeQuery(contains("pg_advisory_xact_lock"))).thenAnswer(call -> mock(java.sql.ResultSet.class));
             var prepared = mock(java.sql.PreparedStatement.class);
             when(connection.prepareStatement(contains("dispatch.operational_site_assignment"))).thenReturn(prepared);
             when(prepared.executeQuery()).thenAnswer(call -> {
@@ -177,6 +177,25 @@ class StationReceivingScopeTests {
         @Override public void close() {
             TransactionSynchronizationManager.unbindResource(source);
             TransactionSynchronizationManager.clear();
+        }
+    }
+
+    @Test void pickupLocksIdentityBeforeNetworkAndRechecksSessionAfterWaiting() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.attempt(() -> {});
+            var order = inOrder(tx.lock, tx.connection);
+            order.verify(tx.lock).executeQuery(contains("pg_advisory_xact_lock(5279420865908921433)"));
+            order.verify(tx.lock).executeQuery(contains("pg_advisory_xact_lock_shared(730021,1)"));
+            order.verify(tx.connection, calls(1)).prepareStatement(contains("dispatch.operational_site_assignment"));
+        }
+        try (var tx = new Boundary()) {
+            when(tx.lock.executeQuery(contains("pg_advisory_xact_lock_shared"))).thenAnswer(call -> {
+                tx.session = randomUUID();
+                return mock(java.sql.ResultSet.class);
+            });
+            assertThrows(ScopeChanged.class, () -> tx.attempt(() -> fail("session replaced during lock wait")));
+            verify(tx.connection, never()).prepareStatement(contains("dispatch.operational_site_assignment"));
+            assertTrue(tx.holder.isRollbackOnly());
         }
     }
 
