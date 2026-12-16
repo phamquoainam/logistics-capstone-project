@@ -66,6 +66,28 @@ class CourierCodDeliveryTests {
 
     private void verify() { CourierCodDelivery.requireConsistent(tx, command, evidence, scope); }
 
+    @Test void originalCodMapsSeparateAttemptsAndRefusesForeignResources() {
+        var attempts = new java.util.HashMap<UUID, UUID>();
+        var items = evidence.pods().stream().map(p -> {
+            UUID id = randomUUID();
+            attempts.put(p.parcelId(), id);
+            var event = new com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Event(randomUUID(),
+                    attempts.size(), id, new Binding(p.parcelId(), shipment), ref, movement, courier, Instant.now());
+            return new com.elogistic.backend.orders.api.OriginalCodDeliveryReads.Item(event, p.podId(), 4);
+        }).toList();
+        com.elogistic.backend.orders.api.OriginalCodDeliveryReads reads = (access,c,s,g,o) -> {
+            access.requireOriginal(tx,"TEST",c,s,g,o);
+            return items;
+        };
+        UUID obligation = randomUUID();
+        var load = CourierCodDelivery.originalLoad(tx,reads,(r,e,c,s,g,o) -> assertSame(tx,r),
+                courier,site,attempt.id(),obligation);
+        assertEquals(attempts,load.attempts());
+        assertEquals(evidence,load.evidence());
+        assertThrows(IllegalStateException.class, () -> CourierCodDelivery.originalLoad(new Object(),reads,
+                (r,e,c,s,g,o) -> fail(),courier,site,attempt.id(),obligation));
+    }
+
     @Test void oneReleaseWithDistinctCustodyVersionsAndReorderedPodsMatches() {
         var current = new Evidence(attempt, List.of(first.pod(attempt), second.pod(attempt)));
         CourierCodDelivery.requireConsistent(tx, command, current, scope);

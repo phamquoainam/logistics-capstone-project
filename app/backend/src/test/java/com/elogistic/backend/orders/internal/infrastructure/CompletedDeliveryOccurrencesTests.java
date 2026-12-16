@@ -51,6 +51,75 @@ public class CompletedDeliveryOccurrencesTests {
         jdbc.update("INSERT INTO orders.terminal_delivery_revision VALUES(?,?,2,?,?,'DELIVERED',?,?,?)",parcel,shipment,catalog,UUID.randomUUID(),attempt,event,Timestamp.from(at));
         return new Sample(event,attempt,parcel,shipment,evidence);
     }
+    private final UUID group=UUID.randomUUID(), obligation=UUID.randomUUID(), site=UUID.randomUUID();
+    private UUID courier;
+
+    private JdbcOriginalCodDeliveryReads codHistory() {
+        UUID shipment = UUID.randomUUID();
+        var one = sample(shipment, 1, Instant.now());
+        sample(shipment, 2, Instant.now());
+        var first = tx.execute(s -> reader().find(one.event())).orElseThrow();
+        courier = first.courierId();
+        var assignment = first.assignment().assignmentId();
+        var movement = first.releaseMovementId();
+        jdbc.execute("CREATE TABLE orders.pilot_parcel AS SELECT parcel_id AS id,shipment_id FROM orders.delivery_attempt");
+        jdbc.execute("""
+            CREATE TABLE orders.cod_delivery_attempt(id UUID, obligation_id UUID, revision BIGINT,
+                shipment_id UUID, environment TEXT, courier_id UUID, site_id UUID, assignment_id UUID,
+                assignment_version BIGINT, release_movement_id UUID)
+            """);
+        jdbc.update("INSERT INTO orders.cod_delivery_attempt VALUES(?,?,1,?,'TEST',?,?,?,1,?)",
+                group,obligation,shipment,courier,site,assignment,movement);
+        jdbc.execute("ALTER TABLE orders.delivery_attempt ADD delivered_attested BOOLEAN DEFAULT TRUE");
+        for (var table : List.of("delivery_attempt","delivery_pod_reservation","delivery_pod_evidence")) {
+            jdbc.execute("ALTER TABLE orders."+table+" ADD site_id UUID");
+            jdbc.execute("ALTER TABLE orders."+table+" ADD custody_version BIGINT DEFAULT 4");
+            if (!table.equals("delivery_attempt")) jdbc.execute("ALTER TABLE orders."+table+" ADD release_movement_id UUID");
+            jdbc.update("UPDATE orders."+table+" SET actor_id=?,assignment_id=?,site_id=?,release_movement_id=?",
+                    courier,assignment,site,movement);
+        }
+        return new JdbcOriginalCodDeliveryReads(ds,"TEST",()->true);
+    }
+
+    private final com.elogistic.backend.orders.api.OriginalCodDeliveryReads.Access scope = (resource,env,actor,station,id,debt) -> {
+        assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(ds),resource);
+        assertEquals("TEST",env);
+        assertEquals(courier,actor);
+        assertEquals(site,station);
+        assertEquals(group,id);
+        assertEquals(obligation,debt);
+    };
+
+    @Test void originalCodRequiresEveryParcelAndOriginalGroup() {
+        var cod = codHistory();
+        var items = tx.execute(s -> cod.requireCompleted(scope,courier,site,group,obligation));
+        assertEquals(2,items.size());
+        assertEquals(2,items.stream().map(i->i.event().attemptId()).distinct().count());
+        assertEquals(items,tx.execute(s -> cod.requireCompleted(scope,courier,site,group,obligation)));
+        jdbc.update("UPDATE orders.cod_delivery_attempt SET assignment_version=2");
+        assertThrows(CompletedDeliveryOccurrences.Unavailable.class,
+                () -> tx.execute(s -> cod.requireCompleted(scope,courier,site,group,obligation)));
+        jdbc.update("UPDATE orders.cod_delivery_attempt SET assignment_version=1");
+        jdbc.update("DELETE FROM orders.delivery_pod_evidence WHERE id=?",items.getFirst().podId());
+        assertThrows(CompletedDeliveryOccurrences.Unavailable.class,
+                () -> tx.execute(s -> cod.requireCompleted(scope,courier,site,group,obligation)));
+    }
+
+    @Test void originalCodRejectsLostAccessAndChangedProofBeforeCommit() {
+        var cod = codHistory();
+        assertThrows(CompletedDeliveryOccurrences.Unavailable.class,
+                () -> cod.requireCompleted(scope,courier,site,group,obligation));
+        var calls = new AtomicInteger();
+        assertThrows(SecurityException.class, () -> tx.execute(s -> cod.requireCompleted(
+                (r,e,c,l,g,o) -> { if (calls.incrementAndGet() == 2) throw new SecurityException(); },
+                courier,site,group,obligation)));
+        assertThrows(CompletedDeliveryOccurrences.Unavailable.class, () -> tx.executeWithoutResult(s -> {
+            var items=cod.requireCompleted(scope,courier,site,group,obligation);
+            jdbc.update("UPDATE orders.delivery_pod_reservation SET custody_version=5 WHERE id=?",items.getFirst().podId());
+        }));
+        assertEquals(2,tx.execute(s -> cod.requireCompleted(scope,courier,site,group,obligation)).size());
+    }
+
     @Test void disabledSourceCannotReturnSuccessfulEmptyHistory(){
         DataSource unused=mock(DataSource.class);var r=new JdbcCompletedDeliveryOccurrences(unused,"TEST",()->false);
         assertThrows(CompletedDeliveryOccurrences.Unavailable.class,()->r.read(0,10));assertThrows(CompletedDeliveryOccurrences.Unavailable.class,()->r.find(UUID.randomUUID()));verifyNoInteractions(unused);

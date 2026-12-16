@@ -1142,6 +1142,15 @@ REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
     'releaseCannotUseTheStationInitialCustodyVersion',
     'twoPhysicalReleaseMovementsCannotFormOneAssignmentLoad',
 ]
+REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] = [
+    'recoversOneImmutableOriginalReceiptWithPerParcelEvidence',
+    'foreignActorOriginalKeyOrEnvironmentNeverReturnsPendingOrSuccess',
+    'lostPermissionOrWrongSiteBlocksOriginalRecovery',
+    'unconfirmedCashOrMismatchedAmountNeverProvesPayment',
+    'rejectsMissingSwappedOrDuplicatedDeliveryAttemptProof',
+    'rejectsForeignPodAndReceiptChangedBeforeCommit',
+    'refusesUnboundOrDisabledReceiptRecovery',
+]
 REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodPendingTests'] = [
     'freshObligationRoundTripsTheOriginalQuoteAndExactLoad',
     'revocationAfterInsertRollsBackBothObligationAndCallingTransaction',
@@ -1166,6 +1175,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'failedProjectionCannotLeakALiveView',
 ]
 REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
+    'originalCodMapsSeparateAttemptsAndRefusesForeignResources',
     'oneReleaseWithDistinctCustodyVersionsAndReorderedPodsMatches',
     'sameCourierAndPodIdsCannotSubstituteForVerifiedAttempt',
     'missingExtraOrForeignBindingCannotProveTheBookedSet',
@@ -2024,6 +2034,8 @@ REQUIRED.update(STATION_RELEASE_ADAPTER_REQUIRED)
 
 # Bounded Delivery/POD source/test read projection; fixtures are not genuine completion acceptance.
 REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTests'] = [
+    'originalCodRequiresEveryParcelAndOriginalGroup',
+    'originalCodRejectsLostAccessAndChangedProofBeforeCommit',
     'disabledSourceCannotReturnSuccessfulEmptyHistory',
     'missingSchemaIsUnavailableForEmptyAndExactEventReads',
     'missingApplicableCatalogIsUnavailableEvenWhenPageIsEmpty',

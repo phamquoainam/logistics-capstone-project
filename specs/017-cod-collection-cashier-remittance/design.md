@@ -63,6 +63,9 @@ station-command của #217, initial-holders của #144 và orders-tracking của
 trong một V90. Dùng V91 như trên, chạy Flyway cài mới
 và nâng cấp từ V90, validate và migrate lại. Dùng runtime chạy kiểm tra SQL trên
 DB thử có Booking Business và Personal non-COD được tạo bằng luồng ứng dụng.
+Khối cuối của `verify-runtime.sql` yêu cầu ít nhất một báo giá Business
+Drop-off đã dùng để đặt đơn. Môi trường chỉ có Pickup có thể kiểm Workforce
+và ACL riêng, còn thiếu ca kiểm tra báo giá cho đến khi có dữ liệu phù hợp.
 Các phép thử Quote hợp lệ hủy trong giao dịch con. Không dùng dữ liệu thử để
 chứng minh một lần thu, POD hay biên nhận kinh doanh.
 
@@ -98,6 +101,25 @@ công, lần xuất, custody, policy và Booking đến commit. Finance đối c
 `BookedLoad` với nghĩa vụ và kiểm tra lại trước commit. Chỉ trả `Pending` khi
 khớp toàn bộ kiện và chưa có biên nhận thu. Khi không xác minh được, không hiển
 thị số tiền hoặc cho thu. Truy hồi biên nhận theo khóa gốc dùng luồng riêng.
+
+### Khôi phục biên nhận thu theo khóa gốc
+
+Sau khi mất phản hồi, Workflow cấp `OriginalAccess` trong giao dịch Native
+READ COMMITTED. Kiểm tra đủ năm quyền của CONFIRM tại đúng trạm, kể cả khi
+không còn giữ kiện. [Finance](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcOriginalCodReceipts.java)
+tìm theo Courier, môi trường và khóa gốc. Chỉ biên nhận đã xác nhận tiền mặt
+đủ số VND từ nghĩa vụ mới cung cấp mã lần giao chung và mã nghĩa vụ cho Orders.
+Thiếu nguồn trả `SOURCE_UNAVAILABLE`. Không lấy mã từ client, mở lại custody
+hoặc khởi tạo lần thu mới qua đường đọc này.
+
+[Orders](../../app/backend/src/main/java/com/elogistic/backend/orders/api/OriginalCodDeliveryReads.java)
+đối chiếu toàn bộ kiện của Shipment với lần giao chung V91, phân công và
+phiên bản, lần xuất tại trạm, từng lần giao V74, POD đã kiểm tra và nguồn
+Terminal mới nhất. `CourierCodDelivery.originalLoad` ghép theo mã kiện.
+Finance so sánh chính xác từng liên kết, kiểm quyền trên biên nhận trước
+khi trả bản gốc. Nguồn dữ liệu và kiểm tra quyền riêng của bên cấp phải
+có hiệu lực đến commit. Nếu phát lại lệnh với nội dung khác, trả xung đột
+theo `CodCollectionCheck`. Biên nhận không xác nhận đã nộp quỹ.
 
 Đây là adapter SOURCE/TEST. Chưa đăng ký đường ghi hoặc đọc COD trên HTTP.
 Kiểm thử JDBC cô lập không thay thế nghiệm thu Booking, Courier và từng POD.

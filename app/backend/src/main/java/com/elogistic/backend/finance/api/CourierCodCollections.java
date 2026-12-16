@@ -115,10 +115,7 @@ public interface CourierCodCollections {
             requireShipment(terms, delivery);
             Objects.requireNonNull(cash);
             Objects.requireNonNull(evidence);
-            if (!terms.bookedParcelIds().equals(evidence.pods().stream().map(ParcelPod::parcelId).toList())
-                    || evidence.pods().stream().anyMatch(p -> !delivery.assignment().equals(p.assignment())
-                        || !delivery.courierId().equals(p.courierId())))
-                throw new IllegalArgumentException("COD_POD_BINDING_INVALID");
+            requirePods(delivery, evidence);
         }
         public Method method() { return Method.SIMULATED_CASH; }
         @Override public String toString() { return "CodConfirmation[redacted]"; }
@@ -163,10 +160,17 @@ public interface CourierCodCollections {
         public void requireScope(Object resource, Access access, Delivery delivery) {
             Objects.requireNonNull(resource);
             Objects.requireNonNull(delivery);
+            requireScope(resource, access, delivery.courierId(), delivery.siteId());
+        }
+
+        public void requireScope(Object resource, Access access, UUID courier, UUID site) {
+            Objects.requireNonNull(resource);
+            requireId(courier);
+            requireId(site);
             access.requireCurrent(resource);
             for (var permission : SitePermission.values()) {
                 if (permission == SitePermission.COD_COLLECTION_CONFIRM && this == READ) continue;
-                access.requireSitePermission(resource, delivery.courierId(), delivery.siteId(), permission);
+                access.requireSitePermission(resource, courier, site, permission);
             }
             access.requireCurrent(resource);
         }
@@ -208,6 +212,36 @@ public interface CourierCodCollections {
         @Override public String toString() { return "CodBookedLoad[redacted]"; }
     }
 
+    /** Owning callback reconstructs the original group from persisted Orders facts.
+     * Each map entry links one Parcel to its independent V74 delivery attempt. */
+    record CompletedLoad(Delivery delivery, Evidence evidence, java.util.Map<UUID, UUID> attempts) {
+        public CompletedLoad {
+            Objects.requireNonNull(delivery);
+            Objects.requireNonNull(evidence);
+            attempts = java.util.Map.copyOf(attempts);
+            attempts.values().forEach(CourierCodCollections::requireId);
+            requirePods(delivery, evidence);
+            if (attempts.size() != delivery.parcels().size()
+                    || attempts.values().stream().distinct().count() != attempts.size()
+                    || !attempts.keySet().containsAll(delivery.parcels().stream().map(ReleasedParcel::parcelId).toList()))
+                throw new IllegalArgumentException("COD_ATTEMPT_SET_INVALID");
+        }
+        @Override public String toString() { return "CodCompletedLoad[redacted]"; }
+    }
+
+    /** Issued from the current Native session. Retain private authorization and scope
+     * checks through commit. Never require fresh custody or accept client-supplied proofs. */
+    interface OriginalAccess extends Access {
+        UUID courierId();
+        UUID siteId();
+        CompletedLoad requireOriginalAttempt(Object resource, UUID attemptId, UUID obligationId);
+    }
+
+    interface OriginalReceipts {
+        /** Read-only original-key recovery with CONFIRM permissions. Missing is unknown. */
+        Result recover(OriginalAccess access, UUID originalKey);
+    }
+
     interface PendingAccess extends Access {
         /** Owning workflow locks Orders, policy, Assignment and custody first. Check approved
          * service, current policy and original Booking on this resource. Retain private checks
@@ -243,6 +277,14 @@ public interface CourierCodCollections {
      */
     // Require Operation.CONFIRM on first submission and replay, including late authorization checks.
     Recorded confirm(Access access, Confirmation confirmation);
+
+    private static void requirePods(Delivery delivery, Evidence evidence) {
+        if (!delivery.parcels().stream().map(ReleasedParcel::parcelId).toList()
+                .equals(evidence.pods().stream().map(ParcelPod::parcelId).toList())
+                || evidence.pods().stream().anyMatch(p -> !delivery.assignment().equals(p.assignment())
+                    || !delivery.courierId().equals(p.courierId())))
+            throw new IllegalArgumentException("COD_POD_BINDING_INVALID");
+    }
 
     private static void requireShipment(Terms terms, Delivery delivery) {
         if (!terms.shipmentId().equals(delivery.shipmentId()))

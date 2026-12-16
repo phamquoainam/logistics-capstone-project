@@ -1,5 +1,13 @@
 # Traceability Matrix (living document)
 
+## FIN-02 · Khôi phục biên nhận COD, 16/12/2026
+
+[Chính sách thu](../../specs/017-cod-collection-cashier-remittance/spec.md#thu-hộ-business-bằng-tiền-mặt-mô-phỏng)
+→ [hợp đồng Orders và Finance](../../specs/017-cod-collection-cashier-remittance/design.md#khôi-phục-biên-nhận-thu-theo-khóa-gốc)
+→ `CompletedDeliveryOccurrencesTests`, `CourierCodDeliveryTests`,
+`JdbcOriginalCodReceiptsTests`. [PR220](https://github.com/phamquoainam/logistics-capstone-project/pull/220)
+phân biệt kiểm thử biên nhận bằng fixture với nghiệm thu thu tiền qua Native.
+
 ## CUR-01 — installed Native auth-only subset, 2026-12-09
 
 Source d07/APK6c222e53, execution7ae533e6: real existing Customer denied, Driver
