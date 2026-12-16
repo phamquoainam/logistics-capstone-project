@@ -3,7 +3,7 @@ import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from '
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
 import type { PickupCommand, PickupDetail, PickupLookup, PickupPage, PickupReceipt, PickupSelection,
-  HandoverState, PickupHandover, PickupHandovers } from './courierPickup';
+  HandoverState, PickupHandover, PickupHandovers, PickupTeam } from './courierPickup';
 import type { CourierPickupService } from './courierPickupService';
 import { failureLabels, PickupActions } from './PickupActions';
 import type { ScanStatus } from './pickupScanQueue';
@@ -26,7 +26,7 @@ type Display = { mode: 'loading' } | { mode: 'hidden' } | { mode: 'error'; messa
   | { mode: 'list'; page: PickupPage; cursors: string[]; pending?: PickupLookup }
   | { mode: 'detail'; detail: PickupDetail; selected: PickupSelection; cursors: string[]; pending?: PickupLookup; queued: string[] };
 
-function windowText({ slot }: PickupSelection) {
+function windowText({ slot }: Pick<PickupSelection, 'slot'>) {
   const format = new Intl.DateTimeFormat('vi-VN', { timeZone: slot.zone, hour: '2-digit', minute: '2-digit',
     day: '2-digit', month: '2-digit', year: 'numeric', hourCycle: 'h23' });
   return format.format(new Date(slot.start)) + ' – ' + format.format(new Date(slot.end));
@@ -341,6 +341,89 @@ export function CourierPickupPanel({ service, sites }: Props) {
       <Text style={styles.text}>Trang {cursors.length + 1}</Text>
       {nextAfter && <Action title="Trang sau" onPress={() => void load([...cursors, nextAfter])} />}
     </View>}
+  </View>;
+}
+
+type TeamScreen = { state: 'choose' | 'loading' | 'hidden' }
+  | { state: 'error'; message: string; stationId: string }
+  | { state: 'ready'; team: PickupTeam; stationId: string };
+
+export function PickupTeamPanel({ service, sites }: Props) {
+  const stations = sites.filter(s => s.type === 'STATION');
+  const single = stations.length === 1 ? stations[0].id : null;
+  const [view, setView] = useState<TeamScreen>(() =>
+    AppState.currentState === 'background' || AppState.currentState === 'inactive'
+      ? { state: 'hidden' } : { state: single ? 'loading' : 'choose' });
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const generation = useRef(0);
+  const read = useCallback(async (stationId: string) => {
+    const turn = ++generation.current;
+    try {
+      const team = await service.team(stationId);
+      if (turn === generation.current) setView({ state: 'ready', team, stationId });
+    } catch (error) {
+      if (turn !== generation.current) return;
+      const status = error instanceof CourierApiError ? error.status : null;
+      setView({ state: 'error', stationId, message: status === 401 ? 'Phiên đã hết hạn. Vui lòng đăng nhập lại.'
+        : status === 403 ? 'Bạn không có quyền xem đội lấy hàng tại trạm này trong ca hiện tại.'
+        : 'Chưa xác minh được công việc của đội. Hãy thử lại.' });
+    }
+  }, [service, setView]);
+  function load(stationId: string) {
+    setOnlyOverdue(false);
+    setView({ state: 'loading' });
+    return read(stationId);
+  }
+  useEffect(() => {
+    function clear() { generation.current++; service.dismiss(); }
+    function hide() { clear(); setView({ state: 'hidden' }); }
+    const state = AppState.addEventListener('change', value => { if (value !== 'active') hide(); });
+    const blur = AppState.addEventListener('blur', hide);
+    if (service.showTeam && single && AppState.currentState !== 'background' && AppState.currentState !== 'inactive')
+      void read(single);
+    return () => { clear(); state.remove(); blur.remove(); };
+  }, [read, service, single]);
+
+  if (!service.showTeam) return null;
+  if (view.state === 'loading') return <View style={styles.loading}>
+    <ActivityIndicator color={colors.action} />
+    <Text style={styles.text} accessibilityLiveRegion="polite">Đang kiểm tra ca làm việc…</Text>
+  </View>;
+  const selected = 'stationId' in view ? stations.find(s => s.id === view.stationId) : undefined;
+  if (!selected || view.state === 'choose' || view.state === 'hidden') return <View style={styles.panel}>
+    <Text style={styles.title} accessibilityRole="header">Chọn trạm để xem đội lấy hàng</Text>
+    {stations.map(s => <Action key={s.id} title={s.name + ' · ' + s.code} onPress={() => void load(s.id)} />)}
+    {!stations.length && <Text style={styles.text}>Bạn chưa có trạm được phép xem.</Text>}
+  </View>;
+  const controls = <View style={styles.paging}>
+    <Action title="Tải lại công việc" onPress={() => void load(selected.id)} />
+    {stations.length > 1 && <Action title="Đổi trạm" onPress={() => setView({ state: 'choose' })} />}
+  </View>;
+  if (view.state === 'error') return <View style={styles.panel}>
+    <Text accessibilityRole="alert" style={styles.error}>{view.message}</Text>
+    {controls}
+  </View>;
+  if (view.state !== 'ready') return null;
+  const { team } = view;
+  const people = team.members.filter(m => !onlyOverdue || m.overdueCount > 0);
+  return <View style={styles.panel}>
+    <Text style={styles.title} accessibilityRole="header">Đội {team.teamCode} · {selected.name}</Text>
+    <Text style={styles.label} accessibilityLiveRegion="polite">{team.openCount} việc đang mở · {team.overdueCount} quá hạn</Text>
+    {controls}
+    {team.openCount === 0 && <Text style={styles.text}>Đội chưa có việc lấy hàng đang mở trong ca này.</Text>}
+    {team.overdueCount > 0 && <Action title={onlyOverdue ? 'Xem cả đội' : 'Chỉ xem người có việc quá hạn'}
+      onPress={() => setOnlyOverdue(value => !value)} />}
+    {people.map((member, index) => <View key={index} style={styles.row}>
+      <Text style={styles.label} accessibilityRole="header">{member.displayName}</Text>
+      <Text style={member.overdueCount > 0 ? styles.error : styles.text}>
+        {member.openCount} việc đang mở · {member.overdueCount} quá hạn
+      </Text>
+      {member.tasks.map(task => <View key={task.assignmentId} style={styles.reconciliation}>
+        <Text style={styles.label}>{task.parcelCount} kiện</Text>
+        <Text style={styles.text}>{windowText(task)} · {task.slot.zone}</Text>
+        <Text style={styles.code}>Phân công {task.assignmentId}</Text>
+      </View>)}
+    </View>)}
   </View>;
 }
 

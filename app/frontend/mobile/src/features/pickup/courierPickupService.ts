@@ -4,7 +4,7 @@ import { CourierApiError, type CourierNativeApiClient } from '../../platform/api
 import { clearPickup, pendingPickup, pickupIntent, savePickup, type PendingPickup } from '../../platform/secure-storage/courierPickupStorage';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { parsePickupDetail, validPickupSelection, pickupCommand, pickupLookup, parsePickupReceipt,
-  parsePickupPage, validPickupCursor, type PickupPage,
+  parsePickupPage, validPickupCursor, type PickupPage, parsePickupTeam,
   parsePickupHandovers, validHandoverQuery, type HandoverState,
   type PickupDetail, type PickupSelection, type PickupLookup, type PickupCommand, type PickupReceipt } from './courierPickup';
 
@@ -24,9 +24,9 @@ export class CourierPickupService {
   private unknown?: PendingPickup;
   private opened?: { turn: number; scope: string | null; detail: PickupDetail };
   constructor(private readonly api: Pick<CourierNativeApiClient, 'origin' | 'getCourierPickupAssignments'
-    | 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup' | 'getCourierPickupHandovers'>,
+    | 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup' | 'getCourierPickupHandovers' | 'getPickupTeam'>,
     private readonly session: Session, readonly showCommands = false, private readonly queue?: PickupScanQueue,
-    readonly showHandovers = false) {}
+    readonly showHandovers = false, readonly showTeam = false, readonly showPersonal = true) {}
 
   dismiss(): void { this.generation++; this.unknown = undefined; this.opened = undefined; }
   dispose(): void { this.disposed = true; this.dismiss(); }
@@ -46,6 +46,18 @@ export class CourierPickupService {
       if (page.items.some(item => !stations.has(item.stationId)))
         throw new CourierApiError({ status: 403, code: 'PICKUP_TASK_FORBIDDEN' });
       return page;
+    });
+  }
+
+  async team(stationId: string) {
+    this.opened = undefined;
+    const read = this.api.getPickupTeam;
+    if (!this.showTeam || !read) throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+    return this.atStation(++this.generation, stationId, async (token, check) => {
+      const result = await read(token, stationId);
+      check();
+      try { return parsePickupTeam(result); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     });
   }
 

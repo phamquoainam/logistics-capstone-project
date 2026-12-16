@@ -330,6 +330,91 @@ describe('CUR-05 actions on the selected assignment', () => {
   });
 });
 
+describe('CUR-08.a · team workload', () => {
+  const task = { assignmentId: id(77), parcelCount: 2, slot: selected.slot };
+  const first = { displayName: 'Lan', openCount: 1, overdueCount: 1, tasks: [task] };
+  const second = { displayName: 'Mai', openCount: 0, overdueCount: 0, tasks: [] };
+  const team = { teamCode: 'T-1', openCount: 1, overdueCount: 1, members: [first, second] };
+  const setup = (body: unknown = team, cache = 'no-store') => {
+    const { api, fetchImpl } = client(body, cache);
+    const auth = session();
+    const service = new CourierPickupService(api, auth, false, undefined, false, true, false);
+    const home = () => <HomeScreen sessionManager={auth as unknown as CourierAuthSessionManager}
+      sites={auth.getSnapshot().sites} subject={auth.getSnapshot().subject} pickup={service} />;
+    return { api, auth, service, home, fetchImpl };
+  };
+
+  it('opens on demand, filters server totals and removes all rows on a late access denial', async () => {
+    const { home, fetchImpl } = setup();
+    const screen = await render(home());
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(screen.queryByRole('tab', { name: 'Lấy hàng' })).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Đội lấy hàng' }));
+    await screen.findByText('Đội T-1 · Station');
+    expect(fetchImpl).toHaveBeenCalledWith('https://native.example.test/api/v1/courier/pickup-team?stationId=' + id(2),
+      expect.objectContaining({ method: 'GET', credentials: 'omit', headers: expect.objectContaining({ 'Cache-Control': 'no-store' }) }));
+    expect(screen.getByText('Mai')).toBeOnTheScreen();
+    expect(screen.getByText('Phân công ' + id(77))).toBeOnTheScreen();
+    expect(screen.queryByText(/Quét nhãn|Địa chỉ|Báo không lấy|Xác nhận đã lấy|Hàng đợi/)).toBeNull();
+    await fireEvent.press(screen.getByText('Chỉ xem người có việc quá hạn'));
+    expect(screen.queryByText('Mai')).toBeNull();
+    expect(screen.getByText('Lan')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Xem cả đội'));
+    expect(screen.getByText('Mai')).toBeOnTheScreen();
+    fetchImpl.mockImplementationOnce(client(rejected('AUTHORITY_REQUIRED'), 'no-store', '"1"', 403).fetchImpl);
+    await fireEvent.press(screen.getByText('Tải lại công việc'));
+    await screen.findByText(/không có quyền xem đội/);
+    expect(screen.queryAllByText(/Đội T-1|Lan|Mai|Phân công|quá hạn/)).toHaveLength(0);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('supports separate Stations and a real empty team workload without carrying over previous rows', async () => {
+    const { home, fetchImpl, auth } = setup();
+    const prior = auth.getSnapshot();
+    auth.replace({ ...prior, sites: [...prior.sites, { ...prior.sites[0], id: id(9), name: 'Second', code: 'B' }] });
+    const screen = await render(home());
+    await fireEvent.press(screen.getByRole('tab', { name: 'Đội lấy hàng' }));
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('Station · A'));
+    await screen.findByText('Lan');
+    await fireEvent.press(screen.getByText('Đổi trạm'));
+    expect(screen.queryByText('Lan')).toBeNull();
+    fetchImpl.mockImplementationOnce(client({ teamCode: 'T-2', members: [second], openCount: 0, overdueCount: 0 }).fetchImpl);
+    await fireEvent.press(screen.getByText('Second · B'));
+    await screen.findByText('Đội T-2 · Second');
+    expect(screen.getByText(/chưa có việc lấy hàng đang mở/)).toBeOnTheScreen();
+    expect(fetchImpl).toHaveBeenLastCalledWith(expect.stringContaining('stationId=' + id(9)), expect.anything());
+    expect(screen.queryByText('Lan')).toBeNull();
+  });
+
+  it('checks exact response, stable counts, duplicate assignments, time and privacy', async () => {
+    for (const bad of [{ ...team, leader: id(12) }, { ...team, members: [] }, { ...team, overdueCount: 0 },
+      { ...team, openCount: 2 }, { ...team, members: [{ ...first, displayName: ' ' }] },
+      { ...team, members: [{ ...first, courierId: id(31) }] },
+      { ...team, members: [{ ...first, tasks: [{ ...task, address: 'private' }] }] },
+      { ...team, members: [{ ...first, tasks: [{ ...task, parcelCount: -1 }] }] },
+      { ...team, members: [{ ...first, tasks: [{ ...task, slot: { ...task.slot, end: task.slot.start } }] }] },
+      { ...team, openCount: 2, overdueCount: 2, members: [first, first] }])
+      await expect(setup(bad).service.team(id(2))).rejects.toMatchObject({ status: 502 });
+    await expect(setup(team, 'public,no-store').service.team(id(2))).rejects.toMatchObject({ status: 502 });
+    const same = { ...team, members: [first, { ...second, displayName: 'Lan' }] };
+    await expect(setup(same).service.team(id(2))).resolves.toEqual(same);
+  });
+
+  it('denies stale responses even if access is restored before the request resolves', async () => {
+    const { auth, service, api, fetchImpl } = setup();
+    await expect(new CourierPickupService(api, auth).team(id(2))).rejects.toMatchObject({ status: 503 });
+    await expect(service.team(id(55))).rejects.toMatchObject({ status: 403 });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const before = auth.getSnapshot();
+    const previous = service.team(id(2));
+    auth.replace({ ...before, sites: [] });
+    auth.replace(before);
+    await expect(previous).rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+    expect(auth.listeners.size).toBe(0);
+  });
+});
+
 describe('CUR-05 personal handovers', () => {
   const row = { assignmentId: id(1), assignmentVersion: 2, stationId: id(2), parcelIds: [id(4), id(5)],
     collectedAt: '2026-12-16T03:01:00.000987Z', receiptId: null, receivedAt: null };

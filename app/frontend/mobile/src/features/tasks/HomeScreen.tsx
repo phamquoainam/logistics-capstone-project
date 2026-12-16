@@ -1,7 +1,7 @@
 import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
 import React, { useRef, useState } from 'react';
 import { CourierDeliveryAssignmentsPanel } from '../delivery/CourierDeliveryAssignmentsPanel';
-import { CourierPickupPanel } from '../pickup/CourierPickupPanel';
+import { CourierPickupPanel, PickupTeamPanel } from '../pickup/CourierPickupPanel';
 import type { CourierPickupService } from '../pickup/courierPickupService';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
 import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
@@ -34,7 +34,8 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
   const scope = pickup && subject && sites.some(site => site.type === 'STATION')
     ? JSON.stringify([subject.accountId, subject.securityVersion, sites.map(site => [site.id, site.version]).sort()])
     : null;
-  const taking = scope !== null && pickupScope === scope;
+  const taking = scope !== null && pickup?.showPersonal && pickupScope === scope;
+  const viewingTeam = scope !== null && pickup?.showTeam && pickupScope === 'team:' + scope;
   const [refreshSequence, setRefreshSequence] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -100,16 +101,21 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
         ) : null}
 
         {scope && <View style={styles.tasks}>
-          {['Giao hàng', 'Lấy hàng'].map((label, i) => {
-            const selected = taking === (i === 1);
+          {[{ label: 'Giao hàng', value: null },
+            ...(pickup?.showPersonal ? [{ label: 'Lấy hàng', value: scope }] : []),
+            ...(pickup?.showTeam ? [{ label: 'Đội lấy hàng', value: 'team:' + scope }] : []),
+          ].map(({ label, value }) => {
+            const selected = value === (taking || viewingTeam ? pickupScope : null);
             return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected }}
-              onPress={() => setPickupScope(i === 1 ? scope : null)}
+              onPress={() => setPickupScope(value)}
               style={[styles.task, selected && styles.selectedTask]}>
               <Text style={[styles.refreshText, selected && styles.selectedText]}>{label}</Text>
             </Pressable>;
           })}
         </View>}
-        {taking && pickup ? (
+        {viewingTeam && pickup ? (
+          !refreshing && !errorMessage && <PickupTeamPanel key={scope} service={pickup} sites={sites} />
+        ) : taking && pickup ? (
           !refreshing && !errorMessage && <CourierPickupPanel key={scope} service={pickup} sites={sites} />
         ) : (
           <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}

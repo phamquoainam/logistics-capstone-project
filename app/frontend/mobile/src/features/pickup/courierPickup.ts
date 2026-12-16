@@ -29,13 +29,61 @@ const selectionKeys = ['assignmentId', 'assignmentVersion', 'stationId', 'slot',
 function selection(value: Record<string, unknown>): PickupSelection {
   if (!deliveryUuid(value.assignmentId) || !releaseVersion(value.assignmentVersion)
     || !deliveryUuid(value.stationId) || !releaseVersion(value.parcelCount) || value.state !== 'OPEN') invalid();
-  exact(value.slot, ['start', 'end', 'zone']);
-  const { start, end, zone } = value.slot;
-  if (!completionInstant(start) || !completionInstant(end) || Date.parse(start) >= Date.parse(end)
+  return { assignmentId: value.assignmentId, assignmentVersion: value.assignmentVersion,
+    stationId: value.stationId, slot: parseSlot(value.slot), parcelCount: value.parcelCount, state: 'OPEN' };
+}
+
+function parseSlot(value: unknown) {
+  exact(value, ['start', 'end', 'zone']);
+  const { start, end, zone } = value;
+  if (!completionInstant(start) || !completionInstant(end) || instantOrder(start) >= instantOrder(end)
     || typeof zone !== 'string' || !zone || zone !== zone.trim()) invalid();
   try { new Intl.DateTimeFormat('vi-VN', { timeZone: zone }); } catch { invalid(); }
-  return { assignmentId: value.assignmentId, assignmentVersion: value.assignmentVersion,
-    stationId: value.stationId, slot: { start, end, zone }, parcelCount: value.parcelCount, state: 'OPEN' };
+  return { start, end, zone };
+}
+
+export interface TeamTask {
+  assignmentId: string;
+  slot: PickupSelection['slot'];
+  parcelCount: number;
+}
+interface Totals { openCount: number; overdueCount: number }
+export interface TeamMember extends Totals { displayName: string; tasks: TeamTask[] }
+export interface PickupTeam extends Totals { teamCode: string; members: TeamMember[] }
+
+function totals(raw: Record<string, unknown>): Totals {
+  const { openCount, overdueCount } = raw;
+  if (typeof openCount !== 'number' || !Number.isSafeInteger(openCount) || openCount < 0
+    || typeof overdueCount !== 'number' || !Number.isSafeInteger(overdueCount)
+    || overdueCount < 0 || overdueCount > openCount) invalid();
+  return { openCount, overdueCount };
+}
+
+/** Only the owning server counts overdue assignments. Local time must not change the result. */
+export function parsePickupTeam(raw: unknown): PickupTeam {
+  exact(raw, ['teamCode', 'members', 'openCount', 'overdueCount']);
+  if (typeof raw.teamCode !== 'string' || !/^[A-Z0-9][A-Z0-9_-]{0,31}$/.test(raw.teamCode)
+    || !Array.isArray(raw.members) || !raw.members.length) invalid();
+  const unique = new Set<string>();
+  const members: TeamMember[] = raw.members.map(member => {
+    exact(member, ['displayName', 'tasks', 'openCount', 'overdueCount']);
+    const { displayName } = member;
+    const counts = totals(member);
+    if (typeof displayName !== 'string' || !displayName || displayName.trim() !== displayName
+      || /\p{Cc}/u.test(displayName) || !Array.isArray(member.tasks)
+      || counts.openCount !== member.tasks.length) invalid();
+    const tasks: TeamTask[] = member.tasks.map(task => {
+      exact(task, ['assignmentId', 'slot', 'parcelCount']);
+      const { assignmentId, parcelCount } = task;
+      if (!deliveryUuid(assignmentId) || unique.has(assignmentId) || !releaseVersion(parcelCount)) invalid();
+      unique.add(assignmentId);
+      return { assignmentId, parcelCount, slot: parseSlot(task.slot) };
+    });
+    return { displayName, ...counts, tasks };
+  });
+  const counts = totals(raw);
+  if (counts.openCount !== unique.size || counts.overdueCount !== members.reduce((n, m) => n + m.overdueCount, 0)) invalid();
+  return { teamCode: raw.teamCode, ...counts, members };
 }
 
 export interface PickupPage { items: PickupSelection[]; nextAfter: string | null }

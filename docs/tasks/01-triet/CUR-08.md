@@ -133,6 +133,10 @@ Triết · [CUR-08.a, BC-244](https://github.com/phamquoainam/logistics-capstone
 
 Kiểm thử Java chọn lọc toàn bộ *Pickup*Tests và hai bộ kiến trúc đạt 280/280, không bỏ qua. Danh mục CI kiểm thêm 8 ca hai chế độ. SHA-256 log `f7c391a2c2810ca9256a0f3fa4c494b1811a4fbe805e0a71ab182ef0fb6ab7ca`. Còn kiểm quyền thật, PostgreSQL 18, Mobile, HTTPS, CI và hậu kiểm. Chưa nghiệm thu Team Delivery.
 
+[Mobile Android dev](../../../app/frontend/mobile/src/features/pickup/CourierPickupPanel.tsx) dùng riêng `EXPO_PUBLIC_PICKUP_TEAM_READ=1`. Từ Trang chủ → **Đội lấy hàng**, chọn trạm khi có nhiều trạm, lọc người có việc quá hạn hoặc xem cả đội. Không mở lịch cá nhân hoặc hàng đợi bằng cờ này. Chỉ đọc khi chọn, xóa nội dung khi tải lại, đổi trạm, mất quyền hoặc ứng dụng bị che. Không gộp Courier trùng tên. Kiểm tra đủ tổng, mã phân công duy nhất và no-store. Phản hồi chứa trường ngoài phạm vi hoặc thiếu nguồn phải báo lỗi.
+
+Trên [API 7c9e9b6d](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7777228229), kiểm hợp đồng Mobile bằng HTTP mô phỏng. TypeScript, ESLint, Jest 413/413 đạt. Gói Android dev bật riêng Team, tắt bốn cờ Pickup cá nhân, đã biên dịch Hermes SHA-256 `33ecd812c417a11d5a635a34a5878c3b66f3fb35892c594105c27b2a5c19833e`. Chưa có APK hoặc bằng chứng R14 trên trạm thật.
+
 ### Đồng bộ lượt quét Pickup
 
 Triết · 16/12 · [CUR-08.b](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7774878118) · LOCAL/TEST SOURCE/TEST. Chỉ nhãn Pickup non-COD từ chi tiết đã đọc trực tuyến trong phiên hiện hành. Mặc định tắt. Cần bản Android dev có expo-sqlite và ba biến `EXPO_PUBLIC_COURIER_PICKUP_READ`, `EXPO_PUBLIC_COURIER_PICKUP_COMMAND`, `EXPO_PUBLIC_COURIER_PICKUP_OFFLINE` cùng bằng `1`. Không cấp thêm quyền. Không hỗ trợ COLLECT, FAIL, POD, COD, custody hay hoàn tất ngoại tuyến.

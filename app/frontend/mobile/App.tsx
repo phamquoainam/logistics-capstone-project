@@ -109,12 +109,13 @@ function CourierApplication({
   );
   useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
   const showPickup = pickupEnabled ?? process.env.EXPO_PUBLIC_COURIER_PICKUP_READ === '1';
-  const pickup = useMemo(() => showPickup ? new CourierPickupService(resolvedApi, sessionManager,
-    process.env.EXPO_PUBLIC_COURIER_PICKUP_COMMAND === '1',
-    __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_PICKUP_OFFLINE === '1'
+  const showTeam = __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_PICKUP_TEAM_READ === '1';
+  const pickup = useMemo(() => showPickup || showTeam ? new CourierPickupService(resolvedApi, sessionManager,
+    showPickup && process.env.EXPO_PUBLIC_COURIER_PICKUP_COMMAND === '1',
+    showPickup && __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_PICKUP_OFFLINE === '1'
       ? new PickupScanQueue(pickupScanJournal) : undefined,
-    process.env.EXPO_PUBLIC_COURIER_PICKUP_HANDOVER === '1') : undefined,
-    [showPickup, resolvedApi, sessionManager]);
+    showPickup && process.env.EXPO_PUBLIC_COURIER_PICKUP_HANDOVER === '1', showTeam, showPickup) : undefined,
+    [showPickup, showTeam, resolvedApi, sessionManager]);
   useEffect(() => () => pickup?.dispose(), [pickup]);
   const resolvedReleaseStore = useMemo(() => deliveryReleaseStore ?? new ExpoCourierDeliveryReleaseStore(), [deliveryReleaseStore]);
   const deliveryRelease = useMemo(() => new CourierDeliveryReleaseService(resolvedApi, sessionManager, resolvedReleaseStore, baseUrl ?? DEFAULT_BASE_URL), [resolvedApi, sessionManager, resolvedReleaseStore, baseUrl]);
