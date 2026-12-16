@@ -129,6 +129,12 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
 
 
+### Khóa yêu cầu trước khi đọc trạng thái
+
+[PickupRequestLock](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupRequestLock.java) dùng chung tại Workflow theo [thỏa thuận với Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7760734962). Sau kiểm quyền và Network, khóa theo ID yêu cầu, giữ nguyên qua mọi phiên bản. Đọc lại trong câu lệnh mới ở READ_COMMITTED rồi mới khóa từng kiện. Dùng CHANGE từ đầu cho mọi lệnh ghi, kể cả Booking, phân công, hủy và đổi lịch. READ chỉ dùng cho lượt đọc. Khóa không thay quyền truy cập hoặc kiểm tra phiên bản.
+
+PostgreSQL 18 cô lập đạt 4/4 ca và kiểm kiến trúc Java 24/24. Xác minh trực tiếp transaction thứ hai phải đợi, yêu cầu khác không bị chặn, chia sẻ lượt đọc, từ chối nâng khóa và từ chối khi mất khóa do rollback về savepoint. Còn nối writer và chứng minh đúng một kết quả nghiệp vụ khi hai lệnh tranh chấp trên V88 và V89.
+
 ### Lịch sử phân công trước khi hủy hoặc đổi lịch
 
 [PickupAssignmentHistory](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/PickupAssignmentHistory.java) dùng sau khi Workflow kiểm người gửi và đọc lại đúng yêu cầu dưới khóa độc quyền. Chỉ Booking mới ở phiên bản 1 được tạo mốc chưa phân công bằng FreshBooking trong cùng giao dịch. [LockedPickupHistory](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/LockedPickupHistory.java) đối chiếu nguồn ban đầu với Booking, Station và toàn bộ kiện. Đổi lịch phải giữ mốc này. Bất kỳ lần phân công nào, kể cả đã thu hồi, đều trả ASSIGNED. Thiếu mốc, dữ liệu không đầy đủ hoặc sai liên kết trả UNAVAILABLE. Đổi phiên giao dịch hoặc mất quyền phải hủy thao tác.

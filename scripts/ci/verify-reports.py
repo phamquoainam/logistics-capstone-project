@@ -1771,6 +1771,12 @@ REQUIRED[BASE + 'workflow.internal.web.PublicShipmentTrackingHttpTests'] = [
 ]
 REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += ['publicTrackingReferenceFreshUpgradeBackfillImmutablePrivilegesCollisionAndReplay']
 REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += ['shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency']
+REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += [
+    'pickupRequestLockSerializesChangesAndReleasesAfterCommit',
+    'pickupRequestLockSharesReadsAndDeniesUpgrades',
+    'pickupRequestLockRejectsWrongContextAndIsolation',
+    'pickupRequestLockChecksRollbackAndSavepointLoss',
+]
 REQUIRED[BASE + 'workflow.internal.web.ShipmentNoticesHttpTests'] = [
     'missingOrUnverifiedSourceNeverReturnsAnEmptyInboxOrZeroBadge',
     'personalInboxRechecksIdentityShipmentAndSourceBeforeReadAndMutation',

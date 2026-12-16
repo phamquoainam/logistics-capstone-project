@@ -19,6 +19,46 @@ import static org.junit.jupiter.api.Assertions.*;
 class PostgresTestcontainersTests {
     @Container static final PostgreSQLContainer POSTGRES=PostgresTestcontainersSupport.container();
 
+    @Test void pickupRequestLockSerializesChangesAndReleasesAfterCommit() throws Exception {
+        var db = PostgresTestcontainersSupport.database(POSTGRES);
+        try {
+            new com.elogistic.backend.workflow.internal.PickupRequestLockPostgresCases(db)
+                    .serializesChangesAndReleasesAfterCommit();
+        } finally {
+            com.elogistic.backend.testsupport.OwnedTestDatabase.release(db);
+        }
+    }
+
+    @Test void pickupRequestLockSharesReadsAndDeniesUpgrades() throws Exception {
+        var db = PostgresTestcontainersSupport.database(POSTGRES);
+        try {
+            new com.elogistic.backend.workflow.internal.PickupRequestLockPostgresCases(db)
+                    .sharesReadsAndDeniesUpgrades();
+        } finally {
+            com.elogistic.backend.testsupport.OwnedTestDatabase.release(db);
+        }
+    }
+
+    @Test void pickupRequestLockRejectsWrongContextAndIsolation() throws Exception {
+        var db = PostgresTestcontainersSupport.database(POSTGRES);
+        try {
+            new com.elogistic.backend.workflow.internal.PickupRequestLockPostgresCases(db)
+                    .rejectsWrongContextAndIsolation();
+        } finally {
+            com.elogistic.backend.testsupport.OwnedTestDatabase.release(db);
+        }
+    }
+
+    @Test void pickupRequestLockChecksRollbackAndSavepointLoss() throws Exception {
+        var db = PostgresTestcontainersSupport.database(POSTGRES);
+        try {
+            new com.elogistic.backend.workflow.internal.PickupRequestLockPostgresCases(db)
+                    .checksRollbackAndSavepointLoss();
+        } finally {
+            com.elogistic.backend.testsupport.OwnedTestDatabase.release(db);
+        }
+    }
+
     @Test void publicTrackingReferenceFreshUpgradeBackfillImmutablePrivilegesCollisionAndReplay()throws Exception {
         new com.elogistic.backend.workflow.internal.web.PublicTrackingReferencePostgresCases(POSTGRES).freshUpgradeBackfillImmutablePrivilegesCollisionAndReplay();
     }
