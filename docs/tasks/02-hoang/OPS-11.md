@@ -115,7 +115,9 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 Trong BC-077, [StationHandbackReview.inspectScan](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/StationHandbackReview.java) kiểm tra yêu cầu hiện hành, xác nhận của Courier, lần giao thất bại và người giữ trước khi đối chiếu nhãn. Chỉ đối chiếu một kiện thuộc tập chỉ định và chưa được quét. Kết quả `SCAN_CANDIDATE` chưa ghi quét, chưa đủ điều kiện cấp biên nhận. Chỉ `confirm` kiểm lại toàn bộ tập quét đã lưu để nhận hàng.
 
-[Chưa có nguồn đối chiếu nhãn từ Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7765750429). Khi thiếu nguồn, giữ chặn. Trạm chưa giữ kiện nên không dùng tra cứu tồn kho để xác minh.
+[Orders đã bàn giao phép so khớp nhãn](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7765876992). `inspectScan` đối chiếu nguyên mã trên nhãn trong giao dịch hiện hành. Với lượt quét đã lưu, kiểm lại SHA-256 của chuỗi UTF-8 gốc dưới dạng 64 ký tự hex thường. Khi ghi nhận trả, tất cả lượt quét phải qua kiểm tra này trước khi lập biên nhận. Gửi lại đúng lệnh đã hoàn tất chỉ đọc biên nhận gốc sau kiểm quyền.
+
+Trạm chưa giữ kiện nên không dùng tra cứu tồn kho để xác minh. Nguồn chỉ định phải ràng buộc đúng nhân viên có quyền xác nhận, yêu cầu, phiên bản trạm và giao dịch. Quyền đọc của Courier không cho phép đối chiếu nhãn. Chưa có nguồn chỉ định đã lưu và giao dịch ghi nhận trả thật.
 
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Return lifecycle
