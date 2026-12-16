@@ -100,7 +100,8 @@ public final class JdbcStationInventory implements StationInventory {
             return new Held(parcel,shipment,site,station,r.getObject("acceptance_id",UUID.class),r.getObject("scan_id",UUID.class),r.getTimestamp("occurred_at").toInstant(),r.getString("provenance"));
         }
         private static final String COLUMNS="""
-            SELECT c.*,a.shipment_id AS accepted_shipment,a.station_code AS accepted_station,a.site_id AS accepted_site,
+            SELECT c.parcel_id,c.shipment_id,c.acceptance_id,c.scan_id,c.station_code,c.actor_id,c.occurred_at,
+              a.shipment_id AS accepted_shipment,a.station_code AS accepted_station,a.site_id AS accepted_site,
               a.actor_id AS accepted_actor,a.occurred_at AS accepted_at,a.environment,a.provenance,
               s.shipment_id AS scanned_shipment,s.parcel_id AS scanned_parcel,s.site_id AS scanned_site,
               s.station_code AS scanned_station,s.actor_id AS scanned_actor,s.scanned_at
