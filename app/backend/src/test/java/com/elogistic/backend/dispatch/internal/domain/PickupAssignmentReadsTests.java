@@ -40,7 +40,7 @@ class PickupAssignmentReadsTests {
 
     private final PickupOrdersFixture orders = new PickupOrdersFixture(transaction, booked, PickupRequestReads.Purpose.RECEIVING);
     private StationScan scan(Binding parcel) {
-        return new StationScan(randomUUID(), new Receiving(collected.proofId(), station.id(), actor), parcel, now.plusSeconds(3600), booked.parcels().getFirst().equals(parcel) ? "scan-A" : "scan-B");
+        return new StationScan(randomUUID(), new Receiving(collected.proofId(), station.id(), actor), parcel, now.plusSeconds(3600), booked.parcels().getFirst().equals(parcel) ? PickupOrdersFixture.LEFT : PickupOrdersFixture.RIGHT);
     }
 
     private static Ref ref() { return new Ref(randomUUID(), 1); }
@@ -74,7 +74,7 @@ class PickupAssignmentReadsTests {
         assertEquals(MISSING_SCAN, currentForReceiving(orders, orders, source, transaction, target, List.of(scan(a))));
         assertEquals(EXACT_SET, currentForReceiving(orders, orders, source, transaction, target, List.of(scan(b), scan(a))));
         assertEquals(8, source.checks);
-        assertEquals(4, orders.checks);
+        assertEquals(7, orders.checks);
         var before = new StationScan(randomUUID(), scan(a).receiving(), a, now.minusSeconds(1));
         assertEquals(SOURCE_UNAVAILABLE, currentForReceiving(orders, orders, source, transaction, target, List.of(before, scan(b))));
         var foreign = new StationScan(randomUUID(), new Receiving(collected.proofId(), station.id(), randomUUID()), a, now);
@@ -176,8 +176,42 @@ class PickupAssignmentReadsTests {
         }
     }
 
-    private final Scan pending = new Scan(randomUUID(), target, a, left.barcode());
+    private String originalLabel(Binding parcel) {
+        return booked.parcels().getFirst().equals(parcel) ? "scan-A" : "scan-B";
+    }
+    private final Scan pending = new Scan(randomUUID(), target, a, originalLabel(a));
     private final Scanned observed = new Scanned(pending.key(), target, left.id(), a, left.observedAt());
+
+    @Test void reloadChecksStoredDigestsForEveryParcelBeforeSubmittingTheReceipt() {
+        var ledger = new Ledger();
+        assertEquals(saved, ledger.run(command));
+        assertEquals(2, orders.digestChecks);
+        assertEquals(1, ledger.writes);
+        assertEquals(saved, ledger.run(command));
+        assertEquals(2, orders.digestChecks);
+        assertEquals(1, ledger.writes);
+    }
+
+    @Test void substitutedOrMalformedStoredLabelCannotConfirmEvenWithTheOriginalScanIds() {
+        for (var digest : List.of(right.labelSha256(), left.labelSha256().toUpperCase(java.util.Locale.ROOT),
+                left.labelSha256() + " ", originalLabel(a), "0".repeat(64))) {
+            var ledger = new Ledger();
+            var changed = new StationScan(left.id(), left.receiving(), a, left.observedAt(), digest);
+            ledger.scans = List.of(right, changed);
+            assertThrows(IllegalStateException.class, () -> ledger.run(command));
+            assertEquals(0, ledger.writes);
+        }
+    }
+
+    @Test void unavailableRecordedLabelProviderCannotFallBackToRawScanAdmission() {
+        var ledger = new Ledger();
+        orders.unavailableDigest = true;
+        assertThrows(IllegalStateException.class, () -> ledger.run(command));
+        assertEquals(0, ledger.writes);
+        assertEquals(0, orders.digestChecks);
+        ledger.response = observed;
+        assertEquals(observed, ledger.scanOne(pending));
+    }
 
     @Test void singleScanBindsOnlyTheObservedParcelAndReplayDoesNotMoveCustody() {
         var ledger = new Ledger();
@@ -195,14 +229,14 @@ class PickupAssignmentReadsTests {
     @Test void differentLabelOrUnbookedParcelCannotBeAcceptedAsASingleScan() {
         var ledger = new Ledger();
         ledger.response = observed;
-        for (var invalid : List.of(new Scan(pending.key(), target, a, right.barcode()),
-                new Scan(pending.key(), target, b, left.barcode()),
-                new Scan(pending.key(), target, new Binding(a.parcelId(), randomUUID()), left.barcode()),
-                new Scan(pending.key(), target, a, left.barcode() + " ")))
+        for (var invalid : List.of(new Scan(pending.key(), target, a, originalLabel(b)),
+                new Scan(pending.key(), target, b, originalLabel(a)),
+                new Scan(pending.key(), target, new Binding(a.parcelId(), randomUUID()), originalLabel(a)),
+                new Scan(pending.key(), target, a, originalLabel(a) + " ")))
             assertThrows(IllegalStateException.class, () -> ledger.scanOne(invalid));
         assertEquals(0, ledger.writes);
         assertThrows(IllegalArgumentException.class, () -> new Scan(randomUUID(), target, a, " "));
-        assertFalse(pending.toString().contains(left.barcode()));
+        assertFalse(pending.toString().contains(originalLabel(a)));
     }
 
     @Test void freshObservationRequiresTheOriginalCommittedAttemptAndCurrentCourier() {

@@ -1963,6 +1963,9 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
     'onlyVerifiedLocalOrTestPickupCanEnterThePool',
 ]
 REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
+    'reloadChecksStoredDigestsForEveryParcelBeforeSubmittingTheReceipt',
+    'substitutedOrMalformedStoredLabelCannotConfirmEvenWithTheOriginalScanIds',
+    'unavailableRecordedLabelProviderCannotFallBackToRawScanAdmission',
     'singleScanBindsOnlyTheObservedParcelAndReplayDoesNotMoveCustody',
     'differentLabelOrUnbookedParcelCannotBeAcceptedAsASingleScan',
     'freshObservationRequiresTheOriginalCommittedAttemptAndCurrentCourier',
@@ -1998,7 +2001,7 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] 
     'missingMalformedOrOverdisclosedResponsesAreNeverEvidenceOfSuccess',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.PickupReceivingReviewTests'] = [
-    'verifiesRawCodesInTheReceivingViewForBothPartialAndCompleteScans',
+    'verifiesStoredDigestsInTheReceivingViewForBothPartialAndCompleteScans',
     'neitherSwappedNorMissingNorNormalizedLabelsCanConfirm',
     'oldProviderAndRevocationDuringScanFailClosedWithoutDisclosingForeignCodes',
     'readsCommittedPickupInsideTheReceivingCallbackAfterSlotEnd',

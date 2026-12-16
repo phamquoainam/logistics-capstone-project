@@ -45,9 +45,9 @@ public final class PickupInboundReconciliation {
         public boolean valid() { return present(proofId) && present(stationId) && present(actorId); }
     }
 
-    /** Keep the original input for the Orders check. Never derive it from the resolved parcel or log it. */
-    public record StationScan(UUID id, Receiving receiving, Binding parcel, Instant observedAt, String barcode) {
-        /** History need not disclose labels. Such a row is never sufficient for live confirmation. */
+    /** Only the original digest from the locked Station observation. Never derive it from a parcel ID. */
+    public record StationScan(UUID id, Receiving receiving, Binding parcel, Instant observedAt, String labelSha256) {
+        /** A legacy row without a digest is insufficient for live confirmation. */
         public StationScan(UUID id, Receiving receiving, Binding parcel, Instant observedAt) {
             this(id, receiving, parcel, observedAt, null);
         }

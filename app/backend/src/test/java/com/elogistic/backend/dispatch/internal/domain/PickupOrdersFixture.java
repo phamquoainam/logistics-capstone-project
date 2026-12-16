@@ -12,7 +12,10 @@ final class PickupOrdersFixture implements PickupRequestReads, PickupRequestRead
     private final Purpose expected;
     Result value;
     boolean revoke;
-    int checks;
+    int checks, digestChecks;
+    boolean unavailableDigest;
+    static final String LEFT = "db938e6e81518350bf902d5339ad04250f7ae6d02a5f8e000fe9e07ac53ecb73";
+    static final String RIGHT = "d4d3be66b4c5ceeedb28adb11e0e4d9b05747f388af516d39b66eadace488b82";
 
     PickupOrdersFixture(Object resource, Snapshot booked, Purpose expected) {
         this.resource = resource;
@@ -41,6 +44,17 @@ final class PickupOrdersFixture implements PickupRequestReads, PickupRequestRead
                 assertTrue(booked.parcels().contains(binding));
                 var expected = booked.parcels().getFirst().equals(binding) ? "scan-A" : "scan-B";
                 if (!expected.equals(code)) throw new IllegalArgumentException("PICKUP_SCAN_MISMATCH");
+            }
+            @Override public void requireRecordedReceivingScan(Object physical,
+                    com.elogistic.backend.orders.api.StationParcelReads.Binding binding, String digest) {
+                assertSame(resource, physical);
+                assertEquals(Purpose.RECEIVING, purpose);
+                assertTrue(read);
+                assertTrue(booked.parcels().contains(binding));
+                if (unavailableDigest) View.super.requireRecordedReceivingScan(physical, binding, digest);
+                digestChecks++;
+                var expected = booked.parcels().getFirst().equals(binding) ? LEFT : RIGHT;
+                if (!expected.equals(digest)) throw new IllegalArgumentException("PICKUP_SCAN_MISMATCH");
             }
             public void requireCurrent(Object r) {
                 assertSame(resource, r);

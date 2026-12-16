@@ -120,6 +120,20 @@ public interface PickupRequestReads {
         }
 
         /**
+         * Recheck an existing Courier scan only in currentForCollection. Dispatch supplies
+         * the persisted lowercase SHA-256 hex of the exact UTF-8 barcode and verifies
+         * provenance, actor, timing and completeness independently. Never admits a new scan.
+         */
+        default void requireRecordedCollectionScan(Object resource, Binding expected, String labelSha256) {
+            throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
+        }
+
+        /** Same digest contract for a separate Station scan, only in currentForReceiving. */
+        default void requireRecordedReceivingScan(Object resource, Binding expected, String labelSha256) {
+            throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
+        }
+
+        /**
          * Verify one raw Station scan inside currentForReceiving, before Station custody.
          * Dispatch still verifies the assigned Courier, committed collection proof,
          * current holder, scan timing and exact set. This check cannot transfer custody.

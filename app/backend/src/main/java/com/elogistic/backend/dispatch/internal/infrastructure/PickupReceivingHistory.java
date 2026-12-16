@@ -31,7 +31,7 @@ final class PickupReceivingHistory {
     record Lookup(UUID key) {}
     // Historical responses deliberately exclude raw labels, session credentials and customer information.
     record RecordedScan(UUID id, Receiving receiving, Binding parcel, Instant observedAt, String labelSha256) {
-        StationScan asScan() { return new StationScan(id, receiving, parcel, observedAt); }
+        StationScan asScan() { return new StationScan(id, receiving, parcel, observedAt, labelSha256); }
     }
     record Entry(UUID key, String operation, Target target, Instant proofCommittedAt,
                  Collected proof, List<Binding> booked, List<RecordedScan> scans, Receipt receipt) {}

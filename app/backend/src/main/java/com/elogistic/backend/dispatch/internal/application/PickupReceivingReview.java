@@ -81,14 +81,17 @@ public final class PickupReceivingReview {
                 view.requireReceivingScan(resource, pending.parcel(), pending.barcode());
                 return Result.SCAN_MATCH;
             } catch (IllegalArgumentException mismatch) {
+                if (!"PICKUP_SCAN_MISMATCH".equals(mismatch.getMessage())) throw mismatch;
                 return Result.UNEXPECTED_SCAN;
             }
         }
         for (var scan : facts.scans()) {
-            if (scan.barcode() == null || scan.barcode().isBlank()) return Result.SOURCE_UNAVAILABLE;
+            if (scan.labelSha256() == null || !scan.labelSha256().matches("[0-9a-f]{64}")) return Result.SOURCE_UNAVAILABLE;
             try {
-                view.requireReceivingScan(resource, scan.parcel(), scan.barcode());
+                view.requireRecordedReceivingScan(resource, scan.parcel(), scan.labelSha256());
+                view.requireCurrent(resource);
             } catch (IllegalArgumentException mismatch) {
+                if (!"PICKUP_SCAN_MISMATCH".equals(mismatch.getMessage())) throw mismatch;
                 return Result.UNEXPECTED_SCAN;
             }
         }
