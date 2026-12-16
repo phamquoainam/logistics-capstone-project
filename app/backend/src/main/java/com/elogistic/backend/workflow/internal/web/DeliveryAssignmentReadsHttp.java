@@ -48,6 +48,9 @@ public final class DeliveryAssignmentReadsHttp {
         };
     }
     private DeliveryAssignments.CourierAccess access(CourierAdmission.Context context){
+        return courierAccess(courier, context);
+    }
+    static DeliveryAssignments.CourierAccess courierAccess(CourierAdmission courier, CourierAdmission.Context context){
         return new DeliveryAssignments.CourierAccess(){
             public UUID accountId(){courier.requireCurrent(context);return context.actor().accountId();}
             public UUID sessionId(){courier.requireCurrent(context);return context.sessionId();}

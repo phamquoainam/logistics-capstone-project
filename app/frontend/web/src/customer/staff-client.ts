@@ -112,7 +112,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     if (purpose === 'FINANCE' && (!path.startsWith('finance-operations/charges') || method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     const current = await currentAccess(operator);
     const headers: Record<string, string> = { Authorization: 'Bearer ' + current.token };
-    if (purpose === 'OPERATIONS' && intake) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
+    if (purpose === 'OPERATIONS' && intake && !/^ops\/sites\/[a-f0-9-]{36}\/pickup-receiving(?:[/?]|$)/.test(path)) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
     if (method !== 'GET') {
       headers['X-CSRF-Token'] = await csrf(); headers['Idempotency-Key'] = requireId(key ?? '');
       if (assignment) {

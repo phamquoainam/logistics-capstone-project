@@ -1,0 +1,39 @@
+.sp-page .sp-context {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+  padding-block: .75rem;
+}
+.sp-page dt { font-weight: 600; margin-bottom: .3rem; }
+.sp-page dd, .sp-page code { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.sp-page time { display: block; font-variant-numeric: tabular-nums; }
+.sp-page progress { display: block; inline-size: 100%; block-size: .65rem; accent-color: var(--iw-navy, #0b2d5b); }
+.sp-page .sp-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding: .8rem 0; }
+.sp-page .sp-confirm p { margin: 0; max-width: 48ch; }
+.sp-page .st-scan-value { flex: 1 1 23rem; max-inline-size: 32rem; }
+.sp-page .st-scan-value input { font-variant-numeric: tabular-nums; }
+.sp-page [role="alert"], .sp-page form:has([aria-invalid="true"]) .st-scan-hint { color: #952f16; }
+.sp-page [aria-invalid="true"] { border-color: #952f16; }
+.sp-page .si-table tbody tr:focus-within { background: #f0f5fb; }
+.sp-page h2:focus-visible { outline: 2px solid #397ab4; outline-offset: .2rem; }
+@media (max-width: 52rem) {
+  .sp-page .si-table :is(table, caption, tbody, tr) { display: block; width: 100%; }
+  .sp-page .si-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .sp-page .si-table tr { border-top: 1px solid #dce2e9; padding-block: .7rem; }
+  .sp-page.st-receiving .si-table td,
+  .sp-page.st-receiving .st-incoming td:last-child {
+    display: flex; justify-content: space-between; gap: .75rem; align-items: baseline;
+    position: static; border: none; padding: .3rem 0; background: transparent;
+    white-space: normal; text-align: end; min-width: 0;
+  }
+  .sp-page .si-table td[data-field]::before {
+    content: attr(data-field); flex: 0 0 35%; text-align: start; color: #435975; font-weight: 600;
+  }
+  .sp-page .si-table td button { width: 100%; }
+  .sp-page .st-incoming .st-trip-summary { max-inline-size: none; }
+}
+@media (max-width: 35rem) {
+  .sp-page .sp-confirm button { width: 100%; }
+  .sp-page .sp-context { gap: .75rem; }
+}
