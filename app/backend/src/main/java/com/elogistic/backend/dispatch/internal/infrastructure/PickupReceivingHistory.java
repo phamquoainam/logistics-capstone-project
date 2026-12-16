@@ -84,6 +84,19 @@ final class PickupReceivingHistory {
         }
     }
 
+    private record Reply(boolean replayed, Entry entry) {}
+
+    static PickupReceivingCommands.Submission submitted(String raw, UUID actor, UUID site,
+                                                        PickupReceivingCommands.Input command) {
+        try {
+            var reply = JSON.readValue(raw, Reply.class);
+            var result = verify(reply.entry(), actor, site, command.key(), command.target(), command);
+            return new PickupReceivingCommands.Submission(result, reply.replayed());
+        } catch (RuntimeException invalid) {
+            throw unavailable();
+        }
+    }
+
     static Recovered decode(String value, UUID actor, UUID site, UUID key, Target selected) {
         return decode(value, actor, site, key, selected, null);
     }
@@ -91,7 +104,15 @@ final class PickupReceivingHistory {
     static Recovered decode(String value, UUID actor, UUID site, UUID key, Target selected,
                                     PickupReceivingCommands.Input input) {
         try {
-            var row = JSON.readValue(value, Entry.class);
+            return verify(JSON.readValue(value, Entry.class), actor, site, key, selected, input);
+        } catch (RuntimeException invalid) {
+            throw unavailable();
+        }
+    }
+
+    private static Recovered verify(Entry row, UUID actor, UUID site, UUID key, Target selected,
+                                    PickupReceivingCommands.Input input) {
+        try {
             var target = row.target();
             var receiving = new Receiving(target.proofId(), site, actor);
             var handoff = row.proof().handoff();

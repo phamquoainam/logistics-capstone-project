@@ -158,23 +158,31 @@ class PickupAssignmentReadsTests {
         Lookup prior = Absent.VERIFIED;
         List<StationScan> scans = List.of(right, left);
         Recovered response = saved;
-        int writes, scanReads;
+        int writes, scanReads, appends;
+        boolean replayedAtSubmit;
+        TrackingWriter writer = (resource, event, parcels) -> {
+            assertSame(transaction, resource);
+            assertEquals(tracking, event);
+            assertEquals(booked.parcels(), parcels);
+            assertThrows(UnsupportedOperationException.class, parcels::clear);
+            appends++;
+        };
         public Lookup lookup() { return prior; }
         public List<StationScan> lockedScans() {
             assertEquals(1, dispatch.reads);
             scanReads++;
             return scans;
         }
-        public Recovered submit() {
+        public Submission submit() {
             writes++;
             prior = new Recorded(response);
-            return response;
+            return new Submission(response, replayedAtSubmit);
         }
         Scanned scanOne(Scan selected) {
             return PickupReceivingCommands.scan(selected, this, orders, orders, dispatch, transaction);
         }
         Confirmed run(Command selected) {
-            return PickupReceivingCommands.confirm(selected, this, orders, orders, dispatch, transaction);
+            return PickupReceivingCommands.confirm(selected, this, writer, orders, orders, dispatch, transaction);
         }
     }
 
@@ -183,6 +191,42 @@ class PickupAssignmentReadsTests {
     }
     private final Scan pending = new Scan(randomUUID(), target, a, originalLabel(a));
     private final Scanned observed = new Scanned(pending.key(), target, left.id(), a, left.observedAt());
+
+    @Test void onlyFreshConfirmationAppendsOneExactTrackingSetOnTheOriginalTransaction() {
+        var ledger = new Ledger();
+        assertEquals(saved, ledger.run(command));
+        assertEquals(1, ledger.appends);
+        ledger.writer = null;
+        assertEquals(saved, ledger.run(command));
+        assertEquals(1, ledger.appends);
+        assertEquals(1, ledger.writes);
+        var concurrent = new Ledger();
+        concurrent.replayedAtSubmit = true;
+        assertEquals(saved, concurrent.run(command));
+        assertEquals(1, concurrent.writes);
+        assertEquals(0, concurrent.appends);
+        var scan = new Ledger();
+        scan.response = observed;
+        assertEquals(observed, scan.scanOne(pending));
+        assertEquals(0, scan.appends);
+    }
+
+    @Test void noTrackingAppendBeforeValidatedReceiptAndNoFallbackOnWriterFailure() {
+        var missing = new Ledger();
+        missing.writer = null;
+        assertThrows(IllegalStateException.class, () -> missing.run(command));
+        assertEquals(0, missing.writes);
+        var other = new Ledger();
+        other.response = new Confirmed(command.key(), target, receipt,
+                new Tracking(randomUUID(), randomUUID(), tracking.stationCode(), actor, "TEST", receipt.confirmedAt()));
+        assertThrows(IllegalStateException.class, () -> other.run(command));
+        assertEquals(0, other.appends);
+        var failed = new Ledger();
+        failed.writer = (tx, event, rows) -> { failed.appends++; throw new IllegalStateException("ORDERS_DENIED"); };
+        assertEquals("ORDERS_DENIED", assertThrows(IllegalStateException.class, () -> failed.run(command)).getMessage());
+        assertEquals(1, failed.writes);
+        assertEquals(1, failed.appends);
+    }
 
     @Test void reloadChecksStoredDigestsForEveryParcelBeforeSubmittingTheReceipt() {
         var ledger = new Ledger();

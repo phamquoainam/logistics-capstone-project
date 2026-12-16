@@ -1969,6 +1969,8 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
     'onlyVerifiedLocalOrTestPickupCanEnterThePool',
 ]
 REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
+    'onlyFreshConfirmationAppendsOneExactTrackingSetOnTheOriginalTransaction',
+    'noTrackingAppendBeforeValidatedReceiptAndNoFallbackOnWriterFailure',
     'reloadChecksStoredDigestsForEveryParcelBeforeSubmittingTheReceipt',
     'substitutedOrMalformedStoredLabelCannotConfirmEvenWithTheOriginalScanIds',
     'unavailableRecordedLabelProviderCannotFallBackToRawScanAdmission',
@@ -2011,6 +2013,7 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingRowsTests'] = [
     'receiptIsHistoricalAndCannotExposeTheOriginalCommandOrCurrentHolder',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] = [
+    'writeDispositionIsRequiredAndNeverStoredInsideHistory',
     'onlyConfirmationCarriesTheOriginalEventIdentity',
     'trackingMustBindTheSameShipmentActorAndConfirmationInstant',
     'exactLabelDigestBindsScanReplayAndNeverEscapesThePrivateLookup',

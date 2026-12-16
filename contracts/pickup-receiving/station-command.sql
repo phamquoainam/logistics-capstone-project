@@ -229,7 +229,8 @@ BEGIN
                                                      jsonb_build_object('key',p_key));
         IF admission IS DISTINCT FROM dispatch.pickup_receiving_admit(p_actor,p_session,p_auth,p_environment,p_site,TRUE)
         THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501'; END IF;
-        RETURN result_entry;
+        -- The receipt stays immutable. A retry never asks Orders for another event.
+        RETURN jsonb_build_object('replayed',true,'entry',result_entry);
     END IF;
     BEGIN
         proof:=(p_input->>'proofId')::uuid;
@@ -306,7 +307,7 @@ BEGIN
         p_operation,proof,p.attempt_version,digest,stamp);
     IF admission IS DISTINCT FROM dispatch.pickup_receiving_admit(p_actor,p_session,p_auth,p_environment,p_site,TRUE)
     THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501'; END IF;
-    RETURN result_entry;
+    RETURN jsonb_build_object('replayed',false,'entry',result_entry);
 END $$;
 REVOKE ALL ON FUNCTION dispatch.pickup_receiving_command(uuid,uuid,bigint,uuid,text,uuid,uuid,text,jsonb)
     FROM PUBLIC,"${runtimeRole}";

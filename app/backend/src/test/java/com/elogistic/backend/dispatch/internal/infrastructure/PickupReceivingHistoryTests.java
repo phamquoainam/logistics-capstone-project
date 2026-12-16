@@ -118,6 +118,25 @@ class PickupReceivingHistoryTests {
                 List.of(first, last), receipt, value));
     }
 
+    @Test void writeDispositionIsRequiredAndNeverStoredInsideHistory() {
+        var input = new Command(key, target, List.of(first.id(), last.id()));
+        var original = row(CONFIRM, List.of(first, last), receipt);
+        for (var replayed : List.of(true, false)) {
+            var raw = "{\"replayed\":" + replayed + ",\"entry\":" + original + "}";
+            var result = PickupReceivingHistory.submitted(raw, clerk, site, input);
+            assertEquals(replayed, result.replayed());
+            assertEquals(read(original), result.result());
+            reject(raw);
+        }
+        for (var prefix : List.of("", "\"replayed\":null,", "\"replayed\":0,", "\"replayed\":\"false\",",
+                "\"replayed\":true,\"replayed\":false,", "\"replayed\":true,\"extra\":1,")) {
+            var raw = "{" + prefix + "\"entry\":" + original + "}";
+            var error = assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.submitted(raw, clerk, site, input));
+            assertNull(error.getCause());
+        }
+        assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.submitted(original, clerk, site, input));
+    }
+
     @Test void onlyConfirmationCarriesTheOriginalEventIdentity() {
         reject(JSON.writeValueAsString(new Entry(key, SCAN, target, committed, proof, List.of(a, b),
                 List.of(first), null, tracking)));

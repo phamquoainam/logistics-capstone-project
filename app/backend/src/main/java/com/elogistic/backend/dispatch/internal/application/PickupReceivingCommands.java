@@ -10,6 +10,7 @@ import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliatio
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Recovered;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Scanned;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Tracking;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.util.List;
 import java.util.UUID;
@@ -58,11 +59,19 @@ public final class PickupReceivingCommands {
     public enum Absent implements Lookup { VERIFIED }
     public record Recorded(Recovered result) implements Lookup {}
 
+    /** The command owner decides this under the original operation-key lock. Never persist it on the receipt. */
+    public record Submission(Recovered result, boolean replayed) {}
+
+    /** Orders writes the one shipment event and its exact parcel set in this physical transaction. */
+    @FunctionalInterface public interface TrackingWriter {
+        void append(Object resource, Tracking event, List<Binding> parcels);
+    }
+
     /** Issued for this command only. Retain the private lock and validation through commit. */
     public interface Store {
         Lookup lookup();
         List<StationScan> lockedScans();
-        Recovered submit();
+        Submission submit();
     }
 
     /** A historical scan lookup must bind the original label digest before returning Recorded. */
@@ -75,7 +84,9 @@ public final class PickupReceivingCommands {
 
         var review = PickupAssignmentReads.inspect(orders, access, dispatch, resource, command.target(), List::of, command);
         if (review.result() != Result.SCAN_MATCH || review.facts() == null) throw unavailable();
-        var result = exact(command, store.submit());
+        var submitted = store.submit();
+        if (submitted == null) throw unavailable();
+        var result = exact(command, submitted.result());
         if (result.observedAt().isBefore(review.committedAt())) throw unavailable();
         return result;
     }
@@ -87,12 +98,12 @@ public final class PickupReceivingCommands {
         return scan;
     }
 
-    public static Confirmed confirm(Command command, Store store, PickupRequestReads orders,
+    public static Confirmed confirm(Command command, Store store, TrackingWriter writer, PickupRequestReads orders,
                                     PickupRequestReads.Access access, Source dispatch, Object resource) {
         if (command == null || store == null || resource == null) throw unavailable();
         var prior = store.lookup();
         if (prior instanceof Recorded recorded) return requireExactConfirmation(command, recorded.result());
-        if (prior != Absent.VERIFIED) throw unavailable();
+        if (prior != Absent.VERIFIED || writer == null) throw unavailable();
 
         var target = command.target();
         var inspection = PickupAssignmentReads.inspect(orders, access, dispatch, resource, target, store::lockedScans, null);
@@ -100,10 +111,13 @@ public final class PickupReceivingCommands {
         var facts = inspection.facts();
         var ids = facts.scans().stream().map(StationScan::id).sorted().toList();
         if (!command.scanIds().equals(ids)) throw unavailable();
-        var result = requireExactConfirmation(command, store.submit());
+        var submitted = store.submit();
+        if (submitted == null) throw unavailable();
+        var result = requireExactConfirmation(command, submitted.result());
         var receiving = new Receiving(target.proofId(), target.station().id(), target.actorId());
         if (!PickupInboundReconciliation.matchesReceipt(result.receipt(), receiving, facts.proof(),
                 facts.selected().parcels(), facts.scans())) throw unavailable();
+        if (!submitted.replayed()) writer.append(resource, result.tracking(), List.copyOf(facts.selected().parcels()));
         return result;
     }
 
