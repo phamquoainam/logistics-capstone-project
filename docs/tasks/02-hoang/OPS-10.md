@@ -217,18 +217,23 @@ PostgreSQL 18 cô lập đã xác thực 88 migration đến bản ghép V90. Ha
 
 #### Bộ lọc Operations cho DSP-02
 
-[Phần Identity của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/commit/a5ffaed42c70745c3962d6034410acc3befc6d25) chỉ cho qua hai cặp phương thức và đường dẫn của [đề nghị phân công đầu tiên](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7769978562).
+[Phần Identity của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/commit/a5ffaed42c70745c3962d6034410acc3befc6d25) ban đầu cho qua hai cặp phương thức và đường dẫn của [đề nghị phân công đầu tiên](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7769978562).
 
-| Phương thức | Đường dẫn sau `/api/v1/ops/sites/{siteId}/pickup-requests/{requestId}` | Mục đích |
+| Phương thức | Đường dẫn sau `/api/v1/ops/sites/{siteId}/pickup-requests` | Mục đích |
 |---|---|---|
-| POST | `/assignments` | Tạo phân công đầu tiên, cần CSRF của phiên Operations |
-| GET | `/assignments/commands/{operationKey}` | Tra cứu theo khóa lệnh đã gửi |
+| GET | Đường dẫn gốc | Danh sách yêu cầu đủ điều kiện tại Station |
+| POST | `/{requestId}/assignments` | Tạo phân công đầu tiên, cần CSRF của phiên Operations |
+| GET | `/{requestId}/assignments/commands/{operationKey}` | Tra cứu theo khóa lệnh đã gửi |
 
 Cờ `shipping.pilot.pickup-assignment-enabled` mặc định tắt. Để khởi tạo cần Operations hợp lệ, Pickup bật, cùng môi trường LOCAL/TEST giữa Operations, Admin và Shipping, phiên bản policy Booking không rỗng, không có khoảng trắng hai đầu và tối đa 64 ký tự. Bộ lọc kiểm lại cấu hình, môi trường và phiên bản gốc. Kiểm tra Courier đích dùng cùng điều kiện tại thời điểm kiểm và trước commit. Cờ nhận tại Station và hai cờ của Courier độc lập.
 
 Bộ lọc không cấp quyền địa điểm. Controller và Workflow của Triết vẫn phải kiểm tra phiên bản, khóa lệnh, đầu vào, tài khoản và quyền trên cùng Station. Chưa nghiệm thu qua HTTP với dữ liệu thật.
 
 Ngày 16/12/2026, 64 kiểm thử Maven và 3 kiểm thử danh mục CI đạt. Ghép mã [DSP-02](https://github.com/phamquoainam/logistics-capstone-project/commit/76eedd05c55ca9402d2052e7a3ffbbf910a47a6c) với [Booking](https://github.com/phamquoainam/logistics-capstone-project/commit/68cac06daf33daa8ec83a645ce89d5c97303539b), 14 kiểm thử liên quan đạt. Một ca MockMvc cô lập đi qua bộ lọc, controller và workflow thật với phiên và cổng lệnh giả lập. POST và GET trả cùng biên nhận, chỉ POST ghi nhận thao tác. Cả hai yêu cầu gửi `If-Match` là phiên bản request trong dấu ngoặc kép. GET truyền đúng `stationVersion` và `courierId` qua query, không gửi `Idempotency-Key`. Chưa nghiệm thu Web, phân công PostgreSQL hay quyền trên target chung.
+
+[Client Operations](https://github.com/phamquoainam/logistics-capstone-project/commit/0c61c4293b5d18468a8d51c353dc3de4accef444) dùng `pickupAssignmentRequest(selection, parse, method)`. Lựa chọn gồm mã và phiên bản Station, mã và phiên bản request, mã Courier và khóa lệnh. Giữ nguyên lựa chọn đầu tiên để tra cứu khi chưa rõ kết quả POST. Client kiểm tra tài khoản và môi trường sau khi lấy khóa phiên. Gặp phản hồi ghi không đọc được thì trả `OUTCOME_UNKNOWN`, không tự ghi lại. Kiểm thử Web liên quan đạt 51/51.
+
+[Tra danh sách theo Station](https://github.com/phamquoainam/logistics-capstone-project/commit/93c5b6584b47c308e4bf7c97a8fd44e783a0892b) bổ sung riêng GET tại đường dẫn gốc của danh sách theo [bàn giao của Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770323514). Dùng `operationsRequest` để đọc JSON. Triết kiểm tra query và quyền `SITE_READ` cùng `PICKUP_ASSIGNMENT_READ` tại Station, không yêu cầu quyền ghi. Chỉ hiển thị yêu cầu còn mở chưa phân công khi Orders và Dispatch cùng xác nhận. Kiểm thử sau thay đổi này đạt 8/8 Java và 21/21 Web, TypeScript và ESLint đạt. Các bộ kiểm thử có ca trùng. Chưa xác minh controller danh sách hay giao diện trên dữ liệu thật.
 
 #### Nhận hàng lấy tận nơi trên Web Operations
 
