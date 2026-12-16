@@ -1,5 +1,29 @@
 # Spec 030 — capstone-e2e-hardening-release
 
+<a id="release-v1"></a>
+## Nghiệm thu ArgoPost v1.0
+
+Giữ toàn bộ quan hệ L003–L029 và tiêu chí full spec bên dưới. Áp dụng
+[phạm vi 17/12/2026](../../docs/tasks/README.md#release-v1) theo từng năng lực cần
+chứng minh trên cùng revision tương thích. Không đánh dấu cả spec hoặc toàn bộ
+Group A/B đạt chỉ vì release này đạt.
+
+| Hợp đồng | Bằng chứng tối thiểu của v1.0 |
+|---|---|
+| L003–L009 | Account/Merchant, địa chỉ, dịch vụ, giá, đơn, thanh toán, fulfillment, nhãn và Tracking có phân quyền. Kiểm cả lịch sử. |
+| L010–L016 | Pickup, J3, Station, Hub, vận chuyển, Assignment, giao thành công/thất bại, POD, bàn giao và nhận hoàn. |
+| L017, L018, L019 | Thu, nộp, kiểm đếm và đối soát COD, chênh lệch, chi mô phỏng và Statement. L018 giữ nguồn cước, khấu trừ, điều chỉnh và hoàn cước bắt buộc. Hoãn tín dụng, hóa đơn và công nợ nâng cao. |
+| L020, L021 | Ticket và SLA cơ bản. L021 giữ intake, evidence, liên kết nghiệp vụ, đọc có quyền và chặn chi trái phép. Điều tra nâng cao, duyệt và chi bồi thường sang v1.1. |
+| L022–L024 | L022 giữ API nội bộ và cách ly client. L023 kiểm import Excel và CSV. L024 giữ Network, Station và cách ly Partner. Hoãn credential/Webhook bên ngoài và Workspace Partner dương trong giới hạn học thuật. |
+| L025–L029 | Mạng, tuyến và GPS, kiểm soát rủi ro bắt buộc, quản trị, audit, Health, thông báo, Team Read và phục hồi Mobile. Hoãn dự báo, scoring và quản lý đội nâng cao. |
+
+Đối chiếu [J-AB-01 đến J-AB-10](../../docs/portal/journeys.md#release-v1).
+Kiểm M6-05 trên fresh install và upgrade, restart, restore, persistence và regression.
+Kiểm M6-06 qua Public, Customer, Operations, Business & Finance, Administration và
+Courier Mobile. Giữ kiểm thử từ chối, tải, bảo mật, RQ1–RQ4 và
+[tiêu chí học thuật](../../docs/quality/traceability.md#academic-v1). Thiếu chứng cứ
+hoặc chưa rõ yêu cầu bên ngoài phải ghi đúng giới hạn, không tự miễn.
+
 Alias lịch sử logical `L030`. CANONICAL_TARGET / NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION. Owner accountable: `platform`; từng BC giữ DML owner riêng.
 
 ## Outcome và boundary

@@ -1,5 +1,12 @@
 # Runtime Testing — Docker Compose + Web/Mobile + PostgreSQL
 
+Với [M5–M6 v1.0](README.md#release-v1), ghi riêng kết quả từng ca đang áp dụng và
+kiểm tra từ chối còn giữ của luồng hoãn. Mỗi hành trình dùng cùng target, cohort,
+IDs, nguồn và revision tương thích. Chia sẻ bằng chứng giữa ba thành viên. Không
+ghép dữ liệu khác DB hay suy kết quả từ seed. Kiểm mất phản hồi, restart, replay,
+thu hồi và sai phiên bản trên các thao tác liên quan. M6-05/06 vẫn cần restore,
+regression, sáu portal và [các kiểm chứng độc lập](../quality/traceability.md#academic-v1).
+
 **Mỗi task phải chạy runtime thật trước DONE.** Đây là hướng dẫn chung, tránh lặp trong 48 đặc tả. Baseline đã đối chiếu tại developbbfce11; [compose.yaml](../../compose.yaml) có web, backend, postgres, migrate, material, bind-local, bind-admin, mail, scanner. Default Web HTTPSlocalhost5443, Mailpit loopback8025; backend dùng identity,customer,postgres. Không có automatic business/staff accounts; dùng scripts/bootstrap có sẵn theo role được phép, không ghi credential vào docs.
 
 ## 1. Chuẩn bị

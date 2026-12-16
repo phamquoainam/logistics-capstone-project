@@ -1,5 +1,31 @@
 # Traceability Matrix (living document)
 
+<a id="academic-v1"></a>
+## Đối chiếu học thuật và sản phẩm v1.0 · 17/12/2026
+
+[Requirements Catalog](../domain/requirements-catalog.md) và [AC-01 đến AC-08](acceptance.md)
+giữ các yêu cầu đồ án. [Task Directory](../tasks/README.md#release-v1) quy định
+năng lực bắt buộc của sản phẩm và phần nâng cao hoãn. Bảng này mô tả chứng cứ cần
+đối chiếu, không ghi trạng thái thực hiện hoặc xác nhận nghiệm thu.
+
+| Yêu cầu bắt buộc | Hành trình và chứng cứ |
+|---|---|
+| FR-M04 | M5.4-03, J-AB-05. Import Excel, preview, lỗi từng dòng, chống trùng. Tái dùng CSV đã có cho phần tương thích, chứng minh Excel riêng. |
+| FR-M07, FR-M09 | J-AB-04/05, M6-06. Số dư, lịch sử, nạp VNPay Sandbox, Quote còn hạn, thu cước và giữ đủ tồn WMS khi áp dụng. Thử thiếu tiền, thiếu hàng, lệnh trùng, kết quả chưa rõ. UNPAID của pilot không chứng minh đã thanh toán. |
+| FR-W01, FR-W02, FR-W03 | M5.1-01, J-AB-05/10. Chủ hàng, SKU, kho/vị trí, nhận, QC, putaway, biến động, giữ/giải phóng và pick/pack/xuất đúng đơn. |
+| FR-W04, FR-W05, FR-W06, FR-W07, FR-W08 | M5.2-03, M6-06. Scan Hub, Manifest, bàn giao, cảnh báo lưu Hub, chứng từ chuyển vị trí, kiểm kê/chênh lệch, quyền điều chỉnh riêng và nhập hoàn hoặc cách ly chống trùng. |
+| FR-D03, FR-D04, FR-D05, FR-S03 | J-AB-10, M6-06. Tạo, chỉnh, xác nhận và lưu phiên bản tuyến, GPS trong phiên, độ mới và xử lý ngoại lệ. |
+| FR-F04, FR-AD03 | M5.3-04/05/06 và M6-03. Chi mô phỏng, hoàn cước, điều chỉnh, truy vết audit và tác vụ lỗi. Thử xử lý thủ công hoặc retry có quyền, lý do, lịch sử và chống trùng. |
+| AC-01, AC-02, AC-03 | M6-06. Đối chiếu P0, tạo/import → địa chỉ → tính và thu cước → kho → điều phối và trung chuyển → tuyến/GPS → POD → thông báo → thu, nộp và đối soát COD. Kiểm riêng bất biến số dư, sổ, tồn, trạng thái, Assignment, Quote và kỳ đóng. |
+| AC-04, AC-05, AC-06, AC-07 | M6-05/06. Kiểm chức năng, bảo mật, đồng thời, tích hợp, [tải và phục hồi](non-functional-requirements.md), môi trường Chương 6, Compose tái lập, upgrade, restart, restore, đặc tả, mô hình, truy vết và kết quả trên SHA thực. |
+| AC-08 | [Spec030](../../specs/030-capstone-e2e-hardening-release/spec.md#release-v1). RQ1 so sánh DB với khóa Redis bổ trợ khi cạnh tranh. RQ2 so pricing không cache, lạnh, nóng, đổi giá và mất cache. RQ3 đo retry, trùng, đảo thứ tự và restart với outbox/inbox so baseline. RQ4 so tuyến baseline và solver cùng ma trận, ràng buộc, quãng đường, thời gian và tính hợp lệ. Báo cả kết quả không đạt. |
+
+**Thiếu chứng cứ** nghĩa là chưa có kết quả tương thích cho yêu cầu, kể cả khi đã có code.
+**Chưa rõ yêu cầu bên ngoài** áp dụng khi chưa xác định được ràng buộc của hồ sơ gốc
+(xem [inventory](../reconciliation/v3/inventory.md)). Báo Nam nếu ảnh hưởng luồng dương
+Partner, bồi thường hoặc Enterprise. Khi bắt buộc, giữ phần cần thiết. Không suy ra
+miễn trừ từ thiếu DOCX, fixture, role matrix hay kết quả của luồng khác.
+
 ## FIN-02 · Báo giá Business và số tiền COD, 16/12/2026
 
 [Quy tắc Booking](../../specs/017-cod-collection-cashier-remittance/design.md#báo-giá-và-đặt-đơn-business-drop-off)
