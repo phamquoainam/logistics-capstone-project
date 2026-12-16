@@ -25,8 +25,9 @@ class BusinessCodQuotePolicyTests {
         String denied;
         boolean revoked;
         UUID target = facility;
+        UUID account = actor;
         public UUID organizationId() { return merchant; }
-        public UUID actorAccountId() { return actor; }
+        public UUID actorAccountId() { return account; }
         public UUID requestId() { return request; }
         public void requireCurrent() { if (revoked) throw new SecurityException(); }
         public void requirePermission(String permission, UUID site) {
@@ -76,6 +77,16 @@ class BusinessCodQuotePolicyTests {
         access.denied = null;
         access.revoked = true;
         assertThrows(SecurityException.class, () -> atBooking(access, quote, policy, stored, now));
+    }
+
+    @Test void sameMerchantPermissionsCannotSubstituteAnotherQuoteCreator() {
+        var selection = atQuote(access, quote, policy, 5000, now);
+        access.account = randomUUID();
+        assertAll(
+                () -> assertThrows(IllegalStateException.class, () -> atQuote(access, quote, policy, 5000, now)),
+                () -> assertThrows(IllegalStateException.class, () -> atBooking(access, quote, policy, selection, now)));
+        access.account = actor;
+        assertEquals(5000, atBooking(access, quote, policy, selection, now).minorUnits());
     }
 
     @Test void deniesOtherMerchantFacilityAndPreparationRevision() {

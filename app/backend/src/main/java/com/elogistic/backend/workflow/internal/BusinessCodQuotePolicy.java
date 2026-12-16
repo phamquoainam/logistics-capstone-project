@@ -74,7 +74,9 @@ final class BusinessCodQuotePolicy {
 
     private static void requireCurrent(BusinessObligations.Access access, Quote quote, Policy policy, Instant now) {
         access.requireCurrent();
-        if (quote == null || quote.organizationId() == null || !quote.organizationId().equals(access.organizationId()))
+        // Match BusinessQuotes.consume before accepting or disclosing an amount.
+        if (quote == null || quote.organizationId() == null || !quote.organizationId().equals(access.organizationId())
+                || quote.creatorAccountId() == null || !quote.creatorAccountId().equals(access.actorAccountId()))
             throw new IllegalStateException("COD_SCOPE_INVALID");
         UUID facility = quote.facilityId();
         access.requirePermission("shipment.draft.read", facility);

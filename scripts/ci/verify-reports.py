@@ -1154,6 +1154,7 @@ REQUIRED[BASE + 'workflow.internal.BusinessCodQuotePolicyTests'] = [
     'zeroNegativeExcessAndOverflowSizedAmountsAreRejected',
     'changingAmountRequiresANewQuoteAndCannotReplaceTheFrozenSelection',
     'rechecksEveryCurrentPermissionOnQuoteAndBooking',
+    'sameMerchantPermissionsCannotSubstituteAnotherQuoteCreator',
     'deniesOtherMerchantFacilityAndPreparationRevision',
     'requiresAValidUnconsumedDropOffQuoteAndCurrentPolicy',
 ]
