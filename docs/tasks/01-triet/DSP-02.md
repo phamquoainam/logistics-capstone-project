@@ -111,6 +111,12 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Tìm theo mã yêu cầu
+
+Triết · 16/12 · LOCAL/TEST SOURCE/TEST. [Web Dispatcher](../../../app/frontend/web/src/customer/StationPickupDispatch.tsx) chỉ hiển thị bộ lọc mã khi bật cả `VITE_PICKUP_DISPATCH=1` và `VITE_PICKUP_REQUEST_SEARCH=1`. Giữ mặc định tắt đến khi ghép [nguồn Orders của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7774383342). GET danh sách gửi thêm `requestId` là UUID đầy đủ, giữ ngày tại trạm và bỏ mốc phân trang. Không gửi mã sai, không nhận kết quả khác mã hoặc có trang tiếp. Giữ bộ lọc khi quay lại danh sách, xóa mã khi đổi trạm.
+
+TypeScript, ESLint phần thay đổi và 15/15 ca Web đạt. Edge dùng API mô phỏng ở 390 và 1280 px, đạt 21/21 khi bật và 19/19 khi tắt tìm mã. Bản thử Dispatch/API ngoài nhánh đạt 328/328 ca Java với chữ ký Orders tạm, chưa ghép implementation hoặc nghiệm thu truy vấn PostgreSQL. Không lọc cục bộ trên một trang rồi kết luận yêu cầu không tồn tại.
+
 ### Đổi người và lượt quét đầu chạy đồng thời
 
 Triết · 16/12 · PR144 · LOCAL/TEST SOURCE/TEST. PostgreSQL 18 cô lập trên `14724ec8`, ghép nguồn kiểm thử của Nam và Hoàng, V90 và ứng viên V92. Giữ khóa yêu cầu, chờ cả hai giao dịch bị chặn trực tiếp hoặc gián tiếp qua khóa Station rồi thả khóa. Kiểm cả kết quả từng lệnh và dữ liệu đã commit.

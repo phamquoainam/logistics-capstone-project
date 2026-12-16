@@ -4,6 +4,7 @@ import { assignmentSite as site, assignmentId as id, assignmentCourier as actor,
 
 // Offline display fixtures only. No live staff session, assignment or owner address.
 const enabled = process.env.VITE_PICKUP_DISPATCH === '1';
+const searchEnabled = process.env.VITE_PICKUP_REQUEST_SEARCH === '1';
 const courier = '55555555-5555-4555-8555-555555555555';
 const alternate = '77777777-7777-4777-8777-777777777777';
 const changedId = '88888888-8888-4888-8888-888888888888';
@@ -79,10 +80,11 @@ async function prepare(page: Page) {
       const second = path.includes(other);
       const row = { requestId: id, requestVersion: 4, start: '2026-12-16T01:00:00Z', end: '2026-12-16T02:00:00Z',
         zone: 'Asia/Ho_Chi_Minh', locality: second ? 'Khu vực Nam' : 'Khu vực trung tâm', administrativeArea: 'Tỉnh mẫu', parcelCount: 2 };
-      const filtered = url.searchParams.has('date');
+      const exact = url.searchParams.get('requestId');
+      const filtered = !exact && url.searchParams.has('date');
       const last = url.searchParams.has('afterRequestId');
       return reply({ stationId: second ? other : site, stationVersion: second ? 2 : 1,
-        items: state.assigned || filtered && !last ? [] : [state.extra ? { ...row, addressLine: 'Không hiển thị' } : row],
+        items: state.assigned || filtered && !last || exact && exact !== id ? [] : [state.extra ? { ...row, addressLine: 'Không hiển thị' } : row],
         next: filtered && !last ? { requestId: actor, recordedAt: '2026-12-16T00:00:00.123456Z' } : null });
     }
     return reply({ code: 'RESOURCE_NOT_FOUND' },404);
@@ -108,6 +110,7 @@ if (enabled) for (const width of [390, 1280]) test('Dispatcher reads a Station-l
   await expect(page.getByText('08:00')).toBeVisible();
   await expect(page.getByText(id)).toBeVisible();
   await expect(page.getByText('1 yêu cầu · 2 kiện trên trang này')).toBeVisible();
+  if (!searchEnabled) await expect(page.getByRole('searchbox', { name: 'Mã yêu cầu' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   expect(await page.locator('.pd-list .si-table').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   expect(await page.getByText(id).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -124,6 +127,36 @@ if (enabled) for (const width of [390, 1280]) test('Dispatcher reads a Station-l
   await page.getByRole('button', { name: 'Xóa ngày' }).click();
   await expect(page.getByText('Khu vực Nam')).toBeVisible();
   await expect(page.getByText('Khu vực trung tâm')).toHaveCount(0);
+});
+
+if (enabled && searchEnabled) for (const width of [390,1280]) test('find a request across pages and keep the selection at ' + width, async ({ page }, info) => {
+  await page.setViewportSize({ width, height: 860 });
+  const { calls } = await prepare(page);
+  await page.getByLabel('Ngày lấy hàng').fill('2026-12-16');
+  await page.getByRole('button', { name: 'Trang sau' }).click();
+  await expect(page.getByText('Khu vực trung tâm')).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Mã yêu cầu' });
+  const before = calls.length;
+  await search.fill('missing');
+  await expect(search).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('button', { name: /Phân công yêu cầu/ })).toHaveCount(0);
+  expect(calls).toHaveLength(before);
+  await search.fill(other);
+  await expect(page.getByText(/Không có yêu cầu chờ phân công/)).toBeVisible();
+  await search.fill(' ' + id.toUpperCase() + ' ');
+  await expect(page.getByText('Khu vực trung tâm')).toBeVisible();
+  expect(calls.at(-1)?.searchParams.get('requestId')).toBe(id);
+  expect(calls.at(-1)?.searchParams.get('date')).toBe('2026-12-16');
+  expect(calls.at(-1)?.searchParams.has('afterRequestId')).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({ path: info.outputPath('search-' + width + '.png'), fullPage: true });
+  await page.getByRole('button', { name: /Phân công yêu cầu/ }).click();
+  await page.getByRole('button', { name: 'Về danh sách' }).click();
+  await expect(search).toHaveValue(id);
+  await page.getByLabel('Trạm lấy hàng').selectOption(other);
+  await expect(page.getByText(/Trang này không có/)).toBeVisible();
+  await expect(search).toHaveValue('');
+  expect(calls.at(-1)?.searchParams.has('requestId')).toBe(false);
 });
 
 if (enabled) for (const width of [390,1280]) test('choose, confirm and recover the original command at ' + width, async ({ page }, info) => {

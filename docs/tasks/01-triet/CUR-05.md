@@ -109,6 +109,10 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Đối chiếu độc lập tại Station sau khi đổi người
+
+[Hoàng xác nhận tích hợp CUR-05 với OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7774549878) trên PR144 `86d3c3b2` và PR217 `2e5eea40`. PostgreSQL 18.6 cô lập, lô Business. Người cũ nhận 409 cho khóa chưa dùng, người khác nhận 404. Courier mới quét và xác nhận đủ hai kiện ở custody v1. Station nhận thiếu bị chặn, nhận đủ chuyển cả hai sang SITE v2. Phát lại giữ biên nhận, một sự kiện AT_STATION và hai sự kiện kiện hàng. Hết grant thử. Còn HTTPS, camera APK, Notice, Inventory và hậu kiểm trên bản tích hợp.
+
 ### Khôi phục lệnh khi đã đổi Courier
 
 Triết · 16/12 · LOCAL/TEST SOURCE/TEST. [Quy tắc tra lệnh gốc](../../../contracts/pickup-collection/README.md#tra-lệnh-của-courier-sau-khi-đổi-người). Trước đây khi Dispatcher đổi người ngay trước SCAN và thiết bị mất phản hồi, 404 khiến Courier cũ không thể mở việc tiếp theo. Nay chỉ khi máy chủ xác nhận lệnh không thể đã ghi, ứng dụng mới bỏ khóa đó, thông báo và cho tải lại danh sách. Không suy ra thành công.

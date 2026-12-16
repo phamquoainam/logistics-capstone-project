@@ -10,7 +10,7 @@ export type OpenPickup = Readonly<{
   requestId: string; requestVersion: number; start: string; end: string; zone: string; parcelCount: number;
   locality: string; administrativeArea: string;
 }>;
-export type PoolQuery = Readonly<{ station: PickupStation; date?: string; after?: PoolCursor; limit: number }>;
+export type PoolQuery = Readonly<{ station: PickupStation; date?: string; requestId?: string; after?: PoolCursor; limit: number }>;
 export type PickupPage = { items: OpenPickup[]; next: PoolCursor | null };
 export type CourierPage = { items: { id: string; displayName: string }[]; nextAfter: string | null };
 type CandidateQuery = Pick<PoolQuery, 'station' | 'limit'> & Pick<OpenPickup, 'requestId' | 'requestVersion'>
@@ -48,7 +48,8 @@ function localDate(start: string, zone: string) {
 export function parsePickupPage(value: unknown, query: PoolQuery): PickupPage {
   const page = fields(value, ['stationId', 'stationVersion', 'items', 'next']);
   if (page.stationId !== query.station.id || page.stationVersion !== query.station.version
-    || !Array.isArray(page.items) || page.items.length > query.limit) return invalid();
+    || !Array.isArray(page.items) || page.items.length > query.limit
+    || (query.requestId !== undefined && (page.next !== null || page.items.length > 1))) return invalid();
   const seen = new Set<string>();
   const items = page.items.map(item => {
     const { requestId, requestVersion, start, end, zone, parcelCount, locality, administrativeArea } =
@@ -58,7 +59,7 @@ export function parsePickupPage(value: unknown, query: PoolQuery): PickupPage {
       || !instant(start) || !instant(end) || instantNanos(start) >= instantNanos(end)
       || typeof zone !== 'string' || !zone || zone.length > 64) return invalid();
     const date = localDate(start, zone);
-    if (query.date && date !== query.date) return invalid();
+    if ((query.date && date !== query.date) || (query.requestId !== undefined && requestId !== query.requestId)) return invalid();
     seen.add(requestId);
     return { requestId, requestVersion, start, end, zone, parcelCount, locality, administrativeArea };
   });
@@ -110,10 +111,14 @@ export function createPickupDispatch(session: Session, current: (code: string) =
   }
   return {
     list(query: PoolQuery) {
-      const { station, limit, after, date } = query;
+      const { station, limit, after, date, requestId } = query;
       verify(station);
       if (!positive(limit) || limit > 25) return reject();
       const search = new URLSearchParams({ stationVersion: String(station.version), limit: String(limit) });
+      if (requestId !== undefined) {
+        if (!uuid(requestId) || after !== undefined) return reject();
+        search.set('requestId', requestId);
+      }
       if (date !== undefined) {
         if (!/^\d{4}-\d\d-\d\d$/.test(date) || !instant(date + 'T00:00:00Z')) return reject();
         search.set('date', date);
@@ -125,7 +130,7 @@ export function createPickupDispatch(session: Session, current: (code: string) =
       }
       return session.operationsRequest('ops/sites/' + station.id + '/pickup-requests?' + search, value => {
         verify(station);
-        return parsePickupPage(value, query);
+        return parsePickupPage(value, { station, limit, after, date, requestId });
       });
     },
     candidates(query: CandidateQuery, actor: string) {

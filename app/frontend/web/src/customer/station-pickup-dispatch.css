@@ -3,7 +3,9 @@
 .pd-list header p { margin:6px 0 20px; color:#465d79; }
 .pd-filters { display:flex; align-items:end; flex-wrap:wrap; gap:12px; padding-bottom:20px; border-bottom:1px solid #dce4ef; }
 .pd-filters label { display:grid; font-weight:600; gap:5px; min-width:0; }
-.pd-filters label:first-child { flex:1 1 240px; max-width:440px; }
+.pd-filters label:first-child { flex:1 1 185px; max-width:440px; }
+.pd-filters .pd-request { flex:1 1 325px; }
+.pd-request input { font:inherit; font-weight:400; }
 .pd-filters :is(select,input) { min-height:44px; min-width:0; width:100%; background:white; color:inherit; padding:8px 10px; border-radius:8px; border:1px solid #9aacbf; }
 .pd-list .ap-primary { width:auto; min-height:44px; padding-inline:22px; }
 .pd-list .ap-secondary { min-height:44px; }
@@ -43,7 +45,9 @@
 .pd-reason input { min-width:0; min-height:44px; font:inherit; padding:8px 10px; border:1px solid #879ab1; border-radius:8px; }
 .pd-reason span { font-size:.875rem; color:#465d79; }
 @media (max-width:760px) {
-  .pd-filters label,.pd-filters label:first-child { flex-basis:100%; max-width:none; }
+  .pd-filters label:first-child,.pd-filters .pd-request { flex-basis:100%; max-width:none; }
+  .pd-filters label:has(input[type=date]) { flex:1 1 135px; }
+  .pd-filters .ap-primary { width:100%; }
   .pd-list .si-table table,.pd-list tbody,.pd-list tr { display:block; }
   .pd-list thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
   .pd-list tr { padding:10px 12px; }

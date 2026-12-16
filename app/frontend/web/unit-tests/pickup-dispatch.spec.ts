@@ -44,6 +44,32 @@ test('Courier lookup binds both versions, the current Station, the actor and the
   expect(read).toThrow();
 });
 
+test('exact request search refuses stale cursors, unrelated rows and incomplete responses', async () => {
+  const exact = { ...query, requestId: item.requestId };
+  let response: unknown = { ...page, next: null };
+  let calls = 0;
+  const client = createPickupDispatch({
+    operationsRequest: async (path, parse) => {
+      calls++;
+      expect(path).toBe('ops/sites/' + station.id + '/pickup-requests?stationVersion=3&limit=1&requestId='
+        + item.requestId + '&date=2026-12-07');
+      return parse(response);
+    },
+    pickupAssignmentRequest: async () => { throw Error('unexpected write'); },
+  }, () => station.id);
+  expect(() => client.list({ ...exact, after: next })).toThrow();
+  for (const requestId of ['', 'not-an-id', '00000000-0000-0000-0000-000000000000'])
+    expect(() => client.list({ ...exact, requestId })).toThrow();
+  expect(calls).toBe(0);
+  expect(await client.list(exact)).toEqual({ items: [item], next: null });
+  response = { ...page, items: [], next: null };
+  expect(await client.list(exact)).toEqual({ items: [], next: null });
+  response = page;
+  await expect(client.list(exact)).rejects.toThrow();
+  response = { ...page, items: [{ ...item, requestId: assignmentId }], next: null };
+  await expect(client.list(exact)).rejects.toThrow();
+});
+
 test('Station-local day, exact microseconds and filtered empty continuation are preserved', () => {
   expect(parsePickupPage(page, query)).toEqual({ items: [item], next });
   const after = { ...next, recordedAt: '2026-12-06T08:00:00.123455Z' };

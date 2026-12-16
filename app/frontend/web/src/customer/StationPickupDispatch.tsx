@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CustomerApiError } from './client';
 import { operationsClient } from './operations-client';
+import { assignmentUuid } from './delivery-assignments';
 import type { CourierPage, OpenPickup, PickupPage, PickupStation, PoolCursor } from './pickup-dispatch';
 import { dismissPickupCommand, sendPickup, usePickupCommand } from './pickup-command';
 import './station-inventory.css';
 import './station-pickup-dispatch.css';
 
-type Filters = { station: PickupStation; date: string; cursors: (PoolCursor | undefined)[] };
+type Filters = { station: PickupStation; date: string; requestId: string; cursors: (PoolCursor | undefined)[] };
 type Outcome = { page: PickupPage } | { error: string };
+const searchEnabled = import.meta.env.VITE_PICKUP_REQUEST_SEARCH === '1';
 
 function failure(error: unknown) {
   if (error instanceof CustomerApiError) {
     if (error.status === 401 || error.code === 'SESSION_INVALID') return 'Phiên đã hết hạn. Hãy đăng nhập lại.';
     if (error.status === 403 || error.code === 'AUTHORITY_REQUIRED') return 'Bạn không có quyền xem yêu cầu lấy hàng tại trạm này.';
-    if (error.status === 400) return 'Kiểm tra trạm và ngày lấy hàng rồi thử lại.';
+    if (error.status === 400) return 'Kiểm tra trạm, ngày lấy hàng và mã yêu cầu rồi thử lại.';
   }
   return 'Chưa tải được danh sách. Hãy thử lại để xem dữ liệu mới nhất.';
 }
@@ -115,15 +117,15 @@ function Pool({ filters, reload, move }: {
 }) {
   const [outcome, setOutcome] = useState<Outcome>();
   const [selection, choose] = useState<OpenPickup>();
-  const { station, date, cursors } = filters;
+  const { station, date, requestId, cursors } = filters;
   useEffect(() => {
     let live = true;
     void Promise.resolve().then(() => live ? operationsClient.pickupDispatch.list({
-      station, date: date || undefined, after: cursors.at(-1), limit: 15,
+      station, date: date || undefined, requestId: requestId || undefined, after: cursors.at(-1), limit: 15,
     }) : undefined).then(page => { if (live && page) setOutcome({ page }); })
       .catch(error => { if (live) setOutcome({ error: failure(error) }); });
     return () => { live = false; };
-  }, [station, date, cursors]);
+  }, [station, date, requestId, cursors]);
   if (!outcome) return <p role="status">Đang kiểm tra yêu cầu tại {station.code}…</p>;
   if ('error' in outcome) return <div role="alert"><p>{outcome.error}</p>
     <button className="ap-secondary" onClick={reload}>Thử lại</button></div>;
@@ -170,7 +172,7 @@ function Directory({ retry }: { retry: () => void }) {
     void operationsClient.listPickupDispatchStations().then(result => {
       if (!live) return;
       setSites(result);
-      if (result.length) setFilters({ station: result[0], date: '', cursors: [undefined] });
+      if (result.length) setFilters({ station: result[0], date: '', requestId: '', cursors: [undefined] });
     }).catch(reason => { if (live) setError(failure(reason)); });
     return () => { live = false; };
   }, []);
@@ -183,6 +185,7 @@ function Directory({ retry }: { retry: () => void }) {
     setFilters(input);
   }
   const reset = () => update({ ...filters, cursors: [undefined] });
+  const invalidId = !!filters.requestId && !assignmentUuid(filters.requestId);
   if (progress) {
     const { state, station } = progress;
     const current = sites.some(s => s.id === station.id && s.version === station.version && s.code === station.code);
@@ -217,14 +220,20 @@ function Directory({ retry }: { retry: () => void }) {
     <div className="pd-filters">
       <label>Trạm lấy hàng<select value={filters.station.id} onChange={event => {
         const station = sites.find(site => site.id === event.target.value);
-        if (station) update({ ...filters, station, cursors: [undefined] });
+        if (station) update({ ...filters, station, requestId: '', cursors: [undefined] });
       }}>{sites.map(site => <option value={site.id} key={site.id}>{site.name} · {site.code}</option>)}</select></label>
       <label>Ngày lấy hàng<input type="date" value={filters.date}
         onChange={event => update({ ...filters, date: event.target.value, cursors: [undefined] })} /></label>
       {filters.date && <button className="ap-secondary" onClick={() => update({ ...filters, date: '', cursors: [undefined] })}>Xóa ngày</button>}
-      <button className="ap-primary" onClick={reset}>Làm mới</button>
+      {searchEnabled && <label className="pd-request">Mã yêu cầu
+        <input type="search" autoComplete="off" spellCheck={false} value={filters.requestId}
+          placeholder="Dán mã đầy đủ để tìm" aria-invalid={invalidId} aria-describedby={invalidId ? 'pd-id-hint' : undefined}
+          onChange={event => update({ ...filters, requestId: event.target.value.trim().toLowerCase(), cursors: [undefined] })} />
+      </label>}
+      <button className="ap-primary" disabled={invalidId} onClick={reset}>Làm mới</button>
     </div>
-    <Pool key={revision} filters={filters} move={cursors => update({ ...filters, cursors })} reload={reset} />
+    {invalidId ? <p id="pd-id-hint" role="status">Nhập đủ mã yêu cầu gồm 36 ký tự, kể cả dấu gạch ngang.</p>
+      : <Pool key={revision} filters={filters} move={cursors => update({ ...filters, cursors })} reload={reset} />}
   </>;
 }
 
@@ -245,7 +254,7 @@ export default function StationPickupDispatch() {
   }, []);
   return <section className="si-page pd-list ap-panel" aria-labelledby="pd-title">
     <header><h1 id="pd-title">Điều phối lấy hàng</h1>
-      <p>Chọn trạm và ngày để xem yêu cầu. Khung giờ tính theo giờ địa phương của trạm.</p>
+      <p>{searchEnabled ? 'Tìm theo mã hoặc lọc theo ngày lấy hàng.' : 'Chọn trạm và ngày để xem yêu cầu.'} Khung giờ tính theo giờ địa phương của trạm.</p>
     </header>
     {visible && <Directory key={revision} retry={() => setRevision(v => v + 1)} />}
   </section>;
