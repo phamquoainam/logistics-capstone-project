@@ -347,8 +347,9 @@ class ReportGuardTests(unittest.TestCase):
         # Six route-aware Receiving native/wire cases are additive; old identities/skips remain.
         # Six Operations configuration/guard cases and six Pickup replacement cases in both modes.
         # Eight pickup team scope, projection, configuration and HTTP cases in both modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1776, 17),
-                                      ('postgres', 2486, 5), ('foundation', 5, 0)]:
+        # Seven assignment group checks run in both database modes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1783, 17),
+                                      ('postgres', 2493, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

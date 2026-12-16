@@ -1290,6 +1290,15 @@ DESTINATION_PHYSICAL_UNIT_REQUIRED = {
     ],
 }
 REQUIRED.update(DESTINATION_PHYSICAL_UNIT_REQUIRED)
+REQUIRED[BASE + 'workflow.internal.DeliveryAssignmentGroupsTests'] = [
+    'keepsOrdinaryParcelsInWriterOrderAndChecksEachCodShipmentOnce',
+    'blocksSplitExpandedDuplicateAndForeignGroups',
+    'requiresFreshEvidenceForLookupAndEverySelectedParcel',
+    'rejectsLostAuthorityAndExpiredOrForeignResource',
+    'commitsOnlyAfterRoutingFullSelectionAndV71',
+    'stationMismatchOrTerminalDeliveryPreventsCommand',
+    'disabledChecksKeepRestrictionsAndReplayDoesNotRepeatEffects',
+]
 REQUIRED[BASE + 'workflow.internal.DestinationPhysicalChecksTests'] = [
     'receivedFinalStationMatchesOriginalBookedServiceAcrossHubOrigin',
     'receivedHubInFinalAreaRemainsIntermediate',
