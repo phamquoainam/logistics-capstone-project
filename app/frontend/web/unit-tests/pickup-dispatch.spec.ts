@@ -65,6 +65,16 @@ test('rejects unapproved fields, duplicate requests, wrong Station, stale revisi
   }
 });
 
+test('replacement receipt must advance one revision, change ID and bind the entire original load', () => {
+  const replacement = { previousAssignmentId: assignmentShipment, previousAssignmentVersion: 1, reason: 'Đổi ca' };
+  const change = { ...attempt, selection: { ...selection, replacement } };
+  const confirmed = { ...result, assignmentVersion: 2 };
+  expect(parsePickupReceipt(confirmed, change)).toEqual({ ...receipt, assignmentVersion: 2 });
+  for (const invalid of [{ assignmentId: assignmentShipment }, { assignmentVersion: 1 }, { assignmentVersion: 3 },
+    { parcelCount: 1 }, { reason: 'Đổi ca' }])
+    expect(() => parsePickupReceipt({ ...confirmed, ...invalid }, change)).toThrow();
+});
+
 test('validates the entire original selection and confirmed load on both verbs', () => {
   expect(parsePickupReceipt(result, attempt)).toEqual(receipt);
   for (const key of Object.keys(result)) {

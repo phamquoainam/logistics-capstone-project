@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.PickupEligibility.Coverage;
+import com.elogistic.backend.dispatch.api.PickupAssignmentCommands;
 import com.elogistic.backend.dispatch.api.PickupAssignmentCommands.Replacement;
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Exclusive;
@@ -147,22 +148,9 @@ public final class JdbcPickupAssignments {
         @Override public PickupAssignmentPolicy.Current currentForReplacement(Choice target) {
             requireDispatcher(resource, target);
             var prior = target.replacement().previous();
-            var rows = jdbc.query("""
-                    SELECT dispatcher_id,courier_id,fingerprint FROM dispatch.pickup_assignment a
-                     WHERE kind='ASSIGN' AND request_id=? AND request_revision=? AND station_id=? AND station_version=?
-                       AND assignment_id=? AND assignment_version=? AND shipment_id=? AND xmin<>pg_current_xact_id()::xid
-                       AND NOT EXISTS (SELECT FROM dispatch.pickup_attempt WHERE assignment_id=a.assignment_id)
-                       AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment WHERE previous_assignment_id=a.assignment_id)
-                    """, (r,n) -> new Predecessor(r.getObject(1, UUID.class), r.getObject(2, UUID.class), r.getBytes(3)),
-                    selected.request().id(), selected.request().version(), selected.station().id(), selected.station().version(),
-                    prior.id(), prior.version(), selected.booking().shipmentId());
-            if (rows.size() != 1) throw new IllegalStateException("PICKUP_STALE_SELECTION");
-            var previous = rows.getFirst();
-            if (previous.courier().equals(target.courier())) throw new IllegalStateException("PICKUP_ALREADY_ASSIGNED");
-            var original = new Choice(previous.dispatcher(), choice.station(), previous.courier(), selected,
-                    replacement(jdbc, prior));
-            if (!MessageDigest.isEqual(previous.digest(), fingerprint(environment, original))) throw unavailable();
-            return evaluate(target, previous.courier());
+            var courier = predecessor(jdbc, environment, selected, prior);
+            if (courier.equals(target.courier())) throw new IllegalStateException("PICKUP_ALREADY_ASSIGNED");
+            return evaluate(target, courier);
         }
 
         private PickupAssignmentPolicy.Current evaluate(Choice target, UUID previous) {
@@ -236,6 +224,26 @@ public final class JdbcPickupAssignments {
     private record Saved(Ref assignment, java.time.Instant observed, Ref request, Ref station,
                          UUID shipment, UUID courier, byte[] digest) {}
     private record Predecessor(UUID dispatcher, UUID courier, byte[] digest) {}
+
+    static UUID predecessor(JdbcTemplate jdbc, String environment, Snapshot selected, Ref prior) {
+        var rows = jdbc.query("""
+                SELECT dispatcher_id,courier_id,fingerprint FROM dispatch.pickup_assignment a
+                 WHERE kind='ASSIGN' AND request_id=? AND request_revision=? AND station_id=? AND station_version=?
+                   AND assignment_id=? AND assignment_version=? AND shipment_id=? AND xmin<>pg_current_xact_id()::xid
+                   AND NOT EXISTS (SELECT FROM dispatch.pickup_attempt WHERE assignment_id=a.assignment_id)
+                   AND NOT EXISTS (SELECT FROM dispatch.pilot_custody WHERE shipment_id=a.shipment_id)
+                   AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment WHERE previous_assignment_id=a.assignment_id)
+                """, (r,n) -> new Predecessor(r.getObject(1, UUID.class), r.getObject(2, UUID.class), r.getBytes(3)),
+                selected.request().id(), selected.request().version(), selected.station().id(), selected.station().version(),
+                prior.id(), prior.version(), selected.booking().shipmentId());
+        if (rows.size() != 1) throw new PickupAssignmentCommands.Rejected(
+                PickupAssignmentCommands.Code.PRECONDITION_STALE);
+        var previous = rows.getFirst();
+        var original = new Choice(previous.dispatcher(), selected.station().id(), previous.courier(), selected,
+                replacement(jdbc, prior));
+        if (!MessageDigest.isEqual(previous.digest(), fingerprint(environment, original))) throw unavailable();
+        return previous.courier();
+    }
 
     static Replacement replacement(JdbcTemplate jdbc, Ref assignment) {
         if (assignment.version() == 1) return null; // Keep V89 reads independent of the forward migration.

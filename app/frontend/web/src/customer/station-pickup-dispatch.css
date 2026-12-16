@@ -38,6 +38,10 @@
 .pd-list .pd-choice label:has(:checked) { background:#edf5ff; border-color:var(--iw-navy); }
 .pd-choice input[type=radio] { flex:none; margin:0; width:20px; height:20px; accent-color:var(--iw-navy); }
 .pd-choice label:focus-within { outline:2px solid var(--iw-navy); outline-offset:2px; }
+.pd-reason { margin-top:16px; display:grid; gap:6px; grid-template-columns:minmax(0,1fr); }
+.pd-list .pd-choice .pd-reason label { border:0; padding:0; cursor:text; font-weight:600; }
+.pd-reason input { min-width:0; min-height:44px; font:inherit; padding:8px 10px; border:1px solid #879ab1; border-radius:8px; }
+.pd-reason span { font-size:.875rem; color:#465d79; }
 @media (max-width:760px) {
   .pd-filters label,.pd-filters label:first-child { flex-basis:100%; max-width:none; }
   .pd-list .si-table table,.pd-list tbody,.pd-list tr { display:block; }

@@ -38,6 +38,7 @@ class PickupAssignmentHttpTests {
     private int writes, reads, actions, checked;
     private RuntimeException failure;
     private Receipt result = saved;
+    private Selection expected = target;
     private final OperationalStaffAdmission.Context context = new OperationalStaffAdmission.Context(randomUUID(), randomUUID(),
             new OperationalStaffAdmission.Subject(randomUUID(), "Synthetic", 4));
     private final OperationalStaffAdmission admission = new OperationalStaffAdmission() {
@@ -79,7 +80,7 @@ class PickupAssignmentHttpTests {
                     assertEquals(context.actor().securityVersion(), dispatcher.securityVersion());
                     assertEquals(context.sessionId(), dispatcher.sessionId());
                     assertEquals(context.requestId(), dispatcher.requestId());
-                    assertEquals(target, input);
+                    assertEquals(expected, input);
                     if (failure != null) throw failure;
                     return result;
                 }
@@ -118,6 +119,49 @@ class PickupAssignmentHttpTests {
         assertEquals(1, reads);
         assertEquals(1, actions);
         assertEquals(1, checked);
+    }
+
+    private MockHttpServletRequest change(String reason) {
+        var http = post();
+        http.setContent(JsonMapper.builder().build().writeValueAsBytes(java.util.Map.of(
+                "stationVersion", 3, "courierId", courier, "previousAssignmentId", saved.assignment().id(),
+                "previousAssignmentVersion", 1, "reason", reason)));
+        return http;
+    }
+
+    @Test void reassignmentLookupChecksTheSameBodyWithoutWritingOrReturningTheReason() {
+        var http = new PickupReassignmentHttp(handler);
+        String reason = "Schedule changed";
+        expected = new Selection(target.station(), target.request(), target.courierId(), target.operationKey(),
+                new Replacement(saved.assignment(), reason));
+        result = new Receipt(expected, new Ref(randomUUID(), 2), 2, saved.assignedAt());
+        var response = http.reassign(site, request, change(reason));
+        assertEquals(2, response.getBody().assignmentVersion());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(response, http.lookup(site, request, change(reason)));
+        assertFalse(JsonMapper.builder().build().writeValueAsString(response.getBody()).contains(reason));
+        failure = new Rejected(Code.RESOURCE_NOT_FOUND);
+        status(404, () -> http.lookup(site, request, change(reason)));
+        assertEquals(1, writes);
+        assertEquals(1, actions);
+        assertEquals(2, reads);
+    }
+
+    @Test void rejectsMissingAmbiguousOrUnadmittedReassignmentsBeforeDispatch() {
+        var http = new PickupReassignmentHttp(handler);
+        status(400, () -> http.reassign(site, request, post()));
+        status(400, () -> handler.assign(site, request, change("Shift")));
+        for (var reason : new String[]{"", " ", "Shift\nchange", "x".repeat(251)})
+            status(400, () -> http.reassign(site, request, change(reason)));
+        var ambiguous = change("Shift");
+        ambiguous.addParameter("reason", "other");
+        status(400, () -> http.lookup(site, request, ambiguous));
+        var missing = change("Shift");
+        missing.removeHeader("If-Match");
+        status(428, () -> http.reassign(site, request, missing));
+        denied = true;
+        status(401, () -> http.lookup("bad", request, post()));
+        assertEquals(0, writes + reads + actions);
     }
 
     @Test void admissionPrecedesInputAndLateRollbackSuppressesReceipt() {
@@ -180,7 +224,7 @@ class PickupAssignmentHttpTests {
     }
 
     @Test void bothPickupAudiencesCanStartWithoutSharingEligibilityOrPublishingStationCommands() {
-        for (boolean dispatch : new boolean[]{false,true}) {
+        for (boolean dispatch : new boolean[]{false,true}) for (boolean change : new boolean[]{false,true}) {
             var source = mock(DataSource.class);
             var env = new MockEnvironment().withProperty("shipping.pilot.environment","TEST")
                     .withProperty("identity.admin-dashboard.environment","TEST")
@@ -190,6 +234,7 @@ class PickupAssignmentHttpTests {
                     .withProperty("shipping.pilot.pickup-policy-version","v1")
                     .withProperty("shipping.pilot.courier-pickup-command-enabled","true");
             if (dispatch) env.setProperty("shipping.pilot.pickup-assignment-enabled","true");
+            if (change) env.setProperty("shipping.pilot.pickup-reassignment-enabled","true");
             env.setActiveProfiles("customer","identity","postgres");
             try (var ctx = new AnnotationConfigApplicationContext()) {
                 ctx.setEnvironment(env);
@@ -200,10 +245,11 @@ class PickupAssignmentHttpTests {
                 ctx.registerBean(CarrierNetworkReads.class, () -> mock(CarrierNetworkReads.class));
                 ctx.registerBean(OperationsCoverageReads.class, () -> mock(OperationsCoverageReads.class));
                 ctx.register(PickupAssignmentConfiguration.class, PickupAssignmentWorkflow.class, PickupAssignmentHttp.class,
-                        CourierPickupConfiguration.class, CourierPickupWorkflowConfiguration.class);
+                        PickupReassignmentHttp.class, CourierPickupConfiguration.class, CourierPickupWorkflowConfiguration.class);
                 ctx.refresh();
                 assertEquals(dispatch ? 1 : 0, ctx.getBeansOfType(PickupAssignmentCommands.class).size());
                 assertEquals(dispatch ? 1 : 0, ctx.getBeansOfType(PickupAssignmentHttp.class).size());
+                assertEquals(dispatch && change ? 1 : 0, ctx.getBeansOfType(PickupReassignmentHttp.class).size());
                 assertEquals(1, ctx.getBeansOfType(CourierPickupCommands.class).size());
                 assertTrue(ctx.getBeansOfType(JdbcPickupStationCommands.class).isEmpty());
                 if (dispatch) {

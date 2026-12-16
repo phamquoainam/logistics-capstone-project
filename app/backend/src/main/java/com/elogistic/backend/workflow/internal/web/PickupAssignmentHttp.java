@@ -67,12 +67,16 @@ public final class PickupAssignmentHttp {
     }
 
     static Ref station(String id, String version) {
-        if (version == null || !version.matches("[1-9][0-9]{0,15}") || Long.parseLong(version) > 9007199254740991L)
-            throw problem(400, "VALIDATION_FAILED");
-        return new Ref(uuid(id), Long.parseLong(version));
+        return new Ref(uuid(id), revision(version));
     }
 
-    private ResponseEntity<Result> handle(boolean submit, Supplier<Selection> input) {
+    static long revision(String version) {
+        if (version == null || !version.matches("[1-9][0-9]{0,15}") || Long.parseLong(version) > 9007199254740991L)
+            throw problem(400, "VALIDATION_FAILED");
+        return Long.parseLong(version);
+    }
+
+    ResponseEntity<Result> handle(boolean submit, Supplier<Selection> input) {
         try {
             var saved = workflow.execute(requests.current(), input, submit);
             var target = saved.selection();

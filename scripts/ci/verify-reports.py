@@ -2236,6 +2236,7 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupPoolTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.web.PickupPoolHttpTests'] = [
+    'replacementDirectoryRequiresBothPartsOfThePredecessor',
     'candidatesBindTheExactRequestAndOnlyExposeIdAndDisplayName',
     'directoryRejectsUnknownOrAmbiguousSelectionAndAdmissionChanges',
     'directoryRejectsWrongRequestDuplicateOrSelfAndInvalidContinuation',
@@ -2246,6 +2247,8 @@ REQUIRED[BASE + 'workflow.internal.web.PickupPoolHttpTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.web.PickupAssignmentHttpTests'] = [
+    'reassignmentLookupChecksTheSameBodyWithoutWritingOrReturningTheReason',
+    'rejectsMissingAmbiguousOrUnadmittedReassignmentsBeforeDispatch',
     'assignAndRecoverUseIdenticalSelectionAndOnlySubmitRecordsAction',
     'admissionPrecedesInputAndLateRollbackSuppressesReceipt',
     'rejectsExtraFieldsAndMalformedVersionsBeforeDispatch',

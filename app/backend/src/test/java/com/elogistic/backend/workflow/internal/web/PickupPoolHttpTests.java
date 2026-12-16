@@ -106,6 +106,24 @@ class PickupPoolHttpTests {
         assertEquals(2,lookups);
     }
 
+    @Test void replacementDirectoryRequiresBothPartsOfThePredecessor() {
+        var previous = new Ref(randomUUID(), 2);
+        var byId = directory();
+        byId.addParameter("previousAssignmentId", previous.id().toString());
+        rejectDirectory(400, byId);
+        var byVersion = directory();
+        byVersion.addParameter("previousAssignmentVersion", "2");
+        rejectDirectory(400, byVersion);
+        assertEquals(0, lookups);
+        byId.addParameter("previousAssignmentVersion", "2");
+        var response = http.candidates(site, row.request().id().toString(), byId);
+        assertEquals(previous, requested.previous());
+        assertEquals(List.of(target), response.getBody().items());
+        byId.addParameter("previousAssignmentVersion", "3");
+        rejectDirectory(400, byId);
+        assertEquals(1, lookups);
+    }
+
     @Test void directoryRejectsUnknownOrAmbiguousSelectionAndAdmissionChanges() {
         denied = true;
         rejectDirectory(401,query());

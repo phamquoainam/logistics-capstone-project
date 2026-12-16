@@ -37,7 +37,10 @@ public interface PickupPoolReads {
 
     Page list(PickupDispatcher dispatcher, Query query);
 
-    record Candidates(Ref station, Ref request, UUID after, int limit) {
+    record Candidates(Ref station, Ref request, UUID after, int limit, Ref previous) {
+        public Candidates(Ref station, Ref request, UUID after, int limit) {
+            this(station, request, after, limit, null);
+        }
         public Candidates {
             Objects.requireNonNull(station);
             Objects.requireNonNull(request);

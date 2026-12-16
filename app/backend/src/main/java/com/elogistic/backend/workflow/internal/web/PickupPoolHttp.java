@@ -52,14 +52,19 @@ public final class PickupPoolHttp {
                                                  HttpServletRequest http) {
         return handle(() -> {
             var page = workflow.candidates(requests.current(), () -> {
-                closed(http, Set.of("stationVersion", "requestVersion", "after", "limit"), UNAVAILABLE);
+                closed(http, Set.of("stationVersion", "requestVersion", "after", "limit",
+                        "previousAssignmentId", "previousAssignmentVersion"), UNAVAILABLE);
                 if (http.getHeader("Idempotency-Key") != null || http.getHeader("If-Match") != null)
                     throw problem(400, "VALIDATION_FAILED");
                 int size = limit(http.getParameter("limit"));
                 if (size > 25) throw problem(400, "VALIDATION_FAILED");
+                var prior = http.getParameter("previousAssignmentId");
+                var version = http.getParameter("previousAssignmentVersion");
+                if ((prior == null) != (version == null)) throw problem(400, "VALIDATION_FAILED");
                 return new Candidates(PickupAssignmentHttp.station(siteId, http.getParameter("stationVersion")),
                         PickupAssignmentHttp.station(requestId, http.getParameter("requestVersion")),
-                        optional(http.getParameter("after")), size);
+                        optional(http.getParameter("after")), size,
+                        prior == null ? null : PickupAssignmentHttp.station(prior, version));
             });
             return new Directory(page.station().id(), page.station().version(), page.request().id(),
                     page.request().version(), page.items(), page.nextAfter());

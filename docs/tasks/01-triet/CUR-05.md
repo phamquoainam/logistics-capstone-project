@@ -115,7 +115,7 @@ Triết · 16/12 · PR144 · LOCAL/TEST SOURCE/TEST. [JdbcPickupTask](../../../a
 
 Personal trên PostgreSQL 18 và Spring cô lập. Trước khi đổi, Courier cũ xem được địa chỉ. Sau commit, danh sách trống, mở chi tiết và quét trả RESOURCE_NOT_FOUND. Courier mới đọc đúng hai kiện. Sau SCAN đầu tiên, đổi tiếp bị chặn. Khi COLLECT, hai kiện cùng chuyển sang Courier mới ở custody v1. Station nhận đúng phân công v2, thiếu một lượt quét thì từ chối. Xác nhận đủ và tra biên nhận cho kết quả hai kiện tại Station ở custody v2. Dùng bộ xác minh phiên trong test và mã nhãn tạo từ ID kiện, chưa qua HTTPS hoặc camera Android.
 
-Business sau nâng cấp đã tới COLLECT và hai holder Courier v1. Lần xác nhận nhận đủ hai kiện tại trạm trả 503. Cần đối chiếu OPS-10 trước khi nghiệm thu Business. Không kích hoạt trên target chung.
+Business đã [xác định lỗi 503 và kiểm lại](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7772889161). Khi thiếu cờ Business, JdbcPilotHandling từ chối ghi Tracking. Với `shipping.pilot.business-intake-enabled=true` trong Spring TEST cô lập, giao dịch xác nhận đủ hai kiện, biên nhận gốc, phát lại và tra cứu đều đạt. Hai holder SITE v2, một sự kiện Tracking của Business và hai mã kiện riêng biệt. Không còn grant thử, container hoặc volume của lượt kiểm. Không thay mặc định hay kích hoạt trên target chung. Còn Notice và nghiệm thu xuyên kênh.
 
 ### Từ Courier đến Station trên cùng hai kiện
 

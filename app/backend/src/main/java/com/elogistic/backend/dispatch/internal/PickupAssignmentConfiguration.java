@@ -46,7 +46,8 @@ public class PickupAssignmentConfiguration {
             CarrierNetworkReads network, @Qualifier("dispatcherPickupEligibility") PickupEligibility eligibility) {
         var enabled = policy(env);
         return new JdbcPickupPool(source, env.getRequiredProperty("shipping.pilot.environment"),
-                () -> enabled.get().isPresent(), orders, eligibility, network);
+                () -> enabled.get().isPresent(), orders, eligibility, network,
+                () -> "true".equals(env.getProperty("shipping.pilot.pickup-reassignment-enabled")));
     }
 
     @Bean

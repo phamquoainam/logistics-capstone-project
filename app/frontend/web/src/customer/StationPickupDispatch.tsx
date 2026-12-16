@@ -26,11 +26,16 @@ function WindowTime({ row }: { row: OpenPickup }) {
     <span>{date.format(start)}{date.format(start) !== date.format(end) && ' – ' + date.format(end)}</span></>;
 }
 
-function ChooseCourier({ station, row, back }: { station: PickupStation; row: OpenPickup; back: () => void }) {
+type Previous = Extract<ReturnType<typeof usePickupCommand>, { state: 'confirmed' }>;
+type ReplacementRow = Pick<OpenPickup, 'requestId' | 'requestVersion' | 'parcelCount' | 'end'>;
+function ChooseCourier({ station, row, back, previous }: {
+  station: PickupStation; row: OpenPickup | ReplacementRow; back: () => void; previous?: Previous;
+}) {
   const actor = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot).subject?.accountId;
   const [history, setHistory] = useState<(string | undefined)[]>([undefined]);
   const [result, setResult] = useState<CourierPage | string>();
   const [selected, select] = useState('');
+  const [reason, setReason] = useState('');
   const title = useRef<HTMLHeadingElement>(null);
   const { requestId, requestVersion } = row;
   useEffect(() => {
@@ -38,15 +43,17 @@ function ChooseCourier({ station, row, back }: { station: PickupStation; row: Op
     title.current?.focus();
     void Promise.resolve().then(() => live && actor ? operationsClient.pickupDispatch.candidates({
       station, requestId, requestVersion, limit: 8, after: history.at(-1),
+      previous: previous && { ...previous.receipt, courierId: previous.attempt.selection.courierId },
     }, actor) : undefined).then(page => { if (live && page) setResult(page); }).catch(error => {
       if (!live) return;
       const status = error instanceof CustomerApiError ? error.status : undefined;
       setResult(status === 403 ? 'Bạn không có quyền phân công tại trạm này.'
-        : status === 412 || status === 404 ? 'Yêu cầu đã thay đổi hoặc không còn chờ phân công.'
+        : status === 412 || status === 404 ? previous ? 'Phân công đã thay đổi hoặc nhân viên đã bắt đầu lấy hàng.'
+          : 'Yêu cầu đã thay đổi hoặc không còn chờ phân công.'
         : 'Chưa kiểm tra được lịch và quyền của nhân viên. Hãy tải lại danh sách yêu cầu.');
     });
     return () => { live = false; };
-  }, [actor, station, requestId, requestVersion, history]);
+  }, [actor, station, requestId, requestVersion, history, previous]);
   function move(next: typeof history) {
     setResult(undefined);
     select('');
@@ -54,25 +61,41 @@ function ChooseCourier({ station, row, back }: { station: PickupStation; row: Op
   }
   const page = typeof result === 'string' ? undefined : result;
   const courier = page?.items.find(person => person.id === selected);
+  const explanation = reason.trim();
+  const valid = !previous || (!!explanation && [...explanation].length <= 250 && !/[\p{Cc}\p{Cs}]/u.test(explanation));
   function confirm() {
-    if (!actor || !courier) return;
+    if (!actor || !courier || !valid) return;
     void sendPickup({ actor, station, attempt: { parcelCount: row.parcelCount, end: row.end,
       selection: { stationId: station.id, stationVersion: station.version, requestId, requestVersion,
-        courierId: courier.id, operationKey: crypto.randomUUID() } } }, 'POST');
+        courierId: courier.id, operationKey: crypto.randomUUID(), replacement: previous && {
+          previousAssignmentId: previous.receipt.assignmentId, previousAssignmentVersion: previous.receipt.assignmentVersion,
+          reason: explanation,
+        } } } }, 'POST', previous);
   }
   return <div className="pd-choice">
-    <h2 ref={title} tabIndex={-1}>Chọn nhân viên lấy hàng</h2>
+    <h2 ref={title} tabIndex={-1}>{previous ? 'Đổi nhân viên lấy hàng' : 'Chọn nhân viên lấy hàng'}</h2>
     {!result && <p role="status">Đang kiểm tra lịch và số lượt còn nhận…</p>}
     {typeof result === 'string' && <p role="alert">{result}</p>}
     {page && <>
-      <div className="pd-summary"><div><strong>{row.locality} · {row.administrativeArea}</strong>
+      {'locality' in row ? <div className="pd-summary"><div><strong>{row.locality} · {row.administrativeArea}</strong>
         <span>{row.parcelCount} kiện · {station.name}</span></div><div><WindowTime row={row} /></div></div>
+        : <div className="pd-summary"><div><strong>{station.name} · {row.parcelCount} kiện</strong>
+          <span>Đổi toàn bộ yêu cầu trước khi quét kiện đầu tiên.</span></div>
+          <div>Mã phân công hiện tại<code>{previous?.receipt.assignmentId}</code></div></div>}
       <p>Mã yêu cầu <code>{row.requestId}</code></p>
       {page.items.length ? <fieldset><legend>Nhân viên còn suất trong khung giờ này</legend>
         {page.items.map(person => <label key={person.id}>
           <input type="radio" name="pickup-courier" checked={selected === person.id} onChange={() => select(person.id)} />
           <span><strong>{person.displayName}</strong><code>{person.id}</code></span></label>)}
       </fieldset> : <p role="status">{history.length > 1 ? 'Không còn nhân viên ở trang này.' : 'Chưa có nhân viên phù hợp trong khung giờ này.'}</p>}
+      {previous && !!page.items.length && <div className="pd-reason">
+        <label htmlFor="pickup-change-reason">Lý do đổi nhân viên</label>
+        <input id="pickup-change-reason" required autoComplete="off" value={reason}
+          aria-describedby="pickup-change-help" aria-invalid={!!reason && !valid}
+          onChange={event => setReason(event.target.value)} />
+        <span id="pickup-change-help">Không ghi thông tin khách hàng. {[...explanation].length}/250 ký tự.</span>
+        {!!reason && !valid && <p role="alert">Nhập lý do từ 1 đến 250 ký tự trên một dòng.</p>}
+      </div>}
       {(page.nextAfter || history.length > 1) && <nav className="si-pager" aria-label="Phân trang nhân viên">
         <button className="ap-secondary" disabled={history.length === 1} onClick={() => move(history.slice(0,-1))}>Trang trước</button>
         <span>Trang {history.length}</span>
@@ -80,8 +103,9 @@ function ChooseCourier({ station, row, back }: { station: PickupStation; row: Op
       </nav>}
     </>}
     <div className="pd-actions">
-      <button className="ap-secondary" onClick={back}>Về danh sách</button>
-      {!!page?.items.length && <button className="ap-primary" disabled={!courier} onClick={confirm}>Xác nhận phân công</button>}
+      <button className="ap-secondary" onClick={back}>{previous ? 'Về biên nhận' : 'Về danh sách'}</button>
+      {!!page?.items.length && <button className="ap-primary" disabled={!courier || !valid} onClick={confirm}>
+        {previous ? 'Xác nhận đổi nhân viên' : 'Xác nhận phân công'}</button>}
     </div>
   </div>;
 }
@@ -136,6 +160,7 @@ function Pool({ filters, reload, move }: {
 
 function Directory({ retry }: { retry: () => void }) {
   const progress = usePickupCommand();
+  const [editing, setEditing] = useState('');
   const [sites, setSites] = useState<PickupStation[]>();
   const [error, setError] = useState('');
   const [filters, setFilters] = useState<Filters>();
@@ -162,10 +187,16 @@ function Directory({ retry }: { retry: () => void }) {
     const { state, station } = progress;
     const current = sites.some(s => s.id === station.id && s.version === station.version && s.code === station.code);
     if (!current) return <p role="alert">Trạm đã thay đổi. Hãy kiểm tra quyền truy cập trước khi đối chiếu phân công.</p>;
+    const allowChange = import.meta.env.VITE_PICKUP_REASSIGNMENT === '1';
+    if (allowChange && progress.state === 'confirmed' && editing === progress.receipt.assignmentId) {
+      const { selection, end, parcelCount } = progress.attempt;
+      return <ChooseCourier station={station} previous={progress} back={() => setEditing('')}
+        row={{ requestId: selection.requestId, requestVersion: selection.requestVersion, end, parcelCount }} />;
+    }
     return <div className="pd-choice">
-      {state === 'confirmed' ? <div role="status"><h2>Đã phân công lấy hàng</h2>
+      {state === 'confirmed' ? <div role="status"><h2>{progress.receipt.assignmentVersion > 1 ? 'Đã đổi nhân viên lấy hàng' : 'Đã phân công lấy hàng'}</h2>
         <p>{station.name} · {progress.receipt.parcelCount} kiện · {new Date(progress.receipt.assignedAt).toLocaleString('vi-VN')}</p>
-        <p>Mã phân công <code>{progress.receipt.assignmentId}</code></p></div>
+        <p>Mã phân công · phiên bản {progress.receipt.assignmentVersion}<code>{progress.receipt.assignmentId}</code></p></div>
         : state === 'rejected' ? <p role="alert">{progress.message}</p>
         : state === 'checking' || state === 'sending' ? <p role="status">{state === 'sending' ? 'Đang gửi phân công…' : 'Đang tra biên nhận…'}</p>
         : <><p role="alert">{state === 'unknown' ? 'Chưa rõ kết quả. Tra biên nhận trước khi gửi lại.'
@@ -174,10 +205,12 @@ function Directory({ retry }: { retry: () => void }) {
             <button className="ap-secondary" onClick={() => void sendPickup(progress, 'GET')}>Tra biên nhận</button>
             {state === 'absent' && <button className="ap-primary" onClick={() => void sendPickup(progress, 'POST')}>Gửi lại yêu cầu</button>}
           </div></>}
-      {(state === 'confirmed' || state === 'rejected') && <button className="ap-secondary" onClick={() => {
+      {(state === 'confirmed' || state === 'rejected') && <div className="pd-actions"><button className="ap-secondary" onClick={() => {
         dismissPickupCommand(progress);
         reset();
-      }}>Về danh sách</button>}
+      }}>Về danh sách</button>
+      {state === 'confirmed' && allowChange && <button className="ap-secondary"
+        onClick={() => setEditing(progress.receipt.assignmentId)}>Đổi nhân viên</button>}</div>}
     </div>;
   }
   return <>

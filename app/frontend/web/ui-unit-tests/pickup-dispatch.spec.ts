@@ -5,10 +5,13 @@ import { assignmentSite as site, assignmentId as id, assignmentCourier as actor,
 // Offline display fixtures only. No live staff session, assignment or owner address.
 const enabled = process.env.VITE_PICKUP_DISPATCH === '1';
 const courier = '55555555-5555-4555-8555-555555555555';
+const alternate = '77777777-7777-4777-8777-777777777777';
+const changedId = '88888888-8888-4888-8888-888888888888';
+const replacementEnabled = process.env.VITE_PICKUP_REASSIGNMENT === '1';
 async function prepare(page: Page) {
   const calls: URL[] = [];
   const state = { status: 200, extra: false, directory: 200, empty: false, lost: false, missing: false,
-    keys: [] as string[], reads: 0, assigned: false };
+    keys: [] as string[], reads: 0, assigned: false, changes: [] as string[], checks: [] as string[] };
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     const reply = (json: unknown, status = 200) => route.fulfill({ status, json });
@@ -23,6 +26,11 @@ async function prepare(page: Page) {
     if (path === target + '/couriers') {
       expect(request.method()).toBe('GET');
       expect(request.headers().accept).not.toContain('station-cargo');
+      if (url.searchParams.has('previousAssignmentId')) {
+        expect(url.search).toBe('?stationVersion=1&requestVersion=4&limit=8&previousAssignmentId=' + other + '&previousAssignmentVersion=1');
+        return reply({ stationId: site, stationVersion: 1, requestId: id, requestVersion: 4,
+          items: [{ id: alternate, displayName: 'Lê Bình' }], nextAfter: null });
+      }
       expect(url.search).toBe('?stationVersion=1&requestVersion=4&limit=8');
       if (state.directory !== 200) return reply({ code: 'AUTHORITY_REQUIRED' }, state.directory);
       return reply({ stationId: site, stationVersion: 1, requestId: id, requestVersion: 4,
@@ -31,6 +39,23 @@ async function prepare(page: Page) {
     if (path.startsWith(target + '/assignments')) {
       const headers = request.headers();
       expect(headers['if-match']).toBe('"4"');
+      if (path.startsWith(target + '/assignments/reassign')) {
+        expect(request.method()).toBe('POST');
+        expect(url.search).toBe('');
+        expect(headers['x-csrf-token']).toBeTruthy();
+        expect(request.postDataJSON()).toEqual({ stationVersion: 1, courierId: alternate,
+          previousAssignmentId: other, previousAssignmentVersion: 1, reason: 'Đổi ca trực' });
+        if (path === target + '/assignments/reassign/lookup') {
+          state.checks.push(headers['idempotency-key']);
+          if (state.missing) return reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
+        } else {
+          expect(path).toBe(target + '/assignments/reassign');
+          state.changes.push(headers['idempotency-key']);
+          if (state.lost) return route.abort();
+        }
+        return reply({ stationId: site, stationVersion: 1, requestId: id, requestVersion: 4, courierId: alternate,
+          operationKey: state.changes[0], assignmentId: changedId, assignmentVersion: 2, parcelCount: 2, assignedAt: '2026-12-16T00:01:00Z' });
+      }
       if (request.method() === 'POST') {
         expect(request.postDataJSON()).toEqual({ stationVersion: 1, courierId: courier });
         expect(headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
@@ -132,6 +157,49 @@ if (enabled) for (const width of [390,1280]) test('choose, confirm and recover t
   expect(new Set(state.keys).size).toBe(1);
   await page.getByRole('button', { name: 'Về danh sách' }).click();
   await expect(page.getByText(/Không có yêu cầu chờ/)).toBeVisible();
+});
+
+if (enabled) for (const width of [390, 1280]) test('replacement requires a reason and recovers the exact new key at ' + width, async ({ page }, info) => {
+  await page.setViewportSize({ width, height: 860 });
+  const { state } = await prepare(page);
+  await page.getByRole('button', { name: /Phân công yêu cầu/ }).click();
+  await page.getByRole('radio', { name: /Nguyễn An/ }).check();
+  await page.getByRole('button', { name: 'Xác nhận phân công' }).click();
+  await expect(page.getByText('Đã phân công lấy hàng')).toBeVisible();
+  const edit = page.getByRole('button', { name: 'Đổi nhân viên' });
+  if (!replacementEnabled) {
+    await expect(edit).toHaveCount(0);
+    expect(state.changes).toHaveLength(0);
+    return;
+  }
+  await edit.click();
+  await page.getByRole('radio', { name: /Lê Bình/ }).check();
+  await expect(page.getByText('Khu vực trung tâm')).toHaveCount(0);
+  const confirm = page.getByRole('button', { name: 'Xác nhận đổi nhân viên' });
+  await expect(confirm).toBeDisabled();
+  const reason = page.getByLabel('Lý do đổi nhân viên');
+  await reason.fill('   ');
+  await expect(confirm).toBeDisabled();
+  await reason.fill('Đổi ca trực');
+  await expect(confirm).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({ path: info.outputPath('change-' + width + '.png'), fullPage: true });
+  state.lost = true;
+  await confirm.click();
+  await expect(page.getByText(/Chưa rõ kết quả/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Gửi lại yêu cầu' })).toHaveCount(0);
+  state.missing = width === 390;
+  await page.getByRole('button', { name: 'Tra biên nhận' }).click();
+  if (state.missing) {
+    state.lost = false;
+    await page.getByRole('button', { name: 'Gửi lại yêu cầu' }).click();
+  }
+  await expect(page.getByText('Đã đổi nhân viên lấy hàng')).toBeVisible();
+  await expect(page.getByText(changedId)).toBeVisible();
+  expect(state.changes[0]).not.toBe(state.keys[0]);
+  expect(state.checks).toEqual([state.changes[0]]);
+  expect(state.changes).toHaveLength(state.missing ? 2 : 1);
+  expect(new Set(state.changes).size).toBe(1);
 });
 
 if (enabled) test('empty schedule, revoked assignment permission and stale request never offer a write', async ({ page }) => {

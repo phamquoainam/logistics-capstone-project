@@ -111,9 +111,17 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Tra và đổi người từ biên nhận
+
+Triết · 16/12 · LOCAL/TEST SOURCE/TEST. [Màn hình Điều phối](../../../app/frontend/web/src/customer/StationPickupDispatch.tsx) cần cả `VITE_PICKUP_DISPATCH=1` và `VITE_PICKUP_REASSIGNMENT=1` để hiện nút đổi người. Từ biên nhận đang mở, kiểm lại danh sách người mới còn suất. GET couriers nhận thêm đúng cặp previousAssignmentId và previousAssignmentVersion. Loại người cũ, chặn khi đã quét, giữ nguyên giới hạn ID và tên hiển thị. Không lấy lại địa chỉ khi đã phân công.
+
+[Controller](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/PickupReassignmentHttp.java) cần cả hai cờ Backend phân công và đổi người. POST `/api/v1/ops/sites/{siteId}/pickup-requests/{requestId}/assignments/reassign` ghi toàn bộ yêu cầu. POST cùng đường dẫn thêm `/lookup` chỉ tra biên nhận. Hai lệnh dùng If-Match của yêu cầu, Idempotency-Key gốc, JSON gồm stationVersion, courierId, previousAssignmentId, previousAssignmentVersion và reason. Không trả lý do. Sau mất phản hồi chỉ cho gửi lại cùng khóa khi tra được 404 RESOURCE_NOT_FOUND. Giữ lệnh chưa rõ kết quả trong bộ nhớ của tab và phiên hiện tại. Bỏ lý do khi đã có kết quả cuối. Chưa khôi phục sau khi tải lại toàn bộ tab.
+
+Java 335/335 ca, gồm 9 PostgreSQL và 24 kiến trúc. Business trên PostgreSQL 18 qua controller trong tiến trình đạt 1/1, kiểm hai khóa cùng tranh bản trước, tra trước lệnh không ghi, phát lại đúng v2, từ chối danh sách cũ, hai kiện về trạm và một sự kiện Tracking. SHA-256 log `317564AC5C2D93B0BFF544DAF5B194F4AEBBF3F6C6963EB8F1CCE41C38F25462`. TypeScript, ESLint và 50/50 ca Web đạt. Edge với API mô phỏng đạt 19/19 khi bật và 9/9 khi tắt đổi người, kiểm 390 và 1280 px. Còn [guard của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7772965582), kiểm HTTPS thực và APK cùng lô.
+
 ### Đổi Courier trước lượt quét đầu
 
-Triết · 16/12 · PR144 · LOCAL/TEST SOURCE/TEST. [BC-049 và ứng viên V92](../../../contracts/pickup-collection/README.md#bc-049--đổi-courier-trước-lượt-quét-đầu) giữ nguyên V89, lưu liên kết bản trước và lý do, giữ cặp ID và phiên bản cho [OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7772523550). Cờ tắt mặc định. Lệnh qua Spring trong giao dịch đã xác thực. Chưa mở thao tác đổi người qua HTTP hoặc Web.
+Triết · 16/12 · PR144 · LOCAL/TEST SOURCE/TEST. [BC-049 và ứng viên V92](../../../contracts/pickup-collection/README.md#bc-049--đổi-courier-trước-lượt-quét-đầu) giữ nguyên V89, lưu liên kết bản trước và lý do, giữ cặp ID và phiên bản cho [OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7772523550). Cờ tắt mặc định. Lệnh qua Spring trong giao dịch đã xác thực.
 
 Trên PostgreSQL 18 cô lập, tạo mới với ứng viên V92, kiểm tập đủ hai kiện, rollback, chặn bản trước sai, nhảy phiên bản, trùng người, thiếu lý do, thiếu kiện và tác vụ từ bản cũ. Personal dùng hai tài khoản Courier và hai lịch có sức chứa một yêu cầu. Sau khi ghi v2, chỉ người cũ còn suất. Đọc lại khóa v1 và v2 trả đúng từng biên nhận. Đổi lý do trên cùng khóa bị từ chối. Không tạo custody trước COLLECT. Bộ hồi quy V89 đạt 332/332 ca trên 37 nhóm, gồm 24 kiến trúc và 9 PostgreSQL. Cần kiểm lại với V91 Finance, Browser HTTPS và APK trên cùng lô trước nghiệm thu.
 

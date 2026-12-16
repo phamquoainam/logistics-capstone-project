@@ -13,7 +13,8 @@ export type OpenPickup = Readonly<{
 export type PoolQuery = Readonly<{ station: PickupStation; date?: string; after?: PoolCursor; limit: number }>;
 export type PickupPage = { items: OpenPickup[]; next: PoolCursor | null };
 export type CourierPage = { items: { id: string; displayName: string }[]; nextAfter: string | null };
-type CandidateQuery = Pick<PoolQuery, 'station' | 'limit'> & Pick<OpenPickup, 'requestId' | 'requestVersion'> & { after?: string };
+type CandidateQuery = Pick<PoolQuery, 'station' | 'limit'> & Pick<OpenPickup, 'requestId' | 'requestVersion'>
+  & { after?: string; previous?: Pick<PickupReceipt, 'assignmentId' | 'assignmentVersion'> & { courierId: string } };
 export type AssignmentAttempt = Readonly<{ selection: PickupAssignmentSelection; parcelCount: number; end: string }>;
 export type PickupReceipt = Readonly<{ assignmentId: string; assignmentVersion: number; parcelCount: number; assignedAt: string }>;
 
@@ -78,7 +79,7 @@ function parseCandidates(value: unknown, query: CandidateQuery, actor: string): 
   let previous = query.after;
   const items = page.items.map(row => {
     const { id, displayName } = fields(row, ['id', 'displayName']);
-    if (!uuid(id) || id === actor || (previous && id <= previous) || !displayText(displayName)) return invalid();
+    if (!uuid(id) || id === actor || id === query.previous?.courierId || (previous && id <= previous) || !displayText(displayName)) return invalid();
     previous = id;
     return { id, displayName };
   });
@@ -92,7 +93,10 @@ export function parsePickupReceipt(value: unknown, attempt: AssignmentAttempt): 
     'courierId', 'assignmentId', 'assignmentVersion', 'parcelCount', 'assignedAt']);
   const { selection } = attempt;
   const { assignmentId, assignmentVersion, parcelCount, assignedAt } = receipt;
-  if (!uuid(assignmentId) || assignmentVersion !== 1 || !positive(parcelCount) || parcelCount !== attempt.parcelCount
+  const prior = selection.replacement;
+  if (!uuid(assignmentId) || assignmentId === prior?.previousAssignmentId || !positive(assignmentVersion)
+    || assignmentVersion !== (prior ? prior.previousAssignmentVersion + 1 : 1)
+    || !positive(parcelCount) || parcelCount !== attempt.parcelCount
     || !instant(assignedAt) || !instant(attempt.end) || instantNanos(assignedAt) >= instantNanos(attempt.end)
     || receipt.stationId !== selection.stationId || receipt.stationVersion !== selection.stationVersion
     || receipt.requestId !== selection.requestId || receipt.requestVersion !== selection.requestVersion
@@ -130,6 +134,12 @@ export function createPickupDispatch(session: Session, current: (code: string) =
       if (!uuid(actor) || !uuid(requestId) || !positive(requestVersion) || !positive(limit) || limit > 25
         || (after !== undefined && !uuid(after))) return reject();
       const search = new URLSearchParams({ stationVersion: String(station.version), requestVersion: String(requestVersion), limit: String(limit) });
+      if (query.previous) {
+        const { assignmentId, assignmentVersion, courierId } = query.previous;
+        if (!uuid(assignmentId) || !positive(assignmentVersion) || !uuid(courierId)) return reject();
+        search.set('previousAssignmentId', assignmentId);
+        search.set('previousAssignmentVersion', String(assignmentVersion));
+      }
       if (after) search.set('after', after);
       return session.operationsRequest('ops/sites/' + station.id + '/pickup-requests/' + requestId + '/couriers?' + search, value => {
         verify(station);
