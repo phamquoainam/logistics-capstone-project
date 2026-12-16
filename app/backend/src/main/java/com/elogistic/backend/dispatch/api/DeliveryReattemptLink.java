@@ -1,0 +1,97 @@
+package com.elogistic.backend.dispatch.api;
+
+import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
+import com.elogistic.backend.orders.api.FailedDeliveryReads;
+import com.elogistic.backend.orders.api.StationParcelReads;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * CUR-07: one parcel on a new assignment, still held from the original release.
+ * Internal observations only. Matching these values never grants admission, POD or
+ * custody rights. The issuer must protect all owning sources through commit.
+ */
+public record DeliveryReattemptLink(CurrentDeliveryFacts.ActiveAssignment next,
+                                    Instant assignedAt, UUID originalOpsConfirmationKey,
+                                    FailedDeliveryReads.AttemptEvidence approvalEvidence) {
+    public static final DeliveryRestrictionReads.Policy POLICY =
+            new DeliveryRestrictionReads.Policy("CUR-07", "2026-12-15");
+    public static final Duration WINDOW = Duration.ofHours(24);
+    public static final int MAX_ATTEMPTS = 2;
+
+    public DeliveryReattemptLink {
+        Objects.requireNonNull(next);
+        Objects.requireNonNull(assignedAt);
+        Objects.requireNonNull(approvalEvidence);
+        var failed = approvalEvidence.failure();
+        var original = failed.release();
+        var reason = approvalEvidence.reason();
+        if (originalOpsConfirmationKey == null || originalOpsConfirmationKey.equals(new UUID(0, 0))
+                || !POLICY.equals(failed.source().policy()) || failed.source().maxAttempts() != MAX_ATTEMPTS
+                || failed.confirmedAttempts() != 1
+                || !(failed.disposition() instanceof FailedDeliveryReads.Decision decision)
+                || decision.kind() != FailedDeliveryReads.Kind.REATTEMPT_APPROVED
+                || (reason != FailedDeliveryReads.Reason.RECIPIENT_ABSENT
+                    && reason != FailedDeliveryReads.Reason.RECIPIENT_RESCHEDULED)
+                || assignedAt.isBefore(approvalEvidence.failedAt())
+                || Duration.between(approvalEvidence.failedAt(), assignedAt).compareTo(WINDOW) >= 0
+                || next.id().equals(original.assignment().id()) || !next.courierId().equals(original.courierId())) {
+            throw new IllegalArgumentException("INVALID_REATTEMPT_LINK");
+        }
+    }
+
+    /** The original, independently retained full load and Ops receipt. No current sibling reads. */
+    public boolean matchesHistory(StationDeliveryRelease.Load originalLoad, StationDeliveryRelease.Result ops) {
+        if (originalLoad == null || ops == null) return false;
+        var release = approvalEvidence.failure().release();
+        var workspace = ops.workspace();
+        var completed = workspace.completed();
+        var receipt = ops.receipt();
+        // Workspace guarantees unique scans within its load. Equal counts require the complete set.
+        return workspace.side() == StationDeliveryRelease.Side.OPS
+                && receipt.operation() == StationDeliveryRelease.Operation.CONFIRM
+                && originalOpsConfirmationKey.equals(receipt.operationId())
+                && receipt.assignmentId().equals(release.assignment().id())
+                && receipt.assignmentVersion() == release.assignment().version()
+                && workspace.courierConfirmed() && workspace.opsConfirmed() && completed != null
+                && completed.movementId().equals(release.movementId())
+                && !completed.confirmedAt().isAfter(approvalEvidence.failedAt())
+                && originalLoad.reference().equals(workspace.load().reference())
+                && originalLoad.siteId().equals(workspace.load().siteId())
+                && originalLoad.courierId().equals(workspace.load().courierId())
+                && Set.copyOf(originalLoad.items()).equals(Set.copyOf(workspace.load().items()))
+                && originalLoad.siteId().equals(next.siteId()) && originalLoad.courierId().equals(next.courierId())
+                && workspace.scans().parcelIds().size() == originalLoad.items().size()
+                && originalLoad.items().stream().anyMatch(item -> item.binding().equals(release.binding())
+                        && item.custodyVersion() == release.custodyVersion() - 1);
+    }
+
+    /** Physical source for just this parcel, separate from the archived release of the load. */
+    public record Possession(StationParcelReads.Binding binding, UUID courierId, UUID movementId, long custodyVersion) {}
+
+    /** Reject the old command even if its original receipt still matches. */
+    public boolean matchesForCommand(StationDeliveryRelease.Reference command, StationParcelReads.Binding requested,
+                                     StationDeliveryRelease.Load originalLoad, StationDeliveryRelease.Result ops,
+                                     CurrentDeliveryFacts.ParcelFact fact, Possession holder,
+                                     FailedDeliveryReads.View orders, Object physicalResource) {
+        if (command == null || fact == null || holder == null || orders == null || physicalResource == null
+                || !matchesHistory(originalLoad, ops)) return false;
+        var release = approvalEvidence.failure().release();
+        if (!next.id().equals(command.assignmentId()) || next.version() != command.assignmentVersion()
+                || !release.binding().equals(requested) || !requested.equals(fact.binding())
+                || !(fact.assignment() instanceof CurrentDeliveryFacts.Present<?> active)
+                || !next.equals(active.value()) || !(fact.terminalDelivery() instanceof CurrentDeliveryFacts.None<?>)
+                || !requested.equals(holder.binding()) || !next.courierId().equals(holder.courierId())
+                || !release.movementId().equals(holder.movementId())
+                || release.custodyVersion() != holder.custodyVersion()) return false;
+
+        orders.requireCurrent(physicalResource);
+        boolean matches = approvalEvidence.failure().equals(orders.result())
+                && orders.evidence().filter(approvalEvidence::equals).isPresent();
+        orders.requireCurrent(physicalResource);
+        return matches;
+    }
+}

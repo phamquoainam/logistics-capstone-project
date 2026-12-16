@@ -1944,6 +1944,21 @@ STATION_RELEASE_CONTRACT_REQUIRED[BASE + 'dispatch.api.ReleasedDeliveryAssignmen
     'issuedProofRejectsAnotherThreadAndEscapedCallbackBeforeAnyNewQuery',
 ]
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
+    'secondAssignmentUsesOriginalMovementOnlyForTheExactUnfinishedParcel',
+    'receiptMustMatchTheEntireArchivedLoadAndBothConfirmations',
+    'changedHolderMovementOrVersionInvalidatesOnlyCurrentUse',
+    'approvalMustBeFreshAndCannotReuseTheOriginalAssignmentOrChangeSite',
+    'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
+]
+REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
+    'onlyConfirmedNonCodFailureForTheDesignatedParcelCanReachTheStation',
+    'missingReplacedAndMismatchedEvidenceStopsBeforePhysicalRead',
+    'unavailableOrExplicitNoFailureNeverAllowsReceivingEvenWithAnOldProof',
+    'aPriorApprovalOrFailureAfterTheCourierConfirmationCannotStartAHandback',
+    'secondFailureRequiresTheRealLinkAndOriginalTwoSidedRelease',
+    'detectsViewLossAndRevocationAcrossThePhysicalCallback',
+]
 REQUIRED[BASE + 'dispatch.internal.domain.StationHandbackTests'] = [
     'onlyTheDesignatedFailedParcelCanComeBackFromAMixedLoad',
     'deniesStaleAttemptChangedRequestAndWrongParticipants',
