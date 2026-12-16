@@ -31,7 +31,7 @@ python -I -B -X utf8 "$demo/test_plan.py"
 
 `prepare` chỉ lưu đầu vào đã chuẩn hóa trong `.demo/role-inputs/<namespace>/<reference>.json` được Git bỏ qua. Dùng lại chính lệnh sau gián đoạn. Tệp trùng khớp được giữ, khác nội dung bị từ chối, thiếu tệp khi verify trả lỗi. Khóa theo namespace và reference, không theo tên lô. Không dùng các tệp này làm ID, idempotency key, receipt, quyền hay trạng thái máy chủ. Không POST toàn bộ tệp. Lệnh directory chỉ hiển thị alias, email thử và ngữ cảnh dự kiến. Xác nhận trạng thái tài khoản và lấy thông tin đăng nhập từ người quản lý môi trường qua kênh riêng. Không chia sẻ mật khẩu, session hay khóa dịch vụ.
 
-Chạy từ checkout có đủ ma trận và dữ liệu. Công cụ đối chiếu bí danh với cột mã của bộ demo trong ma trận 33 vai trò, kiểm tra Guest, quan hệ người nhận và API client. Mỗi mã APD phải khớp kịch bản, phạm vi và số kiện của chính đơn đó. Nếu có sai lệch, kiểm tra lại phiên bản tài liệu và tệp đầu vào trước khi thao tác. Kết quả này không xác nhận quyền thực tế.
+Chạy từ checkout có đủ ma trận và dữ liệu. Công cụ đối chiếu bí danh với cột mã của bộ demo trong ma trận 33 vai trò, kiểm tra Guest, quan hệ người nhận và API client. Với 40 hồ sơ gốc, từng bí danh phải khớp đủ phạm vi đã định, kể cả hai đầu chặng của Driver. Các nhãn này chỉ dùng để kiểm tra dữ liệu đầu vào. Mỗi mã APD phải khớp kịch bản, phạm vi và số kiện của chính đơn đó. Nếu có sai lệch, kiểm tra lại phiên bản tài liệu và tệp đầu vào trước khi thao tác. Kết quả này không xác nhận quyền thực tế.
 
 **Kiểm với mã sản phẩm trong bộ nhớ** dùng JDK 21 và Maven trong môi trường dev đã cài dependencies. Chạy từ checkout tin cậy và tạo báo cáo mới ở chính checkout đó.
 

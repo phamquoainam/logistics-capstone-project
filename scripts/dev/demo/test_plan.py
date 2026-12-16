@@ -32,6 +32,36 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(48, len(self.cases))
         self.assertEqual(95, len(self.people))
 
+    def test_demo_scopes_match_the_named_site_leg_and_partner(self):
+        from check import read, validate
+        for alias, wrong in [('dispatch-o','F'), ('clerk-o','A1'), ('clerk-o','F'),
+                             ('clerk-h','PERSONAL'), ('sort-h','B1'), ('driver','F'),
+                             ('driver-h','A1'), ('partner','P2'), ('it','AUDIT'),
+                             ('cashier','O'), ('finance-a','B'), ('claims','CASES'),
+                             ('pricing','REG'), ('warehouse-a','A2'), ('recon','RATE')]:
+            with self.subTest(alias=alias, wrong=wrong):
+                actors = read('actors')
+                person = next(p for p in actors['people'] if p['alias'] == alias)
+                person['requested_contexts'][0]['scope'] = wrong
+                with self.assertRaises(ValueError):
+                    validate(actors, self.orders, 'showcase')
+
+    def test_scope_sets_cannot_hide_a_role_swap_or_missing_leg(self):
+        from check import read, validate
+        for bad in ('swap', 'missing_leg', 'extra_leg'):
+            with self.subTest(bad=bad):
+                actors = read('actors')
+                people = {p['alias']: p['requested_contexts'] for p in actors['people']}
+                if bad == 'swap':
+                    left, right = people['linh'][:2]
+                    left['scope'], right['scope'] = right['scope'], left['scope']
+                elif bad == 'missing_leg':
+                    people['driver'].pop()
+                else:
+                    people['driver'].append({'role': 'R13', 'scope': 'F'})
+                with self.assertRaises(ValueError):
+                    validate(actors, self.orders, 'showcase')
+
     def test_role_coverage_rejects_swapped_identities_and_duplicate_contexts(self):
         from check import read, validate
         for bad in ('swap', 'duplicate', 'realm'):

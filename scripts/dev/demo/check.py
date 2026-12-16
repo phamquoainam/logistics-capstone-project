@@ -30,6 +30,29 @@ def validate_matrix(actors, rolemap):
                 require(row.get('relationship_only') is True, 'Recipient relationship')
 
 
+def validate_scopes(rolemap):
+    # Base PLAN_ONLY labels only. The matrix binds roles, never real permissions.
+    scopes = {
+        'bao': {'PERSONAL'}, 'linh': {'PERSONAL', 'A', 'B1'}, 'owner-b': {'B'},
+        'manager-a': {'A1'}, 'operator-a': {'A1'}, 'operator-a2': {'A2'}, 'operator-b': {'B1'},
+        'warehouse-a': {'A1'}, 'finance-a': {'A'}, 'support-a': {'A'},
+        'pickup': {'O'}, 'delivery': {'F'}, 'other-courier': {'F'},
+        'driver': {'O', 'H'}, 'driver-h': {'H', 'F'}, 'leader': {'TEAM1'},
+        'dispatch-o': {'O'}, 'dispatch-f': {'F'},
+        'clerk-o': {'O'}, 'clerk-f': {'F'}, 'clerk-h': {'H'},
+        'sort-o': {'O'}, 'sort-h': {'H'}, 'hub': {'H'}, 'station': {'O'},
+        'network': {'REG'}, 'care': {'CASES'}, 'claims': {'CLAIMS'},
+        'cashier': {'F'}, 'recon': {'PERIOD'}, 'pricing': {'RATE'}, 'sales': {'A'},
+        'risk': {'RISK'}, 'business': {'REVIEW'}, 'platform': {'PLATFORM'}, 'identity': {'REALM'},
+        'it': {'HEALTH'}, 'auditor': {'AUDIT'}, 'partner': {'P1'}, 'partner2': {'P2'},
+    }
+    require(rolemap.keys() == scopes.keys(), 'Base directory')
+    for alias, expected in scopes.items():
+        require({scope for _, scope in rolemap[alias]} == expected, alias)
+    # This person has more than one role. Matching only the scope set would allow swaps.
+    require(rolemap['linh'] == {('R02', 'PERSONAL'), ('R04', 'A'), ('R05', 'B1')}, 'Multi-context')
+
+
 def validate(a, b, size):
     require(a['mode']==b['mode']=='PLAN_ONLY','Unrecognized mode')
     require(a['format_version']==b['format_version']==1,'Format')
@@ -43,15 +66,12 @@ def validate(a, b, size):
         require(p['email_hint'].endswith('@argopost.example.test'),'External email')
         rolemap[alias]={(v['role'],v['scope']) for v in p['requested_contexts']}
         require(len(rolemap[alias]) == len(p['requested_contexts']) > 0, alias)
-        for role, scope in rolemap[alias]:
-            require(scope in scopes and (scope == 'REALM') == (role == 'R30'), alias)
-            if role == 'R15':
-                require(scope in ('O', 'F'), alias)
+        require(all(scope in scopes for _, scope in rolemap[alias]), alias)
         require(not {'R01','R03','R10'} & {r for r,k in rolemap[alias]},alias)
     validate_matrix(a, rolemap)
     roles={r for s in rolemap.values() for r,k in s}|{d['role'] for d in a['non_human_or_context']}
     require(roles=={'R%02d'%i for i in range(1,34)},'Role coverage')
-    require(rolemap['linh']=={('R02','PERSONAL'),('R04','A'),('R05','B1')},'Multi-context')
+    validate_scopes(rolemap)
     rows=b['orders']
     require(len(rows)==len({r['reference'] for r in rows})==48,'Requests')
     require(b['profiles']==dict(small=8,standard=16,showcase=48),'Profiles')
