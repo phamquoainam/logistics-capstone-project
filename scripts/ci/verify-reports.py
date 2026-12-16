@@ -1139,6 +1139,8 @@ REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
     'shortageRetainsTheOutstandingAmountOnlyForThisCollection',
     'surplusStaysUnallocatedEvenIfAnotherLineIsShortByTheSameAmount',
     'rejectsSelfCountingWrongReceiptAndAlreadyCreditedCollection',
+    'releaseCannotUseTheStationInitialCustodyVersion',
+    'twoPhysicalReleaseMovementsCannotFormOneAssignmentLoad',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'readsOnlyTheCurrentReleasedAmountAndExpiresAfterProjection',
@@ -1148,6 +1150,15 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'foreignConnectionAndThreadCannotUseTheView',
     'rechecksAccessOnReadAndSourceBeforeReturning',
     'failedProjectionCannotLeakALiveView',
+]
+REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
+    'oneReleaseWithDistinctCustodyVersionsAndReorderedPodsMatches',
+    'sameCourierAndPodIdsCannotSubstituteForVerifiedAttempt',
+    'missingExtraOrForeignBindingCannotProveTheBookedSet',
+    'releaseProofIsRequiredForEachExactParcel',
+    'acceptedPodMustMatchExactParcelShipmentAndAssignmentVersion',
+    'staleOrDeliveredParcelCannotAuthorizeNewCollection',
+    'rejectsForeignTransactionAndRevocationDuringLastPodRead',
 ]
 REQUIRED[BASE + 'workflow.internal.BusinessCodQuotePolicyTests'] = [
     'oneDongAndTenMillionAreValidIndependentlyOfShippingFee',

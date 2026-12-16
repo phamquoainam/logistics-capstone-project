@@ -49,7 +49,7 @@ public interface CourierCodCollections {
         public ReleasedParcel {
             requireId(parcelId);
             requireId(movementId);
-            if (custodyVersion < 1) throw new IllegalArgumentException("COD_CUSTODY_VERSION_REQUIRED");
+            if (custodyVersion < 2) throw new IllegalArgumentException("COD_CUSTODY_VERSION_REQUIRED");
         }
     }
 
@@ -62,7 +62,10 @@ public interface CourierCodCollections {
             requireId(siteId);
             requireId(courierId);
             parcels = List.copyOf(parcels);
-            if (parcels.isEmpty() || parcels.stream().map(ReleasedParcel::parcelId).distinct().count() != parcels.size())
+            // A released assignment has one movement, with an individual custody revision for each item.
+            if (parcels.isEmpty()
+                    || parcels.stream().map(ReleasedParcel::movementId).distinct().count() != 1
+                    || parcels.stream().map(ReleasedParcel::parcelId).distinct().count() != parcels.size())
                 throw new IllegalArgumentException("COD_LOAD_INVALID");
             parcels = parcels.stream().sorted(Comparator.comparing(ReleasedParcel::parcelId)).toList();
         }

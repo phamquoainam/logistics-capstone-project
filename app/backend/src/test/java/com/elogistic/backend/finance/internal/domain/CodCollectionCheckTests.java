@@ -17,7 +17,7 @@ class CodCollectionCheckTests {
     private final Reference assignment = ref(), obligation = ref();
     private final Money amount = new Money(125000, "VND");
     private final ReleasedParcel a = new ReleasedParcel(randomUUID(), randomUUID(), 2);
-    private final ReleasedParcel b = new ReleasedParcel(randomUUID(), randomUUID(), 3);
+    private final ReleasedParcel b = new ReleasedParcel(randomUUID(), a.movementId(), 3);
     private final Delivery delivery = new Delivery(shipment, assignment, site, courier, List.of(a, b));
     private final List<UUID> booked = List.of(a.parcelId(), b.parcelId());
     private final Terms terms = new Terms(obligation, shipment, amount, "test-v1", booked);
@@ -63,11 +63,12 @@ class CodCollectionCheckTests {
 
     @Test void wrongCourierStationAssignmentReleaseAndCustodyAreRejected() {
         var otherRelease = new ReleasedParcel(a.parcelId(), randomUUID(), a.custodyVersion());
-        var stale = new ReleasedParcel(b.parcelId(), b.movementId(), 1);
+        var stale = new ReleasedParcel(b.parcelId(), b.movementId(), 2);
         for (var other : List.of(new Delivery(shipment, assignment, site, randomUUID(), List.of(a, b)),
                 new Delivery(shipment, assignment, randomUUID(), courier, List.of(a, b)),
                 new Delivery(shipment, next(assignment), site, courier, List.of(a, b)),
-                new Delivery(shipment, assignment, site, courier, List.of(otherRelease, b)),
+                new Delivery(shipment, assignment, site, courier, List.of(otherRelease,
+                        new ReleasedParcel(b.parcelId(), otherRelease.movementId(), b.custodyVersion()))),
                 new Delivery(shipment, assignment, site, courier, List.of(a, stale)))) {
             assertEquals(WRONG_DELIVERY, compare(new Pending(terms, other, pending.method()), original));
         }
@@ -76,7 +77,7 @@ class CodCollectionCheckTests {
     @Test void foreignShipmentAndDuplicateParcelCannotFormACollection() {
         assertThrows(IllegalArgumentException.class, () -> new Pending(
                 new Terms(obligation, randomUUID(), amount, "test-v1", booked), delivery, pending.method()));
-        var duplicate = new ReleasedParcel(a.parcelId(), randomUUID(), 4);
+        var duplicate = new ReleasedParcel(a.parcelId(), a.movementId(), 4);
         assertThrows(IllegalArgumentException.class, () -> new Delivery(shipment, assignment, site, courier, List.of(a, duplicate)));
         assertThrows(IllegalArgumentException.class, () -> new Delivery(shipment, assignment, site, courier, List.of()));
     }
@@ -199,5 +200,15 @@ class CodCollectionCheckTests {
         for (long credited : List.of(-1L, 125000L, 125001L, Long.MAX_VALUE))
             assertThrows(IllegalArgumentException.class, () -> compareCount(receipt, id, randomUUID(), credited, 1));
         assertThrows(IllegalArgumentException.class, () -> compareCount(receipt, id, randomUUID(), 0, -1));
+    }
+
+    @Test void releaseCannotUseTheStationInitialCustodyVersion() {
+        assertThrows(IllegalArgumentException.class, () -> new ReleasedParcel(a.parcelId(), a.movementId(), 1));
+    }
+
+    @Test void twoPhysicalReleaseMovementsCannotFormOneAssignmentLoad() {
+        var foreign = new ReleasedParcel(b.parcelId(), randomUUID(), b.custodyVersion());
+        assertThrows(IllegalArgumentException.class, () ->
+                new Delivery(shipment, assignment, site, courier, List.of(a, foreign)));
     }
 }

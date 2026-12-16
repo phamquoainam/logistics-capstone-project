@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CourierCodViewTests {
     private final Object resource = new Object();
-    private final ReleasedParcel parcel = new ReleasedParcel(randomUUID(), randomUUID(), 1);
+    private final ReleasedParcel parcel = new ReleasedParcel(randomUUID(), randomUUID(), 2);
     private final Delivery delivery = new Delivery(randomUUID(), ref(), randomUUID(), randomUUID(), List.of(parcel));
     private final Terms terms = new Terms(ref(), delivery.shipmentId(), new Money(50000, "VND"),
             "test-v1", List.of(parcel.parcelId()));
