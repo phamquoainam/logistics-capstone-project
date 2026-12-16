@@ -10,6 +10,7 @@ import { type CourierDeliveryAddress, sameCompletionReference, type CourierCompl
 import { PodDraftSaveError, samePendingCompletion, type CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import type { CapturedPodPhoto, CourierPodPhotoCapture } from './courierPodPhoto';
 import { CourierFailureDraft, type FailureReview, hasFailureOptions } from './CourierFailureDraft';
+import { CourierCodReview, type CodReviewSource } from './CourierCodReview';
 
 function invalidatesCapture(failure: unknown): boolean {
   return failure instanceof CourierApiError && [401, 403, 404, 409, 412].includes(failure.status);
@@ -128,7 +129,8 @@ export function CourierDeliveryCompletionRecovery({
     {busy&&<ActivityIndicator/>}{error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}{notice?<Text accessibilityLiveRegion="polite" style={styles.text}>{notice}</Text>:null}
   </View>;
 }
-interface Props {
+interface ParcelProps {
+  cod?: never;
   service: CourierDeliveryCompletionService;
   /** Absent until a current, scoped failure source is available. */
   failureReview?: FailureReview;
@@ -139,7 +141,13 @@ interface Props {
   revealPod?: (panel: React.RefObject<View | null>) => void;
 }
 /** One selected Parcel replaces the release scanner, keeping only one camera mounted. */
-export function CourierDeliveryCompletionPanel({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture,revealPod,failureReview}:Props) {
+export function CourierDeliveryCompletionPanel(props: ParcelProps | { cod: CodReviewSource; onClose(): void }) {
+  // COD is shipment-wide. Never mount single-parcel completion or its recovery for this selection.
+  if ('cod' in props) return <CourierCodReview source={props.cod} onClose={props.onClose} />;
+  return <ParcelCompletion {...props} />;
+}
+
+function ParcelCompletion({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture,revealPod,failureReview}:ParcelProps) {
   const panel = useRef<View>(null);
   const draftScope = React.useMemo(() => ({ service, load, binding, failureReview }),
     [service, load, binding, failureReview]);
@@ -152,7 +160,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   const capture=useRef<CourierPodPhotoCapture|null>(null);
   const captureTurn = useRef<object | null>(null);
   const [shown, setAddress] = useState<{
-    address: CourierDeliveryAddress; service: Props['service']; binding: Props['binding']; load: Props['load'];
+    address: CourierDeliveryAddress; service: ParcelProps['service']; binding: ParcelProps['binding']; load: ParcelProps['load'];
   } | null>(null);
   const address = shown?.service === service && shown.binding === binding && shown.load === load ? shown.address : null;
   const addressTurn = useRef<object | null>(null);

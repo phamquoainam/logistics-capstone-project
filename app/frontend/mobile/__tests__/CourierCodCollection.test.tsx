@@ -1,3 +1,8 @@
+import React from 'react';
+import { AppState } from 'react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
+import { CourierDeliveryCompletionPanel } from '../src/features/delivery/CourierDeliveryCompletionPanel';
+import type { CodReviewSource } from '../src/features/delivery/CourierCodReview';
 import { checkCourierCash, checkCourierCodPending, checkCourierCollectionReceipt,
   parseCourierCodDetail, parseCourierCodReceipt, prepareCourierCodSubmission,
   reconcileCourierCod } from '../src/features/delivery/courierCodCollection';
@@ -228,6 +233,130 @@ function wire() {
   };
   return { read, submit, detail, headers, receipt, details, release };
 }
+
+function reviewSource() {
+  const { detail, headers, details, release } = wire();
+  return { state: 'CURRENT' as const, selected: { ...reference, shipmentId, parcelId: details[0].parcelId },
+    actor: courierId, station: siteId, commandKey: key, body: detail, headers, release, details,
+    onReview: jest.fn() };
+}
+
+const initialAppState = AppState.currentState;
+beforeEach(() => { AppState.currentState = 'active'; });
+afterEach(() => { AppState.currentState = initialAppState; });
+
+const field = 'Số tiền đã nhận (VND)';
+const button = 'Kiểm tra giao hàng và thu hộ';
+function panel(cod: CodReviewSource) {
+  return <CourierDeliveryCompletionPanel cod={cod} onClose={() => undefined} />;
+}
+
+async function fill(ui: Awaited<ReturnType<typeof render>>, cash = '125000') {
+  await fireEvent.changeText(ui.getByLabelText(field), cash);
+  for (const confirmation of ui.getAllByRole('checkbox')) await fireEvent.press(confirmation);
+}
+
+it('reads one shipment amount before POD without offering single-parcel completion or accepting money', async () => {
+  const current = reviewSource();
+  const ui = await render(panel({ ...current, body: { ...current.body, attemptId: null, attemptVersion: null }, details: [] }));
+  expect(ui.getByText('125.000 VND')).toBeOnTheScreen();
+  expect(ui.getByText(/2 kiện/)).toBeOnTheScreen();
+  expect(ui.getByText(/Chờ máy chủ/)).toBeOnTheScreen();
+  expect(ui.queryByLabelText(field)).toBeNull();
+  expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
+  expect(current.onReview).not.toHaveBeenCalled();
+});
+
+it('keeps exact VND, clears both consents on edits and hands off the original request once without reporting payment', async () => {
+  const current = reviewSource();
+  const ui = await render(panel(current));
+  for (const amount of ['1250000', '125000.00', '125.000', '0125000', '125000 ']) {
+    await fireEvent.changeText(ui.getByLabelText(field), amount);
+    expect(ui.getByText(/chưa khớp/)).toBeOnTheScreen();
+    expect(ui.getByRole('button', { name: button })).toBeDisabled();
+  }
+  await fill(ui);
+  await fireEvent.changeText(ui.getByLabelText(field), '125001');
+  await fireEvent.changeText(ui.getByLabelText(field), '125000');
+  for (const item of ui.getAllByRole('checkbox')) expect(item).not.toBeChecked();
+  expect(ui.getByRole('button', { name: button })).toBeDisabled();
+  await fill(ui);
+  // Pressability dispatches accessibility clicks synchronously, including two in the same frame.
+  const press = ui.getByRole('button', { name: button }).props.onClick;
+  await act(() => { press(); press(); });
+  expect(current.onReview).toHaveBeenCalledTimes(1);
+  expect(current.onReview).toHaveBeenCalledWith(wire().submit());
+  expect(ui.getByText(/Chưa có biên nhận/)).toBeOnTheScreen();
+  expect(ui.queryByLabelText(field)).toBeNull();
+});
+
+it('hides money and blocks review on a foreign parcel, stale selection, changed site, missing POD or invalid command', async () => {
+  const data = reviewSource();
+  const ui = await render(panel(data));
+  for (const source of [
+    { ...data, selected: { ...data.selected, parcelId: id(15) } },
+    { ...data, selected: { ...data.selected, assignmentVersion: 4 } },
+    { ...data, station: id(55) }, { ...data, actor: id(49) }, { ...data, details: data.details.slice(1) },
+    { ...data, commandKey: '' }, { ...data, headers: { ...data.headers, etag: '"2"' } },
+    { state: 'LOADING' }, { state: 'DENIED' }, { state: 'UNVERIFIED' },
+  ] as const) {
+    await ui.rerender(panel(source));
+    expect(ui.queryByText('125.000 VND')).toBeNull();
+    expect(ui.queryByLabelText(field)).toBeNull();
+    expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
+  }
+  expect(data.onReview).not.toHaveBeenCalled();
+});
+
+it('drops confirmations on a fresh read and rejects stale actions or evidence changes before review', async () => {
+  const first = reviewSource();
+  const ui = await render(panel(first));
+  await fill(ui);
+  const oldPress = ui.getByRole('button', { name: button }).props.onClick;
+  const next = reviewSource();
+  await ui.rerender(panel(next));
+  expect(ui.getByLabelText(field)).toHaveDisplayValue('');
+  await act(() => oldPress());
+  expect(first.onReview).not.toHaveBeenCalled();
+  await fill(ui);
+  next.details[0].acceptedPodId = id(40);
+  await fireEvent.press(ui.getByText(button));
+  expect(next.onReview).not.toHaveBeenCalled();
+  expect(ui.getByText(/Chưa xác minh/)).toBeOnTheScreen();
+});
+
+it('retires the visible amount on loss of scope even if the transport object was reused', async () => {
+  const data = reviewSource();
+  const ui = await render(panel(data));
+  await fill(ui);
+  data.actor = id(49);
+  await ui.rerender(panel(data));
+  expect(ui.queryByText('125.000 VND')).toBeNull();
+  expect(ui.queryByLabelText(field)).toBeNull();
+  await ui.rerender(panel({ state: 'DENIED' }));
+  expect(ui.getByText(/không còn quyền/)).toBeOnTheScreen();
+  expect(data.onReview).not.toHaveBeenCalled();
+});
+
+it('does not display an amount when mounted outside the foreground', async () => {
+  AppState.currentState = 'background';
+  const ui = await render(panel(reviewSource()));
+  expect(ui.queryByText('125.000 VND')).toBeNull();
+  expect(ui.getByText(/Chưa xác minh/)).toBeOnTheScreen();
+});
+
+it('requires a new read after backgrounding and retires the old action even after foregrounding', async () => {
+  const current = reviewSource();
+  const listeners = jest.mocked(AppState.addEventListener);
+  listeners.mockClear();
+  const ui = await render(panel(current));
+  await fill(ui);
+  const press = ui.getByRole('button', { name: button }).props.onClick;
+  const change = listeners.mock.calls.find(([type]) => type === 'change')![1];
+  await act(() => { change('background'); change('active'); press(); });
+  expect(ui.queryByText('125.000 VND')).toBeNull();
+  expect(current.onReview).not.toHaveBeenCalled();
+});
 
 it('keeps the server attempt absent until assigned and ties each POD to the mixed release', () => {
   const { read, detail, submit, details } = wire();
