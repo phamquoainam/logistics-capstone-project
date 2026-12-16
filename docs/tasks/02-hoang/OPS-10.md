@@ -161,11 +161,11 @@ V89 đứng riêng vẫn kế thừa quyền đọc và ghi cả bảng từ V21
 
 Bộ chọn gồm Station, yêu cầu, phân công, lần lấy hàng theo đúng phiên bản và mã proof. Khi ghép, cấp `PickupRequestLock.change(source)` của Workflow. Quyền đọc Orders cho lệnh mới chỉ có hiệu lực sau khi khóa đúng yêu cầu, đúng giao dịch và đúng mục đích `RECEIVING`. Mã trạm ghi Tracking lấy từ Network theo phiên bản đã chọn. Kết thúc callback thì quyền hết hiệu lực. Chỉ trả kết quả ra ngoài sau commit.
 
-[Bản kiểm thử](https://github.com/phamquoainam/logistics-capstone-project/commit/728195f4b53aacd329da14d3071b36ce16db39d2) đạt 122/122 Java gồm 24 ca kiến trúc, hai kiểm tra danh mục và 117/117 ca trên bản ghép chọn lọc với [Triết](https://github.com/phamquoainam/logistics-capstone-project/commit/28d29dd6c7272481d8b04ed2881d4b8f49b394ef) và [Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/9b4aa98f5e3c3a040f4fafa0fc2666e62eb6fc82). Các bộ có ca trùng. [Triết đã tích hợp kiểm tra quyền Courier đích](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7767247060). Chưa đăng ký bean, mở HTTP, bật cờ hay nghiệm thu trên lô thật.
+[Bản kiểm thử](https://github.com/phamquoainam/logistics-capstone-project/commit/728195f4b53aacd329da14d3071b36ce16db39d2) đạt 122/122 Java gồm 24 ca kiến trúc, hai kiểm tra danh mục và 117/117 ca trên bản ghép chọn lọc với [Triết](https://github.com/phamquoainam/logistics-capstone-project/commit/28d29dd6c7272481d8b04ed2881d4b8f49b394ef) và [Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/9b4aa98f5e3c3a040f4fafa0fc2666e62eb6fc82). Các bộ có ca trùng. [Triết đã tích hợp kiểm tra quyền Courier đích](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7767247060). Ở revision này chưa đăng ký bean hoặc mở HTTP. Xem các bước nối tiếp bên dưới.
 
 #### Giao diện HTTP nhận Pickup cho Operations
 
-Phạm vi SOURCE/TEST dưới `/api/v1/ops/sites/{siteId}/pickup-receiving`, chỉ trong phiên Ops của nhân viên. Mặc định tắt. Chưa mở đường dẫn trên bộ lọc Operations hoặc kích hoạt target. Mọi phản hồi cần `Cache-Control: no-store`. Các trường UUID dùng dạng chuẩn chữ thường, khác UUID rỗng.
+Phạm vi SOURCE/TEST dưới `/api/v1/ops/sites/{siteId}/pickup-receiving`, chỉ trong phiên Ops của nhân viên. Mặc định tắt. Chỉ mở qua cấu hình riêng của bộ lọc Operations. Chưa kích hoạt target. Mọi phản hồi cần `Cache-Control: no-store`. Các trường UUID dùng dạng chuẩn chữ thường, khác UUID rỗng.
 
 | Phương thức và phần đường dẫn | Đầu vào | Kết quả 200 |
 |---|---|---|
@@ -180,7 +180,18 @@ Dùng [kiểu kết quả của Dispatch](../../../app/backend/src/main/java/com
 
 Lỗi 400 cho đầu vào sai, 401 cho phiên không hợp lệ, 403 cho thiếu quyền, 409 cho lượt quét hoặc tập kiện không khớp, 412 cho phiên bản Pickup đã cũ và 503 khi chưa thể kiểm chứng nguồn. Không tự tạo khóa mới sau lỗi không rõ kết quả. Khôi phục bằng khóa gốc và bộ chọn ban đầu.
 
-[Bộ xử lý HTTP](https://github.com/phamquoainam/logistics-capstone-project/commit/b204fdaa8bb029d785fd4fbbd0c795686e370ee2) yêu cầu `shipping.pilot.pickup-receiving-enabled` và hai profile customer, identity. Kiểm thử cục bộ đạt 143/143 Java gồm 24 ca kiến trúc và 7 ca HTTP. Spring MVC độc lập đã kiểm đường dẫn danh sách, xác nhận thiếu kiện trả 409 và khôi phục không lộ Tracking. Bản ghép chọn lọc với [Triết](https://github.com/phamquoainam/logistics-capstone-project/commit/30f5ea8515a3d1c57150945cb646f488fedb84f6) và [Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/e266df67fb791ec1c9ca0c92d1e8834ed88ca982) đạt 100/100 ca, gồm kiểm thử dùng chung bộ đọc HTTP. Có ca trùng giữa các bộ. Chưa chạy qua bộ lọc Operations, máy chủ HTTPS, Web hoặc giao dịch nhận hàng thật.
+[Bộ xử lý HTTP](https://github.com/phamquoainam/logistics-capstone-project/commit/b204fdaa8bb029d785fd4fbbd0c795686e370ee2) yêu cầu `shipping.pilot.pickup-receiving-enabled` và hai profile customer, identity. Kiểm thử cục bộ đạt 143/143 Java gồm 24 ca kiến trúc và 7 ca HTTP. Spring MVC độc lập đã kiểm đường dẫn danh sách, xác nhận thiếu kiện trả 409 và khôi phục không lộ Tracking. Bản ghép chọn lọc với [Triết](https://github.com/phamquoainam/logistics-capstone-project/commit/30f5ea8515a3d1c57150945cb646f488fedb84f6) và [Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/e266df67fb791ec1c9ca0c92d1e8834ed88ca982) đạt 100/100 ca, gồm kiểm thử dùng chung bộ đọc HTTP. Có ca trùng giữa các bộ. Bộ kiểm thử tại revision này chưa chạy qua bộ lọc Operations, máy chủ HTTPS, Web hoặc giao dịch nhận hàng thật.
+
+#### Cấu hình nhận tại trạm
+
+[Adapter Dispatch, Workflow và bộ lọc Operations](https://github.com/phamquoainam/logistics-capstone-project/commit/1b1f2afc4c3044d2bf636878a828e13aa4c6253a) dùng các điều kiện sau trong SOURCE/TEST.
+
+- Cấu hình Operations đã hợp lệ với các profile `customer`, `identity`, `postgres`, rollout `SANDBOX` và cùng một môi trường `LOCAL` hoặc `TEST` cho `identity.operations.environment` và `shipping.pilot.environment`.
+- `shipping.pilot.pickup-enabled` và `shipping.pilot.pickup-receiving-enabled` đều phải là `true`. Cờ riêng mặc định tắt. Cờ lệnh Courier độc lập. Phiên bản `shipping.pilot.pickup-policy-version` phải có giá trị và không thay đổi trong phạm vi nhận hàng.
+- Cần đúng nguồn `PickupRequestReads` của Orders, `PilotHandling`, `CarrierNetworkReads` và phiên Staff. Thiếu nguồn Orders khi bật thì Spring không khởi tạo được adapter. Dùng chung `PickupRequestLock.change(source)` với CUS-06 và CUR-05. Không đăng ký nguồn thay thế ở Dispatch.
+- Khi bật, bộ lọc cho phép đúng sáu cặp phương thức và đường dẫn nhận hàng ở trên, vẫn yêu cầu phiên Operations và kiểm tra CSRF cho POST. Quyền Site được kiểm tra trong giao dịch. Không cấp quyền từ cấu hình.
+
+Kiểm thử cục bộ đạt 67/67 Java, gồm 24 ca kiến trúc, và 3/3 kiểm tra danh mục CI. Kiểm tra khởi tạo Spring cô lập dùng `JdbcPickupRequestReads` của Nam cùng đầu vào phiên và DataSource mô phỏng. Mặc định không có adapter, workflow hoặc controller nhận hàng. Khi bật có đúng một thành phần mỗi loại, không gọi DB. Còn kiểm chứng trên bản ghép có cấu hình Orders thật, migration chính thức và phiên HTTPS được cấp quyền.
 
 #### Nhận hàng lấy tận nơi trên Web Operations
 
