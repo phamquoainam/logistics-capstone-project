@@ -46,6 +46,7 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
   const [pending, setPending] = useState<PickupAttempt>();
   const input = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const recovery = useRef<HTMLButtonElement>(null);
   const running = useRef(false);
   const mounted = useRef(false);
   const focus = useRef<'scan' | 'title' | null>(null);
@@ -76,11 +77,16 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
     setError('Chưa tải được các trạm được cấp quyền. Thử lại khi kết nối ổn định.');
   });
   useEffect(() => {
-    if (busy || !focus.current) return;
+    if (busy) return;
+    if (pending) {
+      recovery.current?.focus();
+      return;
+    }
+    if (!focus.current) return;
     const target = focus.current === 'scan' ? input.current : title.current;
     (target ?? title.current)?.focus();
     focus.current = null;
-  }, [busy, view]);
+  }, [busy, pending, view]);
 
   const locked = busy || !!pending;
   const detail = view && 'detail' in view ? view.detail : undefined;
@@ -214,7 +220,7 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
     </div>
     <div role="status">{busy ? 'Đang kiểm tra dữ liệu tại trạm…' : notice}</div>
     {error && <p role="alert">{error}</p>}
-    {pending && <button disabled={busy} onClick={() => send('recover')}>Tra cứu yêu cầu gốc</button>}
+    {pending && <button ref={recovery} disabled={busy} onClick={() => send('recover')}>Tra cứu yêu cầu gốc</button>}
     {!busy && !sites.length && !error && <p>Chưa có trạm trong phạm vi được cấp.</p>}
     {site && !pending && !detail && <details key={site} className="sp-lookup">
       <summary>Tra cứu biên nhận đã lưu</summary>

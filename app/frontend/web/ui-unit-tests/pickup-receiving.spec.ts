@@ -9,7 +9,7 @@ const time = '2026-12-10T07:00:00Z', barcode = 'AP-P-' + id(21).replaceAll('-', 
 const selection = { station, proofId, request: ref(5), assignment: ref(6), attempt: ref(7) };
 
 test(enabled ? 'Station scan feedback applies only to the last submitted parcel' : 'Receiving stays hidden by default', async ({ page }) => {
-  let scans = 0, reads = 0, lookups = 0;
+  let scans = 0, reads = 0, lookups = 0, confirms = 0;
   let lostKey = '';
   const batch = () => ({ selection, shipmentId, courierId: id(9), recordedAt: time, expected: 2, scanned: scans });
   await page.route('**/api/v1/**', route => {
@@ -21,6 +21,7 @@ test(enabled ? 'Station scan feedback applies only to the last submitted parcel'
     if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: station.id, code: 'TEST-STATION', name: 'Trạm kiểm thử',
       type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ'], effectiveFrom: time, effectiveTo: null }] });
     const root = '/api/v1/ops/sites/' + station.id + '/pickup-receiving';
+    if (path === root + '/' + proofId + '/confirm') { confirms++; return route.abort(); }
     if (path === root) {
       reads++;
       return reply({ items: [batch()], nextAfter: null });
@@ -75,20 +76,25 @@ test(enabled ? 'Station scan feedback applies only to the last submitted parcel'
   await input.fill('AP-P-' + id(22).replaceAll('-', ''));
   await input.press('Enter');
   const recover = page.getByRole('button', { name: 'Tra cứu yêu cầu gốc' });
-  await expect(recover).toBeVisible();
+  await expect(recover).toBeFocused();
   expect(lostKey).toBeTruthy();
   const menu = page.getByRole('button', { name: 'Mở menu nội bộ' });
   if (await menu.isVisible()) await menu.click();
   await page.locator('a[href="/ops/inventory"]').click();
   await expect(page).toHaveURL(/\/ops\/inventory$/);
   await page.goBack();
-  await expect(recover).toBeVisible();
+  await expect(recover).toBeFocused();
   await expect(page.getByText(proofId)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Mở lô/ })).toHaveCount(0);
   await expect(input).toHaveCount(0);
-  await recover.click();
-  await expect(page.getByText('Đã quét 2 / 2 kiện')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Đã quét 2 / 2 kiện' })).toBeFocused();
+  // A scanner's trailing Enter must never confirm custody. Require a deliberate move to the button.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 2 kiện' })).toBeFocused();
   await expect(recover).toHaveCount(0);
+  expect(confirms).toBe(0);
   expect(lookups).toBe(1);
   expect(scans).toBe(2);
 });
