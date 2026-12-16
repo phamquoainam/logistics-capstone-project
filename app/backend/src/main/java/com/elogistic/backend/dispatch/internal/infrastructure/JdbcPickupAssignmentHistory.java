@@ -149,8 +149,16 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
 
         @Override public Evidence completeHistory(UUID requestId) {
             requireLocked(requestId);
-            // LEFT JOIN deliberately exposes empty headers. Never filter out inactive or earlier revisions.
-            var rows = jdbc.query("""
+            var evidence = inspect(jdbc, initial);
+            requireLocked(requestId);
+            return evidence;
+        }
+    }
+
+    /** Only inside an Orders shared request view or the exclusive command ledger. */
+    static Evidence inspect(JdbcTemplate jdbc, Snapshot initial) {
+        // LEFT JOIN deliberately exposes empty headers. Never filter out inactive or earlier revisions.
+        var rows = jdbc.query("""
                     SELECT a.entry_id,a.kind,a.request_revision,a.station_id,a.station_version,
                            a.shipment_id,i.parcel_id
                       FROM dispatch.pickup_assignment a LEFT JOIN dispatch.pickup_assignment_item i
@@ -159,10 +167,8 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
                      ORDER BY a.entry_id,i.parcel_id
                     """, (r,n) -> new Item(r.getObject(1, UUID.class), r.getString(2), r.getLong(3),
                             r.getObject(4, UUID.class), r.getLong(5), r.getObject(6, UUID.class),
-                            r.getObject(7, UUID.class)), requestId);
-            requireLocked(requestId);
-            return verify(initial, rows);
-        }
+                            r.getObject(7, UUID.class)), initial.request().id());
+        return verify(initial, rows);
     }
 
     private record Item(UUID entry, String kind, long revision, UUID site, long siteVersion,

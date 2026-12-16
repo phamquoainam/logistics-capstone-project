@@ -1,0 +1,140 @@
+package com.elogistic.backend.workflow.internal.web;
+
+import com.elogistic.backend.dispatch.api.CourierSites;
+import com.elogistic.backend.dispatch.api.PickupPoolReads.*;
+import com.elogistic.backend.identity.api.IdentityCommandFailure;
+import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
+import com.elogistic.backend.orders.api.PickupRequestReads.*;
+import com.elogistic.backend.workflow.internal.PickupPoolWorkflow;
+import java.time.*;
+import java.util.*;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import tools.jackson.databind.json.JsonMapper;
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PickupPoolHttpTests {
+    private final Ref station = new Ref(randomUUID(), 3);
+    private final String site = station.id().toString();
+    private final Instant at = Instant.parse("2026-12-16T10:01:02.123456Z");
+    private final PoolCursor after = new PoolCursor(at, randomUUID());
+    private final Slot slot = new Slot(new Ref(randomUUID(),1), at, at.plusSeconds(60), ZoneId.of("Asia/Ho_Chi_Minh"));
+    private final Row row = new Row(new Ref(randomUUID(),2),slot,2);
+    private final Object resource = new Object();
+    private final OperationalStaffAdmission.Context issued = new OperationalStaffAdmission.Context(randomUUID(),randomUUID(),
+            new OperationalStaffAdmission.Subject(randomUUID(),"Test",2));
+    private Page page = new Page(station,List.of(row),new PoolCursor(at.plusSeconds(1),row.request().id()));
+    private Query seen;
+    private boolean active, rollback, denied, revoked;
+    private final OperationalStaffAdmission ops = new OperationalStaffAdmission() {
+        public <T> T execute(String token, UUID request, Function<Context,T> work) {
+            assertEquals("scoped",token);
+            assertEquals(issued.requestId(),request);
+            if (denied) throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);
+            active = true;
+            try {
+                var value = work.apply(issued);
+                if (rollback) throw new org.springframework.transaction.UnexpectedRollbackException("TEST");
+                return value;
+            } finally { active = false; }
+        }
+        public void requireCurrent(Context context) { assertTrue(active); assertSame(issued,context); }
+        public void requireCurrent(Context context, Object tx) {
+            requireCurrent(context);
+            assertSame(resource,tx);
+            if (revoked) throw new CourierSites.ScopeChanged();
+        }
+        public void meaningfulAction(Context context) { fail(); }
+    };
+    private final PickupPoolHttp http = new PickupPoolHttp(new PickupPoolWorkflow(ops,(dispatcher,query) -> {
+        dispatcher.requireCurrent(resource);
+        assertEquals(issued.actor().accountId(),dispatcher.accountId());
+        seen = query;
+        return page;
+    }), () -> new StaffRequestContext.Request(issued.requestId(),"scoped"));
+
+    private MockHttpServletRequest query() {
+        var request = new MockHttpServletRequest();
+        request.addParameter("stationVersion","3");
+        return request;
+    }
+
+    private void reject(int status, MockHttpServletRequest request) {
+        assertEquals(status,assertThrows(CustomerProfileHttp.HttpProblem.class,()->http.list(site,request)).status);
+        assertFalse(active);
+    }
+
+    @Test void scopedReadUsesExactCursorAndLocalDateWithoutDisclosingBooking() {
+        var input = query();
+        input.addParameter("date","2026-12-16");
+        input.addParameter("limit","10");
+        input.addParameter("afterRecordedAt",at.toString());
+        input.addParameter("afterRequestId",after.requestId().toString());
+        var response = http.list(site,input);
+        assertFalse(active);
+        assertEquals(new Query(station,LocalDate.of(2026,12,16),after,10),seen);
+        assertEquals("no-store",response.getHeaders().getCacheControl());
+        var body = response.getBody();
+        assertEquals(station.id(),body.stationId());
+        assertEquals(3,body.stationVersion());
+        assertEquals(page.next().recordedAt().toString(),body.next().recordedAt());
+        assertEquals(row.request().id(),body.next().requestId());
+        var json = JsonMapper.builder().build().valueToTree(body.items().getFirst());
+        assertEquals(Set.of("requestId","requestVersion","start","end","zone","parcelCount"),new HashSet<>(json.propertyNames()));
+        assertEquals(2,json.get("parcelCount").asInt());
+    }
+
+    @Test void closedQueryRejectsAmbiguityBeforeReadingAnyCandidate() {
+        reject(400,new MockHttpServletRequest());
+        for (var key : List.of("stationVersion","actorId","courierId","afterRecordedAt","afterRequestId","address")) {
+            var input = query();
+            input.addParameter(key,"1");
+            reject(400,input);
+        }
+        for (var value : List.of("0","26","-1","01")) {
+            var input = query();
+            input.addParameter("limit",value);
+            reject(400,input);
+        }
+        var bad = query();
+        bad.addParameter("date","2026-02-29");
+        reject(400,bad);
+        bad = query();
+        bad.addParameter("afterRecordedAt","2026-12-16T10:01:02.123456789Z");
+        bad.addParameter("afterRequestId",randomUUID().toString());
+        reject(400,bad);
+        bad = query();
+        bad.addHeader("If-Match","1");
+        reject(400,bad);
+        bad = query();
+        bad.setContent(new byte[]{1});
+        reject(400,bad);
+        assertNull(seen);
+    }
+
+    @Test void invalidSessionAndLostScopeDenyEvenAnEmptyPage() {
+        page = new Page(station,List.of(),null);
+        denied = true;
+        reject(401,new MockHttpServletRequest());
+        denied = false;
+        revoked = true;
+        reject(403,query());
+        assertNull(seen);
+        revoked = false;
+        assertTrue(http.list(site,query()).getBody().items().isEmpty());
+        assertEquals(25,seen.limit());
+    }
+
+    @Test void rollbackOrWrongStationCannotPublishResults() {
+        rollback = true;
+        reject(503,query());
+        rollback = false;
+        page = new Page(new Ref(randomUUID(),3),List.of(),null);
+        reject(503,query());
+        page = null;
+        reject(503,query());
+    }
+}

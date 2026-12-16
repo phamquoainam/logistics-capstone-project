@@ -111,6 +111,43 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Danh sách chờ lấy tại Station
+
+Triết · SOURCE/TEST LOCAL/TEST · [Orders a17f8f6e](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770252643)
+· [bộ lọc và transport của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770456023)
+· [đối chiếu Demo R15](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7770675404).
+Giữ nguyên `PickupRequestReads` và `JdbcPickupRequestReads` của Nam tại SHA trên.
+Chỉ bật theo cấu hình phân công hiện có. Không cấp thêm quyền.
+
+- GET `/api/v1/ops/sites/{siteId}/pickup-requests` cần `stationVersion`.
+  Tùy chọn `date` dạng YYYY-MM-DD theo ngày bắt đầu ở múi giờ của slot,
+  `limit` 1–25 và cặp `afterRecordedAt`, `afterRequestId` từ `next`.
+  Giữ nguyên dấu thời gian của máy chủ đến micro giây. Một lượt xét tối đa
+  25 ứng viên. Nếu có `next`, còn ứng viên để xét kể cả khi trang hiện tại
+  trống. Dừng đúng ứng viên đã xét cuối cùng. Đổi bộ lọc phải bỏ cursor.
+- Kiểm SITE_READ và PICKUP_ASSIGNMENT_READ cả khi rỗng. Chỉ đọc revision
+  hiện hành từ Orders, giữ khóa chia sẻ qua commit. Kiểm mốc BOOK gốc và
+  đủ tập kiện, loại yêu cầu từng ASSIGN. Đối chiếu Station, giờ làm việc,
+  Coverage và thời hạn slot. Thiếu nguồn trả lỗi, không suy chưa phân công.
+  POST và tra khóa cần giao dịch khác với WRITE. Chọn Courier phải kiểm
+  lịch và sức chứa lại khi ghi.
+- Phản hồi no-store chỉ có trạm và phiên bản, yêu cầu và phiên bản, cửa sổ,
+  múi giờ, số kiện và vị trí trang tiếp. Không lộ Shipment, giá, liên hệ hay
+  mã vùng nội bộ. Còn thiếu projection hai trường địa bàn từ Orders. Không
+  suy từ mã vùng hay gọi chi tiết của Courier.
+
+Ca PostgreSQL 18 cô lập dùng cùng [fixture](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770410856)
+với hai tệp Orders mới. Đọc qua controller trong tiến trình. Hai trang lần
+lượt trả Personal và Business với limit 1. Sau phân công Personal chỉ còn
+Business. Sau lần phân công thứ hai hết việc. Thu hồi WRITE và đăng nhập
+lại vẫn xem được danh sách, không tra được khóa phân công. Thu hồi READ và
+đăng nhập lại bị từ chối ngay cả khi danh sách rỗng. Đã kiểm 0 quyền ACTIVE
+và 0 tài nguyên tạm còn lại. Chưa qua bộ lọc HTTP, Browser hoặc Android.
+
+Hồi quy PR144 đạt 313/313 ca Java trong 35 bộ, 0 bỏ qua, gồm 9 PostgreSQL,
+24 kiến trúc, 4 kiểm tra cửa sổ và 4 kiểm tra controller danh sách.
+Đã kiểm 8/8 ca danh mục. Ca ghép Booking nói trên chạy riêng 1/1.
+
 ### Phân công trên PostgreSQL với Workforce L010
 
 Triết · SOURCE/TEST LOCAL/TEST · [Kết quả tích hợp](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7770213567).

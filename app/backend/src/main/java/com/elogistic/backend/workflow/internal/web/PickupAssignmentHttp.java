@@ -66,7 +66,7 @@ public final class PickupAssignmentHttp {
         });
     }
 
-    private static Ref station(String id, String version) {
+    static Ref station(String id, String version) {
         if (version == null || !version.matches("[1-9][0-9]{0,15}") || Long.parseLong(version) > 9007199254740991L)
             throw problem(400, "VALIDATION_FAILED");
         return new Ref(uuid(id), Long.parseLong(version));

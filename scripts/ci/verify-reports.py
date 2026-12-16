@@ -2218,6 +2218,20 @@ REQUIRED[BASE + 'workflow.internal.CourierPickupConfigurationTests'] = [
     'liveFlagAndPolicyLossDenyBeforeReadingTasksOrResolvingKeys',
 ]
 
+REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupPoolTests'] = [
+    'onlyVerifiedOriginalWithZeroAssignmentsIsOpen',
+    'filteredPageStopsOnLastExaminedInPostgresUuidOrder',
+    'stationDateUsesLocalDayAndEmptyWindowRetainsContinuation',
+    'missingMalformedOrReorderedBatchDoesNotBecomeEmptyWork',
+]
+
+REQUIRED[BASE + 'workflow.internal.web.PickupPoolHttpTests'] = [
+    'scopedReadUsesExactCursorAndLocalDateWithoutDisclosingBooking',
+    'closedQueryRejectsAmbiguityBeforeReadingAnyCandidate',
+    'invalidSessionAndLostScopeDenyEvenAnEmptyPage',
+    'rollbackOrWrongStationCannotPublishResults',
+]
+
 REQUIRED[BASE + 'workflow.internal.web.PickupAssignmentHttpTests'] = [
     'assignAndRecoverUseIdenticalSelectionAndOnlySubmitRecordsAction',
     'admissionPrecedesInputAndLateRollbackSuppressesReceipt',

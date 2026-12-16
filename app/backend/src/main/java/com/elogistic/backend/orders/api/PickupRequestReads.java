@@ -96,6 +96,45 @@ public interface PickupRequestReads {
     }
     enum Unavailable implements Result { SOURCE_UNAVAILABLE, INCOMPLETE, STALE, OUTSIDE_POLICY_SCOPE }
 
+    /** Issued by Dispatch after admission for SITE_READ and PICKUP_ASSIGNMENT_READ
+     * at this Station. The issuer retains private authority checks until commit. */
+    @FunctionalInterface
+    interface PoolAccess {
+        void requireStation(Object resource, UUID stationId);
+    }
+
+    /** Position in the current Station listing, never a durable event checkpoint. */
+    record PoolCursor(Instant recordedAt, UUID requestId) {
+        public PoolCursor {
+            requireId(requestId);
+            if (recordedAt == null || recordedAt.getNano() % 1000 != 0
+                    || recordedAt.isBefore(Instant.EPOCH) || !recordedAt.isBefore(Instant.parse("+10000-01-01T00:00:00Z")))
+                throw new IllegalArgumentException("PICKUP_CURSOR_INVALID");
+        }
+    }
+
+    record PoolCandidate(Ref request, Ref station, Slot slot, int parcelCount, String originAreaCode,
+                         PoolCursor cursor) {
+        public PoolCandidate {
+            Objects.requireNonNull(station);
+            Objects.requireNonNull(slot);
+            if (!request.id().equals(cursor.requestId()) || parcelCount <= 0
+                    || originAreaCode == null || originAreaCode.isBlank())
+                throw new IllegalArgumentException("PICKUP_CANDIDATE_INVALID");
+        }
+    }
+    record PoolBatch(List<PoolCandidate> items, boolean hasMore) {
+        public PoolBatch { items = List.copyOf(items); }
+    }
+
+    /** Current non-cancelled candidates only, in (recordedAt,requestId) order. Pass
+     * null for the first cursor and 1..25 for limit. Dispatch must verify history,
+     * current eligibility and workload before paging its results. No assignment
+     * authority. Never upgrade these shared locks into an assignment command. */
+    default PoolBatch poolCandidates(PoolAccess access, UUID stationId, PoolCursor after, int limit) {
+        throw new IllegalStateException("PICKUP_POOL_UNAVAILABLE");
+    }
+
     /** Only the immutable slot selected by this exact assigned revision. */
     record AssignedSlot(Ref request, Slot slot) {
         public AssignedSlot {

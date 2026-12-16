@@ -3,6 +3,7 @@ package com.elogistic.backend.dispatch.internal;
 import com.elogistic.backend.dispatch.api.*;
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupCourierSchedule;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupPool;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupStationCommands;
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import java.util.Optional;
@@ -26,11 +27,7 @@ public class PickupAssignmentConfiguration {
         };
     }
 
-    @Bean
-    PickupAssignmentCommands pickupAssignmentCommands(DataSource source, Environment env, PickupRequestReads orders,
-            CarrierNetworkReads network,
-            @Qualifier("dispatcherPickupLock") PickupAssignmentHistory.Change lock,
-            @Qualifier("dispatcherPickupEligibility") PickupEligibility eligibility) {
+    private static Supplier<Optional<String>> policy(Environment env) {
         String mode = env.getProperty("shipping.pilot.environment", "");
         String version = env.getProperty("shipping.pilot.pickup-policy-version", "");
         Supplier<Optional<String>> policy = () -> PickupAssignmentHistoryConfiguration.current(env, mode, version)
@@ -39,7 +36,24 @@ public class PickupAssignmentConfiguration {
                 && mode.equals(env.getProperty("identity.operations.environment"))
                 ? Optional.of(version) : Optional.empty();
         if (policy.get().isEmpty()) throw new IllegalStateException("PICKUP_ASSIGNMENT_CONFIGURATION_INVALID");
-        var commands = new JdbcPickupStationCommands(source, mode, policy, lock, orders, network, eligibility);
+        return policy;
+    }
+
+    @Bean
+    PickupPoolReads pickupPoolReads(DataSource source, Environment env, PickupRequestReads orders,
+            CarrierNetworkReads network, @Qualifier("dispatcherPickupEligibility") PickupEligibility eligibility) {
+        var enabled = policy(env);
+        return new JdbcPickupPool(source, env.getRequiredProperty("shipping.pilot.environment"),
+                () -> enabled.get().isPresent(), orders, eligibility, network);
+    }
+
+    @Bean
+    PickupAssignmentCommands pickupAssignmentCommands(DataSource source, Environment env, PickupRequestReads orders,
+            CarrierNetworkReads network,
+            @Qualifier("dispatcherPickupLock") PickupAssignmentHistory.Change lock,
+            @Qualifier("dispatcherPickupEligibility") PickupEligibility eligibility) {
+        var commands = new JdbcPickupStationCommands(source, env.getRequiredProperty("shipping.pilot.environment"),
+                policy(env), lock, orders, network, eligibility);
         return new PickupAssignmentCommands() {
             public Receipt assign(PickupDispatcher access, Selection target) { return resolve(access, target, true); }
             public Receipt lookup(PickupDispatcher access, Selection target) { return resolve(access, target, false); }
