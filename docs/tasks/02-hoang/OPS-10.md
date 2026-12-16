@@ -196,6 +196,25 @@ Lỗi 400 cho đầu vào sai, 401 cho phiên không hợp lệ, 403 cho thiếu
 
 Kiểm thử cục bộ đạt 67/67 Java, gồm 24 ca kiến trúc, và 3/3 kiểm tra danh mục CI. Kiểm tra khởi tạo Spring cô lập dùng `JdbcPickupRequestReads` của Nam cùng đầu vào phiên và DataSource mô phỏng. Mặc định không có adapter, workflow hoặc controller nhận hàng. Khi bật có đúng một thành phần mỗi loại, không gọi DB. Đã kiểm thêm [cấu hình Orders và Pricing của Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/638dff271e0a0b0fbf6cae461f6c8685cc9568ba) trong Spring cô lập với cấu hình Pickup chung bật. Xác minh được cả hai bean `PickupRequestReads` và `FreshPickupBookings`. Khi chỉ thay đổi cờ nhận tại trạm, số adapter, workflow và controller OPS-10 lần lượt là 0 khi tắt và 1 khi bật. Chưa khởi tạo toàn bộ Booking, kiểm migration chính thức hoặc chạy phiên HTTPS được cấp quyền.
 
+#### Ghép Booking và Station trong SOURCE/TEST
+
+[Factory V89 của Triết](https://github.com/phamquoainam/logistics-capstone-project/commit/c9943e7b398f75312d46770376b6cd8ecde4d27d) và [Booking của Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/68cac06daf33daa8ec83a645ce89d5c97303539b) đã ghép chọn lọc với [Java của OPS-10](https://github.com/phamquoainam/logistics-capstone-project/commit/6723d4fa72074e49c406cd100fe60c256015895d). Dùng cùng bản của Nam cho `PickupSlotSelection`, `OperationsCoverageReads` và `JdbcOperationsCoverageReads` để có lịch trước khi báo giá. Dùng chính sách phân công và Factory từ Triết, kiểm tra phạm vi Station của Hoàng.
+
+Đã đạt 302/302 ca Java trong 38 lớp. Trong Spring cô lập với DataSource và phiên Operations mô phỏng, mặc định không có Factory, Booking hoặc Receiving. Khi bật Pickup có đúng một Factory và một Booking. Khi bật thêm Receiving có đúng một dịch vụ, workflow và controller nhận hàng. [Kết quả ghép](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7769691965) không bao gồm giao dịch nhận hàng trên lô thật.
+
+Với [Courier 8006600a](https://github.com/phamquoainam/logistics-capstone-project/commit/8006600aa470cef1ed13a26793fe160b52e8dc77), đã kiểm thêm 5/5 ca cấu hình và 9/9 tổ hợp Spring cô lập, gồm mặc định tắt và tám tổ hợp đọc Courier, ghi Courier và nhận tại Station khi Pickup bật. Cờ của một bên không tự bật bên còn lại.
+
+#### Kiểm tra phân quyền L010 trên PostgreSQL cô lập
+
+[PickupWorkforceFixture](../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/PickupWorkforceFixture.java) chỉ dùng trong gói kiểm thử Identity với phiên SYSTEM thực của fixture TEST và Station còn hiệu lực. Dùng sau khi ghép các phần SQL ở trên.
+
+1. Khởi tạo bằng DataSource Runtime, `JdbcStaffAdministration`, `fixture.protection()` và mã yêu cầu đã được tiếp nhận. Dùng tài khoản tổng hợp đã nhận lời mời và kích hoạt qua Identity.
+2. Gọi `grant(key, staff, staffVersion, station, permission, from, until)` cho từng quyền riêng. Mỗi nhân viên cần `SITE_READ`, Operations cần thêm `PICKUP_ASSIGNMENT_READ` và `PICKUP_ASSIGNMENT_WRITE`, Courier cần `PICKUP_TASK_READ` và `PICKUP_CONFIRM`. Dùng `receipt().committedVersion()` cho lần cấp mới tiếp theo của cùng nhân viên. Giữ khóa gốc và toàn bộ tham số khi tra lại cùng lệnh.
+3. Đăng nhập Operations sau khi cấp xong. `StationSortingCommandPostgresCases.admission(source, access, () -> true)` chỉ bật kiểm tra Courier đích trong fixture. Trong callback của `execute`, dùng `PickupDispatchContext.dispatcher` của Triết với `JdbcStationReceivingScope.requirePickupCourier`. Kiểm tra phiên và phạm vi trên cùng giao dịch.
+4. Thu hồi bằng `revoke(key, issued, assignmentVersion)` với phiên bản của quyền địa điểm. Đối chiếu quyền còn hoạt động trước khi đóng fixture.
+
+PostgreSQL 18 cô lập đã xác thực 88 migration đến bản ghép V90. Hai lần cấp sai nhóm bị từ chối. Đã cấp sáu quyền bằng luồng Workforce, kiểm tra gửi lại cùng khóa, chấp nhận đúng Courier rồi từ chối sau khi thu hồi quyền xác nhận. Đã kiểm tra thu hồi và gửi lại cho cả sáu quyền, còn 0 quyền hoạt động tại Station thử nghiệm. Cụm tạm đã dừng. Mã biên dịch của hai fixture trùng với bản kiểm tra, 28/28 ca Java và 3/3 kiểm tra danh mục đạt. Bộ kiểm tra dùng phiên đăng nhập thật với bộ xác minh token trong phạm vi test. Chưa kiểm HTTP, APK, dữ liệu dùng chung hoặc phân công thật.
+
 #### Nhận hàng lấy tận nơi trên Web Operations
 
 [Mã nguồn Web](https://github.com/phamquoainam/logistics-capstone-project/commit/fc8e6fe220ea27297132db2fcf4803d52ae3e894) dùng lại phiên Staff, danh sách trạm, bộ quét và điều hướng Operations. Trong bản dựng customer, menu **Nhận hàng lấy tận nơi** và đường dẫn `/ops/pickup-receiving` chỉ xuất hiện khi `VITE_PICKUP_RECEIVING_ENABLED=true`. Mặc định tắt. Cấu hình Web không cấp quyền hoặc bật dịch vụ.
@@ -206,6 +225,8 @@ Kiểm thử cục bộ đạt 67/67 Java, gồm 24 ca kiến trúc, và 3/3 ki�
 4. Nếu lô đã rời danh sách chờ, chọn đúng trạm và mở **Tra cứu biên nhận đã lưu**. Nhập mã bằng chứng lấy hàng đầy đủ rồi chọn **Xem biên nhận**. Chức năng này chỉ đọc biên nhận đã lưu, không khôi phục khóa của lệnh chưa rõ kết quả. Khi chưa tra cứu được, kiểm tra lại trạm và mã bằng chứng trước khi tiếp tục.
 
 Kiểm thử SOURCE/TEST của Hoàng đạt 131/131 Java cho thay đổi quyền, 61/61 Web, TypeScript và ESLint. Trong Chromium cô lập ở 320, 390 và 1366 px, đã kiểm tra lô chờ nhận, sai nhãn, quét trùng, mất phản hồi, khôi phục, xác nhận đủ kiện, đọc biên nhận, chỉ đọc và thu hồi quyền. Dữ liệu tổng hợp chỉ phục vụ kiểm thử giao diện.
+
+[Đối chiếu lại sau quét](https://github.com/phamquoainam/logistics-capstone-project/commit/6e6bb1b8eb2d9409086427e49a227c8acc7cdd30) yêu cầu giữ nguyên tập mã kiện và mọi mã quét, thời điểm đã quan sát cho từng kiện. Cho phép đảo thứ tự và ghi nhận thêm lượt quét hợp lệ. Khi dữ liệu không khớp, màn hình ẩn nút xác nhận, báo lỗi và yêu cầu đối chiếu lại. Đã tái hiện rồi kiểm tra lại ba ca thay mã kiện, mã quét và thời gian quét trước đó trong Chromium cô lập. Cả ba đều không gửi xác nhận. TypeScript, ESLint và 9 ca Web đạt. Luồng mất phản hồi, khôi phục bằng khóa gốc, kiểm tra biên nhận, chỉ đọc và từ chối vẫn đạt ở 1366, 390 và 320 px với dữ liệu tổng hợp.
 
 Bản ghép chọn lọc với [CUR-05](https://github.com/phamquoainam/logistics-capstone-project/commit/3de599b090c62332b72d87961a4d8e754b912fdb) và [CUS-06](https://github.com/phamquoainam/logistics-capstone-project/commit/a85f853e839b27358f3901215a1b68f2bbcd506a) đạt 89/89 ca Java trong 8 lớp. Hai tệp HTTP dùng chung trùng bản của Triết. [Tra cứu sau khi mở lại Web](https://github.com/phamquoainam/logistics-capstone-project/commit/2254457a8ccb08fdd62e88b292bd673586ad618d) đạt 8/8 kiểm thử liên quan, TypeScript và ESLint. Chromium cô lập 320, 390 và 1366 px đọc lại đúng biên nhận sau khi tải lại với danh sách chờ trống, vẫn chỉ có hai lượt quét và một lần xác nhận. Chưa gồm bộ PostgreSQL của Nam, phiên HTTPS thực, Inventory, Tracking hoặc nghiệm thu theo mục 9.
 
