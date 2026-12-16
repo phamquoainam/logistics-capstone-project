@@ -118,6 +118,15 @@ public interface PickupRequestReads {
         default void requireCollectionScan(Object resource, Binding expected, String barcode) {
             throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
         }
+
+        /**
+         * Verify one raw Station scan inside currentForReceiving, before Station custody.
+         * Dispatch still verifies the assigned Courier, committed collection proof,
+         * current holder, scan timing and exact set. This check cannot transfer custody.
+         */
+        default void requireReceivingScan(Object resource, Binding expected, String barcode) {
+            throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
+        }
     }
 
     /**

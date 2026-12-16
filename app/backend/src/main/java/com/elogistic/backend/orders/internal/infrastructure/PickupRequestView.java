@@ -54,8 +54,16 @@ final class PickupRequestView implements View {
     }
 
     @Override public void requireCollectionScan(Object physical, Binding expected, String barcode) {
+        requireScan(physical, Purpose.COLLECTION, expected, barcode);
+    }
+
+    @Override public void requireReceivingScan(Object physical, Binding expected, String barcode) {
+        requireScan(physical, Purpose.RECEIVING, expected, barcode);
+    }
+
+    private void requireScan(Object physical, Purpose required, Binding expected, String barcode) {
         requireCurrent(physical);
-        if (purpose != Purpose.COLLECTION) throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
+        if (purpose != required) throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
         // Never decode a caller-supplied locator or search another request.
         if (expected == null || !current.snapshot().parcels().contains(expected)
                 || !PilotLabelRenderer.barcode(expected.parcelId()).equals(barcode))

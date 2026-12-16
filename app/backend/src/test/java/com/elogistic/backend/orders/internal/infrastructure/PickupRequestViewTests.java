@@ -71,6 +71,61 @@ class PickupRequestViewTests {
             public void requireCurrent(Object resource) { assertSame(physical, resource); }
         };
         assertThrows(IllegalStateException.class, () -> old.requireCollectionScan(physical, first, code));
+        assertThrows(IllegalStateException.class, () -> old.requireReceivingScan(physical, first, code));
+    }
+
+    @Test void receivingMatchesExactBookingLabelsWithoutUsingCollectionAuthority() {
+        var p = Purpose.RECEIVING;
+        PickupRequestView.project(physical, access(p), p, current, this::checkSource, view -> {
+            view.requireReceivingScan(physical, second, PilotLabelRenderer.barcode(second.parcelId()));
+            view.requireReceivingScan(physical, first, code);
+            assertSame(current, view.result());
+            assertThrows(IllegalStateException.class, () -> view.requireCollectionScan(physical, first, code));
+            return null;
+        });
+        for (var wrong : List.of(Purpose.COLLECTION, Purpose.ASSIGNMENT))
+            PickupRequestView.project(physical, access(wrong), wrong, current, this::checkSource, view -> {
+                assertThrows(IllegalStateException.class, () -> view.requireReceivingScan(physical, first, code));
+                return null;
+            });
+    }
+
+    @Test void receivingRejectsMismatchedScansWithoutRevealingOtherBookings() {
+        var p = Purpose.RECEIVING;
+        PickupRequestView.project(physical, access(p), p, current, this::checkSource, view -> {
+            for (var wrong : new Binding[]{null, second, new Binding(first.parcelId(), randomUUID()),
+                    new Binding(randomUUID(), booking.shipmentId())})
+                assertEquals("PICKUP_SCAN_MISMATCH", assertThrows(IllegalArgumentException.class,
+                        () -> view.requireReceivingScan(physical, wrong, code)).getMessage());
+            for (var raw : new String[]{null, "", " " + code, code.substring(5), code + " "})
+                assertEquals("PICKUP_SCAN_MISMATCH", assertThrows(IllegalArgumentException.class,
+                        () -> view.requireReceivingScan(physical, first, raw)).getMessage());
+            return null;
+        });
+    }
+
+    @Test void receivingRequiresLiveAuthorityUnchangedSourceAndSameTransaction() {
+        var p = Purpose.RECEIVING;
+        var leaked = new AtomicReference<View>();
+        assertThrows(SecurityException.class, () ->
+                PickupRequestView.project(physical, access(p), p, current, this::checkSource, view -> {
+                    leaked.set(view);
+                    assertThrows(IllegalStateException.class, () -> view.requireReceivingScan(new Object(), first, code));
+                    CompletableFuture.runAsync(() -> assertThrows(IllegalStateException.class,
+                            () -> view.requireReceivingScan(physical, first, code))).join();
+                    view.requireReceivingScan(physical, first, code);
+                    revoked = true;
+                    view.requireReceivingScan(physical, second, PilotLabelRenderer.barcode(second.parcelId()));
+                    return null;
+                }));
+        revoked = false;
+        assertThrows(IllegalStateException.class, () -> leaked.get().requireReceivingScan(physical, first, code));
+        assertThrows(IllegalStateException.class, () ->
+                PickupRequestView.project(physical, access(p), p, current, this::checkSource, view -> {
+                    view.requireReceivingScan(physical, first, code);
+                    stale = true;
+                    return true;
+                }));
     }
 
     @Test void onlyOriginalResourceThreadAndCallbackCanCheckALabel() {

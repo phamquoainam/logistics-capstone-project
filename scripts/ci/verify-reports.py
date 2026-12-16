@@ -1159,6 +1159,9 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
     'verifiedCollectionMatchesBothOriginalLabelsBeforeCustody',
     'rejectsForeignShipmentSubstitutionAndNonCanonicalBarcodesUniformly',
     'assignmentReceivingAndOlderViewsDoNotGrantScanAuthority',
+    'receivingMatchesExactBookingLabelsWithoutUsingCollectionAuthority',
+    'receivingRejectsMismatchedScansWithoutRevealingOtherBookings',
+    'receivingRequiresLiveAuthorityUnchangedSourceAndSameTransaction',
     'onlyOriginalResourceThreadAndCallbackCanCheckALabel',
     'lateRevocationAndChangedSourceAbortAndCloseTheView',
 ]
