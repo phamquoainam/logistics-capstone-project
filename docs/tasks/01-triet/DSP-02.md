@@ -111,11 +111,21 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Nối Identity với danh sách Courier
+
+Triết · 16/12 · LOCAL/TEST SOURCE/TEST. Dùng đúng [Identity và guard của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7772178298) tại `11ab75ff`. [PickupDispatchContext](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupDispatchContext.java) kiểm phiên Operations trên đúng tài nguyên giao dịch trước và sau khi lấy tên. Chỉ bỏ qua người đã được xác minh không đủ điều kiện. Thiếu nguồn hoặc thay đổi quyền phải chặn. Guard chỉ nhận GET đúng tuyến khi bật phân công. Cờ mặc định tắt. Không thay đổi ACL hoặc kích hoạt target.
+
+37 bộ Java đạt 329/329, không bỏ qua. Cập nhật danh mục bắt buộc theo cấu hình và guard. Fixture báo cáo cũ chỉ tạo một kết quả, đã dùng bản sửa của Hoàng kiểm đầy đủ từng ca. Chạy lại 4/4 kiểm thử báo cáo đạt. [Demo R15](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7772168155) tại `7c11951a` đạt 15/15 ngoại tuyến.
+
+**PostgreSQL 18 · Personal.** Cây ghép Identity `11ab75ff`, OPS-10 `3eeb0973` và Orders `c13a91e2` đạt 1/1. Từ hai Booking, kiểm ID và tên duy nhất với tài khoản thật trong cơ sở dữ liệu cô lập. Chọn ID từ danh sách để POST, GET đúng khóa và phiên bản trả cùng biên nhận. Chỉ còn một yêu cầu, hết suất không trả Courier. Hai lượt quét và COLLECT tạo hai holder Courier v1. Station xác nhận thiếu bị chặn, đủ hai kiện chuyển SITE v2. Thu hồi WRITE và đăng nhập lại chặn danh sách người, lookup, replay và lệnh mới. Không còn quyền tạm, container hay volume của ca kiểm. SHA-256 log `DCAF701670FB074D56B3986BFD0018D3B9755C86BB7B9C96B2035E11CDCDDB4B`. Controller trong tiến trình, nhãn thử và xác minh token trong fixture. Còn Browser HTTPS và APK thật.
+
+**BC-049.** Triết đã nhận [đổi Courier trước lượt quét đầu tiên](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7772289122) theo chính sách LOCAL/TEST đã duyệt. Giữ V89, phối hợp thứ tự migration với Nam và Hoàng. Không bật đổi Courier trên target.
+
 ### Courier còn suất tại trạm
 
 Triết · 16/12 · LOCAL/TEST · SOURCE/TEST. [PickupPoolHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/PickupPoolHttp.java) nhận `GET /api/v1/ops/sites/{siteId}/pickup-requests/{requestId}/couriers` với phiên bản trạm và yêu cầu, tối đa 25 người mỗi trang. Dispatcher cần SITE_READ, PICKUP_ASSIGNMENT_READ và PICKUP_ASSIGNMENT_WRITE. Kiểm đúng Booking còn mở, chưa phân công, lịch khai báo, sức chứa, Site và quyền Pickup của Courier. Giữ khóa và kiểm lại tới commit. Chỉ trả ID và tên hiển thị, không lưu đệm. Khi còn trang, mốc phân trang là ID cuối đã hiển thị.
 
-Đã kiểm 321/321 ca Java và 8/8 ca kiểm báo cáo. [Nguồn tên và chốt quyền HTTP của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7771365841) còn chờ tích hợp. Nếu cần xác minh tên mà nguồn thiếu, trả lỗi dịch vụ. Chưa có bằng chứng phân công qua Browser với Identity thật.
+Ở `e54d209a`, đã kiểm 321/321 ca Java và 8/8 ca kiểm báo cáo trước khi ghép [nguồn tên của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7771365841). Nếu cần xác minh tên mà nguồn thiếu, trả lỗi dịch vụ. Chưa có bằng chứng phân công qua Browser với Identity thật.
 
 **Kiểm chung PostgreSQL 18.** Trên cây ghép với OPS-10 của Hoàng và Orders của Nam, đã kiểm nguồn tên thiếu trả lỗi, yêu cầu đã phân công bị chặn và Courier đã hết suất không còn trong danh sách. Cùng hai kiện Personal, thử xác nhận thiếu lượt quét vẫn giữ Courier v1. Sau hai lượt quét, xác nhận và khôi phục cùng biên nhận Station v2. Lượt đầu thiếu phần `canConfirmPickup()` của OPS-10 trong bản ghép. Khôi phục đúng phần này rồi chạy lại đạt 1/1, không còn quyền tạm, container hay volume của lượt kiểm. SHA-256 log `DEE11C4F2278BC73BCA5C23B996A58345DF20BC4D4121AB22ED64DF83A94E09B`.
 

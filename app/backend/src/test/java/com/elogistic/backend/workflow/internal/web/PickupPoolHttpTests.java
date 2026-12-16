@@ -30,7 +30,8 @@ class PickupPoolHttpTests {
             new OperationalStaffAdmission.Subject(randomUUID(),"Test",2));
     private Page page = new Page(station,List.of(row),new PoolCursor(at.plusSeconds(1),row.request().id()));
     private Query seen;
-    private boolean active, rollback, denied, revoked;
+    private boolean active, rollback, denied, revoked, revokeDuringLookup, noSource, ineligible;
+    private int lookups;
     private final OperationalStaffAdmission ops = new OperationalStaffAdmission() {
         public <T> T execute(String token, UUID request, Function<Context,T> work) {
             assertEquals("scoped",token);
@@ -49,6 +50,14 @@ class PickupPoolHttpTests {
             assertSame(resource,tx);
             if (revoked) throw new CourierSites.ScopeChanged();
         }
+        @Override public Optional<String> pickupCourierDisplayName(Context context, Object tx, UUID courier) {
+            requireCurrent(context,tx);
+            assertEquals(target.id(), courier);
+            lookups++;
+            if (revokeDuringLookup) revoked = true;
+            if (noSource) return null;
+            return ineligible ? Optional.empty() : Optional.of(target.displayName());
+        }
         public void meaningfulAction(Context context) { fail(); }
     };
     private Candidates requested;
@@ -64,6 +73,9 @@ class PickupPoolHttpTests {
         public Options candidates(PickupDispatcher dispatcher, Candidates query) {
             dispatcher.requireCurrent(resource);
             requested = query;
+            var name = dispatcher.pickupCourierDisplayName(resource, target.id());
+            if (name.isEmpty()) return new Options(station,row.request(),List.of(),null);
+            assertEquals(target.displayName(),name.get());
             return options;
         }
     }), () -> new StaffRequestContext.Request(issued.requestId(),"scoped"));
@@ -88,6 +100,10 @@ class PickupPoolHttpTests {
         assertFalse(response.getBody().toString().contains(target.displayName()));
         var fields = JsonMapper.builder().build().valueToTree(target).propertyNames();
         assertEquals(Set.of("id","displayName"), new HashSet<>(fields));
+        assertEquals(1,lookups);
+        ineligible = true;
+        assertTrue(http.candidates(site, row.request().id().toString(), directory()).getBody().items().isEmpty());
+        assertEquals(2,lookups);
     }
 
     @Test void directoryRejectsUnknownOrAmbiguousSelectionAndAdmissionChanges() {
@@ -103,7 +119,16 @@ class PickupPoolHttpTests {
         assertNull(requested);
         revoked = true;
         rejectDirectory(403,directory());
+        assertEquals(0,lookups);
         revoked = false;
+        revokeDuringLookup = true;
+        rejectDirectory(403,directory());
+        assertEquals(1,lookups);
+        revokeDuringLookup = false;
+        revoked = false;
+        noSource = true;
+        rejectDirectory(503,directory());
+        noSource = false;
         rollback = true;
         rejectDirectory(503,directory());
     }

@@ -30,11 +30,29 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private final IdentityRateLimiter limiter;
     private final String origin,environment;
     private final BooleanSupplier available;
-    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;available=()->false;}
+    private final boolean pickupReceiving;
+    private final BooleanSupplier pickupAssignment;
+    private static final String PICKUP_REQUESTS = SITE_PATH + "/pickup-requests";
+    private static final String PICKUP_ASSIGNMENT = PICKUP_REQUESTS + "/" + PATH_UUID + "/assignments";
+    private static final String PICKUP = SITE_PATH + "/pickup-receiving";
+    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;pickupReceiving=false;pickupAssignment=()->false;available=()->false;}
     public static ProductionOperationalGuard disabled(){return new ProductionOperationalGuard();}
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
         IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available){
+        this(tokens,requests,staff,authentication,activation,browser,limiter,origin,environment,available,false);
+    }
+    public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
+        ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
+        IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving){
+        this(tokens,requests,staff,authentication,activation,browser,limiter,origin,environment,available,pickupReceiving,()->false);
+    }
+    public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
+        ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
+        IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving,
+        BooleanSupplier pickupAssignment){
+        this.pickupAssignment=Objects.requireNonNull(pickupAssignment);
+        this.pickupReceiving=pickupReceiving;
         this.tokens=Objects.requireNonNull(tokens);this.requests=Objects.requireNonNull(requests);this.staff=Objects.requireNonNull(staff);
         this.authentication=Objects.requireNonNull(authentication);this.activation=Objects.requireNonNull(activation);
         this.browser=Objects.requireNonNull(browser);this.limiter=Objects.requireNonNull(limiter);
@@ -73,7 +91,23 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
             deny(response,status,status==401?"SESSION_INVALID":code);
         }catch(Exception unavailable){deny(response,503,"STAFF_UNAVAILABLE");}
     }
-    private static boolean operationsOperation(String method,String path){
+    private boolean operationsOperation(String method,String path){
+        if (path.contains("/pickup-requests")) {
+            return pickupAssignment.getAsBoolean() && switch (method) {
+                case "POST" -> path.matches(PICKUP_ASSIGNMENT);
+                case "GET" -> path.matches(PICKUP_REQUESTS)
+                        || path.matches(PICKUP_REQUESTS + "/" + PATH_UUID + "/couriers")
+                        || path.matches(PICKUP_ASSIGNMENT + "/commands/" + PATH_UUID);
+                default -> false;
+            };
+        }
+        if (pickupReceiving && path.contains("/pickup-receiving")) {
+            return switch (method) {
+                case "GET" -> path.matches(PICKUP + "(?:/" + PATH_UUID + "(?:/receipt)?)?");
+                case "POST" -> path.matches(PICKUP + "/" + PATH_UUID + "/(?:scans|confirm|recovery)");
+                default -> false;
+            };
+        }
         if (method.equals("GET") && path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/delivery-eligibility(?:/[0-9a-f-]{36})?")) return true;
         if (method.equals("GET") && (path.matches(SITE_PATH + "/delivery-assignment-candidates")
             || path.matches(ASSIGNMENTS + "(?:/" + PATH_UUID + "(?:/release)?)?"))) return true;

@@ -41,6 +41,13 @@ final class PickupDispatchContext implements PickupEligibility {
                 ops.requirePickupCourier(issued, resource, courier);
                 requireCurrent(resource);
             }
+            @Override public Optional<String> pickupCourierDisplayName(Object resource, UUID courier) {
+                requireCurrent(resource);
+                var result = ops.pickupCourierDisplayName(issued, resource, courier);
+                requireCurrent(resource);
+                if (result == null) throw new IllegalStateException("PICKUP_CANDIDATES_UNAVAILABLE");
+                return result;
+            }
         };
     }
 

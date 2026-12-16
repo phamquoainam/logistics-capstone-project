@@ -33,6 +33,30 @@ public class ProductionOperationsConfiguration {
             ||!"NONE".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy","NONE")))throw new IllegalStateException("STAFF_LOCAL_TEST_ISOLATION_REQUIRED");
         return true;
     }
+    static boolean pickupReceiving(Environment environment) {
+        if (!"true".equals(environment.getProperty("shipping.pilot.pickup-receiving-enabled"))) return false;
+        if (!enabled(environment) || !"true".equals(environment.getProperty("shipping.pilot.pickup-enabled"))
+            || !environment.getRequiredProperty("identity.operations.environment").equals(environment.getProperty("shipping.pilot.environment"))
+            || environment.getProperty("shipping.pilot.pickup-policy-version", "").isBlank())
+            throw new IllegalStateException("PICKUP_RECEIVING_CONFIGURATION_INVALID");
+        return true;
+    }
+    static java.util.function.BooleanSupplier pickupAssignment(Environment env) {
+        String flag = "shipping.pilot.pickup-assignment-enabled";
+        String raw = env.getProperty(flag, "false");
+        if ("false".equals(raw)) return () -> false;
+        String mode = env.getProperty("shipping.pilot.environment", "");
+        String policy = env.getProperty("shipping.pilot.pickup-policy-version", "");
+        java.util.function.BooleanSupplier current = () -> "true".equals(env.getProperty(flag))
+                && enabled(env) && "true".equals(env.getProperty("shipping.pilot.pickup-enabled"))
+                && mode.equals(env.getProperty("shipping.pilot.environment"))
+                && mode.equals(env.getProperty("identity.operations.environment"))
+                && mode.equals(env.getProperty("identity.admin-dashboard.environment"))
+                && !policy.isBlank() && policy.length() <= 64 && policy.equals(policy.strip())
+                && policy.equals(env.getProperty("shipping.pilot.pickup-policy-version"));
+        if (!current.getAsBoolean()) throw new IllegalStateException("PICKUP_ASSIGNMENT_CONFIGURATION_INVALID");
+        return current;
+    }
     private static IdentityCommandFailure invalid(){return new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);}
     private static ProductionOperationsComposition.Services disabled(){
         var admission=new OperationalStaffAdmission(){
@@ -43,6 +67,8 @@ public class ProductionOperationsConfiguration {
     }
     @Bean @DependsOnDatabaseInitialization
     ProductionOperationsComposition.Services operationsServices(DataSource source,Environment environment){
+        boolean receiving = pickupReceiving(environment);
+        var assignment = pickupAssignment(environment);
         if(!enabled(environment))return disabled();
         Map<String,byte[]> verifiers=Map.of(),encryptors=Map.of();byte[] limiter=null;
         try {
@@ -57,7 +83,7 @@ public class ProductionOperationsConfiguration {
             for(byte[] key:verifiers.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available);
+            return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,receiving,assignment);
         }catch(Exception unavailable){throw new IllegalStateException("STAFF_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }
