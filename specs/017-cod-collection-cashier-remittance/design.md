@@ -2,6 +2,36 @@
 
 DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
+## FIN-02 · phạm vi kỹ thuật được duyệt
+
+Ngày 16/12/2026 Nam duyệt [đề xuất FIN-02](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7758129132)
+cho SOURCE/TEST LOCAL/TEST, mặc định tắt. Dùng migration tiến sau khi đối chiếu
+V88–V90. Phạm vi này thay phần chờ quyết định bên dưới chỉ với các mục sau.
+
+| Nguồn | Ràng buộc bắt buộc |
+|---|---|
+| `pricing.pilot_quote.cod_selection` | JSONB nullable bất biến cho Business Drop-off mới. Chốt số VND, policy/version và hiệu lực. Dùng ACL hiện tại, giữ quyền cột consumed. Không thông tin liên hệ hay số tiền trên nhãn. |
+| `finance.cod_obligation` | Một nghĩa vụ trên mỗi Shipment COD, ghi nguyên tử cùng Booking và nguồn V69/V71 đúng phiên bản mới. Giữ nguyên dữ liệu cũ. |
+| `orders.cod_delivery_attempt` | Một lần giao chung đã xác minh. Liên kết từng attempt và POD V74. Kiểm đúng phân công, Release, Courier và holder. |
+| `finance.cod_collection` | Một biên nhận thu thành công và nghĩa vụ Courier duy nhất cho mỗi nghĩa vụ COD. Thời gian UTC của server. |
+| `finance.cod_collection_item` | Mỗi kiện đúng một liên kết đến lần giao và POD đã qua scanner. Đối chiếu chính xác toàn bộ tập kiện trước khi ghi. |
+
+Chỉ SELECT/INSERT trên bốn bảng append-only mới. Dùng FK, UNIQUE, CHECK,
+index theo phạm vi và guard INVOKER. Thu hồi PUBLIC, kiểm quyền kế thừa,
+không quyền cấp lại, SDEF, EXECUTE mới hoặc quyền mới trên bảng cũ.
+Dùng khóa giao dịch hiện có. Bổ sung guard Business và terminal qua migration
+tiến để chặn hoàn tất COD bằng nhánh non-COD. Lỗi bất kỳ phải rollback cả
+biên nhận, nghĩa vụ Courier, hoàn tất từng kiện, audit và event.
+
+Giữ `SITE_READ`, `DELIVERY_ASSIGNMENT_READ`, `DELIVERY_CONFIRM`. Chỉ Courier
+đang được phân công trên đúng trạm và đã xuất giao, có thêm
+`COD_COLLECTION_READ` hữu hạn tại trạm mới thấy số tiền, VND, phương thức
+và phiên bản trong chi tiết. Ghi cần thêm `COD_COLLECTION_CONFIRM` độc lập,
+kiểm lại tới commit. Replay kiểm đúng actor còn quyền và binding gốc.
+Không sao chép ảnh, địa chỉ hay PII. Không mở rộng quyền xem địa chỉ,
+Tracking hoặc Notice. Không cấp grant thật, cài đặt trên 19443/5743,
+mở phiên, thu tiền thật, nộp quỹ, quyết toán hoặc triển khai Production.
+
 ## Construction
 
 BE: Collection contract trước L015; remittance/allocation/shift/variance.
