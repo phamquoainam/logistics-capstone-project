@@ -1161,6 +1161,10 @@ REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
     'rejectsForeignTransactionAndRevocationDuringLastPodRead',
 ]
 REQUIRED[BASE + 'workflow.internal.BusinessCodQuotePolicyTests'] = [
+    'freshCodMatchesEveryBookedParcelAndTheFrozenAmountOnly',
+    'rejectsDifferentBookingOperationConsumptionAndPostBookingVersion',
+    'rejectsDuplicateForeignMissingAndChangedBookingItems',
+    'expiredBookingProofAndLateFinanceRevocationBlockCodTerms',
     'oneDongAndTenMillionAreValidIndependentlyOfShippingFee',
     'zeroNegativeExcessAndOverflowSizedAmountsAreRejected',
     'changingAmountRequiresANewQuoteAndCannotReplaceTheFrozenSelection',

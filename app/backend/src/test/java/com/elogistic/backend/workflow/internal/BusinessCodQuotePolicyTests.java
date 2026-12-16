@@ -2,6 +2,13 @@ package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.finance.api.BusinessObligations;
 import com.elogistic.backend.finance.api.CourierCodCollections.Money;
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.api.CourierCodCollections.Terms;
+import com.elogistic.backend.orders.api.BusinessShipments.Shipment;
+import com.elogistic.backend.orders.api.PilotShipments.Parcel;
+import com.elogistic.backend.orders.api.ShippingDrafts;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import com.elogistic.backend.orders.api.TerminalDeliveryFacts.BookingView;
 import com.elogistic.backend.pricing.api.BusinessQuotes.Quote;
 import com.elogistic.backend.pricing.api.PilotQuotes;
 import java.time.Instant;
@@ -40,6 +47,102 @@ class BusinessCodQuotePolicyTests {
                 new PilotQuotes.Route("v1", "A", "B", "test", dropOff),
                 List.of(new PilotQuotes.Parcel(100, 50, 40, 10)), List.of(new PilotQuotes.Line(1, 100, 100, 30000)),
                 30000, "test", now, now.plusSeconds(900), used);
+    }
+
+    private final UUID shipmentId = randomUUID(), key = randomUUID(), first = randomUUID(), second = randomUUID();
+    private final Object resource = new Object();
+    private final Reference obligation = new Reference(randomUUID(), 1);
+    private final ShippingDrafts.Parcel item = new ShippingDrafts.Parcel("Parcel", 1, 100, 50, 40, 10, 400000);
+    private final List<Parcel> load = List.of(new Parcel(first, 1, item), new Parcel(second, 2, item));
+
+    private final Selection selection = atQuote(access, booked(null, 1, load).quote(), policy, 125000, now);
+
+    private Shipment booked(UUID consumedBy, long preparationVersion, List<Parcel> parcels) {
+        var measured = quote.parcels().getFirst();
+        var used = new Quote(quoteId, merchant, facility, actor, draft, 1, quote.contractId(), 1,
+                quote.tariffVersion(), quote.route(), List.of(measured, measured),
+                List.of(quote.feeLines().getFirst(), new PilotQuotes.Line(2, 100, 100, 30000)),
+                60000, quote.taxTreatment(), now, quote.expiresAt(), consumedBy);
+        var address = new ShippingDrafts.Address("VN", "Area", "Locality", "Street");
+        var contact = new ShippingDrafts.Contact("Test", "0901234567", address);
+        var input = new ShippingDrafts.Input(null, null, contact, contact, List.of(item, item));
+        return new Shipment(shipmentId, merchant, facility, actor, "test", draft, preparationVersion,
+                "CONFIRMED", "NOT_ACCEPTED", input, used, used.totalVnd(), now, parcels);
+    }
+
+    private final class Receipt implements BookingView {
+        List<Binding> items = List.of(new Binding(second, shipmentId), new Binding(first, shipmentId));
+        UUID operation = key;
+        boolean live = true;
+        Runnable duringRead = () -> {};
+        public UUID shipmentId() { return shipmentId; }
+        public UUID operationKey() { return operation; }
+        public List<Binding> bindings() { duringRead.run(); return items; }
+        public void requireCurrent(Object physical) {
+            if (physical != resource || !live) throw new IllegalStateException("EXPIRED");
+        }
+    }
+
+    private Terms terms(long amount, List<UUID> ids) {
+        return new Terms(obligation, shipmentId, new Money(amount, "VND"), policy.edition().name(), ids);
+    }
+
+    private void check(Receipt receipt, Shipment shipment, Terms terms) {
+        requireFreshTerms(resource, access, key, receipt, shipment, policy, selection, terms, now);
+    }
+
+    @Test void freshCodMatchesEveryBookedParcelAndTheFrozenAmountOnly() {
+        var shipment = booked(shipmentId, 1, load);
+        var receipt = new Receipt();
+        check(receipt, shipment, terms(125000, List.of(first, second)));
+        for (long wrong : List.of(shipment.totalVnd(), item.declaredValueVnd(), 125001L)) {
+            assertThrows(IllegalStateException.class, () -> check(receipt, shipment, terms(wrong, List.of(first, second))));
+        }
+        var oldPolicy = new Terms(obligation, shipmentId, selection.amount(), "OLD", List.of(first, second));
+        assertThrows(IllegalStateException.class, () -> check(receipt, shipment, oldPolicy));
+        assertThrows(IllegalStateException.class, () -> check(receipt, shipment, terms(125000, List.of(first))));
+        var foreign = new Terms(obligation, randomUUID(), selection.amount(), policy.edition().name(), List.of(first, second));
+        assertThrows(IllegalStateException.class, () -> check(receipt, shipment, foreign));
+    }
+
+    @Test void rejectsDifferentBookingOperationConsumptionAndPostBookingVersion() {
+        var receipt = new Receipt();
+        var correct = terms(125000, List.of(first, second));
+        assertThrows(IllegalStateException.class, () -> check(receipt, booked(null, 1, load), correct));
+        assertThrows(IllegalStateException.class, () -> check(receipt, booked(randomUUID(), 1, load), correct));
+        assertThrows(IllegalStateException.class, () -> check(receipt, booked(shipmentId, 2, load), correct));
+        receipt.operation = randomUUID();
+        assertThrows(IllegalStateException.class, () -> check(receipt, booked(shipmentId, 1, load), correct));
+    }
+
+    @Test void rejectsDuplicateForeignMissingAndChangedBookingItems() {
+        var receipt = new Receipt();
+        var shipment = booked(shipmentId, 1, load);
+        var correct = terms(125000, List.of(first, second));
+        var wrong = new ShippingDrafts.Parcel("Parcel", 1, 101, 50, 40, 10, 400000);
+        for (var last : List.of(new Parcel(first, 2, item), new Parcel(second, 1, item), new Parcel(second, 2, wrong))) {
+            assertThrows(IllegalStateException.class, () ->
+                    check(receipt, booked(shipmentId, 1, List.of(load.getFirst(), last)), correct));
+        }
+        var one = new Binding(first, shipmentId);
+        for (var bindings : List.of(List.of(one), List.of(one, one), List.of(one, new Binding(second, randomUUID())),
+                List.of(one, new Binding(randomUUID(), shipmentId)))) {
+            receipt.items = bindings;
+            assertThrows(IllegalStateException.class, () -> check(receipt, shipment, correct));
+        }
+    }
+
+    @Test void expiredBookingProofAndLateFinanceRevocationBlockCodTerms() {
+        var receipt = new Receipt();
+        var shipment = booked(shipmentId, 1, load);
+        var correct = terms(125000, List.of(first, second));
+        assertThrows(IllegalStateException.class, () ->
+                requireFreshTerms(new Object(), access, key, receipt, shipment, policy, selection, correct, now));
+        receipt.duringRead = () -> receipt.live = false;
+        assertThrows(IllegalStateException.class, () -> check(receipt, shipment, correct));
+        receipt.live = true;
+        receipt.duringRead = () -> access.denied = "shipment.finance.read";
+        assertThrows(SecurityException.class, () -> check(receipt, shipment, correct));
     }
 
     @Test void oneDongAndTenMillionAreValidIndependentlyOfShippingFee() {
