@@ -47,7 +47,7 @@ public final class JdbcCourierCodCollections implements CourierCodCollections {
             };
             authorized.run();
             lock("key/" + environment + "/" + delivery.courierId() + "/" + command.key());
-            lock("obligation/" + obligation.id());
+            tx.lockObligation(jdbc, obligation.id(), false);
             authorized.run();
             // Read after both locks in a separate statement. An unreadable existing
             // receipt must never be classified as a fresh collection.

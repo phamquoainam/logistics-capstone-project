@@ -189,6 +189,42 @@ hoặc tập bằng chứng không khớp trả 412, số tiền khác trả 409
 `bind` cho lần thu mới. Khi mất phản hồi, tra biên nhận gốc trước. Thiếu
 nguồn giữ trạng thái chưa xác minh và chặn thu lại.
 
+### Kiểm tra đủ kiện trước khi xuất giao
+
+[CodDispatchChecks](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CodDispatchChecks.java)
+dùng `PendingCodBookings.BeforeRelease` và `BusinessObligations.CodDispatch`
+trong cùng giao dịch READ COMMITTED. Chỉ cấu hình cho Business Drop-off COD
+LOCAL/TEST với chính sách `BUSINESS_COD_CASH_V1` đang hiệu lực.
+
+1. Từ một kiện được trạm xác nhận đang giữ, `requiredGroup` đọc danh sách
+   kiện gốc kể cả khi nằm ngoài trang. Danh sách chỉ dùng để kiểm tra nội bộ.
+   Chỉ kết quả rỗng đã xác minh mới chuyển về quy trình non-COD hiện có.
+   Lỗi nguồn phải chặn xét giao.
+2. Operations xác minh từng kiện ở cùng trạm cuối, đã nhận thật, đúng tuyến,
+   không vướng sai lệch, V71 và phân công phù hợp với bước hiện tại. Giữ
+   quyền và bằng chứng đang giữ kiện đến hết giao dịch. Chỉ đưa cả nhóm
+   vào danh sách có thể phân công khi tất cả điều kiện đều đạt.
+3. Gọi `requireComplete` với đúng một vận đơn và toàn bộ kiện ở cả ba bước
+   xét giao, phân công và xuất trạm. Orders khóa theo thứ tự ID, đối chiếu
+   biên nhận Booking, V69 và phiên bản chính sách. Finance khóa nghĩa vụ
+   ở chế độ chia sẻ, đọc lại sau khi chờ khóa và trước commit. Phải khớp
+   khoản chưa thu, không trả số tiền cho người điều phối. Không dùng kết quả
+   trên giao diện làm quyền ghi. Một phân công và một lần xuất phải bao gồm
+   trọn nhóm. Consumer chịu trách nhiệm kiểm tra và ghi hai thao tác này.
+
+### Xác nhận giao cùng biên nhận thu
+
+[CourierCodConfirmation](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodConfirmation.java)
+nhận phạm vi đã cấp cho Courier, phân công, lần xuất và quyền giữ từng kiện.
+`JdbcCodDeliveryAttempts.preview` xác định lần giao từ các bằng chứng hiện
+hành của máy chủ, gồm từng POD hợp lệ. Không ghi dữ liệu khi xem trước.
+Khi xác nhận, kiểm lại tập kiện, số tiền, phiên bản, POD và khóa gốc.
+Orders hoàn tất từng kiện và nhóm giao trong cùng giao dịch với biên nhận
+Finance. Lỗi bất kỳ phải rollback toàn bộ. Khi mất phản hồi, đối chiếu
+biên nhận gốc trước khi xét lệnh mới. Không suy ra việc thu tiền từ POD.
+Hai đường tích hợp này cần được ghép vào workflow thực và nghiệm thu riêng
+trên Portal và Native trước khi kích hoạt.
+
 ### Ghi biên nhận COD theo vận đơn
 
 [JdbcCourierCodCollections](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcCourierCodCollections.java)

@@ -40,6 +40,15 @@ final class CodTransaction {
         return holder;
     }
 
+    void lockObligation(org.springframework.jdbc.core.JdbcTemplate jdbc, java.util.UUID obligation, boolean shared) {
+        requireCurrent();
+        String sql = shared
+                ? "SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))"
+                : "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))";
+        jdbc.query(sql, (rs, index) -> 0, "finance.cod_collection/v1/obligation/" + obligation);
+        requireCurrent();
+    }
+
     private static IllegalStateException unavailable() {
         return new IllegalStateException("COD_TRANSACTION_UNAVAILABLE");
     }

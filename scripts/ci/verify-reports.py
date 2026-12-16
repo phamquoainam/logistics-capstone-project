@@ -1162,6 +1162,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodCollectionsTests'
     'mutationAfterReceiptReadFailsBeforeCommit',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodPendingTests'] = [
+    'dispatchRequiresAnUncollectedObligationThroughCommitWithoutEscapingTheProof',
     'freshObligationRoundTripsTheOriginalQuoteAndExactLoad',
     'revocationAfterInsertRollsBackBothObligationAndCallingTransaction',
     'deniesUnjoinedReadOnlyWrongIsolationAndEnvironmentWrites',
@@ -1183,6 +1184,12 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'exactStationReadAndConfirmAreIndependentAndCumulative',
     'revocationDuringSourceCheckBlocksAmountAndReceipt',
     'failedProjectionCannotLeakALiveView',
+]
+REQUIRED[BASE + 'workflow.internal.CodDispatchChecksTests'] = [
+    'pageAnchorDiscoversInternalSetButNeverAuthorizesOtherParcel',
+    'wrongOrDuplicateBookingCannotReachFinance',
+    'neverFallsBackOnDisabledEnvironmentOrIncompatiblePolicy',
+    'rejectsForeignConnectionAndLossOfSiteAuthorityInsideFinance',
 ]
 REQUIRED[BASE + 'workflow.internal.CourierCodConfirmationTests'] = [
     'financeReadsBackBothOrdersOutcomesAndRecoversWithoutNewDelivery',

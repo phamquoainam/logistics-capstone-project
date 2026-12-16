@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 
 /** One owning source, no HTTP exposure or Dispatch eligibility decision. */
-public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionReads, PendingCodBookings {
+public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionReads, PendingCodBookings, PendingCodBookings.BeforeRelease {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final String LOCK="pg_catalog.hashtextextended('orders.delivery_restriction_revision/v1:'||?::text,0)";
     private static final Set<String> PERSONAL_QUOTE=Set.of("id","accountId","draftId","draftVersion","tariffVersion","route","parcels","feeLines","totalVnd","taxTreatment","createdAt","expiresAt","consumedBy");
@@ -161,6 +161,77 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
             return value;
         }finally{live[0]=false;}
     }
+    /** Resolve only immutable internal membership. Do not grant sibling access or
+     * classify a missing/invalid row as a non-COD Booking. */
+    @Override public Optional<List<StationParcelReads.Binding>> requiredGroup(
+            StationParcelReads.Access access, StationParcelReads.Binding anchor) {
+        binding(anchor);
+        if (!enabled || access == null) throw unavailable();
+        var holder = joined();
+        var connection = holder.getConnection();
+        Runnable current = () -> {
+            if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+            access.requireCurrent(holder);
+            access.requireHeld(anchor);
+            if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+        };
+        current.run();
+        var rows = jdbc.query("""
+            SELECT s.owner_type, s.quote_snapshot::text AS snapshot, s.quote_id,
+                   ARRAY(SELECT p.id FROM orders.pilot_parcel p WHERE p.shipment_id=s.id ORDER BY p.id) AS parcels
+            FROM orders.pilot_shipment s
+            JOIN orders.pilot_parcel a ON a.shipment_id=s.id
+            WHERE s.id=? AND a.id=? AND s.booking_state='CONFIRMED'
+            """, (rs, n) -> {
+                var fields = JSON.readTree(rs.getString("snapshot"));
+                if (fields == null || !fields.isObject()) throw unavailable();
+                var array = rs.getArray("parcels");
+                List<UUID> ids;
+                try { ids = List.of((UUID[]) array.getArray()); }
+                finally { array.free(); }
+                if (!ids.contains(anchor.parcelId())) throw unavailable();
+                if (!fields.has("codSelection")) {
+                    if (!knownBookingFormat(rs.getString("owner_type"), rs.getString("snapshot"),
+                            anchor.shipmentId(), rs.getObject("quote_id", UUID.class).toString(), ids.size()))
+                        throw unavailable();
+                    return Optional.<List<StationParcelReads.Binding>>empty();
+                }
+                if (!"BUSINESS".equals(rs.getString("owner_type")) || !fields.get("codSelection").isObject())
+                    throw unavailable();
+                return Optional.of(ids.stream().map(p -> new StationParcelReads.Binding(p, anchor.shipmentId())).toList());
+            }, anchor.shipmentId(), anchor.parcelId());
+        current.run();
+        if (rows.size() != 1) throw unavailable();
+        return rows.getFirst();
+    }
+
+    @Override public Booking requireComplete(StationParcelReads.Access access, String environment,
+                                              List<StationParcelReads.Binding> selected) {
+        if (!enabled || access == null || selected == null || selected.isEmpty()
+                || !("LOCAL".equals(environment) || "TEST".equals(environment))) throw unavailable();
+        var bindings = List.copyOf(selected);
+        bindings.forEach(JdbcDeliveryRestrictionReads::binding);
+        UUID shipment = bindings.getFirst().shipmentId();
+        if (bindings.stream().anyMatch(b -> !shipment.equals(b.shipmentId()))) throw unavailable();
+        var ids = bindings.stream().map(StationParcelReads.Binding::parcelId).sorted().toList();
+        if (ids.stream().distinct().count() != ids.size()) throw unavailable();
+        var holder = joined();
+        var connection = holder.getConnection();
+        Runnable authorized = () -> {
+            if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+            access.requireCurrent(holder);
+            bindings.forEach(access::requireHeld);
+            if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+        };
+        authorized.run();
+        ids.forEach(id -> lock(id, true));
+        authorized.run();
+        var booking = retainedBooking(shipment, environment);
+        if (!booking.parcels().equals(ids)) throw unavailable();
+        authorized.run();
+        return booking;
+    }
+
     /** Caller already holds Orders locks before Dispatch. Never reacquire them in the opposite order. */
     @Override public Optional<Booking> findReleased(PendingCodBookings.Access access, String environment,
                                                     UUID shipment, List<UUID> released) {
@@ -171,16 +242,24 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
             throw unavailable();
         var holder = joined();
         var connection = holder.getConnection();
+        access.requireReleased(holder, environment, shipment, ids);
+        if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+        var booked = retainedBooking(shipment, environment);
+        if (!new HashSet<>(booked.parcels()).containsAll(ids)) throw unavailable();
+        access.requireReleased(holder, environment, shipment, ids);
+        if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+        return ids.size() == booked.parcels().size() ? Optional.of(booked) : Optional.empty();
+    }
+
+    private Booking retainedBooking(UUID shipment, String environment) {
+        var holder = joined();
+        var connection = holder.getConnection();
         var thread = Thread.currentThread();
         Runnable same = () -> {
             if (Thread.currentThread() != thread || joined() != holder || holder.getConnection() != connection)
                 throw unavailable();
         };
-        access.requireReleased(holder, environment, shipment, ids);
-        same.run();
         var booked = bookedCod(shipment, environment);
-        if (!new HashSet<>(booked.parcels()).containsAll(ids)) throw unavailable();
-        access.requireReleased(holder, environment, shipment, ids);
         same.run();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void beforeCommit(boolean readOnly) {
@@ -189,7 +268,7 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
                 same.run();
             }
         });
-        return ids.size() == booked.parcels().size() ? Optional.of(booked) : Optional.empty();
+        return booked;
     }
 
     private Booking bookedCod(UUID shipment, String environment) {

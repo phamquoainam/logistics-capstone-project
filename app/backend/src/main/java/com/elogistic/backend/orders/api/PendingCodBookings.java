@@ -8,6 +8,15 @@ import java.util.UUID;
 
 /** Private Business Drop-off Booking terms for a released COD load. No HTTP DTO. */
 public interface PendingCodBookings {
+    /** Internal routing only. Discovery needs the exact held anchor. The full read
+     * needs a current same-site proof for every booked parcel in the same transaction. */
+    interface BeforeRelease {
+        Optional<List<StationParcelReads.Binding>> requiredGroup(StationParcelReads.Access access,
+                StationParcelReads.Binding anchor);
+        Booking requireComplete(StationParcelReads.Access access, String environment,
+                List<StationParcelReads.Binding> selected);
+    }
+
     interface Access {
         /** Require the issued Native admission, READ grants and every current release.
          * Caller holds the ordered Orders locks and retains private checks through commit. */

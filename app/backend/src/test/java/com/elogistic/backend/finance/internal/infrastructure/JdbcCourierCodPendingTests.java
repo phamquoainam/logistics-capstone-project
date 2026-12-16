@@ -64,6 +64,30 @@ class JdbcCourierCodPendingTests {
 
     private final JdbcBusinessCodBookings writer = new JdbcBusinessCodBookings(source, "TEST");
 
+    @Test void dispatchRequiresAnUncollectedObligationThroughCommitWithoutEscapingTheProof() {
+        String type = JdbcCourierCodCollectionsTests.class.getName();
+        jdbc.execute("CREATE ALIAS pg_catalog.hashtextextended FOR \"" + type + ".fixtureHash\"");
+        jdbc.execute("CREATE ALIAS pg_catalog.pg_advisory_xact_lock_shared FOR \"" + type + ".fixtureLock\"");
+        var predicate = new JdbcCourierCodPending(source, "TEST");
+        transaction.executeWithoutResult(s -> {
+            predicate.requireUncollected(resource -> {
+                assertTrue(active);
+                assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source), resource);
+                return booked;
+            });
+            active = false;
+        });
+        assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(s -> {
+            predicate.requireUncollected(resource -> booked);
+            jdbc.update("INSERT INTO finance.cod_collection VALUES (?)", obligation);
+        }));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_collection", Integer.class));
+        jdbc.update("INSERT INTO finance.cod_collection VALUES (?)", obligation);
+        assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(s ->
+                predicate.requireUncollected(resource -> booked)));
+        assertThrows(IllegalStateException.class, () -> predicate.requireUncollected(resource -> booked));
+    }
+
     @Test void freshObligationRoundTripsTheOriginalQuoteAndExactLoad() {
         jdbc.update("DELETE FROM finance.cod_obligation");
         var terms = transaction.execute(tx -> writer.recordFresh((resource, ref) -> {

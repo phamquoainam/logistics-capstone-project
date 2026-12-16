@@ -15,6 +15,11 @@ public interface BusinessObligations {
     interface CodBookings {
         CourierCodCollections.Terms recordFresh(FreshCodProof proof);
     }
+    /** Internal only. Verify an uncollected obligation for a fully held COD
+     * shipment. No receipt, money or Courier collection permission is issued. */
+    interface CodDispatch {
+        void requireUncollected(java.util.function.Function<Object, CourierCodCollections.BookedLoad> proof);
+    }
     Obligation recordUnpaid(Access access,UUID facility,UUID shipment,UUID quote,long amount);
     Obligation get(Access access,UUID facility,UUID shipment);
     default void requireUnpaidHandover(PilotObligations.HandoverAccess actor,UUID organizationId,UUID facilityId,UUID shipmentId,UUID quoteId,long amountVnd){throw new IllegalStateException("BUSINESS_HANDOVER_FINANCE_REQUIRED");}

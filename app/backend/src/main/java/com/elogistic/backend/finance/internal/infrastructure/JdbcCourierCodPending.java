@@ -1,6 +1,7 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
+import com.elogistic.backend.finance.api.BusinessObligations;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
@@ -10,7 +11,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Read under the owning delivery locks. No read-side initialization or payment command. */
-public final class JdbcCourierCodPending implements PendingReads {
+public final class JdbcCourierCodPending implements PendingReads, BusinessObligations.CodDispatch {
     private static final String QUERY = """
         SELECT o.id, o.revision, o.amount_vnd, o.currency
         FROM finance.cod_obligation o
@@ -60,14 +61,39 @@ public final class JdbcCourierCodPending implements PendingReads {
     Result lookup(BookedLoad booking, Delivery delivery) {
         if (!booking.parcelIds().equals(delivery.parcels().stream().map(ReleasedParcel::parcelId).toList()))
             return Unavailable.INCOMPLETE;
+        Terms terms = uncollected(booking);
+        return terms == null ? Unavailable.SOURCE_UNAVAILABLE : new Pending(terms, delivery, Method.SIMULATED_CASH);
+    }
+
+    private Terms uncollected(BookedLoad booking) {
         var rows = jdbc.query(QUERY, (rs, index) -> new Terms(
                 new Reference(rs.getObject("id", UUID.class), rs.getLong("revision")), booking.shipmentId(),
                 new Money(rs.getLong("amount_vnd"), rs.getString("currency")), booking.policyVersion(),
                 booking.parcelIds()), booking.shipmentId(), booking.organizationId(), booking.quoteId(),
                 booking.operationKey(), environment, booking.policyVersion());
-        if (rows.size() != 1 || !rows.getFirst().expected().equals(booking.quoted()))
-            return Unavailable.SOURCE_UNAVAILABLE;
-        return new Pending(rows.getFirst(), delivery, Method.SIMULATED_CASH);
+        return rows.size() == 1 && rows.getFirst().expected().equals(booking.quoted()) ? rows.getFirst() : null;
+    }
+
+    @Override public void requireUncollected(Function<Object, BookedLoad> proof) {
+        if (!("LOCAL".equals(environment) || "TEST".equals(environment))) throw unavailable();
+        var tx = new CodTransaction(source, true);
+        var booking = proof.apply(tx.requireCurrent());
+        if (booking == null || !environment.equals(booking.environment())) throw unavailable();
+        tx.requireCurrent();
+        var terms = uncollected(booking);
+        if (terms == null) throw unavailable();
+        tx.lockObligation(jdbc, terms.obligation().id(), true);
+        // A competing collection may have committed while waiting. Always read again.
+        Runnable current = () -> {
+            tx.requireCurrent();
+            if (!terms.equals(uncollected(booking))) throw unavailable();
+        };
+        current.run();
+        if (!booking.equals(proof.apply(tx.requireCurrent()))) throw unavailable();
+        current.run();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) { current.run(); }
+        });
     }
 
     private static IllegalStateException unavailable() {
