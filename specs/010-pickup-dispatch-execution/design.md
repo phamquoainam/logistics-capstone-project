@@ -16,10 +16,10 @@ Data: Dispatch assignment/custody; orders state; workflow cùng DB khi cần. M�
 Owner Nam chấp thuận phạm vi nghiệp vụ này theo quyết định
 `M5.1 PICKUP BUSINESS POLICY LOCAL/TEST` ngày 12/12/2026 ICT.
 [Trao đổi chính thức và xác nhận Owner](https://github.com/phamquoainam/logistics-capstone-project/pull/146#issuecomment-7617661285).
-Quyết định cho phép chuẩn bị thiết kế và SOURCE/TEST trong quyền hiện có. Exact
-API/DTO, schema, migration, IAM, DB/runtime ACL, cài policy và kích hoạt target
-vẫn cần phạm vi kỹ thuật riêng. Không cấp principal, lease/window bổ sung,
-tăng cap43, COD Pickup hoặc Production. Chưa có runtime acceptance M5.1.
+Ngày 16/12/2026 Nam duyệt [phạm vi kỹ thuật V88](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7757348420)
+cho SOURCE/TEST LOCAL/TEST. Chỉ kiểm thử cô lập, mặc định tắt. Không cài policy,
+migrate 19443/5743, cấp quyền IAM, mở phiên, cho phép COD Pickup hay Production.
+Chưa nghiệm thu runtime M5.1.
 
 ### Booking, Coverage và giá
 
@@ -65,7 +65,37 @@ Dùng lại scope và source hiện có. Giữ địa chỉ chi tiết, nội du
 chứng riêng tại owner, chỉ đưa dữ liệu tối thiểu cần cho thao tác hợp lệ. Binding
 thông tin không phải quyền thực hiện mutation và không thay kiểm tra currentness.
 
-### Phần kỹ thuật cần chốt trước khi kích hoạt
+### V88 · hợp đồng ghi và đọc Pickup
+
+- Pricing thêm duy nhất `pricing.pilot_quote.pickup_selection` JSONB bất biến.
+  Quote phải có đúng một trong selection và `drop_off_code`. Ghi rõ vùng gửi
+  do người gửi chọn, phiên bản policy, phụ phí, slot, Coverage và Station.
+  Lấy địa chỉ đã xác nhận từ đúng draft hoặc preparation. Giữ địa chỉ trong
+  Orders. Không suy vùng từ văn bản, không chia sẻ liên hệ với Courier.
+- Runtime đọc `merchant.pickup_slot_revision` theo môi trường, vùng, dịch vụ,
+  thời gian UTC, timezone, hiệu lực và Station. Kiểm giờ phục vụ, năng lực,
+  phiên bản và sức chứa theo policy khi Quote, Booking và đổi lịch. Thiếu
+  nguồn kiểm chứng thì chặn. Chỉ SELECT, cấu hình riêng trong test cô lập.
+- Runtime chỉ SELECT/INSERT trên `orders.pickup_request_revision`. Mỗi bản ghi
+  gắn Shipment, Quote, slot, Coverage, Station/version, trạng thái, actor,
+  khóa lệnh, fingerprint và giờ server. Revision 1 cùng giao dịch Booking.
+  Kỳ vọng toàn bộ kiện của Shipment. Hai bảng append-only dùng FK, UNIQUE,
+  kiểm tra INVOKER, không PUBLIC, quyền cấp lại hay EXECUTE mới. Mở nhánh
+  Pickup trong `orders.check_business_booking()` qua migration tiến.
+- Kiểm chủ Personal hoặc người tạo Business còn membership, quyền đọc và
+  scope Shipment/Facility. Giữ `shipment.draft.read` và `shipment.quote` khi
+  báo giá, `shipment.book` khi đặt, đổi lịch hoặc hủy cùng các điều kiện cũ.
+  Hủy chỉ đóng yêu cầu. Đổi lịch giữ địa chỉ, vùng, dịch vụ, Station, giá và
+  tập kiện. Cả hai cần bằng chứng hiện hành chưa phân công từ Dispatch.
+- Sau kiểm quyền và Network, trước khóa kiện, cùng giao dịch READ_COMMITTED
+  khóa theo `pg_catalog.hashtextextended('orders.pickup_request_revision/v1:' || request_id::text,0)`
+  với UUID đã xác minh. Đọc dùng khóa shared, ghi hoặc phân công lấy exclusive
+  ngay từ đầu. Chỉ dùng quyền khóa hiện hữu. Đọc lại ở statement mới, giữ
+  kiểm tra tới commit. Hủy hoặc đổi lịch tăng một revision. Phân công giữ
+  nguyên revision này và có version riêng. Replay cùng actor còn quyền, khóa
+  và nội dung trả receipt gốc. Khác nội dung phải báo xung đột.
+
+### Kiểm chứng tích hợp trước khi kích hoạt
 
 1. Pricing/Orders hiện trả Route có dropOffCode và V20/V21 buộc pilot cũ chỉ
    Drop-off. Thiết kế phiên bản bổ sung cho Pickup, giữ nguyên migration cũ,
@@ -81,7 +111,7 @@ thông tin không phải quyền thực hiện mutation và không thay kiểm t
    hiện trạng runtime binding trước khi viết phần vượt existing authority.
    Phần nhận tại Station đọc proof đã commit, không khởi tạo custody từ READY.
 
-4. Đề xuất L010/L011 cần chốt thêm chính sách có phiên bản cho nguồn hạn chế
+4. Dùng policy Pickup có phiên bản riêng, mặc định tắt, cho nguồn hạn chế
    giao hàng V69 và hai nguồn V71 khi tạo Booking Pickup non-COD. Với từng
    kiện, kiểm tra đúng vận đơn và thao tác gốc. Orders chuyển bằng chứng
    Booking mới cho Dispatch trong cùng giao dịch. Khi một nguồn bắt buộc
@@ -93,7 +123,7 @@ thông tin không phải quyền thực hiện mutation và không thay kiểm t
    OPS-10 khi đã tiếp nhận. Khi đổi tuyến, hai tham chiếu cùng rỗng không
    chứng minh cùng điểm gửi.
 
-Sau khi được cấp phạm vi kỹ thuật, kiểm cả Personal và Business với lỗi
+Kiểm cả Personal và Business với lỗi
 riêng từng nguồn. Gửi lại Booking cùng khóa sau DSP-02 phải giữ nguyên phân
 công lấy hàng và mọi phiên bản nguồn giao chặng cuối. Phân công lấy hàng và
 bằng chứng lấy hàng không tạo ACTIVE hay DELIVERED cho chặng cuối. OPS-10
