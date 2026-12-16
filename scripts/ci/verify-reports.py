@@ -626,6 +626,10 @@ REQUIRED[BASE + 'orders.internal.domain.FailedDeliveryPolicyTests'] = [
     'newCohortRetryClosesExactlyAtTwentyFourHoursAfterTheFirstFailure',
     'refusalAndSecondFailureOnlyAllowAHandbackRequest',
     'newPolicyRejectsOldHistoryStaleAttemptsAndBlockedOrMissingRestrictions',
+    'handbackRequiresAnIndependentCurrentRequestAndStationVersion',
+    'handbackRetainsOnlyTheDesignatedSubsetAndRejectsMixedBindings',
+    'handbackRejectsReplacedAttemptsHistoryMovementOrAssignment',
+    'handbackNeverUpgradesLegacyPolicyOrReusesAReattemptApproval',
 ]
 
 REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests'] = [

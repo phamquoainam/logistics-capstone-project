@@ -8,8 +8,13 @@ import com.elogistic.backend.orders.api.FailedDeliveryReads.NoDecision;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Result;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.HandbackRequestReads;
+import java.util.Map;
 import java.time.Duration;
 import java.time.Instant;
+
+import static com.elogistic.backend.orders.api.DeliveryRestrictionReads.UnavailableReason.*;
 
 /** Internal review categories, not a client reason or contact code list. */
 public final class FailedDeliveryPolicy {
@@ -41,12 +46,34 @@ public final class FailedDeliveryPolicy {
         };
     }
 
+    /** Reconcile independently locked Orders records. A failure alone cannot supply the designation. */
+    public static HandbackRequestReads.Result handback(Revision request, Revision station,
+            HandbackRequestReads.Designation locked, Map<StationParcelReads.Binding, AttemptEvidence> retained) {
+        if (locked == null || retained == null) return new HandbackRequestReads.Unavailable(SOURCE_UNAVAILABLE);
+        if (!locked.request().equals(request) || !locked.station().equals(station))
+            return new HandbackRequestReads.Unavailable(SOURCE_STALE);
+        if (locked.items().size() != retained.size()) return new HandbackRequestReads.Unavailable(SOURCE_INCOMPLETE);
+        for (var item : locked.items()) {
+            var proof = retained.get(item.release().binding());
+            if (proof == null) return new HandbackRequestReads.Unavailable(SOURCE_INCOMPLETE);
+            if (!currentPolicy(proof.failure())) return new HandbackRequestReads.Unavailable(POLICY_INCOMPATIBLE);
+        }
+        try {
+            return new HandbackRequestReads.Current(locked, retained);
+        } catch (IllegalArgumentException mismatch) {
+            return new HandbackRequestReads.Unavailable(SOURCE_STALE);
+        }
+    }
+
+    private static boolean currentPolicy(Failed failed) {
+        return CUR07.equals(failed.source().policy()) && failed.source().maxAttempts() == CUR07_MAX_ATTEMPTS;
+    }
+
     /** CUR-07 for new non-COD cohorts only. Dispatch must still verify the live assignment and holder. */
     public static Review reviewCurrent(Result result, AttemptEvidence current,
                                        DeliveryRestrictionReads.Result restrictions, Instant serverNow) {
         if (!matches(result, current, restrictions)
-                || !CUR07.equals(current.failure().source().policy())
-                || current.failure().source().maxAttempts() != CUR07_MAX_ATTEMPTS
+                || !currentPolicy(current.failure())
                 || serverNow == null || serverNow.isBefore(current.failedAt())) return Review.BLOCKED;
         // Only attempt one can qualify, so a later timestamp cannot extend the first window.
         if (current.failure().confirmedAttempts() >= CUR07_MAX_ATTEMPTS

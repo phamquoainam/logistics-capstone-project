@@ -253,6 +253,23 @@ giữ A đã giao khi B thất bại, về trạm và giao lại. Kiểm đọc 
 và phân trang hoàn tất trước và sau khi B thành công. Đối chiếu Mobile, Web, HTTPS,
 PostgreSQL, số lần giao, từng biên nhận, movement và lịch sử sau restart.
 
+<a id="bc077-handback-designation"></a>
+**BC-077 · Nguồn chỉ định trạm cho CUR-07 ngày 15/12.** [HandbackRequestReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/HandbackRequestReads.java)
+là hợp đồng đọc nội bộ của Orders. Chỉ nguồn yêu cầu trả thực sự còn hiệu lực
+mới cung cấp ID và phiên bản yêu cầu, ID và phiên bản trạm chỉ định, vận đơn,
+Courier và toàn bộ tập kiện phải trả. Mỗi dòng giữ binding, phiên bản phân công
+hiệu lực của lần thất bại, movement và phiên bản custody khi xuất, ID và phiên
+bản lần giao thất bại cùng lịch sử. Giữ nguyên movement gốc khi phân công lại
+cho cùng Courier. Không đưa kiện khác vào yêu cầu.
+
+Đọc dưới quyền đã cấp cho đúng thao tác và tài nguyên. Đối chiếu với bằng chứng
+lưu độc lập theo binding. Thiếu nguồn, sai phiên bản hoặc khác policy thì trả
+`Unavailable`. OPS-11 kiểm lại trạm hiện hành, xác nhận Courier đã commit, từng
+`FailedDeliveryReads`, assignment, liên kết lần hai nếu có, terminal/POD, custody
+và scan trong cùng giao dịch. View hết hạn khi callback trả về. Nguồn sở hữu
+giữ kiểm tra riêng đến commit. Chỉ dùng nội bộ, không đưa kết quả liên hệ ra
+API. Hợp đồng chưa cung cấp lưu trữ, chỉ định thực tế hay quyền ghi.
+
 ### DES-BC-299
 
 REQ-V3-BC-299: Đối chiếu delivery attempts và bằng chứng POD. Backend application boundary: orders xử lý delivery attempt/POD/instructions; HTTP/machine/channel adapter gọi public API, không cross-module repository. Query lọc trước paging; command check current state tại commit.

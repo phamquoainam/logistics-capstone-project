@@ -7,6 +7,11 @@ import com.elogistic.backend.orders.api.DeliveryRestrictionReads.Policy;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts.State;
+import com.elogistic.backend.orders.api.HandbackRequestReads;
+import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import com.elogistic.backend.orders.api.HandbackRequestReads.Item;
+import java.util.List;
+import java.util.Map;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -345,5 +350,75 @@ class FailedDeliveryPolicyTests {
         var incompatible = new Failed(release, new Source(revision(), first.source().policy(), 3), 1, attempt, new NoDecision());
         assertEquals(BLOCKED, reviewCurrent(incompatible, evidence(incompatible, Reason.RECIPIENT_ABSENT), restrictions, failedAt));
         assertEquals(BLOCKED, review(failure(1), verified(1, Reason.RECIPIENT_RESCHEDULED), restrictions));
+    }
+
+    private final Revision request = revision(), station = revision();
+
+    private Item handbackItem(Failed failed) {
+        return new Item(failed.release(), failed.attempt(), failed.source().history());
+    }
+
+    private Designation designation(Item... items) {
+        return new Designation(request, station, parcel.shipmentId(), release.courierId(), List.of(items));
+    }
+
+    @Test void handbackRequiresAnIndependentCurrentRequestAndStationVersion() {
+        var failed = currentFailure(1);
+        var locked = designation(handbackItem(failed));
+        var retained = Map.of(parcel, evidence(failed, Reason.REFUSED));
+        assertInstanceOf(HandbackRequestReads.Unavailable.class, handback(request, station, null, retained));
+        for (var wrong : List.of(revision(), new Revision(request.id(), 2)))
+            assertInstanceOf(HandbackRequestReads.Unavailable.class, handback(wrong, station, locked, retained));
+        for (var wrong : List.of(revision(), new Revision(station.id(), 2)))
+            assertInstanceOf(HandbackRequestReads.Unavailable.class, handback(request, wrong, locked, retained));
+        var current = assertInstanceOf(HandbackRequestReads.Current.class, handback(request, station, locked, retained));
+        assertEquals(locked, current.designation());
+        assertEquals(retained, current.evidence());
+        assertThrows(UnsupportedOperationException.class, current.evidence()::clear);
+    }
+
+    @Test void handbackRetainsOnlyTheDesignatedSubsetAndRejectsMixedBindings() {
+        var first = currentFailure(1);
+        var proof = evidence(first, Reason.REFUSED);
+        var a = handbackItem(first);
+        var sibling = new Binding(randomUUID(), parcel.shipmentId());
+        var other = new Release(sibling, release.assignment(), release.courierId(), randomUUID(), 2);
+        var b = new Item(other, revision(), revision());
+        var second = new Failed(other, new Source(b.history(), first.source().policy(), 2), 1, b.attempt(), new NoDecision());
+        var both = Map.of(parcel, proof, sibling, evidence(second, Reason.REFUSED));
+        assertEquals(designation(a, b), designation(b, a));
+        assertInstanceOf(HandbackRequestReads.Current.class, handback(request, station, designation(b, a), both));
+        assertInstanceOf(HandbackRequestReads.Unavailable.class, handback(request, station, designation(a), both));
+        assertInstanceOf(HandbackRequestReads.Unavailable.class, handback(request, station, designation(a, b), Map.of(parcel, proof)));
+        assertInstanceOf(HandbackRequestReads.Unavailable.class, handback(request, station, designation(b), Map.of(sibling, proof)));
+        assertThrows(IllegalArgumentException.class, () -> designation());
+        assertThrows(IllegalArgumentException.class, () -> designation(a, a));
+        assertThrows(IllegalArgumentException.class, () -> designation(a, new Item(other, a.attempt(), b.history())));
+        assertThrows(IllegalArgumentException.class, () -> new Designation(request, station, randomUUID(), release.courierId(), List.of(a)));
+        assertThrows(IllegalArgumentException.class, () -> new Designation(request, station, parcel.shipmentId(), randomUUID(), List.of(a)));
+    }
+
+    @Test void handbackRejectsReplacedAttemptsHistoryMovementOrAssignment() {
+        var second = currentFailure(2);
+        var proof = Map.of(parcel, evidence(second, Reason.RECIPIENT_ABSENT));
+        var item = handbackItem(second);
+        var changedAssignment = new Release(parcel, revision(), release.courierId(), release.movementId(), 2);
+        var changedMovement = new Release(parcel, release.assignment(), release.courierId(), randomUUID(), 2);
+        var changedHolder = new Release(parcel, release.assignment(), release.courierId(), release.movementId(), 3);
+        for (var changed : List.of(new Item(release, new Revision(attempt.id(), 2), item.history()),
+                new Item(release, attempt, new Revision(item.history().id(), 2)),
+                new Item(changedAssignment, attempt, item.history()), new Item(changedMovement, attempt, item.history()),
+                new Item(changedHolder, attempt, item.history())))
+            assertInstanceOf(HandbackRequestReads.Unavailable.class, handback(request, station, designation(changed), proof));
+        assertInstanceOf(HandbackRequestReads.Current.class, handback(request, station, designation(item), proof));
+    }
+
+    @Test void handbackNeverUpgradesLegacyPolicyOrReusesAReattemptApproval() {
+        var old = failure(1);
+        var first = currentFailure(1);
+        var approved = new Failed(release, first.source(), 1, attempt, new Decision(revision(), attempt, Kind.REATTEMPT_APPROVED));
+        for (var invalid : List.of(old, approved))
+            assertInstanceOf(HandbackRequestReads.Unavailable.class, handback(request, station,
+                    designation(handbackItem(invalid)), Map.of(parcel, evidence(invalid, Reason.RECIPIENT_ABSENT))));
     }
 }
