@@ -1,6 +1,7 @@
 package com.elogistic.backend.finance.internal.domain;
 
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
+import java.util.UUID;
 
 /** Compare already authorized Finance facts. A match alone cannot issue a receipt. */
 public final class CodCollectionCheck {
@@ -30,5 +31,33 @@ public final class CodCollectionCheck {
         if (!pending.terms().equals(command.terms())) return ResultCode.STALE_TERMS;
         if (!pending.terms().expected().equals(command.cash().received())) return ResultCode.AMOUNT_MISMATCH;
         return ResultCode.MATCH;
+    }
+
+    /**
+     * Per-collection comparison for Cashier review. The owner supplies the locked
+     * sum already credited to this exact receipt and the independently counted cash.
+     * No posting, cross-line offset, reassignment of surplus or remittance confirmation.
+     */
+    public static Count compareCount(Recorded receipt, UUID collectionId,
+                                     UUID cashierId, long creditedVnd, long countedVnd) {
+        if (receipt == null || !receipt.collectionId().equals(collectionId)
+                || cashierId == null || cashierId.equals(new UUID(0, 0))
+                || cashierId.equals(receipt.original().delivery().courierId()))
+            throw new IllegalArgumentException("COD_COUNT_SCOPE_INVALID");
+        long collected = receipt.original().terms().expected().minorUnits();
+        if (creditedVnd < 0 || creditedVnd >= collected || countedVnd < 0)
+            throw new IllegalArgumentException("COD_COUNT_INVALID");
+        long due = collected - creditedVnd;
+        return new Count(due, countedVnd);
+    }
+
+    public record Count(long dueVnd, long countedVnd) {
+        public Count {
+            if (dueVnd < 1 || countedVnd < 0) throw new IllegalArgumentException("COD_COUNT_INVALID");
+        }
+        public long outstandingVnd() { return Math.max(0, dueVnd - countedVnd); }
+        public long unallocatedVnd() { return Math.max(0, countedVnd - dueVnd); }
+        public boolean discrepancy() { return dueVnd != countedVnd; }
+        @Override public String toString() { return "CodCount[redacted]"; }
     }
 }

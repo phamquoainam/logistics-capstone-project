@@ -1136,6 +1136,17 @@ REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
     'changedProofAttemptOrAmountWithOriginalKeyConflicts',
     'anotherKeyDoesNotReopenAnAlreadyCollectedObligation',
     'missingEvidenceAndMissingSourceNeverYieldPayment',
+    'shortageRetainsTheOutstandingAmountOnlyForThisCollection',
+    'surplusStaysUnallocatedEvenIfAnotherLineIsShortByTheSameAmount',
+    'rejectsSelfCountingWrongReceiptAndAlreadyCreditedCollection',
+]
+REQUIRED[BASE + 'workflow.internal.BusinessCodQuotePolicyTests'] = [
+    'oneDongAndTenMillionAreValidIndependentlyOfShippingFee',
+    'zeroNegativeExcessAndOverflowSizedAmountsAreRejected',
+    'changingAmountRequiresANewQuoteAndCannotReplaceTheFrozenSelection',
+    'rechecksEveryCurrentPermissionOnQuoteAndBooking',
+    'deniesOtherMerchantFacilityAndPreparationRevision',
+    'requiresAValidUnconsumedDropOffQuoteAndCurrentPolicy',
 ]
 REQUIRED[BASE + 'orders.api.TerminalDeliveryFactsContractTests'] = [
     'emptyRequestStillRequiresExplicitCurrentSourceAttestation',

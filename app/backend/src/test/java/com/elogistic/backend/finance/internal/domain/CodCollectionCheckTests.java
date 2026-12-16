@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.elogistic.backend.finance.internal.domain.CodCollectionCheck.ResultCode.*;
 import static com.elogistic.backend.finance.internal.domain.CodCollectionCheck.compare;
+import static com.elogistic.backend.finance.internal.domain.CodCollectionCheck.compareCount;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -161,5 +162,42 @@ class CodCollectionCheckTests {
         for (var reason : Unavailable.values()) assertEquals(UNAVAILABLE, compare(reason, original));
         assertFalse(original.toString().contains(first.podId().toString()));
         assertFalse(recorded().toString().contains("125000"));
+    }
+
+    @Test void shortageRetainsTheOutstandingAmountOnlyForThisCollection() {
+        var receipt = recorded();
+        var cashier = randomUUID();
+        var shortage = compareCount(receipt, receipt.collectionId(), cashier, 0, 100000);
+        assertTrue(shortage.discrepancy());
+        assertEquals(25000, shortage.outstandingVnd());
+        assertEquals(0, shortage.unallocatedVnd());
+        var remaining = compareCount(receipt, receipt.collectionId(), cashier, 100000, 25000);
+        assertEquals(25000, remaining.dueVnd());
+        assertFalse(remaining.discrepancy());
+        assertEquals(0, remaining.outstandingVnd());
+        assertEquals(125000, compareCount(receipt, receipt.collectionId(), cashier, 0, 0).outstandingVnd());
+    }
+
+    @Test void surplusStaysUnallocatedEvenIfAnotherLineIsShortByTheSameAmount() {
+        var receipt = recorded();
+        var cashier = randomUUID();
+        var excess = compareCount(receipt, receipt.collectionId(), cashier, 0, 126000);
+        assertTrue(excess.discrepancy());
+        assertEquals(1000, excess.unallocatedVnd());
+        assertEquals(0, excess.outstandingVnd());
+        assertFalse(excess.toString().contains("126000"));
+        var other = new CodCollectionCheck.Count(5000, 4000);
+        assertEquals(1000, other.outstandingVnd());
+        assertTrue(other.discrepancy());
+    }
+
+    @Test void rejectsSelfCountingWrongReceiptAndAlreadyCreditedCollection() {
+        var receipt = recorded();
+        var id = receipt.collectionId();
+        assertThrows(IllegalArgumentException.class, () -> compareCount(receipt, id, courier, 0, 1));
+        assertThrows(IllegalArgumentException.class, () -> compareCount(receipt, randomUUID(), randomUUID(), 0, 1));
+        for (long credited : List.of(-1L, 125000L, 125001L, Long.MAX_VALUE))
+            assertThrows(IllegalArgumentException.class, () -> compareCount(receipt, id, randomUUID(), credited, 1));
+        assertThrows(IllegalArgumentException.class, () -> compareCount(receipt, id, randomUUID(), 0, -1));
     }
 }
