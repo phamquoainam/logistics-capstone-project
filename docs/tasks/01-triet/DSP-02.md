@@ -111,6 +111,18 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Courier còn suất tại trạm
+
+Triết · 16/12 · LOCAL/TEST · SOURCE/TEST. [PickupPoolHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/PickupPoolHttp.java) nhận `GET /api/v1/ops/sites/{siteId}/pickup-requests/{requestId}/couriers` với phiên bản trạm và yêu cầu, tối đa 25 người mỗi trang. Dispatcher cần SITE_READ, PICKUP_ASSIGNMENT_READ và PICKUP_ASSIGNMENT_WRITE. Kiểm đúng Booking còn mở, chưa phân công, lịch khai báo, sức chứa, Site và quyền Pickup của Courier. Giữ khóa và kiểm lại tới commit. Chỉ trả ID và tên hiển thị, không lưu đệm. Khi còn trang, mốc phân trang là ID cuối đã hiển thị.
+
+Đã kiểm 321/321 ca Java và 8/8 ca kiểm báo cáo. [Nguồn tên và chốt quyền HTTP của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7771365841) còn chờ tích hợp. Nếu cần xác minh tên mà nguồn thiếu, trả lỗi dịch vụ. Chưa có bằng chứng phân công qua Browser với Identity thật.
+
+**Kiểm chung PostgreSQL 18.** Trên cây ghép với OPS-10 của Hoàng và Orders của Nam, đã kiểm nguồn tên thiếu trả lỗi, yêu cầu đã phân công bị chặn và Courier đã hết suất không còn trong danh sách. Cùng hai kiện Personal, thử xác nhận thiếu lượt quét vẫn giữ Courier v1. Sau hai lượt quét, xác nhận và khôi phục cùng biên nhận Station v2. Lượt đầu thiếu phần `canConfirmPickup()` của OPS-10 trong bản ghép. Khôi phục đúng phần này rồi chạy lại đạt 1/1, không còn quyền tạm, container hay volume của lượt kiểm. SHA-256 log `DEE11C4F2278BC73BCA5C23B996A58345DF20BC4D4121AB22ED64DF83A94E09B`.
+
+**Chọn người và tra biên nhận.** [Operations](../../../app/frontend/web/src/customer/StationPickupDispatch.tsx) dùng `VITE_PICKUP_DISPATCH=1`. Người điều phối chọn một nhân viên rồi xác nhận. [Lệnh phân công](../../../app/frontend/web/src/customer/pickup-command.ts) chỉ giữ lựa chọn gốc trong bộ nhớ của tab. Sau khi mất phản hồi phải tra lại biên nhận. Chỉ cho gửi lại cùng khóa sau khi GET trả 404 RESOURCE_NOT_FOUND. Không giữ tên hoặc địa bàn trong lệnh. Chưa hỗ trợ phục hồi khóa sau khi đóng hoặc tải lại toàn bộ tab. TypeScript, ESLint và 46/46 ca Web đạt. Edge với API mô phỏng đạt 17/17 ca gồm Pickup, Delivery và Release tại 390 và 1280 px, thêm 1/1 ca tắt cờ.
+
+**Demo.** [Đồng bộ R15 bdc7e5f0](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7771745832), kiểm ngoại tuyến 13/13. NET-0055 dừng khi chờ lấy. NET-0064 cần ánh xạ VT-1, lịch và quyền đúng trạm để nghiệm thu CUR-05 và OPS-10.
+
 ### Danh sách Dispatcher trên Edge
 
 Triết · SOURCE/TEST LOCAL/TEST · [Hợp đồng](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770972001).

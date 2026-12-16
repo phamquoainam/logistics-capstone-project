@@ -2219,6 +2219,9 @@ REQUIRED[BASE + 'workflow.internal.CourierPickupConfigurationTests'] = [
 ]
 
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupPoolTests'] = [
+    'candidatesSelectExactSlotAndStationBeforeResolvingIdentity',
+    'candidateCursorNeverLeaksAnIneligibleIdOrSkipsAnEligibleCourier',
+    'eligibilityFailureOrMalformedNameSuppressesAllCandidateResults',
     'areaRequiresSameRequestResourceAndStationUntilViewCloses',
     'historyChangeOrRevocationInterruptsAreaDisclosure',
     'onlyVerifiedOriginalWithZeroAssignmentsIsOpen',
@@ -2228,6 +2231,9 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupPoolTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.web.PickupPoolHttpTests'] = [
+    'candidatesBindTheExactRequestAndOnlyExposeIdAndDisplayName',
+    'directoryRejectsUnknownOrAmbiguousSelectionAndAdmissionChanges',
+    'directoryRejectsWrongRequestDuplicateOrSelfAndInvalidContinuation',
     'scopedReadUsesExactCursorAndLocalDateWithoutDisclosingBooking',
     'closedQueryRejectsAmbiguityBeforeReadingAnyCandidate',
     'invalidSessionAndLostScopeDenyEvenAnEmptyPage',

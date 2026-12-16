@@ -33,4 +33,28 @@ public final class PickupPoolWorkflow {
             return page;
         });
     }
+
+    public Options candidates(StaffRequestContext.Request request, Supplier<Candidates> input) {
+        return ops.execute(request.encodedAccess(), request.requestId(), context -> {
+            var access = PickupDispatchContext.dispatcher(ops, context);
+            var query = input.get();
+            var page = pool.candidates(access, query);
+            ops.requireCurrent(context);
+            if (page == null || !query.station().equals(page.station()) || !query.request().equals(page.request())
+                    || page.items().size() > query.limit()) throw unavailable();
+            var previous = query.after();
+            for (var item : page.items()) {
+                if (access.accountId().equals(item.id()) || previous != null
+                        && previous.toString().compareTo(item.id().toString()) >= 0) throw unavailable();
+                previous = item.id();
+            }
+            if (page.nextAfter() != null && (page.items().size() != query.limit()
+                    || !page.nextAfter().equals(previous))) throw unavailable();
+            return page;
+        });
+    }
+
+    private static IllegalStateException unavailable() {
+        return new IllegalStateException("PICKUP_CANDIDATES_UNAVAILABLE");
+    }
 }

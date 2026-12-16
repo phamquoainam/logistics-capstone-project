@@ -58,14 +58,18 @@ public final class JdbcPickupCourierSchedule {
     private static String courierKey(UUID courier) { return "dispatch.pickup_courier/v1:" + courier; }
 
     private void requireLock(String key) {
+        requireLock(key, "ExclusiveLock");
+    }
+
+    private void requireLock(String key, String mode) {
         if (!Boolean.TRUE.equals(jdbc.queryForObject("""
                 WITH k AS (SELECT pg_catalog.hashtextextended(?::text,0) AS id)
                 SELECT EXISTS (SELECT FROM pg_catalog.pg_locks l CROSS JOIN k
                     WHERE l.pid=pg_catalog.pg_backend_pid() AND l.locktype='advisory'
-                      AND l.granted AND l.objsubid=1 AND l.mode='ExclusiveLock'
+                      AND l.granted AND l.objsubid=1 AND l.mode=?
                       AND l.classid::bigint=((k.id >> 32) & 4294967295)
                       AND l.objid::bigint=(k.id & 4294967295))
-                """, Boolean.class, key))) throw unavailable();
+                """, Boolean.class, key, mode))) throw unavailable();
     }
 
     private Connection connection(Object resource) {
@@ -97,6 +101,20 @@ public final class JdbcPickupCourierSchedule {
     }
 
     public Availability current(Object resource, Choice choice, PickupRequestReads orders, Runnable authorized) {
+        return check(resource, choice, orders, authorized, null);
+    }
+
+    /** Shared Orders request lock. Never project a pending assignment into the observed workload. */
+    boolean hasRoom(Object resource, Choice choice, PickupRequestReads orders, Runnable authorized, Roster listing) {
+        try {
+            return check(resource, choice, orders, authorized, Objects.requireNonNull(listing)) != null;
+        } catch (IllegalStateException failure) {
+            if ("PICKUP_COURIER_UNAVAILABLE".equals(failure.getMessage())) return false;
+            throw failure;
+        }
+    }
+
+    private Availability check(Object resource, Choice choice, PickupRequestReads orders, Runnable authorized, Roster listing) {
         var connection = connection(resource);
         var snapshot = choice.selected();
         var target = new Work(snapshot.request(), snapshot.station());
@@ -104,20 +122,21 @@ public final class JdbcPickupCourierSchedule {
         var requestKey = "orders.pickup_request_revision/v1:" + target.request().id();
         var slotKey = "merchant.pickup_slot_revision/v1:" + slot.ref().id();
         var key = courierKey(choice.courier());
-        requireLock(requestKey);
+        var requestMode = listing == null ? "ExclusiveLock" : "ShareLock";
+        requireLock(requestKey, requestMode);
         requireLock(slotKey);
         // Serialize across all Stations and slot revisions for this Courier.
         PickupJdbc.lock(jdbc, key);
         requireLock(key);
         var roster = schedule.currentRoster().orElseThrow(JdbcPickupCourierSchedule::unavailable);
-        if (!environment.equals(roster.environment())) throw unavailable();
+        if (!environment.equals(roster.environment()) || listing != null && !listing.equals(roster)) throw unavailable();
         authorized.run();
         // A fresh statement after waiting sees a concurrent writer's committed assignment.
         var prior = assigned(choice.courier(), choice.station(), true);
         var slots = verifiedSlots(orders, resource, choice.courier(), choice.station(), prior, () -> {
             authorized.run();
             if (connection(resource) != connection) throw unavailable();
-            requireLock(requestKey);
+            requireLock(requestKey, requestMode);
             requireLock(slotKey);
             requireLock(key);
             return assigned(choice.courier(), choice.station(), true);
@@ -125,11 +144,11 @@ public final class JdbcPickupCourierSchedule {
         var result = PickupCourierCapacity.available(environment, roster, choice.courier(), target, slot, Set.copyOf(prior), slots);
         if (connection(resource) != connection) throw unavailable();
         var expected = new HashSet<>(prior);
-        expected.add(target);
+        if (listing == null) expected.add(target);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void beforeCommit(boolean readOnly) {
                 if (readOnly || connection(resource) != connection) throw unavailable();
-                requireLock(requestKey);
+                requireLock(requestKey, requestMode);
                 requireLock(slotKey);
                 requireLock(key);
                 if (schedule.currentRoster().filter(roster::equals).isEmpty()

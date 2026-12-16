@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.PickupPoolReads.*;
+import com.elogistic.backend.dispatch.api.PickupCourierSchedule.*;
 import com.elogistic.backend.dispatch.internal.application.LockedPickupHistory.Evidence;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
@@ -16,6 +17,52 @@ class JdbcPickupPoolTests {
     private final Instant time = Instant.parse("2026-12-16T18:00:00Z");
     private final Slot slot = new Slot(new Ref(randomUUID(), 1), time, time.plusSeconds(3600), ZoneId.of("Asia/Ho_Chi_Minh"));
     private final Query query = new Query(station, null, null, 1);
+
+    @Test void candidatesSelectExactSlotAndStationBeforeResolvingIdentity() {
+        var actor = randomUUID();
+        var courier = randomUUID();
+        var other = new Slot(new Ref(randomUUID(), 1), slot.start(), slot.end(), slot.zone());
+        var request = new Ref(randomUUID(), 2);
+        var roster = new Roster("TEST", 2, List.of(new Shift(actor, station, slot, 1),
+                new Shift(randomUUID(), station, other, 1), new Shift(randomUUID(), new Ref(station.id(), 1), slot, 1),
+                new Shift(courier, station, slot, 1)));
+        var result = options(new Candidates(station, request, null, 1), slot, roster, actor, id -> {
+            assertEquals(courier, id);
+            return Optional.of("Test Courier");
+        });
+        assertEquals(List.of(new Courier(courier, "Test Courier")), result.items());
+        assertNull(result.nextAfter());
+        assertFalse(result.toString().contains("Test Courier"));
+        assertFalse(result.items().getFirst().toString().contains(courier.toString()));
+    }
+
+    @Test void candidateCursorNeverLeaksAnIneligibleIdOrSkipsAnEligibleCourier() {
+        var a = new UUID(1,1);
+        var excluded = new UUID(2,2);
+        var b = new UUID(Long.MIN_VALUE,1);
+        var request = new Ref(randomUUID(), 1);
+        var roster = new Roster("TEST", 2, List.of(new Shift(b, station, slot, 1),
+                new Shift(excluded, station, slot, 1), new Shift(a, station, slot, 1)));
+        java.util.function.Function<UUID, Optional<String>> resolve = id ->
+                id.equals(excluded) ? Optional.empty() : Optional.of("Courier");
+        var first = options(new Candidates(station, request, null, 1), slot, roster, randomUUID(), resolve);
+        assertEquals(a, first.nextAfter());
+        assertEquals(a, first.items().getFirst().id());
+        var last = options(new Candidates(station, request, first.nextAfter(), 1), slot, roster, randomUUID(), resolve);
+        assertEquals(b, last.items().getFirst().id());
+        assertNull(last.nextAfter());
+    }
+
+    @Test void eligibilityFailureOrMalformedNameSuppressesAllCandidateResults() {
+        var roster = new Roster("TEST", 1, List.of(new Shift(randomUUID(), station, slot, 1)));
+        var input = new Candidates(station, new Ref(randomUUID(), 1), null, 25);
+        assertThrows(IllegalStateException.class, () -> options(input, slot, roster, randomUUID(), id -> null));
+        assertThrows(IllegalStateException.class, () -> options(input, slot, roster, randomUUID(), id -> Optional.of("x\ny")));
+        assertThrows(IllegalStateException.class, () -> options(input, slot, roster, randomUUID(), id -> {
+            throw new IllegalStateException();
+        }));
+        assertTrue(options(input, slot, roster, randomUUID(), id -> Optional.empty()).items().isEmpty());
+    }
     private PoolCandidate item(Ref site, long high) {
         var id = new UUID(high, 1);
         return new PoolCandidate(new Ref(id, 1), site, slot, 2, "TEST", new PoolCursor(time, id));

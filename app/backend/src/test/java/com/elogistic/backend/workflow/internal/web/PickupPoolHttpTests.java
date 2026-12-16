@@ -1,6 +1,8 @@
 package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.dispatch.api.CourierSites;
+import com.elogistic.backend.dispatch.api.PickupDispatcher;
+import com.elogistic.backend.dispatch.api.PickupPoolReads;
 import com.elogistic.backend.dispatch.api.PickupPoolReads.*;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
@@ -49,12 +51,72 @@ class PickupPoolHttpTests {
         }
         public void meaningfulAction(Context context) { fail(); }
     };
-    private final PickupPoolHttp http = new PickupPoolHttp(new PickupPoolWorkflow(ops,(dispatcher,query) -> {
-        dispatcher.requireCurrent(resource);
-        assertEquals(issued.actor().accountId(),dispatcher.accountId());
-        seen = query;
-        return page;
+    private Candidates requested;
+    private final Courier target = new Courier(randomUUID(), "Test Courier");
+    private Options options = new Options(station, row.request(), List.of(target), null);
+    private final PickupPoolHttp http = new PickupPoolHttp(new PickupPoolWorkflow(ops,new PickupPoolReads() {
+        public Page list(PickupDispatcher dispatcher, Query query) {
+            dispatcher.requireCurrent(resource);
+            assertEquals(issued.actor().accountId(),dispatcher.accountId());
+            seen = query;
+            return page;
+        }
+        public Options candidates(PickupDispatcher dispatcher, Candidates query) {
+            dispatcher.requireCurrent(resource);
+            requested = query;
+            return options;
+        }
     }), () -> new StaffRequestContext.Request(issued.requestId(),"scoped"));
+
+    private MockHttpServletRequest directory() {
+        var input = query();
+        input.addParameter("requestVersion", "2");
+        return input;
+    }
+
+    private void rejectDirectory(int status, MockHttpServletRequest input) {
+        assertEquals(status, assertThrows(CustomerProfileHttp.HttpProblem.class, () ->
+                http.candidates(site, row.request().id().toString(), input)).status);
+        assertFalse(active);
+    }
+
+    @Test void candidatesBindTheExactRequestAndOnlyExposeIdAndDisplayName() {
+        var response = http.candidates(site, row.request().id().toString(), directory());
+        assertEquals(new Candidates(station,row.request(),null,25),requested);
+        assertEquals("no-store",response.getHeaders().getCacheControl());
+        assertEquals(List.of(target),response.getBody().items());
+        assertFalse(response.getBody().toString().contains(target.displayName()));
+        var fields = JsonMapper.builder().build().valueToTree(target).propertyNames();
+        assertEquals(Set.of("id","displayName"), new HashSet<>(fields));
+    }
+
+    @Test void directoryRejectsUnknownOrAmbiguousSelectionAndAdmissionChanges() {
+        denied = true;
+        rejectDirectory(401,query());
+        denied = false;
+        rejectDirectory(400,query());
+        for (var key : List.of("requestVersion","courierId","actorId","stationVersion","limit","after")) {
+            var input = directory();
+            input.addParameter(key,"26");
+            rejectDirectory(400,input);
+        }
+        assertNull(requested);
+        revoked = true;
+        rejectDirectory(403,directory());
+        revoked = false;
+        rollback = true;
+        rejectDirectory(503,directory());
+    }
+
+    @Test void directoryRejectsWrongRequestDuplicateOrSelfAndInvalidContinuation() {
+        for (var result : List.of(new Options(station, new Ref(randomUUID(),2), List.of(target), null),
+                new Options(station,row.request(), List.of(target,target),null),
+                new Options(station,row.request(), List.of(new Courier(issued.actor().accountId(),"Self")),null),
+                new Options(station,row.request(), List.of(target),randomUUID()))) {
+            options = result;
+            rejectDirectory(503,directory());
+        }
+    }
 
     private MockHttpServletRequest query() {
         var request = new MockHttpServletRequest();

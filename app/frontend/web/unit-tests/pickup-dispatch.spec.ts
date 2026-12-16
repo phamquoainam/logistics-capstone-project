@@ -15,6 +15,35 @@ const attempt = { selection, parcelCount: 2, end: item.end };
 const receipt = { assignmentId, assignmentVersion: 1, assignedAt: assignmentTime, parcelCount: 2 };
 const result = { ...selection, ...receipt };
 
+test('Courier lookup binds both versions, the current Station, the actor and the last eligible ID', async () => {
+  const option = { id: assignmentId, displayName: 'Nhân viên thử' };
+  const request = { requestId: item.requestId, requestVersion: item.requestVersion };
+  const search = { station, ...request, after: assignmentCourier, limit: 1 };
+  const directory = { ...request, stationId: station.id, stationVersion: 3, items: [option], nextAfter: option.id };
+  let response: unknown = directory;
+  let current = station.id;
+  const client = createPickupDispatch({
+    operationsRequest: async (path, parse) => {
+      expect(path).toBe('ops/sites/' + station.id + '/pickup-requests/' + request.requestId
+        + '/couriers?stationVersion=3&requestVersion=4&limit=1&after=' + assignmentCourier);
+      return parse(response);
+    },
+    pickupAssignmentRequest: async () => { throw Error('unexpected write'); },
+  }, () => current);
+  const read = () => client.candidates(search, assignmentShipment);
+  expect(await read()).toEqual({ items: [option], nextAfter: option.id });
+  for (const change of [{ stationVersion: 4 }, { stationId: assignmentId }, { requestVersion: 1 },
+    { requestId: assignmentCourier }, { nextAfter: assignmentShipment }, { items: [] }, { items: [option, option] },
+    { items: [{ ...option, phone: 'private' }] }, { items: [{ ...option, displayName: ' ' }] },
+    { items: [{ ...option, id: assignmentShipment }], nextAfter: null },
+    { items: [{ ...option, id: assignmentCourier }], nextAfter: null }]) {
+    response = { ...directory, ...change };
+    await expect(read()).rejects.toThrow();
+  }
+  current = assignmentId;
+  expect(read).toThrow();
+});
+
 test('Station-local day, exact microseconds and filtered empty continuation are preserved', () => {
   expect(parsePickupPage(page, query)).toEqual({ items: [item], next });
   const after = { ...next, recordedAt: '2026-12-06T08:00:00.123455Z' };

@@ -109,6 +109,12 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Từ Courier đến Station trên cùng hai kiện
+
+Triết · 16/12 · [Đối chiếu OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7771399591) · PR144 `61efe846`, PR217 `3eeb0973`, PR218 `c13a91e2`. PostgreSQL 18 cô lập đạt 1/1. Sau COLLECT của Personal, trạm quét một kiện rồi xác nhận thiếu bị từ chối. Cả hai kiện vẫn thuộc Courier v1. Quét đủ, xác nhận, gửi lại, khôi phục và tra cứu cùng một biên nhận. Hộp chờ trống, cả hai kiện thuộc Station v2.
+
+Chỉ sửa mốc bắt đầu trong fixture Network theo giờ PostgreSQL và tăng thời gian chờ Coverage sau lỗi khởi tạo Hub. Không đổi đồng hồ hệ thống. Đã thu hồi hết quyền tạm và xác minh cả hai lượt đều không còn container hay volume của bài kiểm. SHA-256 log đạt `76CA408A0A61AF89B283BB1122B4ED9F8F8EC58E42B94D1976C0BE564FA46F0B`. Controller chạy trong tiến trình với nhãn kiểm thử. Còn nghiệm thu HTTP, camera APK và đối chiếu Customer trên cùng lô.
+
 ### Nhận hai kiện trên PostgreSQL 18
 
 Triết · SOURCE/TEST LOCAL/TEST · [Kết quả COLLECT](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770323514).

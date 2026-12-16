@@ -1,6 +1,9 @@
 package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.dispatch.api.CourierSites;
+import com.elogistic.backend.dispatch.api.PickupAssignmentCommands;
+import com.elogistic.backend.dispatch.api.PickupPoolReads.Candidates;
+import com.elogistic.backend.dispatch.api.PickupPoolReads.Courier;
 import com.elogistic.backend.dispatch.api.PickupPoolReads.Query;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
@@ -39,17 +42,50 @@ public final class PickupPoolHttp {
     public record Next(String recordedAt, UUID requestId) {}
     public record Result(UUID stationId, long stationVersion, List<Item> items, Next next) {}
 
+    public record Directory(UUID stationId, long stationVersion, UUID requestId, long requestVersion,
+                            List<Courier> items, UUID nextAfter) {
+        @Override public String toString() { return "PickupDirectory[redacted]"; }
+    }
+
+    @GetMapping("/api/v1/ops/sites/{siteId}/pickup-requests/{requestId}/couriers")
+    public ResponseEntity<Directory> candidates(@PathVariable String siteId, @PathVariable String requestId,
+                                                 HttpServletRequest http) {
+        return handle(() -> {
+            var page = workflow.candidates(requests.current(), () -> {
+                closed(http, Set.of("stationVersion", "requestVersion", "after", "limit"), UNAVAILABLE);
+                if (http.getHeader("Idempotency-Key") != null || http.getHeader("If-Match") != null)
+                    throw problem(400, "VALIDATION_FAILED");
+                int size = limit(http.getParameter("limit"));
+                if (size > 25) throw problem(400, "VALIDATION_FAILED");
+                return new Candidates(PickupAssignmentHttp.station(siteId, http.getParameter("stationVersion")),
+                        PickupAssignmentHttp.station(requestId, http.getParameter("requestVersion")),
+                        optional(http.getParameter("after")), size);
+            });
+            return new Directory(page.station().id(), page.station().version(), page.request().id(),
+                    page.request().version(), page.items(), page.nextAfter());
+        });
+    }
+
     @GetMapping("/api/v1/ops/sites/{siteId}/pickup-requests")
     public ResponseEntity<Result> list(@PathVariable String siteId, HttpServletRequest http) {
-        try {
+        return handle(() -> {
             var page = workflow.list(requests.current(), () -> query(siteId, http));
             var rows = page.items().stream().map(row -> new Item(row.request().id(), row.request().version(),
                     row.slot().start().toString(), row.slot().end().toString(), row.slot().zone().getId(),
                     row.parcelCount(), row.area().locality(), row.area().administrativeArea())).toList();
             var next = page.next();
-            return ResponseEntity.ok().header("Cache-Control", "no-store")
-                    .body(new Result(page.station().id(), page.station().version(), rows,
-                            next == null ? null : new Next(next.recordedAt().toString(), next.requestId())));
+            return new Result(page.station().id(), page.station().version(), rows,
+                    next == null ? null : new Next(next.recordedAt().toString(), next.requestId()));
+        });
+    }
+
+    private static <T> ResponseEntity<T> handle(java.util.function.Supplier<T> read) {
+        try {
+            return ResponseEntity.ok().header("Cache-Control", "no-store").body(read.get());
+        } catch (PickupAssignmentCommands.Rejected rejected) {
+            if (rejected.code() == PickupAssignmentCommands.Code.PRECONDITION_STALE)
+                throw problem(412, "PRECONDITION_STALE");
+            throw problem(503, UNAVAILABLE);
         } catch (IdentityCommandFailure denied) {
             throw problem(401, "SESSION_INVALID");
         } catch (CourierSites.ScopeChanged denied) {

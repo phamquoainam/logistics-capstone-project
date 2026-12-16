@@ -1,6 +1,8 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.*;
+import com.elogistic.backend.dispatch.api.PickupCourierSchedule.Roster;
+import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Choice;
 import com.elogistic.backend.dispatch.internal.application.LockedPickupHistory.Evidence;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Operation;
 import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy;
@@ -23,10 +25,14 @@ public final class JdbcPickupPool implements PickupPoolReads {
     private final PickupEligibility eligibility;
     private final CarrierNetworkReads network;
     private final JdbcTemplate jdbc;
+    private final JdbcPickupCourierSchedule schedule;
+    private final String environment;
 
     public JdbcPickupPool(DataSource source, String environment, BooleanSupplier enabled,
                           PickupRequestReads orders, PickupEligibility eligibility, CarrierNetworkReads network) {
         stations = new JdbcStationReceivingScope(source, environment, () -> false, enabled);
+        this.environment = environment;
+        schedule = new JdbcPickupCourierSchedule(source, environment, eligibility);
         this.orders = orders;
         this.eligibility = eligibility;
         this.network = network;
@@ -65,6 +71,73 @@ public final class JdbcPickupPool implements PickupPoolReads {
         return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
     }
 
+    @Override public Options candidates(PickupDispatcher dispatcher, Candidates query) {
+        var station = query.station();
+        var op = Operation.PICKUP_ASSIGNMENT_WRITE;
+        return stations.operations(dispatcher, station.id(), op, (resource, actor, scope) -> {
+            Runnable authorized = () -> {
+                dispatcher.requireCurrent(resource);
+                if (!actor.equals(dispatcher.accountId())) throw new CourierSites.ScopeChanged();
+                scope.require(op, actor, station.id(), station.version());
+            };
+            authorized.run();
+            return orders.currentForAssignment((physical, purpose, request, site) -> {
+                if (physical != resource || purpose != Purpose.ASSIGNMENT || !query.request().equals(request)
+                        || !station.id().equals(site)) throw new CourierSites.ScopeChanged();
+                authorized.run();
+            }, query.request(), view -> {
+                view.requireCurrent(resource);
+                if (view.result() == Unavailable.STALE || view.result() instanceof Cancelled) throw stale();
+                if (!(view.result() instanceof Current)) throw unavailable();
+                var load = JdbcPickupStationCommands.Load.resolve(view, resource, station, query.request());
+                var original = load.first().snapshot();
+                var selected = load.selected().snapshot();
+                if (!eligible(resource, authorized, view, original, selected)) throw stale();
+                var roster = eligibility.currentRoster().orElseThrow(JdbcPickupPool::unavailable);
+                if (!environment.equals(roster.environment())) throw unavailable();
+                var result = options(query, selected.slot(), roster, actor, courier -> {
+                    var choice = new Choice(actor, station.id(), courier, selected);
+                    if (!schedule.hasRoom(resource, choice, orders, authorized, roster)) return Optional.empty();
+                    return stations.pickupCandidate(resource, scope, dispatcher, station.id(), station.version(), courier);
+                });
+                view.requireCurrent(resource);
+                authorized.run();
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void beforeCommit(boolean readOnly) {
+                        if (readOnly || eligibility.currentRoster().filter(roster::equals).isEmpty()
+                                || !open(JdbcPickupAssignmentHistory.inspect(jdbc, original), original)
+                                || !now().isBefore(selected.slot().end())) throw unavailable();
+                    }
+                });
+                return result;
+            });
+        });
+    }
+
+    private static PickupAssignmentCommands.Rejected stale() {
+        return new PickupAssignmentCommands.Rejected(PickupAssignmentCommands.Code.PRECONDITION_STALE);
+    }
+
+    static Options options(Candidates query, Slot slot, Roster roster, UUID actor,
+                           Function<UUID,Optional<String>> resolve) {
+        // Every reader locks Couriers in the same order. Never expose an ineligible ID as the cursor.
+        var ids = roster.shifts().stream()
+                .filter(shift -> shift.station().equals(query.station()) && slot.equals(shift.slot()))
+                .map(PickupCourierSchedule.Shift::courier)
+                .filter(id -> !actor.equals(id) && (query.after() == null || id.toString().compareTo(query.after().toString()) > 0))
+                .sorted(Comparator.comparing(UUID::toString)).toList();
+        var items = new ArrayList<Courier>();
+        for (var id : ids) {
+            var name = resolve.apply(id);
+            if (name == null) throw unavailable();
+            if (name.isEmpty()) continue;
+            if (items.size() == query.limit())
+                return new Options(query.station(), query.request(), items, items.getLast().id());
+            items.add(new Courier(id, name.get()));
+        }
+        return new Options(query.station(), query.request(), items, null);
+    }
+
     private Optional<Row> inspect(PoolCandidate item, Object resource, Runnable authorized) {
         return orders.currentForAssignment((physical, purpose, request, site) -> {
             if (physical != resource || purpose != Purpose.ASSIGNMENT || !item.request().equals(request)
@@ -79,21 +152,25 @@ public final class JdbcPickupPool implements PickupPoolReads {
             if (!selected.slot().equals(item.slot()) || selected.parcels().size() != item.parcelCount()
                     || route == null || !route.booking().equals(selected.booking())
                     || !route.originAreaCode().equals(item.originAreaCode())) throw unavailable();
-            var evidence = JdbcPickupAssignmentHistory.inspect(jdbc, load.first().snapshot());
-            view.requireCurrent(resource);
-            if (!open(evidence, load.first().snapshot()) || !now().isBefore(selected.slot().end()))
-                return Optional.empty();
-            var site = network.site(authorized::run, item.station().id());
-            if (site == null) throw unavailable();
-            if (!PickupAssignmentPolicy.coversSlot(selected, site)) return Optional.empty();
-            var coverage = eligibility.currentCoverage(resource, view, selected);
-            if (PickupAssignmentPolicy.coverage(selected, coverage) != PickupAssignmentPolicy.Result.ELIGIBLE)
-                throw unavailable();
-            view.requireCurrent(resource);
+            if (!eligible(resource, authorized, view, load.first().snapshot(), selected)) return Optional.empty();
             var area = area(resource, authorized, load.first().snapshot(), selected);
             view.requireCurrent(resource);
             return Optional.of(new Row(selected.request(), selected.slot(), selected.parcels().size(), area));
         });
+    }
+
+    private boolean eligible(Object resource, Runnable authorized, View view, Snapshot original, Snapshot selected) {
+        var evidence = JdbcPickupAssignmentHistory.inspect(jdbc, original);
+        view.requireCurrent(resource);
+        if (!open(evidence, original) || !now().isBefore(selected.slot().end())) return false;
+        var site = network.site(authorized::run, selected.station().id());
+        if (site == null) throw unavailable();
+        if (!PickupAssignmentPolicy.coversSlot(selected, site)) return false;
+        var coverage = eligibility.currentCoverage(resource, view, selected);
+        if (PickupAssignmentPolicy.coverage(selected, coverage) != PickupAssignmentPolicy.Result.ELIGIBLE)
+            throw unavailable();
+        view.requireCurrent(resource);
+        return true;
     }
 
     /** Keep the Orders capability inside the verified open request view. Only private checks survive it. */

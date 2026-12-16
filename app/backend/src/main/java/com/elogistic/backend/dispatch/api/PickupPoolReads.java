@@ -7,6 +7,7 @@ import com.elogistic.backend.orders.api.PickupRequestReads.Slot;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /** Open work at one admitted Station. A row is never authority to assign a Courier. */
 public interface PickupPoolReads {
@@ -35,4 +36,34 @@ public interface PickupPoolReads {
     }
 
     Page list(PickupDispatcher dispatcher, Query query);
+
+    record Candidates(Ref station, Ref request, UUID after, int limit) {
+        public Candidates {
+            Objects.requireNonNull(station);
+            Objects.requireNonNull(request);
+            if (limit < 1 || limit > 25 || new UUID(0, 0).equals(after)) throw new IllegalArgumentException();
+        }
+    }
+
+    record Courier(UUID id, String displayName) {
+        public Courier {
+            if (id == null || id.equals(new UUID(0, 0)) || displayName == null || displayName.isBlank()
+                    || !displayName.equals(displayName.strip()) || displayName.codePoints().anyMatch(Character::isISOControl))
+                throw new IllegalStateException("PICKUP_CANDIDATES_UNAVAILABLE");
+        }
+        @Override public String toString() { return "PickupCourier[redacted]"; }
+    }
+
+    record Options(Ref station, Ref request, List<Courier> items, UUID nextAfter) {
+        public Options {
+            Objects.requireNonNull(station);
+            Objects.requireNonNull(request);
+            items = List.copyOf(items);
+        }
+        @Override public String toString() { return "PickupOptions[redacted]"; }
+    }
+
+    default Options candidates(PickupDispatcher dispatcher, Candidates query) {
+        throw new IllegalStateException("PICKUP_CANDIDATES_UNAVAILABLE");
+    }
 }

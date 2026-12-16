@@ -12,13 +12,15 @@ export type OpenPickup = Readonly<{
 }>;
 export type PoolQuery = Readonly<{ station: PickupStation; date?: string; after?: PoolCursor; limit: number }>;
 export type PickupPage = { items: OpenPickup[]; next: PoolCursor | null };
+export type CourierPage = { items: { id: string; displayName: string }[]; nextAfter: string | null };
+type CandidateQuery = Pick<PoolQuery, 'station' | 'limit'> & Pick<OpenPickup, 'requestId' | 'requestVersion'> & { after?: string };
 export type AssignmentAttempt = Readonly<{ selection: PickupAssignmentSelection; parcelCount: number; end: string }>;
 export type PickupReceipt = Readonly<{ assignmentId: string; assignmentVersion: number; parcelCount: number; assignedAt: string }>;
 
 const invalid = (): never => { throw new CustomerApiError('RESPONSE_INVALID'); };
 const reject = (): never => { throw new CustomerApiError('VALIDATION_FAILED'); };
 const positive = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
-function area(value: unknown): value is string {
+function displayText(value: unknown): value is string {
   return typeof value === 'string' && !!value && value === value.trim() && [...value].length <= 160
     && !/\p{Cc}/u.test(value);
 }
@@ -51,7 +53,7 @@ export function parsePickupPage(value: unknown, query: PoolQuery): PickupPage {
     const { requestId, requestVersion, start, end, zone, parcelCount, locality, administrativeArea } =
       fields(item, ['requestId', 'requestVersion', 'start', 'end', 'zone', 'parcelCount', 'locality', 'administrativeArea']);
     if (!uuid(requestId) || seen.has(requestId) || !positive(requestVersion) || !positive(parcelCount)
-      || !area(locality) || !area(administrativeArea)
+      || !displayText(locality) || !displayText(administrativeArea)
       || !instant(start) || !instant(end) || instantNanos(start) >= instantNanos(end)
       || typeof zone !== 'string' || !zone || zone.length > 64) return invalid();
     const date = localDate(start, zone);
@@ -66,6 +68,23 @@ export function parsePickupPage(value: unknown, query: PoolQuery): PickupPage {
   }
   if (next && items.length === query.limit && next.requestId !== items.at(-1)?.requestId) return invalid();
   return { items, next };
+}
+
+function parseCandidates(value: unknown, query: CandidateQuery, actor: string): CourierPage {
+  const page = fields(value, ['stationId', 'stationVersion', 'requestId', 'requestVersion', 'items', 'nextAfter']);
+  if (page.stationId !== query.station.id || page.stationVersion !== query.station.version
+    || page.requestId !== query.requestId || page.requestVersion !== query.requestVersion
+    || !Array.isArray(page.items) || page.items.length > query.limit) return invalid();
+  let previous = query.after;
+  const items = page.items.map(row => {
+    const { id, displayName } = fields(row, ['id', 'displayName']);
+    if (!uuid(id) || id === actor || (previous && id <= previous) || !displayText(displayName)) return invalid();
+    previous = id;
+    return { id, displayName };
+  });
+  const { nextAfter } = page;
+  if (nextAfter !== null && (!uuid(nextAfter) || items.length !== query.limit || nextAfter !== previous)) return invalid();
+  return { items, nextAfter };
 }
 
 export function parsePickupReceipt(value: unknown, attempt: AssignmentAttempt): PickupReceipt {
@@ -103,6 +122,18 @@ export function createPickupDispatch(session: Session, current: (code: string) =
       return session.operationsRequest('ops/sites/' + station.id + '/pickup-requests?' + search, value => {
         verify(station);
         return parsePickupPage(value, query);
+      });
+    },
+    candidates(query: CandidateQuery, actor: string) {
+      const { station, requestId, requestVersion, limit, after } = query;
+      verify(station);
+      if (!uuid(actor) || !uuid(requestId) || !positive(requestVersion) || !positive(limit) || limit > 25
+        || (after !== undefined && !uuid(after))) return reject();
+      const search = new URLSearchParams({ stationVersion: String(station.version), requestVersion: String(requestVersion), limit: String(limit) });
+      if (after) search.set('after', after);
+      return session.operationsRequest('ops/sites/' + station.id + '/pickup-requests/' + requestId + '/couriers?' + search, value => {
+        verify(station);
+        return parseCandidates(value, query, actor);
       });
     },
     assignment(station: PickupStation, input: AssignmentAttempt, method: 'POST' | 'GET') {
