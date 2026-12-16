@@ -150,6 +150,11 @@ Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
 - Khi xác nhận nhận hàng, kiểm proof đã commit, đúng người giữ kiện và tập scan.
   Hạn slot áp dụng khi xét phân công. Kiện đã lấy vẫn cần được nhận về trạm.
   Đọc port không đổi custody và không tạo biên nhận.
+- Trong callback đang hiệu lực, kiểm từng mã quét gốc bằng
+  `View.requireCollectionScan` khi Courier lấy hàng hoặc
+  `View.requireReceivingScan` khi Station nhận hàng. Truyền đúng resource
+  và cặp kiện/vận đơn dự kiến. Dispatch đối chiếu quyền, nguồn, thời điểm,
+  tập scan và chống trùng. Không tạo lại mã từ UUID thay cho thao tác quét.
 
 ## 8. Implementation plan & Docker Compose
 
