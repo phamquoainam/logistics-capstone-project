@@ -456,6 +456,26 @@ describe('CUR-08.a · team workload', () => {
     return { api, auth, service, home, fetchImpl };
   };
 
+  it('removes visible team rows on transient authorization changes until explicitly reloaded', async () => {
+    const { home, auth, fetchImpl } = setup();
+    const screen = await render(home());
+    await fireEvent.press(screen.getByRole('tab', { name: 'Đội lấy hàng' }));
+    await screen.findByText('Lan');
+    const current = auth.getSnapshot();
+    await act(async () => {
+      auth.replace({ ...current, subject: { ...current.subject!, securityVersion: 2 } });
+      auth.replace(current);
+    });
+    expect(screen.queryByText('Lan')).toBeNull();
+    expect(screen.queryByText('Mai')).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByText('Station · A'));
+    await screen.findByText('Lan');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await screen.unmount();
+    expect(auth.listeners.size).toBe(0);
+  });
+
   it('opens on demand, filters server totals and removes all rows on a late access denial', async () => {
     const { home, fetchImpl } = setup();
     const screen = await render(home());

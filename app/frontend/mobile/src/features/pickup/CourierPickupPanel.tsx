@@ -389,11 +389,12 @@ export function PickupTeamPanel({ service, sites }: Props) {
   useEffect(() => {
     function clear() { generation.current++; service.dismiss(); }
     function hide() { clear(); setView({ state: 'hidden' }); }
+    const unsubscribe = service.onScopeChange(hide);
     const state = AppState.addEventListener('change', value => { if (value !== 'active') hide(); });
     const blur = AppState.addEventListener('blur', hide);
     if (service.showTeam && single && AppState.currentState !== 'background' && AppState.currentState !== 'inactive')
       void read(single);
-    return () => { clear(); state.remove(); blur.remove(); };
+    return () => { unsubscribe(); clear(); state.remove(); blur.remove(); };
   }, [read, service, single]);
 
   if (!service.showTeam) return null;
