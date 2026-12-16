@@ -23,7 +23,7 @@ public final class StationHandback {
 
     public enum Result {
         UNAVAILABLE, WRONG_STATION, STALE_CONFIRMATION, DELIVERY_CONFLICT,
-        CUSTODY_CHANGED, SCAN_MISMATCH, EXACT_SET
+        CUSTODY_CHANGED, SCAN_MISMATCH, SCAN_CANDIDATE, EXACT_SET
     }
 
     /** The assignment may be a reattempt. Release movement and holder version stay original. */
@@ -66,6 +66,18 @@ public final class StationHandback {
     /** Reconcile again at Station confirmation. EXACT_SET grants no right to write or release. */
     public static Result compare(UUID stationId, UUID clerkId, Request current, Confirmation confirmation,
                                  List<Current> observations, List<Scan> scans, Instant observedAt) {
+        return compare(stationId, clerkId, current, confirmation, observations, scans, observedAt, null);
+    }
+
+    /** A candidate still needs the Orders label check. It can never complete a receipt. */
+    public static Result inspectNext(UUID stationId, UUID clerkId, Request current, Confirmation confirmation,
+                                     List<Current> observations, List<Scan> scans, Instant observedAt, Binding expected) {
+        if (expected == null) return Result.UNAVAILABLE;
+        return compare(stationId, clerkId, current, confirmation, observations, scans, observedAt, expected);
+    }
+
+    private static Result compare(UUID stationId, UUID clerkId, Request current, Confirmation confirmation,
+                                  List<Current> observations, List<Scan> scans, Instant observedAt, Binding pending) {
         if (observations == null) return Result.UNAVAILABLE;
         var mismatch = headerMismatch(stationId, clerkId, current, confirmation, scans, observedAt);
         if (mismatch != null) return mismatch;
@@ -86,7 +98,7 @@ public final class StationHandback {
         }
         if (!remaining.isEmpty()) return Result.UNAVAILABLE;
 
-        return compareScans(stationId, clerkId, current, confirmation, scans, observedAt);
+        return compareScans(stationId, clerkId, current, confirmation, scans, observedAt, pending);
     }
 
     /** Immutable Station movement, with failure, assignment and original release in the confirmation. */
@@ -109,7 +121,7 @@ public final class StationHandback {
         var request = original.request();
         var at = receipt.confirmedAt();
         if (headerMismatch(station, clerk, request, original, scans, at) != null
-                || compareScans(station, clerk, request, original, scans, at) != Result.EXACT_SET
+                || compareScans(station, clerk, request, original, scans, at, null) != Result.EXACT_SET
                 || receipt.items().size() != scans.size()) return false;
 
         var versions = new HashMap<Binding, Long>();
@@ -140,7 +152,7 @@ public final class StationHandback {
     }
 
     private static Result compareScans(UUID stationId, UUID clerkId, Request current, Confirmation confirmation,
-                                       List<Scan> scans, Instant observedAt) {
+                                       List<Scan> scans, Instant observedAt, Binding pending) {
         var unscanned = new HashSet<Binding>();
         for (var item : current.items()) unscanned.add(item.released().binding());
         var scanIds = new HashSet<UUID>();
@@ -152,6 +164,7 @@ public final class StationHandback {
                     || !clerkId.equals(scan.clerkId()) || !unscanned.remove(scan.binding()))
                 return Result.SCAN_MISMATCH;
         }
+        if (pending != null) return unscanned.contains(pending) ? Result.SCAN_CANDIDATE : Result.SCAN_MISMATCH;
         return unscanned.isEmpty() ? Result.EXACT_SET : Result.SCAN_MISMATCH;
     }
 

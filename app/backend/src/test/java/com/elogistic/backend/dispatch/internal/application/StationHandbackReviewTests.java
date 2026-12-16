@@ -267,6 +267,13 @@ class StationHandbackReviewTests {
                         assertEquals(release(original), item);
                     }, tx);
         }
+        StationHandback.Result inspect(Binding expected, StationLabel label) {
+            return StationHandbackReview.inspectScan(scope(), target, this, requests, requests, orders,
+                    (resource, item) -> assertEquals(release(original), item), tx, () -> {
+                        var current = lockPhysical(target, List.of());
+                        return new Physical(current.held(), List.of(), current.retries(), current.observedAt());
+                    }, expected, label);
+        }
         Receipt submit() { return confirm(List.of(scan.id())); }
     }
 
@@ -275,6 +282,43 @@ class StationHandbackReviewTests {
         var journal = new Journal();
         journal.state = KeyState.VERIFIED_UNUSED;
         return journal;
+    }
+
+    @Test void scanPreflightChecksOnlyTheDesignatedMemberInsideTheLiveOrdersView() {
+        var journal = fresh();
+        assertEquals(UNAVAILABLE, journal.inspect(b, null));
+        assertEquals(SCAN_MISMATCH, journal.inspect(a, (resource, view, member) -> fail("outside designation")));
+        assertEquals(SCAN_MISMATCH, journal.inspect(b, (resource, view, member) -> false));
+        assertEquals(SCAN_CANDIDATE, journal.inspect(b, (resource, view, member) -> {
+            assertSame(tx, resource);
+            assertEquals(b, member);
+            assertTrue(journal.requests.inside);
+            view.requireCurrent(tx);
+            assertSame(journal.requests.saved, view.result());
+            return true;
+        }));
+        assertEquals(0, journal.writes);
+        assertEquals(KeyState.VERIFIED_UNUSED, journal.state);
+    }
+
+    @Test void scanPreflightDeniesChangedCustodyAndRechecksAccessAfterLabelComparison() {
+        var journal = fresh();
+        journal.moved = true;
+        assertEquals(CUSTODY_CHANGED, journal.inspect(b, (resource, view, member) -> fail("moved parcel")));
+        journal.moved = false;
+        orders.missing = true;
+        assertEquals(UNAVAILABLE, journal.inspect(b, (resource, view, member) -> fail("missing attempt")));
+        orders.missing = false;
+        assertThrows(ScopeChanged.class, () -> journal.inspect(b, (resource, view, member) -> {
+            journal.denied = true;
+            return true;
+        }));
+        journal.denied = false;
+        assertThrows(ScopeChanged.class, () -> journal.inspect(b, (resource, view, member) -> {
+            lostView = true;
+            return true;
+        }));
+        assertEquals(0, journal.writes);
     }
 
     @Test void stationRecordsOnlyTheDesignatedSubsetAndReplaysWithoutReadingNewHolders() {

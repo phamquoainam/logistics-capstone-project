@@ -192,10 +192,32 @@ public final class StationHandbackReview {
         }
     }
 
+    /** The adapter must compare the actual label inside the owner-issued view. No global lookup. */
+    @FunctionalInterface
+    public interface StationLabel {
+        boolean matches(Object resource, HandbackRequestReads.View view, Binding member);
+    }
+
+    /** A successful preflight is still only a candidate. No scan, receipt or movement is written here. */
+    public static Result inspectScan(StationReceivingScope scope, Target target, CourierSource source,
+                                     HandbackRequestReads requests, HandbackRequestReads.Access admission,
+                                     FailedDeliveryReads orders, FailedDeliveryReads.Access access,
+                                     Object resource, Supplier<Physical> physical, Binding expected, StationLabel label) {
+        if (expected == null || label == null) return Result.UNAVAILABLE;
+        return review(scope, target, source, requests, admission, orders, access, resource, physical, expected, label);
+    }
+
     public static Result check(StationReceivingScope scope, Target target, CourierSource source,
                                HandbackRequestReads requests, HandbackRequestReads.Access admission,
                                FailedDeliveryReads orders, FailedDeliveryReads.Access access,
                                Object resource, Supplier<Physical> physical) {
+        return review(scope, target, source, requests, admission, orders, access, resource, physical, null, null);
+    }
+
+    private static Result review(StationReceivingScope scope, Target target, CourierSource source,
+                                 HandbackRequestReads requests, HandbackRequestReads.Access admission,
+                                 FailedDeliveryReads orders, FailedDeliveryReads.Access access,
+                                 Object resource, Supplier<Physical> physical, Binding expected, StationLabel label) {
         if (scope == null || target == null || target.request() == null || source == null
                 || target.confirmationId() == null || target.confirmationId().equals(new UUID(0, 0))
                 || requests == null || admission == null || orders == null || access == null || resource == null || physical == null)
@@ -216,7 +238,13 @@ public final class StationHandbackReview {
                 if (!target.request().equals(designated.request())) comparison = Result.STALE_CONFIRMATION;
                 else if (!station.equals(designated.station().id())) comparison = Result.WRONG_STATION;
                 else if (target.stationVersion() != designated.station().version()) comparison = Result.STALE_CONFIRMATION;
-                else comparison = compareLocked(target, current, source, orders, access, resource, physical);
+                else comparison = compareLocked(target, current, source, orders, access, resource, physical, expected);
+                if (comparison == Result.SCAN_CANDIDATE) {
+                    view.requireCurrent(resource);
+                    admission.requireDesignation(resource, designated);
+                    if (!label.matches(resource, view, expected)) comparison = Result.SCAN_MISMATCH;
+                    source.requireCurrent(resource, target);
+                }
                 admission.requireDesignation(resource, designated);
             }
             view.requireCurrent(resource);
@@ -228,7 +256,7 @@ public final class StationHandbackReview {
 
     private static Result compareLocked(Target target, HandbackRequestReads.Current designated, CourierSource source,
                                         FailedDeliveryReads orders, FailedDeliveryReads.Access access,
-                                        Object resource, Supplier<Physical> physical) {
+                                        Object resource, Supplier<Physical> physical, Binding expected) {
         var station = target.station();
         var clerk = target.clerk();
         source.requireCurrent(resource, target);
@@ -282,8 +310,11 @@ public final class StationHandbackReview {
             }
         }
         if (observed.retries().size() != retries) return Result.DELIVERY_CONFLICT;
-        var comparison = StationHandback.compare(station, clerk, request, confirmation,
-                observed.held(), observed.scans(), observed.observedAt());
+        var comparison = expected == null
+                ? StationHandback.compare(station, clerk, request, confirmation,
+                        observed.held(), observed.scans(), observed.observedAt())
+                : StationHandback.inspectNext(station, clerk, request, confirmation,
+                        observed.held(), observed.scans(), observed.observedAt(), expected);
         source.requireCurrent(resource, target);
         return comparison;
     }

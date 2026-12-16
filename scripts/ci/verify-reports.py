@@ -1952,6 +1952,8 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
     'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
+    'scanPreflightChecksOnlyTheDesignatedMemberInsideTheLiveOrdersView',
+    'scanPreflightDeniesChangedCustodyAndRechecksAccessAfterLabelComparison',
     'stationRecordsOnlyTheDesignatedSubsetAndReplaysWithoutReadingNewHolders',
     'unknownKeyAndMissingArchivedReceiptNeverBecomeNewConfirmations',
     'anExactLoadCannotSubstituteForTheClerksOriginalScanSelection',
@@ -1979,6 +1981,7 @@ REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
     'detectsViewLossAndRevocationAcrossThePhysicalCallback',
 ]
 REQUIRED[BASE + 'dispatch.internal.domain.StationHandbackTests'] = [
+    'aPendingParcelIsNeverAnExactReceiptEvenWhenItWouldCompleteTheLoad',
     'onlyTheDesignatedFailedParcelCanComeBackFromAMixedLoad',
     'deniesStaleAttemptChangedRequestAndWrongParticipants',
     'requiresExplicitActiveAssignmentAndVerifiedTerminalAbsence',

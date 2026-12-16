@@ -35,6 +35,21 @@ class StationHandbackTests {
         return new Request(handback, 1, station, shipment, courier, items);
     }
 
+    @Test void aPendingParcelIsNeverAnExactReceiptEvenWhenItWouldCompleteTheLoad() {
+        var other = new Expected(new Item(a, 6), movement, randomUUID(), 1, active);
+        var both = request(List.of(failed, other));
+        var confirmed = new Confirmation(confirmationId, both, courier, now);
+        var sibling = new Current(new ParcelFact(a, new Present<>(active), new None<>()), courier, movement, other.released());
+        var holders = List.of(held, sibling);
+        assertEquals(SCAN_CANDIDATE, StationHandback.inspectNext(station, clerk, both, confirmed, holders, List.of(), now, b));
+        assertEquals(SCAN_CANDIDATE, StationHandback.inspectNext(station, clerk, both, confirmed, holders, List.of(scan), now, a));
+        assertEquals(SCAN_MISMATCH, compare(station, clerk, both, confirmed, holders, List.of(scan), now));
+        assertEquals(SCAN_MISMATCH, StationHandback.inspectNext(station, clerk, both, confirmed, holders, List.of(scan), now, b));
+        assertEquals(SCAN_MISMATCH, StationHandback.inspectNext(station, clerk, both, confirmed, holders, List.of(scan, scan), now, a));
+        assertEquals(UNAVAILABLE, StationHandback.inspectNext(station, clerk, both, confirmed, List.of(held), List.of(), now, b));
+        assertEquals(UNAVAILABLE, StationHandback.inspectNext(station, clerk, both, confirmed, holders, List.of(), now.minusNanos(1), a));
+    }
+
     @Test void onlyTheDesignatedFailedParcelCanComeBackFromAMixedLoad() {
         var delivered = new ParcelFact(a, new Present<>(active), new Present<>(new Delivered(randomUUID(), randomUUID(), now)));
         var sibling = new Current(delivered, courier, movement, new Item(a, 6));
