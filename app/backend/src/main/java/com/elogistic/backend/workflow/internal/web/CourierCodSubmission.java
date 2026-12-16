@@ -62,6 +62,20 @@ final class CourierCodSubmission implements Submission {
     @Override public UUID key() { return key; }
     @Override public Reference obligation() { return obligation; }
 
+    /** Input is an already authorized original-key lookup, never a fresh pending load.
+     * Do not issue a second command or ask for previously consumed custody on replay. */
+    Recorded requireReplay(Result recovered) {
+        if (!(recovered instanceof Recorded receipt)) throw problem(503, "SOURCE_UNAVAILABLE");
+        var original = receipt.original();
+        if (!key.equals(original.key())) throw problem(503, "SOURCE_UNAVAILABLE");
+        try {
+            if (original.equals(bind(original.terms(), original.delivery(), original.evidence()))) return receipt;
+        } catch (CustomerProfileHttp.HttpProblem mismatch) {
+            if (mismatch.status != 409 && mismatch.status != 412) throw mismatch;
+        }
+        throw problem(409, "IDEMPOTENCY_CONFLICT");
+    }
+
     /** Match server facts before Finance independently locks and compares the obligation. */
     @Override public Confirmation bind(Terms terms, Delivery actual, Evidence accepted) {
         if (!shipment.equals(terms.shipmentId()) || !assignment.equals(actual.assignment())

@@ -3,6 +3,7 @@ package com.elogistic.backend.workflow.internal;
 import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
+import com.elogistic.backend.orders.api.CodDeliveryAttempts;
 import com.elogistic.backend.orders.api.PendingCodBookings;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.util.List;
@@ -11,18 +12,31 @@ import java.util.Objects;
 import java.util.UUID;
 
 /** Enter only inside the owning Native, Orders, assignment and release callbacks. */
-final class CourierCodPending {
+public final class CourierCodPending {
     private final CourierSites.CodStations stations;
     private final PendingCodBookings bookings;
     private final PendingReads finance;
+    private final CodDeliveryAttempts attempts;
 
-    CourierCodPending(CourierSites.CodStations stations, PendingCodBookings bookings, PendingReads finance) {
+    /** Internal projection only. A pending amount is visible before the last POD.
+     * A group reference is a precondition, never proof of payment or delivery. */
+    public record Detail(Result result, java.util.Optional<Reference> attempt) {
+        public Detail {
+            Objects.requireNonNull(result);
+            if (!(result instanceof Pending) && (!(result instanceof Unavailable) || attempt.isPresent())) throw denied();
+        }
+        @Override public String toString() { return "CodDetail[redacted]"; }
+    }
+
+    CourierCodPending(CourierSites.CodStations stations, PendingCodBookings bookings, PendingReads finance,
+                      CodDeliveryAttempts attempts) {
         this.stations = Objects.requireNonNull(stations);
         this.bookings = Objects.requireNonNull(bookings);
         this.finance = Objects.requireNonNull(finance);
+        this.attempts = Objects.requireNonNull(attempts);
     }
 
-    Result read(Object resource, CourierDeliveryCompletionCommands.Access nativeAccess, UUID shipment,
+    Detail read(Object resource, CourierDeliveryCompletionCommands.Access nativeAccess, UUID shipment,
                 DeliveryAssignments.View assignment, Map<Binding, CourierCodDelivery.Parcel> parcels) {
         nativeAccess.requireCurrent(resource);
         String environment = nativeAccess.environment();
@@ -80,15 +94,34 @@ final class CourierCodPending {
                 access.requireDelivery(delivery);
                 var found = bookings.findReleased(access, environment, shipment, ids);
                 access.requireDelivery(delivery);
-                if (found.isEmpty()) return Unavailable.INCOMPLETE;
+                if (found.isEmpty()) return new Detail(Unavailable.INCOMPLETE, java.util.Optional.empty());
                 access.booking = booked(found.get(), delivery, environment);
                 Result result = finance.readPending(access, delivery, View::result);
                 access.requireDelivery(delivery);
-                if (result instanceof Unavailable) return result;
+                if (result instanceof Unavailable) return new Detail(result, java.util.Optional.empty());
                 if (!(result instanceof Pending pending) || !delivery.equals(pending.delivery())
                         || !access.booking.quoted().equals(pending.terms().expected())
                         || !access.booking.policyVersion().equals(pending.terms().policyVersion())) throw denied();
-                return pending;
+                var accepted = new java.util.HashMap<UUID, UUID>();
+                scope.forEach((binding, parcel) -> {
+                    var pod = parcel.orders().detail().acceptedPodId();
+                    if (pod != null) accepted.put(binding.parcelId(), pod);
+                });
+                access.requireDelivery(delivery);
+                if (accepted.size() != ids.size()) return new Detail(pending, java.util.Optional.empty());
+                var load = CourierCodConfirmation.load(delivery);
+                var group = attempts.preview((bound, mode, requested) -> {
+                    if (resource != bound || !environment.equals(mode) || !load.equals(requested)) throw denied();
+                    access.requireDelivery(delivery);
+                }, load);
+                if (!load.equals(group.load()) || !accepted.equals(group.pods())) throw denied();
+                access.requireDelivery(delivery);
+                for (var item : scope.entrySet()) {
+                    if (!accepted.get(item.getKey().parcelId()).equals(item.getValue().orders().detail().acceptedPodId()))
+                        throw denied();
+                }
+                access.requireDelivery(delivery);
+                return new Detail(pending, java.util.Optional.of(new Reference(group.id(), group.revision())));
             } finally {
                 access.active = false;
             }

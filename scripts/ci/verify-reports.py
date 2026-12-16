@@ -1207,6 +1207,8 @@ REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
     'originalReceiptRequiresConfirmAndExactCompletedLoadWithoutCurrentCustody',
     'originalReceiptDeniesRevocationAndForeignEnvironmentBeforeReturn',
     'receiptProofRejectsForeignScopeWriteAndEscapedThread',
+    'amountPrecedesLastPodAndOnlyTheVerifiedSetProvidesAnAttempt',
+    'previewRejectsSwappedPodsChangedProofAndLateRevocation',
     'pendingBeforePodUsesOnlyTheSelectedShipmentAndExactReleasedVersions',
     'pendingRequiresAllIssuedBindingsAndOneRelease',
     'revokedOrChangedAssignmentCannotRevealPendingCollection',
@@ -2108,6 +2110,9 @@ REQUIRED[BASE + 'workflow.internal.web.CourierCodSubmissionTests'] = [
     'bindsServerLoadAndAcceptedPodsWithIndependentAttestations',
     'refusesDuplicateFieldsExtraAuthorityAndAmbiguousHeaders',
     'rejectsChangedVersionForeignOrRepeatedParcelAndPod',
+    'lostResponseMatchesOriginalReceiptAndNeverRebindsAChangedRequest',
+    'noStoreAmountOnlyOffersAttemptAfterAllPodsAndNeverDisclosesTheInternalLoad',
+    'receiptUsesOnlyVerifiedServerFieldsAndCannotExposeKeyOrPrivateEvidence',
     'rejectsUnderpaymentOverpaymentAndInexactVnd',
 ]
 REQUIRED[BASE + 'workflow.internal.web.CourierDeliveryCompletionHttpTests'] = [

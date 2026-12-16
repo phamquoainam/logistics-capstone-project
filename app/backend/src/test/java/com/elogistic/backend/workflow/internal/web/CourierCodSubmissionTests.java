@@ -2,6 +2,10 @@ package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
 import java.nio.charset.StandardCharsets;
+import com.elogistic.backend.workflow.internal.CourierCodPending;
+import java.util.Optional;
+import java.util.Set;
+import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -86,6 +90,76 @@ class CourierCodSubmissionTests {
         reject(400, request(json.replace(one.toString(), two.toString())));
         reject(412, request(json.substring(0, json.indexOf("},")) + "}]}"));
         reject(412, request(json.replace("Version\":3", "Version\":4")));
+    }
+
+    @Test void lostResponseMatchesOriginalReceiptAndNeverRebindsAChangedRequest() {
+        var input = parse(request(json));
+        var original = input.bind(terms, pending.delivery(), evidence);
+        var receipt = new Recorded(randomUUID(), original, java.time.Instant.now());
+        assertSame(receipt, input.requireReplay(receipt));
+        for (String changed : List.of(json.replace("350000", "350001"),
+                json.replace(one.toString(), randomUUID().toString()),
+                json.replace(attempt.id().toString(), randomUUID().toString()),
+                json.replace(terms.obligation().id().toString(), randomUUID().toString()),
+                json.replace("Version\":3", "Version\":4"))) {
+            var error = assertThrows(CustomerProfileHttp.HttpProblem.class,
+                    () -> parse(request(changed)).requireReplay(receipt));
+            assertEquals(409, error.status);
+            assertEquals("IDEMPOTENCY_CONFLICT", error.code);
+        }
+        var other = new Recorded(randomUUID(), new Confirmation(randomUUID(), terms, pending.delivery(),
+                original.cash(), evidence), java.time.Instant.now());
+        for (var missing : List.of(other, pending, Unavailable.SOURCE_UNAVAILABLE)) {
+            var error = assertThrows(CustomerProfileHttp.HttpProblem.class, () -> input.requireReplay(missing));
+            assertEquals(503, error.status);
+        }
+    }
+
+    @Test void noStoreAmountOnlyOffersAttemptAfterAllPodsAndNeverDisclosesTheInternalLoad() {
+        var jsonMapper = JsonMapper.builder().build();
+        var before = CourierCodResponse.detail(new CourierCodPending.Detail(pending, Optional.empty()));
+        assertEquals("no-store", before.getHeaders().getCacheControl());
+        assertEquals("\"" + terms.obligation().version() + "\"", before.getHeaders().getETag());
+        assertEquals(350000L, before.getBody().expectedVnd());
+        assertNull(before.getBody().attemptId());
+        assertNull(before.getBody().attemptVersion());
+        var ready = CourierCodResponse.detail(new CourierCodPending.Detail(pending, Optional.of(attempt)));
+        var body = jsonMapper.readTree(jsonMapper.writeValueAsString(ready.getBody()));
+        assertEquals(Set.of("assignmentId", "assignmentVersion", "shipmentId", "parcelIds", "obligationId",
+                "obligationVersion", "expectedVnd", "currency", "method", "policyVersion", "attemptId",
+                "attemptVersion"), body.propertyNames());
+        assertEquals(attempt.id().toString(), body.get("attemptId").asString());
+        assertEquals(terms.bookedParcelIds(), ready.getBody().parcelIds());
+        assertEquals("CodAmount[redacted]", ready.getBody().toString());
+        for (var failure : Unavailable.values()) {
+            var problem = assertThrows(CustomerProfileHttp.HttpProblem.class, () ->
+                    CourierCodResponse.detail(new CourierCodPending.Detail(failure, Optional.empty())));
+            assertEquals(failure == Unavailable.INCOMPLETE ? 409 : 503, problem.status);
+        }
+    }
+
+    @Test void receiptUsesOnlyVerifiedServerFieldsAndCannotExposeKeyOrPrivateEvidence() {
+        var input = parse(request(json));
+        var instant = java.time.Instant.parse("2026-12-16T10:30:21.123456Z");
+        var saved = new Recorded(randomUUID(), input.bind(terms, pending.delivery(), evidence), instant);
+        var response = CourierCodResponse.receipt(input, saved);
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals("CodReceipt[redacted]", response.getBody().toString());
+        var mapper = JsonMapper.builder().build();
+        var body = mapper.readTree(mapper.writeValueAsString(response.getBody()));
+        assertEquals(Set.of("assignmentId", "assignmentVersion", "shipmentId", "obligationId", "obligationVersion",
+                "collectionId", "collectedAt", "attemptId", "attemptVersion", "receivedVnd", "method", "currency"),
+                body.propertyNames());
+        assertEquals(saved.collectionId().toString(), body.get("collectionId").asString());
+        assertEquals(instant.toString(), body.get("collectedAt").asString());
+        assertEquals(350000L, body.get("receivedVnd").asLong());
+        for (var hidden : List.of(courier, key, movement, pending.delivery().siteId(), one, two, a, b))
+            assertFalse(body.toString().contains(hidden.toString()));
+        var mismatch = parse(request(json.replace(one.toString(), randomUUID().toString())));
+        assertEquals(409, assertThrows(CustomerProfileHttp.HttpProblem.class,
+                () -> CourierCodResponse.receipt(mismatch, saved)).status);
+        assertEquals(503, assertThrows(CustomerProfileHttp.HttpProblem.class,
+                () -> CourierCodResponse.receipt(input, Unavailable.SOURCE_UNAVAILABLE)).status);
     }
 
     @Test void rejectsUnderpaymentOverpaymentAndInexactVnd() {

@@ -5,6 +5,7 @@ import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.LinehaulPlanning;
 import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences;
 import com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection;
+import com.elogistic.backend.orders.api.CodDeliveryAttempts;
 import com.elogistic.backend.orders.api.PendingCodBookings;
 import com.elogistic.backend.orders.api.OriginalCodDeliveryReads;
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
@@ -121,6 +122,24 @@ class CourierCodDeliveryTests {
                 amount.minorUnits(), "VND", "test", "TEST", Instant.EPOCH, Instant.EPOCH.plusSeconds(60));
         List<UUID> booked = List.of(first.id, second.id);
         boolean partial;
+        int previews;
+        Runnable duringPreview = () -> {};
+        Map<UUID, UUID> approved = Map.of(first.id, first.accepted, second.id, second.accepted);
+        CodDeliveryAttempts.Access escaped;
+        final CodDeliveryAttempts attempts = new CodDeliveryAttempts() {
+            public Attempt preview(Access access, CodDeliveryAttempts.Load current) {
+                previews++;
+                escaped = access;
+                assertThrows(SecurityException.class, () -> access.requireCurrent(new Object(), "TEST", current));
+                assertThrows(SecurityException.class, () -> access.requireCurrent(tx, "LOCAL", current));
+                access.requireCurrent(tx, "TEST", current);
+                duringPreview.run();
+                return new Attempt(attempt.id(), current, approved);
+            }
+            public void complete(CodDeliveryAttempts.Confirmation access, Attempt group, UUID obligation) {
+                fail("READ must not complete a delivery");
+            }
+        };
         final CourierCodPending pending = new CourierCodPending(admission, (access, env, id, ids) -> {
             assertEquals("TEST", env);
             assertEquals(shipment, id);
@@ -132,10 +151,42 @@ class CourierCodDeliveryTests {
             if (partial) return java.util.Optional.empty();
             return java.util.Optional.of(new PendingCodBookings.Booking(id, randomUUID(), randomUUID(), randomUUID(),
                     selection, booked));
-        }, finance);
+        }, finance, attempts);
 
         ReleasedRead() { admission.expected = CourierSites.CodOperation.READ; }
-        Result read() { return pending.read(tx, admission, shipment, load, scope); }
+        CourierCodPending.Detail detail() { return pending.read(tx, admission, shipment, load, scope); }
+        Result read() { return detail().result(); }
+    }
+
+    @Test void amountPrecedesLastPodAndOnlyTheVerifiedSetProvidesAnAttempt() {
+        var read = new ReleasedRead();
+        second.podId = null;
+        var partial = read.detail();
+        assertSame(read.finance.result, partial.result());
+        assertTrue(partial.attempt().isEmpty());
+        assertEquals(0, read.previews);
+        second.podId = second.accepted;
+        var ready = read.detail();
+        assertEquals(attempt, ready.attempt().orElseThrow());
+        assertEquals("CodDetail[redacted]", ready.toString());
+        assertEquals(1, read.previews);
+        assertThrows(SecurityException.class, () -> read.escaped.requireCurrent(tx, "TEST",
+                CourierCodConfirmation.load(command.delivery())));
+        read.finance.result = Unavailable.SOURCE_UNAVAILABLE;
+        assertTrue(read.detail().attempt().isEmpty());
+        assertEquals(1, read.previews);
+    }
+
+    @Test void previewRejectsSwappedPodsChangedProofAndLateRevocation() {
+        var read = new ReleasedRead();
+        read.approved = Map.of(first.id, second.accepted, second.id, first.accepted);
+        assertThrows(SecurityException.class, read::detail);
+        read.approved = Map.of(first.id, first.accepted, second.id, second.accepted);
+        read.duringPreview = () -> second.podId = randomUUID();
+        assertThrows(SecurityException.class, read::detail);
+        second.podId = second.accepted;
+        read.duringPreview = () -> read.admission.active = false;
+        assertThrows(SecurityException.class, read::detail);
     }
 
     @Test void pendingBeforePodUsesOnlyTheSelectedShipmentAndExactReleasedVersions() {
