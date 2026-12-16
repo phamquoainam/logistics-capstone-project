@@ -48,13 +48,23 @@ class PickupDispatchContextTests {
         verify(ops, times(1)).requirePickupCourier(any(), any(), any());
     }
 
-    private PickupDispatchContext context(PickupDispatchContext.Booking source, Ref coverage) {
+    private final BookedRoute booked = new BookedRoute(selected.booking(), "R1", "ROAD", "A", "B");
+    private final View source = mock(View.class);
+    private PickupAccess escaped;
+
+    private void open() {
+        when(source.result()).thenReturn(new Current(selected, selected.booking(), selected.parcels()));
+        when(source.bookedRoute(tx)).thenReturn(booked);
+    }
+
+    private PickupDispatchContext context(Ref coverage) {
         var merchant = new OperationsCoverageReads() {
             public com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability availability(
                     Access a, String from, String to, String service) { return fail("summary"); }
             public <T> T withPickupNetwork(PickupAccess access, BookedService booked, UUID id, long version,
                                            Function<LockedPickupNetwork,T> action) {
-                assertSame(source, access);
+                escaped = access;
+                access.requireSlot(tx, booked, id, version);
                 assertEquals(route, booked);
                 assertEquals(slot.ref().id(), id);
                 assertEquals(slot.ref().version(), version);
@@ -71,28 +81,63 @@ class PickupDispatchContextTests {
         var station = new SiteDetail(site.id(), "ST", "Test", "STATION", "ACTIVE", site.version(), null, "A",
                 null, null, slot.zone().getId(), Map.of("MON", List.of("08:00-09:00")), List.of("SITE_READ"),
                 start, slot.end(), "SIMULATION", List.of());
-        when(network.sites(same(source), any())).thenReturn(new SitePage(List.of(station),1,0,100));
-        return new PickupDispatchContext(source, merchant, network, Optional::empty);
+        when(network.sites(any(), any())).thenReturn(new SitePage(List.of(station),1,0,100));
+        return new PickupDispatchContext(merchant, network, Optional::empty);
     }
 
     @Test void coverageRequiresCurrentBookingAndTheExactOwnerDecision() {
-        var source = mock(PickupDispatchContext.Booking.class);
-        var context = context(source, decision);
-        assertFalse(context.verifiedNonCodPickup(tx, selected));
-        assertThrows(IllegalStateException.class, () -> context.currentCoverage(tx, selected));
-        when(source.requireBookedService(tx, selected)).thenReturn(route);
-        var result = context.currentCoverage(tx, selected);
+        var context = context(decision);
+        assertThrows(IllegalStateException.class, () -> context.currentCoverage(tx, source, selected));
+        verify(source, never()).bookedRoute(any());
+        open();
+        var result = context.currentCoverage(tx, source, selected);
         assertEquals(selected.request(), result.request());
         assertEquals(List.of(site), result.activeStations());
         assertEquals(slot, result.slot());
         assertEquals(decision, result.decision());
-        assertThrows(IllegalStateException.class, () -> context(source, ref()).currentCoverage(tx, selected));
+        assertThrows(IllegalStateException.class, () -> escaped.requireCurrent(tx));
+        assertThrows(IllegalStateException.class, () -> context(ref()).currentCoverage(tx, source, selected));
         assertTrue(context.currentRoster().isEmpty());
     }
 
     @Test void changedRouteDuringProjectionCannotAuthorizeNewWork() {
-        var source = mock(PickupDispatchContext.Booking.class);
-        when(source.requireBookedService(tx, selected)).thenReturn(route, new BookedService("R2","ROAD","A","B"));
-        assertThrows(IllegalStateException.class, () -> context(source, decision).currentCoverage(tx, selected));
+        open();
+        when(source.bookedRoute(tx)).thenReturn(booked, new BookedRoute(selected.booking(), "R2","ROAD","A","B"));
+        assertThrows(IllegalStateException.class, () -> context(decision).currentCoverage(tx, source, selected));
+        assertThrows(IllegalStateException.class, () -> escaped.requireCurrent(tx));
+    }
+
+    @Test void missingRouteChangedQuoteAndWrongRequestNeverEnterMerchantScope() {
+        open();
+        var context = context(decision);
+        var changed = new Snapshot(ref(), selected.booking(), decision, site, slot, selected.parcels());
+        assertThrows(IllegalStateException.class, () -> context.currentCoverage(tx, source, changed));
+        verify(source, never()).bookedRoute(any());
+        var other = new Booking(selected.booking().preparation(), randomUUID(), shipment);
+        when(source.bookedRoute(tx)).thenReturn(null, new BookedRoute(other,"R1","ROAD","A","B"));
+        for (int i = 0; i < 2; i++)
+            assertThrows(IllegalStateException.class, () -> context.currentCoverage(tx, source, selected));
+        assertNull(escaped);
+    }
+
+    @Test void merchantCannotSwitchResourceSlotRevisionOrServiceOrOutliveRevocation() {
+        open();
+        var merchant = mock(OperationsCoverageReads.class);
+        var context = new PickupDispatchContext(merchant, mock(CarrierNetworkReads.class), Optional::empty);
+        doAnswer(call -> {
+            PickupAccess access = call.getArgument(0);
+            var id = slot.ref().id();
+            var version = slot.ref().version();
+            access.requireSlot(tx, route, id, version);
+            assertThrows(IllegalStateException.class, () -> access.requireSlot(new Object(), route, id, version));
+            assertThrows(IllegalStateException.class, () -> access.requireSlot(tx, route, randomUUID(), version));
+            assertThrows(IllegalStateException.class, () -> access.requireSlot(tx, route, id, version + 1));
+            assertThrows(IllegalStateException.class, () -> access.requireSlot(tx, null, id, version));
+            doThrow(new IllegalStateException("revoked")).when(source).requireCurrent(tx);
+            access.requireSlot(tx, route, id, version);
+            return fail("revoked");
+        }).when(merchant).withPickupNetwork(any(), any(), any(), anyLong(), any());
+        assertEquals("revoked", assertThrows(IllegalStateException.class,
+                () -> context.currentCoverage(tx, source, selected)).getMessage());
     }
 }

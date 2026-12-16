@@ -27,11 +27,13 @@ final class PickupRequestView implements View {
     private final UUID station;
     private final Result result;
     private final Supplier<Current> original;
+    private final Function<Snapshot, BookedRoute> route;
     private final Runnable recheckSource;
     private boolean open = true;
 
     private PickupRequestView(Object resource, Access access, Purpose purpose, Ref request, UUID station,
-                              Result result, Runnable recheckSource, Supplier<Current> original) {
+                              Result result, Runnable recheckSource, Supplier<Current> original,
+                              Function<Snapshot, BookedRoute> route) {
         this.resource = Objects.requireNonNull(resource);
         this.access = Objects.requireNonNull(access);
         this.purpose = Objects.requireNonNull(purpose);
@@ -39,6 +41,7 @@ final class PickupRequestView implements View {
         this.station = Objects.requireNonNull(station);
         this.result = Objects.requireNonNull(result);
         this.original = Objects.requireNonNull(original);
+        this.route = Objects.requireNonNull(route);
         if (result instanceof Current c && (!request.equals(c.snapshot().request())
                 || !station.equals(c.snapshot().station().id()))
                 || result instanceof Cancelled cancelled && !request.equals(cancelled.request()))
@@ -61,7 +64,14 @@ final class PickupRequestView implements View {
     static <T> T projectResult(Object resource, Access access, Purpose purpose, Ref request, UUID station,
                                Result result, Runnable recheckSource, Supplier<Current> original,
                                Function<? super PickupRequestView, T> projection) {
-        var view = new PickupRequestView(resource, access, purpose, request, station, result, recheckSource, original);
+        return projectResult(resource, access, purpose, request, station, result, recheckSource, original,
+                snapshot -> { throw new IllegalStateException("PICKUP_ROUTE_UNAVAILABLE"); }, projection);
+    }
+
+    static <T> T projectResult(Object resource, Access access, Purpose purpose, Ref request, UUID station,
+                               Result result, Runnable recheckSource, Supplier<Current> original,
+                               Function<Snapshot, BookedRoute> route, Function<? super PickupRequestView, T> projection) {
+        var view = new PickupRequestView(resource, access, purpose, request, station, result, recheckSource, original, route);
         try {
             view.requireCurrent(resource);
             T projected = projection.apply(view);
@@ -89,6 +99,17 @@ final class PickupRequestView implements View {
         requireCurrent(resource);
         detail.requireOpenAssignment(resource, assignment, locked);
         return response;
+    }
+
+    @Override public BookedRoute bookedRoute(Object physical) {
+        requireCurrent(physical);
+        if ((purpose != Purpose.ASSIGNMENT && purpose != Purpose.COLLECTION)
+                || !(result instanceof Current current)) throw new IllegalStateException("PICKUP_ROUTE_UNAVAILABLE");
+        var booked = route.apply(current.snapshot());
+        requireCurrent(physical);
+        if (booked == null || !current.snapshot().booking().equals(booked.booking()))
+            throw new IllegalStateException("PICKUP_ROUTE_UNAVAILABLE");
+        return booked;
     }
 
     @Override public Current originalBooking(Object physical) {

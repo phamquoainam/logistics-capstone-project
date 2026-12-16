@@ -139,7 +139,13 @@ Triết · PR144 · SOURCE/TEST. Đã ghép [Orders b6ed3618](https://github.com
 
 Đã kiểm 273/273 ca Java chọn lọc, 0 bỏ qua. Trong đó có 24 kiến trúc, 9 PostgreSQL 18, 19 StationReceivingScope và 6 ca mới về [ngữ cảnh quyền và Coverage](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupDispatchContextTests.java) cùng [tải đã phân công](../../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/PickupAssignedSlotsTests.java). PostgreSQL dùng caller tổng hợp, đã chạy truy vấn V88 thật trên tập rỗng dưới khóa và từ chối khi lịch rỗng. Kiểm danh mục chọn lọc đạt 8/8.
 
-Cần nguồn BookedService của Booking Pickup non-COD cho đúng Snapshot. StationParcelRoutingReads thuộc luồng Inventory hoặc Trip, không cấp quyền đọc tuyến trước khi nhận hàng. Các cấu hình runtime vẫn tắt. Bước nghiệm thu kế tiếp cần hai Booking thực, một suất còn lại và hai kết nối. Xác nhận đúng một ASSIGN rồi đọc lại bằng khóa gốc sau khi hết giờ.
+### Tuyến của Booking khi phân công
+
+Triết · PR144 · SOURCE/TEST. Đã ghép [nguồn của Nam tại 9b4aa98f](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7767211983). Trong callback Orders của ASSIGNMENT hoặc COLLECTION, lấy dịch vụ, phiên bản dữ liệu và hai mã vùng bằng `view.bookedRoute(resource)`. [PickupDispatchContext](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupDispatchContext.java) kiểm lại Booking, Quote, phiên bản yêu cầu, khung giờ hiện hành và quyết định Coverage. Quyền đọc Network chỉ dùng trong callback cho đúng giao dịch và slot. Không đọc tuyến khi phục hồi biên nhận.
+
+Đã đối chiếu 4/4 tệp Orders với 9b4aa98f. 277/277 ca Java đạt, 0 bỏ qua, gồm 27 PickupRequestView, 5 PickupDispatchContext, 24 kiến trúc và 9 PostgreSQL 18. Kiểm danh mục đạt 8/8. Các ca tuyến dùng dữ liệu kiểm thử ở mức callback. Chưa chạy truy vấn tuyến trên Booking thực.
+
+Các cấu hình runtime vẫn tắt. Bước nghiệm thu kế tiếp cần hai Booking thực, một suất còn lại và hai kết nối. Xác nhận đúng một ASSIGN rồi đọc lại bằng khóa gốc sau khi hết giờ.
 
 ### Lịch và sức chứa của Courier
 

@@ -7,6 +7,8 @@ import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.BookedService;
 import com.elogistic.backend.orders.api.PickupRequestReads.Snapshot;
+import com.elogistic.backend.orders.api.PickupRequestReads.Current;
+import com.elogistic.backend.orders.api.PickupRequestReads.View;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -15,20 +17,12 @@ import java.util.function.Supplier;
 
 /** Per issued transaction. No client route, assignment authority or reusable session. */
 final class PickupDispatchContext implements PickupEligibility {
-    interface Booking extends OperationsCoverageReads.PickupAccess, CarrierNetworkReads.Access {
-        /** Verified non-COD Pickup only. Bind the actual immutable route to the exact selection.
-         * Retain private origin, service and scope verification through commit. */
-        BookedService requireBookedService(Object resource, Snapshot selected);
-    }
-
-    private final Booking booking;
     private final OperationsCoverageReads coverage;
     private final CarrierNetworkReads network;
     private final Supplier<Optional<Roster>> roster;
 
-    PickupDispatchContext(Booking booking, OperationsCoverageReads coverage, CarrierNetworkReads network,
+    PickupDispatchContext(OperationsCoverageReads coverage, CarrierNetworkReads network,
                           Supplier<Optional<Roster>> roster) {
-        this.booking = Objects.requireNonNull(booking);
         this.coverage = Objects.requireNonNull(coverage);
         this.network = Objects.requireNonNull(network);
         this.roster = Objects.requireNonNull(roster);
@@ -52,26 +46,46 @@ final class PickupDispatchContext implements PickupEligibility {
 
     @Override public Optional<Roster> currentRoster() { return roster.get(); }
 
-    @Override public boolean verifiedNonCodPickup(Object resource, Snapshot selected) {
-        booking.requireCurrent(resource);
-        return booking.requireBookedService(resource, selected) != null;
+    private static void requireSelection(Object resource, View orders, Snapshot selected) {
+        orders.requireCurrent(resource);
+        if (!(orders.result() instanceof Current current) || !current.snapshot().equals(selected)) throw unavailable();
     }
 
-    @Override public Coverage currentCoverage(Object resource, Snapshot selected) {
-        booking.requireCurrent(resource);
-        var route = booking.requireBookedService(resource, selected);
-        if (route == null) throw unavailable();
+    @Override public Coverage currentCoverage(Object resource, View orders, Snapshot selected) {
+        requireSelection(resource, orders, selected);
+        var booked = orders.bookedRoute(resource);
+        if (booked == null || !selected.booking().equals(booked.booking())) throw unavailable();
+        var route = new BookedService(booked.datasetVersion(), booked.serviceCode(),
+                booked.originAreaCode(), booked.destinationAreaCode());
         var slot = selected.slot();
+        class Booking implements OperationsCoverageReads.PickupAccess, CarrierNetworkReads.Access {
+            boolean open = true;
+            public void requireNetworkFacts() { requireCurrent(resource); }
+            public void requireCurrent(Object physical) {
+                if (!open || physical != resource) throw unavailable();
+                requireSelection(resource, orders, selected);
+            }
+            public void requireSlot(Object physical, BookedService service, UUID id, long version) {
+                requireCurrent(physical);
+                if (!route.equals(service) || !slot.ref().id().equals(id) || slot.ref().version() != version)
+                    throw unavailable();
+            }
+        }
+        var booking = new Booking();
         // Station admission already holds shared Network before CHANGE. Re-enter the same
         // Network lock only on new work so a replay does not need a still-open merchant slot.
-        var result = coverage.withPickupNetwork(booking, route, slot.ref().id(), slot.ref().version(), locked -> {
-            var decision = PickupSlotSelection.current(resource, locked, route, slot, network, booking);
-            if (!decision.matches(selected)) throw unavailable();
-            return new Coverage(selected.request(), decision.coverage(), decision.slot(), List.of(decision.station()));
-        });
-        booking.requireCurrent(resource);
-        if (result == null || !route.equals(booking.requireBookedService(resource, selected))) throw unavailable();
-        return result;
+        try {
+            var result = coverage.withPickupNetwork(booking, route, slot.ref().id(), slot.ref().version(), locked -> {
+                var decision = PickupSlotSelection.current(resource, locked, route, slot, network, booking);
+                if (!decision.matches(selected)) throw unavailable();
+                return new Coverage(selected.request(), decision.coverage(), decision.slot(), List.of(decision.station()));
+            });
+            booking.requireCurrent(resource);
+            if (result == null || !booked.equals(orders.bookedRoute(resource))) throw unavailable();
+            return result;
+        } finally {
+            booking.open = false;
+        }
     }
 
     private static IllegalStateException unavailable() { return new IllegalStateException("PICKUP_OFFER_UNAVAILABLE"); }

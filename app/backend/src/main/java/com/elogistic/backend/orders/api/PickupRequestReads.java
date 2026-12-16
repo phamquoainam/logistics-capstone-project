@@ -162,7 +162,29 @@ public interface PickupRequestReads {
         void requireCurrent(Object resource, Purpose purpose, Ref request, UUID stationId);
     }
 
+    /** Internal input for current Coverage checks. Never a client route or a scheduling decision. */
+    record BookedRoute(Booking booking, String datasetVersion, String serviceCode,
+                       String originAreaCode, String destinationAreaCode) {
+        public BookedRoute {
+            Objects.requireNonNull(booking);
+            code(datasetVersion, 64);
+            code(serviceCode, 32);
+            code(originAreaCode, 32);
+            code(destinationAreaCode, 32);
+        }
+        private static void code(String value, int limit) {
+            if (value == null || value.length() > limit || !value.matches("[A-Za-z0-9][A-Za-z0-9._-]*"))
+                throw new IllegalStateException("PICKUP_ROUTE_UNAVAILABLE");
+        }
+        @Override public String toString() { return "BookedRoute[redacted]"; }
+    }
+
     interface View {
+        /** Assignment/collection only, inside the locked current request. No receipt replay depends on this. */
+        default BookedRoute bookedRoute(Object resource) {
+            throw new IllegalStateException("PICKUP_ROUTE_UNAVAILABLE");
+        }
+
         Result result();
         void requireCurrent(Object resource);
 

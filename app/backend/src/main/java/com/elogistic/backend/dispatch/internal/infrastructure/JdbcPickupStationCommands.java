@@ -110,7 +110,15 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
     }
 
     /** Never use the original slot for a rescheduled action or a later revision for BOOK. */
-    record Load(Current first, Current selected) {
+    record Load(Current first, Current selected, View orders) {
+        // Current is issued only for an explicitly booked non-COD Pickup. Recheck it
+        // inside this callback, independently of the Merchant slot decision.
+        boolean verifiedNonCodPickup(Object resource, Snapshot expected) {
+            orders.requireCurrent(resource);
+            return orders.result() instanceof Current live && selected.snapshot().equals(live.snapshot())
+                    && selected.snapshot().equals(expected);
+        }
+
         static Load resolve(View view, Object resource, Ref station, Ref request) {
             view.requireCurrent(resource);
             if (!(view.result() instanceof Current selected)) throw new ScopeChanged();
@@ -123,7 +131,7 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
             if (!new Ref(request.id(), 1).equals(booked.request()) || !station.id().equals(booked.station().id())
                     || !now.booking().equals(booked.booking()) || !now.parcels().equals(booked.parcels())
                     || request.version() == 1 && !now.equals(booked)) throw new ScopeChanged();
-            return new Load(first, selected);
+            return new Load(first, selected, view);
         }
     }
 
@@ -176,11 +184,11 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
         }
         public boolean verifiedNonCodPickup(Object resource, Choice target) {
             requireDispatcher(resource, environment, target);
-            return eligibility.verifiedNonCodPickup(resource, choice.selected());
+            return load.verifiedNonCodPickup(resource, choice.selected());
         }
         public Coverage currentCoverage(Object resource, Choice target) {
             requireDispatcher(resource, environment, target);
-            return eligibility.currentCoverage(resource, choice.selected());
+            return eligibility.currentCoverage(resource, load.orders, choice.selected());
         }
         public Availability currentCourier(Object resource, Choice target) {
             requireDispatcher(resource, environment, target);
@@ -213,8 +221,8 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
                 throw new ScopeChanged();
             // These issuers retain locks and private commit checks across repeated scan checks.
             if (!verified) {
-                if (!eligibility.verifiedNonCodPickup(resource, selected)
-                        || PickupAssignmentPolicy.coverage(selected, eligibility.currentCoverage(resource, selected))
+                if (!load.verifiedNonCodPickup(resource, selected)
+                        || PickupAssignmentPolicy.coverage(selected, eligibility.currentCoverage(resource, load.orders, selected))
                             != PickupAssignmentPolicy.Result.ELIGIBLE
                         || !PickupAssignmentPolicy.coversSlot(selected, station(resource))) throw new ScopeChanged();
                 session.check(resource);

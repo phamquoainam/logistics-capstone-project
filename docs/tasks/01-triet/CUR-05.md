@@ -150,6 +150,8 @@ Chỉ cho phép ghi nhận thực nhận khi Courier xác nhận, chưa có ngư
 
 ### Gửi lệnh và kiểm biên nhận
 
+Triết · 16/12 · PR144 · SOURCE/TEST. Với lệnh mới, [nguồn tuyến từ Booking](DSP-02.md#tuyến-của-booking-khi-phân-công) dùng đúng phiên bản yêu cầu đang được phân công. Khi tra khóa cũ, chỉ kiểm phiên, quyền, phân công và bằng chứng gốc. Không đòi khung giờ còn mở. Còn kiểm PostgreSQL với lô đã đặt thật, kể cả trường hợp hết giờ hoặc bị thu hồi quyền.
+
 PickupCollection.submit tra lịch sử theo khóa gốc trước khi xét thao tác mới. Gửi lại lệnh khớp chỉ trả biên nhận cũ. Khóa mới đã xác minh phải qua kiểm tra hiện hành, ghi rồi đọc lại đúng kết quả trên cùng giao dịch. Sai biên nhận, quyền bị thu hồi hoặc mất nguồn phải rollback. Không được hiển thị thành công trước khi commit.
 
 Sau khi mở lại, [Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7760818684) đối chiếu từng SHA-256 đã lưu với đúng cặp kiện và Shipment ngay trong callback COLLECTION. Kiểm cả lượt quét dở trước khi nhận mã tiếp theo. Mã bị thay hoặc thiếu provider phải chặn trước khi ghi. Lượt quét mới vẫn dùng mã gốc. Trạm dùng quyền RECEIVING riêng theo [OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7761040704).

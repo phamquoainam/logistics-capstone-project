@@ -1949,6 +1949,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
     'stationConfirmationBindsOriginalOccurrenceAndExactCurrentLoad',
     'stationConfirmationRejectsInvalidIdsTimesAndCrossShipmentSubstitution',
     'rescheduleKeepsOriginalHistoryAnchorSeparateFromAssignableSlot',
+    'bookedRouteRequiresLiveScopedViewAndNeverRunsForReceiptRecovery',
+    'bookedRouteRejectsSubstitutedOrMissingSourceAndRechecksRevocation',
     'onlyLiveAssignmentAndCollectionViewsCanResolveOriginalBooking',
     'staleOrCancelledRequestsNeverAuthorizeScansOrBypassRevocation',
     'rejectsMismatchedRequestOrStationBeforeDisclosure',
@@ -2184,6 +2186,8 @@ REQUIRED[BASE + 'workflow.internal.PickupDispatchContextTests'] = [
     'targetIdentityUsesOnlyTheOriginalOpsContextAndResource',
     'coverageRequiresCurrentBookingAndTheExactOwnerDecision',
     'changedRouteDuringProjectionCannotAuthorizeNewWork',
+    'missingRouteChangedQuoteAndWrongRequestNeverEnterMerchantScope',
+    'merchantCannotSwitchResourceSlotRevisionOrServiceOrOutliveRevocation',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupAssignedSlotsTests'] = [
     'twoDifferentRequestsSharingTheSameSlotCountTwiceAndAccessExpires',

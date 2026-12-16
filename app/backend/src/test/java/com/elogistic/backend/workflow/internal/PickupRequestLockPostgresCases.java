@@ -142,8 +142,7 @@ public final class PickupRequestLockPostgresCases {
         var caller = new Caller();
         var policy = new AtomicReference<>(java.util.Optional.of("isolated"));
         var disabled = new com.elogistic.backend.dispatch.api.PickupEligibility() {
-            public boolean verifiedNonCodPickup(Object tx, Snapshot s) { return fail("unexpected policy read"); }
-            public Coverage currentCoverage(Object tx, Snapshot s) { return fail("unexpected coverage read"); }
+            public Coverage currentCoverage(Object tx, View orders, Snapshot s) { return fail("unexpected coverage read"); }
         };
         var commands = new JdbcPickupStationCommands(source, "TEST", policy::get, PickupRequestLock.change(source),
                 new JdbcPickupRequestReads(source, "TEST", policy::get),
