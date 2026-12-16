@@ -317,9 +317,14 @@ class NativeHttpsPreparationTests {
                 host.start(() -> true);
                 class Browser implements PickupNativeHttpsRuntime.Journey {
                     void post(String path, int expected) throws Exception {
+                        post(path, expected, Map.of());
+                    }
+                    void post(String path, int expected, Object body) throws Exception {
                         var req = java.net.http.HttpRequest.newBuilder(host.origin().resolve(path))
                                 .timeout(java.time.Duration.ofSeconds(5))
-                                .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                                .header("Content-Type", "application/json")
+                                .header("If-Match", "\"1\"")
+                                .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body))).build();
                         assertEquals(expected, client.send(req, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode());
                     }
                     public PickupNativeHttpsRuntime.Assigned assign(java.net.URI origin, Instant end) throws Exception {
@@ -330,7 +335,9 @@ class NativeHttpsPreparationTests {
                         post(assign + "?other=1", 404);
                         post(assign.replace("/assignments", "/%61ssignments"), 404);
                         post(receive + "/confirm", 404);
-                        post(assign, 204);
+                        post(assign, 404, Map.of("stationVersion", 3, "courierId", UUID.randomUUID()));
+                        post(assign, 404, Map.of("stationVersion", 4, "courierId", courier));
+                        post(assign, 204, Map.of("stationVersion", 3, "courierId", courier));
                         return assigned;
                     }
                     public void collectOnDevice(PickupNativeHttpsRuntime.Assigned a, Instant end) throws Exception {
@@ -341,9 +348,27 @@ class NativeHttpsPreparationTests {
                     public Receipt receiveAtStation(Detail observed) throws Exception {
                         post(assign, 404);
                         post(receive.replace(selected.proofId().toString(), UUID.randomUUID().toString()) + "/confirm", 404);
-                        post(receive + "/scans", 204);
-                        post(receive + "/recovery", 204);
-                        post(receive + "/confirm", 204);
+                        var body = new HashMap<String, Object>();
+                        body.put("stationVersion", 3);
+                        body.put("request", request);
+                        body.put("attempt", selected.attempt());
+                        body.put("assignment", new Ref(UUID.randomUUID(), 1));
+                        post(receive + "/recovery", 404, body);
+                        body.put("assignment", assignment);
+                        post(receive + "/recovery", 204, body);
+                        var scan = new HashMap<>(body);
+                        var parcel = parcels.iterator().next();
+                        scan.put("shipmentId", UUID.randomUUID());
+                        scan.put("parcelId", parcel);
+                        scan.put("barcode", "AP-P-" + parcel.toString().replace("-", ""));
+                        post(receive + "/scans", 404, scan);
+                        scan.put("shipmentId", shipment);
+                        scan.put("parcelId", UUID.randomUUID());
+                        post(receive + "/scans", 404, scan);
+                        scan.put("parcelId", parcel);
+                        post(receive + "/scans", 204, scan);
+                        body.put("scanIds", List.of(UUID.randomUUID(), UUID.randomUUID()));
+                        post(receive + "/confirm", 204, body);
                         throw new IllegalStateException("RESPONSE_LOST");
                     }
                     public tools.jackson.databind.JsonNode refreshOnDevice(PickupNativeHttpsRuntime.Assigned a,
@@ -369,7 +394,7 @@ class NativeHttpsPreparationTests {
                 browser.post(receive + "/confirm", 404);
                 assertThrows(IllegalStateException.class, () -> web.assign(browser, host.origin(), until));
                 assertThrows(IllegalStateException.class, () -> web.receive(browser, detail));
-                assertEquals(List.of(assign, receive + "/scans", receive + "/recovery", receive + "/confirm"), hits);
+                assertEquals(List.of(assign, receive + "/recovery", receive + "/scans", receive + "/confirm"), hits);
             } finally { backend.stop(0); }
         }
     }

@@ -152,7 +152,8 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
                     if(!backend.getAuthority().equals(target.getAuthority()))throw new IllegalArgumentException("OWNED_API_TARGET_REQUIRED");
                     var request=HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(10));
                     x.getRequestHeaders().forEach((name,values)->{if(!HOP.contains(name.toLowerCase(Locale.ROOT))&&!name.toLowerCase(Locale.ROOT).startsWith("x-forwarded-"))for(String value:values)request.header(name,value);});
-                    if (pickupPost && (!pickup.permits(x.getRequestURI()) || closed || !alive.getAsBoolean()
+                    if (pickupPost && (!pickup.matches(x.getRequestURI(), x.getRequestHeaders().get("If-Match"), body)
+                            || closed || !alive.getAsBoolean()
                             || !Instant.now().isBefore(deadline))) { reply(x, 404, new byte[0]); return; }
                     var response=relay(request.method(method,body.length==0?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofByteArray(body)).build());
                     response.headers().map().forEach((name,values)->{if(!HOP.contains(name.toLowerCase(Locale.ROOT)))x.getResponseHeaders().put(name,new ArrayList<>(values));});

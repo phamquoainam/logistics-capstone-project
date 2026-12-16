@@ -53,7 +53,11 @@ final class PickupNativeHttpsRuntime {
     /** Exact paths only while the corresponding synchronous Web step is running.
      * The JAR always enforces the original session, station, key and payload. */
     static final class WebSteps {
+        private static final JsonMapper JSON = JsonMapper.builder()
+                .enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
         private final Plan plan;
+        private volatile com.elogistic.backend.dispatch.api.PickupStationReceiving.Selection receiving;
         private volatile Set<String> posts = Set.of();
         private boolean started;
         private Assigned assigned;
@@ -63,6 +67,38 @@ final class PickupNativeHttpsRuntime {
             return request.getRawQuery() == null && request.getRawPath().equals(request.getPath())
                     && posts.contains(request.getPath());
         }
+        // Validate the planned cohort before relay. A mismatch after POST would be too late.
+        boolean matches(URI uri, List<String> versions, byte[] bytes) {
+            if (!permits(uri)) return false;
+            try {
+                var body = JSON.readTree(bytes);
+                if (!body.isObject() || !body.path("stationVersion").isIntegralNumber()
+                        || body.path("stationVersion").asLong(-1) != plan.station().version()) return false;
+                if (uri.getPath().endsWith("/assignments"))
+                    return body.size() == 2 && List.of("\"" + plan.request().version() + "\"").equals(versions)
+                            && plan.courier().toString().equals(body.path("courierId").asString(""));
+                var pending = receiving;
+                if (pending == null || !same(body.path("request"), pending.request())
+                        || !same(body.path("assignment"), pending.assignment())
+                        || !same(body.path("attempt"), pending.attempt())) return false;
+                if (uri.getPath().endsWith("/recovery")) return body.size() == 4;
+                if (uri.getPath().endsWith("/confirm"))
+                    return body.size() == 5 && body.path("scanIds").isArray()
+                            && body.path("scanIds").size() == plan.parcels().size();
+                String parcel = body.path("parcelId").asString("");
+                return body.size() == 7 && plan.shipment().toString().equals(body.path("shipmentId").asString(""))
+                        && plan.parcels().stream().anyMatch(id -> id.toString().equals(parcel))
+                        && ("AP-P-" + parcel.replace("-", "")).equals(body.path("barcode").asString(""));
+            } catch (RuntimeException malformed) {
+                return false;
+            }
+        }
+
+        private static boolean same(JsonNode value, Ref ref) {
+            return value.isObject() && value.size() == 2 && ref.id().toString().equals(value.path("id").asString(""))
+                    && value.path("version").isIntegralNumber() && value.path("version").asLong(-1) == ref.version();
+        }
+
         private String site() { return "/api/v1/ops/sites/" + plan.station().id(); }
 
         Assigned assign(Journey journey, URI origin, Instant until) throws Exception {
@@ -83,10 +119,14 @@ final class PickupNativeHttpsRuntime {
             assigned = null;
             requirePending(original, pending);
             String root = site() + "/pickup-receiving/" + pending.batch().selection().proofId();
+            receiving = pending.batch().selection();
             posts = Set.of(root + "/scans", root + "/confirm", root + "/recovery");
             try {
                 return journey.receiveAtStation(pending);
-            } finally { posts = Set.of(); }
+            } finally {
+                posts = Set.of();
+                receiving = null;
+            }
         }
     }
 

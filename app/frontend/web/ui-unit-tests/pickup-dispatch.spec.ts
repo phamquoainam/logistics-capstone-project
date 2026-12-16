@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { pickupOperations } from '../runtime-tests/support/pickup-operations';
 import type { Page } from '@playwright/test';
 import { assignmentSite as site, assignmentId as id, assignmentCourier as actor, assignmentShipment as other } from '../unit-tests/fixtures/delivery-assignments';
 
@@ -15,7 +16,7 @@ async function prepare(page: Page) {
     keys: [] as string[], reads: 0, assigned: false, changes: [] as string[], checks: [] as string[] };
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
-    const reply = (json: unknown, status = 200) => route.fulfill({ status, json });
+    const reply = (json: unknown, status = 200) => route.fulfill({ status, json, headers: { 'Cache-Control': 'no-store' } });
     if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-operations-token' });
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: actor, expiresAt: new Date(Date.now()+900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: actor, displayName: 'Điều phối viên', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
@@ -95,6 +96,18 @@ async function prepare(page: Page) {
   await expect(page.getByText('Khu vực trung tâm')).toBeVisible();
   return { calls, state };
 }
+
+if (enabled) test('Operations session check is announced before any Pickup data can appear', async ({ page }) => {
+  let resume!: () => void;
+  const gate = new Promise<void>(done => { resume = done; });
+  await page.route('**/api/v1/ops-auth/**', async route => { await gate; await route.abort(); });
+  try {
+    await page.goto('/ops/pickup-requests');
+    await expect(page.getByRole('heading', { name: 'Đang kiểm tra phiên đăng nhập' })).toBeVisible();
+    await expect(page.getByRole('status')).toHaveText('Vui lòng chờ trong giây lát…');
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+  } finally { resume(); }
+});
 
 if (!enabled) test('default bundle hides the opt-in route and sends no Pool request', async ({ page }) => {
   const { calls } = await prepare(page);
@@ -279,4 +292,66 @@ if (enabled) test('pagehide clears area and returning verifies current rights', 
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
   await expect(page.getByRole('alert')).toContainText('không có quyền');
   await expect(page.getByText('Khu vực trung tâm')).toHaveCount(0);
+});
+
+if (enabled && searchEnabled && process.env.VITE_PICKUP_RECEIVING_ENABLED === 'true') test('Pickup Journey binds the two labels to the assigned courier before Station accepts them', async ({ page }) => {
+  const { state } = await prepare(page);
+  const station = { id: site, version: 1 };
+  const request = { id, version: 4 };
+  const shipment = '33111111-1111-4111-8111-111111111111';
+  const parcels = ['22111111-1111-4111-8111-111111111111','22111111-1111-4111-8111-111111111112'];
+  const proofId = '22221111-1111-4111-8111-111111111111';
+  const plan = { station, request, shipment, courier, parcels, stationCode: 'TRAM-1' };
+  const selection = { station, request, assignment: { id: other, version: 1 }, attempt: { id: changedId, version: 1 }, proofId };
+  const receipt = { receiptId: alternate, proofId, shipmentId: shipment, stationVersion: 1, parcelCount: 2, confirmedAt: '2026-12-16T01:10:00Z' };
+  const scanned: string[] = [];
+  let confirmed = 0;
+  const time = '2026-12-16T01:05:00Z';
+  const root = '/api/v1/ops/sites/' + site + '/pickup-receiving';
+  await page.route(url => url.pathname === root || url.pathname.startsWith(root + '/'), route => {
+    const req = route.request(), path = new URL(req.url()).pathname;
+    const reply = (json: unknown) => route.fulfill({ json, headers: { 'Cache-Control': 'no-store' } });
+    const batch = { selection, shipmentId: shipment, courierId: courier, recordedAt: time, expected: 2, scanned: scanned.length };
+    if (path === root) return reply({ items: [batch], nextAfter: null });
+    const detail = root + '/' + proofId;
+    const scans = [actor, changedId];
+    if (path === detail) return reply({ batch, canConfirm: true, parcels: parcels.map((parcelId, i) => ({ parcelId,
+      scanId: scanned.includes(parcelId) ? scans[i] : null, observedAt: scanned.includes(parcelId) ? time : null })) });
+    if (path === detail + '/scans') {
+      const { parcelId } = req.postDataJSON();
+      expect(parcelId).toBe(parcels[scanned.length]);
+      scanned.push(parcelId);
+      return reply({ scanId: scans[scanned.length - 1], parcel: { parcelId, shipmentId: shipment }, observedAt: time });
+    }
+    if (path === detail + '/confirm') {
+      expect(req.postDataJSON().scanIds).toEqual(scans);
+      confirmed++;
+      return reply(receipt);
+    }
+    if (path === detail + '/receipt' && confirmed === 1) return reply(receipt);
+    return route.fallback();
+  });
+  const expired = pickupOperations(page, plan, Date.now() - 1);
+  await expect(expired.assign()).rejects.toThrow('PICKUP_BROWSER_EXPIRED');
+  expect(state.keys).toHaveLength(0);
+  const session = pickupOperations(page, plan, Date.now() + 60000);
+  await expect(session.readPending()).rejects.toThrow('PICKUP_STEP_INVALID');
+  const assigned = await session.assign();
+  expect(assigned.assignment).toEqual(selection.assignment);
+  expect(state.keys).toHaveLength(1);
+  await expect(session.assign()).rejects.toThrow('PICKUP_STEP_INVALID');
+  const pending = await session.readPending();
+  expect(pending.batch.selection).toEqual(selection);
+  const actual = await session.receiveAtStation(async () => {
+    for (const parcel of parcels) {
+      const scanner = page.getByLabel('Mã quét');
+      await scanner.fill('AP-P-' + parcel.replaceAll('-', ''));
+      await scanner.press('Enter');
+      await expect(page.getByRole('heading', { name: 'Đã quét ' + (parcels.indexOf(parcel) + 1) + ' / 2 kiện' })).toBeVisible();
+    }
+    await page.getByRole('button', { name: 'Xác nhận nhận 2 kiện' }).click();
+  });
+  expect(actual).toEqual(receipt);
+  await expect(session.receiveAtStation(async () => {})).rejects.toThrow('PICKUP_STEP_INVALID');
+  expect(confirmed).toBe(1);
 });
