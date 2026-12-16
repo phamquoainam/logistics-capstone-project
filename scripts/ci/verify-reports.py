@@ -1229,7 +1229,7 @@ REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
     'stationPickupOnlyAdmitsTheSixScopedRoutesWithStaffCsrf',
-    'pickupAssignmentOnlyAdmitsFirstAssignmentAndCommandLookup',
+    'pickupAssignmentOnlyAdmitsPoolFirstAssignmentAndCommandLookup',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
