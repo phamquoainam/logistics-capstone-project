@@ -138,6 +138,8 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 - ELIGIBLE chỉ cho biết các dữ liệu đã khớp. Lúc ghi phải khóa cùng request với thao tác hủy hoặc đổi lịch, kiểm quyền và các nguồn đến commit, bảo đảm duy nhất một phân công hiện hành và giữ biên nhận theo khóa gốc.
 - [OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217) cần thêm phiên bản phân công đã ghi, bằng chứng lấy hàng từ CUR-05 và người giữ từng kiện. Phân công không làm thay đổi custody. Chưa có nguồn CUS-06, Coverage, lịch và quyền Pickup thực để chạy M5.1-02.
 
+**Tích hợp ngày 16/12.** Triết dùng trực tiếp [PickupRequestReads.Snapshot](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/PickupRequestReads.java) của Nam. Khóa tham chiếu Booking gồm ID bản chuẩn bị và phiên bản trước xác nhận, quoteId cùng shipmentId. Không tạo bookingId rời. Trong currentForAssignment, kiểm nguồn Orders và quyền theo thao tác, đối chiếu [giờ phục vụ của Station](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/PickupStationHours.java) với toàn bộ khung giờ lấy. Nguồn bị hủy, sai phiên bản hoặc không khả dụng đều chặn. [Phạm vi quyền và lưu trữ](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757345416) chỉ ở mức SOURCE/TEST.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

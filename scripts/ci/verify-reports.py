@@ -1926,6 +1926,46 @@ REQUIRED[BASE + 'dispatch.internal.domain.DeliveryFailureSiteScopeTests'] = [
     'receiptAccessAndReplayRequireCurrentCourierAtTheExactStation',
     'commitCheckRejectsExpiryRevocationReissueOrChangedAssignment',
 ]
+REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
+    'receivingNeedsACommittedProofAndEveryActualStationScan',
+    'newlyObservedProofOrAssignmentCannotReuseTheOpenScanSet',
+    'changedRequestBookingCoverageOrStationCannotReuseAProof',
+    'receiptHistoryCannotReplaceCurrentFirstCourierPossession',
+    'cancelledUnavailableOrRevokedOrdersCannotOpenAnInboundReceipt',
+    'wrongActorStationOrTransactionCannotReadAndRevocationStopsProjection',
+]
+REQUIRED[BASE + 'dispatch.internal.domain.PickupInboundReconciliationTests'] = [
+    'rejectsMixedProofStationOrClerkEvenWhenBothBarcodesMatch',
+    'requiresDistinctPersistedScansAndCurrentFirstLegCustody',
+    'checksHistoricalReceiptAgainstOriginalFactsWithoutClaimingPresentCustody',
+    'rejectsPartialDuplicateSwappedOrInvalidReceiptMovements',
+    'acceptsOnlyCompletePickupRegardlessOfScanAndHolderOrder',
+    'aBookingOrPartialProofCannotSubstituteForCollectedParcels',
+    'rejectsOtherStationAndSupersededRequestOrAssignment',
+    'detectsMissingDuplicateOrChangedHolderEvenWithCompleteScans',
+]
+REQUIRED[BASE + 'dispatch.api.PickupStationHoursTests'] = [
+    'usesStationLocalWeekdayAndExactEffectiveBounds',
+    'distinguishesContinuousHoursFromALunchBreakEvenWhenEndpointsAreOpen',
+    'rejectsInactiveWrongTypeOrMissingAndInvalidScheduleFacts',
+]
+REQUIRED[BASE + 'orders.api.PickupRequestReadsContractTests'] = [
+    'immutableLoadMatchesReceiptInEitherOrder',
+    'truncatedOrSubstitutedShipmentCannotProveCompleteness',
+    'receiptMustMatchPreparationVersionQuoteAndShipment',
+    'invalidOrForeignBindingsAreRejectedBeforeProjection',
+    'currentSelectionIncludesEveryDecisionVersion',
+    'slotRequiresZoneAndStrictlyIncreasingInstants',
+    'versionedReferencesCannotBeAbsentOrZero',
+    'missingSourceCannotMasqueradeAsCancellationOrCurrentRequest',
+]
+REQUIRED[BASE + 'dispatch.internal.application.PickupReceivingReviewTests'] = [
+    'readsCommittedPickupInsideTheReceivingCallbackAfterSlotEnd',
+    'blocksMissingCancelledStaleAndForeignSourcesBeforeReadingDispatch',
+    'comparesEntireBookingAndVersionedSelectionEvenWithTheSameShipment',
+    'cannotUseAnotherRequestEvenWhenAssignmentAndProofAgree',
+    'rechecksBothTheLiveViewAndAdmissionAfterInspectingScans',
+]
 STATION_RELEASE_ADAPTER_REQUIRED = {
     'com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfigurationTests': ['defaultOffDeniesReadWriteAndRecoveryBeforeAnyConnectionOrNativeAccess', 'requestedOnRequiresEveryAcceptedPolicyAndNeverProduction', 'livePolicyOrEnvironmentLossCannotReachTheDatabase'],
     'com.elogistic.backend.workflow.internal.web.StationDeliveryReleaseHttpTests': ['opsScanDelegatesExactBindingWithinOriginalNativeContextAndExpiresAccess', 'courierConfirmationUsesOwnAudienceAndCannotRepresentCompletedCustody', 'malformedForgedDuplicateTrailingAndOversizedBodiesNeverReachCommands', 'originalKeyAndStrongNumericIfMatchAreRequiredAndUnambiguous', 'readPathsUseSeparateOriginalAudiencesAndRejectBodiesOrQueryAuthority', 'deniedAdmissionPrecedesParsingAndUnavailableNeverBecomesSuccessfulEmpty']
@@ -1960,6 +2000,7 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
 ]
 
 REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
+    'assignmentRequiresTheOriginalBookingAndCurrentStationHours',
     'onlyExactBookedParcelsAreEligibleRegardlessOfOrder',
     'cancellationRescheduleAndAnyExistingAssignmentRemoveTheOldChoice',
     'neitherAnAmbiguousStationNorAChangedCoverageVersionCanAssign',

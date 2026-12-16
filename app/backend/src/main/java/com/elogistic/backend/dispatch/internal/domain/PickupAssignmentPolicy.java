@@ -1,11 +1,13 @@
 package com.elogistic.backend.dispatch.internal.domain;
 
-import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import com.elogistic.backend.orders.api.PickupRequestReads;
+import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
+import com.elogistic.backend.orders.api.PickupRequestReads.Slot;
+import com.elogistic.backend.orders.api.PickupRequestReads.Snapshot;
+import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
+import com.elogistic.backend.dispatch.api.PickupStationHours;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 /** DSP-02. Compare server observations only. No admission, custody or storage authority. */
@@ -21,43 +23,6 @@ public final class PickupAssignmentPolicy {
     public enum RequestState { OPEN, CANCELLED, ASSIGNED, INELIGIBLE }
     public enum AssignmentState { NONE, ACTIVE }
 
-    public record Ref(UUID id, long version) {
-        public Ref {
-            requireId(id);
-            if (version < 1) throw new IllegalArgumentException("PICKUP_VERSION_REQUIRED");
-        }
-    }
-
-    public record Slot(Ref ref, Instant start, Instant end, ZoneId zone) {
-        public Slot {
-            Objects.requireNonNull(ref);
-            Objects.requireNonNull(zone);
-            if (!start.isBefore(end)) throw new IllegalArgumentException("PICKUP_SLOT_INVALID");
-        }
-    }
-
-    /** Immutable selection issued for an explicit non-COD Pickup. No contact details or addresses. */
-    public record Selection(Ref request, UUID bookingId, UUID shipmentId, Ref coverage, Ref station,
-                            Slot slot, List<Binding> parcels) {
-        public Selection {
-            Objects.requireNonNull(request);
-            requireId(bookingId);
-            requireId(shipmentId);
-            Objects.requireNonNull(coverage);
-            Objects.requireNonNull(station);
-            Objects.requireNonNull(slot);
-            parcels = List.copyOf(parcels);
-            if (parcels.isEmpty()) throw new IllegalArgumentException("PICKUP_EMPTY_LOAD");
-            var ids = new HashSet<UUID>();
-            for (var parcel : parcels) {
-                requireId(parcel.parcelId());
-                if (!shipmentId.equals(parcel.shipmentId()) || !ids.add(parcel.parcelId()))
-                    throw new IllegalArgumentException("PICKUP_PARCEL_MISMATCH");
-            }
-            parcels = parcels.stream().sorted(java.util.Comparator.comparing(Binding::parcelId)).toList();
-        }
-    }
-
     /** Current Coverage result for the request, including every eligible receiving Station. */
     public record Coverage(Ref request, Ref decision, Slot slot, List<Ref> activeStations) {
         public Coverage { activeStations = List.copyOf(activeStations); }
@@ -67,11 +32,46 @@ public final class PickupAssignmentPolicy {
     public record Availability(UUID courierId, Ref station, Slot slot) {}
 
     public record Current(String environment, boolean verifiedNonCodPickup, RequestState state,
-                          AssignmentState assignment, Selection selection, Coverage coverage,
+                          AssignmentState assignment, Snapshot selection, Coverage coverage,
                           Availability availability, Instant serverNow) {}
 
+    /** Called under the lock shared with cancellation and rescheduling. No state changes here. */
+    public static Result currentForAssignment(PickupRequestReads orders, PickupRequestReads.Access access,
+                                               Object resource, Snapshot selected, UUID station, UUID courier,
+                                               java.util.function.Supplier<Current> dispatch,
+                                               java.util.function.Supplier<SiteDetail> network) {
+        if (orders == null || access == null || resource == null || selected == null || dispatch == null
+                || network == null || !validId(station) || !validId(courier)) return Result.UNAVAILABLE;
+        access.requireCurrent(resource, PickupRequestReads.Purpose.ASSIGNMENT, selected.request(), station);
+        if (!station.equals(selected.station().id())) return Result.DIFFERENT_STATION;
+        return orders.currentForAssignment(access, selected.request(), view -> {
+            view.requireCurrent(resource);
+            var request = view.result();
+            Result result;
+            if (request instanceof PickupRequestReads.Cancelled cancelled) {
+                result = cancelled.request().id().equals(selected.request().id()) ? Result.CANCELLED : Result.STALE_SELECTION;
+            } else if (request instanceof PickupRequestReads.Current live) {
+                if (!selected.equals(live.snapshot())) result = Result.STALE_SELECTION;
+                else {
+                    result = check(selected, station, courier, dispatch.get());
+                    if (result == Result.ELIGIBLE) {
+                        var site = network.get();
+                        if (site == null) result = Result.UNAVAILABLE;
+                        else if (!station.equals(site.id()) || site.version() != selected.station().version())
+                            result = Result.STALE_SELECTION;
+                        else if (!PickupStationHours.covers(site, selected.slot().start(), selected.slot().end()))
+                            result = Result.OUTSIDE_SCOPE;
+                    }
+                }
+            } else result = Result.UNAVAILABLE;
+            view.requireCurrent(resource);
+            access.requireCurrent(resource, PickupRequestReads.Purpose.ASSIGNMENT, selected.request(), station);
+            return result;
+        });
+    }
+
     /** Re-read all inputs under the same resource locks through commit, including the first assignment. */
-    public static Result check(Selection selected, UUID admittedStation, UUID chosenCourier, Current current) {
+    static Result check(Snapshot selected, UUID admittedStation, UUID chosenCourier, Current current) {
         if (current == null || current.state() == null || current.serverNow() == null
                 || selected == null || !validId(admittedStation) || !validId(chosenCourier))
             return Result.UNAVAILABLE;
@@ -103,7 +103,4 @@ public final class PickupAssignmentPolicy {
     }
 
     private static boolean validId(UUID id) { return id != null && !id.equals(new UUID(0, 0)); }
-    private static void requireId(UUID id) {
-        if (!validId(id)) throw new IllegalArgumentException("PICKUP_ID_REQUIRED");
-    }
 }
