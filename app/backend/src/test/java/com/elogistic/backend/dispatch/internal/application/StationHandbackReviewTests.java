@@ -55,7 +55,7 @@ class StationHandbackReviewTests {
     private boolean lostView, denyDesignation, expiredAccess;
     private int designationReads, labelChecks, recordedChecks;
     private static final String LABEL = "ORIGINAL-TEST-LABEL";
-    private static final String DIGEST = "b".repeat(64);
+    private static final String DIGEST = "db1fcef6c52b4be08eb41f1608c3d8b62860142b836dd4012f17413a53a83349";
     private Runnable afterLabel = () -> {};
     private boolean stationDenied;
     private String persistedDigest = DIGEST;
@@ -215,7 +215,41 @@ class StationHandbackReviewTests {
         return check(original, orders.current, Map.of(), true, false);
     }
 
-    private final class Journal implements ConfirmationStore {
+    private final class Journal implements ConfirmationStore, StationHandbackScans.Store {
+        final UUID scanKey = randomUUID();
+        KeyState scanState = KeyState.VERIFIED_UNUSED;
+        StationHandbackScans.Recorded saved;
+        int appended;
+        boolean corruptRead, revokeScan;
+
+        @Override public KeyState lockScanKey(Target destination, UUID command) {
+            assertEquals(target, destination);
+            return scanState;
+        }
+        @Override public Physical lockForScan(Target destination) {
+            var current = lockPhysical(destination, List.of());
+            return new Physical(current.held(), saved == null ? List.of() : List.of(saved.scan()),
+                    current.retries(), current.observedAt());
+        }
+        @Override public void append(StationHandbackScans.Recorded row) {
+            assertFalse(requests.inside);
+            assertEquals(KeyState.VERIFIED_UNUSED, scanState);
+            assertEquals(target, row.target());
+            appended++;
+            saved = row;
+            scanState = KeyState.RECORDED;
+        }
+        @Override public StationHandbackScans.Recorded originalScan(UUID command) {
+            if (revokeScan) revokeAfterRead = true;
+            reads++;
+            return corruptRead ? new StationHandbackScans.Recorded(target, command, scan) : saved;
+        }
+        UUID register(UUID command, Binding parcel, String label) {
+            return StationHandbackScans.register(scope(), target, command, parcel, label, this, requests, requests,
+                    orders, (resource, item) -> assertEquals(release(original), item), tx);
+        }
+        UUID register() { return register(scanKey, b, LABEL); }
+
         final Revision revision = new Revision(randomUUID(), 1);
         final Target target = new Target(station, 3, clerk, revision, confirmationId);
         final Expected expected = new Expected(held, movement, initialAttempt.id(), initialAttempt.version(), original);
@@ -306,6 +340,85 @@ class StationHandbackReviewTests {
         var journal = new Journal();
         journal.state = KeyState.VERIFIED_UNUSED;
         return journal;
+    }
+
+    @Test void registeredScanUsesLockedTimeAndReplaysWithoutASecondHolderRead() {
+        var journal = fresh();
+        var id = journal.register();
+        var row = journal.saved;
+        assertEquals(new Scan(id, confirmationId, station, clerk, b, observedAt, DIGEST), row.scan());
+        assertFalse(row.toString().contains(DIGEST));
+        assertFalse(row.toString().contains(LABEL));
+        journal.moved = true;
+        orders.missing = true;
+        assertEquals(id, journal.register());
+        assertEquals(1, labelChecks);
+        assertEquals(1, physicalReads);
+        assertEquals(1, journal.appended);
+        assertEquals(0, journal.writes);
+    }
+
+    @Test void scanReplayRejectsChangedPayloadTargetOrKeyAndRequiresCurrentRights() {
+        var journal = fresh();
+        journal.register();
+        assertThrows(IllegalStateException.class, () -> journal.register(key, b, LABEL));
+        assertThrows(IllegalStateException.class, () -> journal.register(journal.scanKey, a, LABEL));
+        assertThrows(IllegalStateException.class, () -> journal.register(journal.scanKey, b, LABEL + " "));
+        var row = journal.saved;
+        var other = new Target(station, 4, clerk, journal.revision, confirmationId);
+        journal.saved = new StationHandbackScans.Recorded(other, row.key(), row.scan());
+        assertThrows(IllegalStateException.class, journal::register);
+        journal.saved = row;
+        journal.revokeScan = true;
+        assertThrows(ScopeChanged.class, journal::register);
+        assertEquals(1, journal.appended);
+        assertEquals(1, physicalReads);
+    }
+
+    @Test void unavailableScanKeyAndMissingHistoryNeverStartAnotherSubmission() {
+        var journal = fresh();
+        journal.scanState = KeyState.UNAVAILABLE;
+        assertThrows(IllegalStateException.class, journal::register);
+        journal.scanState = KeyState.RECORDED;
+        assertThrows(IllegalStateException.class, journal::register);
+        journal.scanState = KeyState.VERIFIED_UNUSED;
+        assertThrows(IllegalStateException.class, () -> journal.register(new UUID(0, 0), b, LABEL));
+        operation = Operation.HANDBACK_READ;
+        assertThrows(ScopeChanged.class, journal::register);
+        assertEquals(0, journal.appended + designationReads + physicalReads);
+    }
+
+    @Test void secondKeyForTheSameParcelCannotBypassPreviouslyLockedScans() {
+        var journal = fresh();
+        journal.register();
+        journal.scanState = KeyState.VERIFIED_UNUSED;
+        assertThrows(IllegalStateException.class, () -> journal.register(randomUUID(), b, LABEL));
+        assertEquals(1, journal.appended);
+        assertEquals(1, labelChecks);
+        assertEquals(2, physicalReads);
+        assertEquals(0, journal.writes);
+    }
+
+    @Test void registrationRejectsChangedCustodyLabelAndLateDenialBeforeAppend() {
+        var journal = fresh();
+        journal.moved = true;
+        assertThrows(IllegalStateException.class, journal::register);
+        journal.moved = false;
+        assertThrows(IllegalArgumentException.class, () -> journal.register(journal.scanKey, b, LABEL + " "));
+        afterLabel = () -> journal.denied = true;
+        assertThrows(ScopeChanged.class, journal::register);
+        assertEquals(0, journal.appended);
+        assertEquals(KeyState.VERIFIED_UNUSED, journal.scanState);
+    }
+
+    @Test void changedScanReadBackAndLateRevocationAbortTheRegistration() {
+        var journal = fresh();
+        journal.corruptRead = true;
+        assertThrows(IllegalStateException.class, journal::register);
+        var revoked = fresh();
+        revoked.revokeScan = true;
+        assertThrows(ScopeChanged.class, revoked::register);
+        assertEquals(0, journal.writes + revoked.writes);
     }
 
     @Test void scanPreflightChecksOnlyTheDesignatedMemberInsideTheLiveOrdersView() {

@@ -1952,6 +1952,12 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
     'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
+    'registeredScanUsesLockedTimeAndReplaysWithoutASecondHolderRead',
+    'scanReplayRejectsChangedPayloadTargetOrKeyAndRequiresCurrentRights',
+    'unavailableScanKeyAndMissingHistoryNeverStartAnotherSubmission',
+    'secondKeyForTheSameParcelCannotBypassPreviouslyLockedScans',
+    'registrationRejectsChangedCustodyLabelAndLateDenialBeforeAppend',
+    'changedScanReadBackAndLateRevocationAbortTheRegistration',
     'scanPreflightChecksOnlyTheDesignatedMemberInsideTheLiveOrdersView',
     'stationScanAuthorityIsRequiredEvenWithAnIssuedDesignation',
     'invalidOrReplacedDigestFailsBeforeAnyReceiptAndNeverLeaksFromScan',
