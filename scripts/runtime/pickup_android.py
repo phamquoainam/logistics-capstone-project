@@ -15,10 +15,11 @@ from pickup_device import MemorySnapshots, PickupDeviceError, identifier, key, r
 
 
 _PACKAGE = "com.elogistic.shipper.dev"
+_SHUTTERS = frozenset({"Chụp để đọc mã", "Đọc mã và lưu chờ gửi"})
 _ACTIONS = frozenset({
     "Lấy hàng", "Hàng đợi quét nhãn", "Tải lại lịch lấy hàng", "Tải lại danh sách lấy hàng",
-    "Quét nhãn lấy hàng", "Chụp để đọc mã", "Tiếp tục đối chiếu kiện", "Quét để gửi sau",
-    "Đọc mã và lưu chờ gửi", "Kiểm tra kết nối", "Kiểm tra và đồng bộ",
+    "Quét nhãn lấy hàng", "Tiếp tục đối chiếu kiện", "Quét để gửi sau",
+    *_SHUTTERS, "Kiểm tra kết nối", "Kiểm tra và đồng bộ",
 })
 _IDS = frozenset({"tab-home", "pickup-handovers", "pickup-open-received"})
 
@@ -102,11 +103,13 @@ class _Android:
         require(fields == [self._digest.encode("ascii"), match[1]])
         self._installed = True
 
-    def find(self, tree, name):
+    def find(self, tree, name, *, include_disabled=False):
         by_id = _control_id(name)
         matches = []
         for node in tree.iter("node"):
-            if node.get("package") != _PACKAGE or node.get("enabled") != "true" or not _bounds(node):
+            if node.get("package") != _PACKAGE or not _bounds(node):
+                continue
+            if node.get("enabled") != "true" and not (include_disabled and node.get("enabled") == "false"):
                 continue
             if key(node) == name or (not by_id and name in (node.get("text"), node.get("content-desc"))):
                 matches.append(node)
@@ -129,13 +132,30 @@ class _Android:
     def wait(self, name, seconds=25, scroll=False, *, _action=False):
         end = min(self._stop, monotonic() + seconds)
         attempts = 0
+        shutter = _action and name in _SHUTTERS
+        warming = False
         while monotonic() < end:
             tree = self.dump()
-            node = self.find(tree, name)
+            node = self.find(tree, name, include_disabled=shutter)
+            if warming:
+                require(node is not None)
             if node is not None and _action:
                 parents = {child: parent for parent in tree.iter("node") for child in parent}
+                disabled = node.get("enabled") == "false"
                 while node is not None and node.get("clickable") != "true":
                     node = parents.get(node)
+                    if node is not None and node.get("enabled") == "false":
+                        disabled = True
+                # CameraView can precede onCameraReady. Observe only, never swipe
+                # or send input while the visible shutter is disabled.
+                if shutter and (disabled or warming):
+                    camera = self.find(tree, "pickup-camera")
+                    require(camera is not None and key(camera) == "pickup-camera")
+                if shutter and disabled:
+                    warming = True
+                    sleep(.2)
+                    continue
+                require(not disabled and (not warming or node is not None))
                 if node is not None:
                     require(node.get("package") == _PACKAGE and node.get("enabled") == "true" and _bounds(node))
             if node is not None:

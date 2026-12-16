@@ -5,7 +5,7 @@ from time import time
 from unittest import TestCase
 from unittest.mock import Mock, patch
 from uuid import UUID
-from xml.etree.ElementTree import Element, SubElement, tostring
+from xml.etree.ElementTree import Element, SubElement, fromstring, tostring
 
 from pickup_android import PickupAndroidUI
 from pickup_device import PickupDevice, PickupDeviceError, _CameraPanelHidden
@@ -28,6 +28,17 @@ def snapshot(name, *, package=APP, clickable=True, enabled=True, by_id=False, du
         SubElement(parent, "node", package=package, enabled="true", bounds="[40,60][100,80]",
                    **{"resource-id" if by_id else "text": name})
     return tostring(root, encoding="utf-8")
+
+
+def shutter(name, *, ready, disabled_label=False):
+    tree = fromstring(snapshot(name, enabled=ready, clickable=ready or not disabled_label))
+    if disabled_label:
+        tree[0][0][0].set("enabled", "false")
+    if ready:
+        tree[0][0].set("bounds", "[30,180][170,260]")
+    SubElement(tree[0], "node", package=APP, enabled="true", bounds="[20,10][120,30]",
+               **{"resource-id": "pickup-camera"})
+    return tostring(tree, encoding="utf-8")
 
 
 class BoundAndroid(TestCase):
@@ -174,6 +185,40 @@ class BoundAndroid(TestCase):
         self.assertRaises(_CameraPanelHidden, self.ui.camera_permission, "pickup-camera")
         self.frames = [snapshot("pickup-camera", by_id=True)]
         self.ui.camera_permission("pickup-camera")
+        self.assertEqual([], self.actions)
+
+    @patch("pickup_android.sleep")
+    def test_waits_for_camera_ready_and_uses_only_fresh_enabled_bounds(self, pause):
+        self.ui.installed()
+        for name in ("Chụp để đọc mã", "Đọc mã và lưu chờ gửi"):
+            self.frames = [shutter(name, ready=False), shutter(name, ready=False, disabled_label=True),
+                           shutter(name, ready=True)]
+            self.ui.tap(name, scroll=True)
+            self.assertEqual([], self.frames)
+        self.assertEqual([["tap", "100", "220"]] * 2, self.actions)
+        self.assertEqual(4, pause.call_count)
+
+    @patch("pickup_android.sleep")
+    def test_no_input_if_camera_or_shutter_changes_during_warmup(self, pause):
+        self.ui.installed()
+        name = "Chụp để đọc mã"
+        for changed in (snapshot(name), shutter("Đọc mã và lưu chờ gửi", ready=True),
+                        snapshot(name, duplicate=True), snapshot(name, package=PERMISSION)):
+            self.frames = [shutter(name, ready=False), changed]
+            self.assertRaises(PickupDeviceError, self.ui.tap, name, scroll=True)
+            self.assertEqual([], self.frames)
+        self.assertEqual(4, pause.call_count)
+        self.assertEqual([], self.actions)
+
+    @patch("pickup_android.sleep")
+    def test_revocation_during_camera_warmup_stops_before_any_input(self, pause):
+        self.ui.installed()
+        name = "Chụp để đọc mã"
+        self.frames = [shutter(name, ready=False), shutter(name, ready=True)]
+        pause.side_effect = lambda _: setattr(self.live, "return_value", False)
+        self.assertRaises(PickupDeviceError, self.ui.tap, name, scroll=True)
+        pause.assert_called_once()
+        self.assertEqual(1, len(self.frames))
         self.assertEqual([], self.actions)
 
     def test_no_retry_after_lost_shutter_input(self):
