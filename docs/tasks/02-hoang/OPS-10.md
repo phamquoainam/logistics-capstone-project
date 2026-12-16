@@ -182,6 +182,18 @@ Lỗi 400 cho đầu vào sai, 401 cho phiên không hợp lệ, 403 cho thiếu
 
 [Bộ xử lý HTTP](https://github.com/phamquoainam/logistics-capstone-project/commit/b204fdaa8bb029d785fd4fbbd0c795686e370ee2) yêu cầu `shipping.pilot.pickup-receiving-enabled` và hai profile customer, identity. Kiểm thử cục bộ đạt 143/143 Java gồm 24 ca kiến trúc và 7 ca HTTP. Spring MVC độc lập đã kiểm đường dẫn danh sách, xác nhận thiếu kiện trả 409 và khôi phục không lộ Tracking. Bản ghép chọn lọc với [Triết](https://github.com/phamquoainam/logistics-capstone-project/commit/30f5ea8515a3d1c57150945cb646f488fedb84f6) và [Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/e266df67fb791ec1c9ca0c92d1e8834ed88ca982) đạt 100/100 ca, gồm kiểm thử dùng chung bộ đọc HTTP. Có ca trùng giữa các bộ. Chưa chạy qua bộ lọc Operations, máy chủ HTTPS, Web hoặc giao dịch nhận hàng thật.
 
+#### Nhận hàng lấy tận nơi trên Web Operations
+
+[Mã nguồn Web](https://github.com/phamquoainam/logistics-capstone-project/commit/fc8e6fe220ea27297132db2fcf4803d52ae3e894) dùng lại phiên Staff, danh sách trạm, bộ quét và điều hướng Operations. Trong bản dựng customer, menu **Nhận hàng lấy tận nơi** và đường dẫn `/ops/pickup-receiving` chỉ xuất hiện khi `VITE_PICKUP_RECEIVING_ENABLED=true`. Mặc định tắt. Cấu hình Web không cấp quyền hoặc bật dịch vụ.
+
+1. Chọn trạm, mở yêu cầu và kiểm tra nhân viên lấy hàng, mã bằng chứng cùng danh sách kiện. Khi không xác minh được nguồn, màn hình báo lỗi và yêu cầu tải lại.
+2. Trường `Detail.canConfirm` cho biết quyền thao tác tại thời điểm đọc. Máy chủ kiểm lại quyền và phiên bản khi ghi. Quét nhãn trên từng kiện. Nhãn ngoài lô, nhãn sai và kiện đã ghi nhận không tạo lệnh mới.
+3. Chỉ xác nhận khi đã quét đủ và đã kiểm tra hàng thực nhận. Nếu mất phản hồi, giữ màn hình mở và chọn **Tra cứu yêu cầu gốc**. Khóa chỉ giữ trong bộ nhớ màn hình. Không tự phát lại lệnh. Sau khi nhận đủ, chọn **Kiểm tra lại biên nhận** để đọc lại kết quả tại trạm. Biên nhận không chứng minh vị trí hiện tại của kiện.
+
+Kiểm thử SOURCE/TEST của Hoàng đạt 131/131 Java cho thay đổi quyền, 61/61 Web, TypeScript và ESLint. Trong Chromium cô lập ở 320, 390 và 1366 px, đã kiểm tra lô chờ nhận, sai nhãn, quét trùng, mất phản hồi, khôi phục, xác nhận đủ kiện, đọc biên nhận, chỉ đọc và thu hồi quyền. Dữ liệu tổng hợp chỉ phục vụ kiểm thử giao diện.
+
+Bản ghép chọn lọc với [CUR-05](https://github.com/phamquoainam/logistics-capstone-project/commit/3de599b090c62332b72d87961a4d8e754b912fdb) và [CUS-06](https://github.com/phamquoainam/logistics-capstone-project/commit/a85f853e839b27358f3901215a1b68f2bbcd506a) đạt 89/89 ca Java trong 8 lớp. Hai tệp HTTP dùng chung trùng bản của Triết. Chưa gồm bộ PostgreSQL của Nam, kiểm tra sau tải lại trang, phiên HTTPS thực, Inventory, Tracking hoặc nghiệm thu theo mục 9.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
