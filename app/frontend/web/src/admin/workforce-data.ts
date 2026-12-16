@@ -6,15 +6,26 @@ export type WorkforceStaff = { accountId: string; displayName: string; maskedEma
 export type WorkforcePage = { items: WorkforceStaff[]; nextCursor: string | null };
 export type WorkforceInvitation = { displayName: string; email: string; purpose: WorkforcePurpose; reason: string };
 export type WorkforceReceipt = { operationId: string; targetId: string; operation: 'INVITE' | 'RESEND' | 'CANCEL' | 'DISABLE' | 'REACTIVATE' | 'GRANT_SITE' | 'REVOKE_SITE'; committedVersion: number; outcome: 'COMMITTED'; replayed: boolean };
-export const workforceSitePermissions = { SITE_READ: 'Xem địa điểm', STATION_INTAKE: 'Tiếp nhận tại Station', STATION_INVENTORY_READ: 'Xem tồn kho Station', STATION_SORT_WRITE: 'Phân loại tại Station', STATION_MANIFEST_READ: 'Xem Manifest Station', STATION_MANIFEST_WRITE: 'Lập Manifest Draft Station', STATION_MANIFEST_SEAL: 'Niêm phong Manifest Station', TRANSFER_READ: 'Xem chuyến trung chuyển', TRANSFER_PREPARE: 'Lập và phân công chuyến', LINEHAUL_TRIP_READ: 'Đọc chuyến được giao cho Driver', TRANSFER_HANDOVER: 'Xác nhận bàn giao điểm đi', LINEHAUL_HANDOVER: 'Quét và nhận bàn giao chuyến', LINEHAUL_TRANSPORT: 'Ghi nhận khởi hành và đến nơi', RECEIVING_READ: 'Xem nhận hàng điểm đến', RECEIVING_CONFIRM: 'Xác nhận nhận hàng điểm đến', DELIVERY_ELIGIBILITY_READ: 'Xem điều kiện đưa vào Delivery Pool', DELIVERY_ASSIGNMENT_READ: 'Xem phân công giao hàng', DELIVERY_ASSIGNMENT_WRITE: 'Tạo và điều chỉnh phân công giao hàng', DELIVERY_RELEASE: 'Xác nhận bàn giao giao hàng tại Station', DELIVERY_LOAD_CONFIRM: 'Xác nhận Courier nhận tải giao hàng', DELIVERY_CONFIRM: 'Xác nhận hoàn tất giao kiện đã nhận', LINEHAUL_INCIDENT_REPORT: 'Báo trễ hoặc sự cố chuyến', TRANSFER_INCIDENT_READ: 'Xem báo cáo chuyến', TRANSFER_INCIDENT_HANDLE: 'Xử lý sự cố chuyến', TRANSFER_REROUTE: 'Đổi tuyến chuyến trung chuyển' } as const;
-export type WorkforceSitePermission = keyof typeof workforceSitePermissions;
+const grantableSitePermissions = { SITE_READ: 'Xem địa điểm', STATION_INTAKE: 'Tiếp nhận tại Station', STATION_INVENTORY_READ: 'Xem tồn kho Station', STATION_SORT_WRITE: 'Phân loại tại Station', STATION_MANIFEST_READ: 'Xem Manifest Station', STATION_MANIFEST_WRITE: 'Lập Manifest Draft Station', STATION_MANIFEST_SEAL: 'Niêm phong Manifest Station', TRANSFER_READ: 'Xem chuyến trung chuyển', TRANSFER_PREPARE: 'Lập và phân công chuyến', LINEHAUL_TRIP_READ: 'Đọc chuyến được giao cho Driver', TRANSFER_HANDOVER: 'Xác nhận bàn giao điểm đi', LINEHAUL_HANDOVER: 'Quét và nhận bàn giao chuyến', LINEHAUL_TRANSPORT: 'Ghi nhận khởi hành và đến nơi', RECEIVING_READ: 'Xem nhận hàng điểm đến', RECEIVING_CONFIRM: 'Xác nhận nhận hàng điểm đến', DELIVERY_ELIGIBILITY_READ: 'Xem điều kiện đưa vào Delivery Pool', DELIVERY_ASSIGNMENT_READ: 'Xem phân công giao hàng', DELIVERY_ASSIGNMENT_WRITE: 'Tạo và điều chỉnh phân công giao hàng', DELIVERY_RELEASE: 'Xác nhận bàn giao giao hàng tại Station', DELIVERY_LOAD_CONFIRM: 'Xác nhận Courier nhận tải giao hàng', DELIVERY_CONFIRM: 'Xác nhận hoàn tất giao kiện đã nhận', LINEHAUL_INCIDENT_REPORT: 'Báo trễ hoặc sự cố chuyến', TRANSFER_INCIDENT_READ: 'Xem báo cáo chuyến', TRANSFER_INCIDENT_HANDLE: 'Xử lý sự cố chuyến', TRANSFER_REROUTE: 'Đổi tuyến chuyến trung chuyển' } as const;
+// The history can contain active or revoked grants before this client can issue them.
+export const workforceSitePermissions = {
+  ...grantableSitePermissions,
+  PICKUP_RECEIVING_READ: 'Xem hàng lấy về trạm và biên nhận',
+  PICKUP_RECEIVING_CONFIRM: 'Quét và xác nhận hàng lấy về trạm',
+} as const;
+export type WorkforceSitePermission = keyof typeof grantableSitePermissions;
 export function workforcePermissionsForPurpose(purpose: WorkforcePurpose): [WorkforceSitePermission, string][] {
   if (purpose !== 'OPERATIONS' && purpose !== 'COURIER') return [];
   const courierOnly = new Set(['LINEHAUL_TRIP_READ', 'LINEHAUL_HANDOVER', 'LINEHAUL_TRANSPORT', 'DELIVERY_LOAD_CONFIRM', 'DELIVERY_CONFIRM', 'LINEHAUL_INCIDENT_REPORT']);
-  return (Object.entries(workforceSitePermissions) as [WorkforceSitePermission, string][]).filter(([code]) =>
+  return (Object.entries(grantableSitePermissions) as [WorkforceSitePermission, string][]).filter(([code]) =>
     purpose === 'COURIER' ? code === 'SITE_READ' || courierOnly.has(code) || code === 'DELIVERY_ASSIGNMENT_READ' : !courierOnly.has(code));
 }
-export type WorkforceSiteGrant = { id: string; accountId: string; siteId: string; permission: WorkforceSitePermission; state: 'ACTIVE' | 'REVOKED'; effectiveFrom: string; effectiveTo: string; version: number };
+export type WorkforceSiteGrant = { id: string; accountId: string; siteId: string; permission: keyof typeof workforceSitePermissions; state: 'ACTIVE' | 'REVOKED'; effectiveFrom: string; effectiveTo: string; version: number };
+export function workforceGrantStatus(grant: WorkforceSiteGrant, now: number): string {
+  if (grant.state === 'REVOKED') return 'Đã thu hồi';
+  if (now < Date.parse(grant.effectiveFrom)) return 'Chưa có hiệu lực';
+  return now < Date.parse(grant.effectiveTo) ? 'Đang có hiệu lực' : 'Đã hết hiệu lực';
+}
 export type WorkforceWrite = { kind: 'invite'; key: string; body: WorkforceInvitation } | { kind: 'resend' | 'cancel' | 'disable' | 'reactivate'; key: string; target: string; version: number; reason: string } | { kind: 'grant'; key: string; target: string; version: number; body: { siteId: string; permission: WorkforceSitePermission; effectiveFrom: string; effectiveTo: string; reason: string } } | { kind: 'revoke'; key: string; target: string; grantId: string; version: number; reason: string };
 const invalid = (): never => { throw new Error('RESPONSE_INVALID'); };
 function object(value: unknown, keys: string[]): Record<string, unknown> { if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== keys.length || keys.some(key => !Object.hasOwn(value, key))) return invalid();return value as Record<string, unknown>; }

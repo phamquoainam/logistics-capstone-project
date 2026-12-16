@@ -197,7 +197,7 @@ test('Workforce displays active and revoked transfer grants without hiding site 
   await fixture(context);
   const path = '/api/v1/admin/workforce';
   const staff = { accountId: target, displayName: 'Điều phối thử nghiệm', maskedEmail: 'o•••@example.invalid', purpose: 'OPERATIONS', accountStatus: 'ACTIVE', version: 2 };
-  const items = ['SITE_READ', 'TRANSFER_INCIDENT_HANDLE', 'TRANSFER_REROUTE'].map((permission, index) => ({
+  const items = ['SITE_READ', 'TRANSFER_INCIDENT_HANDLE', 'TRANSFER_REROUTE', 'PICKUP_RECEIVING_READ', 'PICKUP_RECEIVING_CONFIRM'].map((permission, index) => ({
     id: '40000000-0000-4000-8000-00000000000' + (index + 1), accountId: target, siteId: other, permission,
     state: index === 2 ? 'REVOKED' : 'ACTIVE', version: index === 2 ? 2 : 1,
     effectiveFrom: new Date(Date.now() - 60000).toISOString(), effectiveTo: new Date(Date.now() + 3600000).toISOString(),
@@ -222,6 +222,22 @@ test('Workforce displays active and revoked transfer grants without hiding site 
   await expect(revoked).toContainText('Đã thu hồi');
   await expect(revoked.getByRole('button')).toHaveCount(0);
   await expect(page.getByLabel('Quyền được cấp').locator('option[value="TRANSFER_REROUTE"]')).toHaveText('Đổi tuyến chuyến trung chuyển');
+  const pickup = history.getByRole('row').filter({ hasText: 'Quét và xác nhận hàng lấy về trạm' });
+  await expect(history.getByText('Xem hàng lấy về trạm và biên nhận')).toBeVisible();
+  await expect(page.getByLabel('Quyền được cấp').locator('option[value^="PICKUP_RECEIVING_"]')).toHaveCount(0);
+  const revoke = pickup.getByRole('button', { name: 'Thu hồi' });
+  await expect(revoke).toHaveAccessibleDescription('Quét và xác nhận hàng lấy về trạm ' + other);
+  await revoke.click();
+  const confirmation = page.locator('#workforce-revoke-summary');
+  await expect(page.getByLabel('Lý do thu hồi', { exact: true })).toHaveAccessibleDescription(/Quét và xác nhận hàng lấy về trạm/);
+  await expect(confirmation).toContainText(staff.displayName);
+  await expect(confirmation).toContainText(other);
+  await expect(page.getByRole('button', { name: 'Xác nhận thu hồi', exact: true })).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(confirmation).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Đóng thu hồi' }).click();
+  await expect(confirmation).toHaveCount(0);
 });
 
 // A lost response must not turn an unrelated receipt into a successful revocation.

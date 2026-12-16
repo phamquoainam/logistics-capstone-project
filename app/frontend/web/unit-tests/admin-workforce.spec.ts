@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createAdminSession } from '../src/admin/session';
-import { parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff, workforcePermissionsForPurpose } from '../src/admin/workforce-data';
+import { parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff, workforceGrantStatus, workforcePermissionsForPurpose } from '../src/admin/workforce-data';
 import type { WorkforceWrite } from '../src/admin/workforce-data';
 const actor = '10000000-0000-4000-8000-000000000001', target = '10000000-0000-4000-8000-000000000002', realm = '20000000-0000-4000-8000-000000000001', key = '30000000-0000-4000-8000-000000000001', site = '40000000-0000-4000-8000-000000000001';
 const now = Date.parse('2026-12-02T00:00:00Z');
@@ -72,5 +72,29 @@ test('workforce keeps mixed site history readable and limits incident handling a
 test('workforce rejects unknown or malformed site permissions and states in a mixed response', () => {
   for (const invalid of [{ permission: 'TRANSFER_UNKNOWN' }, { permission: ['SITE_READ'] }, { state: ['ACTIVE'] }]) {
     expect(() => parseWorkforceSites({ items: [siteRead, { ...siteRead, id: actor, ...invalid }] }, target)).toThrow();
+  }
+});
+
+test('pickup history remains visible without adding a grant option', () => {
+  for (const permission of ['PICKUP_RECEIVING_READ', 'PICKUP_RECEIVING_CONFIRM']) {
+    for (const state of ['ACTIVE', 'REVOKED']) {
+      const items = [siteRead, { ...siteRead, id: actor, permission, state }];
+      expect(parseWorkforceSites({ items }, target)).toEqual(items);
+      expect(() => parseWorkforceSites({ items }, actor)).toThrow();
+    }
+    for (const purpose of ['OPERATIONS', 'COURIER', 'SUPPORT', 'FINANCE'] as const) {
+      expect(workforcePermissionsForPurpose(purpose).map(([code]) => code)).not.toContain(permission);
+    }
+  }
+  expect(() => parseWorkforceSites({ items: [siteRead, { ...siteRead, id: actor, permission: 'PICKUP_RECEIVING_ADMIN' }] }, target)).toThrow();
+});
+
+test('workforce distinguishes scheduled, effective, expired and revoked permissions at both boundaries', () => {
+  const [grant] = parseWorkforceSites({ items: [siteRead] }, target);
+  expect(workforceGrantStatus(grant, now - 1)).toBe('Chưa có hiệu lực');
+  expect(workforceGrantStatus(grant, now)).toBe('Đang có hiệu lực');
+  expect(workforceGrantStatus(grant, now + 3600000)).toBe('Đã hết hiệu lực');
+  for (const time of [now - 1, now, now + 3600000]) {
+    expect(workforceGrantStatus({ ...grant, state: 'REVOKED' }, time)).toBe('Đã thu hồi');
   }
 });
