@@ -50,6 +50,20 @@ test('queue binds Station and the PostgreSQL cursor, never turns a missing sourc
   await expect(api.page('A')).rejects.toMatchObject({ status: 503 });
 });
 
+test('reassigned pickup requires the committed ID and version together and the same Courier', async () => {
+  const { api, respond } = await setup();
+  const latest = detail(2);
+  const oldId = id(81);
+  for (const assignment of [{ id: oldId, version: 1 }, { id: oldId, version: 2 }, { id: assignmentId, version: 1 }]) {
+    respond({ ...latest, batch: { ...latest.batch, selection: { ...selection, assignment } } });
+    await expect(api.detail('A', batch)).rejects.toThrow('RESPONSE_INVALID');
+  }
+  respond({ ...latest, batch: { ...latest.batch, courierId: id(82) } });
+  await expect(api.detail('A', batch)).rejects.toThrow('RESPONSE_INVALID');
+  respond(latest);
+  expect(await api.detail('A', batch)).toEqual(latest);
+});
+
 test('detail requires exact selection, valid observation pairs, unique scans and parcels', async () => {
   const { api, respond } = await setup();
   const complete = detail(2);

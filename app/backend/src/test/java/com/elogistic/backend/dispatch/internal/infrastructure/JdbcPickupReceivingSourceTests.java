@@ -87,6 +87,31 @@ class JdbcPickupReceivingSourceTests {
         verifyNoInteractions(jdbc);
     }
 
+    @Test void reassignedProofBindsBothAssignmentFieldsAndTheNewCourierBeforeReceiving() {
+        var next = new Ref(randomUUID(), 2);
+        var current = new Target(actor, station, request, next, target.attempt(), target.proofId());
+        var selected = new Detail(new Batch(current, shipment, driver, at, 2, 2), List.of(left, right));
+        // Deliberately keep the same proof and request so neither can mask a mixed assignment pair.
+        for (var wrong : List.of(target.assignment(), new Ref(next.id(), 1), new Ref(target.assignment().id(), 2))) {
+            var stale = new Target(actor, station, request, wrong, current.attempt(), current.proofId());
+            var source = new JdbcPickupReceivingSource(jdbc, stale, tx, id -> tx, () -> {}, () -> selected);
+            assertThrows(IllegalStateException.class, () -> source.read(stale.attempt(), locked));
+        }
+        verifyNoInteractions(jdbc);
+        var priorCourier = randomUUID();
+        var prior = new Detail(new Batch(current, shipment, priorCourier, at, 2, 2), List.of(left, right));
+        assertThrows(IllegalStateException.class, () -> reconcile(locked, prior, List.of(a, b)));
+        var source = new JdbcPickupReceivingSource(jdbc, current, tx, id -> tx, () -> {}, () -> selected);
+        when(jdbc.query(contains("dispatch.pilot_custody"),
+                org.mockito.ArgumentMatchers.<org.springframework.jdbc.core.RowMapper<Row>>any(),
+                eq(current.proofId()), eq(next.id()), eq(next.version()), eq(shipment), eq(java.sql.Timestamp.from(at))))
+                .thenReturn(List.of(a, b));
+        var assignment = source.read(current.attempt(), locked).activeAssignment();
+        assertEquals(new PickupInboundReconciliation.Revision(next.id(), 2), assignment.assignment());
+        assertEquals(driver, assignment.courierId());
+        assertEquals(2, source.lockScans(List.of(left.scanId(), right.scanId()).stream().sorted().toList()).size());
+    }
+
     @Test void onlyTheOriginalCommittedScanIdsCanBeUsedAndLateRevocationStopsReuse() {
         var revoked = new java.util.concurrent.atomic.AtomicBoolean();
         var adapter = new JdbcPickupReceivingSource(jdbc, target, tx, id -> {

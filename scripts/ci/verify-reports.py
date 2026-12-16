@@ -2055,6 +2055,7 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupReceivingSourceTests
     'aCollectedParcelNeverSynthesizesAnAbsentStationScan',
     'rejectsChangedHolderLaterLegAndMissingOrCrossShipmentRows',
     'requestAndStationMustMatchTheLockedRevisionBeforeProofDisclosure',
+    'reassignedProofBindsBothAssignmentFieldsAndTheNewCourierBeforeReceiving',
     'onlyTheOriginalCommittedScanIdsCanBeUsedAndLateRevocationStopsReuse',
     'foreignTransactionOrLostChangeLockCannotReachProofOrCommand',
 ]
