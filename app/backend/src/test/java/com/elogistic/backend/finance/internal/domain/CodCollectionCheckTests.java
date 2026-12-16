@@ -3,7 +3,6 @@ package com.elogistic.backend.finance.internal.domain;
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -16,25 +15,31 @@ class CodCollectionCheckTests {
     private final UUID shipment = randomUUID(), site = randomUUID(), courier = randomUUID(), key = randomUUID();
     private final Reference assignment = ref(), obligation = ref();
     private final Money amount = new Money(125000, "VND");
-    private final Terms terms = new Terms(obligation, shipment, amount, "test-v1");
     private final ReleasedParcel a = new ReleasedParcel(randomUUID(), randomUUID(), 2);
     private final ReleasedParcel b = new ReleasedParcel(randomUUID(), randomUUID(), 3);
     private final Delivery delivery = new Delivery(shipment, assignment, site, courier, List.of(a, b));
-    private final Pending pending = new Pending(terms, delivery, Set.of("test-method"));
-    private final Evidence proof = new Evidence(ref(), randomUUID(), randomUUID());
+    private final List<UUID> booked = List.of(a.parcelId(), b.parcelId());
+    private final Terms terms = new Terms(obligation, shipment, amount, "test-v1", booked);
+    private final Pending pending = new Pending(terms, delivery, Method.SIMULATED_CASH);
+    private final Reference attempt = ref();
+    private final ParcelPod first = new ParcelPod(a.parcelId(), randomUUID(), attempt, assignment, courier);
+    private final ParcelPod second = new ParcelPod(b.parcelId(), randomUUID(), attempt, assignment, courier);
+    private final Evidence proof = new Evidence(attempt, List.of(first, second));
     private final Confirmation original = command(key, terms, delivery, amount, proof);
 
     private static Reference ref() { return new Reference(randomUUID(), 1); }
     private static Reference next(Reference ref) { return new Reference(ref.id(), ref.version() + 1); }
     private static Confirmation command(UUID key, Terms terms, Delivery delivery, Money observed, Evidence proof) {
-        return new Confirmation(key, terms, delivery, observed, "test-method", proof);
+        return new Confirmation(key, terms, delivery, new CashAcknowledgement(observed, true), proof);
     }
     private Recorded recorded() { return new Recorded(randomUUID(), original, Instant.EPOCH); }
 
     @Test void fullCollectionRequiresMatchingServerTerms() {
         assertEquals(MATCH, compare(pending, original));
-        assertEquals(METHOD_NOT_ALLOWED, compare(new Pending(terms, delivery, Set.of("different")), original));
-        assertThrows(IllegalArgumentException.class, () -> new Pending(terms, delivery, Set.of()));
+        assertEquals(Method.SIMULATED_CASH, original.method());
+        assertThrows(NullPointerException.class, () -> new Pending(terms, delivery, null));
+        assertThrows(IllegalArgumentException.class, () ->
+                new Terms(obligation, shipment, new Money(1, "USD"), "test-v1", booked));
     }
 
     @Test void amountAndCurrencyAreExactAndPartialNeverClosesTheObligation() {
@@ -48,9 +53,9 @@ class CodCollectionCheckTests {
     }
 
     @Test void changedVersionPolicyOrClientReplacingBothAmountsCannotMatch() {
-        for (Terms other : List.of(new Terms(next(obligation), shipment, amount, "test-v1"),
-                new Terms(obligation, shipment, amount, "test-v2"),
-                new Terms(obligation, shipment, new Money(1, "VND"), "test-v1"))) {
+        for (Terms other : List.of(new Terms(next(obligation), shipment, amount, "test-v1", booked),
+                new Terms(obligation, shipment, amount, "test-v2", booked),
+                new Terms(obligation, shipment, new Money(1, "VND"), "test-v1", booked))) {
             assertEquals(STALE_TERMS, compare(pending, command(key, other, delivery, other.expected(), proof)));
         }
     }
@@ -62,53 +67,99 @@ class CodCollectionCheckTests {
                 new Delivery(shipment, assignment, randomUUID(), courier, List.of(a, b)),
                 new Delivery(shipment, next(assignment), site, courier, List.of(a, b)),
                 new Delivery(shipment, assignment, site, courier, List.of(otherRelease, b)),
-                new Delivery(shipment, assignment, site, courier, List.of(a, stale)),
-                new Delivery(shipment, assignment, site, courier, List.of(a)))) {
-            assertEquals(WRONG_DELIVERY, compare(pending, command(key, terms, other, amount, proof)));
+                new Delivery(shipment, assignment, site, courier, List.of(a, stale)))) {
+            assertEquals(WRONG_DELIVERY, compare(new Pending(terms, other, pending.method()), original));
         }
     }
 
     @Test void foreignShipmentAndDuplicateParcelCannotFormACollection() {
         assertThrows(IllegalArgumentException.class, () -> new Pending(
-                new Terms(obligation, randomUUID(), amount, "test-v1"), delivery, pending.methods()));
+                new Terms(obligation, randomUUID(), amount, "test-v1", booked), delivery, pending.method()));
         var duplicate = new ReleasedParcel(a.parcelId(), randomUUID(), 4);
         assertThrows(IllegalArgumentException.class, () -> new Delivery(shipment, assignment, site, courier, List.of(a, duplicate)));
         assertThrows(IllegalArgumentException.class, () -> new Delivery(shipment, assignment, site, courier, List.of()));
     }
 
     @Test void deliveryProofAloneCannotStandInForPaymentEvidence() {
-        assertThrows(IllegalArgumentException.class, () -> new Evidence(ref(), proof.podId(), proof.podId()));
-        assertThrows(IllegalArgumentException.class, () -> new Evidence(ref(), proof.podId(), null));
+        assertThrows(IllegalArgumentException.class, () -> new CashAcknowledgement(amount, false));
+        assertThrows(NullPointerException.class, () -> new Confirmation(key, terms, delivery, null, proof));
         assertThrows(NullPointerException.class, () -> command(key, terms, delivery, amount, null));
+        assertThrows(IllegalArgumentException.class, () -> new Recorded(first.podId(), original, Instant.EPOCH));
+        assertThrows(IllegalArgumentException.class, () -> new Recorded(attempt.id(), original, Instant.EPOCH));
+    }
+
+    @Test void partialReleasedLoadCannotAuthorizeCollectionEvenIfItsPodsMatch() {
+        var partial = new Delivery(shipment, assignment, site, courier, List.of(a));
+        assertThrows(IllegalArgumentException.class, () -> new Pending(terms, partial, pending.method()));
+        assertThrows(IllegalArgumentException.class, () ->
+                command(key, terms, partial, amount, new Evidence(attempt, List.of(first))));
+        assertThrows(IllegalArgumentException.class, () ->
+                new Terms(obligation, shipment, amount, "test-v1", List.of(a.parcelId(), a.parcelId())));
+        assertThrows(IllegalArgumentException.class, () ->
+                new Terms(obligation, shipment, amount, "test-v1", List.of()));
+        assertEquals(UNAVAILABLE, compare(Unavailable.INCOMPLETE, original));
+    }
+
+    @Test void everyBookedParcelNeedsOneDistinctAcceptedPod() {
+        assertThrows(IllegalArgumentException.class, () -> new Evidence(attempt, List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Evidence(attempt, List.of(first, first)));
+        var reused = new ParcelPod(b.parcelId(), first.podId(), attempt, assignment, courier);
+        assertThrows(IllegalArgumentException.class, () -> new Evidence(attempt, List.of(first, reused)));
+        var foreign = new ParcelPod(randomUUID(), randomUUID(), attempt, assignment, courier);
+        for (var pods : List.of(List.of(first), List.of(first, foreign), List.of(first, second, foreign)))
+            assertThrows(IllegalArgumentException.class, () ->
+                    command(key, terms, delivery, amount, new Evidence(attempt, pods)));
+    }
+
+    @Test void mixedAttemptCourierOrAssignmentCannotCompleteShipment() {
+        for (var other : List.of(new ParcelPod(b.parcelId(), second.podId(), next(attempt), assignment, courier),
+                new ParcelPod(b.parcelId(), second.podId(), ref(), assignment, courier),
+                new ParcelPod(b.parcelId(), second.podId(), attempt, next(assignment), courier),
+                new ParcelPod(b.parcelId(), second.podId(), attempt, assignment, randomUUID()))) {
+            assertThrows(IllegalArgumentException.class, () ->
+                    command(key, terms, delivery, amount, new Evidence(attempt, List.of(first, other))));
+        }
+    }
+
+    @Test void singleParcelStillRequiresIndependentCashAcknowledgement() {
+        var one = new Delivery(shipment, assignment, site, courier, List.of(a));
+        var due = new Terms(obligation, shipment, amount, "test-v1", List.of(a.parcelId()));
+        var request = command(key, due, one, amount, new Evidence(attempt, List.of(first)));
+        assertEquals(MATCH, compare(new Pending(due, one, pending.method()), request));
+        assertEquals(amount, new Recorded(randomUUID(), request, Instant.EPOCH).original().cash().received());
     }
 
     @Test void sameKeyAndBindingReplayThePersistedCollectionEvenWithReorderedItems() {
         var reversed = new Delivery(shipment, assignment, site, courier, List.of(b, a));
-        assertEquals(REPLAY, compare(recorded(), command(key, terms, reversed, amount, proof)));
+        assertEquals(REPLAY, compare(recorded(), command(key, terms, reversed, amount, new Evidence(attempt, List.of(second, first)))));
         assertThrows(IllegalArgumentException.class, () -> new Recorded(key, original, Instant.EPOCH));
     }
 
     @Test void changedProofAttemptOrAmountWithOriginalKeyConflicts() {
-        for (var changed : List.of(new Evidence(proof.attempt(), proof.podId(), randomUUID()),
-                new Evidence(proof.attempt(), randomUUID(), proof.collectionProofId()),
-                new Evidence(next(proof.attempt()), proof.podId(), proof.collectionProofId()))) {
+        var replacement = new ParcelPod(a.parcelId(), randomUUID(), attempt, assignment, courier);
+        var changedProof = new Evidence(attempt, List.of(replacement, second));
+        var later = next(attempt);
+        var changedAttempt = new Evidence(later, List.of(
+                new ParcelPod(a.parcelId(), first.podId(), later, assignment, courier),
+                new ParcelPod(b.parcelId(), second.podId(), later, assignment, courier)));
+        for (var changed : List.of(changedProof, changedAttempt)) {
             assertEquals(KEY_CONFLICT, compare(recorded(), command(key, terms, delivery, amount, changed)));
         }
         assertEquals(KEY_CONFLICT, compare(recorded(), command(key, terms, delivery, new Money(1, "VND"), proof)));
     }
 
     @Test void anotherKeyDoesNotReopenAnAlreadyCollectedObligation() {
-        var other = new Terms(next(obligation), shipment, amount, "test-v1");
+        var other = new Terms(next(obligation), shipment, amount, "test-v1", booked);
         assertEquals(ALREADY_COLLECTED, compare(recorded(), command(randomUUID(), other, delivery, amount, proof)));
         assertEquals(UNAVAILABLE, compare(recorded(), command(randomUUID(),
-                new Terms(ref(), shipment, amount, "test-v1"), delivery, amount, proof)));
+                new Terms(ref(), shipment, amount, "test-v1", booked), delivery, amount, proof)));
     }
 
     @Test void missingEvidenceAndMissingSourceNeverYieldPayment() {
         assertEquals(UNAVAILABLE, compare(null, original));
         assertEquals(UNAVAILABLE, compare(pending, null));
         for (var reason : Unavailable.values()) assertEquals(UNAVAILABLE, compare(reason, original));
-        assertFalse(original.toString().contains(proof.podId().toString()));
+        assertFalse(original.toString().contains(first.podId().toString()));
         assertFalse(recorded().toString().contains("125000"));
     }
 }

@@ -6,6 +6,10 @@ DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
 BE: Collection contract trước L015; remittance/allocation/shift/variance.
 
+[Quy tắc Business COD](spec.md#thu-hộ-business-bằng-tiền-mặt-mô-phỏng) được biểu diễn qua [CourierCodCollections](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CourierCodCollections.java). Finance lấy số tiền và phiên bản từ nghĩa vụ COD, Orders xác minh tập kiện gốc và POD, Dispatch xác minh phân công, xuất giao và holder. Workflow phải ghép các nguồn trên cùng giao dịch được cấp quyền, kiểm tra lại tới commit. `Evidence.attempt` là tham chiếu chung cho lần giao của vận đơn, cần nguồn thật liên kết từng POD. Không gộp các lần giao độc lập dựa trên thời gian hoặc Courier trùng nhau. Giữ nguyên luồng hoàn tất non-COD theo từng kiện.
+
+`Pending` chỉ xuất hiện khi đã xác minh phạm vi Business, policy, phương thức và nguồn hiện hành. Thiếu kiện trả `INCOMPLETE`, thiếu nguồn trả `SOURCE_UNAVAILABLE`. Cả hai chặn thu và hoàn tất. `CodCollectionCheck.MATCH` chỉ xác nhận dữ liệu đã đối chiếu khớp. Provider còn phải xác minh nguồn, giữ khóa theo nghĩa vụ và khóa lệnh, bảo đảm tính duy nhất, ghi nguyên tử với giờ máy chủ và khôi phục biên nhận gốc sau khi kiểm quyền. Các kiểu Java nội bộ không phải DTO công khai hoặc bằng chứng quyền.
+
 FE: Courier COD due/submit; Cashier count/confirm/close; Manager giám sát; source app/frontend/web, native app/frontend/shipper-mobile chỉ khi applicable.
 
 Data: Finance liability/receipt/allocation/ledger. Một artifact/chín domain; domain api/internal, workflow chỉ public API. Identity không phụ thuộc compile-time vòng sang Merchant; authority bridge phải được review trước code; không sửa ArchUnit để cho import nội bộ.

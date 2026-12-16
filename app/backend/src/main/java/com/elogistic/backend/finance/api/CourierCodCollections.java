@@ -1,15 +1,15 @@
 package com.elogistic.backend.finance.api;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
 /**
  * Finance boundary for a full COD collection. Internal, not an HTTP DTO.
- * No payment method, permission, storage, runtime implementation or activation is implied.
+ * Business COD V1. No permission, storage, runtime implementation or activation is implied.
  */
 public interface CourierCodCollections {
     record Reference(UUID id, long version) {
@@ -29,12 +29,19 @@ public interface CourierCodCollections {
     }
 
     /** Immutable terms for this Shipment, independent of shipping charges and declared value. */
-    record Terms(Reference obligation, UUID shipmentId, Money expected, String policyVersion) {
+    record Terms(Reference obligation, UUID shipmentId, Money expected, String policyVersion,
+                 List<UUID> bookedParcelIds) {
         public Terms {
             Objects.requireNonNull(obligation);
             requireId(shipmentId);
             Objects.requireNonNull(expected);
             requireCode(policyVersion);
+            if (!"VND".equals(expected.currency())) throw new IllegalArgumentException("COD_CURRENCY_INVALID");
+            bookedParcelIds = List.copyOf(bookedParcelIds);
+            bookedParcelIds.forEach(CourierCodCollections::requireId);
+            if (bookedParcelIds.isEmpty() || bookedParcelIds.stream().distinct().count() != bookedParcelIds.size())
+                throw new IllegalArgumentException("COD_BOOKED_SET_INVALID");
+            bookedParcelIds = bookedParcelIds.stream().sorted().toList();
         }
     }
 
@@ -57,41 +64,70 @@ public interface CourierCodCollections {
             parcels = List.copyOf(parcels);
             if (parcels.isEmpty() || parcels.stream().map(ReleasedParcel::parcelId).distinct().count() != parcels.size())
                 throw new IllegalArgumentException("COD_LOAD_INVALID");
-            parcels = parcels.stream().sorted(java.util.Comparator.comparing(ReleasedParcel::parcelId)).toList();
+            parcels = parcels.stream().sorted(Comparator.comparing(ReleasedParcel::parcelId)).toList();
         }
     }
 
-    /** A separate collection proof is mandatory. IDs alone never verify either kind of evidence. */
-    record Evidence(Reference attempt, UUID podId, UUID collectionProofId) {
+    /** Verified by Orders against the actual released load. No photo, object key or private URL. */
+    record ParcelPod(UUID parcelId, UUID podId, Reference attempt, Reference assignment, UUID courierId) {
+        public ParcelPod {
+            requireId(parcelId);
+            requireId(podId);
+            Objects.requireNonNull(attempt);
+            Objects.requireNonNull(assignment);
+            requireId(courierId);
+        }
+        @Override public String toString() { return "CodParcelPod[redacted]"; }
+    }
+
+    /** POD support for the same delivery attempt. Never proof of cash collection. */
+    record Evidence(Reference attempt, List<ParcelPod> pods) {
         public Evidence {
             Objects.requireNonNull(attempt);
-            requireId(podId);
-            requireId(collectionProofId);
-            if (podId.equals(collectionProofId)) throw new IllegalArgumentException("COD_DISTINCT_PROOF_REQUIRED");
+            pods = List.copyOf(pods);
+            if (pods.isEmpty() || pods.stream().anyMatch(p -> !attempt.equals(p.attempt()))
+                    || pods.stream().map(ParcelPod::podId).distinct().count() != pods.size()
+                    || pods.stream().map(ParcelPod::parcelId).distinct().count() != pods.size())
+                throw new IllegalArgumentException("COD_POD_SET_INVALID");
+            pods = pods.stream().sorted(Comparator.comparing(ParcelPod::parcelId)).toList();
         }
+        @Override public String toString() { return "CodEvidence[redacted]"; }
     }
 
-    /** Full original binding for comparison, constructed server-side after resolving the request. */
-    record Confirmation(UUID key, Terms terms, Delivery delivery, Money observed, String method, Evidence evidence) {
+    enum Method { SIMULATED_CASH }
+
+    /** Explicit acknowledgement of the observed amount, separate from delivery confirmation. */
+    record CashAcknowledgement(Money received, boolean confirmed) {
+        public CashAcknowledgement {
+            Objects.requireNonNull(received);
+            if (!confirmed) throw new IllegalArgumentException("COD_ACK_REQUIRED");
+        }
+        @Override public String toString() { return "CodCashAcknowledgement[redacted]"; }
+    }
+
+    /** Construct only after resolving authenticated server facts and explicit Courier input. */
+    record Confirmation(UUID key, Terms terms, Delivery delivery, CashAcknowledgement cash, Evidence evidence) {
         public Confirmation {
             requireId(key);
             requireShipment(terms, delivery);
-            Objects.requireNonNull(observed);
-            requireCode(method);
+            Objects.requireNonNull(cash);
             Objects.requireNonNull(evidence);
+            if (!terms.bookedParcelIds().equals(evidence.pods().stream().map(ParcelPod::parcelId).toList())
+                    || evidence.pods().stream().anyMatch(p -> !delivery.assignment().equals(p.assignment())
+                        || !delivery.courierId().equals(p.courierId())))
+                throw new IllegalArgumentException("COD_POD_BINDING_INVALID");
         }
+        public Method method() { return Method.SIMULATED_CASH; }
         @Override public String toString() { return "CodConfirmation[redacted]"; }
     }
 
     sealed interface Result permits Pending, Recorded, Unavailable {}
 
-    /** Only a verified PENDING_COLLECTION with no other payment, dispute or partial collection. */
-    record Pending(Terms terms, Delivery delivery, Set<String> methods) implements Result {
+    /** Current versioned policy must positively authorize Business simulated cash before issuance. */
+    record Pending(Terms terms, Delivery delivery, Method method) implements Result {
         public Pending {
             requireShipment(terms, delivery);
-            methods = Set.copyOf(methods);
-            if (methods.isEmpty()) throw new IllegalArgumentException("COD_METHOD_REQUIRED");
-            methods.forEach(CourierCodCollections::requireCode);
+            Objects.requireNonNull(method);
         }
         @Override public String toString() { return "PendingCod[redacted]"; }
     }
@@ -101,7 +137,9 @@ public interface CourierCodCollections {
         public Recorded {
             requireId(collectionId);
             Objects.requireNonNull(collectedAt);
-            if (collectionId.equals(original.key()) || !original.terms().expected().equals(original.observed()))
+            if (collectionId.equals(original.key()) || collectionId.equals(original.evidence().attempt().id())
+                    || original.evidence().pods().stream().anyMatch(p -> collectionId.equals(p.podId()))
+                    || !original.terms().expected().equals(original.cash().received()))
                 throw new IllegalArgumentException("COD_RECEIPT_INVALID");
         }
         @Override public String toString() { return "RecordedCod[redacted]"; }
@@ -114,7 +152,7 @@ public interface CourierCodCollections {
         void requireCurrent(Object resource);
         /** Check release, current custody, assignment, Shipment and complete authorized set. */
         void requireDelivery(Delivery delivery);
-        /** Verify both independent proofs and current attempt in the owning completion transaction. */
+        /** Verify the separate cash acknowledgement and each accepted POD for the same current attempt. */
         void requireEvidence(Confirmation confirmation);
         /** Only the original actor with current receipt scope, even when live custody has already ended. */
         void requireReceipt(Recorded receipt);
@@ -135,6 +173,8 @@ public interface CourierCodCollections {
      * Resolve original key and obligation under lock. Reauthorize the original receipt
      * before replay, never fetch it from caller facts. Otherwise recheck the exact
      * Delivery, independent payment evidence and current pending terms through commit.
+     * A partial Shipment is INCOMPLETE and requires exception handling, never a
+     * collection or completion. Issue a separate collection receipt with server UTC time.
      * Persist the server amount, collection, Courier liability and audit once in the
      * same physical transaction as delivery/POD and tracking. Unique per obligation
      * and scoped key. No remittance, settlement, or external I/O.
@@ -144,6 +184,8 @@ public interface CourierCodCollections {
     private static void requireShipment(Terms terms, Delivery delivery) {
         if (!terms.shipmentId().equals(delivery.shipmentId()))
             throw new IllegalArgumentException("COD_SHIPMENT_MISMATCH");
+        if (!terms.bookedParcelIds().equals(delivery.parcels().stream().map(ReleasedParcel::parcelId).toList()))
+            throw new IllegalArgumentException("COD_INCOMPLETE_DELIVERY");
     }
 
     private static void requireCode(String value) {

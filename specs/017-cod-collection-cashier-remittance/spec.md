@@ -12,6 +12,15 @@ Hard minimum contracts: L011, L018. Consumer/soft: L015. Hard là dependency ch�
 
 Blockers trước first use: DEC-19; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
 
+### Thu hộ Business bằng tiền mặt mô phỏng
+
+Quyết định của Nam ngày 16/12/2026 cho BC-075 và BC-225, chỉ LOCAL/TEST. Mỗi vận đơn Business COD được thu **đúng một lần, đủ số VND** theo nghĩa vụ Finance và phiên bản chính sách hiện hành. Giữ nguyên cước vận chuyển, giá trị khai báo và các vận đơn non-COD.
+
+- Trong cùng lần giao, đúng Courier phải giữ và giao đủ các kiện của vận đơn. Đối chiếu danh sách gốc từ Booking với các kiện đã xuất giao và từng POD đã được chấp nhận. Mỗi kiện cần một POD riêng. Nếu thiếu kiện, chặn hoàn tất và chuyển sang xử lý ngoại lệ. Không thu một phần, tự tạo lần giao khác hoặc tự đổi custody.
+- Courier xem số phải thu ở chế độ chỉ đọc và xác nhận rõ số tiền mặt mô phỏng đã nhận. Chặn nếu chưa xác nhận hoặc sai số tiền, tiền tệ, phân công, lần giao hay bằng chứng. POD và thao tác xác nhận giao không chứng minh đã thu.
+- Máy chủ ghi biên nhận thu riêng gồm nghĩa vụ, vận đơn, Courier, phân công và phiên bản, lần giao, các cặp kiện/POD, số tiền, phương thức, thời điểm UTC và phiên bản chính sách. Cùng giao dịch với nghĩa vụ Courier, hoàn tất giao và audit. Khi mất phản hồi, kiểm quyền hiện tại và đọc lại biên nhận theo khóa gốc. Cùng khóa khác nội dung phải báo xung đột. Khóa mới không cho phép thu lần nữa.
+- Biên nhận chỉ chứng minh đã thu. Quyết định chưa chốt nộp tiền, đối soát, tranh chấp hay quyết toán trong DEC-19. Không cấp quyền DB, IAM, mở phiên hoặc thanh toán thật.
+
 ## Requirements và acceptance từng BC
 
 ### REQ-V3-BC-014 — Xem COD thuộc Merchant

@@ -8,7 +8,7 @@ public final class CodCollectionCheck {
 
     public enum ResultCode {
         MATCH, REPLAY, ALREADY_COLLECTED, KEY_CONFLICT, STALE_TERMS, WRONG_DELIVERY,
-        AMOUNT_MISMATCH, METHOD_NOT_ALLOWED, UNAVAILABLE
+        AMOUNT_MISMATCH, UNAVAILABLE
     }
 
     /**
@@ -28,8 +28,7 @@ public final class CodCollectionCheck {
         if (!(source instanceof Pending pending)) return ResultCode.UNAVAILABLE;
         if (!pending.delivery().equals(command.delivery())) return ResultCode.WRONG_DELIVERY;
         if (!pending.terms().equals(command.terms())) return ResultCode.STALE_TERMS;
-        if (!pending.terms().expected().equals(command.observed())) return ResultCode.AMOUNT_MISMATCH;
-        if (!pending.methods().contains(command.method())) return ResultCode.METHOD_NOT_ALLOWED;
+        if (!pending.terms().expected().equals(command.cash().received())) return ResultCode.AMOUNT_MISMATCH;
         return ResultCode.MATCH;
     }
 }
