@@ -12,7 +12,7 @@ import java.util.UUID;
 
 import static com.elogistic.backend.orders.api.PickupRequestReads.Purpose.COLLECTION;
 
-/** CUR-05. Review one new command after original-key recovery. No result is a receipt. */
+/** CUR-05. Review is a precondition only. Submit verifies an original receipt before returning. */
 public final class PickupCollection {
     private PickupCollection() {}
 
@@ -58,10 +58,6 @@ public final class PickupCollection {
          * Verify current Coverage, Site, slot and the complete non-COD load before issuing Open.
          * Retain private checks including server time through commit. */
         Open lockOpen(Object resource, Target target);
-
-        /** Delegate to Orders inside this exact COLLECTION callback. Never retain the view,
-         * synthesize a barcode or accept a hash based on format alone. */
-        void requireRecordedCollectionScan(PickupRequestReads.View view, Object resource, Recorded scan);
     }
 
     public enum Decision {
@@ -120,7 +116,7 @@ public final class PickupCollection {
                     var open = source.lockOpen(resource, target);
                     requireAccess(source, resource, target);
                     view.requireCurrent(resource);
-                    checked = check(source, view, resource, target, live, open, command);
+                    checked = check(view, resource, target, live, open, command);
                 }
             }
             view.requireCurrent(resource);
@@ -136,7 +132,7 @@ public final class PickupCollection {
         source.requireCurrent(resource, COLLECTION, target.request(), target.station().id());
     }
 
-    private static Decision check(Source source, PickupRequestReads.View view, Object resource, Target target,
+    private static Decision check(PickupRequestReads.View view, Object resource, Target target,
                                   Snapshot live, Open open, Command command) {
         if (open == null || open.scans() == null || open.serverTime() == null || open.startedAt() == null
                 || open.possession() == null || open.possession() == Possession.UNAVAILABLE)
@@ -153,16 +149,14 @@ public final class PickupCollection {
                     || !ids.add(scan.id()) || !remaining.remove(scan.parcel())) return Decision.UNAVAILABLE;
         }
         // Stored observations must still match the original Booking. Never rebuild a scan from an ID.
-        if (command instanceof Confirm && remaining.isEmpty()) {
-            for (var scan : open.scans()) {
-                try {
-                    source.requireRecordedCollectionScan(view, resource, scan);
-                    view.requireCurrent(resource);
-                } catch (IllegalArgumentException mismatch) {
-                    if (!"PICKUP_SCAN_MISMATCH".equals(mismatch.getMessage())) throw mismatch;
-                    return Decision.UNAVAILABLE;
-                }
+        for (var scan : open.scans()) {
+            try {
+                view.requireRecordedCollectionScan(resource, scan.parcel(), scan.labelSha256());
+            } catch (IllegalArgumentException mismatch) {
+                if (!"PICKUP_SCAN_MISMATCH".equals(mismatch.getMessage())) throw mismatch;
+                return Decision.UNAVAILABLE;
             }
+            view.requireCurrent(resource);
         }
         return switch (command) {
             case Scan scan -> {

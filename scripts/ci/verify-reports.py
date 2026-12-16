@@ -1933,6 +1933,9 @@ REQUIRED[BASE + 'dispatch.internal.domain.DeliveryFailureSiteScopeTests'] = [
     'commitCheckRejectsExpiryRevocationReissueOrChangedAssignment',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
+    'recordedScansMatchOnlyExactLabelsAndNeverReplaceRawScans',
+    'recordedChecksEnforcePurposePhysicalResourceThreadAndLifetime',
+    'recordedChecksRejectChangedAuthorityOrSourceBeforeReturning',
     'verifiedCollectionMatchesBothOriginalLabelsBeforeCustody',
     'rejectsForeignShipmentSubstitutionAndNonCanonicalBarcodesUniformly',
     'assignmentReceivingAndOlderViewsDoNotGrantScanAuthority',
@@ -1967,6 +1970,9 @@ REQUIRED[BASE + 'dispatch.internal.application.PickupCollectionTests'] = [
     'serverWindowIncludesStartAndExcludesEndForEveryCommand',
     'confirmationRechecksBothOriginalLabelDigestsWithoutRawCodes',
     'staleAuthorityDuringStoredLabelReviewPreventsConfirmation',
+    'unavailableRecordedProviderNeverFallsBackToRawLabelsOrAppends',
+    'wrongStoredDigestOnPartialLoadStopsBeforeCheckingNextBarcode',
+    'originalIdsWithReplacedLabelCannotProduceACollectionReceipt',
     'forgedOrReusedScanRecordsInvalidateTheWholeLoad',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.PickupCommandHistoryTests'] = [

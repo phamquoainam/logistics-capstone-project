@@ -146,7 +146,13 @@ Chỉ cho phép ghi nhận thực nhận khi Courier xác nhận, chưa có ngư
 
 PickupCollection.submit tra lịch sử theo khóa gốc trước khi xét thao tác mới. Gửi lại lệnh khớp chỉ trả biên nhận cũ. Khóa mới đã xác minh phải qua kiểm tra hiện hành, ghi rồi đọc lại đúng kết quả trên cùng giao dịch. Sai biên nhận, quyền bị thu hồi hoặc mất nguồn phải rollback. Không được hiển thị thành công trước khi commit.
 
-Khi xác nhận, kiểm từng mã băm SHA-256 của lượt quét đã lưu với đúng cặp kiện và Shipment trong callback COLLECTION. [Đã yêu cầu Nam nối Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7760131924). Hiện chỉ có bộ kiểm thử cho phần đối chiếu mã băm và kho lệnh. Chưa có provider PostgreSQL, kiểm tra tranh chấp thật hoặc ứng dụng kết nối API này.
+Sau khi mở lại, [Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7760818684) đối chiếu từng SHA-256 đã lưu với đúng cặp kiện và Shipment ngay trong callback COLLECTION. Kiểm cả lượt quét dở trước khi nhận mã tiếp theo. Mã bị thay hoặc thiếu provider phải chặn trước khi ghi. Lượt quét mới vẫn dùng mã gốc. Trạm dùng quyền RECEIVING riêng theo [OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7761040704).
+
+Đã kiểm trên Java với kho lệnh thử. [Khóa request](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7761300709) đã kiểm riêng trên PostgreSQL 18. Còn V88, V89 và kiểm đồng thời trên nghiệp vụ thật, API và Android.
+
+### Lô dùng chung với nhóm
+
+Theo [Roles & Demo Data Pack V2](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7761262505), NET-0055 kiểm yêu cầu chờ lấy, NET-0064 kiểm nhận tại trạm. APD-003 là lô Business Pickup hai kiện riêng. Dùng đúng namespace, phiên bản đã đặt, Courier và quyền trạm được cấp trên target. Giữ APD-001 cho Nam. Danh bạ và đầu vào ngoại tuyến không thay thế quyền, lượt quét hoặc chứng cứ.
 
 Triết giữ [V89 sau V88 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757716611) cho DSP-02/CUR-05. Hoàng phụ trách nhận về trạm ở V90. Đã kiểm SOURCE/TEST. Còn nguồn giao dịch CUS-06, lưu trữ, IAM hiện hành, API, thao tác Android và biên nhận thật của trạm. Kết quả đối chiếu đủ tập chưa phải biên nhận.
 

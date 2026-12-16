@@ -30,14 +30,7 @@ class PickupCollectionTests implements Store, PickupRequestReads {
     private Open open = active(List.of(first, second));
     private boolean revoked, revokeOnScan;
     private int scans, locks, digestChecks;
-    @Override public void requireRecordedCollectionScan(View view, Object resource, Recorded scan) {
-        view.requireCurrent(resource);
-        assertTrue(locks > 0);
-        digestChecks++;
-        if (!PickupCommandHistory.labelHash(label(scan.parcel())).equals(scan.labelSha256()))
-            throw new IllegalArgumentException("PICKUP_SCAN_MISMATCH");
-        revoked = revokeOnScan;
-    }
+    private boolean legacy;
 
     private static Recorded recorded(UUID id, Target target, Binding parcel, Instant at) {
         return new Recorded(id, target, parcel, at, PickupCommandHistory.labelHash(label(parcel)));
@@ -71,6 +64,19 @@ class PickupCollectionTests implements Store, PickupRequestReads {
         return callback.apply(new View() {
             public Result result() { return orders; }
             public void requireCurrent(Object resource) { access.requireCurrent(resource, Purpose.COLLECTION, id, booked.station().id()); }
+            public void requireRecordedCollectionScan(Object resource, Binding expected, String digest) {
+                if (legacy) {
+                    View.super.requireRecordedCollectionScan(resource, expected, digest);
+                    return;
+                }
+                requireCurrent(resource);
+                assertTrue(locks > 0);
+                assertTrue(booked.parcels().contains(expected));
+                digestChecks++;
+                if (!PickupCommandHistory.labelHash(label(expected)).equals(digest))
+                    throw new IllegalArgumentException("PICKUP_SCAN_MISMATCH");
+                revoked = revokeOnScan;
+            }
             public void requireCollectionScan(Object resource, Binding expected, String code) {
                 requireCurrent(resource);
                 assertTrue(booked.parcels().contains(expected));
@@ -266,6 +272,30 @@ class PickupCollectionTests implements Store, PickupRequestReads {
         revokeOnScan = true;
         assertThrows(SecurityException.class, () -> check(confirm));
         assertEquals(1, digestChecks);
+    }
+
+    @Test void unavailableRecordedProviderNeverFallsBackToRawLabelsOrAppends() {
+        legacy = true;
+        assertEquals("PICKUP_SCAN_UNAVAILABLE",
+                assertThrows(IllegalStateException.class, () -> submit(confirm)).getMessage());
+        assertEquals(0, writes);
+        assertEquals(0, scans);
+    }
+
+    @Test void wrongStoredDigestOnPartialLoadStopsBeforeCheckingNextBarcode() {
+        var wrong = new Recorded(first.id(), task, a, start, second.labelSha256());
+        open = active(List.of(wrong));
+        assertEquals(UNAVAILABLE, check(new Scan(b, label(b))));
+        assertEquals(1, digestChecks);
+        assertEquals(0, scans);
+    }
+
+    @Test void originalIdsWithReplacedLabelCannotProduceACollectionReceipt() {
+        var wrong = new Recorded(second.id(), task, b, now, first.labelSha256());
+        open = active(List.of(first, wrong));
+        assertThrows(IllegalStateException.class, () -> submit(confirm));
+        assertEquals(2, digestChecks);
+        assertEquals(0, writes);
     }
 
     @Test void forgedOrReusedScanRecordsInvalidateTheWholeLoad() {
