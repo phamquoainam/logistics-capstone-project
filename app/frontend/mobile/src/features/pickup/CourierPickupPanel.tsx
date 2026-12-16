@@ -266,7 +266,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
     {view.error && <Text accessibilityRole="alert" style={styles.error}>{view.error}</Text>}
     {!view.rows.length && <Text style={styles.text}>Chưa có lượt quét được lưu.</Text>}
     {view.rows.map((row, index) => <View style={styles.row} key={row.lookup.operationKey}>
-      <Text style={styles.label}>Lượt quét {index + 1}{row.outcome.state === 'CONFLICT' ? ' cần đối soát' : ''}</Text>
+      <Text style={styles.label}>Lượt quét {index + 1}/{view.rows.length}{row.outcome.state === 'CONFLICT' ? ' cần đối soát' : ''}</Text>
       <Text style={styles.text}>Đã lưu trên máy lúc {new Date(row.created).toLocaleString('vi-VN')}</Text>
       <Text style={styles.code}>Số lần đối soát {row.attempts}</Text>
       {row.outcome.state === 'ACK' ? <Text accessibilityLiveRegion="polite" style={styles.text}>
@@ -275,6 +275,8 @@ export function CourierPickupPanel({ service, sites }: Props) {
           ? <Text accessibilityRole="alert" style={styles.error}>{conflicts[row.outcome.reason]} Giữ lại để đối soát với trạm.</Text>
           : <Text style={styles.text}>Chờ đồng bộ · Máy chủ chưa xác nhận.</Text>}
         <Action title={row.outcome.state === 'CONFLICT' ? 'Tra biên nhận gốc' : 'Kiểm tra và đồng bộ'}
+          testID={view.rows.length === 1 && row.outcome.state === 'PENDING_SYNC' && row.attempts === 0
+            ? 'pickup-sync-single' : undefined}
           onPress={() => void queueView(row)} />
       </>}
     </View>)}

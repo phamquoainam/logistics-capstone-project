@@ -284,6 +284,24 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
+  it('counts even off-screen scans and never marks one of two as a single sync target', async () => {
+    const fresh = { ...response(), parcels: [4, 5].map(n => ({ parcelId: id(n), scanId: null })) };
+    const { screen, fetchImpl } = await mount(fresh, new PickupScanQueue(journal().store));
+    for (const n of [4, 5]) {
+      await fireEvent.press(await screen.findByText('Quét để gửi sau'));
+      await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+      mockKey.mockReturnValueOnce(id(10 + n));
+      mockLabels.mockResolvedValueOnce([label(n)]);
+      await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+    }
+    await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
+    expect(await screen.findByText('Lượt quét 1/2')).toBeOnTheScreen();
+    expect(screen.getByText('Lượt quét 2/2')).toBeOnTheScreen();
+    expect(screen.getAllByText('Kiểm tra và đồng bộ')).toHaveLength(2);
+    expect(screen.queryByTestId('pickup-sync-single')).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps an offline label pending until explicit sync returns its exact receipt', async () => {
     const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
     await fireEvent.press(screen.getByText('Quét để gửi sau'));
@@ -295,12 +313,15 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(screen.queryByText('Xác nhận đã lấy')).toBeNull();
     await fireEvent.press(screen.getByText('Hàng đợi quét nhãn'));
     await screen.findByText(/Chờ đồng bộ/);
+    expect(screen.getByText('Lượt quét 1/1')).toBeOnTheScreen();
+    expect(screen.getByTestId('pickup-sync-single')).toBeOnTheScreen();
     expect(screen.queryByText('Địa chỉ lấy hàng')).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     fetchImpl.mockImplementationOnce(client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404).fetchImpl)
       .mockImplementationOnce(client(response()).fetchImpl).mockImplementationOnce(client(scanned).fetchImpl);
     await fireEvent.press(screen.getByText('Kiểm tra và đồng bộ'));
     expect(await screen.findByText(/Máy chủ đã ghi nhận quét/)).toBeOnTheScreen();
+    expect(screen.queryByTestId('pickup-sync-single')).toBeNull();
     expect(screen.queryByText('Kiểm tra và đồng bộ')).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(5);
   });

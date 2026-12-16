@@ -171,6 +171,9 @@ class _Android:
     def tap(self, name, scroll=False):
         require(name in _ACTIONS or _control_id(name))
         node = self.wait(name, scroll=scroll, _action=True)
+        if name == "Kiểm tra và đồng bộ":
+            # Never choose a row by visible text alone after a scroll or refresh.
+            require(key(node) == "pickup-sync-single")
         left, top, right, bottom = _bounds(node)
         self.guard(True)
         self._shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))

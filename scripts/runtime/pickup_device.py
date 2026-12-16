@@ -307,7 +307,8 @@ class PickupDevice:
             if matches:
                 require(len(matches) == 1 and re.search(r"\d+:\d\d", matches[0][len(prefix):]))
                 require(sum(s.startswith("Máy chủ đã ghi nhận quét lúc ") for s in labels) == int(recorded))
-                require([s for s in labels if s.startswith("Lượt quét ")] == ["Lượt quét 1"])
+                # Android can omit off-screen rows. Require the panel's full queue size.
+                require([s for s in labels if s.startswith("Lượt quét ")] == ["Lượt quét 1/1"])
                 count = "Số lần đối soát " + ("1" if recorded else "0")
                 require([s for s in labels if s.startswith("Số lần đối soát ")] == [count])
                 require(labels.count("Chờ đồng bộ · Máy chủ chưa xác nhận.") == int(not recorded))

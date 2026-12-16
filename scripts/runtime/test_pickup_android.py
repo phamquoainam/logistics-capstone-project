@@ -160,6 +160,20 @@ class BoundAndroid(TestCase):
         self.assertEqual([["tap", "70", "100"], ["tap", "70", "100"],
                           ["swipe", "360", "435", "360", "998", "300"]], self.actions)
 
+    def test_visible_sync_text_alone_cannot_select_one_of_multiple_queued_labels(self):
+        self.ui.installed()
+        self.frames = [snapshot("Kiểm tra và đồng bộ")]
+        self.assertRaises(PickupDeviceError, self.ui.tap, "Kiểm tra và đồng bộ")
+        self.assertEqual([], self.actions)
+
+    def test_only_the_single_pending_control_can_start_sync(self):
+        self.ui.installed()
+        frame = fromstring(snapshot("Kiểm tra và đồng bộ"))
+        frame[0][0].set("resource-id", APP + ":id/pickup-sync-single")
+        self.frames = [tostring(frame, encoding="utf-8")]
+        self.ui.tap("Kiểm tra và đồng bộ")
+        self.assertEqual([["tap", "70", "100"]], self.actions)
+
     def test_no_collection_login_permission_or_ambiguous_tap(self):
         self.ui.installed()
         for name in ["Xác nhận đã lấy", "Đăng nhập", "permission_allow_one_time_button", "pickup-task-invalid"]:
