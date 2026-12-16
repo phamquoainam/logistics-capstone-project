@@ -129,21 +129,21 @@ public final class CourierDeliveryCompletionHttp {
     private static String parameter(HttpServletRequest http,String name){var values=http.getParameterValues(name);if(values==null||values.length!=1)throw problem(400,"VALIDATION_FAILED");return values[0];}
     private static void noQuery(HttpServletRequest http){if(!http.getParameterMap().isEmpty())throw problem(400,"VALIDATION_FAILED");}
     private static void noBody(HttpServletRequest http){try{if(http.getHeader("Transfer-Encoding")!=null||http.getInputStream().read()!=-1)throw problem(400,"VALIDATION_FAILED");}catch(IOException e){throw problem(503,"SOURCE_UNAVAILABLE");}}
-    private static JsonNode body(HttpServletRequest http,Set<String> fields){
+    static JsonNode body(HttpServletRequest http,Set<String> fields){
         noQuery(http);byte[] bytes;
         try{bytes=http.getInputStream().readNBytes(65537);}catch(IOException e){throw problem(503,"SOURCE_UNAVAILABLE");}
         if(bytes.length==0||bytes.length>65536)throw problem(400,"VALIDATION_FAILED");JsonNode value;
         try{value=JSON.readTree(bytes);}catch(RuntimeException e){throw problem(400,"VALIDATION_FAILED");}
         if(value==null||!value.isObject()||!value.propertyNames().equals(fields))throw problem(400,"VALIDATION_FAILED");return value;
     }
-    private static String text(JsonNode node){if(node==null||!node.isString())throw problem(400,"VALIDATION_FAILED");return node.asString();}
-    private static long integer(JsonNode node){if(node==null||!node.isIntegralNumber()||!node.canConvertToLong()||node.longValue()<1||node.longValue()>9007199254740991L)throw problem(400,"VALIDATION_FAILED");return node.longValue();}
+    static String text(JsonNode node){if(node==null||!node.isString())throw problem(400,"VALIDATION_FAILED");return node.asString();}
+    static long integer(JsonNode node){if(node==null||!node.isIntegralNumber()||!node.canConvertToLong()||node.longValue()<1||node.longValue()>9007199254740991L)throw problem(400,"VALIDATION_FAILED");return node.longValue();}
     private static long number(String value){
         if(value==null||!value.matches("[1-9][0-9]{0,15}"))throw problem(400,"VALIDATION_FAILED");
         long result=Long.parseLong(value);if(result>9007199254740991L)throw problem(400,"VALIDATION_FAILED");return result;
     }
-    private static UUID uuid(String value){try{UUID id=UUID.fromString(value);if(!id.toString().equals(value)||id.equals(new UUID(0,0)))throw new IllegalArgumentException();return id;}catch(IllegalArgumentException e){throw problem(400,"VALIDATION_FAILED");}}
+    static UUID uuid(String value){try{UUID id=UUID.fromString(value);if(!id.toString().equals(value)||id.equals(new UUID(0,0)))throw new IllegalArgumentException();return id;}catch(IllegalArgumentException e){throw problem(400,"VALIDATION_FAILED");}}
     private static String single(HttpServletRequest http,String name){var values=Collections.list(http.getHeaders(name));if(values.size()>1)throw problem(400,"VALIDATION_FAILED");return values.isEmpty()?null:values.getFirst();}
-    private static UUID key(HttpServletRequest http){String value=single(http,"Idempotency-Key");if(value==null)throw problem(400,"VALIDATION_FAILED");return uuid(value);}
-    private static long expected(HttpServletRequest http){String value=single(http,"If-Match");if(value==null)throw problem(428,"PRECONDITION_REQUIRED");if(!value.matches("\"[1-9][0-9]{0,15}\""))throw problem(400,"VALIDATION_FAILED");return number(value.substring(1,value.length()-1));}
+    static UUID key(HttpServletRequest http){String value=single(http,"Idempotency-Key");if(value==null)throw problem(400,"VALIDATION_FAILED");return uuid(value);}
+    static long expected(HttpServletRequest http){String value=single(http,"If-Match");if(value==null)throw problem(428,"PRECONDITION_REQUIRED");if(!value.matches("\"[1-9][0-9]{0,15}\""))throw problem(400,"VALIDATION_FAILED");return number(value.substring(1,value.length()-1));}
 }

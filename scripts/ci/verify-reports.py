@@ -2085,6 +2085,12 @@ REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
     'falseAttestationAndUnavailableOwningSourceNeverInventNoneOrTerminalFacts',
 ]
 
+REQUIRED[BASE + 'workflow.internal.web.CourierCodSubmissionTests'] = [
+    'bindsServerLoadAndAcceptedPodsWithIndependentAttestations',
+    'refusesDuplicateFieldsExtraAuthorityAndAmbiguousHeaders',
+    'rejectsChangedVersionForeignOrRepeatedParcelAndPod',
+    'rejectsUnderpaymentOverpaymentAndInexactVnd',
+]
 REQUIRED[BASE + 'workflow.internal.web.CourierDeliveryCompletionHttpTests'] = [
     'destinationIsExplicitBoundNoStoreAndRejectsMixedOrRepeatedSelectors',
     'getUsesExactTwoQueriesCurrentNativeBindingAndClosedPublicDetail',

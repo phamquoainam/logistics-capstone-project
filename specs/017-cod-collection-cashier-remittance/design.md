@@ -164,6 +164,31 @@ theo `CodCollectionCheck`. Biên nhận không xác nhận đã nộp quỹ.
 Đây là adapter SOURCE/TEST. Chưa đăng ký đường ghi hoặc đọc COD trên HTTP.
 Kiểm thử JDBC cô lập không thay thế nghiệm thu Booking, Courier và từng POD.
 
+### Dữ liệu xác nhận từ Courier
+
+[CourierCodSubmission](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierCodSubmission.java)
+là bộ đọc yêu cầu SOURCE/TEST để Mobile và Backend kiểm tra cùng một nội dung.
+Chưa đăng ký route. Dùng quy tắc UUID và số nguyên của CUR-04. Chọn đúng
+`assignmentId` và `shipmentId` của vận đơn, không chọn riêng từng kiện.
+Gửi một `Idempotency-Key` UUID gốc và một `If-Match` là phiên bản nghĩa vụ
+trong dấu nháy kép. Không có query. JSON tối đa 65.536 byte, đúng tám trường.
+
+| Trường | Kiểm tra |
+|---|---|
+| `assignmentVersion` | Phiên bản phân công hiện hành |
+| `obligationId` | Mã nghĩa vụ Finance của đúng vận đơn |
+| `attemptId`, `attemptVersion` | Lần giao chung do máy chủ cấp. App không tự sinh hoặc ghép từ thời gian |
+| `receivedVnd` | Số nguyên dương do Courier xác nhận, khớp số VND phải thu từ Finance |
+| `delivered`, `cashConfirmed` | Hai xác nhận độc lập, cả hai phải là boolean true |
+| `pods` | Mảng các cặp `parcelId`, `podId` khớp toàn bộ tập đã được duyệt. Không trùng mã, không phụ thuộc thứ tự |
+
+Không nhận thông tin actor, trạm, số tiền phải thu, kết quả scanner hoặc
+quyền từ client. Trường lạ, trùng, sai kiểu hay xác nhận thiếu trả 400.
+Thiếu If-Match trả 428. Sau kiểm quyền với nguồn hiện hành, phiên bản
+hoặc tập bằng chứng không khớp trả 412, số tiền khác trả 409. Chỉ dùng
+`bind` cho lần thu mới. Khi mất phản hồi, tra biên nhận gốc trước. Thiếu
+nguồn giữ trạng thái chưa xác minh và chặn thu lại.
+
 ### Ghi biên nhận COD theo vận đơn
 
 [JdbcCourierCodCollections](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcCourierCodCollections.java)
