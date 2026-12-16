@@ -1,3 +1,4 @@
+import { samePickup } from './PickupSchedule';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
@@ -32,7 +33,7 @@ function SourceFacts({ data, item }: { data: BusinessPreparation; item: Organiza
 function sameBooking(detail: BusinessShipmentView, listed: BusinessShipmentView) {
   const a = detail.shipment, b = listed.shipment;
   const route = a.quote.route, other = b.quote.route;
-  return a.id === b.id && a.organizationId === b.organizationId && a.facilityId === b.facilityId
+  return samePickup(detail.pickup, listed.pickup) && a.id === b.id && a.organizationId === b.organizationId && a.facilityId === b.facilityId
     && a.preparationId === b.preparationId && a.preparationVersion === b.preparationVersion
     && a.creatorAccountId === b.creatorAccountId && a.quote.id === b.quote.id
     && a.totalVnd === b.totalVnd && detail.obligation.id === listed.obligation.id
@@ -91,7 +92,7 @@ function BusinessDetail({ context, id }: DetailProps) {
       {tab === 'overview' && <div id="business-panel-overview" role="tabpanel" tabIndex={0} aria-labelledby="business-tab-overview" className="se-review-grid"><SavedShippingSnapshot input={data.shipment.input} /><div className="se-column">
         {current.preparation && <SourceFacts data={current.preparation} item={item} />}
         <OrganizationAssignment key={context.organizationId + ':' + id + ':' + context.authorityVersion} context={context} item={item} changed={() => setHistoryRevision(v => v + 1)} />
-        <section className="om-info"><h2>Cước & bàn giao</h2><dl className="se-facts"><div><dt>Ngày Booking</dt><dd>{shipmentDate(data.shipment.createdAt)}</dd></div><div><dt>Tuyến</dt><dd>{data.shipment.quote.route.originCode} → {data.shipment.quote.route.destinationCode}</dd></div><div><dt>Điểm bàn giao dự kiến</dt><dd>{data.shipment.quote.route.dropOffCode}</dd></div></dl><div className="pb-total"><span>Cước đã xác nhận</span><strong>{pilotMoney(data.obligation.amountVnd)}</strong></div><p className="se-hint">{item.status === 'AT_STATION' ? 'Đã ghi nhận lần tiếp nhận ban đầu đủ kiện tại Station. Xem Hành trình để theo dõi các chặng tiếp theo. Nghĩa vụ vẫn UNPAID.' : 'Carrier chưa tiếp nhận. Booking không xác nhận đã thu tiền.'}</p></section>
+        <section className="om-info"><h2>Cước & bàn giao</h2><dl className="se-facts"><div><dt>Ngày Booking</dt><dd>{shipmentDate(data.shipment.createdAt)}</dd></div><div><dt>Tuyến</dt><dd>{data.shipment.quote.route.originCode} → {data.shipment.quote.route.destinationCode}</dd></div><div><dt>Điểm bàn giao dự kiến</dt><dd>{data.shipment.quote.route.dropOffCode ?? 'Lấy tại địa chỉ'}</dd></div></dl><div className="pb-total"><span>Cước đã xác nhận</span><strong>{pilotMoney(data.obligation.amountVnd)}</strong></div><p className="se-hint">{item.status === 'AT_STATION' ? 'Đã ghi nhận lần tiếp nhận ban đầu đủ kiện tại Station. Xem Hành trình để theo dõi các chặng tiếp theo. Nghĩa vụ vẫn UNPAID.' : 'Carrier chưa tiếp nhận. Booking không xác nhận đã thu tiền.'}</p></section>
         <section className="om-info"><h2>Kiện hàng & nhãn</h2><p>{data.shipment.parcels.length} kiện đã có định danh riêng.</p>{item.allowedActions.includes('READ_LABEL') ? <button type="button" className="pw-primary" disabled={busy} onClick={() => { void label(); }}>{busy ? 'Đang tải…' : 'Tải nhãn tất cả kiện'}</button> : <p>Cần quyền đọc nhãn tại kho của vận đơn.</p>}<p className="se-hint">PDF 100 × 150 mm, Code128 và đầy đủ trang tiếp nối.</p></section>
       </div></div>}
     </>}{downloadError && <p role="alert">{downloadError}</p>}

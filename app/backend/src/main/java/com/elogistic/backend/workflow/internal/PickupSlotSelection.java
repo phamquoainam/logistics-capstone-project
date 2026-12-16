@@ -76,6 +76,50 @@ final class PickupSlotSelection {
         return Optional.of(new Decision(new Ref(coverage.coverageId(), coverage.publishedVersion()), receiver, requested));
     }
 
+    private static List<SiteDetail> stations(BookedService booked, CarrierNetworkReads network,
+                                              CarrierNetworkReads.Access access) {
+        access.requireNetworkFacts();
+        var sites = new ArrayList<SiteDetail>();
+        int size = 100;
+        long total = -1;
+        for (int page = 0; ; page++) {
+            var query = new CarrierNetworkReads.SiteQuery("ACTIVE","STATION",booked.originAreaCode(),page,size);
+            var batch = network.sites(access, query);
+            if (batch == null || batch.page() != page || batch.size() != size || batch.total() <= 0
+                    || (page > 0 && batch.total() != total)) throw unavailable();
+            total = batch.total();
+            if (batch.items().size() != Math.min(size, total - sites.size())) throw unavailable();
+            sites.addAll(batch.items());
+            if (sites.size() == total) break;
+        }
+        access.requireNetworkFacts();
+        return sites;
+    }
+
+    static List<Slot> candidates(BookedService route,
+            com.elogistic.backend.merchant.api.OperationsCoverageReads.Schedule schedule,
+            CarrierNetworkReads network, CarrierNetworkReads.Access actor) {
+        if (schedule.slots().isEmpty()) return List.of();
+        var sites = stations(route, network, actor);
+        var results = new ArrayList<Slot>();
+        for (var source : schedule.slots()) {
+            if (source.capacity() < 1 || source.revision() > 9007199254740991L) throw unavailable();
+            Slot slot;
+            try {
+                slot = new Slot(new Ref(source.id(), source.revision()), source.startsAt(),
+                        source.endsAt(), ZoneId.of(source.zone()));
+            } catch (java.time.DateTimeException invalid) {
+                throw unavailable();
+            }
+            var offer = new Offer(route.datasetVersion(), route.originAreaCode(), route.serviceCode(),
+                    slot, source.effectiveFrom(), source.effectiveTo(), sites.size(), sites);
+            select(route, schedule.publication(), slot, offer, schedule.observedAt())
+                    .filter(d -> d.station().equals(new Ref(source.stationId(), source.stationVersion())))
+                    .ifPresent(d -> results.add(slot));
+        }
+        return List.copyOf(results);
+    }
+
     /** Inside withPickupNetwork, after the request lock. Never accept a prefiltered
      * list from the caller. The owning workflow rechecks before committing a command. */
     static Decision current(Object physical, LockedPickupNetwork locked, BookedService booked, Slot wanted,
@@ -91,25 +135,12 @@ final class PickupSlotSelection {
                 || !wanted.start().equals(slot.startsAt()) || !wanted.end().equals(slot.endsAt())
                 || !wanted.zone().getId().equals(slot.zone()) || slot.capacity() < 1) throw unavailable();
 
-        var sites = new ArrayList<SiteDetail>();
-        int size = 100;
-        long total = -1;
-        for (int page = 0; ; page++) {
-            var query = new CarrierNetworkReads.SiteQuery("ACTIVE","STATION",booked.originAreaCode(),page,size);
-            var batch = network.sites(access, query);
-            if (batch == null || batch.page() != page || batch.size() != size || batch.total() <= 0
-                    || (page > 0 && batch.total() != total)) throw unavailable();
-            total = batch.total();
-            if (batch.items().size() != Math.min(size, total - sites.size())) throw unavailable();
-            sites.addAll(batch.items());
-            if (sites.size() == total) break;
-        }
-        access.requireNetworkFacts();
+        var sites = stations(booked, network, access);
         var checked = locked.current(physical);
         if (checked == null || !slot.equals(checked.slot()) || !source.publication().equals(checked.publication()))
             throw unavailable();
         var offer = new Offer(booked.datasetVersion(), booked.originAreaCode(), booked.serviceCode(), wanted,
-                slot.effectiveFrom(), slot.effectiveTo(), total, sites);
+                slot.effectiveFrom(), slot.effectiveTo(), sites.size(), sites);
         var selected = select(booked, checked.publication(), wanted, offer, checked.observedAt())
                 .orElseThrow(PickupSlotSelection::unavailable);
         if (!selected.station().id().equals(slot.stationId())

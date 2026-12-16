@@ -236,18 +236,48 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
         }
     }
 
+    private static PickupSlot slot(java.sql.ResultSet row, int index) throws SQLException {
+        var until = row.getTimestamp("effective_to");
+        return new PickupSlot(row.getObject("slot_id", UUID.class), row.getLong("revision"),
+                row.getObject("station_id", UUID.class), row.getLong("station_version"), row.getString("zone_id"),
+                row.getTimestamp("starts_at").toInstant(), row.getTimestamp("ends_at").toInstant(),
+                row.getTimestamp("effective_from").toInstant(), until == null ? null : until.toInstant(),
+                row.getInt("capacity"));
+    }
+
+    @Override public Schedule schedule(ScheduleAccess access, BookedService route, String mode, int page) {
+        if (access == null || route == null || page < 0 || page > 9999 || !enabled || !environment.equals(mode))
+            throw fail(AUTHORITY_REQUIRED);
+        var holder = physical();
+        access.requireService(holder, route);
+        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)", row -> {});
+        var publication = resolveBookedService(access, route);
+        int size = 25;
+        // Supersession is global for a slot, even if a later revision changed area or service.
+        var slots = jdbc.query("""
+                SELECT slot_id,revision,station_id,station_version,zone_id,starts_at,ends_at,effective_from,effective_to,capacity
+                  FROM merchant.pickup_slot_revision s
+                 WHERE environment=? AND dataset_version=? AND area_code=? AND service_code=?
+                   AND effective_from<=statement_timestamp() AND statement_timestamp()<ends_at
+                   AND NOT EXISTS (SELECT FROM merchant.pickup_slot_revision newer
+                                    WHERE newer.slot_id=s.slot_id AND newer.revision>s.revision)
+                 ORDER BY starts_at,slot_id LIMIT ? OFFSET ?
+                """, JdbcOperationsCoverageReads::slot, environment, route.datasetVersion(), route.originAreaCode(),
+                route.serviceCode(), size+1, page*size);
+        access.requireService(holder, route);
+        if (physical() != holder) throw fail(SERVICE_UNAVAILABLE);
+        return new Schedule(publication, slots.subList(0, Math.min(size, slots.size())), databaseTime().now(),
+                slots.size() > size);
+    }
+
     private PickupSlot latestPickupSlot(BookedService route, UUID id, long revision) {
         var rows = jdbc.query("""
-                SELECT revision,station_id,station_version,zone_id,starts_at,ends_at,effective_from,effective_to,capacity
+                SELECT slot_id,revision,station_id,station_version,zone_id,starts_at,ends_at,effective_from,effective_to,capacity
                   FROM (SELECT * FROM merchant.pickup_slot_revision
                          WHERE slot_id=? ORDER BY revision DESC LIMIT 1) latest
                  WHERE revision=? AND environment=? AND dataset_version=? AND area_code=? AND service_code=?
                    AND effective_from<=clock_timestamp() AND clock_timestamp()<ends_at
-                """, (row,n) -> new PickupSlot(id, row.getLong("revision"), row.getObject("station_id",UUID.class),
-                        row.getLong("station_version"), row.getString("zone_id"), row.getTimestamp("starts_at").toInstant(),
-                        row.getTimestamp("ends_at").toInstant(), row.getTimestamp("effective_from").toInstant(),
-                        row.getTimestamp("effective_to") == null ? null : row.getTimestamp("effective_to").toInstant(),
-                        row.getInt("capacity")), id,revision,environment,route.datasetVersion(),route.originAreaCode(),
+                """, JdbcOperationsCoverageReads::slot, id,revision,environment,route.datasetVersion(),route.originAreaCode(),
                 route.serviceCode());
         if (rows.size() != 1) throw fail(SERVICE_UNAVAILABLE);
         return rows.getFirst();

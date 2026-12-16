@@ -88,6 +88,14 @@ final class NetworkRegistryPostgresCases {
                 db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+slot+"',1,'TEST',"
                         +"'ARGO-SIM-COVERAGE-1','SIM-A1','ROAD_STANDARD','"+station.targetId()+"',1,"
                         +"'Asia/Ho_Chi_Minh','"+start+"','"+start.plusSeconds(3600)+"','"+active+"',NULL,2)");
+                // A superseded offer must disappear even when its replacement moved to a different area.
+                var retired = UUID.randomUUID();
+                db.ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+retired+"',1,environment,"
+                        +"dataset_version,area_code,service_code,station_id,station_version,zone_id,starts_at,ends_at,"
+                        +"effective_from,effective_to,capacity FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"';"
+                        +"INSERT INTO merchant.pickup_slot_revision SELECT '"+retired+"',2,environment,dataset_version,"
+                        +"'SIM-A2',service_code,station_id,station_version,zone_id,starts_at,ends_at,effective_from,"
+                        +"effective_to,capacity FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"'");
                 var deadline = System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
                 while (networkTime(jdbc).isBefore(active)) {
                     assertTrue(System.nanoTime()<deadline,"Coverage not effective");

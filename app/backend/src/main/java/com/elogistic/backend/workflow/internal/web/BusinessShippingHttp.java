@@ -2,6 +2,7 @@ package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.identity.api.customer.CustomerAdmission;
 import com.elogistic.backend.merchant.api.customer.PilotCoverage;
+import com.elogistic.backend.workflow.internal.PickupBookingWorkflow;
 import com.elogistic.backend.orders.api.*;
 import com.elogistic.backend.pricing.api.*;
 import com.elogistic.backend.finance.api.BusinessObligations;
@@ -48,7 +49,9 @@ public final class BusinessShippingHttp {
     private <T>T execute(String org,Function<Scope,T> work){try{return admission.executeWithContext(org,(a,c)->work.apply(new Scope(a,c)));}catch(PilotQuoteFailure failure){throw problem(switch(failure.code()){case VALIDATION_FAILED->400;case RESOURCE_NOT_FOUND->404;case PILOT_DISABLED->503;case UNSUPPORTED_ROUTE,PARCEL_NOT_ELIGIBLE,ORDINARY_GOODS_REQUIRED->422;default->409;},failure.code().name());}}
     private static void query(HttpServletRequest r,Set<String> fields){if(!fields.containsAll(r.getParameterMap().keySet())||r.getParameterMap().values().stream().anyMatch(v->v.length!=1))throw problem(400,"VALIDATION_FAILED");}
     private PilotQuotes.Route route(Scope a,String origin,String destination){var r=coverage.catalog(a.identity()).routes().stream().filter(v->v.originCode().equals(origin)&&v.destinationCode().equals(destination)).findFirst().orElseThrow(()->new PilotQuoteFailure(PilotQuoteFailure.Code.UNSUPPORTED_ROUTE));return new PilotQuotes.Route(r.datasetVersion(),r.originCode(),r.destinationCode(),r.classification(),r.dropOffCode());}
-    @GetMapping(BASE+"/shipping-catalog") public Map<String,Object> catalog(@PathVariable String organizationId,HttpServletRequest r){query(r,Set.of());return execute(organizationId,a->{var c=quotes.contract(a);PilotQuotes.Rules tariff=null;try{tariff=quotes.rules(a);}catch(PilotQuoteFailure unavailable){if(unavailable.code()!=PilotQuoteFailure.Code.PILOT_DISABLED)throw unavailable;}boolean priced=tariff!=null;var s=a.preparation().scope();Map<String,Object> result=new LinkedHashMap<>();result.put("simulation",true);result.put("serviceCode","ROAD_STANDARD");result.put("quoteEnabled",priced&&(s.permits("shipment.quote",null)||!s.facilities("shipment.quote").isEmpty()));result.put("bookingEnabled",priced&&(s.permits("shipment.book",null)||!s.facilities("shipment.book").isEmpty()));result.put("coverage",coverage.catalog(a.identity()));result.put("tariff",tariff);result.put("contract",c.orElse(null));result.put("paymentMethod","CASH_ON_HANDOVER");result.put("payer","SENDER");result.put("paymentCollectionEnabled",false);return result;});}
+    @GetMapping(BASE+"/shipping-catalog") public Map<String,Object> catalog(@PathVariable String organizationId,HttpServletRequest r){query(r,Set.of());return execute(organizationId,a->{var c=quotes.contract(a);PilotQuotes.Rules tariff=null;try{tariff=quotes.rules(a);}catch(PilotQuoteFailure unavailable){if(unavailable.code()!=PilotQuoteFailure.Code.PILOT_DISABLED)throw unavailable;}boolean priced=tariff!=null;var s=a.preparation().scope();Map<String,Object> result=new LinkedHashMap<>();result.put("simulation",true);result.put("serviceCode","ROAD_STANDARD");result.put("quoteEnabled",priced&&(s.permits("shipment.quote",null)||!s.facilities("shipment.quote").isEmpty()));result.put("bookingEnabled",priced&&(s.permits("shipment.book",null)||!s.facilities("shipment.book").isEmpty()));result.put("coverage",coverage.catalog(a.identity()));result.put("tariff",tariff);result.put("contract",c.orElse(null));result.put("paymentMethod","CASH_ON_HANDOVER");result.put("payer","SENDER");result.put("paymentCollectionEnabled",false);
+        if (pickup != null && Boolean.TRUE.equals(result.get("quoteEnabled"))) result.put("pickupEnabled",true);
+        return result;});}
     private Map<String,Object> quoteView(Scope a, BusinessQuotes.Quote q) {
         boolean usable;
         if (q.pickupSelection() == null) {
@@ -73,6 +76,24 @@ public final class BusinessShippingHttp {
             }
         }
         return PickupShipping.quoteView(q,q.pickupSelection(),usable,clock.instant());
+    }
+
+    @GetMapping(BASE+"/shipment-preparations/{id}/pickup-slots")
+    public ResponseEntity<PickupBookingWorkflow.Schedule> slots(@PathVariable String organizationId,
+            @PathVariable String id, HttpServletRequest request) {
+        var target = uuid(id);
+        long expected = version(request);
+        var query = PickupShipping.query(request);
+        var result = execute(organizationId, a -> {
+            var d = drafts.get(a.preparation(), target);
+            if (d.version() != expected || !"DRAFT".equals(d.state()))
+                throw new BusinessPreparations.Failure("PRECONDITION_STALE");
+            a.requirePermission("shipment.quote", d.facilityId());
+            var selected = PickupShipping.route(route(a, query.origin(), query.destination()));
+            return PickupShipping.execute(() -> PickupShipping.require(pickup)
+                    .schedule(a.preparation(), d, selected, quotes.rules(a), query.page()));
+        });
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
     }
 
     @PostMapping(BASE+"/shipment-preparations/{id}/quotes")

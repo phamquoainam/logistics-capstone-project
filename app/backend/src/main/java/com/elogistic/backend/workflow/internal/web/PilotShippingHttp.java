@@ -1,6 +1,7 @@
 package com.elogistic.backend.workflow.internal.web;
 import com.elogistic.backend.identity.api.customer.*;
 import com.elogistic.backend.merchant.api.customer.PilotCoverage;
+import com.elogistic.backend.workflow.internal.PickupBookingWorkflow;
 import com.elogistic.backend.orders.api.*;
 import com.elogistic.backend.pricing.api.*;
 import com.elogistic.backend.finance.api.PilotObligations;
@@ -43,8 +44,34 @@ public final class PilotShippingHttp {
     }
     private <T>T execute(Function<Scope,T> work){var r=requests.current();return admission.execute(r.encodedAccess(),r.requestId(),Set.of(),c->work.apply(new Scope(c)));}
     private PilotQuotes.Route route(Scope s,String origin,String destination){var r=coverage.catalog(s.context).routes().stream().filter(v->v.originCode().equals(origin)&&v.destinationCode().equals(destination)).findFirst().orElseThrow(()->new PilotQuoteFailure(UNSUPPORTED_ROUTE));return new PilotQuotes.Route(r.datasetVersion(),r.originCode(),r.destinationCode(),r.classification(),r.dropOffCode());}
-    @GetMapping("/api/v1/customer/shipping-catalog") public Map<String,Object> catalog(){return execute(s->Map.of("simulation",true,"serviceCode","ROAD_STANDARD","quoteEnabled",quotes.enabled(),"bookingEnabled",quotes.enabled(),"coverage",coverage.catalog(s.context),"tariff",quotes.rules(s),"paymentMethod","CASH_ON_HANDOVER","payer","SENDER","paymentCollectionEnabled",false));}
-    @GetMapping("/api/v1/customer/shipping-availability") public Map<String,Object> availability(){return execute(s->{boolean ready=false;if(quotes.enabled()){try{quotes.rules(s);coverage.catalog(s.context);ready=true;}catch(PilotQuoteFailure|IllegalStateException unavailable){s.requireCurrent();}}return Map.of("quoteEnabled",ready,"bookingEnabled",ready,"codEnabled",false,"paymentCollectionEnabled",false,"blockers",ready?List.of("PAYMENT_COLLECTION_AUTHORITY_UNAVAILABLE","PICKUP_NOT_SUPPORTED","CARRIER_OPERATIONS_UNAVAILABLE"):List.of("PILOT_DISABLED_OR_NOT_EFFECTIVE"));});}
+    @GetMapping("/api/v1/customer/shipping-catalog") public Map<String,Object> catalog() {
+        return execute(s -> {
+            var result = new LinkedHashMap<String,Object>(Map.of("simulation",true,"serviceCode","ROAD_STANDARD",
+                    "quoteEnabled",quotes.enabled(),"bookingEnabled",quotes.enabled(),"coverage",coverage.catalog(s.context),
+                    "tariff",quotes.rules(s),"paymentMethod","CASH_ON_HANDOVER","payer","SENDER",
+                    "paymentCollectionEnabled",false));
+            if (pickup != null && quotes.enabled()) result.put("pickupEnabled",true);
+            return result;
+        });
+    }
+    @GetMapping("/api/v1/customer/shipping-availability") public Map<String,Object> availability(){return execute(s->{boolean ready=false;if(quotes.enabled()){try{quotes.rules(s);coverage.catalog(s.context);ready=true;}catch(PilotQuoteFailure|IllegalStateException unavailable){s.requireCurrent();}}return Map.of("quoteEnabled",ready,"bookingEnabled",ready,"codEnabled",false,"paymentCollectionEnabled",false,"blockers",ready ? (pickup == null
+                ? List.of("PAYMENT_COLLECTION_AUTHORITY_UNAVAILABLE","PICKUP_NOT_SUPPORTED","CARRIER_OPERATIONS_UNAVAILABLE")
+                : List.of("PAYMENT_COLLECTION_AUTHORITY_UNAVAILABLE","CARRIER_OPERATIONS_UNAVAILABLE")) :List.of("PILOT_DISABLED_OR_NOT_EFFECTIVE"));});}
+    @GetMapping("/api/v1/customer/shipment-drafts/{id}/pickup-slots")
+    public ResponseEntity<PickupBookingWorkflow.Schedule> slots(@PathVariable String id, HttpServletRequest request) {
+        var target = uuid(id);
+        long expected = version(request);
+        var query = PickupShipping.query(request);
+        var result = execute(s -> {
+            var d = drafts.get(s, target);
+            if (d.version() != expected || !"DRAFT".equals(d.state())) throw new PilotQuoteFailure(PRECONDITION_STALE);
+            var selected = PickupShipping.route(route(s, query.origin(), query.destination()));
+            return PickupShipping.execute(() -> PickupShipping.require(pickup)
+                    .schedule(s, d, selected, quotes.rules(s), query.page()));
+        });
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(result);
+    }
+
     @PostMapping("/api/v1/customer/shipment-drafts/{id}/quotes") public ResponseEntity<Map<String,Object>> quote(@PathVariable String id,HttpServletRequest request)throws IOException{
         UUID draft = uuid(id), key = key(request);
         long version = version(request);

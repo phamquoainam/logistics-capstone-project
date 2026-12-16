@@ -14,6 +14,7 @@ import com.elogistic.backend.orders.api.PilotShipments;
 import com.elogistic.backend.orders.api.ShippingDrafts;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.pricing.api.BusinessQuotes;
+import com.elogistic.backend.pricing.api.PickupPolicy;
 import com.elogistic.backend.pricing.api.PickupSelection;
 import com.elogistic.backend.pricing.api.PilotQuotes;
 import java.time.Instant;
@@ -42,6 +43,7 @@ public final class PickupBookingWorkflow {
         BusinessPreparations.Access preparation();
     }
 
+    private final PickupPolicy policy;
     private final DataSource source;
     private final OperationsCoverageReads coverage;
     private final CarrierNetworkReads network;
@@ -51,13 +53,50 @@ public final class PickupBookingWorkflow {
 
     PickupBookingWorkflow(DataSource source, OperationsCoverageReads coverage, CarrierNetworkReads network,
                           FreshPickupBookings requests, FreshDeliveryBaselineWorkflow delivery,
-                          PickupAssignmentHistory.Factory history) {
+                          PickupAssignmentHistory.Factory history, PickupPolicy policy) {
+        this.policy = Objects.requireNonNull(policy);
         this.source = Objects.requireNonNull(source);
         this.coverage = Objects.requireNonNull(coverage);
         this.network = Objects.requireNonNull(network);
         this.requests = Objects.requireNonNull(requests);
         this.delivery = Objects.requireNonNull(delivery);
         this.history = Objects.requireNonNull(history);
+    }
+
+    public record Window(UUID slotId, long slotVersion, Instant startsAt, Instant endsAt, String zoneId) {}
+    public record Schedule(List<Window> items, int page, boolean hasMore) {}
+
+    public Schedule schedule(ShippingDrafts.Access actor, ShippingDrafts.Draft draft, PilotQuotes.Route route,
+                             PilotQuotes.Rules rules, int page) {
+        return schedule(new PickupSender.Personal(source, actor, draft, route, null),
+                new Ref(draft.id(), draft.version()), route, rules, page);
+    }
+
+    public Schedule schedule(BusinessPreparations.Access actor, BusinessPreparations.Draft draft,
+                             PilotQuotes.Route route, PilotQuotes.Rules rules, int page) {
+        return schedule(new PickupSender.Business(source, actor, draft, route, null, false),
+                new Ref(draft.id(), draft.version()), route, rules, page);
+    }
+
+    private Schedule schedule(PickupSender sender, Ref draft, PilotQuotes.Route route,
+                              PilotQuotes.Rules rules, int page) {
+        var resource = joined();
+        var service = sender.requireRoute(resource, draft, route);
+        if (rules == null || !policy.tariffVersion().equals(rules.version())
+                || !policy.service().equals(service.serviceCode())) throw unavailable();
+        var schedule = coverage.schedule(sender, service, policy.environment(), page);
+        if (schedule == null || schedule.observedAt().isBefore(policy.startsAt())
+                || !schedule.observedAt().isBefore(policy.endsAt())) throw unavailable();
+        var candidates = PickupSlotSelection.candidates(service, schedule, network, sender);
+        var refs = candidates.stream().map(Slot::ref).toList();
+        var available = requests.vacancies(resource, policy.environment(), policy.version(), refs, (current, slot) -> {
+            if (current != resource || !refs.contains(slot)) throw unavailable();
+            sender.requireService(current, service);
+        });
+        sender.requireService(resource, service);
+        return new Schedule(candidates.stream().filter(s -> available.contains(s.ref()))
+                .map(s -> new Window(s.ref().id(), s.ref().version(), s.start(), s.end(), s.zone().getId()))
+                .toList(), page, schedule.hasMore());
     }
 
     public PilotQuotes.Access pricing(ShippingDrafts.Access actor, ShippingDrafts.Draft draft,

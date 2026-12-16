@@ -16,7 +16,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** Issued inside the customer admission callback from the scoped preparation and catalog route.
  * The owning Identity and Merchant transactions retain their locks after the callback closes. */
-abstract class PickupSender implements PickupBookingWorkflow.Sender {
+abstract class PickupSender implements PickupBookingWorkflow.Sender,
+        com.elogistic.backend.merchant.api.OperationsCoverageReads.ScheduleAccess {
     private final Thread issuer = Thread.currentThread();
     private final DataSource source;
     private final ConnectionHolder holder;
@@ -30,7 +31,7 @@ abstract class PickupSender implements PickupBookingWorkflow.Sender {
                          Route route, Choice choice) {
         if (!"DRAFT".equals(state) || input == null || input.sender() == null || input.sender().address() == null
                 || input.parcels() == null || input.parcels().isEmpty() || route == null
-                || route.dropOffCode() != null || choice == null
+                || route.dropOffCode() != null
                 || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder joined))
             throw denied();
         this.source = source;
@@ -56,9 +57,15 @@ abstract class PickupSender implements PickupBookingWorkflow.Sender {
 
     @Override public final void requireNetworkFacts() { requireCurrent(holder); }
 
+    /** A discovery callback cannot authorize any specific slot for a write. */
+    @Override public final void requireService(Object resource, BookedService actual) {
+        requireCurrent(resource);
+        if (choice != null || !service.equals(actual)) throw denied();
+    }
+
     @Override public final void requireSlot(Object resource, BookedService actual, UUID slot, long version) {
         requireCurrent(resource);
-        if (!service.equals(actual) || !choice.slotId().equals(slot) || choice.slotVersion() != version) throw denied();
+        if (choice == null || !service.equals(actual) || !choice.slotId().equals(slot) || choice.slotVersion() != version) throw denied();
     }
 
     @Override public final BookedService requireRoute(Object resource, Ref preparation, Route actual) {

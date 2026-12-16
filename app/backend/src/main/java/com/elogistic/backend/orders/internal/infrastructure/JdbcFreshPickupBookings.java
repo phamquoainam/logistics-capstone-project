@@ -56,6 +56,35 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
         jdbc.setQueryTimeout(5);
     }
 
+    @Override public java.util.Set<Ref> vacancies(Object resource, String mode, String policy,
+            java.util.List<Ref> slots, SlotAccess access) {
+        var holder = reads.joined();
+        if (holder != resource || !environment.equals(mode) || !reads.activePolicy().equals(policy)
+                || slots == null || slots.size() > 25 || access == null || holder.isRollbackOnly()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) throw unavailable();
+        var connection = holder.getConnection();
+        var refs = java.util.List.copyOf(slots);
+        refs.forEach(slot -> access.requireCurrent(holder, slot));
+        if (reads.joined() != holder || holder.getConnection() != connection) throw unavailable();
+        var ids = refs.stream().map(slot -> slot.id().toString())
+                .collect(java.util.stream.Collectors.joining(",", "{", "}"));
+        var available = jdbc.query("""
+                SELECT t.slot_id,t.revision FROM merchant.pickup_slot_revision t
+                 WHERE t.slot_id=ANY(?::uuid[]) AND t.environment=?
+                   AND NOT EXISTS (SELECT FROM merchant.pickup_slot_revision newer
+                                   WHERE newer.slot_id=t.slot_id AND newer.revision>t.revision)
+                   AND t.effective_from<=statement_timestamp() AND statement_timestamp()<t.ends_at
+                   AND t.capacity > (SELECT count(*) FROM orders.pickup_request_revision r
+                        WHERE r.slot_id=t.slot_id AND r.operation<>'CANCEL'
+                          AND NOT EXISTS (SELECT FROM orders.pickup_request_revision newer
+                                WHERE newer.request_id=r.request_id AND newer.revision>r.revision))
+                """, (row,n) -> new Ref(row.getObject(1,UUID.class),row.getLong(2)), ids, environment);
+        refs.forEach(slot -> access.requireCurrent(holder, slot));
+        if (reads.joined() != holder || holder.getConnection() != connection || holder.isRollbackOnly()
+                || !reads.activePolicy().equals(policy)) throw unavailable();
+        return available.stream().filter(refs::contains).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     @Override public void requireVacancy(Object resource, Ref slot,
                                          SlotAccess access) {
         var holder = reads.joined();

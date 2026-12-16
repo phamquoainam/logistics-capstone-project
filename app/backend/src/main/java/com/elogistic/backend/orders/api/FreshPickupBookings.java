@@ -11,6 +11,12 @@ public interface FreshPickupBookings {
         void requireCurrent(Object resource, PickupRequestReads.Ref slot);
     }
 
+    /** Candidate slot revisions bound to one current sender and route. No other request details. */
+    default java.util.Set<PickupRequestReads.Ref> vacancies(Object resource, String environment, String policy,
+            java.util.List<PickupRequestReads.Ref> slots, SlotAccess access) {
+        throw new IllegalStateException("PICKUP_SCHEDULE_UNAVAILABLE");
+    }
+
     /** Quote and fresh Booking only. Never reserves a slot or exposes another sender's load. */
     default void requireVacancy(Object resource, PickupRequestReads.Ref slot, SlotAccess access) {
         throw new IllegalStateException("PICKUP_SLOT_UNAVAILABLE");

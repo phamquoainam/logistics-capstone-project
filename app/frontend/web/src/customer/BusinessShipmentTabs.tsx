@@ -3,6 +3,7 @@ import { organizationSupportLink } from './organization-support';
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { BusinessShipmentView, PilotHandling } from './client';
 import { detailTabs, shipmentDate } from './shipment-management';
+import { pickupTimeLabel } from './PickupSchedule';
 import { pilotMoney } from './PilotShipping';
 
 const labels = ['Tổng quan', 'Kiện hàng', 'Hành trình', 'Lấy hàng & Giao hàng', 'Cước & COD', 'Chứng từ', 'Yêu cầu & Hỗ trợ', 'Lịch sử'];
@@ -37,17 +38,17 @@ export function BusinessShipmentTabs({ data, tab, change, download, busy, canLab
   return <><div ref={tabList} className="om-detail-tabs" role="tablist" aria-label="Nội dung vận đơn doanh nghiệp" onKeyDown={move}>{detailTabs.map((value, i) => <button key={value} type="button" id={'business-tab-' + value} role="tab" aria-selected={tab === value} aria-controls={'business-panel-' + value} tabIndex={tab === value ? 0 : -1} onClick={() => change(value)}>{labels[i]}</button>)}</div>
     {tab !== 'overview' && <div className="om-info" id={'business-panel-' + tab} role="tabpanel" tabIndex={0} aria-labelledby={'business-tab-' + tab}>
       {tab === 'parcels' && <><h2>Kiện hàng đã xác nhận</h2>{s.parcels.map(p => <article className="sd-parcel" key={p.id}><h3>Kiện {p.parcelNumber} · {p.facts.description}</h3><code className="om-parcel-code">AP-P-{p.id.replaceAll('-', '')}</code><p>{p.facts.quantity} sản phẩm · {p.facts.weightGrams.toLocaleString('vi-VN')} g · {p.facts.lengthMm / 10} × {p.facts.widthMm / 10} × {p.facts.heightMm / 10} cm</p><p>Giá trị khai báo: {pilotMoney(p.facts.declaredValueVnd)}</p></article>)}</>}
-      {tab === 'tracking' && <><h2>Hành trình Carrier</h2>{!handling ? <p>Chưa tải được nguồn hành trình hiện hành. Không suy ra trạng thái từ snapshot Booking.</p> : handling.events.length ? <ol className="om-history">{handling.events.map(e => <li key={e.id}><strong>Carrier đã tiếp nhận tại {e.stationCode}</strong><time dateTime={e.occurredAt}>{shipmentDate(e.occurredAt)}</time><p>Sự kiện tiếp nhận ban đầu của đủ {handling.parcels.length} kiện. Riêng sự kiện này không xác nhận khởi hành hoặc giao hàng; xem các chặng đã ghi nhận bên dưới.</p></li>)}</ol> : <p>Chưa có sự kiện Carrier tiếp nhận. Booking và chuẩn bị hàng nội bộ không thay thế bàn giao thực tế.</p>}<p>Điểm bàn giao đã chốt: <strong>{s.quote.route.dropOffCode}</strong>.</p>{transportTracking}{publicTracking}</>}
+      {tab === 'tracking' && <><h2>Hành trình Carrier</h2>{!handling ? <p>Chưa tải được nguồn hành trình hiện hành. Không suy ra trạng thái từ snapshot Booking.</p> : handling.events.length ? <ol className="om-history">{handling.events.map(e => <li key={e.id}><strong>Carrier đã tiếp nhận tại {e.stationCode}</strong><time dateTime={e.occurredAt}>{shipmentDate(e.occurredAt)}</time><p>Sự kiện tiếp nhận ban đầu của đủ {handling.parcels.length} kiện. Riêng sự kiện này không xác nhận khởi hành hoặc giao hàng; xem các chặng đã ghi nhận bên dưới.</p></li>)}</ol> : <p>Chưa có sự kiện Carrier tiếp nhận. Booking và chuẩn bị hàng nội bộ không thay thế bàn giao thực tế.</p>}<p>Điểm bàn giao đã chốt: <strong>{s.quote.route.dropOffCode ?? 'Lấy tại địa chỉ'}</strong>.</p>{transportTracking}{publicTracking}</>}
       {tab === 'handover' && <>
-        <h2>{intake ? 'Đã bàn giao tại Station' : waiting ? 'Chuẩn bị bàn giao' : 'Bàn giao tại Station'}</h2>
+        <h2>{intake ? 'Đã bàn giao tại Station' : data.pickup ? 'Lấy hàng tại địa chỉ người gửi' : waiting ? 'Chuẩn bị bàn giao' : 'Bàn giao tại Station'}</h2>
         {intake
           ? <p>Station đã nhận đủ {s.parcels.length} kiện. Không cần bàn giao lại.</p>
           : waiting
             ? <p>In nhãn và dán đúng mã cho {s.parcels.length} kiện, đối chiếu số kiện và trọng lượng đã khai báo.</p>
             : <p>Chưa có thông tin tiếp nhận chi tiết. Hãy kiểm tra với điểm gửi trước khi bàn giao.</p>}
         <dl className="se-facts">
-          <div><dt>Điểm bàn giao</dt><dd>{s.quote.route.dropOffCode}</dd></div>
-          <div><dt>Phương thức</dt><dd>Drop-off theo tuyến đã báo giá</dd></div>
+          <div><dt>Điểm bàn giao</dt><dd>{s.quote.route.dropOffCode ?? 'Lấy tại địa chỉ'}</dd></div>
+          <div><dt>Phương thức</dt><dd>{data.pickup ? pickupTimeLabel(data.pickup) : 'Drop-off theo tuyến đã báo giá'}</dd></div>
           <div><dt>Tiếp nhận Carrier</dt><dd>{intake ? 'Đã có sự kiện tiếp nhận đủ kiện' : waiting ? 'Chưa ghi nhận' : 'Chưa có nguồn hiện hành'}</dd></div>
           {intake && <div><dt>Thời điểm tiếp nhận</dt><dd><time dateTime={intake.occurredAt}>{shipmentDate(intake.occurredAt)}</time></dd></div>}
         </dl>

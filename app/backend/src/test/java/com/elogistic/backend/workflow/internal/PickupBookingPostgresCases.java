@@ -86,12 +86,14 @@ public final class PickupBookingPostgresCases {
         var terminal = new JdbcTerminalDeliveryFacts(source,"TEST",() -> true);
         var baselines = new JdbcCurrentDeliveryFacts(source,new JdbcDestinationDeliveryFacts(source,true,"TEST"),
                 terminal,"TEST",() -> true);
+        store = new JdbcPilotQuoteStore(source,keys,"v1");
+        var tariffVersion = tx.execute(s -> store.rules(clock.instant()).version());
         workflow = new PickupBookingWorkflow(source, new JdbcOperationsCoverageReads(source,true,"TEST"),
                 new JdbcCarrierNetworkReads(source,clock),new JdbcFreshPickupBookings(source,"TEST",
                 () -> Optional.of("PICKUP-TEST-1"),restrictions),new FreshDeliveryBaselineWorkflow(terminal,baselines),
-                this::history);
+                this::history, new PickupPolicy("TEST","PICKUP-TEST-1",service.serviceCode(),tariffVersion,
+                        0,Instant.EPOCH,clock.instant().plus(Duration.ofDays(30))));
         drafts = new JdbcShippingDraftStore(source);
-        store = new JdbcPilotQuoteStore(source,keys,"v1");
         personal = new PilotBookingApplication(drafts,new JdbcPilotShipmentStore(source,restrictions),clock,true);
         var protection = new BusinessPreparationProtection(keys,"v1");
         preparations = new JdbcBusinessPreparations(source,clock,protection);
@@ -186,6 +188,31 @@ public final class PickupBookingPostgresCases {
         return request;
     }
 
+    private MockHttpServletRequest scheduleRequest(Ref draft) {
+        var request = new MockHttpServletRequest("GET","/");
+        request.addHeader("If-Match","\"v"+draft.version()+"\"");
+        request.addParameter("originCode",route.originCode());
+        request.addParameter("destinationCode",route.destinationCode());
+        return request;
+    }
+
+    private void checkSchedule(org.springframework.http.ResponseEntity<PickupBookingWorkflow.Schedule> response,
+                               boolean full) {
+        assertEquals("no-store",response.getHeaders().getCacheControl());
+        var schedule = response.getBody();
+        assertEquals(0,schedule.page());
+        assertFalse(schedule.hasMore());
+        assertEquals(full ? 0 : 1,schedule.items().size());
+        if (full) return;
+        var slot = schedule.items().getFirst();
+        assertEquals(choice.slotId(),slot.slotId());
+        assertEquals(choice.slotVersion(),slot.slotVersion());
+        assertEquals("Asia/Ho_Chi_Minh",slot.zoneId());
+        assertTrue(slot.endsAt().isAfter(slot.startsAt()));
+        assertEquals(Set.of("slotId","slotVersion","startsAt","endsAt","zoneId"),
+                mapper.readTree(mapper.writeValueAsBytes(slot)).propertyNames());
+    }
+
     private MockHttpServletRequest quoteRequest(UUID key, Ref draft) {
         return command(key,draft,Map.of("originCode",route.originCode(),"destinationCode",route.destinationCode(),
                 "ordinaryGoodsConfirmed",true,"pickup",choice));
@@ -217,7 +244,7 @@ public final class PickupBookingPostgresCases {
         return http;
     }
 
-    private Operation preparePersonal() {
+    private Operation preparePersonal(boolean full) {
         var actor = new Personal();
         var draft = new ShippingDraftApplication(drafts,new ProtectedShippingDraftFingerprints(keys,"v1"),clock)
                 .create(actor,new ShippingDrafts.Input("Pickup",null,contact,contact,boxes),randomUUID());
@@ -230,6 +257,11 @@ public final class PickupBookingPostgresCases {
         assertEquals(PilotQuoteFailure.Code.RESOURCE_NOT_FOUND,assertThrows(PilotQuoteFailure.class,() ->
                 access.requirePickup(route,other)).code());
         var http = personalHttp(quotes);
+        assertEquals(true,http.catalog().get("pickupEnabled"));
+        checkSchedule(http.slots(draft.id().toString(),scheduleRequest(ref)),full);
+        var second = scheduleRequest(ref);
+        second.addParameter("page","1");
+        assertTrue(http.slots(draft.id().toString(),second).getBody().items().isEmpty());
         var result = invoke(() -> http.quote(draft.id().toString(),quoteRequest(key,ref))).getBody();
         assertProjection(result);
         assertEquals(true,result.get("usable"));
@@ -264,6 +296,7 @@ public final class PickupBookingPostgresCases {
                 access.requirePermission("shipment.quote",randomUUID())).code());
         var key = randomUUID();
         var http = businessHttp(quotes);
+        checkSchedule(http.slots(organization.toString(),draft.id().toString(),scheduleRequest(ref)),false);
         var result = invoke(() -> http.quote(organization.toString(),draft.id().toString(),quoteRequest(key,ref))).getBody();
         assertProjection(result);
         assertEquals(true,result.get("usable"));
@@ -310,7 +343,7 @@ public final class PickupBookingPostgresCases {
     }
 
     private void verify() throws Exception {
-        var personalOp = tx.execute(s -> preparePersonal());
+        var personalOp = tx.execute(s -> preparePersonal(false));
         interrupt.set(true);
         assertEquals("HISTORY_INTERRUPTED",assertThrows(IllegalStateException.class,() -> bookPersonal(personalOp)).getMessage());
         verifyCount(0);
@@ -344,7 +377,7 @@ public final class PickupBookingPostgresCases {
         verifyCount(2);
         assertEquals(first,bookPersonal(personalOp));
         assertEquals("PICKUP_SLOT_UNAVAILABLE",assertThrows(RuntimeException.class,
-                () -> tx.execute(s -> preparePersonal())).getMessage());
+                () -> tx.execute(s -> preparePersonal(true))).getMessage());
         verifyCount(2);
     }
 

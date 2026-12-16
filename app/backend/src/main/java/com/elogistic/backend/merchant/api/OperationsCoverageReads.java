@@ -45,6 +45,19 @@ public interface OperationsCoverageReads {
                       int capacity) {}
     record PickupOffer(PublishedService publication, PickupSlot slot, Instant observedAt) {}
 
+    /** Discovery is advisory. Quote and Booking must acquire the exact slot lock separately. */
+    interface ScheduleAccess extends Access {
+        void requireService(Object resource, BookedService service);
+    }
+    record Schedule(PublishedService publication, java.util.List<PickupSlot> slots, Instant observedAt,
+                    boolean hasMore) {
+        public Schedule { slots = java.util.List.copyOf(slots); }
+    }
+
+    default Schedule schedule(ScheduleAccess access, BookedService service, String environment, int page) {
+        throw new CoverageAdministration.Failure(CoverageAdministration.Code.SERVICE_UNAVAILABLE);
+    }
+
     interface LockedPickupNetwork {
         /** Only after the request lock for commands. The slot lock is held until transaction end. */
         PickupOffer current(Object resource);

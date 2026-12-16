@@ -35,7 +35,10 @@ public final class OrganizationShipmentManagementHttp {
     private static int page(HttpServletRequest request){var p=parameters(request);if(!Set.of("page","size").containsAll(p.keySet())||!"20".equals(p.getOrDefault("size","20")))throw problem(400,"VALIDATION_FAILED");try{String raw=p.getOrDefault("page","0");if(!raw.matches("0|[1-9][0-9]{0,9}"))throw problem(400,"VALIDATION_FAILED");return Integer.parseInt(raw);}catch(NumberFormatException bad){throw problem(400,"VALIDATION_FAILED");}}
     private static void emptyQuery(HttpServletRequest request){if(!parameters(request).isEmpty())throw problem(400,"VALIDATION_FAILED");}
     private void validate(Scope scope,List<BusinessShipmentManagement.FeeBinding> rows){finance.validateCaptured(scope,rows.stream().map(r->new BusinessObligations.Captured(r.shipmentId(),r.quoteId(),r.facilityId(),r.amountVnd())).toList());}
-    private Map<String,Object> record(Scope scope,BusinessShipments.Shipment shipment){var f=finance.get(scope,shipment.facilityId(),shipment.id());if(!f.quoteId().equals(shipment.quote().id())||f.amountVnd()!=shipment.totalVnd()||!"UNPAID".equals(f.state()))throw new IllegalStateException("BUSINESS_OBLIGATION_BINDING_REQUIRED");return Map.of("simulation",true,"shipment",shipment,"obligation",f);}
+    private Map<String,Object> record(Scope scope,BusinessShipments.Shipment shipment){var f=finance.get(scope,shipment.facilityId(),shipment.id());if(!f.quoteId().equals(shipment.quote().id())||f.amountVnd()!=shipment.totalVnd()||!"UNPAID".equals(f.state()))throw new IllegalStateException("BUSINESS_OBLIGATION_BINDING_REQUIRED");if (shipment.quote().pickupSelection()!=null)
+            return Map.of("simulation",true,"shipment",shipment,"obligation",f,
+                    "pickup",PickupShipping.summary(shipment.quote().pickupSelection()));
+        return Map.of("simulation",true,"shipment",shipment,"obligation",f);}
     @GetMapping(value=BASE+"/shipments",params="view=management") public Map<String,Object> list(@PathVariable String organizationId,HttpServletRequest request){
         var p=parameters(request);boolean v2="application/vnd.argopost.business-management.v2+json".equals(request.getHeader("Accept"));
         return execute(organizationId,Set.of(),a->{

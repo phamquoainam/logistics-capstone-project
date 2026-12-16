@@ -179,8 +179,12 @@ Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
   dùng nguồn lịch sử Dispatch thay thế trong test. Đã thử ghép riêng V89 của DSP-02
   trên PG18. [Hai controller](../../../specs/010-pickup-dispatch-execution/design.md#pickup-sender-http)
   dùng quyền của phiên người gửi và lựa chọn từ Quote. Kiểm thử trực tiếp
-  controller với phiên kiểm thử chỉ chứng minh SOURCE/TEST. Còn ghép lịch
-  cho người gửi chọn, bean lịch sử Dispatch, UI/HTTPS và người dùng thực. Chưa kích hoạt trên target chung.
+  controller với phiên kiểm thử chỉ chứng minh SOURCE/TEST.
+  [Lịch trên Customer Portal](../../../app/frontend/web/src/customer/PickupSchedule.tsx)
+  dùng cùng bản nháp Personal hoặc Business. Đã kiểm Web bằng API fixture và
+  kiểm riêng PG18 cho lịch thay phiên bản, hết chỗ và tranh suất cuối.
+  Còn ghép bean lịch sử Dispatch, quyền thật và HTTPS xuyên Web, Mobile và Station.
+  Chưa kích hoạt trên target chung.
 - Danh sách CUR-05 dùng `currentForCourierSummary(access, request, assignment, projection)`.
   Dispatch cấp `CourierDetailAccess` theo đúng Courier, trạm, phân công OPEN và phiên bản,
   kiểm lại trước và sau khi chiếu dữ liệu, giữ kiểm tra riêng tới commit.

@@ -19,6 +19,22 @@ final class PickupShipping {
     static final Set<String> QUOTE = Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed");
     private static final Set<String> PICKUP = Set.of("originCode", "destinationCode", "ordinaryGoodsConfirmed", "pickup");
 
+    record Query(String origin, String destination, int page) {}
+
+    static Query query(jakarta.servlet.http.HttpServletRequest request) {
+        var params = request.getParameterMap();
+        if (!Set.of("originCode","destinationCode","page").containsAll(params.keySet())
+                || params.values().stream().anyMatch(values -> values.length != 1))
+            throw problem(400, "VALIDATION_FAILED");
+        String origin = request.getParameter("originCode");
+        String destination = request.getParameter("destinationCode");
+        String page = request.getParameter("page");
+        if (origin == null || destination == null || origin.isBlank() || destination.isBlank()
+                || origin.length() > 32 || destination.length() > 32
+                || page != null && !page.matches("0|[1-9][0-9]{0,3}")) throw problem(400, "VALIDATION_FAILED");
+        return new Query(origin, destination, page == null ? 0 : Integer.parseInt(page));
+    }
+
     static boolean validShape(JsonNode value, Set<String> expected) {
         return value != null && value.isObject() && (value.propertyNames().equals(expected)
                 || QUOTE.equals(expected) && value.propertyNames().equals(PICKUP));

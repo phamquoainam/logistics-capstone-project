@@ -156,6 +156,21 @@ phải rollback cả Booking. Replay chỉ lấy biên nhận gốc sau khi ki�
 
 Dùng lại hai controller [Personal](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/PilotShippingHttp.java)
 và [Business](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/BusinessShippingHttp.java).
+Khi danh mục có `pickupEnabled: true`, người gửi có thể chọn lấy hàng tại
+địa chỉ người gửi trên bản nháp. Hai đường dẫn GET tương ứng là
+`/api/v1/customer/shipment-drafts/{id}/pickup-slots` và
+`/api/v1/merchant-organizations/{organizationId}/shipment-preparations/{id}/pickup-slots`.
+Gửi `If-Match: "v<n>"` cùng `originCode`, `destinationCode` và tùy chọn `page`
+từ 0. Máy chủ kiểm chủ thể, bản nháp đang mở, quyền báo giá theo tổ chức và
+kho, biểu phí, Coverage và đúng một Station hợp lệ trong giờ phục vụ.
+
+Phản hồi `no-store` gồm `items`, `page`, `hasMore`. Mỗi trang xét tối đa 25
+khung giờ theo thời gian bắt đầu rồi mã lịch. Chỉ trả `slotId`, `slotVersion`,
+`startsAt`, `endsAt`, `zoneId` cho lịch hiện hành còn chỗ. Trang có thể rỗng
+khi còn trang sau. Không gửi mã Station, sức chứa hoặc thông tin người khác.
+Đổi tuyến, đổi phương thức hoặc tải lại lịch sẽ bỏ lựa chọn và báo giá cũ.
+Xem lịch không giữ chỗ. Báo giá và đặt đơn đều kiểm lại dưới khóa của lịch.
+
 POST báo giá giữ nguyên ba trường Drop-off. Để chọn Pickup, gửi thêm đúng
 `pickup: {slotId, slotVersion}` trên chính bản nháp đã xác nhận địa chỉ.
 Thiếu một trường, truyền null, phiên bản không nguyên dương, thêm Station,
