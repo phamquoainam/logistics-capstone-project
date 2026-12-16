@@ -1945,6 +1945,12 @@ REQUIRED[BASE + 'dispatch.internal.application.PickupAssignmentHistoryTests'] = 
     'losingThePhysicalLockAbortsEvenWithAValidInitialRow',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.PickupCollectionTests'] = [
+    'confirmationNeedsExactPersistedReceiptAndRetriesNeverWriteAgain',
+    'unknownLookupAndIncompleteCollectionNeverReachTheWriter',
+    'changedPostWriteResultAbortsInsteadOfReportingSuccess',
+    'revokedAfterAppendCannotReturnAReceipt',
+    'scanReadBackAndReplayPreserveOriginalOperation',
+    'failedAttemptRecoveryReturnsOnlyTheOriginalReason',
     'originalScansUseCollectionAuthorityAndNoGlobalLookup',
     'duplicateAndPartialScansCannotCompleteOrReplaceActualConfirmation',
     'revokedCourierWrongResourceAndMidScanRevocationAbort',
@@ -1953,11 +1959,14 @@ REQUIRED[BASE + 'dispatch.internal.application.PickupCollectionTests'] = [
     'cancelOrUnknownSourceStopsBeforeReadingTheAssignment',
     'requiresPositiveNoCustodyObservationAndAnOpenAttempt',
     'serverWindowIncludesStartAndExcludesEndForEveryCommand',
+    'confirmationRechecksBothOriginalLabelDigestsWithoutRawCodes',
+    'staleAuthorityDuringStoredLabelReviewPreventsConfirmation',
     'forgedOrReusedScanRecordsInvalidateTheWholeLoad',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.PickupCommandHistoryTests'] = [
     'lostResponseRecoversOriginalWithoutRequiringAnOpenAttemptOrCurrentSlot',
     'scanReplayRequiresExactLabelAndBindingAndDoesNotReturnTheBarcode',
+    'missingOrMalformedLabelDigestInvalidatesStoredScansEvenForACompleteLoad',
     'failureRetainsItsReasonAndCannotBecomeSuccessOnRetry',
     'absentRowUnknownKeyOrUnreadableHistoryCannotStartASecondWrite',
     'inaccessibleOrRevokedReceiptNeverLeavesTheTransaction',

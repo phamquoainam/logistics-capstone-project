@@ -14,7 +14,7 @@ import static com.elogistic.backend.dispatch.internal.application.PickupCollecti
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-class PickupCollectionTests implements Source, PickupRequestReads {
+class PickupCollectionTests implements Store, PickupRequestReads {
     private final Object tx = new Object();
     private final Instant start = Instant.EPOCH, now = start.plusSeconds(20), end = start.plusSeconds(60);
     private final Booking booking = new Booking(ref(), randomUUID(), randomUUID());
@@ -23,14 +23,25 @@ class PickupCollectionTests implements Source, PickupRequestReads {
     private final Binding b = new Binding(randomUUID(), booking.shipmentId());
     private final Snapshot booked = new Snapshot(ref(), booking, ref(), ref(), slot, List.of(a, b));
     private final Target task = new Target(randomUUID(), booked.station(), booked.request(), ref(), ref());
-    private final Recorded first = new Recorded(randomUUID(), task, a, start);
-    private final Recorded second = new Recorded(randomUUID(), task, b, now);
+    private final Recorded first = recorded(randomUUID(), task, a, start);
+    private final Recorded second = recorded(randomUUID(), task, b, now);
     private final Confirm confirm = new Confirm(true, List.of(first.id(), second.id()));
     private Result orders = new Current(booked, booking, List.of(b, a));
     private Open open = active(List.of(first, second));
     private boolean revoked, revokeOnScan;
-    private int scans, locks;
+    private int scans, locks, digestChecks;
+    @Override public void requireRecordedCollectionScan(View view, Object resource, Recorded scan) {
+        view.requireCurrent(resource);
+        assertTrue(locks > 0);
+        digestChecks++;
+        if (!PickupCommandHistory.labelHash(label(scan.parcel())).equals(scan.labelSha256()))
+            throw new IllegalArgumentException("PICKUP_SCAN_MISMATCH");
+        revoked = revokeOnScan;
+    }
 
+    private static Recorded recorded(UUID id, Target target, Binding parcel, Instant at) {
+        return new Recorded(id, target, parcel, at, PickupCommandHistory.labelHash(label(parcel)));
+    }
     private static Ref ref() { return new Ref(randomUUID(), 1); }
     private static Ref next(Ref ref) { return new Ref(ref.id(), ref.version()+1); }
     private static String label(Binding item) { return "AP-P-" + item.parcelId().toString().replace("-", ""); }
@@ -71,6 +82,90 @@ class PickupCollectionTests implements Source, PickupRequestReads {
         });
     }
     private Decision check(Command command) { return PickupCollection.review(this, this, tx, task, command); }
+
+    private final UUID key = randomUUID();
+    private PickupCommandHistory.Lookup previous = PickupCommandHistory.Missing.VERIFIED_UNUSED;
+    private PickupCommandHistory.Lookup saved;
+    private int writes;
+    private boolean revokeOnWrite;
+
+    @Override public void requireRecovery(Object resource, Target selected) { requireCourier(resource, selected); }
+    @Override public PickupCommandHistory.Lookup lockAndRead(Object resource, UUID operation, Target selected) {
+        requireCourier(resource, selected);
+        assertEquals(key, operation);
+        return previous;
+    }
+    @Override public void append(Object resource, UUID operation, Target selected, Command command) {
+        requireCourier(resource, selected);
+        assertEquals(key, operation);
+        assertEquals(1, ++writes);
+        previous = saved;
+        revoked = revokeOnWrite;
+    }
+
+    private PickupCommandHistory.Receipt submit(Command command) {
+        return PickupCollection.submit(this, this, tx, key, task, command);
+    }
+
+    @Test void confirmationNeedsExactPersistedReceiptAndRetriesNeverWriteAgain() {
+        var receipt = new PickupCommandHistory.Receipt(key, task, now,
+                new PickupCommandHistory.Collected(randomUUID(), confirm.scanIds()));
+        saved = new PickupCommandHistory.Entry(receipt, booked, start, List.of(first, second));
+        assertEquals(receipt, submit(confirm));
+        open = null;
+        assertEquals(receipt, submit(new Confirm(true, confirm.scanIds().reversed())));
+        assertEquals("PICKUP_IDEMPOTENCY_CONFLICT",
+                assertThrows(IllegalStateException.class, () -> submit(new Fail(Reason.INACCESSIBLE))).getMessage());
+        assertEquals(1, writes);
+        assertEquals(1, locks);
+    }
+
+    @Test void unknownLookupAndIncompleteCollectionNeverReachTheWriter() {
+        previous = null;
+        assertThrows(IllegalStateException.class, () -> submit(confirm));
+        previous = PickupCommandHistory.Missing.UNAVAILABLE;
+        assertThrows(IllegalStateException.class, () -> submit(confirm));
+        assertEquals(0, locks);
+        previous = PickupCommandHistory.Missing.VERIFIED_UNUSED;
+        open = active(List.of(first));
+        assertThrows(IllegalStateException.class, () -> submit(confirm));
+        assertEquals(0, writes);
+    }
+
+    @Test void changedPostWriteResultAbortsInsteadOfReportingSuccess() {
+        var receipt = new PickupCommandHistory.Receipt(key, task, now, new PickupCommandHistory.Failed(Reason.GOODS_NOT_READY));
+        saved = new PickupCommandHistory.Entry(receipt, booked, start, List.of());
+        assertThrows(IllegalStateException.class, () -> submit(confirm));
+        assertEquals(1, writes);
+    }
+
+    @Test void revokedAfterAppendCannotReturnAReceipt() {
+        revokeOnWrite = true;
+        saved = new PickupCommandHistory.Entry(new PickupCommandHistory.Receipt(key, task, now,
+                new PickupCommandHistory.Failed(Reason.GOODS_NOT_READY)), booked, start, List.of());
+        assertThrows(SecurityException.class, () -> submit(new Fail(Reason.GOODS_NOT_READY)));
+        assertEquals(1, writes);
+    }
+
+    @Test void scanReadBackAndReplayPreserveOriginalOperation() {
+        open = active(List.of());
+        var receipt = new PickupCommandHistory.Receipt(key, task, now, new PickupCommandHistory.Scanned(second.id(), b));
+        saved = new PickupCommandHistory.Entry(receipt, booked, start, List.of(second));
+        assertEquals(receipt, submit(new Scan(b, label(b))));
+        assertEquals(receipt, submit(new Scan(b, label(b))));
+        assertThrows(IllegalStateException.class, () -> submit(new Scan(b, label(a))));
+        assertEquals(1, writes);
+    }
+
+    @Test void failedAttemptRecoveryReturnsOnlyTheOriginalReason() {
+        open = active(List.of(first));
+        var receipt = new PickupCommandHistory.Receipt(key, task, now, new PickupCommandHistory.Failed(Reason.INACCESSIBLE));
+        saved = new PickupCommandHistory.Entry(receipt, booked, start, List.of(first));
+        assertEquals(receipt, submit(new Fail(Reason.INACCESSIBLE)));
+        assertEquals(receipt, submit(new Fail(Reason.INACCESSIBLE)));
+        assertThrows(IllegalStateException.class, () -> submit(confirm));
+        assertEquals(1, writes);
+    }
 
     @Test void originalScansUseCollectionAuthorityAndNoGlobalLookup() {
         open = active(List.of());
@@ -156,12 +251,29 @@ class PickupCollectionTests implements Source, PickupRequestReads {
         }
     }
 
+    @Test void confirmationRechecksBothOriginalLabelDigestsWithoutRawCodes() {
+        assertEquals(RECORD_COLLECTION, check(confirm));
+        assertEquals(2, digestChecks);
+        assertEquals(0, scans);
+        var switched = new Recorded(first.id(), task, a, start, second.labelSha256());
+        open = active(List.of(switched, second));
+        assertEquals(UNAVAILABLE, check(confirm));
+        open = active(List.of(new Recorded(first.id(), task, a, start, null), second));
+        assertEquals(UNAVAILABLE, check(confirm));
+    }
+
+    @Test void staleAuthorityDuringStoredLabelReviewPreventsConfirmation() {
+        revokeOnScan = true;
+        assertThrows(SecurityException.class, () -> check(confirm));
+        assertEquals(1, digestChecks);
+    }
+
     @Test void forgedOrReusedScanRecordsInvalidateTheWholeLoad() {
         var previous = new Target(task.courier(), task.station(), task.request(), task.assignment(), ref());
-        for (var bad : List.of(new Recorded(first.id(), task, b, now), new Recorded(second.id(), previous, b, now),
-                new Recorded(second.id(), task, a, now), new Recorded(second.id(), task, b, start.minusSeconds(1)),
-                new Recorded(second.id(), task, b, now.plusSeconds(1)),
-                new Recorded(second.id(), task, new Binding(b.parcelId(), randomUUID()), now))) {
+        for (var bad : List.of(recorded(first.id(), task, b, now), recorded(second.id(), previous, b, now),
+                recorded(second.id(), task, a, now), recorded(second.id(), task, b, start.minusSeconds(1)),
+                recorded(second.id(), task, b, now.plusSeconds(1)),
+                recorded(second.id(), task, new Binding(b.parcelId(), randomUUID()), now))) {
             open = active(List.of(first, bad));
             assertEquals(UNAVAILABLE, check(confirm));
         }

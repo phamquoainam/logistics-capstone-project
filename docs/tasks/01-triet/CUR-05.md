@@ -142,6 +142,12 @@ Chỉ cho phép ghi nhận thực nhận khi Courier xác nhận, chưa có ngư
 
 Đã kiểm ở mức mã nguồn. Bộ đọc PostgreSQL phải khóa chung với bên ghi, đối chiếu proof và audit, giữ quyền tới commit và kiểm race cùng rollback. Chưa có kết quả API hoặc Native.
 
+### Gửi lệnh và kiểm biên nhận
+
+PickupCollection.submit tra lịch sử theo khóa gốc trước khi xét thao tác mới. Gửi lại lệnh khớp chỉ trả biên nhận cũ. Khóa mới đã xác minh phải qua kiểm tra hiện hành, ghi rồi đọc lại đúng kết quả trên cùng giao dịch. Sai biên nhận, quyền bị thu hồi hoặc mất nguồn phải rollback. Không được hiển thị thành công trước khi commit.
+
+Khi xác nhận, kiểm từng mã băm SHA-256 của lượt quét đã lưu với đúng cặp kiện và Shipment trong callback COLLECTION. [Đã yêu cầu Nam nối Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7760131924). Hiện chỉ có bộ kiểm thử cho phần đối chiếu mã băm và kho lệnh. Chưa có provider PostgreSQL, kiểm tra tranh chấp thật hoặc ứng dụng kết nối API này.
+
 Triết giữ [V89 sau V88 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757716611) cho DSP-02/CUR-05. Hoàng phụ trách nhận về trạm ở V90. Đã kiểm SOURCE/TEST. Còn nguồn giao dịch CUS-06, lưu trữ, IAM hiện hành, API, thao tác Android và biên nhận thật của trạm. Kết quả đối chiếu đủ tập chưa phải biên nhận.
 
 

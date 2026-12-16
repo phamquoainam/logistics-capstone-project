@@ -38,9 +38,11 @@ public final class PickupCollection {
         }
     }
     /** A committed successful scan from Dispatch, never a client assertion. */
-    public record Recorded(UUID id, Target target, Binding parcel, Instant observedAt) {
+    public record Recorded(UUID id, Target target, Binding parcel, Instant observedAt, String labelSha256) {
+        @Override public String toString() { return "Recorded[redacted]"; }
         boolean matches(Target selected, Instant startedAt, Instant asOf) {
-            return !missing(id) && selected.equals(target) && observedAt != null
+            return labelSha256 != null && labelSha256.matches("[0-9a-f]{64}")
+                    && !missing(id) && selected.equals(target) && observedAt != null
                     && !observedAt.isBefore(startedAt) && !observedAt.isAfter(asOf);
         }
     }
@@ -56,12 +58,48 @@ public final class PickupCollection {
          * Verify current Coverage, Site, slot and the complete non-COD load before issuing Open.
          * Retain private checks including server time through commit. */
         Open lockOpen(Object resource, Target target);
+
+        /** Delegate to Orders inside this exact COLLECTION callback. Never retain the view,
+         * synthesize a barcode or accept a hash based on format alone. */
+        void requireRecordedCollectionScan(PickupRequestReads.View view, Object resource, Recorded scan);
     }
 
     public enum Decision {
         UNAVAILABLE, STALE, OUTSIDE_WINDOW, CUSTODY_CONFLICT, UNKNOWN_LABEL, DUPLICATE,
         INCOMPLETE, RECORD_SCAN, RECORD_FAILURE, RECORD_COLLECTION
     }
+
+    /** A single issued scope with both the command-key lock and physical transaction checks. */
+    public interface Store extends Source, PickupCommandHistory.Source {
+        /** Append the reviewed effect and audit. Only a complete collection creates a proof and
+         * initial Courier custody. Never store a raw barcode. Failure must abort the transaction. */
+        void append(Object resource, UUID key, Target target, Command command);
+    }
+
+    /** Caller must roll back on any exception and expose the result only after commit. */
+    public static PickupCommandHistory.Receipt submit(PickupRequestReads orders, Store store, Object resource,
+                                                      UUID key, Target target, Command command) {
+        var prior = PickupCommandHistory.retry(store, resource, key, target, command);
+        if (prior instanceof PickupCommandHistory.Original original) return original.receipt();
+        if (prior == PickupCommandHistory.Status.CONFLICT)
+            throw new IllegalStateException("PICKUP_IDEMPOTENCY_CONFLICT");
+        if (prior != PickupCommandHistory.Status.UNUSED) throw unavailable();
+
+        var decision = review(orders, store, resource, target, command);
+        switch (decision) {
+            case RECORD_COLLECTION, RECORD_FAILURE, RECORD_SCAN -> {
+                requireAccess(store, resource, target);
+                store.append(resource, key, target, command);
+            }
+            default -> throw new IllegalStateException("PICKUP_" + decision.name());
+        }
+        // A write count cannot prove that the original key and the exact reviewed operation were saved.
+        var saved = PickupCommandHistory.retry(store, resource, key, target, command);
+        if (saved instanceof PickupCommandHistory.Original original) return original.receipt();
+        throw unavailable();
+    }
+
+    private static IllegalStateException unavailable() { return new IllegalStateException("PICKUP_COMMAND_UNAVAILABLE"); }
 
     public static Decision review(PickupRequestReads orders, Source source, Object resource,
                                   Target target, Command command) {
@@ -82,7 +120,7 @@ public final class PickupCollection {
                     var open = source.lockOpen(resource, target);
                     requireAccess(source, resource, target);
                     view.requireCurrent(resource);
-                    checked = check(view, resource, target, live, open, command);
+                    checked = check(source, view, resource, target, live, open, command);
                 }
             }
             view.requireCurrent(resource);
@@ -98,7 +136,7 @@ public final class PickupCollection {
         source.requireCurrent(resource, COLLECTION, target.request(), target.station().id());
     }
 
-    private static Decision check(PickupRequestReads.View view, Object resource, Target target,
+    private static Decision check(Source source, PickupRequestReads.View view, Object resource, Target target,
                                   Snapshot live, Open open, Command command) {
         if (open == null || open.scans() == null || open.serverTime() == null || open.startedAt() == null
                 || open.possession() == null || open.possession() == Possession.UNAVAILABLE)
@@ -113,6 +151,18 @@ public final class PickupCollection {
         for (var scan : open.scans()) {
             if (!scan.matches(target, open.startedAt(), open.serverTime())
                     || !ids.add(scan.id()) || !remaining.remove(scan.parcel())) return Decision.UNAVAILABLE;
+        }
+        // Stored observations must still match the original Booking. Never rebuild a scan from an ID.
+        if (command instanceof Confirm && remaining.isEmpty()) {
+            for (var scan : open.scans()) {
+                try {
+                    source.requireRecordedCollectionScan(view, resource, scan);
+                    view.requireCurrent(resource);
+                } catch (IllegalArgumentException mismatch) {
+                    if (!"PICKUP_SCAN_MISMATCH".equals(mismatch.getMessage())) throw mismatch;
+                    return Decision.UNAVAILABLE;
+                }
+            }
         }
         return switch (command) {
             case Scan scan -> {

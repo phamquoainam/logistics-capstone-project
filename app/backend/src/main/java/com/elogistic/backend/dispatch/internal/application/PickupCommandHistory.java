@@ -27,8 +27,7 @@ public final class PickupCommandHistory {
     public sealed interface Lookup permits Entry, Missing {}
     public enum Missing implements Lookup { VERIFIED_UNUSED, UNAVAILABLE }
     /** Original rows under the command lock. Never include credentials or raw codes. */
-    public record Entry(Receipt receipt, Snapshot assigned, Instant startedAt, List<Recorded> scans,
-                        String labelSha256) implements Lookup {
+    public record Entry(Receipt receipt, Snapshot assigned, Instant startedAt, List<Recorded> scans) implements Lookup {
         public Entry { scans = List.copyOf(scans); }
     }
 
@@ -63,7 +62,7 @@ public final class PickupCommandHistory {
         if (row == Missing.VERIFIED_UNUSED) return Status.UNUSED;
         if (!(row instanceof Entry entry) || !verified(entry, key, target)) return Status.UNAVAILABLE;
         var receipt = entry.receipt();
-        if (retry != null && !sameCommand(retry, receipt.outcome(), entry.labelSha256())) return Status.CONFLICT;
+        if (retry != null && !sameCommand(retry, receipt.outcome(), entry.scans())) return Status.CONFLICT;
         return new Original(receipt);
     }
 
@@ -84,24 +83,22 @@ public final class PickupCommandHistory {
                     || !remaining.remove(scan.parcel())) return false;
         }
         if (receipt.outcome() instanceof Scanned scan) {
-            if (entry.scans().size() != 1 || entry.labelSha256() == null
-                    || !entry.labelSha256().matches("[0-9a-f]{64}")) return false;
+            if (entry.scans().size() != 1) return false;
             var actual = entry.scans().getFirst();
             return actual.id().equals(scan.scanId()) && actual.parcel().equals(scan.parcel())
                     && actual.observedAt().equals(receipt.recordedAt());
         }
-        if (entry.labelSha256() != null) return false;
         if (receipt.outcome() instanceof Failed failure) return failure.reason() != null;
         return receipt.outcome() instanceof Collected success && present(success.proofId())
                 && remaining.isEmpty() && ids.size() == success.scanIds().size()
                 && ids.equals(new HashSet<>(success.scanIds()));
     }
 
-    private static boolean sameCommand(Command command, Outcome original, String hash) {
+    private static boolean sameCommand(Command command, Outcome original, List<Recorded> scans) {
         return switch (command) {
             case Scan scan -> original instanceof Scanned saved && saved.parcel().equals(scan.expected())
                     && scan.barcode() != null && scan.barcode().matches("AP-P-[0-9a-f]{32}")
-                    && labelHash(scan.barcode()).equals(hash);
+                    && labelHash(scan.barcode()).equals(scans.getFirst().labelSha256());
             case Fail fail -> original instanceof Failed saved && saved.reason() == fail.reason();
             case Confirm confirmation -> original instanceof Collected saved && confirmation.received()
                     && saved.scanIds().size() == confirmation.scanIds().size()
