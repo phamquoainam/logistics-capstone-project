@@ -25,6 +25,12 @@ public final class JdbcPickupTask implements CourierPickupReads {
     private final Supplier<Optional<String>> policy;
     private final JdbcTemplate jdbc;
 
+    public JdbcPickupTask(DataSource source, String environment, PickupRequestReads orders,
+                          Supplier<Optional<String>> policy) {
+        this(source, environment, new JdbcStationReceivingScope(source, environment, () -> false,
+                () -> policy.get().filter(s -> !s.isBlank()).isPresent()), orders, policy);
+    }
+
     JdbcPickupTask(DataSource source, String environment, JdbcStationReceivingScope stations,
                    PickupRequestReads orders, Supplier<Optional<String>> policy) {
         this.source = source;

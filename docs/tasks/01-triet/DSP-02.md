@@ -123,6 +123,16 @@ Khi cấu hình thay đổi, lịch sử từ chối ghi hoặc hủy giao dịc
 Mỗi BOOK gồm đúng các kiện của revision đầu tiên và chưa tạo ASSIGN hay custody.
 Việc bật lệnh Courier và nhận tại Station có điều kiện riêng.
 
+[Kiểm ghép PostgreSQL 18](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7769619479)
+với PR144 `c9943e7b` và PR218 `68cac06d`. Lấy duy nhất một Factory qua Spring,
+gọi trong callback của ca Booking của Nam trên cùng DataSource. Personal và Business
+ghi 2 BOOK và 4 item. Ngắt sau ghi hoặc đổi policy trước commit đều rollback về 0.
+Hai yêu cầu Business tranh suất cuối, chỉ một thành công. Gửi lại Personal không
+tạo thêm bản ghi. [Nam xác nhận](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7768236234)
+ở mức SOURCE/TEST. Phiên người gửi do ca kiểm thử cung cấp. Còn phân công trên
+[quyền L010](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7769639923)
+và tranh sức chứa của Courier.
+
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Pickup assignment
 - pickup pool

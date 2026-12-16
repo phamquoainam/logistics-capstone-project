@@ -109,6 +109,22 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Đăng ký đọc và ghi Pickup trên Mobile
+
+Triết · 16/12 · SOURCE/TEST. Dùng cấu hình [Booking V89](DSP-02.md#đăng-ký-lịch-sử-phân-công-cho-booking)
+và nguồn PickupRequestReads của Orders. Đòi hỏi Native Courier đã được cho phép
+trong cùng môi trường, không dùng forwarded headers. Cả hai cờ dưới
+`shipping.pilot` mặc định tắt và độc lập.
+
+| Cờ | Phạm vi |
+|---|---|
+| `courier-pickup-read-enabled` | Danh sách và chi tiết. Không đăng ký bean ghi. |
+| `courier-pickup-command-enabled` | Quét, xác nhận, báo thất bại và tra khóa. Dùng khóa CHANGE của Workflow, Network và Coverage của Booking. Không cấp quyền phân công. |
+
+Khi mất cấu hình hoặc sai môi trường, chặn trước khi đọc dữ liệu. Kiểm nhân viên,
+trạm, phân công, quyền và biên nhận trong giao dịch của Native Identity.
+Chưa bật target. Còn xác nhận lô thật qua HTTPS, Android và Station.
+
 ### Danh sách Pickup từ Dispatch
 
 Triết nối `JdbcPickupTask.list` với `currentForCourierSummary` của Nam
@@ -170,7 +186,7 @@ Sau khi mở lại, [Orders](https://github.com/phamquoainam/logistics-capstone-
 
 ### Đọc chi tiết qua HTTP và Mobile
 
-Triết · 16/12 · SOURCE/TEST. [CourierPickupHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupHttp.java) dùng phiên Native hiện hành, trả GET chi tiết sau commit với Cache-Control no-store và ETag mạnh là phiên bản phân công. Cần profile customer và identity, `shipping.pilot.courier-pickup-read-enabled=true` cùng bean CourierPickupReads đã được cấp nguồn. Mặc định tắt. Chưa đăng ký bean hoặc bật cấu hình. Chỉ phản hồi chi tiết nhiệm vụ mở với state OPEN. Mã phân công không thuộc Courier trả 404, thiếu quyền trạm trả 403 và rollback sau khi dựng dữ liệu trả 503.
+Triết · 16/12 · SOURCE/TEST. [CourierPickupHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupHttp.java) dùng phiên Native hiện hành, trả GET chi tiết sau commit với Cache-Control no-store và ETag mạnh là phiên bản phân công. Cần profile customer và identity, `shipping.pilot.courier-pickup-read-enabled=true` cùng bean CourierPickupReads đã được cấp nguồn. Mặc định tắt. Đăng ký theo mục trên, chưa bật target. Chỉ phản hồi chi tiết nhiệm vụ mở với state OPEN. Mã phân công không thuộc Courier trả 404, thiếu quyền trạm trả 403 và rollback sau khi dựng dữ liệu trả 503.
 
 [CourierPickupService](../../../app/frontend/mobile/src/features/pickup/courierPickupService.ts) đọc lại theo từng lần chọn. Loại bỏ phản hồi đến muộn sau khi đóng, đổi nhiệm vụ, đổi tài khoản, mất quyền tại trạm hoặc đăng xuất, kể cả khi đã khôi phục phạm vi cũ. [Bộ đọc](../../../app/frontend/mobile/src/features/pickup/courierPickup.ts) kiểm quyền riêng tư qua cấu trúc đóng, đối chiếu phiên bản, trạm, khung giờ, số kiện và tính duy nhất của mã quét. Không đưa địa chỉ vào danh sách hay lưu thiết bị.
 
@@ -194,7 +210,7 @@ Lệnh đầu tiên mới có thể tạo mã lần lấy ở máy chủ. Lệnh
 
 ### Lệnh Pickup và khôi phục biên nhận trên Mobile
 
-Triết · 16/12 · PR144 · SOURCE/TEST. Đường dẫn gốc `/api/v1/courier/pickup-assignments`. [HTTP](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupCommandsHttp.java) dùng phiên Native, cần customer và identity cùng `shipping.pilot.courier-pickup-command-enabled=true` và [CourierPickupCommands](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CourierPickupCommands.java) do Dispatch cung cấp. Mặc định tắt. Chưa đăng ký bean nguồn hoặc kích hoạt. Kiểm SITE_READ và PICKUP_TASK_READ tại Station cho chính Courier. Ghi và phục hồi lệnh cần thêm PICKUP_CONFIRM. Phản hồi dùng Cache-Control no-store. Chi tiết và biên nhận thành công trả 200 và ETag mạnh của phân công.
+Triết · 16/12 · PR144 · SOURCE/TEST. Đường dẫn gốc `/api/v1/courier/pickup-assignments`. [HTTP](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupCommandsHttp.java) dùng phiên Native, cần customer và identity cùng `shipping.pilot.courier-pickup-command-enabled=true` và [CourierPickupCommands](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CourierPickupCommands.java) do Dispatch cung cấp. Mặc định tắt. Đã có cấu hình bean, chưa kích hoạt target. Kiểm SITE_READ và PICKUP_TASK_READ tại Station cho chính Courier. Ghi và phục hồi lệnh cần thêm PICKUP_CONFIRM. Phản hồi dùng Cache-Control no-store. Chi tiết và biên nhận thành công trả 200 và ETag mạnh của phân công.
 
 [Mobile](../../../app/frontend/mobile/src/features/pickup/courierPickupService.ts) kiểm lại tập kiện và các lượt quét trước khi xác nhận. Khi phục hồi chỉ cần tham chiếu nhiệm vụ đã chọn, khóa gốc và loại thao tác, kèm mã kiện nếu quét hoặc lý do nếu thất bại. Không cần đọc lại địa chỉ hoặc mở lại nhiệm vụ đã đóng. Không tự gửi POST khi GET trả 404. Xem [khôi phục qua lần mở app tiếp theo](#khôi-phục-khi-mở-lại-app).
 

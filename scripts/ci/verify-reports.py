@@ -2210,6 +2210,14 @@ REQUIRED[BASE + 'dispatch.internal.PickupAssignmentHistoryConfigurationTests'] =
     'changedPolicyOrEnvironmentRevokesExistingHistory',
 ]
 
+REQUIRED[BASE + 'workflow.internal.CourierPickupConfigurationTests'] = [
+    'pickupEndpointsAndProvidersDefaultOff',
+    'readerDoesNotPublishCommandsAndCommandDoesNotPublishReader',
+    'combinedCourierHasOneOfEachPortAndNoDispatcher',
+    'invalidNativeScopePreventsStartup',
+    'liveFlagAndPolicyLossDenyBeforeReadingTasksOrResolvingKeys',
+]
+
 REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
     'listUsesCurrentCourierWithoutAddressOrShipmentAndRechecksLateRollback',
     'listRejectsForgedScopeDuplicateParametersAndInvalidCursors',
