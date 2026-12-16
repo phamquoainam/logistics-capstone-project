@@ -15,6 +15,7 @@ import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliatio
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** DSP-02/CUR-05 read inside the OPS-10 transaction. Never authorizes receipt replay or custody writes. */
 public final class PickupAssignmentReads {
@@ -45,22 +46,40 @@ public final class PickupAssignmentReads {
     public static Result currentForReceiving(PickupRequestReads orders, PickupRequestReads.Access access,
                                              Source source, Object physicalResource, Target target,
                                              List<StationScan> stationScans) {
-        if (orders == null || access == null || source == null || physicalResource == null || target == null || !present(target.actorId())
-                || target.station() == null || target.request() == null || target.assignment() == null
-                || target.attempt() == null || !present(target.proofId()) || stationScans == null)
-            return Result.SOURCE_UNAVAILABLE;
+        if (stationScans == null) return Result.SOURCE_UNAVAILABLE;
+        return inspect(orders, access, source, physicalResource, target, () -> stationScans).result();
+    }
+
+    /** Keep immutable facts only, never the public Orders view. Resolve scans after the Dispatch lock. */
+    record Inspection(Result result, DispatchFacts facts) {}
+
+    static Inspection inspect(PickupRequestReads orders, PickupRequestReads.Access access, Source source,
+                              Object physicalResource, Target target, Supplier<List<StationScan>> scans) {
+        if (orders == null || access == null || source == null || physicalResource == null || target == null
+                || !present(target.actorId()) || target.station() == null || target.request() == null
+                || target.assignment() == null || target.attempt() == null || !present(target.proofId()) || scans == null)
+            return new Inspection(Result.SOURCE_UNAVAILABLE, null);
         source.requireCurrent(physicalResource, target.actorId(), target.station());
         var receiving = new Receiving(target.proofId(), target.station().id(), target.actorId());
-        var result = PickupReceivingReview.check(orders, access, physicalResource, target.request(), receiving, () -> {
-            source.requireCurrent(physicalResource, target.actorId(), target.station());
-            return dispatchFacts(target, source.read(target.attempt()), stationScans);
-        });
+        class Locked implements Supplier<DispatchFacts> {
+            private DispatchFacts facts;
+            @Override public DispatchFacts get() {
+                source.requireCurrent(physicalResource, target.actorId(), target.station());
+                var snapshot = source.read(target.attempt());
+                source.requireCurrent(physicalResource, target.actorId(), target.station());
+                facts = dispatchFacts(target, snapshot, scans);
+                return facts;
+            }
+        }
+        var locked = new Locked();
+        var result = PickupReceivingReview.check(orders, access, physicalResource, target.request(), receiving, locked);
         source.requireCurrent(physicalResource, target.actorId(), target.station());
-        return result;
+        if (result == Result.EXACT_SET && locked.facts == null) return new Inspection(Result.SOURCE_UNAVAILABLE, null);
+        return new Inspection(result, result == Result.EXACT_SET ? locked.facts : null);
     }
 
     /** Only expose the selected immutable proof to OPS-10. A replacement needs a fresh scan set. */
-    private static DispatchFacts dispatchFacts(Target target, Dispatch snapshot, List<StationScan> scans) {
+    private static DispatchFacts dispatchFacts(Target target, Dispatch snapshot, Supplier<List<StationScan>> load) {
         if (snapshot == null || snapshot.activeAssignment() == null || snapshot.committed() == null
                 || snapshot.holders() == null) return null;
         var active = snapshot.activeAssignment();
@@ -70,6 +89,8 @@ public final class PickupAssignmentReads {
                 || !target.assignment().equals(ref(active.assignment()))
                 || !target.attempt().equals(proof.attempt())
                 || !target.proofId().equals(proof.collected().proofId())) return null;
+        var scans = load.get();
+        if (scans == null) return null;
         for (var scan : scans) {
             if (scan == null || scan.observedAt() == null || scan.observedAt().isBefore(proof.committedAt())) return null;
         }

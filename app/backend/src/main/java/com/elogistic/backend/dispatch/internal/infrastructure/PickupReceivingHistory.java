@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads.Target;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingConfirmation;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.*;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.*;
@@ -38,6 +39,34 @@ final class PickupReceivingHistory {
     static String lookup(UUID key) {
         if (!valid(key)) throw new IllegalArgumentException("PICKUP_COMMAND_KEY_INVALID");
         return JSON.writeValueAsString(new Lookup(key));
+    }
+
+    private record Missing(String state, UUID key) {}
+    private record Selection(Ref request, Ref assignment, Ref attempt, UUID proofId, long stationVersion,
+                             List<UUID> scanIds) {}
+
+    static String selection(PickupReceivingConfirmation.Command command) {
+        var t = command.target();
+        return JSON.writeValueAsString(new Selection(t.request(), t.assignment(), t.attempt(), t.proofId(),
+                t.station().version(), command.scanIds()));
+    }
+
+    static PickupReceivingConfirmation.Lookup prior(String raw, UUID actor, UUID site,
+                                                      PickupReceivingConfirmation.Command command) {
+        try {
+            var tree = JSON.readTree(raw);
+            if (tree != null && tree.has("state")) {
+                var missing = JSON.treeToValue(tree, Missing.class);
+                if ("ABSENT".equals(missing.state()) && command.key().equals(missing.key()))
+                    return PickupReceivingConfirmation.Absent.VERIFIED;
+                throw unavailable();
+            }
+            if (decode(raw, actor, site, command.key(), command.target()) instanceof Confirmed confirmed)
+                return new PickupReceivingConfirmation.Recorded(confirmed);
+        } catch (RuntimeException invalid) {
+            throw unavailable();
+        }
+        throw unavailable();
     }
 
     static Recovered decode(String value, UUID actor, UUID site, UUID key, Target selected) {

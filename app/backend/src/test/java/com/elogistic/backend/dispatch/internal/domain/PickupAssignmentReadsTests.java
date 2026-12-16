@@ -8,6 +8,9 @@ import com.elogistic.backend.orders.api.PickupRequestReads.Booking;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads.*;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingConfirmation;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingConfirmation.*;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Confirmed;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -68,7 +71,7 @@ class PickupAssignmentReadsTests {
         var source = new Issued();
         assertEquals(MISSING_SCAN, currentForReceiving(orders, orders, source, transaction, target, List.of(scan(a))));
         assertEquals(EXACT_SET, currentForReceiving(orders, orders, source, transaction, target, List.of(scan(b), scan(a))));
-        assertEquals(6, source.checks);
+        assertEquals(8, source.checks);
         assertEquals(4, orders.checks);
         var before = new StationScan(randomUUID(), scan(a).receiving(), a, now.minusSeconds(1));
         assertEquals(SOURCE_UNAVAILABLE, currentForReceiving(orders, orders, source, transaction, target, List.of(before, scan(b))));
@@ -138,5 +141,97 @@ class PickupAssignmentReadsTests {
         source.revokedDuringRead = true;
         assertThrows(IllegalStateException.class, () -> currentForReceiving(orders, orders, source, transaction, target, List.of(scan(a), scan(b))));
         assertEquals(1, source.reads);
+    }
+
+    private final StationScan left = scan(a), right = scan(b);
+    private final Command command = new Command(randomUUID(), target, List.of(left.id(), right.id()));
+    private final Receipt receipt = new Receipt(randomUUID(), randomUUID(), left.receiving(), active,
+            now.plusSeconds(3610), List.of(new ReceivedItem(right.id(), b, 1, 2), new ReceivedItem(left.id(), a, 1, 2)));
+    private final Confirmed saved = new Confirmed(command.key(), target, receipt);
+
+    private final class Ledger implements Store {
+        final Issued dispatch = new Issued();
+        Lookup prior = Absent.VERIFIED;
+        List<StationScan> scans = List.of(right, left);
+        Confirmed response = saved;
+        int writes, scanReads;
+        public Lookup lookup() { return prior; }
+        public List<StationScan> lockedScans() {
+            assertEquals(1, dispatch.reads);
+            scanReads++;
+            return scans;
+        }
+        public Confirmed submit() {
+            writes++;
+            prior = new Recorded(response);
+            return response;
+        }
+        Confirmed run(Command selected) {
+            return PickupReceivingConfirmation.confirm(selected, this, orders, orders, dispatch, transaction);
+        }
+    }
+
+    @Test void replayReadsTheOriginalSelectionWithoutRequiringCourierPossessionOrWritingAgain() {
+        var ledger = new Ledger();
+        assertEquals(saved, ledger.run(command));
+        ledger.dispatch.snapshot = null;
+        orders.revoke = true; // No second Orders read on a *Station-authorized* historical replay.
+        assertEquals(saved, ledger.run(new Command(command.key(), target, List.of(right.id(), left.id()))));
+        assertThrows(IllegalStateException.class, () -> ledger.run(
+                new Command(command.key(), target, List.of(left.id(), randomUUID()))));
+        assertEquals(1, ledger.dispatch.reads);
+        assertEquals(1, ledger.writes);
+        assertEquals(1, ledger.scanReads);
+    }
+
+    @Test void unknownCommandHistoryAndReplacedInputsCannotFallThroughToNewReceipt() {
+        var ledger = new Ledger();
+        ledger.prior = null;
+        assertThrows(IllegalStateException.class, () -> ledger.run(command));
+        ledger.prior = new Recorded(saved);
+        var different = new Target(actor, station, request, assignment, next(attempt), collected.proofId());
+        assertThrows(IllegalStateException.class, () -> ledger.run(new Command(command.key(), different, command.scanIds())));
+        assertThrows(IllegalStateException.class, () -> ledger.run(new Command(randomUUID(), target, command.scanIds())));
+        assertThrows(IllegalArgumentException.class, () -> new Command(command.key(), target, List.of(left.id(), left.id())));
+        assertThrows(IllegalArgumentException.class, () -> new Command(command.key(), target, List.of()));
+        assertEquals(0, ledger.dispatch.reads);
+        assertEquals(0, ledger.writes);
+    }
+
+    @Test void partialChangedAndRevokedObservationsStopBeforeAnyWrite() {
+        for (var rows : List.of(List.of(left), List.of(left, scan(b)), List.of(left, left))) {
+            var ledger = new Ledger();
+            ledger.scans = rows;
+            assertThrows(IllegalStateException.class, () -> ledger.run(command));
+            assertEquals(0, ledger.writes);
+        }
+        var changed = new Ledger();
+        var replaced = new Proof(next(attempt), now, booked, collected);
+        changed.dispatch.snapshot = new Dispatch(active, replaced, held);
+        assertThrows(IllegalStateException.class, () -> changed.run(command));
+        assertEquals(0, changed.scanReads);
+        assertEquals(0, changed.writes);
+
+        var ledger = new Ledger();
+        ledger.dispatch.revokedDuringRead = true;
+        assertThrows(IllegalStateException.class, () -> ledger.run(command));
+        assertEquals(0, ledger.scanReads);
+        assertEquals(0, ledger.writes);
+    }
+
+    @Test void receiptMustMatchIndividualScansAndVerifiedHolderVersions() {
+        var ledger = new Ledger();
+        var swapped = new Receipt(receipt.id(), receipt.movementId(), left.receiving(), active, receipt.confirmedAt(),
+                List.of(new ReceivedItem(right.id(), a, 1, 2), new ReceivedItem(left.id(), b, 1, 2)));
+        ledger.response = new Confirmed(command.key(), target, swapped);
+        assertThrows(IllegalStateException.class, () -> ledger.run(command));
+        assertEquals(1, ledger.writes);
+
+        var jumped = new Receipt(receipt.id(), receipt.movementId(), left.receiving(), active, receipt.confirmedAt(),
+                List.of(new ReceivedItem(right.id(), b, 1, 3), new ReceivedItem(left.id(), a, 1, 2)));
+        var another = new Ledger();
+        another.response = new Confirmed(command.key(), target, jumped);
+        assertThrows(IllegalStateException.class, () -> another.run(command));
+        assertEquals(1, another.writes);
     }
 }

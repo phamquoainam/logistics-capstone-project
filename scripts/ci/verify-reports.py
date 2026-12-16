@@ -1963,6 +1963,10 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
     'onlyVerifiedLocalOrTestPickupCanEnterThePool',
 ]
 REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
+    'replayReadsTheOriginalSelectionWithoutRequiringCourierPossessionOrWritingAgain',
+    'unknownCommandHistoryAndReplacedInputsCannotFallThroughToNewReceipt',
+    'partialChangedAndRevokedObservationsStopBeforeAnyWrite',
+    'receiptMustMatchIndividualScansAndVerifiedHolderVersions',
     'receivingNeedsACommittedProofAndEveryActualStationScan',
     'newlyObservedProofOrAssignmentCannotReuseTheOpenScanSet',
     'changedRequestBookingCoverageOrStationCannotReuseAProof',
@@ -1979,6 +1983,8 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'disabledProductionAndMissingPhysicalTransactionDenyBeforeAnyDatabaseOrWork',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] = [
+    'onlyExplicitAbsenceForTheOriginalKeyCanStartConfirmation',
+    'confirmationPayloadOmitsActorLocationAndRawLabelsAndNormalizesOrder',
     'recoversOnlyTheOriginalScanOrTheFullCommittedReceipt',
     'actorSiteCommandAndOriginalTargetAreAllIndependentBindings',
     'neverTurnsAPartialScanOrADifferentOperationIntoAReceipt',

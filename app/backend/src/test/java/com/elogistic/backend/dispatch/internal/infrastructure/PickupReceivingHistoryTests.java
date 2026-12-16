@@ -6,6 +6,7 @@ import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliatio
 import com.elogistic.backend.dispatch.internal.infrastructure.PickupReceivingHistory.*;
 import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingConfirmation.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -105,5 +106,32 @@ class PickupReceivingHistoryTests {
         reject(raw.replace("\"observedAt\":", "\"barcode\":\"private-label\",\"observedAt\":"));
         reject(raw.replace("\"version\":3", "\"version\":3.1"));
         reject(raw.replace("\"version\":3", "\"version\":\"3\""));
+    }
+
+    @Test void onlyExplicitAbsenceForTheOriginalKeyCanStartConfirmation() {
+        var input = new Command(key, target, List.of(first.id(), last.id()));
+        var absent = "{\"state\":\"ABSENT\",\"key\":\"" + key + "\"}";
+        assertEquals(Absent.VERIFIED, PickupReceivingHistory.prior(absent, clerk, site, input));
+        assertEquals(new Recorded(new Confirmed(key, target, receipt)), PickupReceivingHistory.prior(
+                row(CONFIRM, List.of(first, last), receipt), clerk, site, input));
+        for (var raw : List.of("null", "{}", absent + " {}", absent.replace("ABSENT", "UNAVAILABLE"),
+                absent.replace(key.toString(), randomUUID().toString()), row(SCAN, List.of(first), null),
+                absent.replace("{", "{\"extra\":1,"), absent.replace("{", "{\"state\":\"ABSENT\","))) {
+            assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.prior(raw, clerk, site, input));
+        }
+        assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.prior(null, clerk, site, input));
+    }
+
+    @Test void confirmationPayloadOmitsActorLocationAndRawLabelsAndNormalizesOrder() {
+        var input = new Command(key, target, List.of(first.id(), last.id()));
+        var raw = PickupReceivingHistory.selection(input);
+        assertEquals(raw, PickupReceivingHistory.selection(new Command(key, target, input.scanIds().reversed())));
+        assertFalse(raw.contains(clerk.toString()));
+        assertFalse(raw.contains(site.toString()));
+        assertFalse(raw.contains("barcode"));
+        assertFalse(raw.contains(key.toString()));
+        assertTrue(raw.contains(target.proofId().toString()));
+        assertTrue(raw.contains(first.id().toString()));
+        assertTrue(raw.contains(last.id().toString()));
     }
 }

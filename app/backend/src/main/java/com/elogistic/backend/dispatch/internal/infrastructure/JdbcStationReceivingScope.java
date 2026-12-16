@@ -8,6 +8,7 @@ import com.elogistic.backend.dispatch.api.LinehaulHandover;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingConfirmation;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Operation;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Station;
@@ -27,8 +28,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Joins an existing Identity transaction. V45 scope and L011 receipt reads only. No bean registration,
- * grant writer, change of holder, or fallback to a different environment.
+ * Joins an existing Identity transaction. V45 scope and closed L011 functions only.
+ * No bean registration, direct custody DML or fallback to a different environment.
  */
 public final class JdbcStationReceivingScope implements PickupReceivingRecovery {
     private final DataSource source;
@@ -55,6 +56,69 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
         });
     }
 
+    /** Owner-supplied persisted rows only. Client scan IDs cannot provide parcel bindings or labels. */
+    public interface ConfirmationSource extends PickupAssignmentReads.Source {
+        List<StationScan> lockScans(PickupAssignmentReads.Target target, List<UUID> selected);
+    }
+
+    public Confirmed confirmPickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
+                                   PickupRequestReads.Access issued, ConfirmationSource dispatch,
+                                   PickupReceivingConfirmation.Command command) {
+        return operations(ops, site, Operation.PICKUP_CONFIRM, (resource, actor, scope) -> {
+            if (command == null) throw new ScopeChanged();
+            var target = command.target();
+            scope.require(Operation.PICKUP_CONFIRM, target.actorId(), target.station().id(), target.station().version());
+            var physical = physical();
+            if (resource != physical.holder()) throw new ScopeChanged();
+            var key = command.key();
+            var session = ops.sessionId();
+            long security = ops.securityVersion();
+            var request = ops.requestId();
+            var lookup = PickupReceivingHistory.lookup(key);
+            var store = new PickupReceivingConfirmation.Store() {
+                public PickupReceivingConfirmation.Lookup lookup() {
+                    var raw = commandHistory(actor, session, security, site, lookup);
+                    same(physical);
+                    ops.requireCurrent(resource);
+                    return PickupReceivingHistory.prior(raw, actor, site, command);
+                }
+
+                public List<StationScan> lockedScans() {
+                    same(physical);
+                    ops.requireCurrent(resource);
+                    return dispatch.lockScans(target, command.scanIds());
+                }
+
+                public Confirmed submit() {
+                    same(physical);
+                    ops.requireCurrent(resource);
+                    String raw;
+                    try {
+                        raw = jdbc.queryForObject("""
+                                SELECT dispatch.pickup_receiving_command(?,?,?,?,?,?,?,'PICKUP_RECEIVING_CONFIRM',?::jsonb)::text
+                                """, String.class, actor, session, security, request, environment, site, key,
+                                PickupReceivingHistory.selection(command));
+                    } catch (org.springframework.dao.DataAccessException unavailable) {
+                        throw PickupReceivingHistory.unavailable();
+                    }
+                    same(physical);
+                    if (PickupReceivingHistory.decode(raw, actor, site, key, target) instanceof Confirmed result)
+                        return result;
+                    throw PickupReceivingHistory.unavailable();
+                }
+            };
+            try {
+                var result = PickupReceivingConfirmation.confirm(command, store, orders, issued, dispatch, resource);
+                var recorded = verifiedHistory(ops, actor, site, key, target, physical);
+                if (!result.equals(recorded)) throw PickupReceivingHistory.unavailable();
+                return result;
+            } catch (RuntimeException failure) {
+                physical.holder().setRollbackOnly();
+                throw failure;
+            }
+        });
+    }
+
     /**
      * Only the original clerk at this Site with current confirm rights can recover a lost response.
      * Recheck the immutable result at commit. Do not test for a current Courier holder on this path:
@@ -65,24 +129,31 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
         return operations(ops, site, Operation.PICKUP_CONFIRM, (resource, actor, scope) -> {
             if (selected == null || selected.station() == null || !actor.equals(selected.actorId())
                     || !site.equals(selected.station().id())) throw new ScopeChanged();
-            var lookup = PickupReceivingHistory.lookup(key);
-            var session = ops.sessionId();
-            long security = ops.securityVersion();
             var physical = physical();
             if (resource != physical.holder()) throw new ScopeChanged();
-            var raw = commandHistory(actor, session, security, site, lookup);
-            same(physical);
-            ops.requireCurrent(resource);
-            var result = PickupReceivingHistory.decode(raw, actor, site, key, selected);
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void beforeCommit(boolean readOnly) {
-                    same(physical);
-                    if (readOnly || !raw.equals(commandHistory(actor, session, security, site, lookup)))
-                        throw new ScopeChanged();
-                }
-            });
-            return result;
+            return verifiedHistory(ops, actor, site, key, selected, physical);
         });
+    }
+
+    private Recovered verifiedHistory(LinehaulHandover.OpsAccess ops, UUID actor, UUID site, UUID key,
+                                      PickupAssignmentReads.Target selected, Physical physical) {
+        same(physical);
+        ops.requireCurrent(physical.holder());
+        var lookup = PickupReceivingHistory.lookup(key);
+        var session = ops.sessionId();
+        long security = ops.securityVersion();
+        var raw = commandHistory(actor, session, security, site, lookup);
+        same(physical);
+        ops.requireCurrent(physical.holder());
+        var result = PickupReceivingHistory.decode(raw, actor, site, key, selected);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                same(physical);
+                if (readOnly || !raw.equals(commandHistory(actor, session, security, site, lookup)))
+                    throw new ScopeChanged();
+            }
+        });
+        return result;
     }
 
     private String commandHistory(UUID actor, UUID session, long security, UUID site, String lookup) {
