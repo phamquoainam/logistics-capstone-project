@@ -118,6 +118,12 @@ công, lần xuất, custody, policy và Booking đến commit. Finance đối c
 khớp toàn bộ kiện và chưa có biên nhận thu. Khi không xác minh được, không hiển
 thị số tiền hoặc cho thu. Truy hồi biên nhận theo khóa gốc dùng luồng riêng.
 
+`CourierCodDelivery.released` đối chiếu các kiện của một Shipment trong
+phân công hiện hành. Mỗi kiện phải có bằng chứng xuất giao cùng movement,
+đúng Courier và trạm, phiên bản custody bằng phiên bản lúc phân công cộng một.
+Tập này vẫn phải khớp toàn bộ Booking ở Finance mới được hiện số tiền.
+Đọc khoản chờ thu không yêu cầu POD và không cho phép xác nhận thu.
+
 ### Khôi phục biên nhận thu theo khóa gốc
 
 Sau khi mất phản hồi, Workflow cấp `OriginalAccess` trong giao dịch Native

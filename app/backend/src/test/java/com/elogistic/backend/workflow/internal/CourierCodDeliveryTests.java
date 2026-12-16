@@ -1,5 +1,6 @@
 package com.elogistic.backend.workflow.internal;
 
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.LinehaulPlanning;
 import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences;
@@ -69,6 +70,57 @@ class CourierCodDeliveryTests {
     }
 
     private void verify() { CourierCodDelivery.requireConsistent(tx, command, evidence, scope); }
+
+    private final class Load implements DeliveryAssignments.View {
+        final Binding unrelated = new Binding(randomUUID(), randomUUID());
+        final Instant time = Instant.now();
+        DeliveryAssignments.State state = DeliveryAssignments.State.ASSIGNED;
+        boolean active = true;
+        public DeliveryAssignments.Assignment assignment() {
+            return new DeliveryAssignments.Assignment(assignment.id(), site, courier, assignment.version(), state,
+                    List.of(new DeliveryAssignments.Item(second.binding, 3),
+                            new DeliveryAssignments.Item(unrelated, 18),
+                            new DeliveryAssignments.Item(first.binding, 1)), time, time);
+        }
+        public void requireAssigned(Binding binding) {
+            if (!scope.containsKey(binding)) fail("unrelated shipment");
+        }
+        public void requireCurrent(Object resource) {
+            if (!active || resource != tx) throw new IllegalStateException("EXPIRED");
+        }
+    }
+
+    @Test void pendingBeforePodUsesOnlyTheSelectedShipmentAndExactReleasedVersions() {
+        var load = new Load();
+        first.podId = second.podId = null;
+        assertEquals(command.delivery(), CourierCodDelivery.released(tx, shipment, load, scope));
+        for (long invalid : List.of(2L, 3L, 5L)) {
+            second.version = invalid;
+            assertThrows(IllegalStateException.class, () -> CourierCodDelivery.released(tx, shipment, load, scope));
+        }
+    }
+
+    @Test void pendingRequiresAllIssuedBindingsAndOneRelease() {
+        var load = new Load();
+        assertThrows(IllegalStateException.class, () -> CourierCodDelivery.released(tx, shipment, load,
+                Map.of(first.binding, first.live())));
+        assertThrows(IllegalStateException.class, () -> CourierCodDelivery.released(tx, shipment, load,
+                Map.of(first.binding, first.live(), second.binding, second.live(), load.unrelated, first.live())));
+        second.release = randomUUID();
+        assertThrows(IllegalArgumentException.class, () -> CourierCodDelivery.released(tx, shipment, load, scope));
+        second.release = movement;
+        first.state = State.DELIVERED;
+        assertThrows(IllegalStateException.class, () -> CourierCodDelivery.released(tx, shipment, load, scope));
+    }
+
+    @Test void revokedOrChangedAssignmentCannotRevealPendingCollection() {
+        var load = new Load();
+        load.state = DeliveryAssignments.State.REVOKED;
+        assertThrows(IllegalStateException.class, () -> CourierCodDelivery.released(tx, shipment, load, scope));
+        load.state = DeliveryAssignments.State.ASSIGNED;
+        first.onRead = () -> load.active = false;
+        assertThrows(IllegalStateException.class, () -> CourierCodDelivery.released(tx, shipment, load, scope));
+    }
 
     private final class Recovery implements CourierSites.CodStations, CourierDeliveryCompletionCommands.Access {
         String env = "TEST";

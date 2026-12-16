@@ -1,5 +1,6 @@
 package com.elogistic.backend.workflow.internal;
 
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.finance.api.CourierCodCollections;
 import com.elogistic.backend.orders.api.OriginalCodDeliveryReads;
 import java.util.UUID;
@@ -69,6 +70,55 @@ final class CourierCodDelivery {
         @Override public String toString() { return "CodParcel[redacted]"; }
     }
 
+    /** Project only this Shipment from a possibly mixed assignment. The released set may
+     * still be smaller than the Booking. Finance checks that separately before revealing money.
+     * Call inside the issued Orders, assignment and released callbacks with locks already held. */
+    static CourierCodCollections.Delivery released(Object resource, UUID shipment, DeliveryAssignments.View view,
+                                                     Map<Binding, Parcel> issued) {
+        if (resource == null || shipment == null || issued == null || view == null)
+            throw new IllegalStateException("COD_SOURCE_UNAVAILABLE");
+        view.requireCurrent(resource);
+        var assignment = view.assignment();
+        if (assignment.state() != DeliveryAssignments.State.ASSIGNED)
+            throw new IllegalStateException("COD_ASSIGNMENT_UNAVAILABLE");
+        var reference = new CourierDeliveryCompletions.Reference(assignment.id(), assignment.version());
+        var scope = Map.copyOf(issued);
+        var released = new java.util.ArrayList<CourierCodCollections.ReleasedParcel>();
+        for (var item : assignment.items()) {
+            var binding = item.binding();
+            if (!shipment.equals(binding.shipmentId())) continue;
+            var parcel = scope.get(binding);
+            if (parcel == null) throw new IllegalStateException("COD_INCOMPLETE_DELIVERY");
+            view.requireAssigned(binding);
+            parcel.requireCurrent(resource);
+            var release = parcel.release();
+            release.requireExact(reference, binding);
+            long version = release.currentCustodyVersion();
+            if (!assignment.courierId().equals(release.courierId()) || !assignment.siteId().equals(release.siteId())
+                    || version != Math.incrementExact(item.custodyVersion()))
+                throw new IllegalStateException("COD_RELEASE_MISMATCH");
+            requirePending(parcel, reference, binding);
+            released.add(new CourierCodCollections.ReleasedParcel(binding.parcelId(), release.releaseMovementId(), version));
+        }
+        if (released.isEmpty() || released.size() != scope.size())
+            throw new IllegalStateException("COD_INCOMPLETE_DELIVERY");
+        scope.values().forEach(parcel -> parcel.requireCurrent(resource));
+        view.requireCurrent(resource);
+        if (!assignment.equals(view.assignment())) throw new IllegalStateException("COD_ASSIGNMENT_UNAVAILABLE");
+        return new CourierCodCollections.Delivery(shipment,
+                new CourierCodCollections.Reference(assignment.id(), assignment.version()),
+                assignment.siteId(), assignment.courierId(), released);
+    }
+
+    private static CourierDeliveryCompletions.Detail requirePending(Parcel parcel,
+            CourierDeliveryCompletions.Reference reference, Binding binding) {
+        var detail = parcel.orders().detail();
+        if (detail == null || !reference.equals(detail.reference()) || !binding.equals(detail.binding())
+                || detail.state() != TerminalDeliveryFacts.State.NONE || detail.completionVersion() != 1)
+            throw new IllegalStateException("COD_DELIVERY_NOT_PENDING");
+        return detail;
+    }
+
     /** Called inside the owning callbacks. No proof escapes and no POD substitutes for cash. */
     static void requireConsistent(Object resource, Confirmation command, Evidence currentAttempt,
                                   Map<Binding, Parcel> issued) {
@@ -98,11 +148,9 @@ final class CourierCodDelivery {
                     || item.custodyVersion() != release.currentCustodyVersion())
                 throw new IllegalStateException("COD_RELEASE_MISMATCH");
 
-            var detail = parcel.orders().detail();
+            var detail = requirePending(parcel, assignment, binding);
             var pod = currentAttempt.pods().get(i);
-            if (detail == null || !assignment.equals(detail.reference()) || !binding.equals(detail.binding())
-                    || detail.state() != TerminalDeliveryFacts.State.NONE || detail.completionVersion() != 1
-                    || !pod.podId().equals(detail.acceptedPodId()))
+            if (!pod.podId().equals(detail.acceptedPodId()))
                 throw new IllegalStateException("COD_POD_MISMATCH");
         }
         // A revocation during a later Parcel check also invalidates earlier observations.
