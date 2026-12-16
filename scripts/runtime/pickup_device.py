@@ -20,6 +20,10 @@ class PickupDeviceError(RuntimeError):
     pass
 
 
+class _CameraPanelHidden(PickupDeviceError):
+    """The Android permission dialog closed onto the privacy screen."""
+
+
 def require(condition):
     if not condition:
         raise PickupDeviceError("PICKUP_DEVICE_STATE_MISMATCH")
@@ -29,11 +33,44 @@ class MemorySnapshots:
     """Mix in before the bound UI class. pickup_adb must use its exact SDK, port and emulator."""
     memory_only = True
 
+    def _device(self):
+        adb = tuple(self.pickup_adb)
+        require(len(adb) == 5 and adb[1] == "-P" and adb[3] == "-s"
+                and re.fullmatch(r"[1-9][0-9]{0,4}", adb[2]) and int(adb[2]) <= 65535
+                and re.fullmatch(r"emulator-[0-9]+", adb[4]))
+        require(adb == getattr(self, "_bound_pickup_adb", adb))
+        self._bound_pickup_adb = adb
+        return adb
+
+    def camera_permission(self, camera_id=None):
+        # Keep the caller's existing permission decision. Watch its live snapshots
+        # only for the duration of this call, before the shutter can be pressed.
+        if camera_id is None:
+            return super().camera_permission()
+        if camera_id != "pickup-camera":
+            return super().camera_permission(camera_id)
+        self._watch_permission = True
+        self._prompt_seen = False
+        try:
+            return super().camera_permission(camera_id)
+        finally:
+            self._watch_permission = self._prompt_seen = False
+
+    def _camera_granted(self):
+        self.guard(True)
+        try:
+            result = subprocess.run([*self._device(), "shell", "dumpsys", "package", "com.elogistic.shipper.dev"],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, timeout=6, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            raise PickupDeviceError("PICKUP_CAMERA_PERMISSION_UNKNOWN") from None
+        self.guard(True)
+        flags = re.findall(rb"(?m)^\s*android\.permission\.CAMERA: granted=(true|false)\b", result.stdout)
+        return result.returncode == 0 and flags == [b"true"]
+
     def dump(self):
         self.guard(True)
-        adb = self.pickup_adb
-        require(len(adb) == 5 and adb[1] == "-P" and adb[3] == "-s"
-                and re.fullmatch(r"emulator-[0-9]+", adb[4]))
+        adb = self._device()
         # Allocate a terminal instead of writing the hierarchy to a device file.
         # Never fall back to the legacy snapshot server or include bytes in exceptions.
         try:
@@ -54,6 +91,15 @@ class MemorySnapshots:
         require(all(node.get("package") in ("com.elogistic.shipper.dev", "com.android.permissioncontroller")
                     for node in tree.iter("node")))
         self.guard(True)
+        if getattr(self, "_watch_permission", False):
+            if tree[0].get("package") == "com.android.permissioncontroller":
+                if any(n.get("package") == "com.android.permissioncontroller"
+                       and key(n) in ("permission_allow_foreground_only_button", "permission_allow_one_time_button")
+                       for n in tree.iter("node")):
+                    self._prompt_seen = True
+            elif self._prompt_seen and self.find(tree, "Tải lại danh sách lấy hàng") is not None:
+                require(self._camera_granted())
+                raise _CameraPanelHidden("PICKUP_CAMERA_PANEL_HIDDEN")
         return tree
 
     snapshot_once = dump
@@ -181,14 +227,7 @@ class PickupDevice:
         self.ui.tap(name, scroll=True)
         self.current()
 
-    def collectOnDevice(self, assigned, deadline):
-        require(self.phase == "ASSIGNED" and self.bound == cohort(assigned) and deadline == self.deadline)
-        # Never repeat camera submission or confirmation after interruption.
-        self.phase = "COLLECTING"
-        self.current()
-        self.ui.installed()
-        self.tap("tab-home")
-        self.tap("Lấy hàng")
+    def _open_unscanned(self):
         if self.offline_window is not None:
             # The redacted queue has no public parcel identifiers. Never choose
             # among prior operations, even if they belong to this Courier.
@@ -201,6 +240,17 @@ class PickupDevice:
         self.wait("Đã quét 0/2 kiện")
         for parcel in self.parcels:
             self.wait(parcel)
+        return reference
+
+    def collectOnDevice(self, assigned, deadline):
+        require(self.phase == "ASSIGNED" and self.bound == cohort(assigned) and deadline == self.deadline)
+        # Never repeat camera submission or confirmation after interruption.
+        self.phase = "COLLECTING"
+        self.current()
+        self.ui.installed()
+        self.tap("tab-home")
+        self.tap("Lấy hàng")
+        reference = self._open_unscanned()
         for index, parcel in enumerate(self.parcels, 1):
             self.wait(parcel)
             self.present(parcel, self.deadline)
@@ -208,7 +258,17 @@ class PickupDevice:
                 self._reconnect_scan(reference)
                 continue
             self.tap("Quét nhãn lấy hàng")
-            self.ui.camera_permission("pickup-camera")
+            try:
+                self.ui.camera_permission("pickup-camera")
+            except _CameraPanelHidden:
+                # Android blur invalidates the detail. Re-read only before the
+                # first capture, with the identical binding and no queued work.
+                require(index == 1)
+                self.current()
+                self.ui.installed()
+                self.tap("Tải lại danh sách lấy hàng")
+                self._open_unscanned()
+                self.tap("Quét nhãn lấy hàng")
             self.wait("pickup-camera")
             self.tap("Chụp để đọc mã")
             self.wait("Đã ghi nhận quét kiện")

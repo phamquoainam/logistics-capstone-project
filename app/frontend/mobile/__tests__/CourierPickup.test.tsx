@@ -26,6 +26,8 @@ const mockStorage = new Map<string, string>();
 const mockLabels = jest.fn<Promise<string[]>, []>();
 const mockRemove = jest.fn();
 const mockKey = jest.fn(() => id(11));
+const mockPermission = { granted: true };
+const mockRequestCamera = jest.fn<Promise<{ granted: boolean }>, []>();
 jest.mock('expo-camera', () => {
   const native = jest.requireActual('react-native') as typeof import('react-native');
   const react = jest.requireActual('react') as typeof import('react');
@@ -33,7 +35,7 @@ jest.mock('expo-camera', () => {
     react.useImperativeHandle(ref, () => ({}), []);
     return react.createElement(native.View, props);
   });
-  return { CameraView, useCameraPermissions: () => [{ granted: true }, jest.fn()] };
+  return { CameraView, useCameraPermissions: () => [mockPermission, mockRequestCamera] };
 });
 jest.mock('../src/platform/evidence/expoPodPhotoCapture', () => ({
   adoptExpoCameraCachePhoto: (uri: string) => ({ uri, remove: mockRemove }),
@@ -171,6 +173,47 @@ describe('CUR-05 actions on the selected assignment', () => {
     await screen.findByText('Địa chỉ lấy hàng');
     return { auth, service, screen, fetchImpl };
   }
+
+  it.each([true, false])('drops the address during the camera prompt and rechecks access before capture (allowed=%s)', async allowed => {
+    const existingMock = jest.isMockFunction(AppState.addEventListener);
+    const listeners = jest.spyOn(AppState, 'addEventListener');
+    const fresh = { ...response(), parcels: [4, 5].map(n => ({ parcelId: id(n), scanId: null })) };
+    mockPermission.granted = false;
+    try {
+      const { screen, fetchImpl } = await mount(fresh);
+      const blur = listeners.mock.calls.find(([name]) => name === 'blur')![1];
+      let resolve!: (result: { granted: boolean }) => void;
+      mockRequestCamera.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+      await fireEvent.press(screen.getByText('Quét nhãn lấy hàng'));
+      expect(mockRequestCamera).toHaveBeenCalledTimes(1);
+      await act(async () => { blur('active'); });
+      expect(screen.queryByText('Synthetic, Ward, Province')).toBeNull();
+      mockPermission.granted = true;
+      await act(async () => { resolve({ granted: true }); });
+      expect(screen.queryByTestId('pickup-camera')).toBeNull();
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
+      fetchImpl.mockImplementationOnce(allowed ? client(fresh).fetchImpl
+        : client(rejected('AUTHORITY_REQUIRED'), 'no-store', '"1"', 403).fetchImpl);
+      await fireEvent.press(await screen.findByText('Xem nhiệm vụ'));
+      if (allowed) {
+        expect(await screen.findByText('Đã quét 0/2 kiện')).toBeOnTheScreen();
+        await fireEvent.press(screen.getByText('Quét nhãn lấy hàng'));
+        expect(await screen.findByTestId('pickup-camera')).toBeOnTheScreen();
+      } else {
+        expect(await screen.findByText(/Bạn chưa có quyền/)).toBeOnTheScreen();
+        expect(screen.queryByText('Synthetic, Ward, Province')).toBeNull();
+        expect(screen.queryByTestId('pickup-camera')).toBeNull();
+      }
+      expect(fetchImpl).toHaveBeenCalledTimes(4);
+      expect(mockRequestCamera).toHaveBeenCalledTimes(1);
+      expect(mockLabels).not.toHaveBeenCalled();
+    } finally {
+      mockPermission.granted = true;
+      mockRequestCamera.mockReset();
+      if (!existingMock) listeners.mockRestore();
+    }
+  });
 
   it('does not infer connectivity from local capture or submit a queued label when checking the service', async () => {
     const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));

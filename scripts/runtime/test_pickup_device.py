@@ -72,6 +72,48 @@ class SnapshotContract(TestCase):
             self.assertNotIn("private", str(result.exception))
         self.assertEqual(run.call_count, 4)
 
+    @patch("pickup_device.subprocess.run")
+    def test_different_emulator_cannot_supply_permission_after_snapshot(self, run):
+        run.return_value = Mock(returncode=0, stdout=(
+            b"<hierarchy><node package='com.elogistic.shipper.dev'/></hierarchy>"))
+        self.ui.dump()
+        self.ui.pickup_adb = (*self.ui.pickup_adb[:4], "emulator-5594")
+        self.assertRaises(device.PickupDeviceError, self.ui._camera_granted)
+        self.assertEqual(run.call_count, 1)
+
+    @patch("pickup_device.subprocess.run")
+    def test_privacy_return_requires_a_real_prompt_and_unambiguous_camera_grant(self, run):
+        class BoundUI:
+            def camera_permission(self, camera_id):
+                self.dump()
+                self.dump()
+
+        class Reader(device.MemorySnapshots, BoundUI):
+            pass
+
+        reader = Reader()
+        reader.pickup_adb = self.ui.pickup_adb
+        reader.guard = Mock()
+        reader.find = lambda tree, name: next((n for n in tree.iter("node") if n.get("text") == name), None)
+        dialog = Mock(returncode=0, stdout=(
+            b'<hierarchy><node package="com.android.permissioncontroller" '
+            b'resource-id="com.android.permissioncontroller:id/permission_allow_foreground_only_button"/></hierarchy>'))
+        hidden = Mock(returncode=0, stdout=(
+            '<hierarchy><node package="com.elogistic.shipper.dev" text="Tải lại danh sách lấy hàng"/></hierarchy>'.encode()))
+        grant = b"    android.permission.CAMERA: granted=true, flags=[ USER_SET ]\r\n"
+        for permission, accepted in [(grant, True), (grant.replace(b"true", b"false"), False),
+                                     (b"", False), (grant * 2, False)]:
+            with self.subTest(granted=accepted):
+                run.side_effect = [dialog, hidden, Mock(returncode=0, stdout=permission)]
+                with self.assertRaises(device.PickupDeviceError) as result:
+                    reader.camera_permission("pickup-camera")
+                self.assertEqual(isinstance(result.exception, device._CameraPanelHidden), accepted)
+                self.assertEqual(run.call_args.args[0], [*reader.pickup_adb, "shell", "dumpsys", "package",
+                                                        "com.elogistic.shipper.dev"])
+        run.side_effect = [hidden, hidden]
+        reader.camera_permission("pickup-camera")
+        self.assertFalse(reader._watch_permission)
+
 
 class DeviceContract(TestCase):
     def setUp(self):
@@ -233,6 +275,35 @@ class DeviceContract(TestCase):
         self.assertRaises(device.PickupDeviceError, self.client.collectOnDevice, self.item, self.end + 1)
         self.assertRaises(device.PickupDeviceError, self.read)
         self.ui.tap.assert_not_called()
+
+    def test_permission_blur_reopens_only_the_same_unscanned_pair_before_capture(self):
+        self.ui.camera_permission.side_effect = [device._CameraPanelHidden(), None]
+        self.collect()
+        taps = [call.args[0] for call in self.ui.tap.call_args_list]
+        self.assertEqual(taps[3:8], ["Quét nhãn lấy hàng", "Tải lại danh sách lấy hàng",
+                                     "pickup-task-" + uid(1), "Quét nhãn lấy hàng", "Chụp để đọc mã"])
+        self.assertEqual(taps.count("Chụp để đọc mã"), 2)
+        self.assertEqual(self.ui.installed.call_count, 2)
+        self.assertEqual(self.labels.call_count, 2)
+        self.actor.assert_called_once_with(self.end)
+
+    def test_changed_assignment_after_camera_permission_blocks_capture(self):
+        self.ui.camera_permission.side_effect = device._CameraPanelHidden
+        def changed(name, **_):
+            if name.startswith("Phân công ") and self.ui.installed.call_count == 2:
+                raise TimeoutError
+        self.ui.wait.side_effect = changed
+        self.assertRaises(TimeoutError, self.collect)
+        self.assertNotIn("Chụp để đọc mã", [c.args[0] for c in self.ui.tap.call_args_list])
+        self.actor.assert_not_called()
+
+    def test_no_permission_recovery_after_a_scan(self):
+        self.ui.camera_permission.side_effect = [None, device._CameraPanelHidden()]
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        taps = [call.args[0] for call in self.ui.tap.call_args_list]
+        self.assertNotIn("Tải lại danh sách lấy hàng", taps)
+        self.assertEqual(taps.count("Chụp để đọc mã"), 1)
+        self.actor.assert_not_called()
 
     def test_expiry_or_replaced_courier_blocks_first_scan(self):
         self.assertRaises(device.PickupDeviceError, device.PickupDevice, self.ui, self.item, time() - 2,
