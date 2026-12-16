@@ -202,10 +202,11 @@ export function CourierPickupPanel({ service, sites }: Props) {
       service.dismiss();
     };
     const hide = () => { invalidate(); setView({ mode: 'hidden' }); };
+    const unsubscribe = service.onScopeChange(hide);
     const state = AppState.addEventListener('change', next => { if (next !== 'active') hide(); });
     const blur = AppState.addEventListener('blur', hide);
     if (AppState.currentState !== 'background' && AppState.currentState !== 'inactive') void read([]);
-    return () => { invalidate(); state.remove(); blur.remove(); };
+    return () => { unsubscribe(); invalidate(); state.remove(); blur.remove(); };
   }, [service, read]);
 
   if (view.mode === 'loading' || view.mode === 'sending' || view.mode === 'checking') return <View style={styles.loading}>

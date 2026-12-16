@@ -32,6 +32,18 @@ export class CourierPickupService {
   dismiss(): void { this.generation++; this.unknown = undefined; this.opened = undefined; }
   dispose(): void { this.disposed = true; this.dismiss(); }
 
+  // Observe every transition. React can batch a revocation and restoration
+  // into a single render with the same account and Station props.
+  onScopeChange(invalidate: () => void) {
+    let scope = stationScope(this.session.getSnapshot());
+    return this.session.subscribe(snapshot => {
+      const next = stationScope(snapshot);
+      if (scope === next) return;
+      scope = next;
+      invalidate();
+    });
+  }
+
   async list(after?: string, limit = 25): Promise<PickupPage> {
     this.opened = undefined;
     const read = this.api.getCourierPickupAssignments;

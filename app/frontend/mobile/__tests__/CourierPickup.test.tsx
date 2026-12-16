@@ -215,6 +215,30 @@ describe('CUR-05 actions on the selected assignment', () => {
     }
   });
 
+  it('hides a loaded address and closes the camera on transient station revocation', async () => {
+    const { store, data } = journal();
+    const { screen, auth, service, fetchImpl } = await mount(response(), new PickupScanQueue(store));
+    await fireEvent.press(screen.getByText('Quét để gửi sau'));
+    await screen.findByTestId('pickup-camera');
+    const current = auth.getSnapshot();
+    await act(async () => { auth.replace({ ...current, sites: [...current.sites] }); });
+    expect(screen.getByTestId('pickup-camera')).toBeOnTheScreen();
+    await act(async () => {
+      auth.replace({ ...current, sites: [] });
+      auth.replace(current);
+    });
+    expect(screen.queryByText('Synthetic, Ward, Province')).toBeNull();
+    expect(screen.queryByTestId('pickup-camera')).toBeNull();
+    expect(screen.getByText('Tải lại danh sách lấy hàng')).toBeOnTheScreen();
+    await expect(service.queueScan(selected, { kind: 'SCAN', body: {
+      shipmentId: id(3), parcelId: id(5), barcode: label(5),
+    } })).rejects.toThrow();
+    expect([...data.values()]).toEqual(['[]']);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await screen.unmount();
+    expect(auth.listeners.size).toBe(0);
+  });
+
   it('does not infer connectivity from local capture or submit a queued label when checking the service', async () => {
     const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
     await fireEvent.press(screen.getByText('Quét để gửi sau'));
