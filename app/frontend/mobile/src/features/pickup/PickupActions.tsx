@@ -22,11 +22,13 @@ function Button({ title, onPress, disabled = false, secondary = false }:
   </Pressable>;
 }
 
-export function PickupActions({ task, retry, send }: {
+export function PickupActions({ task, retry, send, queue, queued = [] }: {
   task: PickupDetail; retry?: PickupLookup; send: (command: PickupCommand) => void;
+  queue?: (command: PickupCommand) => void; queued?: string[];
 }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [camera, setCamera] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -46,7 +48,7 @@ export function PickupActions({ task, retry, send }: {
     ? task.parcels.some(item => item.parcelId === retry.parcelId && !item.scanId)
     : retry?.kind !== 'COLLECT' || complete;
 
-  async function openCamera() {
+  async function openCamera(local = false) {
     if (reading.current) return;
     reading.current = true;
     setBusy(true);
@@ -54,7 +56,7 @@ export function PickupActions({ task, retry, send }: {
     try {
       const allowed = permission?.granted || (await requestPermission()).granted;
       if (!active.current) return;
-      if (allowed) { setReady(false); setCamera(true); }
+      if (allowed) { setOffline(local); setReady(false); setCamera(true); }
       else setMessage('Hãy cho phép dùng camera trong cài đặt để quét nhãn.');
     } catch {
       if (active.current) setMessage('Không mở được camera. Hãy thử lại.');
@@ -81,11 +83,16 @@ export function PickupActions({ task, retry, send }: {
       const parcel = task.parcels.find(p => barcode === 'AP-P-' + p.parcelId.replace(/-/g, ''));
       if (!parcel) { setMessage('Mã này không thuộc nhiệm vụ đang mở.'); return; }
       if (parcel.scanId) { setMessage('Kiện này đã được quét.'); return; }
+      if (queued.includes(parcel.parcelId)) { setMessage('Kiện này đã có trong hàng đợi.'); return; }
       if (retry?.kind === 'SCAN' && parcel.parcelId !== retry.parcelId) {
         setMessage('Hãy quét lại đúng kiện của lần gửi chưa có biên nhận.');
         return;
       }
-      send({ kind: 'SCAN', body: { barcode, parcelId: parcel.parcelId, shipmentId: task.shipmentId } });
+      const command = { kind: 'SCAN', body: { barcode, parcelId: parcel.parcelId, shipmentId: task.shipmentId } } as const;
+      if (offline) {
+        setCamera(false);
+        queue?.(command);
+      } else send(command);
     } catch {
       if (active.current) setMessage('Không xử lý được ảnh nhãn. Hãy thử lại.');
     } finally {
@@ -113,17 +120,21 @@ export function PickupActions({ task, retry, send }: {
         onPress={() => { if (reason) send({ kind: 'FAIL', body: { reason } }); }} />
       {!retry && <Button secondary title="Hủy báo cáo" onPress={() => { setFailed(false); setReason(null); }} />}
     </> : <>
-      {!complete && !camera && <Button disabled={busy} title={retry ? 'Quét lại kiện chưa có biên nhận' : 'Quét nhãn lấy hàng'}
+      {!complete && !camera && !queued.length && <Button disabled={busy} title={retry ? 'Quét lại kiện chưa có biên nhận' : 'Quét nhãn lấy hàng'}
         onPress={() => void openCamera()} />}
+      {queue && !retry && !camera && task.parcels.some(p => !p.scanId && !queued.includes(p.parcelId)) &&
+        <Button disabled={busy} secondary title="Quét để gửi sau" onPress={() => void openCamera(true)} />}
       {camera && <>
+        {offline && <Text style={styles.label}>Ngoại tuyến · Chỉ lưu nhãn trên thiết bị. Chưa xác nhận lấy hàng.</Text>}
         <CameraView testID="pickup-camera" ref={cameraRef} facing="back" style={styles.camera}
           onCameraReady={() => setReady(true)}
           onMountError={() => { setCamera(false); setMessage('Camera không khả dụng. Hãy thử mở lại.'); }} />
-        <Button disabled={busy || !ready} title={busy ? 'Đang đọc mã…' : retry ? 'Đọc mã và gửi lại' : 'Chụp để đọc mã'}
+        <Button disabled={busy || !ready} title={busy ? 'Đang đọc mã…' : offline ? 'Đọc mã và lưu chờ gửi'
+          : retry ? 'Đọc mã và gửi lại' : 'Chụp để đọc mã'}
           onPress={() => void capture()} />
         <Button secondary disabled={busy} title="Đóng camera" onPress={() => { setCamera(false); setMessage(''); }} />
       </>}
-      {complete && <>
+      {complete && !queued.length && <>
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }}
           onPress={() => setChecked(value => !value)} style={[styles.option, checked && styles.selected]}>
           <Text style={styles.label}>{checked ? '✓ ' : '□ '}Tôi đã nhận đủ {task.parcelCount} kiện từ người gửi</Text>
@@ -131,7 +142,7 @@ export function PickupActions({ task, retry, send }: {
         <Button title={retry ? 'Gửi lại xác nhận đã lấy' : 'Xác nhận đã lấy'} disabled={!checked}
           onPress={() => send({ kind: 'COLLECT', body: { received: true, scanIds } })} />
       </>}
-      {!camera && !retry && <Button secondary disabled={busy} title="Báo không lấy được"
+      {!camera && !retry && !queued.length && <Button secondary disabled={busy} title="Báo không lấy được"
         onPress={() => { setFailed(true); setChecked(false); setMessage(''); }} />}
     </>}
   </View>;

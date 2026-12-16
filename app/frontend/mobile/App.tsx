@@ -2,7 +2,7 @@ import { courierOrigin } from './src/platform/api/courierOrigin';
 import { courierTheme } from './src/components/courierTheme';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
@@ -16,6 +16,8 @@ import { CourierIncidentService } from './src/features/incidents/courierIncident
 import { ExpoCourierIncidentStore, type CourierIncidentStore } from './src/platform/secure-storage/courierIncidentStorage';
 import { CourierDeliveryAssignmentService } from './src/features/delivery/courierDeliveryAssignmentService';
 import { CourierPickupService } from './src/features/pickup/courierPickupService';
+import { PickupScanQueue } from './src/features/pickup/pickupScanQueue';
+import { pickupScanJournal } from './src/platform/secure-storage/pickupScanJournal';
 import { CourierDeliveryCompletionService } from './src/features/delivery/courierDeliveryCompletionService';
 import { ExpoCourierCompletionStore, type CourierCompletionStore } from './src/platform/secure-storage/courierCompletionStorage';
 import { ExpoCourierPodUploadFiles, type CourierPodUploadFiles } from './src/platform/evidence/courierPodUploadFiles';
@@ -108,7 +110,9 @@ function CourierApplication({
   useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
   const showPickup = pickupEnabled ?? process.env.EXPO_PUBLIC_COURIER_PICKUP_READ === '1';
   const pickup = useMemo(() => showPickup ? new CourierPickupService(resolvedApi, sessionManager,
-    process.env.EXPO_PUBLIC_COURIER_PICKUP_COMMAND === '1') : undefined,
+    process.env.EXPO_PUBLIC_COURIER_PICKUP_COMMAND === '1',
+    __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_PICKUP_OFFLINE === '1'
+      ? new PickupScanQueue(pickupScanJournal) : undefined) : undefined,
     [showPickup, resolvedApi, sessionManager]);
   useEffect(() => () => pickup?.dispose(), [pickup]);
   const resolvedReleaseStore = useMemo(() => deliveryReleaseStore ?? new ExpoCourierDeliveryReleaseStore(), [deliveryReleaseStore]);

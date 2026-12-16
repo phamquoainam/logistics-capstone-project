@@ -5,13 +5,23 @@ import { CourierApiError, type CourierSite } from '../../platform/api/courierNat
 import type { PickupCommand, PickupDetail, PickupLookup, PickupPage, PickupReceipt, PickupSelection } from './courierPickup';
 import type { CourierPickupService } from './courierPickupService';
 import { failureLabels, PickupActions } from './PickupActions';
+import type { ScanStatus } from './pickupScanQueue';
+
+const conflicts = {
+  CHANGED: 'Phân công hoặc kiện đã thay đổi.',
+  DENIED: 'Quyền truy cập đã thay đổi.',
+  KEY: 'Mã thao tác đã được dùng với dữ liệu khác.',
+  EXPIRED: 'Đã hết thời hạn gửi nhãn.',
+  SCANNED: 'Đã có lượt quét khác cho kiện này.',
+};
 
 type Props = { service: CourierPickupService; sites: CourierSite[] };
 type Display = { mode: 'loading' } | { mode: 'hidden' } | { mode: 'error'; message: string }
   | { mode: 'sending' }
+  | { mode: 'queue'; rows: ScanStatus[]; error?: string }
   | { mode: 'receipt'; saved: PickupReceipt; selected?: PickupSelection; cursors: string[] }
   | { mode: 'list'; page: PickupPage; cursors: string[]; pending?: PickupLookup }
-  | { mode: 'detail'; detail: PickupDetail; selected: PickupSelection; cursors: string[]; pending?: PickupLookup };
+  | { mode: 'detail'; detail: PickupDetail; selected: PickupSelection; cursors: string[]; pending?: PickupLookup; queued: string[] };
 
 function windowText({ slot }: PickupSelection) {
   const format = new Intl.DateTimeFormat('vi-VN', { timeZone: slot.zone, hour: '2-digit', minute: '2-digit',
@@ -57,7 +67,9 @@ export function CourierPickupPanel({ service, sites }: Props) {
       if (pending && (selected.assignmentId !== pending.assignmentId || selected.assignmentVersion !== pending.assignmentVersion
           || selected.stationId !== saved?.unresolved?.stationId)) throw new Error('PICKUP_RECOVERY_REQUIRED');
       const detail = await service.detail(selected);
-      return { mode: 'detail', detail, selected, cursors, pending };
+      const queued = service.showQueue ? (await service.queued()).filter(row => row.lookup.assignmentId === selected.assignmentId
+        && row.outcome.state !== 'ACK').map(row => row.lookup.parcelId) : [];
+      return { mode: 'detail', detail, selected, cursors, pending, queued };
     }
     return current().then(
       next => { if (turn === generation.current) setView(next); },
@@ -68,6 +80,45 @@ export function CourierPickupPanel({ service, sites }: Props) {
   function load(cursors: string[], selected?: PickupSelection) {
     setView({ mode: 'loading' });
     return read(cursors, selected);
+  }
+
+  async function queueView(sync?: ScanStatus) {
+    if (sending.current) return;
+    const turn = ++generation.current;
+    service.dismiss();
+    sending.current = true;
+    setView({ mode: sync ? 'sending' : 'loading' });
+    try {
+      let error;
+      if (sync) {
+        try { await service.syncScan(sync.stationId, sync.lookup.operationKey); }
+        catch (failure) {
+          if (failure instanceof CourierApiError && [401, 403].includes(failure.status)) throw failure;
+          error = failure instanceof Error && failure.message === 'PICKUP_RETRY_LATER'
+            ? 'Vui lòng đợi tối đa một phút rồi thử lại.'
+            : 'Chưa đối soát được. Kiểm tra kết nối và tra biên nhận trước khi thử lại.';
+        }
+      }
+      if (generation.current !== turn) return;
+      const rows = await service.queued();
+      if (generation.current === turn) setView({ mode: 'queue', rows, error });
+    } catch (error) {
+      if (generation.current === turn) setView({ mode: 'error', message: error instanceof CourierApiError
+        ? failureMessage(error) : 'Chưa mở được hàng đợi bảo mật. Hãy thử lại.' });
+    } finally { sending.current = false; }
+  }
+
+  async function keep(command: PickupCommand) {
+    if (sending.current || view.mode !== 'detail') return;
+    sending.current = true;
+    const turn = ++generation.current;
+    setView({ mode: 'loading' });
+    try {
+      const saved = await service.queueScan(view.selected, command);
+      if (generation.current === turn) setView({ ...view, queued: [...view.queued, saved.lookup.parcelId] });
+    } catch {
+      if (generation.current === turn) setView({ mode: 'error', message: 'Chưa xác minh được lượt lưu. Kiểm tra hàng đợi trước khi quét lại.' });
+    } finally { sending.current = false; }
   }
 
   async function send(command: PickupCommand) {
@@ -103,9 +154,31 @@ export function CourierPickupPanel({ service, sites }: Props) {
       {view.mode === 'sending' ? 'Đang chờ biên nhận…' : 'Đang kiểm tra phân công…'}
     </Text>
   </View>;
+  const queueLink = service.showQueue && <Action title="Hàng đợi quét nhãn" onPress={() => void queueView()} />;
   if (view.mode === 'hidden' || view.mode === 'error') return <View style={styles.panel}>
     {view.mode === 'error' && <Text accessibilityRole="alert" style={styles.error}>{view.message}</Text>}
     <Action title="Tải lại danh sách lấy hàng" onPress={() => void load([])} />
+    {queueLink}
+  </View>;
+  if (view.mode === 'queue') return <View style={styles.panel}>
+    <Text accessibilityRole="header" style={styles.title}>Hàng đợi quét nhãn</Text>
+    <Action title="Tải lại lịch lấy hàng" onPress={() => void load([])} />
+    {view.error && <Text accessibilityRole="alert" style={styles.error}>{view.error}</Text>}
+    {!view.rows.length && <Text style={styles.text}>Chưa có lượt quét được lưu.</Text>}
+    {view.rows.map((row, index) => <View style={styles.row} key={row.lookup.operationKey}>
+      <Text style={styles.code}>Lượt quét {index + 1} · Kiện …{row.lookup.parcelId.slice(-6)}</Text>
+      <Text style={styles.label}>{station(row.stationId)} · {new Date(row.created).toLocaleString('vi-VN')}</Text>
+      <Text style={styles.code}>Mã thao tác {row.lookup.operationKey}</Text>
+      <Text style={styles.code}>Số lần đối soát {row.attempts}</Text>
+      {row.outcome.state === 'ACK' ? <Text accessibilityLiveRegion="polite" style={styles.text}>
+        Máy chủ đã ghi nhận quét lúc {new Date(row.outcome.recordedAt).toLocaleString('vi-VN')}</Text> : <>
+        {row.outcome.state === 'CONFLICT'
+          ? <Text accessibilityRole="alert" style={styles.error}>{conflicts[row.outcome.reason]} Giữ lại để đối soát với trạm.</Text>
+          : <Text style={styles.text}>Chờ đồng bộ · Máy chủ chưa xác nhận.</Text>}
+        <Action title={row.outcome.state === 'CONFLICT' ? 'Tra biên nhận gốc' : 'Kiểm tra và đồng bộ'}
+          onPress={() => void queueView(row)} />
+      </>}
+    </View>)}
   </View>;
 
   if (view.mode === 'receipt') {
@@ -136,9 +209,15 @@ export function CourierPickupPanel({ service, sites }: Props) {
       <Text style={styles.label}>Địa chỉ lấy hàng</Text>
       <Text style={styles.text}>{[address.addressLine, address.locality, address.administrativeArea].join(', ')}</Text>
       <Text accessibilityRole="header" style={styles.title}>Đã quét {scanned}/{task.parcelCount} kiện</Text>
-      {service.showCommands && <PickupActions task={task} retry={view.pending} send={command => void send(command)} />}
+      {view.queued.length > 0 && <>
+        <Text accessibilityLiveRegion="polite" style={styles.text}>Cần đối soát {view.queued.length} nhãn trước khi xác nhận lấy hàng.</Text>
+        {queueLink}
+      </>}
+      {service.showCommands && <PickupActions task={task} retry={view.pending} send={command => void send(command)}
+        queued={view.queued} queue={service.showQueue ? command => void keep(command) : undefined} />}
       {task.parcels.map((item, index) => <View style={styles.row} key={item.parcelId}>
-        <Text style={styles.label}>Kiện {index + 1} · {item.scanId ? 'Đã quét' : 'Chưa quét'}</Text>
+        <Text style={styles.label}>Kiện {index + 1} · {view.queued.includes(item.parcelId)
+          ? 'Chờ đối soát' : item.scanId ? 'Đã quét' : 'Chưa quét'}</Text>
         <Text style={styles.code}>{item.parcelId}</Text>
       </View>)}
     </View>;
@@ -148,6 +227,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
   const cursors = view.cursors;
   return <View style={styles.panel}>
     <Text accessibilityRole="header" style={styles.title}>Lịch lấy hàng</Text>
+    {queueLink}
     {view.pending && <>
       <Text style={styles.error} accessibilityRole="alert">Chưa tìm thấy biên nhận cho phân công {view.pending.assignmentId}.
         Chỉ mở đúng nhiệm vụ này để kiểm tra trước khi gửi lại.</Text>

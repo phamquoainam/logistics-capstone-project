@@ -371,7 +371,12 @@ function normalizeBaseUrl(baseUrl: string): string {
   return courierOrigin(baseUrl);
 }
 
-async function parseRejectedError(response: Response, context?: 'pickup-lookup'): Promise<CourierApiError> {
+function privatePickupResponse(response: Response) {
+  const cache = response.headers.get('Cache-Control')?.toLowerCase().split(',').map(s => s.trim());
+  return cache?.includes('no-store') && !cache.includes('public');
+}
+
+async function parseRejectedError(response: Response, context?: 'pickup-lookup' | 'pickup-write' | 'pickup-detail'): Promise<CourierApiError> {
   const requestId = response.headers.get('X-Request-Id') ?? undefined;
   const retryAfterRaw = response.headers.get('Retry-After');
   const retryAfterParsed = retryAfterRaw ? Number.parseInt(retryAfterRaw, 10) : Number.NaN;
@@ -380,14 +385,12 @@ async function parseRejectedError(response: Response, context?: 'pickup-lookup')
   let code = `HTTP_${response.status}`;
   try {
     const payload = (await response.json()) as { code?: unknown; message?: unknown; requestId?: unknown };
-    if (context === 'pickup-lookup' && response.status === 409 && payload?.code === 'STATE_CONFLICT') {
-      // This rejection can retire an encrypted key. Accept only the server's private problem envelope.
-      const cache = response.headers.get('Cache-Control')?.toLowerCase().split(',').map(s => s.trim());
-      if (!cache?.includes('no-store') || cache.includes('public')
+    if (context && (response.status === 409 || response.status === 412
+      || (response.status === 404 && (context === 'pickup-lookup' || payload?.code === 'RESOURCE_NOT_FOUND')))) {
+      // Only a correlated server rejection may retire a key or permit another attempt.
+      if (!privatePickupResponse(response) || !payload || !deliveryUuid(requestId)
         || Object.keys(payload).some(key => !['code', 'message', 'requestId'].includes(key))
-        || typeof payload.message !== 'string' || !payload.message.trim()
-        || typeof payload.requestId !== 'string' || !payload.requestId.trim()
-        || (requestId !== undefined && payload.requestId !== requestId))
+        || payload.message !== 'Request rejected.' || payload.requestId !== requestId)
         return new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     }
     if (typeof payload?.code === 'string' && payload.code.length > 0) {
@@ -460,7 +463,7 @@ export function createCourierNativeApiClient(config: {
     return (await response.json()) as TResponse;
   }
 
-  async function getWithBearerResponse(path: string, accessToken: string, context?: 'pickup-lookup'): Promise<Response> {
+  async function getWithBearerResponse(path: string, accessToken: string, context?: 'pickup-lookup' | 'pickup-detail'): Promise<Response> {
     const response = await fetchFn(`${baseUrl}${path}`, {
       method: 'GET',
       headers: {
@@ -485,6 +488,7 @@ export function createCourierNativeApiClient(config: {
     etag: string,
     body: unknown,
     read?: (response: Response) => Promise<TResponse>,
+    context?: 'pickup-write',
   ): Promise<TResponse> {
     const response = await fetchFn(`${baseUrl}${path}`, {
       method: 'POST',
@@ -501,15 +505,14 @@ export function createCourierNativeApiClient(config: {
     });
 
     if (response.status !== 200 && response.status !== 201) {
-      throw await parseRejectedError(response);
+      throw await parseRejectedError(response, context);
     }
 
     return read ? read(response) : (await response.json()) as TResponse;
   }
 
   function requirePickupHeaders(response: Response, version?: number) {
-    const directives = response.headers.get('Cache-Control')?.toLowerCase().split(',').map(s => s.trim());
-    if (response.status !== 200 || !directives?.includes('no-store')
+    if (response.status !== 200 || !privatePickupResponse(response)
       || (version !== undefined && response.headers.get('ETag') !== `"${version}"`))
       throw new Error('INVALID_PICKUP_HEADERS');
   }
@@ -799,7 +802,7 @@ export function createCourierNativeApiClient(config: {
       const suffix = { SCAN: 'scans', COLLECT: 'confirm', FAIL: 'failures' }[command.kind];
       const path = `/api/v1/courier/pickup-assignments/${ref.assignmentId}/${suffix}`;
       return postCourierCommand(path, accessToken, ref.operationKey, `"${ref.assignmentVersion}"`, command.body,
-        response => pickupReceipt(response, ref));
+        response => pickupReceipt(response, ref), 'pickup-write');
     },
     recoverCourierPickup: async (accessToken, lookup) => {
       let ref: PickupLookup;
@@ -821,7 +824,7 @@ export function createCourierNativeApiClient(config: {
     getCourierPickupDetail: async (accessToken, selection) => {
       if (!validPickupSelection(selection)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
       const expected = { ...selection, slot: { ...selection.slot } };
-      const response = await getWithBearerResponse(`/api/v1/courier/pickup-assignments/${expected.assignmentId}`, accessToken);
+      const response = await getWithBearerResponse(`/api/v1/courier/pickup-assignments/${expected.assignmentId}`, accessToken, 'pickup-detail');
       try {
         requirePickupHeaders(response, expected.assignmentVersion);
         return parsePickupDetail(await response.json(), expected);

@@ -8,6 +8,19 @@ import { createCourierNativeApiClient } from '../src/platform/api/courierNativeA
 import type { CourierAuthSnapshot, CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import { parsePickupDetail, validPickupSelection, type PickupDetail, type PickupSelection } from '../src/features/pickup/courierPickup';
 import { CourierPickupService } from '../src/features/pickup/courierPickupService';
+import { PickupScanQueue, type ScanEntry, type ScanJournal } from '../src/features/pickup/pickupScanQueue';
+
+function journal() {
+  const data = new Map<string, string>();
+  const store: ScanJournal = { async change(owner, work) {
+    const key = JSON.stringify(owner);
+    const rows: ScanEntry[] = JSON.parse(data.get(key) ?? '[]');
+    const result = work(rows);
+    data.set(key, JSON.stringify(rows));
+    return result;
+  } };
+  return { data, store };
+}
 
 const mockStorage = new Map<string, string>();
 const mockLabels = jest.fn<Promise<string[]>, []>();
@@ -51,10 +64,11 @@ function response(): PickupDetail {
   return { ...selected, shipmentId: id(3), parcels: [{ parcelId: id(4), scanId: id(6) }, { parcelId: id(5), scanId: null }],
     pickupAddress: { addressLine: 'Synthetic', locality: 'Ward', administrativeArea: 'Province' } };
 }
-function client(body: unknown, cache = 'no-store', tag = '"1"', status = 200) {
+const rejected = (code: string) => ({ code, message: 'Request rejected.', requestId: id(24) });
+function client(body: unknown, cache = 'no-store', tag = '"1"', status = 200, requestId: string | null = id(24)) {
   const json = jest.fn(async () => body);
   const fetchImpl = jest.fn(async () => ({ status, json,
-    headers: { get: (key: string) => ({ 'Cache-Control': cache, ETag: tag }[key] ?? null) },
+    headers: { get: (key: string) => ({ 'Cache-Control': cache, ETag: tag, 'X-Request-Id': requestId }[key] ?? null) },
   } as unknown as Response));
   const api = createCourierNativeApiClient({ baseUrl: 'https://native.example.test', fetchImpl });
   return { api, json, fetchImpl };
@@ -146,10 +160,10 @@ describe('CUR-05 actions on the selected assignment', () => {
   const scanned = { ...base, kind: 'SCAN', scanId: id(9), parcelId: id(5) };
   const label = (n: number) => 'AP-P-' + id(n).replace(/-/g, '');
   const full = { ...response(), parcels: [{ parcelId: id(4), scanId: id(6) }, { parcelId: id(5), scanId: id(9) }] };
-  async function mount(detail = response()) {
+  async function mount(detail = response(), queue?: PickupScanQueue) {
     const auth = session();
     const { api, fetchImpl } = client(page);
-    const service = new CourierPickupService(api, auth, true);
+    const service = new CourierPickupService(api, auth, true, queue);
     const screen = await render(<CourierPickupPanel service={service} sites={auth.getSnapshot().sites} />);
     await screen.findByText('Xem nhiệm vụ');
     fetchImpl.mockImplementationOnce(client(detail).fetchImpl);
@@ -157,6 +171,27 @@ describe('CUR-05 actions on the selected assignment', () => {
     await screen.findByText('Địa chỉ lấy hàng');
     return { auth, service, screen, fetchImpl };
   }
+
+  it('keeps an offline label pending until explicit sync returns its exact receipt', async () => {
+    const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
+    await fireEvent.press(screen.getByText('Quét để gửi sau'));
+    await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+    mockLabels.mockResolvedValueOnce([label(5)]);
+    await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+    expect(await screen.findByText(/Cần đối soát 1 nhãn/)).toBeOnTheScreen();
+    expect(screen.queryByText('Báo không lấy được')).toBeNull();
+    expect(screen.queryByText('Xác nhận đã lấy')).toBeNull();
+    await fireEvent.press(screen.getByText('Hàng đợi quét nhãn'));
+    await screen.findByText(/Chờ đồng bộ/);
+    expect(screen.queryByText('Địa chỉ lấy hàng')).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    fetchImpl.mockImplementationOnce(client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404).fetchImpl)
+      .mockImplementationOnce(client(response()).fetchImpl).mockImplementationOnce(client(scanned).fetchImpl);
+    await fireEvent.press(screen.getByText('Kiểm tra và đồng bộ'));
+    expect(await screen.findByText(/Máy chủ đã ghi nhận quét/)).toBeOnTheScreen();
+    expect(screen.queryByText('Kiểm tra và đồng bộ')).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+  });
 
   it('requires one unscanned label from the assignment and cleanup before posting', async () => {
     const { screen, fetchImpl } = await mount();
@@ -257,7 +292,7 @@ describe('CUR-05 actions on the selected assignment', () => {
     await fireEvent.press(screen.getByText('Xác nhận không lấy được hàng'));
     await screen.findByText(/Chưa xác minh/);
     expect(mockStorage.size).toBe(1);
-    const unknown = client({}, 'no-store', '"1"', 404).fetchImpl;
+    const unknown = client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404).fetchImpl;
     fetchImpl.mockImplementationOnce(unknown);
     await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
     expect(await screen.findByText(/Chưa tìm thấy biên nhận cho phân công/)).toBeOnTheScreen();
@@ -451,7 +486,7 @@ describe('CUR-05 command receipts', () => {
   });
 
   it('retains unknown keys and only allows an explicit retry of the exact original intent', async () => {
-    const missing = client({ code: 'RESOURCE_NOT_FOUND' }, 'no-store', '"1"', 404);
+    const missing = client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404);
     const initial = new CourierPickupService(missing.api, session());
     await expect(initial.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 404 });
     const service = new CourierPickupService(missing.api, session());
@@ -537,10 +572,141 @@ describe('CUR-05 command receipts', () => {
 
   it('only releases a rejected write for explicit stale version or business conflict', async () => {
     for (const [status, code] of [[412, 'PRECONDITION_STALE'], [409, 'STATE_CONFLICT'], [409, 'IDEMPOTENCY_CONFLICT']] as const) {
-      const { api } = client({ code }, 'no-store', '"1"', status);
+      const { api } = client(rejected(code), 'no-store', '"1"', status);
       await expect(new CourierPickupService(api, session()).submit(selected, response(), scan, scanInput))
         .rejects.toMatchObject({ status, code });
       expect(mockStorage.size).toBe(code === 'IDEMPOTENCY_CONFLICT' ? 1 : 0);
+    }
+  });
+
+  it('keeps keys locked across malformed write and lookup responses including proxy 404', async () => {
+    for (const [status, code] of [[409, 'STATE_CONFLICT'], [412, 'PRECONDITION_STALE']] as const) {
+      const write = client({ code }, 'no-store', '"1"', status);
+      await expect(new CourierPickupService(write.api, session()).submit(selected, response(), scan, scanInput))
+        .rejects.toMatchObject({ status: 502 });
+      const original = [...mockStorage.values()];
+      expect(original).toHaveLength(1);
+      const missing = rejected('RESOURCE_NOT_FOUND');
+      for (const bad of [client({}, 'no-store', '"1"', 404), client(missing, 'no-store', '"1"', 404, null),
+        client(missing, 'public, no-store', '"1"', 404), client(missing, 'no-store', '"1"', 404, id(23)),
+        client(rejected('PICKUP_OUTCOME_UNKNOWN'), 'no-store', '"1"', 404),
+        client(rejected('STATE_CONFLICT'), 'no-store', '"1"', 409, null)]) {
+        const service = new CourierPickupService(bad.api, session());
+        await expect(service.resume()).rejects.toBeDefined();
+        await expect(service.retry(selected, response(), scanInput)).rejects.toThrow('PICKUP_RECOVERY_REQUIRED');
+        expect(bad.fetchImpl).toHaveBeenCalledTimes(1);
+        expect([...mockStorage.values()]).toEqual(original);
+      }
+      await expect(new CourierPickupService(client(scanned).api, session()).recoverPending()).resolves.toEqual(scanned);
+    }
+  });
+
+  async function offline() {
+    const { store, data } = journal();
+    const { api, fetchImpl } = client(response());
+    const auth = session();
+    const open = () => new CourierPickupService(api, auth, true, new PickupScanQueue(store));
+    const service = open();
+    await service.detail(selected);
+    const save = () => service.queueScan(selected, scanInput);
+    const sync = (current = service) => current.syncScan(selected.stationId, scan.operationKey);
+    const missing = () => fetchImpl.mockImplementationOnce(client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404).fetchImpl);
+    return { open, data, fetchImpl, auth, service, save, sync, missing };
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('requires an open online task, an exact label and an active owner before storing a SCAN only', async () => {
+    const { open, data, fetchImpl, service, save, auth } = await offline();
+    await expect(open().queueScan(selected, scanInput)).rejects.toThrow();
+    await expect(service.queueScan(selected, { kind: 'FAIL', body: { reason: 'SENDER_ABSENT' } })).rejects.toThrow();
+    await expect(service.queueScan(selected, { kind: 'COLLECT', body: { received: true, scanIds: [id(6)] } })).rejects.toThrow();
+    for (const change of [{ shipmentId: id(55) }, { barcode: 'untrusted' }, { parcelId: id(4) }, { extra: 'field' }])
+      await expect(service.queueScan(selected, { kind: 'SCAN', body: { ...scanInput.body, ...change } })).rejects.toThrow();
+    await expect(service.queueScan({ ...selected, assignmentVersion: 2 }, scanInput)).rejects.toThrow();
+    expect(data.size).toBe(0);
+    const concurrent = await Promise.allSettled([save(), save()]);
+    expect(concurrent.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect([...data.values()][0]).not.toMatch(/Synthetic|address|test-access|token|photo|gps/i);
+    await expect(service.perform(selected, response(), scanInput, false)).rejects.toThrow('PICKUP_RECOVERY_REQUIRED');
+    service.dismiss();
+    await expect(save()).rejects.toThrow();
+    const other = { accountId: id(80), securityVersion: 1, displayName: 'Other' };
+    auth.replace({ ...auth.getSnapshot(), accountId: other.accountId, subject: other });
+    await expect(open().queued()).resolves.toEqual([]);
+    auth.replace({ ...auth.getSnapshot(), sites: [] });
+    await expect(open().queued()).rejects.toThrow();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('restarts after a lost POST, reconciles before retry and removes the label only on exact ACK', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const { save, sync, open, data, fetchImpl, missing } = await offline();
+    await save();
+    missing().mockImplementationOnce(client(response()).fetchImpl).mockRejectedValueOnce(new TypeError('lost reply'));
+    await expect(sync()).rejects.toThrow('lost reply');
+    expect(fetchImpl).toHaveBeenNthCalledWith(2, path + '/commands/' + scan.operationKey, expect.objectContaining({ method: 'GET' }));
+    expect(fetchImpl).toHaveBeenNthCalledWith(4, path + '/scans', expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ 'Idempotency-Key': scan.operationKey, 'If-Match': '"1"' }),
+    }));
+    await expect(sync(open())).rejects.toThrow('PICKUP_RETRY_LATER');
+    clock.mockReturnValue(1800000002000);
+    fetchImpl.mockImplementationOnce(client({ ...scanned, parcelId: id(81) }).fetchImpl);
+    await expect(sync(open())).rejects.toMatchObject({ status: 502 });
+    expect([...data.values()][0]).toContain(scanInput.body.barcode);
+    clock.mockReturnValue(1800000006000);
+    fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+    await expect(sync(open())).resolves.toMatchObject({ attempts: 3, outcome: { state: 'ACK', scanId: id(8), recordedAt } });
+    expect([...data.values()][0]).not.toContain(scanInput.body.barcode);
+    await expect(sync(open())).rejects.toThrow();
+    expect(fetchImpl).toHaveBeenCalledTimes(6);
+  });
+
+  it('preserves conflicts across restarts and only looks up the original key after a rejection', async () => {
+    const clock = jest.spyOn(Date, 'now');
+    for (const [status, code, reason] of [[409, 'STATE_CONFLICT', 'CHANGED'], [412, 'PRECONDITION_STALE', 'CHANGED'],
+      [403, 'AUTHORITY_REQUIRED', 'DENIED'], [409, 'IDEMPOTENCY_CONFLICT', 'KEY']] as const) {
+      clock.mockReturnValue(1800000000000);
+      const { save, sync, open, missing, fetchImpl } = await offline();
+      await save();
+      missing().mockImplementationOnce(client(response()).fetchImpl)
+        .mockImplementationOnce(client(rejected(code), 'no-store', '"1"', status).fetchImpl);
+      if (status === 403) await expect(sync()).rejects.toMatchObject({ status });
+      else await expect(sync()).resolves.toMatchObject({ outcome: { state: 'CONFLICT', reason } });
+      clock.mockReturnValue(1800001000000);
+      missing();
+      await expect(sync(open())).resolves.toMatchObject({ attempts: 2, outcome: { state: 'CONFLICT', reason } });
+      expect(fetchImpl).toHaveBeenCalledTimes(5);
+    }
+  });
+
+  it('never writes after a proxy miss, revoked site, competing scan or expired payload', async () => {
+    const clock = jest.spyOn(Date, 'now');
+    for (const condition of ['proxy', 'revoked', 'competing', 'expired']) {
+      clock.mockReturnValue(1800000000000);
+      const { save, sync, auth, missing, fetchImpl, data } = await offline();
+      await save();
+      if (condition === 'proxy') {
+        fetchImpl.mockImplementationOnce(client({}, 'no-store', '"1"', 404).fetchImpl);
+        await expect(sync()).rejects.toMatchObject({ status: 502 });
+      } else if (condition === 'revoked') {
+        missing().mockImplementationOnce(async () => {
+          auth.replace({ ...auth.getSnapshot(), sites: [] });
+          return client(response()).fetchImpl();
+        });
+        await expect(sync()).rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+      } else if (condition === 'expired') {
+        clock.mockReturnValue(1800086400000);
+        missing();
+        await expect(sync()).resolves.toMatchObject({ outcome: { state: 'CONFLICT', reason: 'EXPIRED' } });
+        expect([...data.values()][0]).not.toContain(scanInput.body.barcode);
+      } else {
+        const current = response();
+        current.parcels[1].scanId = id(78);
+        missing().mockImplementationOnce(client(current).fetchImpl);
+        await expect(sync()).resolves.toMatchObject({ outcome: { state: 'CONFLICT', reason: 'SCANNED' } });
+      }
+      expect(fetchImpl).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: 'POST' }));
     }
   });
 
@@ -635,7 +801,7 @@ describe('CUR-05 command receipts', () => {
   });
 
   it('keeps a missing original key unknown and never falls back to POST', async () => {
-    const { api, fetchImpl } = client({ code: 'RESOURCE_NOT_FOUND' }, 'no-store', '"1"', 404);
+    const { api, fetchImpl } = client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404);
     const service = new CourierPickupService(api, session());
     for (let i = 0; i < 2; i++) {
       await expect(service.recover(selected, scan)).rejects.toMatchObject({ status: 404, code: 'PICKUP_OUTCOME_UNKNOWN' });
@@ -652,7 +818,7 @@ describe('CUR-05 command receipts', () => {
       await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 502 });
       await expect(new CourierPickupService(client(scanned).api, session()).recoverPending()).resolves.toEqual(scanned);
     }
-    for (const [cache, tag] of [['private', '"1"'], ['no-store', 'W/"1"']]) {
+    for (const [cache, tag] of [['private', '"1"'], ['public, no-store', '"1"'], ['no-store', 'W/"1"']]) {
       const { api, json } = client(scanned, cache, tag);
       const service = new CourierPickupService(api, session());
       await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 502 });
