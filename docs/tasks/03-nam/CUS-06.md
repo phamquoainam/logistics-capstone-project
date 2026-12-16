@@ -168,8 +168,21 @@ Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
   thao tác và tập kiện. Khởi tạo nguồn giao chặng cuối và lịch sử Pickup của
   Dispatch trong cùng giao dịch. Thiếu callback, thay resource hay mất quyền
   phải làm hỏng giao dịch. Chỉ dùng `FreshBooking` của Dispatch trong callback.
-  Nguồn sở hữu giữ các kiểm tra riêng tới commit. Chưa nối controller, chưa
-  cài policy, tích hợp nguồn Quote, nối đường ghi biên nhận hoặc kích hoạt V88/V89.
+  Nguồn sở hữu giữ các kiểm tra riêng tới commit.
+- [PickupBookingWorkflow](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupBookingWorkflow.java)
+  ghép báo giá với Booking Personal và Business trong giao dịch của người gửi.
+  Khi đặt mới, kiểm lại lựa chọn, sức chứa và tuyến khi đã giữ khóa, ghi biên
+  nhận và nghĩa vụ UNPAID, rồi khởi tạo request V88 cùng các nguồn V69/V71.
+  Thiếu lịch sử phân công phải rollback toàn bộ. Khi phát lại, kiểm quyền
+  và trả đúng biên nhận gốc kể cả khi khung giờ đã đầy.
+  [Ca PostgreSQL](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupBookingPostgresCases.java)
+  dùng nguồn lịch sử Dispatch thay thế trong test. Đã thử ghép riêng V89 của DSP-02
+  trên PG18. Còn nối quyền người gửi, lịch và UI/HTTPS thật. Chưa kích hoạt trên target chung.
+- Danh sách CUR-05 dùng `currentForCourierSummary(access, request, assignment, projection)`.
+  Dispatch cấp `CourierDetailAccess` theo đúng Courier, trạm, phân công OPEN và phiên bản,
+  kiểm lại trước và sau khi chiếu dữ liệu, giữ kiểm tra riêng tới commit.
+  Dùng `Purpose.COURIER_DETAIL` và khóa đọc hiện có. Không đọc địa chỉ hoặc trả nguyên
+  Snapshot. Dispatch lọc quyền trước phân trang và chỉ trả metadata của nhiệm vụ.
 - Khi xác nhận nhận hàng, kiểm proof đã commit, đúng người giữ kiện và tập scan.
   Hạn slot áp dụng khi xét phân công. Kiện đã lấy vẫn cần được nhận về trạm.
   Đọc port không đổi custody và không tạo biên nhận.

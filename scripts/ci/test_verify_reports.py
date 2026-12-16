@@ -369,8 +369,8 @@ class ReportGuardTests(unittest.TestCase):
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1581, 17),
-                                      ('postgres', 2281, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1582, 17),
+                                      ('postgres', 2283, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2274,7 +2274,8 @@ class PricingSnapshotInventoryTests(unittest.TestCase):
         unit = reports.BASE + 'pricing.internal.application.PilotQuoteSnapshotTests'
         unit_source = (root / 'app/backend/src/test/java/com/elogistic/backend/pricing/internal/application/PilotQuoteSnapshotTests.java').read_text(encoding='utf-8')
         unit_methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', unit_source)
-        self.assertEqual(5, len(unit_methods))
+        self.assertEqual(6, len(unit_methods))
+        self.assertIn('pickupRechecksStationVersionBeforeConsumingAndPreservesTheOriginalSelection', unit_methods)
         for mode in ('h2', 'postgres'):
             self.assertEqual(unit_methods, reports.expected_suites(mode)[unit])
         for mode in ('architecture', 'foundation'):

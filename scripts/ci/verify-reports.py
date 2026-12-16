@@ -1193,6 +1193,7 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
     'loadRejectsIncompleteOrReorderedSourceAndDuplicateRevision',
     'loadChecksCompleteScopeEvenWhenEmptyAndRechecksRevocation',
     'loadCannotMixCourierOrStationOrEscapeChangedPolicy',
+    'courierSummaryRequiresTheSameLiveAssignmentWithoutLoadingAnAddress',
     'courierDetailBindsOpenAssignmentAndRechecksBeforeReturning',
     'courierDetailRejectsMissingProofWrongPurposeAndClosedAssignment',
     'courierDetailDeniesLateClosureAndIncompleteSources',
@@ -2167,7 +2168,8 @@ REQUIRED[BASE + 'dispatch.internal.LinehaulRerouteNetworkConfigurationTests'] = 
 
 REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulReroutesTests'] = ['disabledAndForeignEnvironmentNeverQueryOrProject', 'invalidSelectorsAndUnsupportedPhysicalTransactionsFailBeforeQuery', 'malformedUnknownIncompleteAndWrongHolderSourcesNeverBecomeUsableContext', 'closedReadUsesOriginalConnectionAndChecksExactParcelAndEverySite', 'escapedCrossThreadChangedPrincipalAndReplacedResourceCannotRetainAuthority', 'privateCommitRechecksNativeSnapshotAfterPublicAccessExpires', 'approvalClosesPrewriteAndRecordedCapabilitiesWhileRetainingPrivateCommitChecks', 'approvalOriginalKeyReplayDoesNotRereadOrMutateBusinessSources', 'approvalExpectedSourceMismatchAndMissingWholePreparationNeverWrite', 'approvalDeniesActorRequestAndPhysicalChangesDuringPreparation', 'approvalRecordedCallbacksRejectWrongThreadEscapeAndLateNativeRevoke', 'approvalMalformedOrForeignReceiptNeverReachesConsumer', 'approvalHistoryRemainsStrictAndRetainsPrivatePageCurrentness', 'approvalDisabledInvalidAndMissingNativeSourcesNeverBecomeSuccess']
 
-PICKUP_REQUEST_PG_REQUIRED = ['pickupRevisionV88PreservesLegacyAclAndRejectsUnboundWrites']
+PICKUP_REQUEST_PG_REQUIRED = ['pickupRevisionV88PreservesLegacyAclAndRejectsUnboundWrites',
+                              'pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory']
 LINEHAUL_REROUTE_PG_REQUIRED = ['linehaulRerouteContextUsesGenuineTripCustodyAndOrdersSources','linehaulRerouteApprovalUsesGenuineTripSourcesAndAtomicRecordedReceipts','linehaulRoutedReceivingUsesCurrentEndpointAndExactPartialCustody','linehaulRoutedCompleteReceivingProtectsUnfinishedCarrierFinal','linehaulRoutedReceivingFeedsCurrentPhysicalFacts','linehaulRoutedReceivingV83UpgradePreservesAllOldFactsAndNoRuntimeAuthority','linehaulUnfinishedFinalV84UpgradeChangesOnlyExistingNetworkGuard','linehaulRoutedPhysicalFactsV85UpgradePreservesCurrentAuthorityAndHistory']
 REQUIRED[IDENTITY_GRANTS][REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts'):REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts')] = LINEHAUL_REROUTE_PG_REQUIRED + PICKUP_REQUEST_PG_REQUIRED
 

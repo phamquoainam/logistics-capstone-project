@@ -160,8 +160,42 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
         var bookings=jdbc.query("SELECT owner_type,booking_state,carrier_state,quote_id,quote_snapshot::text FROM orders.pilot_shipment WHERE id=?",(r,n)->new String[]{r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5)},shipment);
         if(bookings.size()!=1)throw unavailable();String[] row=bookings.getFirst();
         List<UUID> parcels=jdbc.query("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",(r,n)->r.getObject(1,UUID.class),shipment);
-        if(!"CONFIRMED".equals(row[1])||!"NOT_ACCEPTED".equals(row[2])||!knownBookingFormat(row[0],row[4],shipment,row[3],parcels.size()))throw unavailable();
+        if (!"CONFIRMED".equals(row[1]) || !"NOT_ACCEPTED".equals(row[2]) || parcels.isEmpty()) throw unavailable();
+        if (JSON.readTree(row[4]).path("pickupSelection").isObject()) {
+            // Only JdbcFreshPickupBookings may create the V69 baseline, after verifying
+            // the current request and original receipt. The receipt cannot commit alone.
+            requirePickupCompletion(holder, active, shipment, operation, parcels);
+            return;
+        }
+        if (!knownBookingFormat(row[0], row[4], shipment, row[3], parcels.size())) throw unavailable();
         insertFreshBaselines(holder, active, shipment, operation, parcels);
+    }
+
+    private void requirePickupCompletion(ConnectionHolder holder, Policy active, UUID shipment,
+                                         UUID operation, List<UUID> expected) {
+        var connection = holder.getConnection();
+        var thread = Thread.currentThread();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                if (readOnly || thread != Thread.currentThread() || joined() != holder || holder.isRollbackOnly()
+                        || holder.getConnection() != connection || !policy().equals(Optional.of(active))) throw unavailable();
+                var completed = jdbc.query("""
+                        SELECT d.parcel_id
+                          FROM orders.delivery_restriction_revision d
+                          JOIN orders.pickup_request_revision r ON r.shipment_id=d.shipment_id
+                           AND r.operation_key=d.booking_operation_key AND r.operation='BOOK' AND r.revision=1
+                          JOIN orders.terminal_delivery_revision t ON t.shipment_id=d.shipment_id
+                           AND t.parcel_id=d.parcel_id AND t.revision=1 AND t.observation='NONE'
+                           AND t.booking_operation_key=d.booking_operation_key
+                         WHERE d.shipment_id=? AND d.revision=1 AND d.booking_operation_key=?
+                           AND d.policy_reference=? AND d.policy_version=? AND d.source_kind='BOOKING_BASELINE'
+                           AND d.xmin=pg_current_xact_id()::xid AND r.xmin=pg_current_xact_id()::xid
+                           AND t.xmin=pg_current_xact_id()::xid
+                         ORDER BY d.parcel_id
+                        """, (row,n) -> row.getObject(1,UUID.class), shipment,operation,active.reference(),active.version());
+                if (!expected.equals(completed)) throw unavailable();
+            }
+        });
     }
 
     /** V88 only. Never expand knownBookingFormat for ordinary eligibility or historical rows. */
