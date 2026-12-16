@@ -47,10 +47,32 @@ then `bash scripts/ci/run-backend.sh <architecture|h2|postgres>`.
 The Unix wrapper is tracked without execute permission; invoke it with Bash.
 Do not replace it with a runner-installed Maven or use the Windows cmd script.
 
-Every job creates an empty `$RUNNER_TEMP/d1-05-maven`. Both wrapper distribution
-and Maven dependencies start uncached; a nonempty Maven home makes the job fail.
-Explicit [settings](../../scripts/ci/maven-settings.xml) avoid developer/global user
-mirrors, profiles or credentials. No Maven cache restore, SSL bypass or cache purge.
+Every verification job starts with an empty `$RUNNER_TEMP/d1-05-maven`. A nonempty
+home fails before bootstrap. The wrapper distribution is always downloaded and
+verified separately. Explicit [settings](../../scripts/ci/maven-settings.xml)
+exclude developer mirrors, profiles and credentials. Keep TLS and checksum verification.
+
+### Verified public dependencies (Owner decision, 2026-12-16)
+
+PR and push jobs can reuse only the public Central POMs and JARs listed in the
+[SHA-256 lock](../../scripts/ci/maven-public.sha256). The key includes the digest
+of the entire lock. A successful Backend verification can populate the cache
+on a miss. A miss always uses normal Maven resolution. No fallback keys.
+[The copier](../../scripts/ci/maven-public.sh) checks each file in staging before
+publishing a fresh directory. It rejects unsafe paths, links, missing files and
+digest mismatches. No Maven home, settings, metadata, credentials, project output,
+test results or private evidence enter this cache. Portable verifies the selected
+files again inside the JDK build stage. The runtime image receives no repository.
+
+For an independent cold run, dispatch Backend verification or Portable baseline
+on the exact revision. Both bypass restore and save. The same checks, isolated
+databases, report inventory, cleanup and source binding still apply. Record which
+run was cold. A cold run can still hit a Central rate limit.
+When dependencies change, review the public release coordinates and hashes
+against a clean trusted Central build before updating the lock. Keep one line
+per repository-relative path in sorted `sha256sum` format. Never generate the
+lock from an unverified cache or add local/SNAPSHOT artifacts.
+
 The script verifies Java 21 and Maven 3.10.0, then from `app/backend` invokes:
 
 ```bash
