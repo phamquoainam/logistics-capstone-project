@@ -956,6 +956,8 @@ REQUIRED[BASE + 'identity.internal.infrastructure.PickupWorkforceGrantTests'] = 
     'pickupGrantIsOffByDefaultAndIndependentFromFinance',
     'dispatchRejectsDisabledCourierForeignEnvironmentAndUnboundedPickupGrant',
     'pickupReplayMustStillBelongToAnOperationsProfile',
+    'collectionGrantsSeparateOperationsFromCourierAndRemainOffByDefault',
+    'collectionReplayRequiresTheOriginalPurposeOnAllFourPermissions',
     'localTestOptInStillRequiresBothOwnerChecksOnTheOriginalConnection',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.OnwardPoolVerificationTests'] = [
@@ -1991,6 +1993,9 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
 ]
 REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'viewingPickupDoesNotAuthorizeScanConfirmationOrCommandRecovery',
+    'pickupAssignmentAndCollectionGrantsCannotSubstituteForReceivingOrEachOther',
+    'pickupCollectionHasIndependentOptInAndRechecksItAtCommit',
+    'courierCollectionRechecksTheTaskGrantAfterTheIdentityCallbackCloses',
     'checksExactActorStationEnvironmentAndNativeTransaction',
     'deniesExpiryReplacementRevocationAndChangedStationBeforeCommit',
     'ambiguousDuplicateOrUnboundedGrantsCannotProvideAuthority',

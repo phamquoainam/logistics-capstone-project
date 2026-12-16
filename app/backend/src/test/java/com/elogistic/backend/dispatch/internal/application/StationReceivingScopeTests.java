@@ -37,7 +37,7 @@ class StationReceivingScopeTests {
     private class Clerk extends Session implements LinehaulHandover.OpsAccess {
         public UUID accountId() { return clerk; }
     }
-    private final class Driver extends Session implements DeliveryAssignments.CourierAccess {
+    private class Driver extends Session implements DeliveryAssignments.CourierAccess {
         public UUID accountId() { return driver; }
     }
     private final Clerk ops = new Clerk();
@@ -54,6 +54,92 @@ class StationReceivingScopeTests {
 
     private StationReceivingScope pickup(Station current) {
         return StationReceivingScope.ops(PICKUP_CONFIRM, "TEST", ops, resource, site, current);
+    }
+
+    @Test void pickupAssignmentAndCollectionGrantsCannotSubstituteForReceivingOrEachOther() {
+        var dispatchRead = grant(clerk, "PICKUP_ASSIGNMENT_READ");
+        var dispatchWrite = grant(clerk, "PICKUP_ASSIGNMENT_WRITE");
+        var dispatch = station(base, dispatchRead, dispatchWrite);
+        var taskBase = grant(driver, "SITE_READ");
+        var taskRead = grant(driver, "PICKUP_TASK_READ");
+        var taskWrite = grant(driver, "PICKUP_CONFIRM");
+        var task = station(taskBase, taskRead, taskWrite);
+        for (var operation : List.of(PICKUP_ASSIGNMENT_READ, PICKUP_ASSIGNMENT_WRITE)) {
+            var scope = StationReceivingScope.ops(operation, "TEST", ops, resource, site, dispatch);
+            scope.require(operation, clerk, site, 2);
+            assertThrows(ScopeChanged.class, () -> StationReceivingScope.ops(operation, "TEST", ops, resource, site, original));
+            assertThrows(ScopeChanged.class, () -> StationReceivingScope.pickupTask(operation, "TEST", courier, resource, site, task));
+        }
+        for (var operation : List.of(PICKUP_TASK_READ, PICKUP_TASK_CONFIRM)) {
+            var scope = StationReceivingScope.pickupTask(operation, "TEST", courier, resource, site, task);
+            scope.require(operation, driver, site, 2);
+            assertThrows(ScopeChanged.class, () -> StationReceivingScope.ops(operation, "TEST", ops, resource, site, dispatch));
+            assertThrows(ScopeChanged.class, () -> scope.requireUnchanged(new Station("TEST", site, 2, end, task.grants())));
+            assertThrows(ScopeChanged.class, () -> scope.requireUnchanged(station(taskBase, grant(driver, taskRead.permission()), taskWrite)));
+        }
+        for (var partial : List.of(station(taskRead, taskWrite), station(taskBase, taskRead), station(taskBase, taskWrite),
+                station(taskBase, taskRead, grant(driver, "DELIVERY_CONFIRM")), station(taskBase, taskRead, write))) {
+            assertThrows(ScopeChanged.class, () ->
+                    StationReceivingScope.pickupTask(PICKUP_TASK_CONFIRM, "TEST", courier, resource, site, partial));
+        }
+        for (var partial : List.of(station(dispatchRead, dispatchWrite), station(base, dispatchRead),
+                station(base, dispatchWrite), station(base, dispatchRead, write))) {
+            assertThrows(ScopeChanged.class, () ->
+                    StationReceivingScope.ops(PICKUP_ASSIGNMENT_WRITE, "TEST", ops, resource, site, partial));
+        }
+        assertThrows(ScopeChanged.class, () -> pickup(dispatch));
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.pickupTask(PICKUP_CONFIRM, "TEST", courier, resource, site, task));
+    }
+
+    @Test void pickupCollectionHasIndependentOptInAndRechecksItAtCommit() throws Exception {
+        try (var b = new Boundary()) {
+            b.readCode = "PICKUP_ASSIGNMENT_READ";
+            b.writeCode = "PICKUP_ASSIGNMENT_WRITE";
+            assertThrows(ScopeChanged.class, () -> b.adapter.operations(b.access, site, PICKUP_ASSIGNMENT_WRITE,
+                    (tx, actor, scope) -> fail("receiving only")));
+            verifyNoInteractions(b.lock);
+            var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var adapter = new JdbcStationReceivingScope(b.source, "TEST", () -> false, enabled::get);
+            assertThrows(ScopeChanged.class, () -> adapter.operations(b.access, site, PICKUP_READ,
+                    (tx, actor, scope) -> fail("collection only")));
+            adapter.operations(b.access, site, PICKUP_ASSIGNMENT_WRITE, (tx, actor, scope) -> {
+                assertSame(b.holder, tx);
+                scope.require(PICKUP_ASSIGNMENT_WRITE, clerk, site, 2);
+                return null;
+            });
+            enabled.set(false);
+            var check = TransactionSynchronizationManager.getSynchronizations().getFirst();
+            assertThrows(ScopeChanged.class, () -> check.beforeCommit(false));
+        }
+    }
+
+    @Test void courierCollectionRechecksTheTaskGrantAfterTheIdentityCallbackCloses() throws Exception {
+        try (var b = new Boundary()) {
+            b.readCode = "PICKUP_TASK_READ";
+            b.writeCode = "PICKUP_CONFIRM";
+            var adapter = new JdbcStationReceivingScope(b.source, "TEST", () -> false, () -> true);
+            var nativeAccess = new Driver() {
+                @Override public void requireCurrent(Object actual) {
+                    assertSame(b.holder, actual);
+                    assertFalse(b.denied, "Identity callback already closed");
+                }
+            };
+            assertThrows(ScopeChanged.class, () -> adapter.pickupTask(nativeAccess, site, PICKUP_CONFIRM,
+                    (tx, actor, scope) -> fail("not a Courier operation")));
+            assertThrows(ScopeChanged.class, () -> adapter.operations(b.access, site, PICKUP_TASK_CONFIRM,
+                    (tx, actor, scope) -> fail("not an Operations permission")));
+            adapter.pickupTask(nativeAccess, site, PICKUP_TASK_CONFIRM, (tx, actor, scope) -> {
+                assertSame(b.holder, tx);
+                assertEquals(driver, actor);
+                scope.require(PICKUP_TASK_CONFIRM, driver, site, 2);
+                assertThrows(ScopeChanged.class, () -> scope.require(PICKUP_TASK_CONFIRM, clerk, site, 2));
+                return null;
+            });
+            b.denied = true;
+            b.readOnlyGrants = true;
+            var check = TransactionSynchronizationManager.getSynchronizations().getFirst();
+            assertThrows(ScopeChanged.class, () -> check.beforeCommit(false));
+        }
     }
 
     @Test void viewingPickupDoesNotAuthorizeScanConfirmationOrCommandRecovery() {
@@ -134,6 +220,7 @@ class StationReceivingScopeTests {
         private final java.sql.Statement lock = mock(java.sql.Statement.class);
         private boolean denied;
         private boolean readOnlyGrants;
+        private String readCode = read.permission(), writeCode = write.permission();
         private UUID session = randomUUID();
         private final LinehaulHandover.OpsAccess access = new Clerk() {
             @Override public UUID sessionId() { return session; }
@@ -158,7 +245,7 @@ class StationReceivingScopeTests {
                 when(rows.getTimestamp("effective_from")).thenReturn(java.sql.Timestamp.from(start));
                 when(rows.getTimestamp("effective_to")).thenReturn(java.sql.Timestamp.from(end));
                 when(rows.getObject("id", UUID.class)).thenReturn(base.id(), read.id(), write.id());
-                when(rows.getString("permission")).thenReturn(base.permission(), read.permission(), write.permission());
+                when(rows.getString("permission")).thenReturn(base.permission(), readCode, writeCode);
                 return rows;
             });
             TransactionSynchronizationManager.bindResource(source, holder);

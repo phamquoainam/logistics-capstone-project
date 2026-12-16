@@ -37,8 +37,15 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
     private final JdbcTemplate jdbc;
     private final String environment;
     private final BooleanSupplier enabled;
+    private final BooleanSupplier collectionEnabled;
 
     public JdbcStationReceivingScope(DataSource source, String environment, BooleanSupplier enabled) {
+        this(source, environment, enabled, () -> false);
+    }
+
+    public JdbcStationReceivingScope(DataSource source, String environment, BooleanSupplier enabled,
+                                     BooleanSupplier collectionEnabled) {
+        this.collectionEnabled = Objects.requireNonNull(collectionEnabled);
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
         this.jdbc.setQueryTimeout(3);
@@ -114,7 +121,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
             if (command == null) throw new ScopeChanged();
             var target = command.target();
             scope.require(Operation.PICKUP_CONFIRM, target.actorId(), target.station().id(), target.station().version());
-            var physical = physical();
+            var physical = physical(false);
             if (resource != physical.holder()) throw new ScopeChanged();
             var key = command.key();
             var session = ops.sessionId();
@@ -185,7 +192,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
         return operations(ops, site, Operation.PICKUP_CONFIRM, (resource, actor, scope) -> {
             if (selected == null || selected.station() == null || !actor.equals(selected.actorId())
                     || !site.equals(selected.station().id())) throw new ScopeChanged();
-            var physical = physical();
+            var physical = physical(false);
             if (resource != physical.holder()) throw new ScopeChanged();
             return verifiedHistory(ops, actor, site, key, selected, physical, null);
         });
@@ -227,9 +234,15 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
 
     /** Command recovery, including original-key replay, needs the original confirm permission. */
     public <T> T operations(LinehaulHandover.OpsAccess ops, UUID site, Operation operation, Work<T> work) {
-        if (operation == null || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
+        if (operation == null || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
         return with(ops, site, operation, (resource, station) ->
                 StationReceivingScope.ops(operation, environment, ops, resource, site, station), work);
+    }
+
+    public <T> T pickupTask(DeliveryAssignments.CourierAccess courier, UUID site, Operation operation, Work<T> work) {
+        if (operation == null || !operation.courierTask()) throw new ScopeChanged();
+        return with(courier, site, operation, (resource, station) ->
+                StationReceivingScope.pickupTask(operation, environment, courier, resource, site, station), work);
     }
 
     public <T> T courier(DeliveryAssignments.CourierAccess courier, ActiveAssignment assignment, Work<T> work) {
@@ -250,7 +263,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
     private <T> T with(CourierSites.Access access, UUID site, Operation operation, Admission admission,
                        Work<T> work) {
         if (access == null || site == null || work == null) throw new ScopeChanged();
-        var original = physical();
+        var original = physical(operation.collection());
         access.requireCurrent(original.holder());
         var admitted = AdmissionKey.current(access);
         var actor = admitted.actor();
@@ -258,7 +271,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
         try {
             // Match pickup_receiving_admit and the existing Identity → Network lock order.
             // A session may have changed while either transaction lock was waiting.
-            if (operation == Operation.PICKUP_READ || operation == Operation.PICKUP_CONFIRM)
+            if (operation.collection() || operation == Operation.PICKUP_READ || operation == Operation.PICKUP_CONFIRM)
                 jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(5279420865908921433)", (row, index) -> 0);
             jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)", (row, index) -> 0);
             same(original);
@@ -306,10 +319,10 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
         }
     }
 
-    private record Physical(ConnectionHolder holder, Connection connection, Thread thread) {}
+    private record Physical(ConnectionHolder holder, Connection connection, Thread thread, boolean collection) {}
 
-    private Physical physical() {
-        if (!("LOCAL".equals(environment) || "TEST".equals(environment)) || !enabled.getAsBoolean()
+    private Physical physical(boolean collection) {
+        if (!("LOCAL".equals(environment) || "TEST".equals(environment)) || !(collection ? collectionEnabled : enabled).getAsBoolean()
                 || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
@@ -320,14 +333,14 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
             if (connection.getAutoCommit() || connection.isReadOnly()
                     || connection.getTransactionIsolation() != Connection.TRANSACTION_READ_COMMITTED)
                 throw new ScopeChanged();
-            return new Physical(holder, connection, Thread.currentThread());
+            return new Physical(holder, connection, Thread.currentThread(), collection);
         } catch (SQLException error) {
             throw new ScopeChanged();
         }
     }
 
     private void same(Physical original) {
-        var current = physical();
+        var current = physical(original.collection());
         if (current.thread() != original.thread() || current.holder() != original.holder()
                 || current.connection() != original.connection()) throw new ScopeChanged();
     }
@@ -346,7 +359,8 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
               AND v.environment=? AND v.state='ACTIVE' AND 'SITE_READ'=ANY(v.capabilities)
               AND (v.effective_to IS NULL OR v.effective_to>t.observed)
               AND a.permission IN ('SITE_READ','PICKUP_RECEIVING_READ','PICKUP_RECEIVING_CONFIRM',
-                                  'STATION_HANDBACK_READ','STATION_HANDBACK_CONFIRM','DELIVERY_HANDBACK_CONFIRM')
+                                  'PICKUP_ASSIGNMENT_READ','PICKUP_ASSIGNMENT_WRITE','PICKUP_TASK_READ','PICKUP_CONFIRM',
+                                    'STATION_HANDBACK_READ','STATION_HANDBACK_CONFIRM','DELIVERY_HANDBACK_CONFIRM')
             """, rows -> {
                 if (!rows.next()) throw new ScopeChanged();
                 long version = rows.getLong("site_version");

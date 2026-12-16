@@ -19,11 +19,23 @@ import java.util.UUID;
  */
 public final class StationReceivingScope {
     public enum Operation {
+        PICKUP_ASSIGNMENT_READ("PICKUP_ASSIGNMENT_READ"),
+        PICKUP_ASSIGNMENT_WRITE("PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE"),
+        PICKUP_TASK_READ("PICKUP_TASK_READ"),
+        PICKUP_TASK_CONFIRM("PICKUP_TASK_READ", "PICKUP_CONFIRM"),
         PICKUP_READ("PICKUP_RECEIVING_READ"),
         PICKUP_CONFIRM("PICKUP_RECEIVING_READ", "PICKUP_RECEIVING_CONFIRM"),
         HANDBACK_READ("STATION_HANDBACK_READ"),
         HANDBACK_CONFIRM("STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"),
         COURIER_HANDBACK("DELIVERY_HANDBACK_CONFIRM");
+
+        public boolean courierTask() {
+            return this == PICKUP_TASK_READ || this == PICKUP_TASK_CONFIRM;
+        }
+
+        public boolean collection() {
+            return courierTask() || this == PICKUP_ASSIGNMENT_READ || this == PICKUP_ASSIGNMENT_WRITE;
+        }
 
         private final Set<String> permissions;
         Operation(String read) { permissions = Set.of("SITE_READ", read); }
@@ -56,7 +68,16 @@ public final class StationReceivingScope {
     public static StationReceivingScope ops(Operation operation, String environment, LinehaulHandover.OpsAccess access,
                                             Object resource, UUID site, Station station) {
         if (access == null || !valid(access.sessionId()) || !valid(access.requestId()) || access.securityVersion() < 1
-                || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
+                || operation == null || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
+        return new StationReceivingScope(operation, environment, account(access, resource), site, station);
+    }
+
+    /** Site admission only. CUR-05 must still bind the current assignment to this Courier in the callback. */
+    public static StationReceivingScope pickupTask(Operation operation, String environment,
+                                                   DeliveryAssignments.CourierAccess access, Object resource,
+                                                   UUID site, Station station) {
+        if (operation == null || !operation.courierTask() || access == null || !valid(access.sessionId())
+                || !valid(access.requestId()) || access.securityVersion() < 1) throw new ScopeChanged();
         return new StationReceivingScope(operation, environment, account(access, resource), site, station);
     }
 

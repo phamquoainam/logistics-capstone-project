@@ -105,8 +105,49 @@ class PickupWorkforceGrantTests {
         assertEquals(WorkforceSiteAssignments.Code.VALIDATION_FAILED, failure.code());
     }
 
+    @Test void collectionGrantsSeparateOperationsFromCourierAndRemainOffByDefault() throws SQLException {
+        var holder = bind();
+        try {
+            var commands = new JdbcWorkforceCommands(source, authority, protection, () -> false, false, true);
+            var receiving = new JdbcWorkforceCommands(source, authority, protection, () -> false, true);
+            var dispatch = new JdbcWorkforceSiteAssignments(source, false, true);
+            var receivingOnly = new JdbcWorkforceSiteAssignments(source, true);
+            var statement = mock(PreparedStatement.class);
+            when(holder.getConnection().prepareStatement(contains("dispatch.grant_workforce_site"))).thenReturn(statement);
+            when(statement.executeQuery()).thenThrow(new SQLException("AUTHORITY_REQUIRED", "42501"));
+            for (var code : List.of("PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE", "PICKUP_TASK_READ", "PICKUP_CONFIRM")) {
+                boolean ops = code.startsWith("PICKUP_ASSIGNMENT_");
+                var input = new WorkforceSiteAssignments.GrantInput(site, code, start, end);
+                when(context.environment()).thenReturn("LOCAL");
+                rejectIdentity(receiving, code);
+                when(context.environment()).thenReturn("PRODUCTION");
+                rejectIdentity(commands, code);
+                when(access.environment()).thenReturn("TEST");
+                when(access.purpose()).thenReturn(ops ? "COURIER" : "OPERATIONS");
+                rejectSite(dispatch, input);
+                when(access.purpose()).thenReturn(ops ? "OPERATIONS" : "COURIER");
+                rejectSite(receivingOnly, input);
+                rejectSite(dispatch, new WorkforceSiteAssignments.GrantInput(site, code, start, null));
+                var failure = assertThrows(WorkforceSiteAssignments.Failure.class, () -> dispatch.grant(access, input));
+                assertEquals(WorkforceSiteAssignments.Code.AUTHORITY_REQUIRED, failure.code());
+            }
+            verify(statement, times(4)).executeQuery();
+        } finally { clear(); }
+    }
+
     @Test void pickupReplayMustStillBelongToAnOperationsProfile() throws SQLException {
-        var commands = new JdbcWorkforceCommands(source, authority, protection, () -> false, true);
+        for (var permission : PICKUP) checkReplay(permission, "OPERATIONS");
+    }
+
+    @Test void collectionReplayRequiresTheOriginalPurposeOnAllFourPermissions() throws SQLException {
+        for (var permission : List.of("PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE"))
+            checkReplay(permission, "OPERATIONS");
+        for (var permission : List.of("PICKUP_TASK_READ", "PICKUP_CONFIRM"))
+            checkReplay(permission, "COURIER");
+    }
+
+    private void checkReplay(String permission, String expectedPurpose) throws SQLException {
+        var commands = new JdbcWorkforceCommands(source, authority, protection, () -> false, true, true);
         var holder = bind();
         try {
             when(context.environment()).thenReturn("TEST");
@@ -123,12 +164,13 @@ class PickupWorkforceGrantTests {
                     {"assignmentId":"%s","purpose":"COURIER","receipt":{"operationId":"%s","targetId":"%s",
                      "operation":"GRANT_SITE","committedVersion":2,"outcome":"COMMITTED","replayed":true}}
                     """.formatted(access.assignmentId(), key, account);
-            when(records.getString(1)).thenReturn(response, response.replace("COURIER", "OPERATIONS"));
-            var input = intent("PICKUP_RECEIVING_READ");
+            var wrongPurpose = "COURIER".equals(expectedPurpose) ? "OPERATIONS" : "COURIER";
+            when(records.getString(1)).thenReturn(response.replace("COURIER", wrongPurpose), response.replace("COURIER", expectedPurpose));
+            var input = intent(permission);
             var failure = assertThrows(StaffAdministration.Failure.class, () -> commands.prepareScope(context, key, input));
             assertEquals(StaffAdministration.Code.INVALID_ACCOUNT_STATE, failure.code());
             var original = commands.prepareScope(context, key, input);
-            assertEquals(WorkforceCommands.Purpose.OPERATIONS, original.purpose());
+            assertEquals(WorkforceCommands.Purpose.valueOf(expectedPurpose), original.purpose());
             assertEquals(access.assignmentId(), original.assignmentId());
             assertTrue(original.receipt().replayed());
         } finally { clear(); }
