@@ -109,6 +109,14 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+**16/12 · SOURCE/TEST** trên develop `5f528ba8`. [Chính sách J3 của lô đầu](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7760345468) giới hạn hàng thường non-COD. Nhân viên xác minh trực tiếp thông tin liên hệ, ghi nhận đồng ý, không lưu ảnh giấy tờ và không tạo tài khoản Guest. Partner phải có liên kết hiện hành đúng tổ chức, điểm và trạm.
+
+`CounterIntakeReview.check` chỉ đối chiếu trong Dispatch. Đầu vào gồm phạm vi hiện hành và giao dịch quầy đã xác minh, Quote đã dùng cho Booking, tập kiện thực tế và biên nhận tiền mặt mô phỏng đã cam kết. Kết quả chỉ biểu thị chứng từ khớp hoặc lý do dừng. Khi chưa rõ kết quả thu cước, phải đối soát biên nhận theo khóa gốc trước khi tiếp tục. Không tự thu lại. Quyền không hợp lệ phải dừng trước khi đọc chứng từ.
+
+Khi có ánh xạ thực và thẩm quyền, dùng ca [Partner trong Demo Pack V2](https://github.com/phamquoainam/logistics-capstone-project/blob/a1c091955d6195ec653c1fb0a9db6a4bc6112913/scripts/dev/demo/extended/workflows.json) cho U01/N01. Đối chiếu `agent-vt` tại `VT-P` thuộc `PARTNER-VT`, bàn giao đúng `VT-1`. Với `agent-sg`, từ chối cả đọc lẫn ghi tại `VT-P`. Thử mất quyền khi đang tra biên nhận, không trả kết quả cũ. Alias và mã điểm chỉ để chọn kịch bản, không thay cho ID hay quyền thật.
+
+Chưa có endpoint HTTP, thay đổi IAM hay DB. [Nam giữ nguồn Pricing, Orders và Finance](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7760259901). Còn thiếu nguồn liên kết Partner, quyền giao dịch quầy, đối chiếu phí, ghi giao dịch, bàn giao và nghiệm thu thật. Không dùng Cargo của Personal hoặc Business làm giao dịch khách vãng lai.
+
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Counter booking adapter
 - partner scope
