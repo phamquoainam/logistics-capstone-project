@@ -249,6 +249,23 @@ yêu cầu đã từng ASSIGN, kiểm điều kiện hiện hành trước khi p
 Không xuất trực tiếp bản ghi nội bộ, địa chỉ, liên hệ hoặc thông tin giá.
 Lệnh phân công cần kiểm lại quyền và nguồn dưới khóa ghi riêng.
 
+<a id="pickup-pool-area"></a>
+#### DSP-02 · địa bàn lấy hàng
+
+[Quyết định 16/12](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7769987296)
+chỉ áp dụng cho Personal/Business Pickup non-COD LOCAL/TEST ở mức SOURCE/TEST.
+Sau khi lọc, Dispatch gọi riêng `currentPoolArea(PoolAreaAccess access, Ref request)`
+trong cùng giao dịch. `requireCurrent` kiểm phiên Operations, mục đích ASSIGNMENT,
+đúng trạm, phiên bản, SITE_READ và PICKUP_ASSIGNMENT_READ.
+`requireOpenUnassigned(resource, locked)` kiểm lịch sử BOOK, yêu cầu còn mở và
+chưa từng ASSIGN trước và sau khi đọc. Dispatch giữ kiểm tra riêng tới commit.
+Thiếu nguồn, phiên bản cũ, đã hủy hoặc mất quyền thì không trả kết quả.
+
+Orders chỉ đọc `PoolArea(locality, administrativeArea)` từ địa chỉ người gửi
+trong Booking đã xác minh. Không suy từ mã vùng, không lấy dòng địa chỉ,
+tên hay điện thoại. Giữ nguyên PoolCandidate và chi tiết riêng của Courier.
+GET dùng no-store. Không ghi địa bàn vào log, cache, sự kiện hoặc biên nhận.
+
 <a id="pickup-assigned-load"></a>
 #### DSP-02 · kiểm tải lịch Courier
 

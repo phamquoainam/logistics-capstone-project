@@ -360,6 +360,7 @@ public final class PickupBookingPostgresCases {
         var first = bookPersonal(personalOp);
         verifyCount(1);
         verifyRoute(first.id());
+        var personalRequest = issued.get().request();
         var left = scoped(this::prepareBusiness);
         var right = scoped(this::prepareBusiness);
         UUID merchantShipment;
@@ -390,7 +391,7 @@ public final class PickupBookingPostgresCases {
         assertEquals("PICKUP_SLOT_UNAVAILABLE",assertThrows(RuntimeException.class,
                 () -> tx.execute(s -> preparePersonal(true))).getMessage());
         verifyCount(2);
-        verifyChanges(first.id(),merchantShipment);
+        verifyChanges(first.id(),merchantShipment,personalRequest);
         assertEquals(first,bookPersonal(personalOp));
     }
 
@@ -407,6 +408,29 @@ public final class PickupBookingPostgresCases {
             assertSame(TransactionSynchronizationManager.getResource(source),resource);
             assertEquals(station,site);
         },station,cursor,limit));
+    }
+
+    // Scoped Orders test. The issuer stands in for Dispatch, not real workforce acceptance.
+    private PoolArea area(UUID station, Ref expected, int denyAt) {
+        var reads = new JdbcPickupRequestReads(source,"TEST",() ->
+                policyActive.get() ? Optional.of("PICKUP-TEST-1") : Optional.empty());
+        var checks = new AtomicInteger();
+        var proof = new PoolAreaAccess() {
+            public void requireCurrent(Object resource, Purpose purpose, Ref request, UUID site) {
+                assertSame(TransactionSynchronizationManager.getResource(source),resource);
+                assertEquals(Purpose.ASSIGNMENT,purpose);
+                assertEquals(expected,request);
+                if (!station.equals(site)) throw new SecurityException();
+            }
+            public void requireOpenUnassigned(Object resource, Snapshot locked) {
+                requireCurrent(resource,Purpose.ASSIGNMENT,locked.request(),locked.station().id());
+                assertEquals(2,locked.parcels().size());
+                if (checks.incrementAndGet()==denyAt) throw new SecurityException();
+            }
+        };
+        var result = tx.execute(s -> reads.currentPoolArea(proof,expected));
+        assertEquals(2,checks.get());
+        return result;
     }
 
     private void verifyPool(UUID station) {
@@ -433,6 +457,18 @@ public final class PickupBookingPostgresCases {
         assertFalse(second.hasMore());
         var next = second.items().getFirst();
         assertNotEquals(row.request().id(),next.request().id());
+        for (var candidate : List.of(row,next)) {
+            var district = area(station,candidate.request(),0);
+            assertEquals(new PoolArea("Locality","Area"),district);
+            assertEquals("PoolArea[redacted]",district.toString());
+            assertEquals(Set.of("locality","administrativeArea"),
+                    mapper.readTree(mapper.writeValueAsBytes(district)).propertyNames());
+            assertThrows(SecurityException.class,() -> area(other,candidate.request(),0));
+            assertThrows(SecurityException.class,() -> area(station,candidate.request(),1));
+            assertThrows(SecurityException.class,() -> area(station,candidate.request(),2));
+        }
+        assertThrows(IllegalStateException.class,() -> new PoolArea(null,"Area"));
+        assertThrows(IllegalStateException.class,() -> new PoolArea("Locality"," "));
         assertEquals(List.of(row,next),candidates(station,null,25).items());
         assertEquals(new PoolBatch(List.of(),false),candidates(station,next.cursor(),1));
         var checks = new AtomicInteger();
@@ -444,11 +480,12 @@ public final class PickupBookingPostgresCases {
                 assertTrue(candidates(other,null,1).items().isEmpty());
                 policyActive.set(false);
             }));
+            assertThrows(IllegalStateException.class,() -> area(station,row.request(),0));
             assertThrows(IllegalStateException.class,() -> candidates(station,null,1));
         } finally { policyActive.set(true); }
     }
 
-    private void verifyChanges(UUID shipment, UUID merchantShipment) throws Exception {
+    private void verifyChanges(UUID shipment, UUID merchantShipment, Ref personalRequest) throws Exception {
         var policy = tx.execute(s -> policy());
         var http = personalHttp(new PilotQuoteApplication(store,clock,true,policy));
         var merchant = businessHttp(new JdbcBusinessQuotes(source,store,clock,true,policy));
@@ -494,6 +531,9 @@ public final class PickupBookingPostgresCases {
         assertEquals(current.getBody(),http.pickupStatus(id,version(1)).getBody());
         var receipt = http.reschedulePickup(id,command(key,initial,payload)).getBody();
         assertEquals(2,receipt.version());
+        assertThrows(IllegalStateException.class,() -> area(station,initial,0)); // Shipment ID is not a request ID.
+        assertThrows(IllegalStateException.class,() -> area(station,personalRequest,0));
+        assertEquals(new PoolArea("Locality","Area"),area(station,new Ref(personalRequest.id(),2),0));
         var changed = candidates(station,null,25).items();
         assertEquals(2,changed.size());
         assertEquals(1,changed.stream().filter(candidate -> candidate.request().version()==2
@@ -523,6 +563,7 @@ public final class PickupBookingPostgresCases {
         }
         assertEquals(List.of(issued.get().request()),candidates(station,null,25).items().stream()
                 .map(PoolCandidate::request).toList());
+        assertThrows(IllegalStateException.class,() -> area(station,new Ref(personalRequest.id(),3),0));
         assertTrue(http.pickupStatus(id,version(3)).getBody().cancelled());
         assertEquals(receipt,http.reschedulePickup(id,command(key,initial,payload)).getBody());
         assertTrue(merchant.pickupStatus(org,other,version(1)).getBody().changeAllowed());
