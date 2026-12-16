@@ -109,10 +109,11 @@ export class CourierPickupService {
     const queue = this.queue;
     if (!queue || !this.showQueue) throw new Error('PICKUP_QUEUE_DISABLED');
     const owner = this.owner();
+    const reconcile = queue.beginSync(owner, stationId, key, this.api);
     return this.atStation(++this.generation, stationId, async (token, check) => {
       if (await pendingPickup(owner)) throw new Error('PICKUP_RECOVERY_REQUIRED');
       check();
-      return queue.sync(owner, stationId, key, this.api, token, check);
+      return reconcile(token, check);
     });
   }
 

@@ -112,7 +112,24 @@ export class PickupScanQueue {
     });
   }
 
-  async sync(owner: PickupOwner, station: string, key: string, api: Api, token: string, check: () => void) {
+  /** One user action. Only the session manager's single 401 refresh may continue this attempt.
+   * Reopen the journal and start from receipt lookup even if the rejected call was a POST. */
+  beginSync(owner: PickupOwner, station: string, key: string, api: Api) {
+    let continuation: ScanStatus | undefined;
+    let started = false;
+    return async (token: string, check: () => void) => {
+      const previous = continuation;
+      if (started && !previous) throw new Error('PICKUP_SYNC_SUPERSEDED');
+      started = true;
+      continuation = undefined;
+      return this.reconcile(owner, station, key, api, token, check, previous, ticket => {
+        if (!previous) continuation = ticket;
+      });
+    };
+  }
+
+  private async reconcile(owner: PickupOwner, station: string, key: string, api: Api, token: string,
+    check: () => void, previous: ScanStatus | undefined, onUnauthorized: (ticket: ScanStatus) => void) {
     const { recoverCourierPickup: lookup, getCourierPickupDetail: detail, commandCourierPickup: write } = api;
     if (!lookup || !detail || !write) throw new Error('PICKUP_UNAVAILABLE');
     const ticket = await this.journal.change(owner, rows => {
@@ -120,6 +137,13 @@ export class PickupScanQueue {
       const now = Date.now();
       refresh(rows, now);
       const row = rows.find(r => r.lookup.operationKey === key && r.stationId === station);
+      if (previous) {
+        if (!row || row.outcome.state === 'ACK' || row.attempts !== previous.attempts
+          || row.lastAttempt !== previous.lastAttempt || row.created !== previous.created
+          || JSON.stringify(row.lookup) !== JSON.stringify(previous.lookup))
+          throw new Error('PICKUP_SYNC_SUPERSEDED');
+        return { ...row };
+      }
       if (!row || row.outcome.state === 'ACK') invalid();
       if (now < row.created || (row.lastAttempt && now < row.lastAttempt + Math.min(60_000, 1000 * 2 ** Math.min(row.attempts - 1, 6))))
         return null; // Commit any expiry redaction even when retry must wait.
@@ -182,6 +206,7 @@ export class PickupScanQueue {
     } catch (error) {
       check();
       if (error instanceof CourierApiError && error.fromHttpResponse) {
+        if (error.status === 401) onUnauthorized(status(ticket));
         if (error.status === 403) { await conflict('DENIED'); throw error; }
         if (error.status === 409 && error.code === 'IDEMPOTENCY_CONFLICT') return conflict('KEY');
         if ((error.status === 409 && error.code === 'STATE_CONFLICT')
