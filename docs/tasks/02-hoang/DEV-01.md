@@ -122,6 +122,8 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Compose/CI nền tảng đã có; chưa có evidence đủ ba máy và mọi Portal/Mobile của task rộng này.
 
 
+**M6-06 · dữ liệu trình diễn** — [Lệnh và giới hạn](../../runbooks/roles-demo.md) · [đầu vào và kiểm thử ngoại tuyến](../../../scripts/dev/demo) · [quyền và đối chứng](../../portal/role-scenarios.md). Dùng lại bootstrap, API và operator được cấp quyền. Tệp chuẩn bị cục bộ không phải biên nhận hoặc quyền ghi.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

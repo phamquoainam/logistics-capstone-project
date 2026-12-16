@@ -1,0 +1,62 @@
+# ArgoPost · Dữ liệu demo LOCAL/TEST
+
+[Ma trận và vòng đời quyền](../portal/role-scenarios.md) · [Stack chuẩn](portable-compose.md) · [DEV-01](../tasks/02-hoang/DEV-01.md) · [Nghiệm thu](../tasks/RUNTIME-TESTING.md)
+
+Nam duy trì đầu vào [scripts/dev/demo](../../scripts/dev/demo) và đối chiếu Customer, Merchant, Pricing, Finance, Support. Hoàng phụ trách runner DEV-01, IAM, Admin, Network, Operations và Partner. Triết kiểm tra Dispatch, Courier và đồng bộ offline. Dùng một người chạy mỗi lô trên cùng target, chia sẻ ID bằng chứng đã lọc. Không thay đổi bootstrap Compose, seed demo-001 hay các checkpoint M0–M4. Chỉ ghi kết quả nghiệm thu vào task hoặc PR hiện hành.
+
+## Từ thư mục gốc trong PowerShell
+
+Python 3.9+ và thư viện chuẩn. Không cần tài khoản, kết nối hoặc quyền DB. Mặc định chỉ lập kế hoạch. Các lệnh sau **không** tạo đơn, người dùng, cấp quyền hoặc áp cấu hình.
+
+```powershell
+$demo = 'scripts/dev/demo'
+python -B -X utf8 "$demo/check.py" --profile small
+python -B -X utf8 "$demo/extended/verify.py"
+python -B -X utf8 "$demo/plan.py"
+python -B -X utf8 "$demo/plan.py" directory
+python -B -X utf8 "$demo/plan.py" case --task CUR-03
+python -B -X utf8 "$demo/plan.py" prepare --profile small
+python -B -X utf8 "$demo/plan.py" verify --profile small
+python -B -X utf8 "$demo/plan.py" prepare --profile standard
+python -B -X utf8 "$demo/plan.py" prepare --profile showcase
+python -B -X utf8 "$demo/plan.py" verify --profile showcase
+python -B -X utf8 "$demo/plan.py" plan --batch compare --batch topology
+python -B -X utf8 "$demo/plan.py" plan --batch walkthrough --batch shop-a-cod
+python -B -X utf8 "$demo/test_plan.py"
+```
+
+`prepare` chỉ lưu đầu vào đã chuẩn hóa trong `.demo/role-inputs/<namespace>/<reference>.json` được Git bỏ qua. Dùng lại chính lệnh sau gián đoạn. Tệp trùng khớp được giữ, khác nội dung bị từ chối, thiếu tệp khi verify trả lỗi. Khóa theo namespace và reference, không theo tên lô. Không dùng các tệp này làm ID, idempotency key, receipt, quyền hay trạng thái máy chủ. Không POST toàn bộ tệp. Lệnh directory chỉ hiển thị alias, email thử và ngữ cảnh dự kiến. Xác nhận trạng thái tài khoản và lấy thông tin đăng nhập từ người quản lý môi trường qua kênh riêng. Không chia sẻ mật khẩu, session hay khóa dịch vụ.
+
+**Kiểm với mã sản phẩm trong bộ nhớ** dùng JDK 21 và Maven trong môi trường dev đã cài dependencies. Chạy từ checkout tin cậy và tạo báo cáo mới ở chính checkout đó.
+
+```powershell
+Push-Location app/backend
+try {
+  mvn -B -ntp -o '-Dtest=RoadTariffCalculationTests' test
+  if ($LASTEXITCODE) { throw 'Maven failed' }
+} finally { Pop-Location }
+python -B -X utf8 scripts/dev/demo/check_backend.py
+```
+
+Công cụ chạy ShippingPreparation, BusinessCsv, RoadTariffCalculation và QuoteSnapshotPolicy của checkout. Thử hai phân loại V20 độc lập, kiểm snapshot đúng, sai số tiền và sai thời hạn. Chỉ phép thử trong bộ nhớ dùng contact tổng hợp của test MER-04, số lượng 1 và giá trị khai báo 0. Lúc tạo đơn cần dữ liệu được xác minh cho target. Không biến COD thành trị giá hàng.
+
+## Chọn đầu vào
+
+- [40 hồ sơ](../../scripts/dev/demo/actors.json) và [48 yêu cầu](../../scripts/dev/demo/orders.json) theo mức small 8 đơn mẫu/12 kiện, standard 16/24, showcase 48/72. Mức lớn bao gồm mức nhỏ. APD-001 Bảo gửi Linh, APD-002 A1 hai kiện, APD-003 B1 Pickup, APD-004 A1 COD, APD-005 A2 cách ly, APD-006 giao Personal, APD-007 hỗ trợ, APD-008 đang vận chuyển.
+- APD-009–016 lần lượt chuẩn bị kho, nộp quỹ, đối soát, bảng kê, nhận Pickup về trạm, giao lại, xem xét hoàn và nhập hàng loạt. Hai nhóm tiếp theo lặp loại hành trình với dữ liệu khác. Không tự ghi đích kịch bản. Giao lại theo policy phiên bản của lô, không bắt mọi lô quay về trạm hoặc tự cho phép giao lại.
+- [Mở rộng](../../scripts/dev/demo/extended) gồm 55 hồ sơ bổ sung, 6 Merchant, 12 cơ sở, 24 điểm, 72 liên kết một chiều, 62 phương án và 436 đầu vào với 604 kiện. Dùng `plan --extended` để kiểm toàn bộ. Không đồng nhất A/B, A1/A2/B1 giữa hai namespace theo tên. Không thay địa chỉ cũ hoặc suy quyền trạm từ O/H/F. Xem [quy trình khác](../../scripts/dev/demo/extended/workflows.json) cho ca mời nhân viên, API, ngoại tuyến, sai lệch và Partner.
+- [48 task](../../scripts/dev/demo/extended/task-cases.json) tham chiếu ca N01, không thay checklist. CUR-03 và OPS-03 dùng ví dụ một kiện cho ca thường. Muốn thử quét thiếu 1/2 phải dùng lô hai kiện riêng như APD-002 ở đúng bước. Nhận thiếu ở Hub có thể tham khảo NET-0281, kiểm đúng DN-H và chỉ chuyển giữ kiện đã nhận. Không làm thay đổi lô đã nghiệm thu.
+- `compare` chỉ so sáu báo giá, kể cả khi trường goal có bước xa hơn. `topology` gồm 0–3 Hub, dùng chung NET-0088. Cùng lần chọn thì giữ mức giới hạn báo giá. Không thực hiện Booking lần hai khi chuyển lô. `walkthrough` gồm 16 điểm dừng. `shop-a-cod` dùng **năm đơn khác nhau** cho chuẩn bị, thu, nộp, đối soát và bảng kê. Nêu rõ khi đổi đơn hoặc kỳ.
+- APD-016/032/048 và NET-0224/0293/0297 chỉ qua MER-04, không nhập lại từng đơn. Preview theo mẫu máy chủ tại `/api/v1/merchant-organizations/{organizationId}/shipment-imports`, kiểm `shipment.import` và `shipment.draft.read` đúng kho. Commit còn cần `shipment.draft.write`. Preview không tạo đơn. Dùng key ổn định cho từng thao tác, kiểm dòng lỗi trước commit.
+
+## Đối chiếu Pricing và luồng thật
+
+[Giá gói](../../scripts/dev/demo/extended/pricing.json) là phép thử ngoại tuyến. `expected.json` chỉ dùng trong verifier. Bảy dịch vụ mẫu tính theo tổng gram quy đổi, bậc vượt 1 kg, bốn vùng và ưu đãi CT-A-STD. Mốc V1/V2 năm 2030 không thay đồng hồ, version hay giá thật. Không áp AIR, RAIL, CITY hoặc gán STD thành ROAD_STANDARD. Ví dụ 1 kg SG–HN cùng kích thước có thể cho 43.000 đồng ở STD, bằng phép thử INTER của V20, dù cách tính khác nhau.
+
+[Chính sách D1/D3](../decisions/shipping-policy-v1-owner-packet.md) và [V20](../../app/backend/src/main/resources/db/migration/V20__approved_personal_pilot_quote_booking.sql) dùng ROAD_STANDARD, bốn tuyến mô phỏng có hướng, INTRA/INTER. Mỗi kiện lấy số lớn hơn giữa trọng lượng thực và quy đổi theo hệ số 5.000, làm tròn lên bậc 500 g rồi cộng cước từng kiện. Giữ gram, đổi cm sang mm. Kiểm giới hạn kích thước, vòng đo, 20 kg thực mỗi kiện và tối đa 5 kiện. Khi chạy thật dùng phiên bản đang có hiệu lực, entitlement, hợp đồng, TTL và snapshot từ Pricing. Không ép tuyến hoặc sửa giá cũ.
+
+1. **Trước khi chạy** đối chiếu SHA, CI, project và DB vật lý, volume, migration, readiness, TLS, Mailpit nội bộ, tài khoản có nguồn gốc, actor, quyền, hạn, cap và cleanup theo [Runtime Testing](../tasks/RUNTIME-TESTING.md). Thiếu target, opt-in hoặc thẩm quyền thì dừng trước thao tác ghi. Không khởi chạy seed tự động. Không dùng Gmail, kênh thật, thông tin thật hay phiên cũ. Không dùng demo-001 thay cohort này.
+2. **Ánh xạ** theo ID thật, kiểm Merchant, kho, site, năng lực và hướng từng chặng. Thực hiện theo [quyền](../portal/role-scenarios.md). Xác minh liên hệ thử, loại hàng, số lượng và giá trị khai báo, không mặc định từ ví dụ. Personal qua [bản nháp](../../contracts/openapi/personal-shipping-drafts.yaml) và [Quote/Booking](../../contracts/openapi/personal-pilot-booking.yaml). Business qua đúng workspace và kho. Pickup cần yêu cầu mới non-COD trước Quote, slot còn hiệu lực và đúng một Station nhận.
+3. **Bàn giao** theo người đang giữ từng kiện, kiểm Trip, Seal và chặng mới. ARRIVE không thay Receiving, phân công không thay Release, chuẩn bị kho không thay Pickup. Thiếu điều kiện, ghi bước thực tế. Trình diễn bằng cùng chuỗi ID từ nhãn đến Tracking và Notice, đối chiếu dashboard và chi tiết với API và PostgreSQL.
+4. **Tiền** theo [FIN-02](../tasks/03-nam/FIN-02.md). Chỉ Business Drop-off mới, 1–10.000.000 VND nguyên được server chốt khi báo giá. Đổi tiền phải báo giá lại. Không tự cấp Operator quyền tài chính. Chỉ thu tiền mặt mô phỏng một lần cho đủ kiện cùng Courier và lần giao với POD từng kiện, xác nhận độc lập và biên nhận UTC. Thiếu kiện dừng xử lý ngoại lệ. Cashier khác Courier, đếm từng khoản, giữ thiếu, tách thừa và mở chênh lệch. Không tự bù trừ, ghi PAID hoặc sửa cước UNPAID.
+5. **Khôi phục** dùng journal hiện có của operator cho từng target, namespace, reference, bước, digest, ID thật, version, key gốc và receipt. Đọc lại trạng thái server trước khi ghi hoặc thử lại. Thiếu kết quả thì đối soát, không đổi key hay gửi mù. Thử chạy lại, ngắt giữa chừng và kiểm số lượng nghiệp vụ sau restart. Thu hồi đúng grant, phiên và cờ tạm ngay khi xong, lỗi hoặc hết hạn. Không sửa bảng trực tiếp hoặc xóa volume.
