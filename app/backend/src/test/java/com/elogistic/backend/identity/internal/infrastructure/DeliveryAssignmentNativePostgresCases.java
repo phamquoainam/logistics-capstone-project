@@ -141,7 +141,8 @@ final class DeliveryAssignmentNativePostgresCases {
             return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());
         },(id,session)->assertEquals(grant.sessionId(),session),Clock.systemUTC());
     }
-    private static String custody(AdminOnboardingPostgresFixture fixture)throws Exception{
+    // TEST fixture assertion only. Return a digest, never the restricted Pickup columns.
+    static String custody(AdminOnboardingPostgresFixture fixture)throws Exception{
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());
             try(var r=s.executeQuery("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY parcel_id)::text) FROM dispatch.pilot_custody t")){
