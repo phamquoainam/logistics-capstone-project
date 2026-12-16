@@ -107,7 +107,8 @@ function CourierApplication({
   );
   useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
   const showPickup = pickupEnabled ?? process.env.EXPO_PUBLIC_COURIER_PICKUP_READ === '1';
-  const pickup = useMemo(() => showPickup ? new CourierPickupService(resolvedApi, sessionManager) : undefined,
+  const pickup = useMemo(() => showPickup ? new CourierPickupService(resolvedApi, sessionManager,
+    process.env.EXPO_PUBLIC_COURIER_PICKUP_COMMAND === '1') : undefined,
     [showPickup, resolvedApi, sessionManager]);
   useEffect(() => () => pickup?.dispose(), [pickup]);
   const resolvedReleaseStore = useMemo(() => deliveryReleaseStore ?? new ExpoCourierDeliveryReleaseStore(), [deliveryReleaseStore]);

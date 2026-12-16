@@ -1,3 +1,4 @@
+import * as Crypto from 'expo-crypto';
 import { CourierApiError, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
 import { clearPickup, pendingPickup, pickupIntent, savePickup, type PendingPickup } from '../../platform/secure-storage/courierPickupStorage';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
@@ -21,7 +22,7 @@ export class CourierPickupService {
   private unknown?: PendingPickup;
   constructor(private readonly api: Pick<CourierNativeApiClient, 'origin' | 'getCourierPickupAssignments'
     | 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup'>,
-    private readonly session: Session) {}
+    private readonly session: Session, readonly showCommands = false) {}
 
   dismiss(): void { this.generation++; this.unknown = undefined; }
   dispose(): void { this.disposed = true; this.dismiss(); }
@@ -59,6 +60,26 @@ export class CourierPickupService {
       throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
     if (!this.api.origin) throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
     return { accountId, origin: this.api.origin };
+  }
+
+  /** The panel must resolve an earlier key before offering a new action, including after restart. */
+  async resume() {
+    try { return { receipt: await this.recoverPending(), unresolved: null }; }
+    catch (error) {
+      const saved = this.unknown;
+      if (!saved || !(error instanceof CourierApiError) || error.code !== 'PICKUP_OUTCOME_UNKNOWN') throw error;
+      return { receipt: null, unresolved: { stationId: saved.stationId, lookup: pickupLookup(saved.lookup) } };
+    }
+  }
+
+  async perform(selection: PickupSelection, detail: PickupDetail, command: PickupCommand, retry: boolean) {
+    if (!this.showCommands) throw new Error('PICKUP_COMMAND_DISABLED');
+    if (retry) return this.retry(selection, detail, command);
+    const ref = { operationKey: Crypto.randomUUID().toLowerCase(), assignmentId: selection.assignmentId,
+      assignmentVersion: selection.assignmentVersion };
+    const lookup: PickupLookup = command.kind === 'SCAN' ? { ...ref, kind: 'SCAN', parcelId: command.body.parcelId }
+      : command.kind === 'FAIL' ? { ...ref, kind: 'FAIL', reason: command.body.reason } : { ...ref, kind: 'COLLECT' };
+    return this.submit(selection, detail, lookup, command);
   }
 
   submit(selection: PickupSelection, detail: PickupDetail, lookup: PickupLookup, input: PickupCommand) {

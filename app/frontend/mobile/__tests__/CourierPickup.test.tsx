@@ -10,6 +10,23 @@ import { parsePickupDetail, validPickupSelection, type PickupDetail, type Pickup
 import { CourierPickupService } from '../src/features/pickup/courierPickupService';
 
 const mockStorage = new Map<string, string>();
+const mockLabels = jest.fn<Promise<string[]>, []>();
+const mockRemove = jest.fn();
+const mockKey = jest.fn(() => id(11));
+jest.mock('expo-camera', () => {
+  const native = jest.requireActual('react-native') as typeof import('react-native');
+  const react = jest.requireActual('react') as typeof import('react');
+  const CameraView = react.forwardRef((props: import('react-native').ViewProps, ref) => {
+    react.useImperativeHandle(ref, () => ({}), []);
+    return react.createElement(native.View, props);
+  });
+  return { CameraView, useCameraPermissions: () => [{ granted: true }, jest.fn()] };
+});
+jest.mock('../src/platform/evidence/expoPodPhotoCapture', () => ({
+  adoptExpoCameraCachePhoto: (uri: string) => ({ uri, remove: mockRemove }),
+  captureExpoCameraPicture: async () => ({ uri: 'file:///cache/Camera/test.jpg' }),
+  decodeExpoCameraBookingLabel: () => mockLabels(),
+}));
 jest.mock('expo-secure-store', () => ({
   isAvailableAsync: jest.fn(async () => true),
   getItemAsync: jest.fn(async (key: string) => mockStorage.get(key) ?? null),
@@ -18,6 +35,7 @@ jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device',
 }));
 jest.mock('expo-crypto', () => ({
+  randomUUID: () => mockKey(),
   CryptoDigestAlgorithm: { SHA256: 'sha256' },
   digestStringAsync: async (algorithm: string, input: string) =>
     jest.requireActual('node:crypto').createHash(algorithm).update(input).digest('hex'),
@@ -101,6 +119,7 @@ describe('CUR-05 Home and private task detail', () => {
   });
 
   it('discards a delayed address on background and requires an explicit refresh', async () => {
+    const existingMock = jest.isMockFunction(AppState.addEventListener);
     const listeners = jest.spyOn(AppState, 'addEventListener');
     try {
       const auth = session();
@@ -117,7 +136,118 @@ describe('CUR-05 Home and private task detail', () => {
       await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
       expect(await screen.findByText('Xem nhiệm vụ')).toBeOnTheScreen();
       expect(fetchImpl).toHaveBeenCalledTimes(3);
-    } finally { listeners.mockRestore(); }
+    } finally { if (!existingMock) listeners.mockRestore(); }
+  });
+});
+
+describe('CUR-05 actions on the selected assignment', () => {
+  const page = { items: [selected], nextAfter: null };
+  const base = { assignmentId: id(1), assignmentVersion: 1, operationKey: id(11), recordedAt: '2026-12-16T01:05:00Z' };
+  const scanned = { ...base, kind: 'SCAN', scanId: id(9), parcelId: id(5) };
+  const label = (n: number) => 'AP-P-' + id(n).replace(/-/g, '');
+  const full = { ...response(), parcels: [{ parcelId: id(4), scanId: id(6) }, { parcelId: id(5), scanId: id(9) }] };
+  async function mount(detail = response()) {
+    const auth = session();
+    const { api, fetchImpl } = client(page);
+    const service = new CourierPickupService(api, auth, true);
+    const screen = await render(<CourierPickupPanel service={service} sites={auth.getSnapshot().sites} />);
+    await screen.findByText('Xem nhiệm vụ');
+    fetchImpl.mockImplementationOnce(client(detail).fetchImpl);
+    await fireEvent.press(screen.getByText('Xem nhiệm vụ'));
+    await screen.findByText('Địa chỉ lấy hàng');
+    return { auth, service, screen, fetchImpl };
+  }
+
+  it('requires one unscanned label from the assignment and cleanup before posting', async () => {
+    const { screen, fetchImpl } = await mount();
+    expect(screen.queryByText('Xác nhận đã lấy')).toBeNull();
+    await fireEvent.press(screen.getByText('Quét nhãn lấy hàng'));
+    await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+    const capture = () => fireEvent.press(screen.getByText('Chụp để đọc mã'));
+    mockLabels.mockResolvedValueOnce([label(4), label(5)]).mockResolvedValueOnce([label(30)])
+      .mockResolvedValueOnce([label(4)]).mockResolvedValueOnce([label(5)]).mockResolvedValueOnce([label(5)]);
+    await capture();
+    expect(await screen.findByText(/Chỉ đưa một nhãn/)).toBeOnTheScreen();
+    await capture();
+    expect(await screen.findByText(/không thuộc nhiệm vụ/)).toBeOnTheScreen();
+    await capture();
+    expect(await screen.findByText(/Kiện này đã được quét/)).toBeOnTheScreen();
+    mockRemove.mockImplementationOnce(() => { throw new Error('cleanup'); });
+    await capture();
+    expect(await screen.findByText(/Không xử lý được ảnh/)).toBeOnTheScreen();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+    await capture();
+    expect(await screen.findByText('Đã ghi nhận quét kiện')).toBeOnTheScreen();
+    expect(mockRemove).toHaveBeenCalledTimes(5);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenLastCalledWith(expect.stringMatching(/\/scans$/),
+      expect.objectContaining({ method: 'POST', body: expect.stringContaining(label(5)) }));
+    expect(screen.queryByText('Địa chỉ lấy hàng')).toBeNull();
+    fetchImpl.mockImplementationOnce(client(full).fetchImpl);
+    await fireEvent.press(screen.getByText('Tiếp tục đối chiếu kiện'));
+    expect(await screen.findByText('Đã quét 2/2 kiện')).toBeOnTheScreen();
+  });
+
+  it('requires a physical confirmation and shows no outcome before the matching receipt', async () => {
+    const { screen, fetchImpl } = await mount(full);
+    await fireEvent.press(screen.getByText('Xác nhận đã lấy'));
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await fireEvent.press(screen.getByRole('checkbox'));
+    let resolve!: (value: Response) => void;
+    fetchImpl.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
+    await fireEvent.press(screen.getByText('Xác nhận đã lấy'));
+    expect(await screen.findByText('Đang chờ biên nhận…')).toBeOnTheScreen();
+    expect(screen.queryByText('Đã xác nhận lấy hàng')).toBeNull();
+    await act(async () => { resolve(await client({ ...base, kind: 'COLLECT' }).fetchImpl()); });
+    expect(await screen.findByText('Đã xác nhận lấy hàng')).toBeOnTheScreen();
+    expect(screen.queryByText(/đã nhận tại trạm/i)).toBeNull();
+    expect(mockStorage.size).toBe(0);
+  });
+
+  it('keeps the unresolved operation without a new POST or address when permission is revoked', async () => {
+    const { screen, fetchImpl } = await mount(full);
+    await fireEvent.press(screen.getByRole('checkbox'));
+    fetchImpl.mockRejectedValueOnce(new Error('reply unavailable'));
+    await fireEvent.press(screen.getByText('Xác nhận đã lấy'));
+    await screen.findByText(/Chưa xác minh/);
+    expect(mockStorage.size).toBe(1);
+    fetchImpl.mockImplementationOnce(client({}, 'no-store', '"1"', 403).fetchImpl);
+    await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
+    expect(await screen.findByText(/chưa có quyền xem/)).toBeOnTheScreen();
+    expect(screen.queryByText('Địa chỉ lấy hàng')).toBeNull();
+    expect(screen.queryByText('Đã xác nhận lấy hàng')).toBeNull();
+    expect(mockStorage.size).toBe(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(fetchImpl).toHaveBeenLastCalledWith(expect.stringContaining('/commands/' + id(11)),
+      expect.objectContaining({ method: 'GET' }));
+  });
+
+  it('preserves failure reason and key across unknown lookup with no automatic resubmission', async () => {
+    const { screen, fetchImpl } = await mount();
+    const reason = 'Người gửi vắng mặt';
+    await fireEvent.press(screen.getByText('Báo không lấy được'));
+    await fireEvent.press(screen.getByText(reason));
+    fetchImpl.mockRejectedValueOnce(new Error('lost reply'));
+    await fireEvent.press(screen.getByText('Xác nhận không lấy được hàng'));
+    await screen.findByText(/Chưa xác minh/);
+    expect(mockStorage.size).toBe(1);
+    const unknown = client({}, 'no-store', '"1"', 404).fetchImpl;
+    fetchImpl.mockImplementationOnce(unknown);
+    await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
+    expect(await screen.findByText(/Chưa tìm thấy biên nhận cho phân công/)).toBeOnTheScreen();
+    fetchImpl.mockImplementationOnce(unknown).mockImplementationOnce(client(response()).fetchImpl);
+    await fireEvent.press(screen.getByText('Xem nhiệm vụ'));
+    expect(await screen.findByText(reason)).toBeOnTheScreen();
+    expect(screen.queryByText('Quét nhãn lấy hàng')).toBeNull();
+    expect(mockKey).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(7);
+    fetchImpl.mockImplementationOnce(client({ ...base, kind: 'FAIL', reason: 'SENDER_ABSENT' }).fetchImpl);
+    await fireEvent.press(screen.getByText('Gửi lại báo cáo chưa lấy được hàng'));
+    expect(await screen.findByText('Đã ghi nhận lấy hàng thất bại')).toBeOnTheScreen();
+    expect(mockKey).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[7]).toEqual(fetchImpl.mock.calls[2]);
+    expect(mockStorage.size).toBe(0);
   });
 });
 

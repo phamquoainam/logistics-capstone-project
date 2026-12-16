@@ -109,6 +109,24 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Quét và ghi nhận kết quả trên Mobile
+
+Triết · 16/12 · SOURCE/TEST. Bật giao diện lệnh bằng
+`EXPO_PUBLIC_COURIER_PICKUP_COMMAND=1` cùng cờ đọc. Mặc định tắt.
+Giao diện dùng bộ đọc nhãn Booking chung với nhận tải Delivery. Chỉ gửi quét
+khi ảnh có một mã thuộc đúng kiện chưa quét và đã xóa tệp tạm. Xác nhận lấy
+cần đầy đủ ID quét từ server và Courier xác nhận thực nhận. Khi báo thất bại,
+chọn một trong bốn lý do đã duyệt. Biên nhận lấy hàng không xác nhận trạm đã nhận.
+
+Mở lại sau mất phản hồi sẽ tra khóa cũ trước. Khi GET trả 404, giữ nguyên
+khóa, chỉ cho phép thử lại đúng phân công và ý định ban đầu sau khi người dùng
+xác nhận. Không tự POST. Từ chối quyền sẽ ẩn địa chỉ và giữ thao tác chờ đối chiếu.
+
+TypeScript và ESLint đạt. 385/385 Jest gồm 31 Pickup. Camera, mạng và kho khóa
+dùng dữ liệu kiểm thử. Xuất Hermes Android với cả hai cờ, SHA256 HBC
+`ECCC9CA2C09D1FFBF2A4029A941F3A2F2ED71CD19E6ED4F1FA725E458AD1DDD9`.
+Còn kiểm trên APK, nhãn in thật và PostgreSQL cùng lô đến OPS-10.
+
 ### Lịch lấy hàng trên Trang chủ Courier
 
 Triết · 16/12 · Mobile SOURCE/TEST. `EXPO_PUBLIC_COURIER_PICKUP_READ=1`
