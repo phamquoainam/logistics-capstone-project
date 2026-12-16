@@ -7,6 +7,14 @@ import java.util.List;
 public interface BusinessObligations {
     interface Access {UUID actorAccountId();UUID requestId();UUID organizationId();void requirePermission(String permission,UUID facilityId);void requireCurrent();}
     record Obligation(UUID id,UUID organizationId,UUID facilityId,UUID shipmentId,UUID quoteId,long amountVnd,String currency,String state,String payer,String method,String policyVersion,Instant createdAt){}
+    /** Only issued inside the owning Orders callback. Recheck the current policy, identity,
+     * consumed Quote, receipt and exact Parcel set on this resource before and after INSERT. */
+    interface FreshCodProof {
+        CourierCodCollections.BookedLoad requireCurrent(Object resource, CourierCodCollections.Reference obligation);
+    }
+    interface CodBookings {
+        CourierCodCollections.Terms recordFresh(FreshCodProof proof);
+    }
     Obligation recordUnpaid(Access access,UUID facility,UUID shipment,UUID quote,long amount);
     Obligation get(Access access,UUID facility,UUID shipment);
     default void requireUnpaidHandover(PilotObligations.HandoverAccess actor,UUID organizationId,UUID facilityId,UUID shipmentId,UUID quoteId,long amountVnd){throw new IllegalStateException("BUSINESS_HANDOVER_FINANCE_REQUIRED");}

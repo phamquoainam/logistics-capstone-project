@@ -8,6 +8,7 @@ import com.elogistic.backend.orders.api.BusinessShipments.Shipment;
 import com.elogistic.backend.orders.api.PilotShipments.Parcel;
 import com.elogistic.backend.orders.api.ShippingDrafts;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts.BookingView;
 import com.elogistic.backend.pricing.api.BusinessQuotes.Quote;
 import com.elogistic.backend.pricing.api.PilotQuotes;
@@ -143,6 +144,74 @@ class BusinessCodQuotePolicyTests {
         receipt.live = true;
         receipt.duringRead = () -> access.denied = "shipment.finance.read";
         assertThrows(SecurityException.class, () -> check(receipt, shipment, correct));
+    }
+
+    @Test void recordsOnlyFrozenTermsWithBothInitialSourcesInTheLiveCallback() {
+        var receipt = new Receipt();
+        var flow = verifiedBaseline(receipt);
+        var shipment = booked(shipmentId, 1, load);
+        var result = flow.initializeFreshCod(key, shipment, access, selection, "TEST", () -> policy,
+                java.time.Clock.fixed(now, java.time.ZoneOffset.UTC), proof -> {
+                    var snapshot = proof.requireCurrent(resource, obligation);
+                    assertEquals(key, snapshot.operationKey());
+                    assertEquals(merchant, snapshot.organizationId());
+                    assertEquals(quoteId, snapshot.quoteId());
+                    assertEquals("TEST", snapshot.environment());
+                    assertEquals(selection.amount(), snapshot.quoted());
+                    assertNotEquals(shipment.totalVnd(), snapshot.quoted().minorUnits());
+                    assertEquals(terms(125000, List.of(first, second)).bookedParcelIds(), snapshot.parcelIds());
+                    return terms(125000, snapshot.parcelIds());
+                });
+        assertEquals(obligation, result.obligation());
+        assertFalse(receipt.live);
+    }
+
+    @Test void disabledTerminalCannotSilentlySkipTheNewCodObligation() {
+        var terminal = org.mockito.Mockito.mock(TerminalDeliveryFacts.class);
+        var flow = new FreshDeliveryBaselineWorkflow(terminal, ignored -> fail("No assignment"));
+        assertThrows(IllegalStateException.class, () -> flow.initializeFreshCod(key, booked(shipmentId, 1, load),
+                access, selection, "TEST", () -> policy, java.time.Clock.fixed(now, java.time.ZoneOffset.UTC),
+                proof -> fail("No obligation")));
+    }
+
+    @Test void policyReplacementOrLateRevocationInvalidatesFreshInsertProof() {
+        for (boolean revoke : List.of(true, false)) {
+            var flow = verifiedBaseline(new Receipt());
+            var selected = new java.util.concurrent.atomic.AtomicReference<>(policy);
+            access.revoked = false;
+            var failure = assertThrows(RuntimeException.class, () -> flow.initializeFreshCod(key,
+                    booked(shipmentId, 1, load), access, selection, "TEST", selected::get,
+                    java.time.Clock.fixed(now, java.time.ZoneOffset.UTC), proof -> {
+                        proof.requireCurrent(resource, obligation);
+                        if (revoke) access.revoked = true;
+                        else selected.set(new Policy(policy.edition(), policy.from(), policy.until().plusSeconds(1)));
+                        proof.requireCurrent(resource, obligation);
+                        return fail("Proof no longer valid");
+                    }));
+            if (revoke) assertInstanceOf(SecurityException.class, failure);
+            else assertEquals("COD_REQUOTE_REQUIRED", failure.getMessage());
+        }
+    }
+
+    private FreshDeliveryBaselineWorkflow verifiedBaseline(Receipt receipt) {
+        var terminal = org.mockito.Mockito.mock(TerminalDeliveryFacts.class);
+        var initialized = new java.util.concurrent.atomic.AtomicBoolean();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            java.util.function.Consumer<BookingView> initialize = invocation.getArgument(2);
+            try {
+                initialize.accept(receipt);
+                assertTrue(initialized.get());
+            } finally {
+                receipt.live = false;
+            }
+            return null;
+        }).when(terminal).initializeFresh(org.mockito.ArgumentMatchers.eq(shipmentId),
+                org.mockito.ArgumentMatchers.eq(key), org.mockito.ArgumentMatchers.any());
+        receipt.duringRead = () -> assertTrue(initialized.get());
+        return new FreshDeliveryBaselineWorkflow(terminal, view -> {
+            assertSame(receipt, view);
+            assertTrue(initialized.compareAndSet(false, true));
+        });
     }
 
     @Test void oneDongAndTenMillionAreValidIndependentlyOfShippingFee() {

@@ -188,6 +188,38 @@ public interface CourierCodCollections {
         void requireReceipt(Recorded receipt);
     }
 
+    /** Server-issued Business Drop-off facts. The caller never supplies the amount or eligible set. */
+    record BookedLoad(UUID shipmentId, UUID organizationId, UUID quoteId, UUID operationKey,
+                      String environment, String policyVersion, Money quoted, List<UUID> parcelIds) {
+        public BookedLoad {
+            requireId(shipmentId);
+            requireId(organizationId);
+            requireId(quoteId);
+            requireId(operationKey);
+            requireCode(environment);
+            requireCode(policyVersion);
+            Objects.requireNonNull(quoted);
+            parcelIds = List.copyOf(parcelIds);
+            parcelIds.forEach(CourierCodCollections::requireId);
+            if (parcelIds.isEmpty() || parcelIds.stream().distinct().count() != parcelIds.size())
+                throw new IllegalArgumentException("COD_BOOKED_SET_INVALID");
+            parcelIds = parcelIds.stream().sorted().toList();
+        }
+        @Override public String toString() { return "CodBookedLoad[redacted]"; }
+    }
+
+    interface PendingAccess extends Access {
+        /** Owning workflow locks Orders, policy, Assignment and custody first. Check approved
+         * service, current policy and original Booking on this resource. Retain private checks
+         * through commit even after the public callback has ended. */
+        BookedLoad requireBooking(Object resource, Delivery delivery);
+    }
+
+    /** A live, unpaid detail only. A recorded collection requires separate original-key recovery. */
+    interface PendingReads {
+        <T> T readPending(PendingAccess access, Delivery delivery, Function<View, T> projection);
+    }
+
     interface View {
         Result result();
         void requireCurrent(Object resource);

@@ -1142,6 +1142,18 @@ REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
     'releaseCannotUseTheStationInitialCustodyVersion',
     'twoPhysicalReleaseMovementsCannotFormOneAssignmentLoad',
 ]
+REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodPendingTests'] = [
+    'freshObligationRoundTripsTheOriginalQuoteAndExactLoad',
+    'revocationAfterInsertRollsBackBothObligationAndCallingTransaction',
+    'deniesUnjoinedReadOnlyWrongIsolationAndEnvironmentWrites',
+    'returnsOnlyServerTermsForCompleteAuthorizedLoad',
+    'partialOrForeignParcelSetNeverDisclosesAmount',
+    'missingOrCollectedObligationIsNeverPending',
+    'quotePolicyMerchantAndOperationMustMatch',
+    'deniesMissingPermissionWrongSiteOrRevocationDuringRead',
+    'lateReceiptRollsBackWithoutReusingExpiredAccess',
+    'refusesUnboundTransactionOrOtherEnvironment',
+]
 REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'readsOnlyTheCurrentReleasedAmountAndExpiresAfterProjection',
     'rejectsChangedCustodyVersionForPendingAndRecordedBeforeDisclosure',
@@ -1167,6 +1179,9 @@ REQUIRED[BASE + 'workflow.internal.BusinessCodQuotePolicyTests'] = [
     'rejectsDifferentBookingOperationConsumptionAndPostBookingVersion',
     'rejectsDuplicateForeignMissingAndChangedBookingItems',
     'expiredBookingProofAndLateFinanceRevocationBlockCodTerms',
+    'recordsOnlyFrozenTermsWithBothInitialSourcesInTheLiveCallback',
+    'disabledTerminalCannotSilentlySkipTheNewCodObligation',
+    'policyReplacementOrLateRevocationInvalidatesFreshInsertProof',
     'oneDongAndTenMillionAreValidIndependentlyOfShippingFee',
     'zeroNegativeExcessAndOverflowSizedAmountsAreRejected',
     'changingAmountRequiresANewQuoteAndCannotReplaceTheFrozenSelection',

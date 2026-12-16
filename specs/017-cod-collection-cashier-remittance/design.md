@@ -46,11 +46,11 @@ DB thử có Booking Business và Personal non-COD được tạo bằng luồng
 Các phép thử Quote hợp lệ hủy trong giao dịch con. Không dùng dữ liệu thử để
 chứng minh một lần thu, POD hay biên nhận kinh doanh.
 
-Pricing lưu \`amountVnd\` dạng số nguyên, \`currency\`, \`policyVersion\`,
-\`environment\`, \`validFrom\` và \`validUntil\` UTC trong \`cod_selection\`.
-Booking sao đúng dữ liệu đã chốt vào \`codSelection\`. Ghi nghĩa vụ cùng giao
+Pricing lưu `amountVnd` dạng số nguyên, `currency`, `policyVersion`,
+`environment`, `validFrom` và `validUntil` UTC trong `cod_selection`.
+Booking sao đúng dữ liệu đã chốt vào `codSelection`. Ghi nghĩa vụ cùng giao
 dịch với biên nhận, cước UNPAID và các nguồn đầu tiên của từng kiện. V69 dùng
-tham chiếu \`BUSINESS_COD_CASH_V1\` phiên bản 1 cho COD mới. V71 giữ nguồn Assignment
+tham chiếu `BUSINESS_COD_CASH_V1` phiên bản 1 cho COD mới. V71 giữ nguồn Assignment
 và Terminal đúng môi trường. Hợp đồng non-COD cũ giữ nguyên. Guard V74 kiểm
 tham chiếu này theo Quote và nghĩa vụ, giữ các kiểm tra gốc về nguồn, quyền,
 Release, POD và thứ tự sự kiện.
@@ -61,6 +61,26 @@ giao dịch. Chỉ công bố kết quả sau commit. Khóa truy hồi theo Cour
 và khóa gốc. Không suy ra số đã nộp từ biên nhận thu. SQL không thay việc kiểm
 quyền qua Identity, phân công, người giữ, policy và xác nhận thực tế của Courier
 trong workflow.
+
+### Ghi nghĩa vụ và đọc khoản chờ thu
+
+Với Booking COD mới, sau khi kiểm tra replay và ghi cước, gọi
+`FreshDeliveryBaselineWorkflow.initializeFreshCod` trong giao dịch gốc.
+Orders cấp `BookingView` cho đúng biên nhận. Dispatch khởi tạo nguồn phân công
+trước khi `BusinessObligations.CodBookings.recordFresh` ghi đúng một nghĩa vụ.
+Kiểm tra lại quyền, policy hiện hành, số tiền từ Quote đã dùng và toàn bộ kiện
+trước và sau INSERT. Thiếu callback V71 hoặc ghi trùng phải làm giao dịch thất
+bại. Khi đã có biên nhận Booking, chỉ đọc lại theo khóa gốc sau khi kiểm quyền.
+
+`CourierCodCollections.PendingReads.readPending` cần `PendingAccess` do workflow
+cấp trên cùng kết nối READ COMMITTED. Workflow giữ khóa và kiểm tra quyền, phân
+công, lần xuất, custody, policy và Booking đến commit. Finance đối chiếu
+`BookedLoad` với nghĩa vụ và kiểm tra lại trước commit. Chỉ trả `Pending` khi
+khớp toàn bộ kiện và chưa có biên nhận thu. Khi không xác minh được, không hiển
+thị số tiền hoặc cho thu. Truy hồi biên nhận theo khóa gốc dùng luồng riêng.
+
+Đây là adapter SOURCE/TEST. Chưa đăng ký đường ghi hoặc đọc COD trên HTTP.
+Kiểm thử JDBC cô lập không thay thế nghiệm thu Booking, Courier và từng POD.
 
 ## Construction
 
