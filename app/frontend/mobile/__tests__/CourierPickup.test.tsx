@@ -223,6 +223,31 @@ describe('CUR-05 actions on the selected assignment', () => {
       expect.objectContaining({ method: 'GET' }));
   });
 
+  it('releases a replaced assignment only after a definitive lookup and reloads without reposting', async () => {
+    const { screen, fetchImpl } = await mount({ ...response(), parcels: response().parcels.map(p => ({ ...p, scanId: null })) });
+    await fireEvent.press(screen.getByText('Quét nhãn lấy hàng'));
+    await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+    mockLabels.mockResolvedValueOnce([label(4)]);
+    fetchImpl.mockRejectedValueOnce(new Error('lost reply'));
+    await fireEvent.press(screen.getByText('Chụp để đọc mã'));
+    await screen.findByText(/Chưa xác minh/);
+    expect(mockStorage.size).toBe(1);
+    const closed = { code: 'STATE_CONFLICT', message: 'Request rejected.', requestId: id(24) };
+    fetchImpl.mockImplementationOnce(client(closed, 'no-store', '"1"', 409).fetchImpl);
+    await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
+    expect(await screen.findByText(/thao tác trước chưa được ghi nhận/)).toBeOnTheScreen();
+    expect(screen.queryByText('Địa chỉ lấy hàng')).toBeNull();
+    expect(screen.queryByText('Đã ghi nhận quét kiện')).toBeNull();
+    expect(fetchImpl).toHaveBeenLastCalledWith(expect.stringContaining('/commands/' + id(11)),
+      expect.objectContaining({ method: 'GET' }));
+    expect(mockStorage.size).toBe(0);
+    fetchImpl.mockImplementationOnce(client({ ...page, items: [{ ...selected, assignmentId: id(88) }] }).fetchImpl);
+    await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
+    expect(await screen.findByText('Xem nhiệm vụ')).toBeEnabled();
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+    expect(mockKey).toHaveBeenCalledTimes(1);
+  });
+
   it('preserves failure reason and key across unknown lookup with no automatic resubmission', async () => {
     const { screen, fetchImpl } = await mount();
     const reason = 'Người gửi vắng mặt';
@@ -489,6 +514,25 @@ describe('CUR-05 command receipts', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(mockStorage.size).toBe(1);
     expect(auth.listeners.size).toBe(0);
+  });
+
+  it('retains the original scan on missing, denied, reused, cacheable or malformed recovery results', async () => {
+    const { api, fetchImpl } = client({ code: 'PICKUP_UNAVAILABLE' }, 'no-store', '"1"', 503);
+    await expect(new CourierPickupService(api, session()).submit(selected, response(), scan, scanInput))
+      .rejects.toMatchObject({ status: 503 });
+    const original = [...mockStorage.values()];
+    const closed = { code: 'STATE_CONFLICT', message: 'Request rejected.', requestId: id(24) };
+    for (const [status, body, cache] of [
+      [404, { code: 'RESOURCE_NOT_FOUND' }, 'no-store'], [403, { code: 'AUTHORITY_REQUIRED' }, 'no-store'],
+      [409, { code: 'IDEMPOTENCY_CONFLICT' }, 'no-store'], [409, closed, 'public'],
+      [409, { code: 'STATE_CONFLICT' }, 'no-store'], [409, { ...closed, scanId: id(9) }, 'no-store'],
+      [412, { code: 'PRECONDITION_STALE' }, 'no-store'],
+    ] as const) {
+      fetchImpl.mockImplementationOnce(client(body, cache, '"1"', status).fetchImpl);
+      await expect(new CourierPickupService(api, session()).recoverPending()).rejects.toBeDefined();
+      expect([...mockStorage.values()]).toEqual(original);
+      expect(fetchImpl).toHaveBeenLastCalledWith(path + '/commands/' + scan.operationKey, expect.objectContaining({ method: 'GET' }));
+    }
   });
 
   it('only releases a rejected write for explicit stale version or business conflict', async () => {

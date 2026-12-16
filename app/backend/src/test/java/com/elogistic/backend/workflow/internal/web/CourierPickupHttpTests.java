@@ -16,6 +16,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -324,10 +325,21 @@ class CourierPickupHttpTests {
         rejects(503, read);
         rejection = new Rejected(Code.IDEMPOTENCY_CONFLICT);
         rejects(409, read);
+        rejection = new Rejected(Code.STATE_CONFLICT);
+        var closed = assertThrows(CustomerProfileHttp.HttpProblem.class, read::run);
+        assertEquals(409, closed.status);
+        assertEquals("STATE_CONFLICT", closed.getMessage());
+        var response = new MockHttpServletResponse();
+        response.setHeader("X-Request-Id", context.requestId().toString());
+        var result = new OnboardingHttpErrors().malformed(closed, response);
+        assertEquals(409, result.getStatusCode().value());
+        assertEquals("no-store", result.getHeaders().getCacheControl());
+        assertEquals(Map.of("requestId", context.requestId().toString(), "message", "Request rejected.",
+                "code", "STATE_CONFLICT"), result.getBody());
         denied = true;
         rejects(401, read);
         assertEquals(0, writes);
-        assertEquals(4, lookups);
+        assertEquals(5, lookups);
         denied = false;
         rejection = new Rejected(Code.PRECONDITION_STALE);
         rejects(412, () -> commands.failure(id.toString(), request(failure)));

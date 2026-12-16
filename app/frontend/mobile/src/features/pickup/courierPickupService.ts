@@ -165,6 +165,11 @@ export class CourierPickupService {
         check();
         if (error instanceof CourierApiError && error.status === 404 && error.code === 'PICKUP_OUTCOME_UNKNOWN')
           this.unknown = pending;
+        if (error instanceof CourierApiError && error.fromHttpResponse
+          && error.status === 409 && error.code === 'STATE_CONFLICT') {
+          await clearPickup(pending);
+          throw new CourierApiError({ status: 409, code: 'PICKUP_COMMAND_CLOSED' });
+        }
         throw error;
       }
       check();

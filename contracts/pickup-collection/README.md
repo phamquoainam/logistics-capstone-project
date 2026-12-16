@@ -18,6 +18,14 @@ Lệnh nội bộ đi qua `PickupAssignmentWorkflow.execute` và `PickupAssignme
 - Giữ một BOOK và chuỗi ASSIGN. Mỗi bản có `entry_id = assignment_id` mới, phiên bản tăng đúng một, cùng yêu cầu, Shipment, Station và toàn bộ kiện. Chỉ bản cuối cùng còn tính suất và cấp quyền xem nhiệm vụ. Sau commit, người cũ không còn quyền xem chi tiết hay quét. Không chuyển custody khi đổi người.
 - Mất phản hồi thì dùng đúng khóa và đầu vào cũ với `submit=false`. Không gửi lý do trong URL hoặc nhật ký. Tra lại phân công lịch sử không mở quyền hiện hành. Đổi lý do dưới cùng khóa là xung đột. OPS-10 nối đúng ID và phiên bản trên proof COLLECT. Phiên bản phân công độc lập với phiên bản custody.
 
+## Tra lệnh của Courier sau khi đổi người
+
+GET `/api/v1/courier/pickup-assignments/{assignmentId}/commands/{operationKey}` chỉ đối soát, không gửi lại. Tra đúng Courier gốc, phiên, Station, quyền đọc và xác nhận Pickup. Kiểm lại định danh dưới khóa CHANGE rồi đối chiếu Booking, mã băm, tập kiện, phiên bản và khóa lệnh của Courier.
+
+- Lệnh đã ghi trả biên nhận khớp. Khóa đã dùng ở phân công khác trả `409 IDEMPOTENCY_CONFLICT`. Không rõ kết quả hoặc không tìm thấy trả 404, thiết bị giữ khóa.
+- Chỉ trả `409 STATE_CONFLICT` khi bản kế tiếp đã commit cho người khác, phân công gốc không có lần lấy nào và khóa gốc chưa dùng. Không trả địa chỉ, thông tin người mới hay nội dung nhiệm vụ. GET chi tiết và POST trên bản cũ vẫn bị từ chối.
+- Với kết quả từ chối dứt khoát trên, Mobile kiểm phản hồi HTTP riêng tư có `no-store`, mã lỗi và mã yêu cầu. Chỉ xóa đúng lệnh chờ của tài khoản và nguồn hiện hành. Không tự gửi lại, không tạo biên nhận. Khi mất quyền, phản hồi sai, xung đột khóa hoặc nguồn lỗi, giữ nguyên khóa.
+
 ## Giao dịch
 
 [JdbcPickupCollection](../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupCollection.java) dùng đúng actor, phiên, Site, phân công và lần lấy của máy chủ. Khóa Identity, Network, yêu cầu CHANGE, khóa lệnh của Courier rồi khóa kiện theo thứ tự UUID của PostgreSQL. Kiểm quyền tới commit. Chỉ SCAN đã commit cùng lần lấy mới dùng cho COLLECT. Khi có đủ item và xác nhận nhận thật, trigger tạo toàn bộ holder từ proof trong cùng giao dịch. Sai số lượng hoặc thiếu liên kết phải rollback. SCAN và FAIL không chuyển holder.

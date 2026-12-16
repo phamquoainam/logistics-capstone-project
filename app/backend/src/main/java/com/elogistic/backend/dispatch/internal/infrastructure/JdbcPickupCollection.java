@@ -121,6 +121,10 @@ public final class JdbcPickupCollection {
             PickupJdbc.lock(jdbc, "dispatch.pickup_attempt_command/v1:" + courier + ":" + operation);
             requireSameCourier();
             if (!assigned()) {
+                if (!submit && replacedBeforeAttempt()) {
+                    if (keyUsed()) return Optional.of(Status.CONFLICT);
+                    throw new Rejected(Code.STATE_CONFLICT);
+                }
                 requireSameCourier();
                 return Optional.of(Status.UNAVAILABLE);
             }
@@ -137,16 +141,36 @@ public final class JdbcPickupCollection {
             var attempt = selectAttempt(rows, submit);
             if (attempt.isEmpty()) {
                 // Read-only recovery cannot invent an attempt. Check actor-wide key reuse first.
-                var used = jdbc.queryForObject("""
-                        SELECT EXISTS (SELECT FROM dispatch.pickup_attempt WHERE courier_id=? AND operation_key=?)
-                        """, Boolean.class, courier, operation);
-                requireSameCourier();
-                if (used == null) throw unavailable();
-                return Optional.of(used ? Status.CONFLICT : Status.UNUSED);
+                return Optional.of(keyUsed() ? Status.CONFLICT : Status.UNUSED);
             }
             target = new Target(courier, selected.station(), selected.request(), assignment, attempt.get());
             requireSameCourier();
             return Optional.empty();
+        }
+
+        private boolean keyUsed() {
+            var used = jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT FROM dispatch.pickup_attempt WHERE courier_id=? AND operation_key=?)
+                    """, Boolean.class, courier, operation);
+            requireSameCourier();
+            if (used == null) throw unavailable();
+            return used;
+        }
+
+        // Only a committed successor closes the old command permanently. Missing evidence, an
+        // uncommitted transfer or an ambiguous key must never release the device's pending key.
+        private boolean replacedBeforeAttempt() {
+            var evidence = ledger.completeHistory(selected.request().id());
+            if (evidence == null || evidence.assignments() <= assignment.version() || !matchesAssignment()) return false;
+            return Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT FROM dispatch.pickup_assignment
+                                    WHERE kind='ASSIGN' AND previous_assignment_id=? AND assignment_version=?
+                                      AND request_id=? AND request_revision=? AND station_id=? AND station_version=?
+                                      AND shipment_id=? AND courier_id<>? AND xmin<>pg_current_xact_id()::xid)
+                       AND NOT EXISTS (SELECT FROM dispatch.pickup_attempt WHERE assignment_id=?)
+                    """, Boolean.class, assignment.id(), assignment.version() + 1,
+                    selected.request().id(), selected.request().version(), selected.station().id(),
+                    selected.station().version(), shipment, courier, assignment.id()));
         }
 
         @Override public void requireRecovery(Object physical, Target expected) {
@@ -200,7 +224,10 @@ public final class JdbcPickupCollection {
 
         private boolean assigned() {
             var evidence = ledger.completeHistory(selected.request().id());
-            if (evidence == null || evidence.assignments() != assignment.version()) return false;
+            return evidence != null && evidence.assignments() == assignment.version() && matchesAssignment();
+        }
+
+        private boolean matchesAssignment() {
             var change = JdbcPickupAssignments.replacement(jdbc, assignment);
             var rows = jdbc.query("""
                     SELECT dispatcher_id,fingerprint FROM dispatch.pickup_assignment

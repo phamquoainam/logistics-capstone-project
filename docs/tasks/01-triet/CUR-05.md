@@ -109,11 +109,19 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Khôi phục lệnh khi đã đổi Courier
+
+Triết · 16/12 · LOCAL/TEST SOURCE/TEST. [Quy tắc tra lệnh gốc](../../../contracts/pickup-collection/README.md#tra-lệnh-của-courier-sau-khi-đổi-người). Trước đây khi Dispatcher đổi người ngay trước SCAN và thiết bị mất phản hồi, 404 khiến Courier cũ không thể mở việc tiếp theo. Nay chỉ khi máy chủ xác nhận lệnh không thể đã ghi, ứng dụng mới bỏ khóa đó, thông báo và cho tải lại danh sách. Không suy ra thành công.
+
+PostgreSQL 18 cô lập, chạy lại hai thứ tự với guard. Business đổi người trước, tra hai lần đều bị từ chối dứt khoát, không có lần lấy. Người khác tra khóa và người cũ mở chi tiết đều nhận 404. Personal quét trước, tra khóa đúng nhận biên nhận, khóa chưa dùng trả 404. Dùng khóa Personal tra phân công Business cũ trả IDEMPOTENCY_CONFLICT. Đạt 1/1, không còn grant, container hay volume thử. SHA-256 log `8231CABC9BDCD2D01B1755BF269F849F1B71B7C9D93372556193DEE80F56C322`.
+
+Java 328/328 ngoài PostgreSQL, gồm kiểm nội dung lỗi và Cache-Control. TypeScript, ESLint và Jest 394/394 đạt. Kiểm giao diện bằng mô phỏng, giữ khóa khi phản hồi sai, thu hồi quyền hoặc không xác định kết quả. Còn kiểm trên HTTPS với nhãn thật, APK và Notice cùng lô.
+
 ### Quét trên phiên bản mới và mở lại ứng dụng
 
 Triết · 16/12 · LOCAL/TEST SOURCE/TEST. [Kiểm Mobile](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx) đối chiếu chi tiết v2, đường dẫn mới, If-Match và khóa lệnh. Mất phản hồi khi quét thì mở lại app và tra khóa gốc. Ghép ID cũ với v2 hoặc ID mới với v1 đều bị từ chối và giữ khóa. Chỉ biên nhận khớp toàn bộ mới hoàn tất lượt quét. TypeScript và ESLint đạt. Lần đầu ca đổi tài khoản hết 5 giây. Chạy lại toàn bộ Jest cùng giới hạn đạt 392/392 trong 19 bộ. Dùng API mô phỏng, còn nghiệm thu camera APK.
 
-Xem [hai thứ tự tranh chấp trên PostgreSQL 18](DSP-02.md#đổi-người-và-lượt-quét-đầu-chạy-đồng-thời). Còn tình huống Courier cũ mất phản hồi và phân công đã được thay trước khi SCAN kịp ghi. Không suy kết quả lệnh từ 404.
+Xem [hai thứ tự tranh chấp trên PostgreSQL 18](DSP-02.md#đổi-người-và-lượt-quét-đầu-chạy-đồng-thời). Không suy kết quả lệnh từ 404.
 
 ### Quyền của Courier sau khi đổi phân công
 

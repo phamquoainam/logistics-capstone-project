@@ -371,7 +371,7 @@ function normalizeBaseUrl(baseUrl: string): string {
   return courierOrigin(baseUrl);
 }
 
-async function parseRejectedError(response: Response): Promise<CourierApiError> {
+async function parseRejectedError(response: Response, context?: 'pickup-lookup'): Promise<CourierApiError> {
   const requestId = response.headers.get('X-Request-Id') ?? undefined;
   const retryAfterRaw = response.headers.get('Retry-After');
   const retryAfterParsed = retryAfterRaw ? Number.parseInt(retryAfterRaw, 10) : Number.NaN;
@@ -379,7 +379,17 @@ async function parseRejectedError(response: Response): Promise<CourierApiError> 
 
   let code = `HTTP_${response.status}`;
   try {
-    const payload = (await response.json()) as { code?: unknown };
+    const payload = (await response.json()) as { code?: unknown; message?: unknown; requestId?: unknown };
+    if (context === 'pickup-lookup' && response.status === 409 && payload?.code === 'STATE_CONFLICT') {
+      // This rejection can retire an encrypted key. Accept only the server's private problem envelope.
+      const cache = response.headers.get('Cache-Control')?.toLowerCase().split(',').map(s => s.trim());
+      if (!cache?.includes('no-store') || cache.includes('public')
+        || Object.keys(payload).some(key => !['code', 'message', 'requestId'].includes(key))
+        || typeof payload.message !== 'string' || !payload.message.trim()
+        || typeof payload.requestId !== 'string' || !payload.requestId.trim()
+        || (requestId !== undefined && payload.requestId !== requestId))
+        return new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    }
     if (typeof payload?.code === 'string' && payload.code.length > 0) {
       code = payload.code;
     }
@@ -450,7 +460,7 @@ export function createCourierNativeApiClient(config: {
     return (await response.json()) as TResponse;
   }
 
-  async function getWithBearerResponse(path: string, accessToken: string): Promise<Response> {
+  async function getWithBearerResponse(path: string, accessToken: string, context?: 'pickup-lookup'): Promise<Response> {
     const response = await fetchFn(`${baseUrl}${path}`, {
       method: 'GET',
       headers: {
@@ -462,7 +472,7 @@ export function createCourierNativeApiClient(config: {
     });
 
     if (response.status !== 200) {
-      throw await parseRejectedError(response);
+      throw await parseRejectedError(response, context);
     }
 
     return response;
@@ -796,7 +806,7 @@ export function createCourierNativeApiClient(config: {
       try { ref = pickupLookup(lookup); }
       catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
       const path = `/api/v1/courier/pickup-assignments/${ref.assignmentId}/commands/${ref.operationKey}`;
-      return pickupReceipt(await getWithBearerResponse(path, accessToken), ref);
+        return pickupReceipt(await getWithBearerResponse(path, accessToken, 'pickup-lookup'), ref);
     },
     getCourierPickupAssignments: async (accessToken, after, limit = 25) => {
       if (!validPickupCursor(after, limit)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });

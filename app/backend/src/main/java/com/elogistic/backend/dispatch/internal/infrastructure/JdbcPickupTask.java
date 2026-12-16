@@ -68,10 +68,15 @@ public final class JdbcPickupTask implements CourierPickupReads {
 
     /** Resolve only a routing locator owned by the current identity. No Orders read or disclosure here. */
     Locator locate(CourierAccess access, UUID id) {
+        return locate(access, id, false);
+    }
+
+    /** Only command recovery can resolve an actor's historical locator. It never projects a task. */
+    Locator locate(CourierAccess access, UUID id, boolean recovery) {
         if (id == null) throw new ScopeChanged();
         var holder = bound(access);
         var actor = access.accountId();
-        var locator = find(actor, id);
+        var locator = find(actor, id, recovery);
         access.requireCurrent(holder);
         locator.require(access.accountId(), locator.assignment(), locator);
         return locator;
@@ -197,16 +202,20 @@ public final class JdbcPickupTask implements CourierPickupReads {
     }
 
     private Locator find(UUID actor, UUID id) {
+        return find(actor, id, false);
+    }
+
+    private Locator find(UUID actor, UUID id, boolean recovery) {
         var rows = jdbc.query("""
                 SELECT dispatcher_id,assignment_version,request_id,request_revision,station_id,station_version,
                        shipment_id,fingerprint
                   FROM dispatch.pickup_assignment a
                  WHERE assignment_id=? AND courier_id=? AND kind='ASSIGN' AND xmin<>pg_current_xact_id()::xid
-                   AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment newer WHERE newer.request_id=a.request_id
-                                   AND newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version)
+                   AND (? OR NOT EXISTS (SELECT FROM dispatch.pickup_assignment newer WHERE newer.request_id=a.request_id
+                                   AND newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version))
                 """, (r,n) -> new Locator(actor, r.getObject(1, UUID.class), new Ref(id, r.getLong(2)),
                         new Ref(r.getObject(3, UUID.class), r.getLong(4)), new Ref(r.getObject(5, UUID.class), r.getLong(6)),
-                        r.getObject(7, UUID.class), HexFormat.of().formatHex(r.getBytes(8))), id, actor);
+                        r.getObject(7, UUID.class), HexFormat.of().formatHex(r.getBytes(8))), id, actor, recovery);
         if (rows.isEmpty()) throw new NotFound();
         if (rows.size() != 1) throw new ScopeChanged();
         var row = rows.getFirst();

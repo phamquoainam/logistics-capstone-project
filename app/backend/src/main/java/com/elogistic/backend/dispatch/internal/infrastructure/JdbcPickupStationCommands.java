@@ -80,13 +80,13 @@ public final class JdbcPickupStationCommands implements CourierPickupReads, Cour
 
     @Override public CommandReceipt execute(DeliveryAssignments.CourierAccess access, Ref assignment, UUID key,
                                             Command command) {
-        return courier(access, task.locate(access, assignment.id()), assignment, a -> project(collection.submit(
+        return courier(access, task.locate(access, assignment.id()), assignment, false, a -> project(collection.submit(
                 orders, a.load.first, a.load.selected, a.session.lock, a, key, assignment, command)));
     }
 
     @Override public CommandReceipt lookup(DeliveryAssignments.CourierAccess access, UUID id, UUID key) {
-        var locator = task.locate(access, id);
-        var resolution = courier(access, locator, locator.assignment(), a -> collection.recover(
+        var locator = task.locate(access, id, true);
+        var resolution = courier(access, locator, locator.assignment(), true, a -> collection.recover(
                 a.load.first, a.load.selected, a.session.lock, a, key, locator.assignment()));
         if (resolution instanceof PickupCommandHistory.Original saved) return project(saved.receipt());
         if (resolution == PickupCommandHistory.Status.UNUSED) throw new NotFound();
@@ -129,11 +129,11 @@ public final class JdbcPickupStationCommands implements CourierPickupReads, Cour
     }
 
     private <T> T courier(DeliveryAssignments.CourierAccess access, JdbcPickupTask.Locator locator,
-                          Ref assignment, Function<Courier,T> work) {
+                          Ref assignment, boolean recovery, Function<Courier,T> work) {
         var op = Operation.PICKUP_TASK_CONFIRM;
         return stations.pickupTask(access, locator.station().id(), op, (resource, actor, scope) -> {
             var session = session(access, resource, actor, scope, op, locator.station(), locator.request(), Purpose.COLLECTION);
-            locator.require(actor, locator.assignment(), task.locate(access, assignment.id()));
+            locator.require(actor, locator.assignment(), task.locate(access, assignment.id(), recovery));
             if (!locator.assignment().equals(assignment)) throw new Rejected(Code.PRECONDITION_STALE);
             return orders.currentForCollection(session, locator.request(), view -> {
                 var load = Load.resolve(view, resource, locator.station(), locator.request());

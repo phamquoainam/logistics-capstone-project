@@ -23,6 +23,8 @@ function failureMessage(error: unknown) {
   if (error instanceof CourierApiError) {
     if (error.status === 401) return 'Phiên đã hết hạn. Vui lòng đăng nhập lại.';
     if (error.status === 403) return 'Bạn chưa có quyền xem nhiệm vụ lấy hàng tại trạm này.';
+    if (error.code === 'PICKUP_COMMAND_CLOSED')
+      return 'Phân công đã thay đổi. Máy chủ xác nhận thao tác trước chưa được ghi nhận. Hãy tải lại danh sách.';
     if ([404, 409, 412].includes(error.status)) return 'Phân công hoặc quyền truy cập đã thay đổi. Hãy tải lại danh sách.';
   }
   return 'Chưa tải được nhiệm vụ lấy hàng. Kiểm tra kết nối rồi thử lại.';
