@@ -127,9 +127,12 @@ class CourierCodViewTests {
     }
 
     @Test void exactStationReadAndConfirmAreIndependentAndCumulative() {
+        authorizedReceipt = receipt();
         for (var permission : SitePermission.values()) {
             grants.remove(permission);
             assertThrows(SecurityException.class, () -> Operation.CONFIRM.requireScope(resource, access, delivery));
+            assertThrows(SecurityException.class, () -> CourierCodView.project(
+                    resource, access, delivery, authorizedReceipt, this::recheck, v -> fail("Receipt exposed")));
             if (permission == SitePermission.COD_COLLECTION_CONFIRM) {
                 assertSame(pending, CourierCodView.project(resource, access, delivery, pending, this::recheck, View::result));
             } else {
@@ -149,6 +152,17 @@ class CourierCodViewTests {
 
     @Test void revocationDuringSourceCheckBlocksAmountAndReceipt() {
         authorizedReceipt = receipt();
+        assertThrows(SecurityException.class, () -> CourierCodView.project(resource, access, delivery,
+                authorizedReceipt, () -> grants.remove(SitePermission.COD_COLLECTION_CONFIRM),
+                v -> fail("Receipt exposed after confirmation authority expired")));
+        grants.add(SitePermission.COD_COLLECTION_CONFIRM);
+        assertThrows(SecurityException.class, () -> CourierCodView.project(resource, access, delivery,
+                authorizedReceipt, this::recheck, v -> {
+                    Result original = v.result();
+                    grants.remove(SitePermission.COD_COLLECTION_CONFIRM);
+                    return original;
+                }));
+        grants.add(SitePermission.COD_COLLECTION_CONFIRM);
         for (Result result : List.of(pending, authorizedReceipt)) {
             grants.add(SitePermission.COD_COLLECTION_READ);
             assertThrows(SecurityException.class, () -> CourierCodView.project(resource, access, delivery,
