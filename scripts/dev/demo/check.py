@@ -34,9 +34,10 @@ def validate(a, b, size):
         require(o['scenario'] in kinds and o['actor'] in people,k)
         require(o['recipient_relation'] in ['linh','external-recipient'],k)
         require(('R02' if o['context']=='PERSONAL' else 'R06',o['context']) in rolemap[o['actor']],k)
-        require(o['mode'] in ['DROP_OFF','PICKUP'] and o['path']==['O','H','F'],k)
+        pickup = o['scenario'] in ('B_PICKUP', 'A_PREP', 'PICKUP_STATION')
+        require(o['mode'] == ('PICKUP' if pickup else 'DROP_OFF') and o['path']==['O','H','F'], k)
         amount=o['cod_vnd_requested']
-        require(type(amount)==int and amount>=0,k)
+        require(type(amount)==int and 0 <= amount <= 10_000_000,k)
         require((amount>0)==(o['scenario'] in ('A_COD','A_CASHIER','A_RECON','A_STATEMENT')),k)
         require(not amount or (o['context']=='A1' and o['mode']=='DROP_OFF'),k)
         require(o['parcels'] and all(p['weight_g']>0 and len(p['dimensions_cm'])==3 and min(p['dimensions_cm'])>0 for p in o['parcels']),k)

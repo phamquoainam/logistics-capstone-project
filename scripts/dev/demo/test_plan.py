@@ -32,6 +32,35 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(48, len(self.cases))
         self.assertEqual(95, len(self.people))
 
+    def test_profiles_reject_wrong_pickup_method_and_over_limit_cod(self):
+        from check import read, validate
+        for reference in ('APD-001', 'APD-003', 'APD-004', 'APD-013'):
+            with self.subTest(reference=reference):
+                data = copy.deepcopy(self.orders)
+                row = next(r for r in data['orders'] if r['reference'] == reference)
+                if reference == 'APD-004':
+                    row['cod_vnd_requested'] = 10_000_001
+                else:
+                    row['mode'] = 'DROP_OFF' if row['mode'] == 'PICKUP' else 'PICKUP'
+                with self.assertRaisesRegex(ValueError, reference):
+                    validate(read('actors'), data, 'showcase')
+
+    def test_network_rejects_wrong_pickup_path_and_over_limit_cod_before_planning(self):
+        from extended import verify
+        from unittest.mock import patch
+        read = verify.read
+        for goal, change in [('PICKUP_RECEIVE', {'mode': 'DROP_OFF'}),
+                             ('PICKUP_WAIT', {'mode': 'DROP_OFF'}),
+                             ('INTAKE', {'mode': 'PICKUP'}),
+                             ('COD_COLLECT', {'cod_vnd_requested': 10_000_001})]:
+            with self.subTest(goal=goal):
+                data = read('requests')
+                row = next(r for r in data['requests'] if r['goal'] == goal)
+                row.update(change)
+                with patch.object(verify, 'read', lambda name: data if name == 'requests' else read(name)):
+                    with self.assertRaisesRegex(ValueError, row['reference']):
+                        verify.check()
+
     def test_profiles_are_nested_and_units_match_orders(self):
         small, standard, full = [list(select(self.orders, p)) for p in ('small', 'standard', 'showcase')]
         self.assertEqual(small, standard[:8])

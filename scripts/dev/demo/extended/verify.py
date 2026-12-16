@@ -62,10 +62,11 @@ def check():
         service=o['service'];ctx=o['context'];v=o['example_tariff'];amt=o['cod_vnd_requested']
         seen[(r['id'],service,v)]+=1
         require(o['origin_area']==r['area_from'] and o['destination_area']==r['area_to'] and service in r['services'],key+' coverage')
-        require(o['mode'] in ['DROP_OFF','PICKUP'],key)
+        pickup = o['goal'] in ('PICKUP_WAIT', 'PICKUP_RECEIVE')
+        require(o['mode'] == ('PICKUP' if pickup else 'DROP_OFF'), key + ' pickup method')
         if ctx=='PERSONAL':require(('R02','PERSONAL') in members[o['actor']],key)
         else:require(fac[ctx]['station']==r['stops'][0] and fac[ctx]['operator_alias']==o['actor'],key+' facility')
-        require(type(amt)==int and amt>=0 and (amt>0)==o['goal'].startswith('COD_'),key)
+        require(type(amt)==int and 0 <= amt <= 10_000_000 and (amt>0)==o['goal'].startswith('COD_'),key)
         if amt:require(o['mode']=='DROP_OFF' and ctx!='PERSONAL' and service=='STD',key+' COD')
         require(1<=len(o['parcels'])<=3,key)
         for p in o['parcels']:
