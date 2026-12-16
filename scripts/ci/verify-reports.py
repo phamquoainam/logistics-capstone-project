@@ -1121,6 +1121,16 @@ ORDERS_RESTRICTION_PG_REQUIRED = [
     'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
+REQUIRED[BASE + 'orders.api.PickupRequestReadsContractTests'] = [
+    'immutableLoadMatchesReceiptInEitherOrder',
+    'truncatedOrSubstitutedShipmentCannotProveCompleteness',
+    'receiptMustMatchPreparationVersionQuoteAndShipment',
+    'invalidOrForeignBindingsAreRejectedBeforeProjection',
+    'currentSelectionIncludesEveryDecisionVersion',
+    'slotRequiresZoneAndStrictlyIncreasingInstants',
+    'versionedReferencesCannotBeAbsentOrZero',
+    'missingSourceCannotMasqueradeAsCancellationOrCurrentRequest',
+]
 REQUIRED[BASE + 'orders.api.TerminalDeliveryFactsContractTests'] = [
     'emptyRequestStillRequiresExplicitCurrentSourceAttestation',
     'exactBindingOrderAndImmutableInputArePreserved',
