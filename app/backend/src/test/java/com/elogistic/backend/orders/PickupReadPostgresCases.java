@@ -2,7 +2,15 @@ package com.elogistic.backend.orders;
 
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcPickupRequestReads;
+import com.elogistic.backend.orders.api.PickupRequestReads.*;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcDeliveryRestrictionReads;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcFreshPickupBookings;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -31,5 +39,39 @@ public final class PickupReadPostgresCases {
             assertThrows(IllegalStateException.class, () ->
                     reads.currentForReceiving(access,request,v -> fail("No receiving")));
         });
+        rejectUnbookedShipment(source, tx, request);
+    }
+
+    private static void rejectUnbookedShipment(DataSource source, TransactionTemplate tx, Ref request) {
+        var writer = new JdbcFreshPickupBookings(source, "TEST", () -> Optional.of("isolated"),
+                new JdbcDeliveryRestrictionReads(source, true, Optional::empty));
+        var shipment = UUID.randomUUID();
+        var key = UUID.randomUUID();
+        var slot = new Slot(new Ref(UUID.randomUUID(),1), Instant.EPOCH, Instant.EPOCH.plusSeconds(60), ZoneOffset.UTC);
+        var missing = new Snapshot(request, new Booking(new Ref(UUID.randomUUID(),1),UUID.randomUUID(),shipment),
+                new Ref(UUID.randomUUID(),1), new Ref(UUID.randomUUID(),1), slot,
+                List.of(new Binding(UUID.randomUUID(),shipment)));
+        tx.executeWithoutResult(status -> {
+            var holder = TransactionSynchronizationManager.getResource(source);
+            var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+            jdbc.query("""
+                    SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+                        'orders.pickup_request_revision/v1:' || ?::uuid::text,0))
+                    """, row -> {}, request.id());
+            assertThrows(IllegalStateException.class, () -> writer.initialize(new Object(),key,missing,
+                    (r,k,s) -> fail("Foreign resource"), current -> fail("No Booking")));
+            var failure = assertThrows(IllegalStateException.class, () -> writer.initialize(holder,key,missing,
+                    (r,k,s) -> {
+                        assertSame(holder,r);
+                        assertEquals(key,k);
+                        assertEquals(missing,s);
+                    }, current -> fail("No Booking")));
+            assertEquals("PICKUP_BOOKING_UNAVAILABLE", failure.getMessage());
+            assertTrue(status.isRollbackOnly());
+            status.setRollbackOnly();
+        });
+        var count = new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject(
+                "SELECT count(*) FROM orders.pickup_request_revision WHERE request_id=?", Long.class, request.id());
+        assertEquals(0L,count);
     }
 }

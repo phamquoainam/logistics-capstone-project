@@ -2,6 +2,7 @@ package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.DeliveryAssignmentBaselines;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
+import com.elogistic.backend.orders.api.FreshPickupBookings;
 import com.elogistic.backend.orders.api.PickupRequestReads.Current;
 import com.elogistic.backend.orders.api.PickupRequestReads.Snapshot;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
@@ -25,6 +26,42 @@ public final class FreshDeliveryBaselineWorkflow {
 
     public void initializeFresh(UUID shipment, UUID operation) {
         terminal.initializeFresh(shipment, operation, assignments::initializeFresh);
+    }
+
+    /** Join the original sender transaction. The issuer retains its CHANGE lock and
+     * the private IAM, Coverage and slot checks until completion, including on rollback. */
+    void recordFreshPickup(PickupRequestLock lock, Object resource, UUID operation, Snapshot expected,
+                           PickupSlotSelection.Decision quoted, PickupAssignmentHistory.FreshBooking access,
+                           PickupAssignmentHistory history, FreshPickupBookings requests) {
+        if (resource == null || operation == null || operation.equals(new UUID(0, 0))
+                || expected == null || expected.request().version() != 1 || quoted == null || !quoted.matches(expected)
+                || lock == null || access == null || history == null || requests == null)
+            throw new IllegalStateException("PICKUP_BOOKING_UNAVAILABLE");
+        var owner = Thread.currentThread();
+        boolean[] open = {true};
+        FreshPickupBookings.Admission admission = (physical, key, actual) -> {
+            if (!open[0] || owner != Thread.currentThread() || resource != physical
+                    || !operation.equals(key) || !expected.equals(actual))
+                throw new IllegalStateException("PICKUP_RECEIPT_MISMATCH");
+            lock.requireCurrent(resource, expected.request().id(), PickupRequestLock.Mode.CHANGE);
+            access.requireCurrent(resource, expected);
+            access.requireNewBooking(resource, expected);
+        };
+        boolean[] completed = {false};
+        try {
+            admission.requireFresh(resource, operation, expected);
+            requests.initialize(resource, operation, expected, admission, verified -> {
+                if (completed[0] || verified == null || !expected.equals(verified.snapshot()))
+                    throw new IllegalStateException("PICKUP_RECEIPT_MISMATCH");
+                admission.requireFresh(resource, operation, verified.snapshot());
+                initializeFreshPickup(resource, operation, verified, quoted, access, history);
+                completed[0] = true;
+            });
+            if (!completed[0]) throw new IllegalStateException("PICKUP_BASELINE_UNAVAILABLE");
+            admission.requireFresh(resource, operation, expected);
+        } finally {
+            open[0] = false;
+        }
     }
 
     /**

@@ -100,7 +100,7 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
         return rows.getFirst();
     }
 
-    private String activePolicy() {
+    String activePolicy() {
         var active = policy.get();
         if (active == null) throw unavailable();
         return active.filter(value -> !value.isBlank()).orElseThrow(JdbcPickupRequestReads::unavailable);
@@ -142,7 +142,7 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
                 check, () -> load(new Ref(request.id(), 1), locked.station(), version), projection);
     }
 
-    private ConnectionHolder joined() {
+    ConnectionHolder joined() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
                 || !(TransactionSynchronizationManager.getResource(source)
@@ -184,6 +184,15 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
                AND s.quote_snapshot->'pickupSelection'->>'environment'=slot.environment
                AND coalesce(p.quote_id,b.quote_id)=r.quote_id
             """;
+
+    Current freshBooking(Snapshot expected, String version) {
+        var latest = current(expected.request().id());
+        if (expected.request().version() != 1 || latest.cancelled() || !latest.request().equals(expected.request())
+                || !latest.station().equals(expected.station().id())) throw unavailable();
+        var issued = load(latest.request(), latest.station(), version);
+        if (!issued.snapshot().equals(expected)) throw unavailable();
+        return issued;
+    }
 
     private Current load(Ref request, UUID station, String version) {
         var rows = jdbc.query(LOAD, (r,n) -> {

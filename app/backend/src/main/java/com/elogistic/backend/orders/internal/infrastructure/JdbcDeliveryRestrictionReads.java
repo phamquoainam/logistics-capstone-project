@@ -1,6 +1,7 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
+import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.StationParcelRoutingReads;
 import java.sql.Connection;
@@ -160,6 +161,38 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
         if(bookings.size()!=1)throw unavailable();String[] row=bookings.getFirst();
         List<UUID> parcels=jdbc.query("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",(r,n)->r.getObject(1,UUID.class),shipment);
         if(!"CONFIRMED".equals(row[1])||!"NOT_ACCEPTED".equals(row[2])||!knownBookingFormat(row[0],row[4],shipment,row[3],parcels.size()))throw unavailable();
+        insertFreshBaselines(holder, active, shipment, operation, parcels);
+    }
+
+    /** V88 only. Never expand knownBookingFormat for ordinary eligibility or historical rows. */
+    void initializeFreshPickup(ConnectionHolder holder, PickupRequestReads.Current issued, UUID operation) {
+        if (!enabled || joined() != holder) throw unavailable();
+        var active = policy().orElseThrow(JdbcDeliveryRestrictionReads::unavailable);
+        var snapshot = issued.snapshot();
+        var shipment = snapshot.booking().shipmentId();
+        var rows = jdbc.query("""
+                SELECT s.owner_type, s.quote_id, (s.quote_snapshot - 'pickupSelection')::text AS base_quote
+                  FROM orders.pilot_shipment s
+                  JOIN orders.pickup_request_revision r ON r.shipment_id=s.id AND r.quote_id=s.quote_id
+                 WHERE s.id=? AND r.request_id=? AND r.operation_key=? AND r.revision=1 AND r.operation='BOOK'
+                   AND r.xmin=pg_current_xact_id()::xid AND s.xmin=pg_current_xact_id()::xid
+                   AND s.booking_state='CONFIRMED' AND s.carrier_state='NOT_ACCEPTED'
+                   AND s.quote_snapshot #> '{route,dropOffCode}'='null'::jsonb
+                   AND jsonb_typeof(s.quote_snapshot->'pickupSelection')='object'
+                """, (rs,n) -> knownBookingFormat(rs.getString("owner_type"), rs.getString("base_quote"),
+                        shipment, rs.getString("quote_id"), snapshot.parcels().size()),
+                shipment, snapshot.request().id(), operation);
+        if (!rows.equals(List.of(true))) throw unavailable();
+        var parcels = jdbc.query("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",
+                (rs,n) -> rs.getObject(1,UUID.class), shipment);
+        if (parcels.size() != snapshot.parcels().size() || !new HashSet<>(parcels).equals(
+                new HashSet<>(snapshot.parcels().stream().map(StationParcelReads.Binding::parcelId).toList())))
+            throw unavailable();
+        insertFreshBaselines(holder, active, shipment, operation, parcels);
+    }
+
+    private void insertFreshBaselines(ConnectionHolder holder, Policy active, UUID shipment,
+                                      UUID operation, List<UUID> parcels) {
         // The new known non-COD Booking format plus active initial-state policy,
         // exact set and SQL-verified fresh receipt establish this baseline.
         // No historical/missing source or arbitrary caller assertion is promoted.

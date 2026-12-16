@@ -104,6 +104,15 @@ thông tin không phải quyền thực hiện mutation và không thay kiểm t
   với biên nhận đã commit. Hết giờ lấy hay đã bàn giao không làm mất biên nhận.
   Không dùng đường khôi phục để ghi thêm hoặc trả thông tin liên hệ.
 
+Khi tích hợp Booking, nhánh Pickup gọi `recordFreshPickup` sau ghi biên nhận
+gốc và trước commit. Orders đối chiếu actor, khóa thao tác, Shipment, Quote
+và phiên bản lịch trên dữ liệu đã ghi trong cùng giao dịch. Lưu dấu băm của
+lựa chọn cùng ràng buộc người tạo, tổ chức, kho, bản nháp và báo giá. Đọc lại
+toàn bộ kiện và kiểm V69 trước khi gọi V71 và lịch sử phân công Pickup trong
+cùng giao dịch. Không gọi thêm initializer Drop-off. Lỗi ở bất kỳ bước nào
+phải rollback cả Booking. Replay chỉ lấy biên nhận gốc sau khi kiểm quyền.
+Phần này chưa được bật trên đường HTTP hoặc dùng để xét đủ điều kiện giao.
+
 <a id="cur05-pickup-address"></a>
 ### CUR-05 · địa chỉ khi mở chi tiết nhiệm vụ
 

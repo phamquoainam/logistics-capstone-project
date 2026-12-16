@@ -1,6 +1,7 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
+import com.elogistic.backend.orders.api.FreshPickupBookings;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
@@ -83,6 +84,72 @@ class FreshPickupBookingTests implements PickupAssignmentHistory, PickupAssignme
         requireCurrent(actual, booked);
         if (replay) throw new IllegalStateException("NOT_FRESH");
     }
+    private final PickupRequestLock lock = org.mockito.Mockito.mock(PickupRequestLock.class);
+
+    private void record(FreshPickupBookings requests) {
+        workflow.recordFreshPickup(lock, resource, operation, snapshot, quote, this, this, requests);
+    }
+
+    @Test void linksOrdersRequestToBothDeliveryBaselinesAndExpiresItsProof() {
+        var proofRef = new java.util.concurrent.atomic.AtomicReference<FreshPickupBookings.Admission>();
+        record((physical, key, selected, admission, next) -> {
+            assertSame(resource, physical);
+            assertEquals(operation, key);
+            assertEquals(snapshot, selected);
+            proofRef.set(admission);
+            admission.requireFresh(resource, key, selected);
+            assertEquals(0, deliveryWrites);
+            assertEquals(0, pickupWrites);
+            next.accept(orders);
+            assertEquals(1, deliveryWrites);
+            assertEquals(1, pickupWrites);
+        });
+        assertThrows(IllegalStateException.class, () -> proofRef.get().requireFresh(resource, operation, snapshot));
+    }
+
+    @Test void rejectsLostExclusiveRequestLockBeforeDispatch() {
+        assertThrows(IllegalStateException.class, () -> record((r,k,s,a,next) -> {
+            org.mockito.Mockito.doThrow(new IllegalStateException("CHANGE_LOCK_LOST")).when(lock)
+                    .requireCurrent(resource, snapshot.request().id(), PickupRequestLock.Mode.CHANGE);
+            next.accept(orders);
+        }));
+        assertEquals(0, deliveryWrites);
+        assertEquals(0, pickupWrites);
+    }
+
+    @Test void requiresExactFreshOperationBeforeAnyBaseline() {
+        assertThrows(IllegalStateException.class, () -> record((physical, key, selected, admission, next) ->
+                admission.requireFresh(new Object(), key, selected)));
+        assertThrows(IllegalStateException.class, () -> record((physical, key, selected, admission, next) ->
+                admission.requireFresh(physical, randomUUID(), selected)));
+        replay = true;
+        assertThrows(IllegalStateException.class, () -> record((r,k,s,a,n) -> fail("Replay must not insert")));
+        assertEquals(0, deliveryWrites);
+        assertEquals(0, pickupWrites);
+    }
+
+    @Test void rejectsMissingOrSubstitutedRequestCallback() {
+        assertThrows(IllegalStateException.class, () -> record((r,k,s,a,n) -> {}));
+        var foreign = new Snapshot(ref(), receipt, snapshot.coverage(), snapshot.station(), slot, List.of(a,b));
+        var changed = new Current(foreign, receipt, List.of(a,b));
+        assertThrows(IllegalStateException.class, () -> record((r,k,s,access,n) -> n.accept(changed)));
+        assertEquals(0, deliveryWrites);
+        assertThrows(IllegalStateException.class, () -> record((r,k,s,access,n) -> {
+            n.accept(orders);
+            n.accept(orders);
+        }));
+        assertEquals(1, deliveryWrites);
+        assertEquals(1, pickupWrites);
+    }
+
+    @Test void lateRevocationAbortsTheEntirePickupCallback() {
+        assertThrows(IllegalStateException.class, () -> record((r,k,s,a,next) -> {
+            next.accept(orders);
+            revoke = true;
+        }));
+        assertEquals(1, pickupWrites);
+    }
+
     private void initialize() {
         workflow.initializeFreshPickup(resource, operation, orders, quote, this, this);
     }

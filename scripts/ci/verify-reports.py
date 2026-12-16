@@ -1127,6 +1127,11 @@ REQUIRED[BASE + 'dispatch.api.PickupStationHoursTests'] = [
     'rejectsInactiveWrongTypeOrMissingAndInvalidScheduleFacts',
 ]
 REQUIRED[BASE + 'workflow.internal.FreshPickupBookingTests'] = [
+    'linksOrdersRequestToBothDeliveryBaselinesAndExpiresItsProof',
+    'rejectsLostExclusiveRequestLockBeforeDispatch',
+    'requiresExactFreshOperationBeforeAnyBaseline',
+    'rejectsMissingOrSubstitutedRequestCallback',
+    'lateRevocationAbortsTheEntirePickupCallback',
     'requiresBothBaselinesForTheSameFreshReceiptAndCompleteLoad',
     'disabledOrDuplicateTerminalCallbackCannotSilentlyCompletePickup',
     'rejectsAnotherReceiptResourceOrIncompleteBindingBeforeDispatch',
