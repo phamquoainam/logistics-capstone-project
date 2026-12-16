@@ -296,6 +296,13 @@ public final class JdbcPickupTask implements CourierPickupReads {
             var gate = new DetailGate(resource, access, actor, scope, locator);
             gate.check(resource);
             locator.require(actor, locator.assignment, find(actor, id));
+            // Closed work is outside the OPEN detail resource. Check this only after
+            // Station admission and never on the original-command recovery path.
+            if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT FROM dispatch.pickup_attempt
+                     WHERE assignment_id=? AND assignment_version=? AND shipment_id=? AND courier_id=?
+                       AND kind IN ('COLLECT','FAIL') AND xmin<>pg_current_xact_id()::xid)
+                    """, Boolean.class, id, locator.assignment.version(), locator.shipment, actor))) throw new NotFound();
             var response = orders.currentForCourierDetail(gate, locator.request, locator.assignment, gate::project);
             gate.check(resource);
             if (response == null || !gate.projected) throw new ScopeChanged();

@@ -382,6 +382,22 @@ Theo [Roles & Demo Data Pack V2](https://github.com/phamquoainam/logistics-capst
 Triết giữ [V89 sau V88 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757716611) cho DSP-02/CUR-05. Hoàng phụ trách nhận về trạm ở V90. Đã kiểm SOURCE/TEST. Còn nguồn giao dịch CUS-06, IAM hiện hành, API, thao tác Android và biên nhận thật của trạm. Kết quả đối chiếu đủ tập chưa phải biên nhận.
 
 
+### Báo thất bại sau một lượt quét
+
+Triết · 16/12 · LOCAL/TEST SOURCE/TEST. Ca Business trên PostgreSQL 18 cô lập với V89, V90 ghép thử và V92 đổi Courier. Sau khi chỉ quét một trong hai kiện, COLLECT bị từ chối với STATE_CONFLICT. Không có bản ghi lệnh cho khóa này. FAIL với lý do GOODS_NOT_READY tạo đúng một biên nhận. Tra khóa và phát lại trùng kết quả. Đổi lý do trên cùng khóa bị chặn. Courier trước không đọc được biên nhận. Không còn việc mở, không có custody, bàn giao, mục chờ nhận ở trạm hay phân công tự sinh.
+
+Lần đầu mở lại chi tiết sau FAIL trả 403 dù Courier vẫn có quyền tại trạm. [Bộ đọc nhiệm vụ](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupTask.java) kiểm thêm COLLECT hoặc FAIL đã commit đúng mã phân công, phiên bản, Shipment và Courier sau khi xác minh Station. Nhiệm vụ đã đóng nằm ngoài tập OPEN nên trả 404. Không thay đổi đường khôi phục biên nhận, kiểm tập kiện và kiểm đến commit.
+
+Chạy lại cùng ca qua controller Spring trong bản sao kiểm thử đạt 1/1, 196,2 giây. Không còn grant hoạt động, container hoặc volume của lượt. SHA-256 log trước sửa `940233097bd1a373df5e7cb128da4336ec8e296392196b5c723177d5fc4d8099`, sau sửa `69802de2dc2966770da003896773d5e9cf5abeea3ea90d7b66dcbb7d181de768`. Đây là bằng chứng cho N01, N03 và N05 ở tầng controller và DB. Chưa qua HTTPS và Android. [Bản ghép camera](https://github.com/phamquoainam/logistics-capstone-project/commit/5f781284f31898cb3b0e2cf098ce68207d99da7a) dùng V88–V90, chưa có sửa này hoặc V92.
+
+Hồi quy Pickup và hai bộ kiến trúc trên source PR144 đạt 280/280. SHA-256 log `7df70edca6c9cb16817b917f0268b2494efe8c8a2ca9ae61d03ed5e6040bf0f7`.
+
+### Đối chiếu Android với bản ghép M5.1
+
+[PR217 5f781284](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7778240968) · Node 24.13.0, npm 11.6.2, SDK tạo từ source cùng SHA. TypeScript, ESLint, Jest 392/392, trust 29/29, Python 14/14 đạt. SHA-256 log kiểm Mobile `f6d0538f35fa7d3f3500cda51e617ac752e2b9025f655a5c5eea315eff2eaed8`. Gói Android dev có đủ bốn cờ Pickup READ, COMMAND, OFFLINE, HANDOVER. Đã kiểm các định danh màn hình trong gói và biên dịch Hermes với SHA-256 `01a98ea97a5e677c3a764a42b7965c7bff03bfff2a3f1600c6355645519b892a`.
+
+Kiểm riêng đường đọc giao diện qua ADB trên máy ảo Android 36.1 tạm, 720 × 1280. Hai lần đọc Settings qua /dev/tty thành công, mỗi lần 57 phần tử trong RAM. Đã đóng máy ảo và máy chủ ADB riêng. Chưa có APK gắn với PREPARED hoặc thao tác ArgoPost trên thiết bị ở mốc này.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
