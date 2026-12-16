@@ -17,5 +17,9 @@ public interface OperationalStaffAdmission {
     default void requirePickupCourier(Context context, Object resource, UUID courierId) {
         throw new IllegalStateException("PICKUP_COURIER_UNAVAILABLE");
     }
+    /** Only after Dispatcher WRITE, Station, slot and capacity checks. Empty means verified ineligible. */
+    default java.util.Optional<String> pickupCourierDisplayName(Context issued, Object resource, UUID courierId) {
+        throw new IllegalStateException("PICKUP_CANDIDATES_UNAVAILABLE");
+    }
     default void meaningfulAction(Context context) { requireCurrent(context); }
 }

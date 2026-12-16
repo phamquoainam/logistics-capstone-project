@@ -44,6 +44,9 @@ class PickupWorkforceGrantTests {
             var denial = assertThrows(IdentityCommandFailure.class,
                     () -> admission.requirePickupCourier(invented, new Object(), account));
             assertEquals("SESSION_INVALID", denial.code().name());
+            var nameDenied = assertThrows(IdentityCommandFailure.class,
+                    () -> admission.pickupCourierDisplayName(invented, new Object(), account));
+            assertEquals("SESSION_INVALID", nameDenied.code().name());
         }
         verifyNoInteractions(source, verifier, requests);
     }

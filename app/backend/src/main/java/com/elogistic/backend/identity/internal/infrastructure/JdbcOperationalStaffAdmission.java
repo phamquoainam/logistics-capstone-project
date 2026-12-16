@@ -79,46 +79,77 @@ public final class JdbcOperationalStaffAdmission implements OperationalStaffAdmi
         verify(s);
     }
     @Override public void requirePickupCourier(Context context, Object resource, UUID courierId) {
+        checkedCourier(context, resource, courierId, false);
+    }
+
+    @Override public Optional<String> pickupCourierDisplayName(Context context, Object resource, UUID courierId) {
+        return checkedCourier(context, resource, courierId, true).map(PickupTarget::name);
+    }
+
+    private record PickupTarget(long version, String name) {
+        @Override public String toString() { return "PickupTarget[redacted]"; }
+    }
+
+    private Optional<PickupTarget> checkedCourier(Context context, Object resource, UUID courierId, boolean showName) {
         requireCurrent(context, resource);
         if (!(resource instanceof ConnectionHolder holder)) throw invalid();
         try {
             if (courierId == null || courierId.equals(new UUID(0, 0)) || courierId.equals(context.actor().accountId()))
-                throw unavailable();
+                throw targetUnavailable(showName);
             var connection = holder.getConnection();
-            long version = courierVersion(holder, courierId);
+            var original = pickupTarget(holder, courierId, showName);
+            if (original.isEmpty()) {
+                if (!showName) throw targetUnavailable(showName);
+                return Optional.empty();
+            }
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {
                     // The public OPS callback is closed. The original session has its own private recheck.
-                    if (readOnly || connection != holder.getConnection() || version != courierVersion(holder, courierId))
-                        throw unavailable();
+                    if (readOnly || connection != holder.getConnection()
+                            || !original.equals(pickupTarget(holder, courierId, showName))) throw targetUnavailable(showName);
                 }
             });
+            return original;
         } catch (RuntimeException | Error failure) {
             holder.setRollbackOnly();
             throw failure;
         }
     }
 
-    private long courierVersion(ConnectionHolder holder, UUID courierId) {
+    private Optional<PickupTarget> pickupTarget(ConnectionHolder holder, UUID courierId, boolean showName) {
         if (!pickupCollection.getAsBoolean() || holder.isRollbackOnly()
                 || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
-                || TransactionSynchronizationManager.getResource(source) != holder) throw unavailable();
+                || TransactionSynchronizationManager.getResource(source) != holder) throw targetUnavailable(showName);
         try {
-            // Do not wait for an account writer while holding Network and the request lock.
-            var version = jdbc.queryForObject("""
-                    SELECT a.auth_version FROM identity.user_account a
-                    WHERE a.id=? AND identity.courier_staff_eligible(a.id)
+            // An absent row, lock conflict or unknown eligibility cannot prove the target is ineligible.
+            var target = jdbc.queryForObject("""
+                    SELECT a.auth_version, identity.courier_staff_eligible(a.id) AS eligible,
+                           CASE WHEN ? AND identity.courier_staff_eligible(a.id) THEN a.display_name END AS name
+                    FROM identity.user_account a WHERE a.id=?
                     FOR SHARE OF a NOWAIT
-                    """, Long.class, courierId);
-            if (version == null || version < 1) throw unavailable();
-            return version;
+                    """, (row, index) -> {
+                Boolean eligible = row.getObject("eligible", Boolean.class);
+                long version = row.getLong("auth_version");
+                if (eligible == null || version < 1) throw targetUnavailable(showName);
+                if (!eligible) return Optional.<PickupTarget>empty();
+                String name = row.getString("name");
+                if (showName && (name == null || name.isBlank() || !name.equals(name.strip())
+                        || name.codePoints().anyMatch(Character::isISOControl))) throw targetUnavailable(showName);
+                return Optional.of(new PickupTarget(version, name));
+            }, showName, courierId);
+            if (target == null) throw targetUnavailable(showName);
+            return target;
         } catch (org.springframework.dao.DataAccessException denied) {
-            throw unavailable();
+            throw targetUnavailable(showName);
         }
     }
 
+    private static RuntimeException targetUnavailable(boolean showName) {
+        // Picker failures must not invalidate the operator's session. Keep assignment command semantics.
+        return showName ? new IllegalStateException("PICKUP_CANDIDATES_UNAVAILABLE") : unavailable();
+    }
     private static IdentityCommandFailure unavailable() {
         return new IdentityCommandFailure(IdentityCommandFailure.Code.AUTHORITY_REQUIRED);
     }

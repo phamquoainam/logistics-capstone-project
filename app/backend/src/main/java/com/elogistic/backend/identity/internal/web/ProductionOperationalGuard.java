@@ -95,7 +95,9 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         if (path.contains("/pickup-requests")) {
             return pickupAssignment.getAsBoolean() && switch (method) {
                 case "POST" -> path.matches(PICKUP_ASSIGNMENT);
-                case "GET" -> path.matches(PICKUP_REQUESTS) || path.matches(PICKUP_ASSIGNMENT + "/commands/" + PATH_UUID);
+                case "GET" -> path.matches(PICKUP_REQUESTS)
+                        || path.matches(PICKUP_REQUESTS + "/" + PATH_UUID + "/couriers")
+                        || path.matches(PICKUP_ASSIGNMENT + "/commands/" + PATH_UUID);
                 default -> false;
             };
         }
