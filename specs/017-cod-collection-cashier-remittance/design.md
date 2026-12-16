@@ -124,6 +124,16 @@ phân công hiện hành. Mỗi kiện phải có bằng chứng xuất giao cù
 Tập này vẫn phải khớp toàn bộ Booking ở Finance mới được hiện số tiền.
 Đọc khoản chờ thu không yêu cầu POD và không cho phép xác nhận thu.
 
+Trong callback còn hiệu lực của Orders và Dispatch, `CourierCodPending.read`
+kiểm quyền READ của Courier tại trạm trước khi gọi `PendingCodBookings.findReleased`.
+Đối chiếu tổ chức, người đặt, kho, bản chuẩn bị, báo giá và khóa Booking từ
+biên nhận Orders. Mỗi kiện cần nguồn V69 hợp lệ theo policy COD đang áp dụng.
+Kiểm lại trên cùng kết nối trước commit. Chỉ tập con thực sự của Booking
+mới trả INCOMPLETE. Kiện lạ, mã trùng, nguồn thiếu hoặc policy đổi làm
+phép đọc thất bại. Chỉ chuyển số VND đã đối chiếu cho Finance khi đủ kiện.
+Không yêu cầu POD để xem khoản chờ thu. Quyền này kết thúc cùng callback
+và không dùng được để ghi khoản thu hay lấy biên nhận cũ.
+
 ### Khôi phục biên nhận thu theo khóa gốc
 
 Sau khi mất phản hồi, Workflow cấp `OriginalAccess` trong giao dịch Native

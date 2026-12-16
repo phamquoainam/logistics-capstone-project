@@ -4,6 +4,8 @@ import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.LinehaulPlanning;
 import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences;
+import com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection;
+import com.elogistic.backend.orders.api.PendingCodBookings;
 import com.elogistic.backend.orders.api.OriginalCodDeliveryReads;
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
@@ -90,10 +92,63 @@ class CourierCodDeliveryTests {
         }
     }
 
+    private final class PendingReader implements PendingReads {
+        PendingAccess access;
+        Result result = new Pending(command.terms(), command.delivery(), Method.SIMULATED_CASH);
+        boolean revoked;
+        public <T> T readPending(PendingAccess scope, Delivery delivery, java.util.function.Function<View, T> work) {
+            access = scope;
+            Operation.READ.requireScope(tx, access, delivery);
+            assertThrows(SecurityException.class, () -> Operation.CONFIRM.requireScope(tx, access, delivery));
+            assertThrows(SecurityException.class, () -> access.requireEvidence(command));
+            assertThrows(SecurityException.class, () -> access.requireReceipt(null));
+            assertThrows(SecurityException.class, () -> access.requireBooking(new Object(), delivery));
+            assertEquals(amount, access.requireBooking(tx, delivery).quoted());
+            var projected = work.apply(new View() {
+                public Result result() { return result; }
+                public void requireCurrent(Object resource) { access.requireCurrent(resource); }
+            });
+            if (revoked) first.active = false;
+            return projected;
+        }
+    }
+
+    private final class ReleasedRead {
+        final Admission admission = new Admission();
+        final Load load = new Load();
+        final PendingReader finance = new PendingReader();
+        final CodSelection selection = new CodSelection(
+                amount.minorUnits(), "VND", "test", "TEST", Instant.EPOCH, Instant.EPOCH.plusSeconds(60));
+        List<UUID> booked = List.of(first.id, second.id);
+        boolean partial;
+        final CourierCodPending pending = new CourierCodPending(admission, (access, env, id, ids) -> {
+            assertEquals("TEST", env);
+            assertEquals(shipment, id);
+            assertEquals(command.terms().bookedParcelIds(), ids);
+            assertThrows(SecurityException.class, () -> access.requireReleased(tx, env, randomUUID(), ids));
+            assertThrows(SecurityException.class, () -> access.requireReleased(tx, "LOCAL", id, ids));
+            assertThrows(SecurityException.class, () -> access.requireReleased(tx, env, id, List.of(first.id)));
+            access.requireReleased(tx, env, id, ids);
+            if (partial) return java.util.Optional.empty();
+            return java.util.Optional.of(new PendingCodBookings.Booking(id, randomUUID(), randomUUID(), randomUUID(),
+                    selection, booked));
+        }, finance);
+
+        ReleasedRead() { admission.expected = CourierSites.CodOperation.READ; }
+        Result read() { return pending.read(tx, admission, shipment, load, scope); }
+    }
+
     @Test void pendingBeforePodUsesOnlyTheSelectedShipmentAndExactReleasedVersions() {
         var load = new Load();
         first.podId = second.podId = null;
         assertEquals(command.delivery(), CourierCodDelivery.released(tx, shipment, load, scope));
+        var read = new ReleasedRead();
+        assertSame(read.finance.result, read.read());
+        assertThrows(SecurityException.class, () -> read.finance.access.requireCurrent(tx));
+        read.finance.result = new Recorded(randomUUID(), command, Instant.now());
+        assertThrows(SecurityException.class, read::read);
+        read.admission.active = false;
+        assertThrows(SecurityException.class, read::read);
         for (long invalid : List.of(2L, 3L, 5L)) {
             second.version = invalid;
             assertThrows(IllegalStateException.class, () -> CourierCodDelivery.released(tx, shipment, load, scope));
@@ -106,6 +161,14 @@ class CourierCodDeliveryTests {
                 Map.of(first.binding, first.live())));
         assertThrows(IllegalStateException.class, () -> CourierCodDelivery.released(tx, shipment, load,
                 Map.of(first.binding, first.live(), second.binding, second.live(), load.unrelated, first.live())));
+        var read = new ReleasedRead();
+        read.partial = true;
+        assertSame(Unavailable.INCOMPLETE, read.read());
+        assertNull(read.finance.access);
+        read.partial = false;
+        read.booked = List.of(first.id, randomUUID());
+        assertThrows(SecurityException.class, read::read);
+        assertNull(read.finance.access);
         second.release = randomUUID();
         assertThrows(IllegalArgumentException.class, () -> CourierCodDelivery.released(tx, shipment, load, scope));
         second.release = movement;
@@ -115,6 +178,11 @@ class CourierCodDeliveryTests {
 
     @Test void revokedOrChangedAssignmentCannotRevealPendingCollection() {
         var load = new Load();
+        var read = new ReleasedRead();
+        read.finance.revoked = true;
+        assertThrows(IllegalStateException.class, read::read);
+        assertThrows(SecurityException.class, () -> read.finance.access.requireCurrent(tx));
+        first.active = true;
         load.state = DeliveryAssignments.State.REVOKED;
         assertThrows(IllegalStateException.class, () -> CourierCodDelivery.released(tx, shipment, load, scope));
         load.state = DeliveryAssignments.State.ASSIGNED;
@@ -122,23 +190,14 @@ class CourierCodDeliveryTests {
         assertThrows(IllegalStateException.class, () -> CourierCodDelivery.released(tx, shipment, load, scope));
     }
 
-    private final class Recovery implements CourierSites.CodStations, CourierDeliveryCompletionCommands.Access {
+    private class Admission implements CourierSites.CodStations, CourierDeliveryCompletionCommands.Access {
         String env = "TEST";
         boolean active = true;
-        OriginalAccess escaped;
-        final Recorded receipt = new Recorded(randomUUID(), command, Instant.now());
-        final List<OriginalCodDeliveryReads.Item> items = List.of(completed(first), completed(second));
-
-        private OriginalCodDeliveryReads.Item completed(Item item) {
-            var event = new CompletedDeliveryOccurrences.Event(randomUUID(), item.version, randomUUID(),
-                    item.binding, ref, movement, courier, Instant.now());
-            return new OriginalCodDeliveryReads.Item(event, item.podId, item.version);
-        }
-
+        CourierSites.CodOperation expected = CourierSites.CodOperation.CONFIRM;
         @Override public <T> T withStation(LinehaulPlanning.CourierAccess access, UUID station,
                 CourierSites.CodOperation op, java.util.function.Function<CourierSites.CodStation, T> work) {
             assertSame(this, access);
-            assertEquals(CourierSites.CodOperation.CONFIRM, op);
+            assertEquals(expected, op);
             return work.apply((bound, environment, actor, requested, operation) -> {
                 if (!active || bound != tx || !site.equals(station) || !site.equals(requested)
                         || !courier.equals(actor) || !env.equals(environment) || op != operation)
@@ -151,6 +210,19 @@ class CourierCodDeliveryTests {
         public UUID requestId() { return command.key(); }
         public String environment() { return env; }
         public void requireCurrent(Object resource) { if (resource != tx) throw new SecurityException(); }
+    }
+
+    private final class Recovery extends Admission {
+        OriginalAccess escaped;
+        final Recorded receipt = new Recorded(randomUUID(), command, Instant.now());
+        final List<OriginalCodDeliveryReads.Item> items = List.of(completed(first), completed(second));
+
+        private OriginalCodDeliveryReads.Item completed(Item item) {
+            var event = new CompletedDeliveryOccurrences.Event(randomUUID(), item.version, randomUUID(),
+                    item.binding, ref, movement, courier, Instant.now());
+            return new OriginalCodDeliveryReads.Item(event, item.podId, item.version);
+        }
+
         Result recover(OriginalReceipts source, UUID key) {
             return new CourierCodRecovery(this, source, (access,c,s,g,o) -> {
                 access.requireOriginal(tx, "TEST", c,s,g,o);
