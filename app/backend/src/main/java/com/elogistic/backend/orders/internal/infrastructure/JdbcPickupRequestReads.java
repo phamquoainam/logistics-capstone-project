@@ -5,6 +5,8 @@ import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.ZoneId;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,6 +37,71 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
         if (!"LOCAL".equals(environment) && !"TEST".equals(environment)) throw unavailable();
         this.environment = environment;
         this.policy = Objects.requireNonNull(policy);
+    }
+
+    @Override public List<AssignedSlot> assignedSlots(AssignedLoadAccess access, UUID courierId, UUID stationId,
+                                                       List<Ref> requests) {
+        var holder = joined();
+        var connection = holder.getConnection();
+        var thread = Thread.currentThread();
+        String version = activePolicy();
+        Runnable scope = () -> {
+            if (Thread.currentThread() != thread || joined() != holder || holder.getConnection() != connection
+                    || !version.equals(activePolicy())) throw unavailable();
+        };
+        var result = verifiedLoad(holder, access, courierId, stationId, requests, scope,
+                refs -> loadSlots(refs, stationId, version));
+        var verified = result.stream().map(AssignedSlot::request).toList();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                scope.run();
+                if (!result.equals(loadSlots(verified, stationId, version))) throw unavailable();
+            }
+        });
+        return result;
+    }
+
+    static List<AssignedSlot> verifiedLoad(Object resource, AssignedLoadAccess access, UUID courierId, UUID stationId,
+                                           List<Ref> input, Runnable scope, Function<List<Ref>,List<AssignedSlot>> load) {
+        if (resource == null || access == null || input == null || courierId == null || stationId == null
+                || courierId.equals(new UUID(0,0)) || stationId.equals(new UUID(0,0))) throw unavailable();
+        var requests = List.copyOf(input);
+        var ids = new HashSet<UUID>();
+        for (Ref request : requests) if (!ids.add(request.id())) throw unavailable();
+        scope.run();
+        access.requireComplete(resource, courierId, stationId, requests);
+        scope.run();
+        var result = List.copyOf(load.apply(requests));
+        if (!requests.equals(result.stream().map(AssignedSlot::request).toList())) throw unavailable();
+        scope.run();
+        access.requireComplete(resource, courierId, stationId, requests);
+        scope.run();
+        return result;
+    }
+
+    private List<AssignedSlot> loadSlots(List<Ref> requests, UUID stationId, String version) {
+        // Read immutable slot history in one statement under the Dispatch capacity lock.
+        // Do not take other request locks here or replace the assigned slot with today's offer.
+        String ids = requests.stream().map(r -> r.id().toString())
+                .collect(java.util.stream.Collectors.joining(",", "{", "}"));
+        return jdbc.query("""
+                SELECT r.request_id,r.revision,r.slot_id,r.slot_version,s.starts_at,s.ends_at,s.zone_id
+                  FROM unnest(?::uuid[]) WITH ORDINALITY AS input(id,ordinal)
+                  JOIN LATERAL (SELECT request_id,revision,operation,station_id,station_version,slot_id,
+                                       slot_version,shipment_id,quote_id
+                                  FROM orders.pickup_request_revision
+                                 WHERE request_id=input.id ORDER BY revision DESC LIMIT 1) r ON true
+                  JOIN merchant.pickup_slot_revision s ON s.slot_id=r.slot_id AND s.revision=r.slot_version
+                   AND s.station_id=r.station_id AND s.station_version=r.station_version
+                  JOIN orders.pilot_shipment b ON b.id=r.shipment_id AND b.quote_id=r.quote_id
+                 WHERE r.station_id=? AND r.operation IN ('BOOK','RESCHEDULE') AND s.environment=?
+                   AND b.booking_state='CONFIRMED'
+                   AND b.quote_snapshot->'pickupSelection'->>'environment'=s.environment
+                   AND b.quote_snapshot->'pickupSelection'->>'policyVersion'=?
+                 ORDER BY input.ordinal
+                """, (row,n) -> new AssignedSlot(new Ref(row.getObject(1,UUID.class),row.getLong(2)),
+                new Slot(new Ref(row.getObject(3,UUID.class),row.getLong(4)),row.getTimestamp(5).toInstant(),
+                        row.getTimestamp(6).toInstant(),ZoneId.of(row.getString(7)))), ids, stationId, environment, version);
     }
 
     @Override public <T> T currentForAssignment(Access access, Ref request, Function<View,T> projection) {

@@ -96,6 +96,29 @@ public interface PickupRequestReads {
     }
     enum Unavailable implements Result { SOURCE_UNAVAILABLE, INCOMPLETE, STALE, OUTSIDE_POLICY_SCOPE }
 
+    /** Only the immutable slot selected by this exact assigned revision. */
+    record AssignedSlot(Ref request, Slot slot) {
+        public AssignedSlot {
+            Objects.requireNonNull(request);
+            Objects.requireNonNull(slot);
+        }
+    }
+
+    /** Dispatch holds the Courier capacity lock and verifies the ENTIRE committed
+     * assignment set for this Courier and Station, including an empty set.
+     * Retain private IAM and assignment checks until transaction completion. */
+    @FunctionalInterface
+    interface AssignedLoadAccess {
+        void requireComplete(Object resource, UUID courierId, UUID stationId, List<Ref> requests);
+    }
+
+    /** Internal workload input only. No availability, assignment or disclosure authority.
+     * Preserve input order and fail as a unit on missing, stale, duplicate or foreign requests. */
+    default List<AssignedSlot> assignedSlots(AssignedLoadAccess access, UUID courierId, UUID stationId,
+                                             List<Ref> requests) {
+        throw new IllegalStateException("PICKUP_LOAD_UNAVAILABLE");
+    }
+
     enum Purpose { ASSIGNMENT, COLLECTION, RECEIVING, COURIER_DETAIL }
 
     /** Dedicated detail GET only. Never serialize this in commands, receipts, events or journals. */

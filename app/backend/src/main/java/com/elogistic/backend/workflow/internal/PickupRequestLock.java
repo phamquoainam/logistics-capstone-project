@@ -1,5 +1,7 @@
 package com.elogistic.backend.workflow.internal;
 
+import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
+import com.elogistic.backend.orders.api.PickupRequestReads;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;
@@ -46,6 +48,10 @@ final class PickupRequestLock {
         jdbc.setQueryTimeout(5);
     }
 
+    static PickupAssignmentHistory.Change change(DataSource source) {
+        return (resource, id) -> acquire(source, resource, id, Mode.CHANGE).exclusive();
+    }
+
     static PickupRequestLock acquire(DataSource source, Object admittedResource, UUID request, Mode mode) {
         if (source == null || request == null || request.equals(new UUID(0, 0)) || mode == null
                 || !(admittedResource instanceof ConnectionHolder holder)
@@ -72,6 +78,19 @@ final class PickupRequestLock {
                 || needed == null || (needed == Mode.CHANGE && mode != Mode.CHANGE)) throw unavailable();
         checkTransaction();
         if (!held(mode == Mode.CHANGE ? "ExclusiveLock" : "ShareLock")) throw unavailable();
+    }
+
+    PickupAssignmentHistory history(PickupAssignmentHistory.Factory factory, PickupRequestReads.Current original) {
+        requireCurrent(holder, original.snapshot().request().id(), Mode.CHANGE);
+        return factory.bind(original, exclusive());
+    }
+
+    PickupAssignmentHistory.Exclusive exclusive() {
+        requireCurrent(holder, request, Mode.CHANGE);
+        return id -> {
+            requireCurrent(holder, id, Mode.CHANGE);
+            return holder;
+        };
     }
 
     private boolean held(String expected) {

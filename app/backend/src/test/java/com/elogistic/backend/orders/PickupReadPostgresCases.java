@@ -39,6 +39,31 @@ public final class PickupReadPostgresCases {
             assertThrows(IllegalStateException.class, () ->
                     reads.currentForReceiving(access,request,v -> fail("No receiving")));
         });
+        var courier = UUID.randomUUID();
+        var site = UUID.randomUUID();
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        AssignedLoadAccess proof = (physical, actor, station, refs) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source),physical);
+            assertEquals(courier,actor);
+            assertEquals(site,station);
+            checks.incrementAndGet();
+        };
+        assertThrows(IllegalStateException.class, () -> reads.assignedSlots(proof,courier,site,List.of()));
+        tx.executeWithoutResult(status -> {
+            assertThrows(IllegalStateException.class, () -> inactive.assignedSlots(proof,courier,site,List.of()));
+            assertEquals(0,checks.get());
+            assertTrue(reads.assignedSlots(proof,courier,site,List.of()).isEmpty());
+        });
+        assertEquals(2,checks.get()); // Private commit check never reuses an expired public proof.
+        tx.executeWithoutResult(status -> assertThrows(IllegalStateException.class,
+                () -> reads.assignedSlots(proof,courier,site,List.of(request))));
+        var active = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var changing = new JdbcPickupRequestReads(source,"TEST",
+                () -> active.get() ? Optional.of("isolated") : Optional.empty());
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(status -> {
+            assertTrue(changing.assignedSlots(proof,courier,site,List.of()).isEmpty());
+            active.set(false);
+        }));
         rejectUnbookedShipment(source, tx, request);
     }
 

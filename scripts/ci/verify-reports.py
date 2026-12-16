@@ -1180,6 +1180,10 @@ REQUIRED[BASE + 'orders.api.PickupRequestReadsContractTests'] = [
     'missingSourceCannotMasqueradeAsCancellationOrCurrentRequest',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
+    'assignedSlotsPreserveOrderAndSharedSlotMultiplicity',
+    'loadRejectsIncompleteOrReorderedSourceAndDuplicateRevision',
+    'loadChecksCompleteScopeEvenWhenEmptyAndRechecksRevocation',
+    'loadCannotMixCourierOrStationOrEscapeChangedPolicy',
     'courierDetailBindsOpenAssignmentAndRechecksBeforeReturning',
     'courierDetailRejectsMissingProofWrongPurposeAndClosedAssignment',
     'courierDetailDeniesLateClosureAndIncompleteSources',

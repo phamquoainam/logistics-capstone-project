@@ -87,7 +87,17 @@ class FreshPickupBookingTests implements PickupAssignmentHistory, PickupAssignme
     private final PickupRequestLock lock = org.mockito.Mockito.mock(PickupRequestLock.class);
 
     private void record(FreshPickupBookings requests) {
-        workflow.recordFreshPickup(lock, resource, operation, snapshot, quote, this, this, requests);
+        PickupAssignmentHistory.Factory factory = (issued, proof) -> {
+            assertSame(orders, issued);
+            assertSame(resource, proof.requireLocked(issued.snapshot().request().id()));
+            return this;
+        };
+        org.mockito.Mockito.when(lock.history(factory, orders)).thenAnswer(invocation ->
+                factory.bind(orders, id -> {
+                    assertEquals(snapshot.request().id(), id);
+                    return resource;
+                }));
+        workflow.recordFreshPickup(lock, resource, operation, snapshot, quote, this, factory, requests);
     }
 
     @Test void linksOrdersRequestToBothDeliveryBaselinesAndExpiresItsProof() {

@@ -32,7 +32,7 @@ public final class FreshDeliveryBaselineWorkflow {
      * the private IAM, Coverage and slot checks until completion, including on rollback. */
     void recordFreshPickup(PickupRequestLock lock, Object resource, UUID operation, Snapshot expected,
                            PickupSlotSelection.Decision quoted, PickupAssignmentHistory.FreshBooking access,
-                           PickupAssignmentHistory history, FreshPickupBookings requests) {
+                           PickupAssignmentHistory.Factory history, FreshPickupBookings requests) {
         if (resource == null || operation == null || operation.equals(new UUID(0, 0))
                 || expected == null || expected.request().version() != 1 || quoted == null || !quoted.matches(expected)
                 || lock == null || access == null || history == null || requests == null)
@@ -54,7 +54,8 @@ public final class FreshDeliveryBaselineWorkflow {
                 if (completed[0] || verified == null || !expected.equals(verified.snapshot()))
                     throw new IllegalStateException("PICKUP_RECEIPT_MISMATCH");
                 admission.requireFresh(resource, operation, verified.snapshot());
-                initializeFreshPickup(resource, operation, verified, quoted, access, history);
+                // Dispatch binds only the original receipt verified inside this transaction.
+                initializeFreshPickup(resource, operation, verified, quoted, access, lock.history(history, verified));
                 completed[0] = true;
             });
             if (!completed[0]) throw new IllegalStateException("PICKUP_BASELINE_UNAVAILABLE");

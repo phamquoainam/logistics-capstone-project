@@ -133,6 +133,24 @@ cùng giao dịch. Không gọi thêm initializer Drop-off. Lỗi ở bất kỳ
 phải rollback cả Booking. Replay chỉ lấy biên nhận gốc sau khi kiểm quyền.
 Phần này chưa được bật trên đường HTTP hoặc dùng để xét đủ điều kiện giao.
 
+<a id="pickup-assigned-load"></a>
+#### DSP-02 · kiểm tải lịch Courier
+
+Sau khi lấy khóa tải Courier và trước khi khóa kiện, Dispatch gọi
+`PickupRequestReads.assignedSlots(access, courierId, stationId, requests)`.
+`AssignedLoadAccess.requireComplete` kiểm actor hiện hành, scope và toàn bộ
+cặp request ID/revision đã phân công cho đúng Courier tại Station, cả khi
+danh sách rỗng. Dispatch giữ khóa và kiểm riêng tới commit. Đầu vào chỉ
+từ nguồn phân công đã ghi, không lấy từ client hay một trang kết quả.
+
+Orders kiểm đúng Station, môi trường, policy, request còn hiệu lực và bản
+slot đã đặt. Trả `AssignedSlot(request, slot)` theo thứ tự đầu vào. Hai
+yêu cầu cùng slot vẫn là hai yêu cầu. Chặn cả tập nếu trùng request, thiếu
+dòng, sai phiên bản, đã hủy hoặc bị thu hồi quyền. Không đọc địa chỉ, lấy
+khóa request khác hay thay slot cũ bằng lịch đang bán. Tập rỗng đã kiểm
+không chứng minh Courier có lịch làm việc. Triết giữ nguồn lịch và giới
+hạn tải. Hoàng kiểm quyền của Courier tại Station.
+
 <a id="cur05-pickup-address"></a>
 ### CUR-05 · địa chỉ khi mở chi tiết nhiệm vụ
 
