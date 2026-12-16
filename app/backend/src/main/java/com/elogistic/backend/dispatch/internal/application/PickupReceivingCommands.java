@@ -7,6 +7,7 @@ import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliatio
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.Receiving;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.Result;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.StationScan;
+import com.elogistic.backend.orders.api.PilotHandling;
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Recovered;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Scanned;
@@ -65,6 +66,29 @@ public final class PickupReceivingCommands {
     /** Orders writes the one shipment event and its exact parcel set in this physical transaction. */
     @FunctionalInterface public interface TrackingWriter {
         void append(Object resource, Tracking event, List<Binding> parcels);
+
+        /** Bind the event to the admitted request, not to input supplied by the caller of append. */
+        static TrackingWriter orders(PilotHandling handling, PilotHandling.PickupConfirmation issued,
+                                     UUID requestId, Target target) {
+            if (handling == null || issued == null || !valid(requestId) || !bound(target)) throw unavailable();
+            return (resource, event, parcels) -> {
+                if (resource == null || event == null || !target.actorId().equals(event.actorId())) throw unavailable();
+                requireIssued(issued, resource, target, requestId, event);
+                var occurrence = new PilotHandling.PickupStationEvent(target.request(), target.station(),
+                        event.eventId(), event.shipmentId(), event.stationCode(), event.actorId(),
+                        event.environment(), event.occurredAt(), parcels);
+                handling.acceptPickup(resource, issued, occurrence);
+                requireIssued(issued, resource, target, requestId, event);
+            };
+        }
+
+        private static void requireIssued(PilotHandling.PickupConfirmation issued, Object resource, Target target,
+                                          UUID requestId, Tracking event) {
+            issued.requireCurrent();
+            issued.requireCurrent(resource, PickupRequestReads.Purpose.RECEIVING, target.request(), target.station().id());
+            if (!target.actorId().equals(issued.actorId()) || !requestId.equals(issued.requestId())
+                    || !event.stationCode().equals(issued.stationCode())) throw unavailable();
+        }
     }
 
     /** Issued for this command only. Retain the private lock and validation through commit. */

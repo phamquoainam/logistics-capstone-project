@@ -1971,6 +1971,8 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
     'onlyVerifiedLocalOrTestPickupCanEnterThePool',
 ]
 REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
+    'ordersReceivesTheLockedRequestStationAndExactReceiptOnce',
+    'ordersWriterDeniesChangedActorRequestStationAndRevocationDuringAppend',
     'onlyFreshConfirmationAppendsOneExactTrackingSetOnTheOriginalTransaction',
     'noTrackingAppendBeforeValidatedReceiptAndNoFallbackOnWriterFailure',
     'reloadChecksStoredDigestsForEveryParcelBeforeSubmittingTheReceipt',

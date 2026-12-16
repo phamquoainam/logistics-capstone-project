@@ -4,6 +4,49 @@ import java.util.*;
 /** Orders-owned stable labels and business events; Carrier access rechecks live scoped authority. */
 public interface PilotHandling {
     interface CarrierAccess {UUID actorId();UUID requestId();String stationCode();void requireCurrent();}
+    /**
+     * Server-only facts from a new Station CONFIRM. The request and Station references
+     * come from the locked target. Dispatch supplies the receipt tuple and exact load.
+     * Neither a scan nor recovery may invoke this writer.
+     */
+    record PickupStationEvent(PickupRequestReads.Ref request, PickupRequestReads.Ref station,
+                              UUID eventId, UUID shipmentId, String stationCode, UUID actorId,
+                              String environment, Instant occurredAt, List<StationParcelReads.Binding> parcels) {
+        public PickupStationEvent {
+            Objects.requireNonNull(request);
+            Objects.requireNonNull(station);
+            if (eventId == null || eventId.equals(new UUID(0,0)) || shipmentId == null
+                    || shipmentId.equals(new UUID(0,0)) || actorId == null || actorId.equals(new UUID(0,0))
+                    || stationCode == null || !stationCode.matches("[A-Z0-9][A-Z0-9-]{0,31}")
+                    || occurredAt == null || occurredAt.getNano() % 1000 != 0
+                    || environment == null || !Set.of("LOCAL","TEST").contains(environment))
+                throw new IllegalArgumentException("PICKUP_STATION_EVENT_INVALID");
+            parcels = List.copyOf(parcels);
+            if (parcels.isEmpty() || parcels.stream().anyMatch(p -> !shipmentId.equals(p.shipmentId())
+                    || p.parcelId() == null || p.parcelId().equals(new UUID(0,0)))
+                    || new HashSet<>(parcels).size() != parcels.size())
+                throw new IllegalArgumentException("PICKUP_STATION_LOAD_INVALID");
+            parcels = parcels.stream().sorted(Comparator.comparing(StationParcelReads.Binding::parcelId)).toList();
+        }
+
+        public void requireExact(PickupRequestReads.Snapshot selected, String configuredEnvironment,
+                                 UUID admittedActor, String admittedStation) {
+            if (!actorId.equals(admittedActor) || !stationCode.equals(admittedStation)
+                    || !environment.equals(configuredEnvironment) || !request.equals(selected.request())
+                    || !station.equals(selected.station()) || !shipmentId.equals(selected.booking().shipmentId())
+                    || !parcels.equals(selected.parcels()))
+                throw new IllegalStateException("PICKUP_RECEIPT_MISMATCH");
+        }
+
+        @Override public String toString() { return "PickupStationEvent[redacted]"; }
+    }
+
+    /** Workflow retains live Station CONFIRM authority and locks through transaction completion. */
+    interface PickupConfirmation extends CarrierAccess, PickupRequestReads.Access {}
+
+    default void acceptPickup(Object resource, PickupConfirmation actor, PickupStationEvent event) {
+        throw new IllegalStateException("PICKUP_TRACKING_UNAVAILABLE");
+    }
     record ParcelState(UUID parcelId,int parcelNumber,String barcode,String state) {}
     record Event(UUID id,String type,String stationCode,Instant occurredAt,String provenance) {}
     record Handling(UUID shipmentId,String state,long version,List<ParcelState> parcels,List<Event> events,boolean labelAvailable,boolean simulation) {

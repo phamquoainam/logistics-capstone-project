@@ -1,5 +1,6 @@
 package com.elogistic.backend.dispatch.internal.domain;
 
+import com.elogistic.backend.orders.api.PilotHandling;
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
 import com.elogistic.backend.orders.api.PickupRequestReads.Slot;
@@ -191,6 +192,66 @@ class PickupAssignmentReadsTests {
     }
     private final Scan pending = new Scan(randomUUID(), target, a, originalLabel(a));
     private final Scanned observed = new Scanned(pending.key(), target, left.id(), a, left.observedAt());
+
+    private final class ConfirmationAccess implements PilotHandling.PickupConfirmation {
+        UUID admitted = actor, requestId = randomUUID();
+        String stationCode = tracking.stationCode();
+        boolean revoked;
+        int checked;
+        public UUID actorId() { return admitted; }
+        public UUID requestId() { return requestId; }
+        public String stationCode() { return stationCode; }
+        public void requireCurrent() { if (revoked) throw new IllegalStateException("REVOKED"); }
+        public void requireCurrent(Object resource, PickupRequestReads.Purpose purpose, Ref selected, UUID site) {
+            assertSame(transaction, resource);
+            assertEquals(PickupRequestReads.Purpose.RECEIVING, purpose);
+            assertEquals(request, selected);
+            assertEquals(station.id(), site);
+            checked++;
+        }
+    }
+
+    @Test void ordersReceivesTheLockedRequestStationAndExactReceiptOnce() {
+        var handling = org.mockito.Mockito.mock(PilotHandling.class);
+        var access = new ConfirmationAccess();
+        var ledger = new Ledger();
+        ledger.writer = TrackingWriter.orders(handling, access, access.requestId, target);
+        assertEquals(saved, ledger.run(command));
+        var event = new PilotHandling.PickupStationEvent(request, station, tracking.eventId(), shipment,
+                tracking.stationCode(), actor, "TEST", receipt.confirmedAt(), booked.parcels());
+        event.requireExact(booked, "TEST", actor, tracking.stationCode());
+        org.mockito.Mockito.verify(handling).acceptPickup(transaction, access, event);
+        assertEquals(2, access.checked);
+        var retry = new Ledger();
+        retry.writer = ledger.writer;
+        retry.replayedAtSubmit = true;
+        assertEquals(saved, retry.run(command));
+        org.mockito.Mockito.verifyNoMoreInteractions(handling);
+    }
+
+    @Test void ordersWriterDeniesChangedActorRequestStationAndRevocationDuringAppend() {
+        var handling = org.mockito.Mockito.mock(PilotHandling.class);
+        var access = new ConfirmationAccess();
+        var writer = TrackingWriter.orders(handling, access, access.requestId, target);
+        var original = access.requestId;
+        access.requestId = randomUUID();
+        assertThrows(IllegalStateException.class, () -> writer.append(transaction, tracking, booked.parcels()));
+        access.requestId = original;
+        access.admitted = courier;
+        assertThrows(IllegalStateException.class, () -> writer.append(transaction, tracking, booked.parcels()));
+        access.admitted = actor;
+        access.stationCode = "OTHER";
+        assertThrows(IllegalStateException.class, () -> writer.append(transaction, tracking, booked.parcels()));
+        org.mockito.Mockito.verifyNoInteractions(handling);
+        access.stationCode = tracking.stationCode();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            access.revoked = true;
+            return null;
+        }).when(handling).acceptPickup(org.mockito.Mockito.same(transaction), org.mockito.Mockito.same(access),
+                org.mockito.Mockito.any(PilotHandling.PickupStationEvent.class));
+        assertThrows(IllegalStateException.class, () -> writer.append(transaction, tracking, booked.parcels()));
+        assertTrue(access.revoked);
+    }
 
     @Test void onlyFreshConfirmationAppendsOneExactTrackingSetOnTheOriginalTransaction() {
         var ledger = new Ledger();

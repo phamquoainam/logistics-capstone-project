@@ -15,6 +15,7 @@ import com.elogistic.backend.dispatch.internal.application.StationReceivingScope
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Station;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.StationScan;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.Result;
+import com.elogistic.backend.orders.api.PilotHandling;
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -107,9 +108,11 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
     }
 
     public Confirmed confirmPickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
-                                   PickupRequestReads.Access issued, ConfirmationSource dispatch,
-                                   PickupReceivingCommands.Command command,
-                                   PickupReceivingCommands.TrackingWriter writer) {
+                                   PilotHandling.PickupConfirmation issued, ConfirmationSource dispatch,
+                                   PickupReceivingCommands.Command command, PilotHandling handling) {
+        if (ops == null || command == null) throw new ScopeChanged();
+        var writer = handling == null ? null : PickupReceivingCommands.TrackingWriter.orders(
+                handling, issued, ops.requestId(), command.target());
         return (Confirmed) executePickup(ops, site, orders, issued, dispatch, command, writer);
     }
 
