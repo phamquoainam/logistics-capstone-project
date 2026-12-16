@@ -123,6 +123,8 @@ Triết · 16/12 · LOCAL/TEST · SOURCE/TEST. [PickupPoolHttp](../../../app/bac
 
 **Demo.** [Đồng bộ R15 bdc7e5f0](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7771745832), kiểm ngoại tuyến 13/13. NET-0055 dừng khi chờ lấy. NET-0064 cần ánh xạ VT-1, lịch và quyền đúng trạm để nghiệm thu CUR-05 và OPS-10.
 
+**R15 sau thu hồi WRITE.** [Bằng chứng PostgreSQL 18](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7771967880) · `e54d209a`, Orders `c13a91e2`, OPS-10 `3eeb0973`. Trong fixture cô lập, thu hồi PICKUP_ASSIGNMENT_WRITE qua L010 rồi đăng nhập lại. Dispatcher vẫn đọc được một yêu cầu Business. Danh sách Courier, tra cứu và gửi lại lệnh Personal cùng lệnh mới Business đều bị chặn. Còn đúng một ASSIGN và hai kiện SITE v2. Đạt 1/1, không còn quyền tạm, container hoặc volume của bài kiểm. SHA-256 log `DD453450015EDDAD361E42F9424257FC35909FF724BEE4B00F03811F46641D44`. Controller trong tiến trình và workflow, chưa kiểm qua HTTP.
+
 ### Danh sách Dispatcher trên Edge
 
 Triết · SOURCE/TEST LOCAL/TEST · [Hợp đồng](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770972001).

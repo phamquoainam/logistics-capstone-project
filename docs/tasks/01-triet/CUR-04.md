@@ -173,6 +173,14 @@ readback trên Native đã cài, genuine same-target camera/POD/HTTPS/PG và Cus
 Tracking/Notice, required final-head CI, legal merge/postmerge vẫn còn; không tick
 Task/M4 DONE từ fixture tests hoặc export. Scope96fb và incident/V75 tách riêng.
 
+### 7.2. Tách bằng chứng giao và thu hộ trong FIN-02
+
+Triết · 16/12 · M5 SOURCE/TEST LOCAL/TEST. Giữ nguyên luồng non-COD đã nghiệm thu. [Kiểm tra trên Mobile](../../../app/frontend/mobile/src/features/delivery/courierCodCollection.ts) dùng [hợp đồng nội bộ Finance của Nam](https://github.com/phamquoainam/logistics-capstone-project/blob/a93841ea216e964d6d3b5ebb0d0d6ab9dbec98fb/app/backend/src/main/java/com/elogistic/backend/finance/api/CourierCodCollections.java) và các bộ đọc Release, Delivery hiện có. Chỉ đối chiếu sau khi nguồn có thẩm quyền đã xác minh Business Drop-off, phiên bản chính sách, quyền hiện tại và lần giao chung.
+
+Đối chiếu tập kiện theo từng vận đơn trong tải đã xuất, đúng Courier, trạm, phân công và từng POD được chấp nhận. Cần xác nhận riêng số tiền mặt mô phỏng khớp số nguyên từ 1 đến 10.000.000 VND. Khi tra cứu, đối chiếu biên nhận thu riêng với khóa và chứng cứ ban đầu. Không dùng ảnh hoặc trạng thái giao làm bằng chứng thu tiền. Chưa có HTTP, nút thu, ghi Finance, thay đổi quyền hoặc chạy APK cho COD. Nam giữ nguồn Finance và lần giao chung.
+
+**Kiểm ngày 16/12.** [Sáu ca COD](../../../app/frontend/mobile/__tests__/CourierCodCollection.test.tsx) trong 391/391 Jest, 29/29 ca cấu hình tin cậy, TypeScript và ESLint đạt. Xuất Hermes với hai cờ Pickup, SHA-256 `6D5415961058EB53289B3F0AAA043B6414B84CE1D24615707F1DF5B601E79602`. Bộ kiểm COD chưa nối vào đường chạy. Chưa nghiệm thu thu hộ bằng thiết bị.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
