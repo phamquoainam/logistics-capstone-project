@@ -3,7 +3,7 @@ import { parseCourierReleaseWorkspace, releaseVersion, type CourierReleaseWorksp
 import { completionInstant, parseCourierCompletionDetail, type CourierCompletionDetail } from './courierDeliveryCompletion';
 
 // Internal Finance facts only. The server supplies the current attempt and each binding.
-// No wire format, authorization, payment or terminal state follows from this local check.
+// Local validation does not establish authorization, payment or terminal state.
 type Reference = Readonly<{ id: string; version: number }>;
 type Vnd = Readonly<{ minorUnits: number; currency: 'VND' }>;
 type Pod = Readonly<{ parcelId: string; podId: string; attempt: Reference; assignment: Reference; courierId: string }>;
@@ -112,6 +112,26 @@ export function checkCourierCash(pending: CourierCodFacts & Pending,
   }
   if (explicitlyReceived !== true || enteredVnd !== String(facts.expected)) throw new Error('COD_CASH_MISMATCH');
   return Object.freeze({ key, facts });
+}
+
+/** Spec017 CourierCodSubmission. Keep the receipt binding separate from the closed request body. */
+export function prepareCourierCodSubmission(pending: CourierCodFacts & Pending,
+  release: CourierReleaseWorkspace, details: readonly CourierCompletionDetail[], actor: string, shipment: string,
+  key: string, input: { delivered: boolean; cashConfirmed: boolean; enteredVnd: string }) {
+  const { delivered, cashConfirmed, enteredVnd } = input;
+  if (delivered !== true) throw new Error('COD_DELIVERY_UNCONFIRMED');
+  const intent = checkCourierCash(pending, release, details, actor, shipment, key, enteredVnd, cashConfirmed);
+  const { assignment, obligation, attempt, parcels } = intent.facts;
+  const body = JSON.stringify({
+    assignmentVersion: assignment.version, obligationId: obligation.id,
+    attemptId: attempt.id, attemptVersion: attempt.version,
+    receivedVnd: Number(enteredVnd), delivered, cashConfirmed,
+    pods: parcels.map(({ parcelId, podId }) => ({ parcelId, podId })),
+  });
+  // Only canonical UUIDs, positive safe integers, booleans and fixed ASCII keys are serialized.
+  if (body.length > 65_536) throw new Error('COD_SUBMISSION_TOO_LARGE');
+  const headers = Object.freeze({ 'Idempotency-Key': intent.key, 'If-Match': `"${obligation.version}"` });
+  return Object.freeze({ intent, request: Object.freeze({ assignmentId: assignment.id, shipmentId: shipment, headers, body }) });
 }
 
 type Original = CourierCodFacts & { key: string; cash: { confirmed: boolean; received: Vnd } };

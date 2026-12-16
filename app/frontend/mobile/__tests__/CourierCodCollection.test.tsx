@@ -1,4 +1,5 @@
-import { checkCourierCash, checkCourierCodPending, checkCourierCollectionReceipt, reconcileCourierCod } from '../src/features/delivery/courierCodCollection';
+import { checkCourierCash, checkCourierCodPending, checkCourierCollectionReceipt,
+  prepareCourierCodSubmission, reconcileCourierCod } from '../src/features/delivery/courierCodCollection';
 
 const id = (n: number) => n.toString(16).padStart(8, '0') + '-0000-4000-8000-000000000001';
 const shipmentId = id(1), courierId = id(2), siteId = id(3), movementId = id(4), key = id(5);
@@ -104,6 +105,56 @@ it('rejects missing or duplicate evidence, stale custody and cross-actor, attemp
     change(data);
     expect(() => data.check('125000', true)).toThrow();
   }
+});
+
+const confirmation = { delivered: true, cashConfirmed: true, enteredVnd: '125000' };
+
+it('prepares exactly the eight submission fields, separate versions and an immutable original for recovery', () => {
+  const { pending, release, details, receipt } = scenario();
+  pending.terms.obligation.version = 17;
+  const extra = { ...confirmation, expected: 1, siteId: id(90), courierId: id(91), clean: true };
+  const submit = () => prepareCourierCodSubmission(pending, release, details, courierId, shipmentId, key, extra);
+  const { request, intent } = submit();
+  const body = JSON.parse(request.body);
+  expect(request).toStrictEqual({ assignmentId: assignment.id, shipmentId,
+    headers: { 'Idempotency-Key': key, 'If-Match': '"17"' }, body: request.body });
+  expect(body).toStrictEqual({ assignmentVersion: 3, obligationId: id(8), attemptId: attempt.id, attemptVersion: 2,
+    receivedVnd: 125000, delivered: true, cashConfirmed: true,
+    pods: [{ parcelId: id(11), podId: id(21) }, { parcelId: id(0xffffffff), podId: id(20) }] });
+  pending.evidence.pods.reverse();
+  expect(submit().request).toStrictEqual(request);
+  expect(Object.isFrozen(request.headers)).toBe(true);
+  expect(reconcileCourierCod('SOURCE_UNAVAILABLE', intent, courierId, siteId)).toEqual({ state: 'UNVERIFIED' });
+  expect(reconcileCourierCod(receipt, intent, courierId, siteId)).toEqual({
+    state: 'RECORDED', collectionId: receipt.collectionId, collectedAt,
+  });
+});
+
+it('requires independent delivery and exact cash acknowledgements and the server attempt before preparing', () => {
+  const { pending, release, details } = scenario();
+  const prepare = (values = confirmation) =>
+    prepareCourierCodSubmission(pending, release, details, courierId, shipmentId, key, values);
+  for (const values of [{ ...confirmation, delivered: false }, { ...confirmation, cashConfirmed: false },
+    { ...confirmation, enteredVnd: '125001' }, { ...confirmation, enteredVnd: '125000.0' }]) {
+    expect(() => prepare(values)).toThrow();
+  }
+  pending.evidence.attempt.version++;
+  expect(() => prepare()).toThrow('COD_EVIDENCE_INVALID');
+});
+
+it('refuses oversized submissions without truncating the shipment', () => {
+  const { pending, release, details } = scenario();
+  for (let i = 100; i < 800; i++) {
+    const parcelId = id(i), podId = id(1000 + i);
+    pending.terms.bookedParcelIds.push(parcelId);
+    pending.delivery.parcels.push({ parcelId, movementId, custodyVersion: 4 });
+    pending.evidence.pods.push({ ...pending.evidence.pods[0], parcelId, podId });
+    details.push({ ...details[0], parcelId, acceptedPodId: podId });
+    release.load.items.push({ binding: { shipmentId, parcelId }, custodyVersion: 3 });
+    release.scans.parcelIds.push(parcelId);
+  }
+  expect(() => prepareCourierCodSubmission(pending, release, details, courierId, shipmentId, key, confirmation))
+    .toThrow('COD_SUBMISSION_TOO_LARGE');
 });
 
 it('repeated missing originals stay unverified until the same key returns a verified Finance receipt', () => {

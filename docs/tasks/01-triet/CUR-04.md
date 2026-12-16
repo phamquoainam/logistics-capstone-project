@@ -193,6 +193,20 @@ Triết · 16/12 · M5 LOCAL/TEST SOURCE/TEST. Theo [CourierCodRecovery của Na
 
 TypeScript, ESLint và 415/415 Jest đạt, gồm [hai ca mới](../../../app/frontend/mobile/__tests__/CourierCodCollection.test.tsx). SHA-256 log `9448a106c88f1e6469bb54eeb1f3dfad50106fd749bc1d7b0a081c319c12f3b7`. Đây là kiểm thử dữ liệu nội bộ. Chưa nối HTTP, UI hoặc xác minh quyền trên thiết bị, chưa thu tiền.
 
+### 7.5. Chuẩn bị yêu cầu FIN-02 trên Mobile
+
+Triết phụ trách `prepareCourierCodSubmission` trong `courierCodCollection.ts`.
+Sau khi kiểm lại tải đã xuất, lần giao và từng cặp kiện/POD, Mobile yêu cầu
+Courier xác nhận riêng việc giao và thu đủ VND. Giữ khóa gốc, gửi phiên bản
+nghĩa vụ trong `If-Match`, chỉ đưa các trường của `CourierCodSubmission` vào
+JSON. Chặn yêu cầu vượt 65.536 byte trước khi gửi. Giữ dữ liệu đối soát riêng.
+
+Kiểm tra SOURCE/TEST trên PR144 gồm typecheck, ESLint, 420/420 Jest. Trong
+cây kiểm thử cô lập của PR220 tại `2b21d2f4`, bộ đọc Java nhận hai header và
+JSON do TypeScript tạo cho hai kiện. Ca bổ sung đảo POD bị từ chối với 412.
+Tổng 9/9 ca đọc yêu cầu và kiểm tra phân công qua. Chưa kết nối HTTP, ghi
+tiền hay nghiệm thu Android COD. Giữ nguyên phạm vi nghiệm thu non-COD M4.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
