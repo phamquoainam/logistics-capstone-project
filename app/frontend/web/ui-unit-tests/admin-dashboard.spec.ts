@@ -288,6 +288,23 @@ test('technical page reads its actual source independently of business aggregate
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
   await expect(healthPage.getByRole('alert')).toHaveCount(0);
 });
+test('Dashboard v2 denies the technical tab before requesting aggregates or platform status', async ({ page, context }) => {
+  const calls = await fixture(context, true);
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
+  }));
+  await page.goto(origin + '/admin?tab=platform');
+  await expect(page.locator('.ap-v2')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Không thể mở mục này.' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const dashboard = (path: string) => path.split('?')[0] === '/api/v1/admin/dashboard';
+  expect(calls.filter(path => dashboard(path) || path.endsWith('/platform'))).toEqual([]);
+  await page.locator('.ap-v2').getByRole('tab', { name: 'Tổng quan' }).click();
+  await expect.poll(() => calls.filter(dashboard).length).toBe(1);
+  await expect(page.getByText('Không thể mở mục này.', { exact: false })).toHaveCount(0);
+  expect(calls.some(path => path.endsWith('/platform'))).toBe(false);
+});
+
 test('technical page preserves current permission denial and rejects unsupported filters before reading health', async ({ page, context }) => {
   const calls = await fixture(context, true); await page.goto(origin + '/admin/platform/health'); await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible(); expect(calls.some(path => path.endsWith('/platform'))).toBe(false);
   const permittedCalls = await fixture(context); await page.goto(origin + '/admin/platform/health?actorId=foreign'); await expect(page.getByRole('heading', { name: 'Bộ lọc tình trạng dịch vụ không hợp lệ', exact: true })).toBeVisible();
