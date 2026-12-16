@@ -1,0 +1,167 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcWorkforceSiteAssignments;
+import com.elogistic.backend.identity.api.StaffAdministration;
+import com.elogistic.backend.identity.api.WorkforceCommands;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+/** Boundary tests only. A database owner denial is never a successful grant. */
+class PickupWorkforceGrantTests {
+    private final DataSource source = mock(DataSource.class);
+    private final StaffAdministration authority = mock(StaffAdministration.class);
+    private final StaffAdministration.Context context = mock(StaffAdministration.Context.class);
+    private final WorkforceSiteAssignments.Access access = mock(WorkforceSiteAssignments.Access.class);
+    private final InvitationProtection protection = mock(InvitationProtection.class);
+    private final UUID account = randomUUID(), site = randomUUID(), key = randomUUID();
+    private final Instant start = Instant.parse("2026-12-16T00:00:00Z"), end = start.plusSeconds(60);
+    private static final List<String> PICKUP = List.of("PICKUP_RECEIVING_READ", "PICKUP_RECEIVING_CONFIRM");
+
+    private WorkforceCommands.ScopeMutation intent(String permission) {
+        return new WorkforceCommands.ScopeMutation(account, 1, "GRANT_SITE", site, null, permission,
+                start, end, "Finite Station grant");
+    }
+
+    private void rejectIdentity(JdbcWorkforceCommands commands, String permission) {
+        var error = assertThrows(StaffAdministration.Failure.class,
+                () -> commands.prepareScope(context, key, intent(permission)));
+        assertEquals(StaffAdministration.Code.VALIDATION_FAILED, error.code());
+    }
+
+    @Test void pickupGrantIsOffByDefaultAndIndependentFromFinance() {
+        when(context.environment()).thenReturn("TEST");
+        for (var permission : PICKUP) {
+            rejectIdentity(new JdbcWorkforceCommands(source, authority, protection), permission);
+            rejectIdentity(new JdbcWorkforceCommands(source, authority, protection, () -> true), permission);
+        }
+        var candidate = new JdbcWorkforceCommands(source, authority, protection, () -> false, true);
+        rejectIdentity(candidate, "PICKUP_RECEIVE");
+        when(context.environment()).thenReturn("PRODUCTION");
+        for (var permission : PICKUP) rejectIdentity(candidate, permission);
+        verifyNoInteractions(source);
+    }
+
+    private ConnectionHolder bind() {
+        var actor = randomUUID();
+        var realm = randomUUID();
+        when(context.actorId()).thenReturn(actor);
+        when(context.sessionId()).thenReturn(randomUUID());
+        when(context.securityVersion()).thenReturn(1L);
+        when(context.realmId()).thenReturn(realm);
+        when(access.actorId()).thenReturn(actor);
+        when(access.realmId()).thenReturn(realm);
+        when(access.operationId()).thenReturn(key);
+        when(access.accountId()).thenReturn(account);
+        when(access.assignmentId()).thenReturn(randomUUID());
+        var holder = new ConnectionHolder(mock(Connection.class));
+        TransactionSynchronizationManager.bindResource(source, holder);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        return holder;
+    }
+
+    private void clear() {
+        TransactionSynchronizationManager.unbindResource(source);
+        TransactionSynchronizationManager.clear();
+    }
+
+    @Test void dispatchRejectsDisabledCourierForeignEnvironmentAndUnboundedPickupGrant() {
+        var holder = bind();
+        try {
+            var candidate = new JdbcWorkforceSiteAssignments(source, true);
+            var defaults = new JdbcWorkforceSiteAssignments(source);
+            for (var permission : PICKUP) {
+                var input = new WorkforceSiteAssignments.GrantInput(site, permission, start, end);
+                when(access.purpose()).thenReturn("OPERATIONS");
+                when(access.environment()).thenReturn("LOCAL");
+                rejectSite(defaults, input);
+                rejectSite(candidate, new WorkforceSiteAssignments.GrantInput(site, permission, start, null));
+                rejectSite(candidate, new WorkforceSiteAssignments.GrantInput(site, permission, start, start));
+                when(access.environment()).thenReturn("PRODUCTION");
+                rejectSite(candidate, input);
+                when(access.environment()).thenReturn("TEST");
+                when(access.purpose()).thenReturn("COURIER");
+                rejectSite(candidate, input);
+            }
+            verify(access, times(10)).requireCurrent(holder);
+            verifyNoInteractions(holder.getConnection());
+        } finally { clear(); }
+    }
+
+    private void rejectSite(JdbcWorkforceSiteAssignments adapter, WorkforceSiteAssignments.GrantInput input) {
+        var failure = assertThrows(WorkforceSiteAssignments.Failure.class, () -> adapter.grant(access, input));
+        assertEquals(WorkforceSiteAssignments.Code.VALIDATION_FAILED, failure.code());
+    }
+
+    @Test void pickupReplayMustStillBelongToAnOperationsProfile() throws SQLException {
+        var commands = new JdbcWorkforceCommands(source, authority, protection, () -> false, true);
+        var holder = bind();
+        try {
+            when(context.environment()).thenReturn("TEST");
+            var statement = mock(PreparedStatement.class);
+            when(holder.getConnection().prepareStatement(contains("identity.prepare_workforce_site_change")))
+                    .thenReturn(statement);
+            var records = mock(java.sql.ResultSet.class);
+            var metadata = mock(java.sql.ResultSetMetaData.class);
+            when(metadata.getColumnCount()).thenReturn(1);
+            when(records.getMetaData()).thenReturn(metadata);
+            when(statement.executeQuery()).thenReturn(records);
+            when(records.next()).thenReturn(true, false, true, false);
+            var response = """
+                    {"assignmentId":"%s","purpose":"COURIER","receipt":{"operationId":"%s","targetId":"%s",
+                     "operation":"GRANT_SITE","committedVersion":2,"outcome":"COMMITTED","replayed":true}}
+                    """.formatted(access.assignmentId(), key, account);
+            when(records.getString(1)).thenReturn(response, response.replace("COURIER", "OPERATIONS"));
+            var input = intent("PICKUP_RECEIVING_READ");
+            var failure = assertThrows(StaffAdministration.Failure.class, () -> commands.prepareScope(context, key, input));
+            assertEquals(StaffAdministration.Code.INVALID_ACCOUNT_STATE, failure.code());
+            var original = commands.prepareScope(context, key, input);
+            assertEquals(WorkforceCommands.Purpose.OPERATIONS, original.purpose());
+            assertEquals(access.assignmentId(), original.assignmentId());
+            assertTrue(original.receipt().replayed());
+        } finally { clear(); }
+    }
+
+    @Test void localTestOptInStillRequiresBothOwnerChecksOnTheOriginalConnection() throws SQLException {
+        var commands = new JdbcWorkforceCommands(source, authority, protection, () -> false, true);
+        var assignments = new JdbcWorkforceSiteAssignments(source, true);
+        var holder = bind();
+        try {
+            var connection = holder.getConnection();
+            var statement = mock(PreparedStatement.class);
+            when(connection.prepareStatement(contains("identity.prepare_workforce_site_change"))).thenReturn(statement);
+            when(connection.prepareStatement(contains("dispatch.grant_workforce_site"))).thenReturn(statement);
+            when(statement.executeQuery()).thenThrow(new SQLException("AUTHORITY_REQUIRED", "42501"));
+            when(access.purpose()).thenReturn("OPERATIONS");
+            for (var environment : List.of("LOCAL", "TEST")) {
+                when(access.environment()).thenReturn(environment);
+                when(context.environment()).thenReturn(environment);
+                for (var permission : PICKUP) {
+                    var denied = assertThrows(StaffAdministration.Failure.class,
+                            () -> commands.prepareScope(context, key, intent(permission)));
+                    assertEquals(StaffAdministration.Code.AUTHORITY_REQUIRED, denied.code());
+                    var input = new WorkforceSiteAssignments.GrantInput(site, permission, start, end);
+                    var failure = assertThrows(WorkforceSiteAssignments.Failure.class,
+                            () -> assignments.grant(access, input));
+                    assertEquals(WorkforceSiteAssignments.Code.AUTHORITY_REQUIRED, failure.code());
+                }
+            }
+            verify(authority, times(4)).requireCurrent(context, holder);
+            verify(access, times(4)).requireCurrent(holder);
+            verify(connection, times(4)).prepareStatement(contains("identity.prepare_workforce_site_change"));
+            verify(connection, times(4)).prepareStatement(contains("dispatch.grant_workforce_site"));
+        } finally { clear(); }
+    }
+}

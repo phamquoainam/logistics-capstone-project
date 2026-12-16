@@ -952,6 +952,12 @@ REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
     'invalidForeignDuplicateAndUnavailablePagesFailClosedWithoutInventingWholeShipmentState',
     'requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor',
 ]
+REQUIRED[BASE + 'identity.internal.infrastructure.PickupWorkforceGrantTests'] = [
+    'pickupGrantIsOffByDefaultAndIndependentFromFinance',
+    'dispatchRejectsDisabledCourierForeignEnvironmentAndUnboundedPickupGrant',
+    'pickupReplayMustStillBelongToAnOperationsProfile',
+    'localTestOptInStillRequiresBothOwnerChecksOnTheOriginalConnection',
+]
 REQUIRED[BASE + 'identity.internal.infrastructure.OnwardPoolVerificationTests'] = [
     'committedDeliveryAllowsOnePoolReadAndPreservesTheOriginalFailure',
     'missingProofOrFailedCheckDoesNotStartAnIndependentPoolRead',

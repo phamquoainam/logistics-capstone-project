@@ -15,14 +15,32 @@ import static com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.*
 @Component @Profile("customer")
 public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignments {
     private final DataSource source;private final JdbcTemplate jdbc;
-    public JdbcWorkforceSiteAssignments(DataSource source){this.source=Objects.requireNonNull(source);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(3);}
+    private final boolean pickupReceiving;
+    private static final Set<String> LEGACY_SITE_PERMISSIONS = Set.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","LINEHAUL_TRIP_READ","TRANSFER_HANDOVER","LINEHAUL_HANDOVER","LINEHAUL_TRANSPORT","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM","LINEHAUL_INCIDENT_REPORT","TRANSFER_INCIDENT_READ","TRANSFER_INCIDENT_HANDLE","TRANSFER_REROUTE");
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public JdbcWorkforceSiteAssignments(DataSource source) { this(source, false); }
+    public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving) {
+        this.source = Objects.requireNonNull(source);
+        this.pickupReceiving = pickupReceiving;
+        jdbc = new JdbcTemplate(source);
+        jdbc.setQueryTimeout(3);
+    }
+
+    private boolean sitePermission(Access access, String permission) {
+        if (LEGACY_SITE_PERMISSIONS.contains(permission)) return true;
+        if (!pickupReceiving || !("PICKUP_RECEIVING_READ".equals(permission)
+                || "PICKUP_RECEIVING_CONFIRM".equals(permission)) || !"OPERATIONS".equals(access.purpose())) return false;
+        String environment = access.environment();
+        return "LOCAL".equals(environment) || "TEST".equals(environment);
+    }
     private Object current(Access access){Object resource=TransactionSynchronizationManager.getResource(source);if(resource==null||!TransactionSynchronizationManager.isActualTransactionActive())throw new Failure(SERVICE_UNAVAILABLE);access.requireCurrent(resource);return resource;}
     public List<Grant> list(Access access){
         Object resource=current(access);UUID target=access.accountId();jdbc.query("SELECT pg_advisory_xact_lock_shared(730021,1)",r->{});var rows=rows(target);current(access);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){public void beforeCommit(boolean readOnly){if(TransactionSynchronizationManager.getResource(source)!=resource||!rows.equals(rows(target)))throw new Failure(AUTHORITY_REQUIRED);}});return rows;
     }
     public Grant grant(Access access,GrantInput input){
-        current(access);if(input==null||input.siteId()==null||input.permission()==null||!Set.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","LINEHAUL_TRIP_READ","TRANSFER_HANDOVER","LINEHAUL_HANDOVER","LINEHAUL_TRANSPORT","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM","LINEHAUL_INCIDENT_REPORT","TRANSFER_INCIDENT_READ","TRANSFER_INCIDENT_HANDLE","TRANSFER_REROUTE").contains(input.permission())||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))throw new Failure(VALIDATION_FAILED);
+        current(access);if(input==null||input.siteId()==null||input.permission()==null||!sitePermission(access, input.permission())||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))throw new Failure(VALIDATION_FAILED);
         try{jdbc.queryForObject("SELECT dispatch.grant_workforce_site(?,?,?,?,?,?,?,?,?)",Object.class,access.actorId(),access.realmId(),access.operationId(),access.accountId(),access.assignmentId(),input.siteId(),input.permission(),Timestamp.from(input.effectiveFrom()),Timestamp.from(input.effectiveTo()));current(access);return get(access);}
         catch(DataAccessException failure){throw translate(failure);}
     }
