@@ -2015,6 +2015,18 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'successfulStationWorkRetainsPrivateCommitCheckOnly',
     'disabledProductionAndMissingPhysicalTransactionDenyBeforeAnyDatabaseOrWork',
 ]
+REQUIRED[BASE + 'workflow.internal.PickupReceivingWorkflowTests'] = [
+    'confirmationPinsOpsAndResolvesStationFromTheNetworkOnlyUnderChange',
+    'scanRejectsForeignResourcesWrongPurposeRevisionSiteAndLostLocks',
+    'staleStationOrLateSessionRevocationCannotAuthorizeTracking',
+    'recoveryOnlyUsesTheClerksOriginalKeyWithoutNewWriteAuthority',
+    'readOperationsDoNotIssueConfirmationOrSurviveTheCallback',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupStationReceivingTests'] = [
+    'stationResultsExposeOnlyTheSelectedBatchItemsAndReceiptSummary',
+    'scanBindsTheAdmittedActorAndNeverPassesTrackingToTheScanPath',
+    'confirmAndRecoveryReturnTheSameReceiptWithoutReissuingTracking',
+]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupReceivingSourceTests'] = [
     'collectedLoadUsesTheCommittedProofAndTheOriginalClerksScanBindings',
     'aCollectedParcelNeverSynthesizesAnAbsentStationScan',
