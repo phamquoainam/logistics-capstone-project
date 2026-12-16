@@ -148,7 +148,7 @@ export class PickupScanQueue {
       try { return await ack(await lookup(token, ticket.lookup)); }
       catch (error) {
         if (!(error instanceof CourierApiError && error.fromHttpResponse && error.status === 404
-          && error.code === 'RESOURCE_NOT_FOUND')) throw error;
+          && error.code === 'RESOURCE_NOT_FOUND' && deliveryUuid(error.requestId))) throw error;
       }
       check();
       // A conflict can be reconciled by receipt, never replayed over a newer state.
@@ -161,8 +161,23 @@ export class PickupScanQueue {
       const parcel = current.parcels.find(item => item.parcelId === ticket.lookup.parcelId);
       if (!parcel) return conflict('CHANGED');
       if (parcel.scanId !== null) return conflict('SCANNED');
+      // A second screen can reconcile or lose authority while this detail is in flight.
+      // Re-read the durable attempt before sending. Keep HTTP outside the SQLite transaction.
+      const latest = await this.journal.change(owner, rows => {
+        check();
+        refresh(rows, Date.now());
+        const row = rows.find(r => r.lookup.operationKey === key && r.stationId === station);
+        if (!row || row.attempts !== ticket.attempts || row.lastAttempt !== ticket.lastAttempt
+          || row.created !== ticket.created || JSON.stringify(row.lookup) !== JSON.stringify(ticket.lookup))
+          throw new Error('PICKUP_SYNC_SUPERSEDED');
+        if (row.outcome.state !== 'PENDING_SYNC') return status(row);
+        if (JSON.stringify(row.payload) !== JSON.stringify(ticket.payload)) invalid();
+        return null;
+      });
+      check();
+      if (latest) return latest;
       const now = Date.now();
-      if (now < ticket.created || now - ticket.created >= day) return conflict('EXPIRED');
+      if (now < (ticket.lastAttempt ?? ticket.created) || now - ticket.created >= day) return conflict('EXPIRED');
       return await ack(await write(token, ticket.lookup, command));
     } catch (error) {
       check();

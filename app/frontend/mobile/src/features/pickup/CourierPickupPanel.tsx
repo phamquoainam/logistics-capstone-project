@@ -248,9 +248,14 @@ export function CourierPickupPanel({ service, sites }: Props) {
     {view.error && <Text accessibilityRole="alert" style={styles.error}>{view.error}</Text>}
     {!view.rows.length && <Text style={styles.text}>Chưa có lượt quét được lưu.</Text>}
     {view.rows.map((row, index) => <View style={styles.row} key={row.lookup.operationKey}>
-      <Text style={styles.code}>Lượt quét {index + 1} · Kiện …{row.lookup.parcelId.slice(-6)}</Text>
-      <Text style={styles.label}>{station(row.stationId)} · {new Date(row.created).toLocaleString('vi-VN')}</Text>
-      <Text style={styles.code}>Mã thao tác {row.lookup.operationKey}</Text>
+      {row.outcome.state === 'CONFLICT' ? <>
+        <Text style={styles.label}>Lượt quét {index + 1} cần đối soát</Text>
+        <Text style={styles.text}>Đã lưu trên máy lúc {new Date(row.created).toLocaleString('vi-VN')}</Text>
+      </> : <>
+        <Text style={styles.code}>Lượt quét {index + 1} · Kiện …{row.lookup.parcelId.slice(-6)}</Text>
+        <Text style={styles.label}>{station(row.stationId)} · {new Date(row.created).toLocaleString('vi-VN')}</Text>
+        <Text style={styles.code}>Mã thao tác {row.lookup.operationKey}</Text>
+      </>}
       <Text style={styles.code}>Số lần đối soát {row.attempts}</Text>
       {row.outcome.state === 'ACK' ? <Text accessibilityLiveRegion="polite" style={styles.text}>
         Máy chủ đã ghi nhận quét lúc {new Date(row.outcome.recordedAt).toLocaleString('vi-VN')}</Text> : <>

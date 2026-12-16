@@ -1,5 +1,6 @@
 import { pickupScanJournal } from '../src/platform/secure-storage/pickupScanJournal';
 import { PickupScanQueue } from '../src/features/pickup/pickupScanQueue';
+import { CourierApiError } from '../src/platform/api/courierNativeApi';
 import type { PickupSelection } from '../src/features/pickup/courierPickup';
 
 // Execute the production SQL and AES-GCM round-trip on Node. Expo bindings and
@@ -68,7 +69,43 @@ const save = () => new PickupScanQueue(pickupScanJournal).enqueue(owner, task, {
 }, { kind: 'SCAN', body }, () => {});
 const dump = () => JSON.stringify(mockDb.prepare('SELECT * FROM scans').all());
 afterAll(() => mockDb.close());
-afterEach(() => { mockDb.exec('DROP TABLE IF EXISTS scans'); mockKeys.clear(); });
+afterEach(() => { jest.restoreAllMocks(); mockDb.exec('DROP TABLE IF EXISTS scans'); mockKeys.clear(); });
+
+it('rechecks encrypted SQLite after a newer instance finds the server receipt during a delayed task read', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+  const { lookup } = await save();
+  const receipt = { ...lookup, scanId: id(9), recordedAt: '2026-12-16T01:05:00Z' };
+  let entered!: () => void, release!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  const read = jest.fn(async () => receipt).mockRejectedValueOnce(new CourierApiError({
+    fromHttpResponse: true, status: 404, code: 'RESOURCE_NOT_FOUND', requestId: id(12),
+  }));
+  const write = jest.fn(async () => receipt);
+  const sync = () => new PickupScanQueue(pickupScanJournal).sync(owner, task.stationId, lookup.operationKey, {
+    recoverCourierPickup: read, commandCourierPickup: write,
+    getCourierPickupDetail: async () => {
+      entered();
+      await paused;
+      return { ...task, shipmentId: id(4), parcels: [{ parcelId: id(5), scanId: null }],
+        pickupAddress: { addressLine: 'Synthetic', locality: 'Ward', administrativeArea: 'Province' } };
+    },
+  }, 'test-access', () => {});
+  const previous = sync();
+  await started;
+  clock.mockReturnValue(1800000002000);
+  await expect(sync()).resolves.toMatchObject({ attempts: 2, outcome: { state: 'ACK', scanId: id(9) } });
+  const sealed = dump();
+  release();
+  await expect(previous).rejects.toThrow('PICKUP_SYNC_SUPERSEDED');
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(write).not.toHaveBeenCalled();
+  expect(dump()).toBe(sealed);
+  await pickupScanJournal.change(owner, rows => {
+    expect(rows).toEqual([expect.objectContaining({ lookup, payload: null, attempts: 2,
+      outcome: { state: 'ACK', scanId: id(9), recordedAt: receipt.recordedAt } })]);
+  });
+});
 
 it('persists one sealed scan across instances and isolates accounts and origins', async () => {
   const results = await Promise.allSettled([save(), save()]);

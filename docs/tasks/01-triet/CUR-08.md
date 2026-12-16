@@ -135,6 +135,10 @@ Node 24.13.0 · typecheck, ESLint, Jest 404/404 và trust 29/29 đạt. Hai ca d
 
 Đã kiểm thêm ở a595dc74. Gradle debugRuntimeClasspath phân giải expo.modules.sqlite 57.0.7 qua project Expo. AAR chứa x86_64 và arm64-v8a, SHA-256 `f9037ca314a4344b39e5a2590c4b9187ef923be330dab351e36f238fdc158c36`. TypeScript, ESLint, trust 29/29, Jest 406/406 và export Hermes đạt. [Đối chứng Business](CUR-05.md#đối-soát-biên-nhận-trên-mobile) xác minh hành vi tra khóa và phát lại phía server trong tiến trình. Còn kiểm SQLite, khóa và đồng bộ trên Android thật.
 
+Hai lần đối soát cùng mã thao tác có thể chồng nhau khi lần đầu chờ mạng lâu hơn khoảng chờ thử lại. Đã tái hiện lỗi lần đầu vẫn gọi POST sau khi lần sau nhận 403 trong Jest. Trước khi gửi, ứng dụng đọc lại bản ghi trong giao dịch SQLite, kiểm đúng lần thử, nội dung, hạn và trạng thái PENDING_SYNC. Nếu một lần mới hơn đã nhận biên nhận hoặc bị từ chối, lần cũ dừng. Khi có xung đột, màn hình chỉ hiện số thứ tự, thời điểm lưu, số lần thử, lý do và nút tra biên nhận gốc. Không lộ mã kiện, trạm và mã thao tác. Giữ nguyên quyền quyết định và kiểm tra cuối trong giao dịch phía máy chủ.
+
+TypeScript, ESLint, Jest 409/409 và trust 29/29 đạt. [Hai ca quyền và giao diện](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx) đã thất bại trước sửa và đạt sau sửa. [Ca hai phiên bản hàng đợi](../../../app/frontend/mobile/__tests__/PickupScanJournal.test.tsx) trên Node dùng SQLite và AES-GCM, xác minh biên nhận mới giữ nguyên, payload đã xóa và lần đọc chậm không gửi thêm SCAN. SHA-256 log Jest `7f00be49f20e9b7f269ce24f756b64f5b3fbcac74c6cd0c986c99665dfc5bca2`. Chưa nghiệm thu mất mạng hoặc thu hồi trên APK.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

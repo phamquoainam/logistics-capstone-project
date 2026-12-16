@@ -193,6 +193,25 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(5);
   });
 
+  it('keeps the conflict but hides parcel and operation references when sync loses access', async () => {
+    const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
+    await fireEvent.press(screen.getByText('Quét để gửi sau'));
+    await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+    mockLabels.mockResolvedValueOnce([label(5)]);
+    await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+    await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
+    await screen.findByText(/Chờ đồng bộ/);
+    fetchImpl.mockImplementationOnce(client(rejected('AUTHORITY_REQUIRED'), 'no-store', '"1"', 403).fetchImpl);
+    await fireEvent.press(screen.getByText('Kiểm tra và đồng bộ'));
+    await screen.findByText(/chưa có quyền xem/);
+    await fireEvent.press(screen.getByText('Hàng đợi quét nhãn'));
+    expect(await screen.findByText(/Quyền truy cập đã thay đổi/)).toBeOnTheScreen();
+    expect(screen.queryAllByText(/Kiện …|Mã thao tác|Station ·|Địa chỉ lấy hàng/)).toHaveLength(0);
+    expect(screen.queryByText('Kiểm tra và đồng bộ')).toBeNull();
+    expect(screen.getByText('Tra biên nhận gốc')).toBeOnTheScreen();
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
   it('requires one unscanned label from the assignment and cleanup before posting', async () => {
     const { screen, fetchImpl } = await mount();
     expect(screen.queryByText('Xác nhận đã lấy')).toBeNull();
@@ -744,6 +763,24 @@ describe('CUR-05 command receipts', () => {
       await expect(sync(open())).resolves.toMatchObject({ attempts: 2, outcome: { state: 'CONFLICT', reason } });
       expect(fetchImpl).toHaveBeenCalledTimes(5);
     }
+  });
+
+  it('stops a delayed detail from posting after a newer sync has already recorded a denial', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const { save, sync, open, missing, fetchImpl } = await offline();
+    await save();
+    let entered!: () => void, release!: (result: Response) => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    missing().mockImplementationOnce(() => new Promise<Response>(resolve => { release = resolve; entered(); }));
+    const slow = sync();
+    await started;
+    clock.mockReturnValue(1800000002000);
+    fetchImpl.mockImplementationOnce(client(rejected('AUTHORITY_REQUIRED'), 'no-store', '"1"', 403).fetchImpl);
+    await expect(sync(open())).rejects.toMatchObject({ status: 403 });
+    release(await client(response()).fetchImpl());
+    await expect(slow).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: 'POST' }));
+    await expect(open().queued()).resolves.toMatchObject([{ attempts: 2, outcome: { state: 'CONFLICT', reason: 'DENIED' } }]);
   });
 
   it('never writes after a proxy miss, revoked site, competing scan or expired payload', async () => {
