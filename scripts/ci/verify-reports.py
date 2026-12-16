@@ -1133,6 +1133,10 @@ REQUIRED[BASE + 'workflow.internal.PickupSlotSelectionTests'] = [
     'deniesMissingFutureOrExpiringCoverageAndInactiveOffer',
     'staleSlotOrChangedTimezoneCannotReuseTheDecision',
     'recheckRequiresExactCoverageAndStationVersionsFromOrders',
+    'senderChangesRequireVerifiedAbsenceForThisRequestRevision',
+    'assignmentOrLostSourceBlocksBothSenderActionsOnRecheck',
+    'rescheduleRechecksStationServiceCoverageAndTimeWithoutEditingTheBooking',
+    'reschedulingCannotRewriteOrDowngradeTheOriginalSlotRevision',
 ]
 REQUIRED[BASE + 'pricing.internal.domain.PickupQuoteSnapshotTests'] = [
     'explicitZeroUsesTheOriginalTransportTariff',

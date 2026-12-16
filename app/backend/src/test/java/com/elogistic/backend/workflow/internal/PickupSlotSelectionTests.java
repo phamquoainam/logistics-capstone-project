@@ -4,6 +4,8 @@ import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.*;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import com.elogistic.backend.workflow.internal.PickupRequestChanges.History;
+import com.elogistic.backend.workflow.internal.PickupRequestChanges.Observation;
 import com.elogistic.backend.workflow.internal.PickupSlotSelection.Offer;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -12,6 +14,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+import static com.elogistic.backend.workflow.internal.PickupRequestChanges.beforeAssignment;
+import static com.elogistic.backend.workflow.internal.PickupRequestChanges.reschedule;
 import static com.elogistic.backend.workflow.internal.PickupSlotSelection.select;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -90,5 +94,72 @@ class PickupSlotSelectionTests {
         var oldCoverage = new Ref(coverage.id(), coverage.version() - 1);
         assertFalse(decision.matches(new Snapshot(request, booking, coverage, oldSite, slot, parcels)));
         assertFalse(decision.matches(new Snapshot(request, booking, oldCoverage, station, slot, parcels)));
+    }
+
+    private Snapshot scheduled(Ref request) {
+        var booking = new Booking(ref(), randomUUID(), randomUUID());
+        var previous = new Slot(ref(), now, now.plusSeconds(1200), slot.zone());
+        return new Snapshot(request, booking, coverage, station, previous,
+                List.of(new Binding(randomUUID(), booking.shipmentId())));
+    }
+
+    private static Current confirmed(Snapshot s) {
+        return new Current(s, s.booking(), s.parcels());
+    }
+
+    @Test void senderChangesRequireVerifiedAbsenceForThisRequestRevision() {
+        var request = ref();
+        var s = scheduled(request);
+        var current = confirmed(s);
+        var free = new Observation(s, History.NEVER_ASSIGNED);
+        assertTrue(beforeAssignment(request, current, free));
+        assertFalse(beforeAssignment(ref(), current, free));
+        assertFalse(beforeAssignment(new Ref(request.id(), 1), current, free));
+        assertFalse(beforeAssignment(request, current, null));
+        assertFalse(beforeAssignment(request, current, new Observation(null, History.NEVER_ASSIGNED)));
+        assertFalse(beforeAssignment(request, current, new Observation(s, null)));
+        assertFalse(beforeAssignment(request, current, new Observation(scheduled(request), History.NEVER_ASSIGNED)));
+        assertFalse(beforeAssignment(request, new Cancelled(request), free));
+        assertFalse(beforeAssignment(request, null, free));
+        for (var state : Unavailable.values()) assertFalse(beforeAssignment(request, state, free));
+    }
+
+    @Test void assignmentOrLostSourceBlocksBothSenderActionsOnRecheck() {
+        var s = scheduled(ref());
+        var current = confirmed(s);
+        assertTrue(reschedule(s.request(), current, new Observation(s, History.NEVER_ASSIGNED),
+                route, published, slot, offer, now).isPresent());
+        for (var status : List.of(History.ASSIGNED, History.UNAVAILABLE)) {
+            var changed = new Observation(s, status);
+            assertFalse(beforeAssignment(s.request(), current, changed));
+            assertTrue(reschedule(s.request(), current, changed, route, published, slot, offer, now).isEmpty());
+        }
+    }
+
+    @Test void rescheduleRechecksStationServiceCoverageAndTimeWithoutEditingTheBooking() {
+        var s = scheduled(ref());
+        var current = confirmed(s);
+        var free = new Observation(s, History.NEVER_ASSIGNED);
+        var elsewhere = offer(List.of(site(ref(), "A", "08:00-09:00")), 1);
+        assertTrue(reschedule(s.request(), current, free, route, published, slot, elsewhere, now).isEmpty());
+        assertTrue(reschedule(s.request(), current, free, route, null, slot, offer, now).isEmpty());
+        assertTrue(reschedule(s.request(), current, free, route, published, slot, offer, slot.end()).isEmpty());
+        var different = new BookedService("V1", "OTHER", "A", "B");
+        assertTrue(reschedule(s.request(), current, free, different, published, slot, offer, now).isEmpty());
+        var next = reschedule(s.request(), current, free, route, published, slot, offer, now).orElseThrow();
+        assertEquals(station, next.station());
+        assertEquals(slot, next.slot());
+        assertNotEquals(next.slot(), current.snapshot().slot());
+        assertEquals(s, current.snapshot());
+    }
+
+    @Test void reschedulingCannotRewriteOrDowngradeTheOriginalSlotRevision() {
+        var s = scheduled(ref());
+        for (long version : List.of(1L, 2L, 3L)) {
+            var replacement = new Slot(new Ref(s.slot().ref().id(), version), slot.start(), slot.end(), slot.zone());
+            var changed = new Offer("V1", "A", "ROAD", replacement, now, null, 1, List.of(open));
+            assertEquals(version == 3, reschedule(s.request(), confirmed(s), new Observation(s, History.NEVER_ASSIGNED),
+                    route, published, replacement, changed, now).isPresent());
+        }
     }
 }
