@@ -13,14 +13,26 @@ export const workforceSitePermissions = {
   PICKUP_RECEIVING_READ: 'Xem hàng lấy về trạm và biên nhận',
   PICKUP_RECEIVING_CONFIRM: 'Quét và xác nhận hàng lấy về trạm',
 } as const;
-export type WorkforceSitePermission = keyof typeof grantableSitePermissions;
-export function workforcePermissionsForPurpose(purpose: WorkforcePurpose): [WorkforceSitePermission, string][] {
+export type WorkforceSitePermission = keyof typeof workforceSitePermissions;
+export function workforcePermissionsForPurpose(purpose: WorkforcePurpose, pickupReceiving = false): [WorkforceSitePermission, string][] {
   if (purpose !== 'OPERATIONS' && purpose !== 'COURIER') return [];
   const courierOnly = new Set(['LINEHAUL_TRIP_READ', 'LINEHAUL_HANDOVER', 'LINEHAUL_TRANSPORT', 'DELIVERY_LOAD_CONFIRM', 'DELIVERY_CONFIRM', 'LINEHAUL_INCIDENT_REPORT']);
-  return (Object.entries(grantableSitePermissions) as [WorkforceSitePermission, string][]).filter(([code]) =>
+  const options = pickupReceiving && purpose === 'OPERATIONS' ? workforceSitePermissions : grantableSitePermissions;
+  return (Object.entries(options) as [WorkforceSitePermission, string][]).filter(([code]) =>
     purpose === 'COURIER' ? code === 'SITE_READ' || courierOnly.has(code) || code === 'DELIVERY_ASSIGNMENT_READ' : !courierOnly.has(code));
 }
 export type WorkforceSiteGrant = { id: string; accountId: string; siteId: string; permission: keyof typeof workforceSitePermissions; state: 'ACTIVE' | 'REVOKED'; effectiveFrom: string; effectiveTo: string; version: number };
+// A warning about effective access, never an implicit grant or an authorization decision.
+export function pickupDependencies(permission: WorkforceSitePermission, staffId: string, siteId: string,
+  from: number, to: number, grants: WorkforceSiteGrant[]): string[] {
+  if (permission !== 'PICKUP_RECEIVING_READ' && permission !== 'PICKUP_RECEIVING_CONFIRM') return [];
+  const required: WorkforceSitePermission[] = ['SITE_READ'];
+  if (permission === 'PICKUP_RECEIVING_CONFIRM') required.push('PICKUP_RECEIVING_READ');
+  return required.filter(code => !grants.some(row => row.accountId === staffId && row.siteId === siteId
+    && row.permission === code && row.state === 'ACTIVE' && Date.parse(row.effectiveFrom) <= from
+    && Date.parse(row.effectiveTo) >= to)).map(code => workforceSitePermissions[code]);
+}
+
 export function workforceGrantStatus(grant: WorkforceSiteGrant, now: number): string {
   if (grant.state === 'REVOKED') return 'Đã thu hồi';
   if (now < Date.parse(grant.effectiveFrom)) return 'Chưa có hiệu lực';

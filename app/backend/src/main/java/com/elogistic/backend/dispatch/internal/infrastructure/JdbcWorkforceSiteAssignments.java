@@ -1,6 +1,9 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
+import com.elogistic.backend.dispatch.api.PickupStationReceiving;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.env.Environment;
 import java.sql.*;
 import java.util.*;
 import javax.sql.DataSource;
@@ -20,6 +23,12 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
     private static final Set<String> LEGACY_SITE_PERMISSIONS = Set.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","LINEHAUL_TRIP_READ","TRANSFER_HANDOVER","LINEHAUL_HANDOVER","LINEHAUL_TRANSPORT","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM","LINEHAUL_INCIDENT_REPORT","TRANSFER_INCIDENT_READ","TRANSFER_INCIDENT_HANDLE","TRANSFER_REROUTE");
 
     @org.springframework.beans.factory.annotation.Autowired
+    public JdbcWorkforceSiteAssignments(DataSource source, Environment environment,
+                                         ObjectProvider<PickupStationReceiving> receiving) {
+        this(source, "true".equals(environment.getProperty("identity.workforce-management.enabled"))
+                && "true".equals(environment.getProperty("identity.workforce-management.pickup-receiving-enabled"))
+                && receiving.getIfUnique() != null);
+    }
     public JdbcWorkforceSiteAssignments(DataSource source) { this(source, false); }
     public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving) {
         this(source, pickupReceiving, false);

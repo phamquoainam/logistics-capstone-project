@@ -194,6 +194,37 @@ class PickupWorkforceGrantTests {
         } finally { clear(); }
     }
 
+    @Test void springGrantAdapterRequiresAnEnabledStationProviderAndAnExplicitWorkforceSwitch() throws SQLException {
+        var holder = bind();
+        try {
+            var env = new org.springframework.mock.env.MockEnvironment()
+                    .withProperty("identity.workforce-management.enabled", "true");
+            var factory = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
+            var type = com.elogistic.backend.dispatch.api.PickupStationReceiving.class;
+            var provider = factory.getBeanProvider(type);
+            var name = "identity.workforce-management.pickup-receiving-enabled";
+            when(access.environment()).thenReturn("TEST");
+            when(access.purpose()).thenReturn("OPERATIONS");
+            var input = new WorkforceSiteAssignments.GrantInput(site, "PICKUP_RECEIVING_READ", start, end);
+            env.setProperty(name, "true");
+            rejectSite(new JdbcWorkforceSiteAssignments(source, env, provider), input);
+            factory.registerSingleton("receiving", mock(type));
+            env.setProperty(name, "false");
+            rejectSite(new JdbcWorkforceSiteAssignments(source, env, provider), input);
+            verifyNoInteractions(holder.getConnection());
+            env.setProperty(name, "true");
+            var candidate = new JdbcWorkforceSiteAssignments(source, env, provider);
+            var statement = mock(PreparedStatement.class);
+            when(holder.getConnection().prepareStatement(contains("dispatch.grant_workforce_site"))).thenReturn(statement);
+            when(statement.executeQuery()).thenThrow(new SQLException("AUTHORITY_REQUIRED", "42501"));
+            var denied = assertThrows(WorkforceSiteAssignments.Failure.class, () -> candidate.grant(access, input));
+            assertEquals(WorkforceSiteAssignments.Code.AUTHORITY_REQUIRED, denied.code());
+            when(access.purpose()).thenReturn("COURIER");
+            rejectSite(candidate, input);
+            verify(statement, times(1)).executeQuery();
+        } finally { clear(); }
+    }
+
     @Test void localTestOptInStillRequiresBothOwnerChecksOnTheOriginalConnection() throws SQLException {
         var commands = new JdbcWorkforceCommands(source, authority, protection, () -> false, true);
         var assignments = new JdbcWorkforceSiteAssignments(source, true);

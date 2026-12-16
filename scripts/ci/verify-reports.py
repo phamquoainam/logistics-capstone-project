@@ -882,7 +882,10 @@ REQUIRED[BASE + 'identity.internal.ProductionCourierConfigurationTests'] = ['nat
 COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
 
-REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
+REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = [
+    'workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding',
+    'stationGrantManagementRequiresSeparateOptInAndValidReceiving',
+]
 WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound', 'stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory', 'workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
@@ -960,6 +963,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.PickupWorkforceGrantTests'] = 
     'pickupReplayMustStillBelongToAnOperationsProfile',
     'collectionGrantsSeparateOperationsFromCourierAndRemainOffByDefault',
     'collectionReplayRequiresTheOriginalPurposeOnAllFourPermissions',
+    'springGrantAdapterRequiresAnEnabledStationProviderAndAnExplicitWorkforceSwitch',
     'localTestOptInStillRequiresBothOwnerChecksOnTheOriginalConnection',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.OnwardPoolVerificationTests'] = [
