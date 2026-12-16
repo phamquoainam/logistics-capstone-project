@@ -11,6 +11,7 @@ import com.elogistic.backend.orders.api.BusinessShipments;
 import com.elogistic.backend.orders.api.FreshPickupBookings;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.PilotShipments;
+import com.elogistic.backend.orders.api.SenderPickupRequests;
 import com.elogistic.backend.orders.api.ShippingDrafts;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.pricing.api.BusinessQuotes;
@@ -44,6 +45,7 @@ public final class PickupBookingWorkflow {
     }
 
     private final PickupPolicy policy;
+    private final SenderPickupRequests amendments;
     private final DataSource source;
     private final OperationsCoverageReads coverage;
     private final CarrierNetworkReads network;
@@ -53,7 +55,9 @@ public final class PickupBookingWorkflow {
 
     PickupBookingWorkflow(DataSource source, OperationsCoverageReads coverage, CarrierNetworkReads network,
                           FreshPickupBookings requests, FreshDeliveryBaselineWorkflow delivery,
-                          PickupAssignmentHistory.Factory history, PickupPolicy policy) {
+                          PickupAssignmentHistory.Factory history, PickupPolicy policy,
+                          SenderPickupRequests amendments) {
+        this.amendments = Objects.requireNonNull(amendments);
         this.policy = Objects.requireNonNull(policy);
         this.source = Objects.requireNonNull(source);
         this.coverage = Objects.requireNonNull(coverage);
@@ -84,19 +88,65 @@ public final class PickupBookingWorkflow {
         var service = sender.requireRoute(resource, draft, route);
         if (rules == null || !policy.tariffVersion().equals(rules.version())
                 || !policy.service().equals(service.serviceCode())) throw unavailable();
+        return schedule(sender,sender,service,page,null);
+    }
+
+    Schedule schedule(OperationsCoverageReads.ScheduleAccess sender, CarrierNetworkReads.Access access,
+                      BookedService service, int page, Snapshot current) {
+        var resource = joined();
         var schedule = coverage.schedule(sender, service, policy.environment(), page);
         if (schedule == null || schedule.observedAt().isBefore(policy.startsAt())
                 || !schedule.observedAt().isBefore(policy.endsAt())) throw unavailable();
-        var candidates = PickupSlotSelection.candidates(service, schedule, network, sender);
+        var candidates = PickupSlotSelection.candidates(service, schedule, network, access,
+                current == null ? null : current.station().id());
         var refs = candidates.stream().map(Slot::ref).toList();
-        var available = requests.vacancies(resource, policy.environment(), policy.version(), refs, (current, slot) -> {
-            if (current != resource || !refs.contains(slot)) throw unavailable();
-            sender.requireService(current, service);
+        var available = requests.vacancies(resource, policy.environment(), policy.version(), refs, (physical, slot) -> {
+            if (physical != resource || !refs.contains(slot)) throw unavailable();
+            sender.requireService(physical, service);
         });
         sender.requireService(resource, service);
-        return new Schedule(candidates.stream().filter(s -> available.contains(s.ref()))
+        return new Schedule(candidates.stream().filter(s -> current == null
+                        ? available.contains(s.ref()) : current.slot().ref().id().equals(s.ref().id())
+                        ? s.ref().version() > current.slot().ref().version() : available.contains(s.ref()))
                 .map(s -> new Window(s.ref().id(), s.ref().version(), s.start(), s.end(), s.zone().getId()))
                 .toList(), page, schedule.hasMore());
+    }
+
+    public PickupManagement manage(ShippingDrafts.Access actor, PilotShipments.Shipment shipment) {
+        var quote = shipment.quote();
+        var sender = new SenderPickupRequests.Sender(shipment.accountId(),null,null,
+                new Booking(new Ref(shipment.draftId(),shipment.draftVersion()),quote.id(),shipment.id()));
+        return management(sender,quote.pickupSelection(),quote.route(),() -> {
+            actor.requireCurrent();
+            if (!actor.accountId().equals(shipment.accountId())) throw PickupManagement.denied();
+        });
+    }
+
+    public PickupManagement manage(BusinessPreparations.Access actor, BusinessShipments.Shipment shipment) {
+        var quote = shipment.quote();
+        var sender = new SenderPickupRequests.Sender(shipment.creatorAccountId(),shipment.organizationId(),
+                shipment.facilityId(),new Booking(new Ref(quote.preparationId(),quote.preparationVersion()),
+                        quote.id(),shipment.id()));
+        return management(sender,quote.pickupSelection(),quote.route(),() -> {
+            actor.requireCurrent();
+            var scope = actor.scope();
+            scope.requireCurrent();
+            if (!actor.actorAccountId().equals(sender.actor())
+                    || !scope.context().organizationId().equals(sender.organization())
+                    || !scope.permits("shipment.draft.read",sender.facility())
+                    || !scope.permits("shipment.book",sender.facility())) throw PickupManagement.denied();
+            scope.requireActiveFacility(sender.facility());
+        });
+    }
+
+    private PickupManagement management(SenderPickupRequests.Sender sender, PickupSelection selection,
+                                        PilotQuotes.Route route, Runnable admission) {
+        admission.run();
+        if (selection == null || route.dropOffCode()!=null) throw PickupManagement.denied();
+        if (!policy.version().equals(selection.policyVersion()) || !policy.service().equals(selection.serviceCode())
+                || !policy.environment().equals(selection.environment())) throw unavailable();
+        return new PickupManagement(this,source,joined(),amendments,history,coverage,network,requests,
+                sender,selection,route,admission);
     }
 
     public PilotQuotes.Access pricing(ShippingDrafts.Access actor, ShippingDrafts.Draft draft,

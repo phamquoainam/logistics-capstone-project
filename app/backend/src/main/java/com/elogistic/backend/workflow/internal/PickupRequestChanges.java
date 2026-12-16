@@ -45,14 +45,17 @@ final class PickupRequestChanges {
             Instant serverNow) {
         if (!(orders instanceof Current current) || requested == null
                 || !beforeAssignment(expected, current, dispatch, access)) return Optional.empty();
-        var original = current.snapshot();
-        var previous = original.slot().ref();
-        if (requested.ref().id().equals(previous.id()) && requested.ref().version() <= previous.version())
-            return Optional.empty();
         return PickupSlotSelection.select(booked, published, requested, offer, serverNow)
-                .filter(next -> next.station().id().equals(original.station().id()))
-                .flatMap(next -> nextRevision(original.request()).map(revision ->
-                        new Snapshot(revision, original.booking(), next.coverage(), next.station(),
-                                next.slot(), original.parcels())));
+                .flatMap(next -> replacement(current.snapshot(),next));
+    }
+
+    static Optional<Snapshot> replacement(Snapshot original, PickupSlotSelection.Decision next) {
+        var previous = original.slot().ref();
+        var requested = next.slot().ref();
+        if (!next.station().id().equals(original.station().id())
+                || requested.id().equals(previous.id()) && requested.version() <= previous.version())
+            return Optional.empty();
+        return nextRevision(original.request()).map(revision -> new Snapshot(revision, original.booking(),
+                next.coverage(), next.station(), next.slot(), original.parcels()));
     }
 }

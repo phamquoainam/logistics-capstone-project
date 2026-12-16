@@ -119,7 +119,7 @@ async function shippingFixture(context: BrowserContext, lostBooking = false, exp
       expect(req.headers()['if-match']).toBe('"v1"'); expect(req.headers()['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/); if (!pickup) expect(req.postDataJSON()).toEqual({ originCode: 'SIM-A1', destinationCode: 'SIM-A2', ordinaryGoodsConfirmed: true }); return reply({ quote: pickup ? { ...quote, route: { ...routeData, dropOffCode: null } } : quote,
       ...(pickup ? { pickup: { ...time, surchargeVnd: 0 } } : {}), usable: true, serverTime: new Date(now).toISOString() }, 201);
     }
-    const record = () => { const body = structuredClone(api.body()); for (const k of ['sender', 'recipient']) body[k] = { ...(body[k] as object), phone: '+84901234567' }; return { simulation: true, shipment: { id: sid, organizationId: organizationA, facilityId: null, creatorAccountId: account, code: 'AP-SIM-' + sid.replaceAll('-', ''), preparationId: id, preparationVersion: 1, bookingState: 'CONFIRMED', carrierState: 'NOT_ACCEPTED', input: { ...body, instructions: null }, quote: { ...quote, consumedBy: sid }, totalVnd: 25000, createdAt: new Date(now).toISOString(), parcels: [{ id: qid, parcelNumber: 1, facts: (body.parcels as object[])[0] }] }, obligation: { id: qid, organizationId: organizationA, facilityId: null, shipmentId: sid, quoteId: qid, amountVnd: 25000, currency: 'VND', state: 'UNPAID', payer: 'SENDER', method: 'CASH_ON_HANDOVER', policyVersion: 'BR13-BUSINESS-LOCAL-01', createdAt: new Date(now).toISOString() } }; };
+    const record = () => { const body = structuredClone(api.body()); for (const k of ['sender', 'recipient']) body[k] = { ...(body[k] as object), phone: '+84901234567' }; return { simulation: true, ...(pickup ? { pickup: { ...time, surchargeVnd: 0 } } : {}), shipment: { id: sid, organizationId: organizationA, facilityId: null, creatorAccountId: account, code: 'AP-SIM-' + sid.replaceAll('-', ''), preparationId: id, preparationVersion: 1, bookingState: 'CONFIRMED', carrierState: 'NOT_ACCEPTED', input: { ...body, instructions: null }, quote: { ...quote, consumedBy: sid, ...(pickup ? { route: { ...routeData, dropOffCode: null } } : {}) }, totalVnd: 25000, createdAt: new Date(now).toISOString(), parcels: [{ id: qid, parcelNumber: 1, facts: (body.parcels as object[])[0] }] }, obligation: { id: qid, organizationId: organizationA, facilityId: null, shipmentId: sid, quoteId: qid, amountVnd: 25000, currency: 'VND', state: 'UNPAID', payer: 'SENDER', method: 'CASH_ON_HANDOVER', policyVersion: 'BR13-BUSINESS-LOCAL-01', createdAt: new Date(now).toISOString() } }; };
     const assignment = () => ({ shipmentId: sid, organizationId: organizationA, assigneeAccountId: assignmentVersion ? account : null, version: assignmentVersion, updatedAt: assignmentVersion ? new Date(now).toISOString() : null });
     if (path.endsWith('/bookings')) { bookings++; booked = true; expect(req.postDataJSON()).toEqual({ quoteId: qid }); return lostBooking ? route.abort('failed') : reply(record(), 201, '"v1"'); }
     if (path.includes('/shipping-booking-receipts/')) return reply({ targetId: sid, outcome: 'COMMITTED' });
@@ -293,4 +293,42 @@ test('Pickup Business · explicit schedule and draft binding', async ({ page, co
   await page.getByLabel('Cách gửi hàng').selectOption('drop-off');
   await expect(choices).toHaveCount(0);
   await expect(price).toBeEnabled();
+});
+
+test('Pickup Business · only manage the original shipment under current Merchant authority', async ({ page, context }) => {
+  await shippingFixture(context, false, false, false, true);
+  const base = '/api/v1/merchant-organizations/' + organizationA + '/shipments/10000000-0000-4000-8000-000000000004/pickup';
+  let allowed = true, writes = 0;
+  await context.route('**' + base + '**', async route => {
+    const req = route.request();
+    const headers = { 'Cache-Control': 'no-store', ETag: '"v1"' };
+    if (req.method() === 'GET') return route.fulfill({ headers, json: {
+      ...time, version: 1, cancelled: false, changeAllowed: allowed, recordedAt: '2027-02-26T01:00:00Z',
+    } });
+    expect(new URL(req.url()).pathname).toBe(base + '/cancel');
+    expect(req.postDataJSON()).toEqual({});
+    expect(req.headers()['if-match']).toBe(headers.ETag);
+    expect(req.headers()['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/);
+    allowed = false;
+    writes++;
+    return route.fulfill({ status: 409, headers, json: { code: 'PRECONDITION_STALE' } });
+  });
+  await page.goto('/merchant/' + organizationA + '/create');
+  await fill(page);
+  await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click();
+  await page.getByLabel('Cách gửi hàng').selectOption('pickup');
+  await page.getByLabel('Khung giờ lấy hàng').selectOption(slot.slotId);
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click();
+  await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng' }).click();
+  const panel = page.getByRole('region', { name: 'Quản lý lịch lấy hàng' });
+  await expect(panel).toContainText('09:00');
+  await panel.getByRole('button', { name: 'Hủy lịch lấy hàng' }).click();
+  await panel.getByRole('button', { name: 'Xác nhận hủy lịch' }).click();
+  await expect(panel.getByRole('alert')).toContainText('đã được cập nhật');
+  await expect(panel).toContainText('Hiện không thể đổi hoặc hủy');
+  await expect(panel.getByRole('button', { name: 'Hủy lịch lấy hàng' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Đổi lịch lấy hàng' })).toHaveCount(0);
+  expect(writes).toBe(1);
 });

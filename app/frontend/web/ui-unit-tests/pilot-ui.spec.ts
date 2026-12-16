@@ -41,7 +41,9 @@ async function pilotFixture(context: BrowserContext, expiresSoon = false, sharin
       ...(pickup ? { pickup: { ...time, surchargeVnd: 0 } } : {}), usable: true, serverTime: new Date(now).toISOString() }, 201);
     if (path.endsWith('/bookings')) return request.abort('failed');
     if (path.includes('/booking-receipts/')) return reply({ targetId: shipmentId, outcome: 'COMMITTED' });
-    if (path === '/api/v1/customer/shipments/' + shipmentId) return reply({ simulation: true, shipment, obligation }, 200, { ETag: '"v1"' });
+    if (path === '/api/v1/customer/shipments/' + shipmentId) return reply({ simulation: true, obligation,
+      shipment: pickup ? { ...shipment, quote: { ...shipment.quote, route: { ...route, dropOffCode: null } } } : shipment,
+      ...(pickup ? { pickup: { ...time, surchargeVnd: 0 } } : {}) }, 200, { ETag: '"v1"' });
     if (path === '/api/v1/customer/shipment-drafts/' + draftId) return reply({ id: draftId, accountId: owner, ownerType: 'PERSONAL', state: 'DRAFT', input, version: 1, createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() }, 200, { ETag: '"v1"' });
     return reply({ code: 'ISOLATED_UI_ROUTE_UNSUPPORTED' }, 503);
   });
@@ -406,4 +408,73 @@ test('Pickup Personal · never submit a stale or unverified slot', async ({ page
   await expect(page.getByLabel('Khung giờ lấy hàng')).toHaveValue('');
   await expect(price).toBeDisabled();
   expect(calls.filter(call => call.path.endsWith('/quotes') || call.path.endsWith('/bookings'))).toHaveLength(0);
+});
+
+test('Pickup Personal · verify before explicit same-key retry then recover a committed cancellation', async ({ page, context }) => {
+  await pilotFixture(context, false, undefined, true);
+  await page.setViewportSize({ width: 375, height: 810 });
+  const keys: string[] = [];
+  const alternative = { ...slot, slotId: draftId, startsAt: '2027-03-02T04:00:00Z', endsAt: '2027-03-02T05:00:00Z' };
+  const base = '/api/v1/customer/shipments/' + shipmentId + '/pickup';
+  const recordedAt = '2027-02-26T01:00:00Z';
+  let version = 1, reads = 0;
+  await context.route('**' + base + '**', async route => {
+    const req = route.request(), url = new URL(req.url());
+    const headers = { 'Cache-Control': 'no-store', ETag: '"v' + version + '"' };
+    const reply = (json: unknown) => route.fulfill({ json, headers });
+    if (url.pathname === base) {
+      expect(req.method()).toBe('GET');
+      reads++;
+      return reply({ ...time, version, cancelled: version === 3, changeAllowed: version !== 3, recordedAt,
+        ...(version > 1 ? { startsAt: alternative.startsAt, endsAt: alternative.endsAt } : {}) });
+    }
+    expect(req.headers()['if-match']).toBe(headers.ETag);
+    if (url.pathname === base + '/slots') {
+      expect(url.search).toBe('?page=0');
+      return reply({ items: [alternative], page: 0, hasMore: false });
+    }
+    expect(req.method()).toBe('POST');
+    expect(req.headers()['x-csrf-token']).toBe('synthetic-challenge');
+    keys.push(req.headers()['idempotency-key']);
+    if (url.pathname === base + '/reschedule') {
+      expect(req.postDataJSON()).toEqual({ slotId: draftId, slotVersion: alternative.slotVersion });
+      if (keys.length === 1) return route.abort('failed');
+      expect(reads).toBeGreaterThanOrEqual(2);
+      version++;
+      return reply({ version, operation: 'RESCHEDULE', recordedAt });
+    }
+    expect(url.pathname).toBe(base + '/cancel');
+    expect(req.postDataJSON()).toEqual({});
+    version++;
+    return route.abort('failed');
+  });
+  await page.goto('/personal/shipments/' + shipmentId + '?tab=handover');
+  const panel = page.getByRole('region', { name: 'Quản lý lịch lấy hàng' });
+  await expect(panel).toContainText('09:00');
+  await panel.getByRole('button', { name: 'Đổi lịch lấy hàng' }).click();
+  const submit = panel.getByRole('button', { name: 'Xác nhận đổi lịch' });
+  await expect(submit).toBeDisabled();
+  await panel.getByLabel('Khung giờ lấy hàng').selectOption(draftId);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await submit.click();
+  const retry = panel.getByRole('button', { name: 'Gửi lại đúng yêu cầu' });
+  await expect(retry).toBeVisible();
+  expect(keys).toHaveLength(1);
+  await retry.click();
+  await expect(panel.getByRole('status')).toHaveText('Đã đổi lịch lấy hàng.');
+  await expect(panel.locator('strong')).toContainText('11:00');
+  expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/);
+  expect(keys[1]).toBe(keys[0]);
+  await panel.getByRole('button', { name: 'Hủy lịch lấy hàng' }).click();
+  await panel.getByRole('button', { name: 'Giữ lịch hiện tại' }).click();
+  expect(keys).toHaveLength(2);
+  await panel.getByRole('button', { name: 'Hủy lịch lấy hàng' }).click();
+  await panel.getByRole('button', { name: 'Xác nhận hủy lịch' }).click();
+  await expect(panel).toContainText('Yêu cầu lấy hàng đã hủy');
+  await expect(retry).toHaveCount(0);
+  await page.reload();
+  await expect(panel).toContainText('Yêu cầu lấy hàng đã hủy');
+  expect(keys).toHaveLength(3);
+  expect(keys[2]).not.toBe(keys[0]);
+  await expect(panel).not.toContainText(draftId);
 });

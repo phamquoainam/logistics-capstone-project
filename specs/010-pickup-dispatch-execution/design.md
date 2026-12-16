@@ -195,6 +195,60 @@ Dưới `shipping.pilot`, cấu hình tường minh `pickup-policy-version`,
 và `pickup-surcharge-vnd`. V88 chỉ nhận 0 VND. Không suy ra 0 khi thiếu cấu hình.
 Các cờ cho Courier và Station độc lập. Chưa cấp quyền kích hoạt target chung.
 
+<a id="pickup-sender-change"></a>
+#### Lịch hiện tại và thay đổi trước khi phân công
+
+Tại **Chi tiết vận đơn → Lấy hàng & Giao hàng**, phân biệt lịch lúc đặt
+đơn với lịch hiện tại. Dùng cùng hậu tố dưới hai namespace
+`/api/v1/customer` và `/api/v1/merchant-organizations/{organizationId}`.
+`{id}` là mã Shipment. Chỉ chủ Personal hoặc người tạo Business còn quyền đọc,
+`shipment.draft.read`, `shipment.book`, membership và phạm vi kho hợp lệ
+được quản lý yêu cầu của mình. Các phản hồi thành công dùng `no-store`.
+
+| Hậu tố | Nội dung |
+|---|---|
+| GET `/shipments/{id}/pickup` | `version`, `cancelled`, `changeAllowed`, `startsAt`, `endsAt`, `zoneId`, `recordedAt` và ETag `"v<n>"` của yêu cầu hiện hành. Khi đã hủy, giờ là lịch cuối trong lịch sử. |
+| GET `/shipments/{id}/pickup/slots` | Gửi If-Match của yêu cầu, tùy chọn `page` như khi báo giá. Chỉ xét lịch thay thế cùng tuyến, dịch vụ và Station. |
+| POST `/shipments/{id}/pickup/reschedule` | Gửi đúng `{slotId, slotVersion}`. Đối chiếu lịch hiện hành, Coverage, giờ hoạt động, Station và chỗ trống trước khi ghi. |
+| POST `/shipments/{id}/pickup/cancel` | Gửi `{}`. Chỉ đóng yêu cầu lấy hàng, không hủy Shipment, đổi cước hay chuyển custody. |
+
+POST cần CSRF, If-Match của **yêu cầu** và Idempotency-Key. Trả
+`{version, operation, recordedAt}` từ revision đã ghi. Mỗi thao tác mới
+phải được [Orders](../../app/backend/src/main/java/com/elogistic/backend/orders/api/SenderPickupRequests.java)
+đối chiếu dưới khóa độc quyền của yêu cầu, đọc lại version sau khi lấy khóa.
+[Workflow](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupManagement.java)
+dùng BOOK gốc và toàn bộ lịch sử Dispatch V89. Chỉ `NEVER_ASSIGNED` trên
+đúng snapshot hiện hành cho phép thay đổi. Thiếu nguồn, đã từng phân công
+hoặc phiên bản cũ đều không được ghi. Không đổi Booking, địa chỉ, tập kiện
+hay nghĩa vụ. Bản ghi hủy không còn đủ điều kiện phân công.
+
+Nếu mất phản hồi, đọc lại yêu cầu. Chỉ cho người gửi chủ động gửi lại cùng
+khóa, phiên bản và nội dung khi lịch vẫn ở phiên bản cũ và được phép đổi.
+Cùng khóa và nội dung sau khi kiểm quyền trả biên nhận cũ kể cả khi lịch
+đã thay đổi tiếp. Khác nội dung trả `IDEMPOTENCY_CONFLICT`. Khi có
+`PRECONDITION_STALE`, bỏ lựa chọn cũ và đọc lại. Không tự động gửi lại.
+
+<a id="pickup-pool-candidates"></a>
+#### DSP-02 · danh sách ứng viên tại trạm
+
+[Orders](../../app/backend/src/main/java/com/elogistic/backend/orders/api/PickupRequestReads.java)
+cung cấp `poolCandidates(PoolAccess access, UUID stationId, PoolCursor after, int limit)`.
+Dispatch kiểm quyền Operations hiện hành `SITE_READ` và `PICKUP_ASSIGNMENT_READ`
+đúng Station trong `requireStation(resource, stationId)`, kể cả lô rỗng.
+Giữ kiểm tra riêng tới commit trên cùng resource READ_COMMITTED. Orders đọc
+revision mới nhất chưa hủy, kiểm lại sau khóa shared, đối chiếu tuyến và
+tập kiện từ Booking. Nếu nguồn đã thay đổi trong lúc chờ thì bỏ toàn bộ
+kết quả và đọc lại. Không nâng khóa lên ghi trong giao dịch duyệt danh sách.
+
+Dùng null cho lượt đầu và giới hạn 1–25. `PoolBatch.items` gồm `request`,
+`station`, `slot`, `parcelCount`, `originAreaCode` và `cursor`. Chỉ dùng
+`PoolCursor(recordedAt, requestId)` của ứng viên đã xét cuối cùng theo thứ tự
+tăng dần. Đây là vị trí trong danh sách động, không dùng để xác nhận đã xử lý
+sự kiện. `hasMore` cho biết còn ứng viên Orders. Dispatch kiểm BOOK và loại
+yêu cầu đã từng ASSIGN, kiểm điều kiện hiện hành trước khi phân trang Web.
+Không xuất trực tiếp bản ghi nội bộ, địa chỉ, liên hệ hoặc thông tin giá.
+Lệnh phân công cần kiểm lại quyền và nguồn dưới khóa ghi riêng.
+
 <a id="pickup-assigned-load"></a>
 #### DSP-02 · kiểm tải lịch Courier
 

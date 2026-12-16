@@ -245,12 +245,19 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
                 row.getInt("capacity"));
     }
 
-    @Override public Schedule schedule(ScheduleAccess access, BookedService route, String mode, int page) {
-        if (access == null || route == null || page < 0 || page > 9999 || !enabled || !environment.equals(mode))
-            throw fail(AUTHORITY_REQUIRED);
+    @Override public void lockPickupNetwork(ScheduleAccess access, BookedService route, String mode) {
+        if (access == null || route == null || !enabled || !environment.equals(mode)) throw fail(AUTHORITY_REQUIRED);
         var holder = physical();
         access.requireService(holder, route);
         jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)", row -> {});
+        access.requireService(holder, route);
+        if (holder != physical()) throw fail(SERVICE_UNAVAILABLE);
+    }
+
+    @Override public Schedule schedule(ScheduleAccess access, BookedService route, String mode, int page) {
+        if (page < 0 || page > 9999) throw fail(VALIDATION_FAILED);
+        lockPickupNetwork(access,route,mode);
+        var holder = physical();
         var publication = resolveBookedService(access, route);
         int size = 25;
         // Supersession is global for a slot, even if a later revision changed area or service.

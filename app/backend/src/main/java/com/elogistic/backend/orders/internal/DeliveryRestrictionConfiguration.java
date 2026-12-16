@@ -2,7 +2,8 @@ package com.elogistic.backend.orders.internal;
 
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.api.FreshPickupBookings;
-import com.elogistic.backend.orders.api.PickupRequestReads;
+import com.elogistic.backend.orders.api.SenderPickupRequests;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcSenderPickupRequests;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcFreshPickupBookings;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcPickupRequestReads;
 import com.elogistic.backend.pricing.api.PickupPolicy;
@@ -41,7 +42,7 @@ public class DeliveryRestrictionConfiguration {
 
     @Bean @Profile("identity")
     @ConditionalOnProperty(name="shipping.pilot.pickup-enabled", havingValue="true")
-    PickupRequestReads pickupRequestReads(DataSource source, Environment env, PickupPolicy policy) {
+    JdbcPickupRequestReads pickupRequestReads(DataSource source, Environment env, PickupPolicy policy) {
         return new JdbcPickupRequestReads(source, policy.environment(), () -> pickupVersion(env,policy));
     }
 
@@ -50,6 +51,12 @@ public class DeliveryRestrictionConfiguration {
     FreshPickupBookings freshPickupBookings(DataSource source, Environment env, PickupPolicy policy,
                                              JdbcDeliveryRestrictionReads restrictions) {
         return new JdbcFreshPickupBookings(source, policy.environment(), () -> pickupVersion(env,policy), restrictions);
+    }
+
+    @Bean @Profile("identity")
+    @ConditionalOnProperty(name="shipping.pilot.pickup-enabled", havingValue="true")
+    SenderPickupRequests senderPickupRequests(DataSource source, JdbcPickupRequestReads reads) {
+        return new JdbcSenderPickupRequests(source,reads);
     }
 
     @Bean JdbcDeliveryRestrictionReads deliveryRestrictionReads(DataSource source,Environment env){

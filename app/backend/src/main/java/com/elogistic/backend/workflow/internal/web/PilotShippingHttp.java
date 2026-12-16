@@ -1,6 +1,8 @@
 package com.elogistic.backend.workflow.internal.web;
 import com.elogistic.backend.identity.api.customer.*;
 import com.elogistic.backend.merchant.api.customer.PilotCoverage;
+import com.elogistic.backend.workflow.internal.PickupManagement;
+import com.elogistic.backend.orders.api.SenderPickupRequests.Receipt;
 import com.elogistic.backend.workflow.internal.PickupBookingWorkflow;
 import com.elogistic.backend.orders.api.*;
 import com.elogistic.backend.pricing.api.*;
@@ -145,6 +147,44 @@ public final class PilotShippingHttp {
         var shipment = (PilotShipments.Shipment) result.get("shipment");
         return ResponseEntity.created(URI.create("/api/v1/customer/shipments/" + shipment.id())).eTag("\"v1\"").body(result);
     }
+    private PickupManagement pickupManagement(Scope a, UUID target) {
+        return PickupShipping.require(pickup).manage(a, shipments.get(a,target));
+    }
+
+    @GetMapping("/api/v1/customer/shipments/{id}/pickup")
+    public ResponseEntity<PickupManagement.Status> pickupStatus(@PathVariable String id, HttpServletRequest request) {
+        PickupShipping.noQuery(request);
+        var target = uuid(id);
+        return PickupShipping.status(execute(a -> PickupShipping.execute(() -> pickupManagement(a,target).current())));
+    }
+
+    @GetMapping("/api/v1/customer/shipments/{id}/pickup/slots")
+    public ResponseEntity<PickupBookingWorkflow.Schedule> alternatives(@PathVariable String id, HttpServletRequest request) {
+        int page = PickupShipping.page(request);
+        var target = uuid(id);
+        long expected = version(request);
+        return PickupShipping.response(execute(a -> PickupShipping.execute(() ->
+                pickupManagement(a,target).alternatives(expected,page))));
+    }
+
+    @PostMapping("/api/v1/customer/shipments/{id}/pickup/cancel")
+    public ResponseEntity<Receipt> cancelPickup(@PathVariable String id, HttpServletRequest request) throws IOException {
+        PickupShipping.noQuery(request);
+        var target = uuid(id);
+        var command = PickupShipping.command(key(request),version(request),body(request,Set.of()));
+        return PickupShipping.response(execute(a -> PickupShipping.execute(() ->
+                pickupManagement(a,target).change(command))));
+    }
+
+    @PostMapping("/api/v1/customer/shipments/{id}/pickup/reschedule")
+    public ResponseEntity<Receipt> reschedulePickup(@PathVariable String id, HttpServletRequest request) throws IOException {
+        PickupShipping.noQuery(request);
+        var target = uuid(id);
+        var command = PickupShipping.command(key(request),version(request),body(request,Set.of("slotId","slotVersion")));
+        return PickupShipping.response(execute(a -> PickupShipping.execute(() ->
+                pickupManagement(a,target).change(command))));
+    }
+
     @GetMapping("/api/v1/customer/shipments/{id}") public ResponseEntity<Map<String,Object>> shipment(@PathVariable String id){return ResponseEntity.ok().eTag("\"v1\"").body(execute(s->shipmentView(s,shipments.get(s,uuid(id)))));}
     @GetMapping("/api/v1/customer/shipments") public Map<String,Object> list(HttpServletRequest r){
         var p=r.getParameterMap();if(p.values().stream().anyMatch(v->v.length!=1))throw problem(400,"VALIDATION_FAILED");

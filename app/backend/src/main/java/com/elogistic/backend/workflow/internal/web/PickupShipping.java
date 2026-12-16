@@ -1,6 +1,13 @@
 package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.merchant.api.CoverageAdministration;
+import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
+import com.elogistic.backend.orders.api.SenderPickupRequests.Command;
+import com.elogistic.backend.orders.api.SenderPickupRequests.Operation;
+import com.elogistic.backend.workflow.internal.PickupManagement;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import com.elogistic.backend.pricing.api.PickupSelection;
 import com.elogistic.backend.pricing.api.PilotQuotes;
 import com.elogistic.backend.workflow.internal.PickupBookingWorkflow;
@@ -45,7 +52,10 @@ final class PickupShipping {
                 || !body.get("destinationCode").isString() || !body.get("ordinaryGoodsConfirmed").isBoolean())
             throw problem(400, "VALIDATION_FAILED");
         var pickup = body.get("pickup");
-        if (pickup == null) return null;
+        return pickup == null ? null : selected(pickup);
+    }
+
+    private static PickupSelection.Choice selected(JsonNode pickup) {
         if (!pickup.isObject() || !pickup.propertyNames().equals(Set.of("slotId", "slotVersion"))
                 || !pickup.get("slotId").isString() || !pickup.get("slotVersion").isIntegralNumber())
             throw problem(400, "VALIDATION_FAILED");
@@ -58,6 +68,36 @@ final class PickupShipping {
         } catch (IllegalArgumentException invalid) {
             throw problem(400, "VALIDATION_FAILED");
         }
+    }
+
+    static void noQuery(HttpServletRequest request) {
+        if (!request.getParameterMap().isEmpty()) throw problem(400,"VALIDATION_FAILED");
+    }
+
+    static int page(HttpServletRequest request) {
+        if (request.getParameterMap().isEmpty()) return 0;
+        var values = request.getParameterValues("page");
+        if (request.getParameterMap().size()!=1 || values==null || values.length!=1
+                || !values[0].matches("0|[1-9][0-9]{0,3}")) throw problem(400,"VALIDATION_FAILED");
+        return Integer.parseInt(values[0]);
+    }
+
+    static Command command(UUID key, long expected, JsonNode body) {
+        try {
+            if (body.isEmpty()) return new Command(key,expected,Operation.CANCEL,null);
+            var choice = selected(body);
+            return new Command(key,expected,Operation.RESCHEDULE,new Ref(choice.slotId(),choice.slotVersion()));
+        } catch (IllegalArgumentException invalid) {
+            throw problem(400,"VALIDATION_FAILED");
+        }
+    }
+
+    static ResponseEntity<PickupManagement.Status> status(PickupManagement.Status status) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag("\"v"+status.version()+"\"").body(status);
+    }
+
+    static <T> ResponseEntity<T> response(T body) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
 
     static PilotQuotes.Route route(PilotQuotes.Route catalog) {
@@ -76,6 +116,8 @@ final class PickupShipping {
         } catch (CoverageAdministration.Failure unavailable) {
             throw problem(503, "PICKUP_UNAVAILABLE");
         } catch (IllegalStateException failure) {
+            if ("PICKUP_STALE".equals(failure.getMessage())) throw problem(409,"PRECONDITION_STALE");
+            if ("PICKUP_KEY_CONFLICT".equals(failure.getMessage())) throw problem(409,"IDEMPOTENCY_CONFLICT");
             if ("PICKUP_SLOT_UNAVAILABLE".equals(failure.getMessage()))
                 throw problem(409, "PICKUP_SLOT_UNAVAILABLE");
             if (failure.getMessage() != null && failure.getMessage().startsWith("PICKUP_"))

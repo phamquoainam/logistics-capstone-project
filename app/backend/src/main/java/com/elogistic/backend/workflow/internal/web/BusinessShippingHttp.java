@@ -2,6 +2,8 @@ package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.identity.api.customer.CustomerAdmission;
 import com.elogistic.backend.merchant.api.customer.PilotCoverage;
+import com.elogistic.backend.workflow.internal.PickupManagement;
+import com.elogistic.backend.orders.api.SenderPickupRequests.Receipt;
 import com.elogistic.backend.workflow.internal.PickupBookingWorkflow;
 import com.elogistic.backend.orders.api.*;
 import com.elogistic.backend.pricing.api.*;
@@ -165,6 +167,44 @@ public final class BusinessShippingHttp {
         return ResponseEntity.created(URI.create("/api/v1/merchant-organizations/"+organizationId+"/shipments/"+s.id()))
                 .cacheControl(CacheControl.noStore()).eTag("\"v1\"").body(result);
     }
+    private PickupManagement pickupManagement(Scope a, UUID target) {
+        return PickupShipping.require(pickup).manage(a.preparation(), shipments.get(a.preparation(),target));
+    }
+
+    @GetMapping(BASE+"/shipments/{id}/pickup")
+    public ResponseEntity<PickupManagement.Status> pickupStatus(@PathVariable String organizationId, @PathVariable String id, HttpServletRequest request) {
+        PickupShipping.noQuery(request);
+        var target = uuid(id);
+        return PickupShipping.status(execute(organizationId, a -> PickupShipping.execute(() -> pickupManagement(a,target).current())));
+    }
+
+    @GetMapping(BASE+"/shipments/{id}/pickup/slots")
+    public ResponseEntity<PickupBookingWorkflow.Schedule> alternatives(@PathVariable String organizationId, @PathVariable String id, HttpServletRequest request) {
+        int page = PickupShipping.page(request);
+        var target = uuid(id);
+        long expected = version(request);
+        return PickupShipping.response(execute(organizationId, a -> PickupShipping.execute(() ->
+                pickupManagement(a,target).alternatives(expected,page))));
+    }
+
+    @PostMapping(BASE+"/shipments/{id}/pickup/cancel")
+    public ResponseEntity<Receipt> cancelPickup(@PathVariable String organizationId, @PathVariable String id, HttpServletRequest request) throws IOException {
+        PickupShipping.noQuery(request);
+        var target = uuid(id);
+        var command = PickupShipping.command(key(request),version(request),body(request,Set.of()));
+        return PickupShipping.response(execute(organizationId, a -> PickupShipping.execute(() ->
+                pickupManagement(a,target).change(command))));
+    }
+
+    @PostMapping(BASE+"/shipments/{id}/pickup/reschedule")
+    public ResponseEntity<Receipt> reschedulePickup(@PathVariable String organizationId, @PathVariable String id, HttpServletRequest request) throws IOException {
+        PickupShipping.noQuery(request);
+        var target = uuid(id);
+        var command = PickupShipping.command(key(request),version(request),body(request,Set.of("slotId","slotVersion")));
+        return PickupShipping.response(execute(organizationId, a -> PickupShipping.execute(() ->
+                pickupManagement(a,target).change(command))));
+    }
+
     @GetMapping(BASE+"/shipments/{id}") public ResponseEntity<Map<String,Object>> get(@PathVariable String organizationId,@PathVariable String id,HttpServletRequest r){query(r,Set.of());return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag("\"v1\"").body(execute(organizationId,a->view(a,shipments.get(a.preparation(),uuid(id)))));}
     @GetMapping(BASE+"/shipments") public Map<String,Object> list(@PathVariable String organizationId,HttpServletRequest r){query(r,Set.of("page","size","search","status"));int page=number(r.getParameter("page"),0);if(number(r.getParameter("size"),20)!=20)throw problem(400,"VALIDATION_FAILED");return execute(organizationId,a->{var result=shipments.list(a.preparation(),page,r.getParameter("search"),r.getParameter("status"));return Map.of("items",result.items().stream().map(s->view(a,s)).toList(),"page",page,"size",20,"hasNext",result.hasNext());});}
     @GetMapping(BASE+"/shipments/{id}/handling") public PilotHandling.Handling handling(@PathVariable String organizationId,@PathVariable String id,HttpServletRequest r){query(r,Set.of());return execute(organizationId,a->handling.businessSelf(a.preparation(),uuid(id)));}

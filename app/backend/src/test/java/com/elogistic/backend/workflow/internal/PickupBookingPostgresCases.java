@@ -49,6 +49,8 @@ public final class PickupBookingPostgresCases {
     private final PickupSelection.Choice choice;
     private final PilotQuotes.Route route = new PilotQuotes.Route("ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2","INTRA",null);
     private final BookedService service = new BookedService(route.datasetVersion(),"ROAD_STANDARD","SIM-A1","SIM-A2");
+    private final AtomicReference<PickupAssignmentHistory.History> assignment = new AtomicReference<>();
+    private final AtomicBoolean policyActive = new AtomicBoolean(true);
     private final AtomicBoolean interrupt = new AtomicBoolean();
     private final AtomicReference<Snapshot> issued = new AtomicReference<>();
     private final PickupBookingWorkflow workflow;
@@ -92,7 +94,9 @@ public final class PickupBookingPostgresCases {
                 new JdbcCarrierNetworkReads(source,clock),new JdbcFreshPickupBookings(source,"TEST",
                 () -> Optional.of("PICKUP-TEST-1"),restrictions),new FreshDeliveryBaselineWorkflow(terminal,baselines),
                 this::history, new PickupPolicy("TEST","PICKUP-TEST-1",service.serviceCode(),tariffVersion,
-                        0,Instant.EPOCH,clock.instant().plus(Duration.ofDays(30))));
+                        0,Instant.EPOCH,clock.instant().plus(Duration.ofDays(30))),
+                new JdbcSenderPickupRequests(source, new JdbcPickupRequestReads(source,"TEST",
+                        () -> policyActive.get() ? Optional.of("PICKUP-TEST-1") : Optional.empty())));
         drafts = new JdbcShippingDraftStore(source);
         personal = new PilotBookingApplication(drafts,new JdbcPilotShipmentStore(source,restrictions),clock,true);
         var protection = new BusinessPreparationProtection(keys,"v1");
@@ -113,7 +117,12 @@ public final class PickupBookingPostgresCases {
                 if (interrupt.get()) throw new IllegalStateException("HISTORY_INTERRUPTED");
                 issued.set(booked);
             }
-            public Observation read(Access a, Snapshot locked) { return fail("No history read at Booking"); }
+            public Observation read(Access a, Snapshot locked) {
+                assertEquals(1,original.snapshot().request().version());
+                assertEquals(original.snapshot().booking(),locked.booking());
+                a.requireCurrent(exclusive.requireLocked(locked.request().id()),locked);
+                return new Observation(locked,Objects.requireNonNull(assignment.get()));
+            }
         };
     }
 
@@ -202,7 +211,7 @@ public final class PickupBookingPostgresCases {
         var schedule = response.getBody();
         assertEquals(0,schedule.page());
         assertFalse(schedule.hasMore());
-        assertEquals(full ? 0 : 1,schedule.items().size());
+        assertEquals(full ? 1 : 2,schedule.items().size());
         if (full) return;
         var slot = schedule.items().getFirst();
         assertEquals(choice.slotId(),slot.slotId());
@@ -353,6 +362,7 @@ public final class PickupBookingPostgresCases {
         verifyRoute(first.id());
         var left = scoped(this::prepareBusiness);
         var right = scoped(this::prepareBusiness);
+        UUID merchantShipment;
         var ready = new CountDownLatch(2);
         var go = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
@@ -371,6 +381,7 @@ public final class PickupBookingPostgresCases {
             var b = outcomes.getLast().get(20,TimeUnit.SECONDS);
             assertNotEquals(a==null,b==null);
             var winner = a==null ? b : a;
+            merchantShipment = winner.id();
             verifyRoute(winner.id());
             assertEquals(winner,bookBusiness(a==null ? right : left));
         }
@@ -379,6 +390,155 @@ public final class PickupBookingPostgresCases {
         assertEquals("PICKUP_SLOT_UNAVAILABLE",assertThrows(RuntimeException.class,
                 () -> tx.execute(s -> preparePersonal(true))).getMessage());
         verifyCount(2);
+        verifyChanges(first.id(),merchantShipment);
+        assertEquals(first,bookPersonal(personalOp));
+    }
+
+    private MockHttpServletRequest version(long expected) {
+        var request = new MockHttpServletRequest("GET","/");
+        request.addHeader("If-Match","\"v"+expected+"\"");
+        return request;
+    }
+
+    private PoolBatch candidates(UUID station, PoolCursor cursor, int limit) {
+        var reads = new JdbcPickupRequestReads(source,"TEST",() ->
+                policyActive.get() ? Optional.of("PICKUP-TEST-1") : Optional.empty());
+        return tx.execute(s -> reads.poolCandidates((resource,site) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            assertEquals(station,site);
+        },station,cursor,limit));
+    }
+
+    private void verifyPool(UUID station) {
+        var reads = new JdbcPickupRequestReads(source,"TEST",() ->
+                policyActive.get() ? Optional.of("PICKUP-TEST-1") : Optional.empty());
+        var other = randomUUID();
+        assertThrows(SecurityException.class,() -> tx.execute(s -> reads.poolCandidates((resource,site) -> {
+            if (!station.equals(site)) throw new SecurityException();
+        },other,null,10)));
+        assertEquals(new PoolBatch(List.of(),false),candidates(other,null,1));
+        assertThrows(IllegalArgumentException.class,() -> candidates(station,null,0));
+        assertThrows(IllegalArgumentException.class,() -> candidates(station,null,26));
+        assertThrows(IllegalArgumentException.class,() -> new PoolCursor(Instant.ofEpochSecond(1,1),other));
+        var first = candidates(station,null,1);
+        assertTrue(first.hasMore());
+        var row = first.items().getFirst();
+        assertEquals(2,row.parcelCount());
+        assertEquals("SIM-A1",row.originAreaCode());
+        assertEquals(choice.slotId(),row.slot().ref().id());
+        assertEquals(station,row.station().id());
+        assertEquals(Set.of("request","station","slot","parcelCount","originAreaCode","cursor"),
+                mapper.readTree(mapper.writeValueAsBytes(row)).propertyNames());
+        var second = candidates(station,row.cursor(),1);
+        assertFalse(second.hasMore());
+        var next = second.items().getFirst();
+        assertNotEquals(row.request().id(),next.request().id());
+        assertEquals(List.of(row,next),candidates(station,null,25).items());
+        assertEquals(new PoolBatch(List.of(),false),candidates(station,next.cursor(),1));
+        var checks = new AtomicInteger();
+        assertThrows(SecurityException.class,() -> tx.execute(s -> reads.poolCandidates((resource,site) -> {
+            if (checks.incrementAndGet()>1) throw new SecurityException();
+        },station,null,2)));
+        try {
+            assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s -> {
+                assertTrue(candidates(other,null,1).items().isEmpty());
+                policyActive.set(false);
+            }));
+            assertThrows(IllegalStateException.class,() -> candidates(station,null,1));
+        } finally { policyActive.set(true); }
+    }
+
+    private void verifyChanges(UUID shipment, UUID merchantShipment) throws Exception {
+        var policy = tx.execute(s -> policy());
+        var http = personalHttp(new PilotQuoteApplication(store,clock,true,policy));
+        var merchant = businessHttp(new JdbcBusinessQuotes(source,store,clock,true,policy));
+        var id = shipment.toString();
+        var org = organization.toString();
+        var other = merchantShipment.toString();
+        var station = issued.get().station().id();
+        verifyPool(station);
+        var initial = new Ref(shipment,1);
+        for (var history : List.of(PickupAssignmentHistory.History.UNAVAILABLE,PickupAssignmentHistory.History.ASSIGNED)) {
+            assignment.set(history);
+            assertFalse(http.pickupStatus(id,version(1)).getBody().changeAllowed());
+            assertEquals("PRECONDITION_STALE",assertThrows(RuntimeException.class,
+                    () -> http.cancelPickup(id,command(randomUUID(),initial,Map.of()))).getMessage());
+        }
+        assignment.set(PickupAssignmentHistory.History.NEVER_ASSIGNED);
+        var current = http.pickupStatus(id,version(1));
+        assertTrue(current.getBody().changeAllowed());
+        assertEquals("\"v1\"",current.getHeaders().getETag());
+        assertEquals("no-store",current.getHeaders().getCacheControl());
+        assertThrows(RuntimeException.class,() -> http.pickupStatus(other,version(1)));
+        assertThrows(RuntimeException.class,() -> merchant.pickupStatus(org,id,version(1)));
+        assertEquals("VALIDATION_FAILED",assertThrows(RuntimeException.class,
+                () -> http.reschedulePickup(id,command(randomUUID(),initial,Map.of()))).getMessage());
+        var slots = http.alternatives(id,version(1)).getBody().items();
+        assertEquals(1,slots.size());
+        var next = slots.getFirst();
+        assertNotEquals(choice.slotId(),next.slotId());
+        var payload = Map.of("slotId",next.slotId(),"slotVersion",next.slotVersion());
+        var key = randomUUID();
+        // Losing the Orders policy after the INSERT but before commit must roll back
+        // the revision, its receipt and the occupied seat. Reuse the same key below.
+        try {
+            assertEquals("PICKUP_REQUEST_UNAVAILABLE",assertThrows(IllegalStateException.class,
+                    () -> tx.executeWithoutResult(txStatus -> {
+                        var changed = invoke(() -> http.reschedulePickup(id,command(key,initial,payload)));
+                        assertEquals(2,changed.getBody().version());
+                        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision",Integer.class));
+                        policyActive.set(false);
+                    })).getMessage());
+        } finally { policyActive.set(true); }
+        verifyCount(2);
+        assertEquals(current.getBody(),http.pickupStatus(id,version(1)).getBody());
+        var receipt = http.reschedulePickup(id,command(key,initial,payload)).getBody();
+        assertEquals(2,receipt.version());
+        var changed = candidates(station,null,25).items();
+        assertEquals(2,changed.size());
+        assertEquals(1,changed.stream().filter(candidate -> candidate.request().version()==2
+                && next.slotId().equals(candidate.slot().ref().id())).count());
+        assertEquals(next.startsAt(),http.pickupStatus(id,version(2)).getBody().startsAt());
+        assertEquals("IDEMPOTENCY_CONFLICT",assertThrows(RuntimeException.class,
+                () -> http.cancelPickup(id,command(key,initial,Map.of()))).getMessage());
+        assertEquals("PRECONDITION_STALE",assertThrows(RuntimeException.class,
+                () -> http.cancelPickup(id,command(randomUUID(),initial,Map.of()))).getMessage());
+        var ready = new CountDownLatch(2);
+        var go = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var results = List.of(randomUUID(),randomUUID()).stream().map(k -> pool.submit(() -> {
+                var client = personalHttp(new PilotQuoteApplication(store,clock,true,policy));
+                ready.countDown();
+                assertTrue(go.await(10,TimeUnit.SECONDS));
+                try { return client.cancelPickup(id,command(k,new Ref(shipment,2),Map.of())).getBody().version(); }
+                catch (RuntimeException denied) {
+                    assertEquals("PRECONDITION_STALE",denied.getMessage());
+                    return 0L;
+                }
+            })).toList();
+            assertTrue(ready.await(10,TimeUnit.SECONDS));
+            go.countDown();
+            assertEquals(Set.of(0L,3L),Set.of(results.getFirst().get(20,TimeUnit.SECONDS),
+                    results.getLast().get(20,TimeUnit.SECONDS)));
+        }
+        assertEquals(List.of(issued.get().request()),candidates(station,null,25).items().stream()
+                .map(PoolCandidate::request).toList());
+        assertTrue(http.pickupStatus(id,version(3)).getBody().cancelled());
+        assertEquals(receipt,http.reschedulePickup(id,command(key,initial,payload)).getBody());
+        assertTrue(merchant.pickupStatus(org,other,version(1)).getBody().changeAllowed());
+        assertTrue(merchant.alternatives(org,other,version(1)).getBody().items().contains(next));
+        var booking = new Ref(merchantShipment,1);
+        assertEquals(2,merchant.reschedulePickup(org,other,command(randomUUID(),booking,payload)).getBody().version());
+        var cancel = randomUUID();
+        var updated = new Ref(merchantShipment,2);
+        var committed = merchant.cancelPickup(org,other,command(cancel,updated,Map.of())).getBody();
+        assertEquals(committed,merchant.cancelPickup(org,other,command(cancel,updated,Map.of())).getBody());
+        assertTrue(merchant.pickupStatus(org,other,version(3)).getBody().cancelled());
+        assertEquals(new PoolBatch(List.of(),false),candidates(station,null,25));
+        assertEquals(6,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision",Integer.class));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment",Integer.class));
+        assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel",Integer.class));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
     }
 
     public static void verify(DataSource source, UUID customer, UUID org, UUID slot) throws Exception {

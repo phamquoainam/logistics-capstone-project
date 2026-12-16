@@ -98,11 +98,12 @@ final class PickupSlotSelection {
 
     static List<Slot> candidates(BookedService route,
             com.elogistic.backend.merchant.api.OperationsCoverageReads.Schedule schedule,
-            CarrierNetworkReads network, CarrierNetworkReads.Access actor) {
+            CarrierNetworkReads network, CarrierNetworkReads.Access actor, UUID station) {
         if (schedule.slots().isEmpty()) return List.of();
         var sites = stations(route, network, actor);
         var results = new ArrayList<Slot>();
         for (var source : schedule.slots()) {
+            if (station != null && !station.equals(source.stationId())) continue;
             if (source.capacity() < 1 || source.revision() > 9007199254740991L) throw unavailable();
             Slot slot;
             try {

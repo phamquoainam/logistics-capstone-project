@@ -88,6 +88,10 @@ final class NetworkRegistryPostgresCases {
                 db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+slot+"',1,'TEST',"
                         +"'ARGO-SIM-COVERAGE-1','SIM-A1','ROAD_STANDARD','"+station.targetId()+"',1,"
                         +"'Asia/Ho_Chi_Minh','"+start+"','"+start.plusSeconds(3600)+"','"+active+"',NULL,2)");
+                db.ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+UUID.randomUUID()+"',1,environment,"
+                        +"dataset_version,area_code,service_code,station_id,station_version,zone_id,"
+                        +"starts_at+interval '1 hour',ends_at+interval '1 hour',effective_from,effective_to,capacity "
+                        +"FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"'");
                 // A superseded offer must disappear even when its replacement moved to a different area.
                 var retired = UUID.randomUUID();
                 db.ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+retired+"',1,environment,"

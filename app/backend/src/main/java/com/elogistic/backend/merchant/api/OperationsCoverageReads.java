@@ -54,6 +54,11 @@ public interface OperationsCoverageReads {
         public Schedule { slots = java.util.List.copyOf(slots); }
     }
 
+    /** Order Network before the request lock, without requiring a still-saleable slot on replay. */
+    default void lockPickupNetwork(ScheduleAccess access, BookedService service, String environment) {
+        throw new CoverageAdministration.Failure(CoverageAdministration.Code.SERVICE_UNAVAILABLE);
+    }
+
     default Schedule schedule(ScheduleAccess access, BookedService service, String environment, int page) {
         throw new CoverageAdministration.Failure(CoverageAdministration.Code.SERVICE_UNAVAILABLE);
     }

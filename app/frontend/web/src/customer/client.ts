@@ -58,6 +58,8 @@ export type DraftOperation = 'createShippingDraft' | 'updateShippingDraft' | 'ar
 export type ManagementPage = { schemaVersion: 'PERSONAL_MANAGEMENT_1'; generatedAt: string; timeZone: 'Asia/Ho_Chi_Minh'; summary: { totalShipments: string; waitingForHandover: string; atStation: string }; total: string; page: number; size: 20; hasNext: boolean; items: { record: PilotShipmentView; status: 'WAITING_FOR_HANDOVER' | 'AT_STATION' }[] };
 export type PilotRoute = { datasetVersion: string; originCode: string; destinationCode: string; classification: 'INTRA' | 'INTER'; dropOffCode: string };
 export type PickupTime = { startsAt: string; endsAt: string; zoneId: string };
+export type PickupStatus = PickupTime & { version: number; cancelled: boolean; changeAllowed: boolean; recordedAt: string };
+export type PickupEdit = { key: string; expected: number; slot?: PickupSlot };
 export type PickupSlot = PickupTime & { slotId: string; slotVersion: number };
 export type PickupSummary = PickupTime & { surchargeVnd: number };
 export type PickupPage = { items: PickupSlot[]; page: number; hasMore: boolean };
@@ -252,6 +254,13 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
         || Date.parse(v.startsAt) >= Date.parse(v.endsAt)) return false;
     try { new Intl.DateTimeFormat('vi-VN', { timeZone: v.zoneId }); return true; }
     catch { return false; }
+  }
+  function pickupPath(shipment: PilotShipment | BusinessShipmentView['shipment'], context?: BusinessContext) {
+    if (!uuid.test(shipment.id) || shipment.quote.route.dropOffCode !== null
+        || (context ? !('organizationId' in shipment) || shipment.organizationId !== context.organizationId
+          : !('accountId' in shipment) || shipment.accountId !== state.subject?.accountId))
+      throw new CustomerApiError('VALIDATION_FAILED');
+    return 'shipments/' + shipment.id + '/pickup';
   }
   function pickupSummary(view: Record<string, unknown>): PickupSummary | undefined {
     if (!Object.hasOwn(view, 'pickup')) return undefined;
@@ -634,6 +643,40 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     readBusinessAssignmentReceipt: (context: BusinessContext, key: string) => ports.lock(async () => { if (!uuid.test(key)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await businessPreparationRequest(context, 'shipment-assignment-receipts/' + key); try { return parseAssignmentReceipt(r.value); } catch { return malformed(); } }),
     readBusinessAssignmentMembers: (context: BusinessContext, id: string, page = 0) => ports.lock(async () => { if (!uuid.test(id) || !Number.isSafeInteger(page) || page < 0) throw new CustomerApiError('VALIDATION_FAILED'); const r = await businessPreparationRequest(context, 'shipments/' + id + '/assignment-candidates?page=' + page + '&size=20'); try { return parseAssignmentMembers(r.value, page); } catch { return malformed(); } }),
     readBusinessInternalHistory: (context: BusinessContext, id: string, page = 0) => ports.lock(async () => { if (!uuid.test(id) || !Number.isSafeInteger(page) || page < 0) throw new CustomerApiError('VALIDATION_FAILED'); const r = await businessPreparationRequest(context, 'shipments/' + id + '/internal-history?page=' + page + '&size=20'); try { return parseInternalHistory(r.value, page); } catch { return malformed(); } }),
+    readPickupStatus: (shipment: PilotShipment | BusinessShipmentView['shipment'], context?: BusinessContext) => ports.lock(async () => {
+      const path = pickupPath(shipment, context);
+      const { value: v, response } = context ? await businessPreparationRequest(context, path) : await pilotRead(path);
+      if (response.headers.get('Cache-Control') !== 'no-store' || !record(v)
+          || !exact(v, ['version', 'cancelled', 'changeAllowed', 'startsAt', 'endsAt', 'zoneId', 'recordedAt'])
+          || !version(v.version) || response.headers.get('ETag') !== '"v' + v.version + '"'
+          || !validWindow(v) || !date(v.recordedAt) || !v.recordedAt.endsWith('Z')
+          || typeof v.changeAllowed !== 'boolean' || typeof v.cancelled !== 'boolean'
+          || v.cancelled && (v.changeAllowed || v.version === 1)) malformed();
+      return v as PickupStatus;
+    }),
+    readPickupAlternatives: (shipment: PilotShipment | BusinessShipmentView['shipment'], expected: number,
+                             page: number, context?: BusinessContext) => ports.lock(async () => {
+      if (!version(expected) || !Number.isInteger(page) || page < 0 || page > 9999) throw new CustomerApiError('VALIDATION_FAILED');
+      const path = pickupPath(shipment, context) + '/slots?page=' + page;
+      const result = context ? await businessPreparationRequest(context, path, 'GET', undefined, undefined, expected)
+        : await pilotRead(path, 65536, expected);
+      if (result.response.headers.get('Cache-Control') !== 'no-store') malformed();
+      return pickupPage(result.value, page);
+    }),
+    changePickup: (shipment: PilotShipment | BusinessShipmentView['shipment'], edit: PickupEdit, context?: BusinessContext) => ports.lock(async () => {
+      const { key, expected, slot } = edit;
+      if (!uuid.test(key) || !version(expected) || !Number.isSafeInteger(expected + 1)
+          || slot !== undefined && (!slot || !uuid.test(slot.slotId) || !version(slot.slotVersion)))
+        throw new CustomerApiError('VALIDATION_FAILED');
+      const path = pickupPath(shipment, context) + (slot ? '/reschedule' : '/cancel');
+      const body = slot ? { slotId: slot.slotId, slotVersion: slot.slotVersion } : {};
+      const { value: v, response } = context ? await businessPreparationRequest(context, path, 'POST', body, key, expected)
+        : await pilotWrite(path, body, '"v' + expected + '"', key);
+      if (response.status !== 200 || response.headers.get('Cache-Control') !== 'no-store'
+          || !record(v) || !exact(v, ['version', 'operation', 'recordedAt']) || v.version !== expected + 1
+          || v.operation !== (slot ? 'RESCHEDULE' : 'CANCEL') || !date(v.recordedAt) || !v.recordedAt.endsWith('Z')) throw unknown();
+      return { version: v.version, recordedAt: v.recordedAt };
+    }),
     readPickupSlots: (draft: ShippingDraft | BusinessPreparation, originCode: string, destinationCode: string,
                        page: number, context?: BusinessContext) => ports.lock(async () => {
       if (!uuid.test(draft.id) || !version(draft.version) || !Number.isInteger(page) || page < 0 || page > 9999

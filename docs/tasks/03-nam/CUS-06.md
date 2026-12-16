@@ -183,7 +183,11 @@ Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
   [Lịch trên Customer Portal](../../../app/frontend/web/src/customer/PickupSchedule.tsx)
   dùng cùng bản nháp Personal hoặc Business. Đã kiểm Web bằng API fixture và
   kiểm riêng PG18 cho lịch thay phiên bản, hết chỗ và tranh suất cuối.
-  Còn ghép bean lịch sử Dispatch, quyền thật và HTTPS xuyên Web, Mobile và Station.
+  [Đổi lịch và hủy](../../../specs/010-pickup-dispatch-execution/design.md#pickup-sender-change)
+  dùng chung [ShipmentPickup](../../../app/frontend/web/src/customer/ShipmentPickup.tsx)
+  cho hai loại người gửi. Đã ghép riêng Factory lịch sử V89 trên PG18,
+  kiểm khóa, phiên bản, replay và giữ nguyên nghĩa vụ. Còn ghép đầy đủ
+  với Dispatcher, quyền thật và HTTPS xuyên Web, Mobile và Station.
   Chưa kích hoạt trên target chung.
 - Danh sách CUR-05 dùng `currentForCourierSummary(access, request, assignment, projection)`.
   Dispatch cấp `CourierDetailAccess` theo đúng Courier, trạm, phân công OPEN và phiên bản,

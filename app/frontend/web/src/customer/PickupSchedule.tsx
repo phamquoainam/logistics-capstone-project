@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessContext } from './business-data';
 import type { BusinessPreparation, PickupPage, PickupSlot, PickupTime, ShippingDraft } from './client';
@@ -26,24 +26,40 @@ type Props = {
 };
 
 export function PickupSchedule({ draft, business, origin, destination, selected, onSelect }: Props) {
+  const address = draft.input.sender.address;
+  const read = useCallback((page: number) => customerClient.readPickupSlots(draft, origin, destination, page, business),
+    [draft, origin, destination, business]);
+  return <PickupTimes selected={selected} onSelect={onSelect}
+    address={[address.addressLine, address.locality, address.administrativeArea].join(', ')}
+    read={read} />;
+}
+
+type TimeProps = Pick<Props, 'selected' | 'onSelect'> & {
+  address?: string;
+  read: (page: number) => Promise<PickupPage>;
+};
+
+export function PickupTimes({ address, read, selected, onSelect }: TimeProps) {
+  const id = useId();
   const [page, setPage] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [schedule, setSchedule] = useState<PickupPage>();
   const [error, setError] = useState('');
-  const address = draft.input.sender.address;
   useEffect(() => {
     let active = true;
-    void customerClient.readPickupSlots(draft, origin, destination, page, business).then(result => {
+    void read(page).then(result => {
       if (active) setSchedule(result);
     }).catch(reason => {
       if (!active) return;
       const code = reason instanceof CustomerApiError ? reason.code : '';
-      setError(code === 'PRECONDITION_STALE' ? 'Bản nháp đã thay đổi. Hãy tải lại bản nháp.'
+      setError(!address && ['PRECONDITION_STALE', 'RESOURCE_NOT_FOUND'].includes(code)
+        ? 'Lịch hoặc quyền thao tác đã thay đổi. Hãy kiểm tra lại yêu cầu lấy hàng.'
+        : code === 'PRECONDITION_STALE' ? 'Bản nháp đã thay đổi. Hãy tải lại bản nháp.'
         : code === 'RESOURCE_NOT_FOUND' ? 'Bạn không còn quyền xem lịch của bản nháp này.'
         : 'Chưa tải được lịch lấy hàng. Vui lòng thử lại.');
     });
     return () => { active = false; };
-  }, [business, draft, origin, destination, page, refresh]);
+  }, [read, address, page, refresh]);
 
   function load(next: number) {
     onSelect();
@@ -54,18 +70,19 @@ export function PickupSchedule({ draft, business, origin, destination, selected,
   }
 
   return <div className="pb-pickup">
-    <p><strong>Địa chỉ lấy hàng</strong><br />{[address.addressLine, address.locality, address.administrativeArea].join(', ')}</p>
+    {address && <p><strong>Địa chỉ lấy hàng</strong><br />{address}</p>}
     {error ? <p role="alert" className="cp-notice cp-error">{error}</p>
       : !schedule ? <p role="status">Đang tìm khung giờ còn chỗ…</p>
       : schedule.items.length === 0 ? <p role="status">{page || schedule.hasMore
-        ? 'Trang này không còn khung giờ phù hợp.' : 'Tuyến này chưa có lịch trống. Bạn có thể gửi tại trạm hoặc xem lại sau.'}</p>
-      : <><label htmlFor="pickup-time">Khung giờ lấy hàng</label>
-        <select id="pickup-time" value={selected?.slotId ?? ''} aria-describedby="pickup-note"
+        ? 'Trang này không còn khung giờ phù hợp.' : !address ? 'Chưa có khung giờ khác. Lịch hiện tại được giữ nguyên.' : 'Tuyến này chưa có lịch trống. Bạn có thể gửi tại trạm hoặc xem lại sau.'}</p>
+      : <><label htmlFor={id}>Khung giờ lấy hàng</label>
+        <select id={id} value={selected?.slotId ?? ''} aria-describedby={id + '-note'}
           onChange={event => onSelect(schedule.items.find(slot => slot.slotId === event.target.value))}>
           <option value="">Chọn ngày và giờ</option>
           {schedule.items.map(slot => <option key={slot.slotId} value={slot.slotId}>{pickupTimeLabel(slot)}</option>)}
         </select>
-        <p className="pw-small" id="pickup-note">Giờ địa phương nơi lấy hàng. Chỗ được giữ khi bạn xác nhận đặt vận đơn.</p></>}
+        <p className="pw-small" id={id + '-note'}>Giờ địa phương nơi lấy hàng. {address
+          ? 'Chỗ được giữ khi bạn xác nhận đặt vận đơn.' : 'Lịch cũ chỉ được thay thế khi đổi lịch thành công.'}</p></>}
     {(schedule || error) && <div className="sl-actions">
       {page > 0 && <button className="pw-secondary" type="button" onClick={() => load(page - 1)}>Lịch trước</button>}
       <button className="pw-secondary" type="button" onClick={() => load(page)}>{error ? 'Thử lại' : 'Cập nhật lịch'}</button>

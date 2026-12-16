@@ -39,6 +39,67 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
         this.policy = Objects.requireNonNull(policy);
     }
 
+    private record Position(Ref request, PoolCursor cursor) {}
+
+    @Override public PoolBatch poolCandidates(PoolAccess access, UUID stationId, PoolCursor after, int limit) {
+        if (access == null || stationId == null || stationId.equals(new UUID(0,0)) || limit < 1 || limit > 25)
+            throw new IllegalArgumentException("PICKUP_POOL_INVALID");
+        var holder = joined();
+        var connection = holder.getConnection();
+        var thread = Thread.currentThread();
+        var policyVersion = activePolicy();
+        Runnable sourceCurrent = () -> {
+            if (thread != Thread.currentThread() || joined() != holder || holder.getConnection() != connection
+                    || !policyVersion.equals(activePolicy())) throw unavailable();
+        };
+        Runnable authorize = () -> {
+            sourceCurrent.run();
+            access.requireStation(holder,stationId);
+            sourceCurrent.run();
+        };
+        authorize.run();
+        // Filter the latest revision before paging. Never revive an older BOOK
+        // when a newer revision is cancelled or falls outside this cursor.
+        String query = """
+                SELECT r.request_id,r.revision,r.recorded_at
+                  FROM orders.pickup_request_revision r
+                 WHERE r.station_id=? AND r.operation<>'CANCEL'
+                   AND NOT EXISTS (SELECT 1 FROM orders.pickup_request_revision newer
+                                    WHERE newer.request_id=r.request_id AND newer.revision>r.revision)
+                """ + (after == null ? "" : " AND (r.recorded_at,r.request_id)>(?,?)")
+                + " ORDER BY r.recorded_at,r.request_id LIMIT ?";
+        Object[] args = after == null ? new Object[]{stationId,limit+1}
+                : new Object[]{stationId, java.sql.Timestamp.from(after.recordedAt()),after.requestId(),limit+1};
+        var selected = jdbc.query(query, (row,n) -> {
+            var ref = new Ref(row.getObject(1,UUID.class),row.getLong(2));
+            return new Position(ref,new PoolCursor(row.getTimestamp(3).toInstant(),ref.id()));
+        },args);
+        authorize.run();
+        var items = new java.util.ArrayList<PoolCandidate>();
+        for (var position : selected.subList(0,Math.min(limit,selected.size()))) {
+            var ref = position.request();
+            Access exact = (physical,purpose,request,site) -> {
+                if (physical != holder || purpose != Purpose.ASSIGNMENT || !ref.equals(request)
+                        || !stationId.equals(site)) throw unavailable();
+                authorize.run();
+            };
+            items.add(currentForAssignment(exact,ref,view -> {
+                if (!(view.result() instanceof Current active)) throw unavailable();
+                var snapshot = active.snapshot();
+                var route = view.bookedRoute(holder);
+                if (!stationId.equals(snapshot.station().id()) || !ref.equals(snapshot.request())
+                        || !snapshot.booking().equals(route.booking())) throw unavailable();
+                return new PoolCandidate(ref,snapshot.station(),snapshot.slot(),snapshot.parcels().size(),
+                        route.originAreaCode(),position.cursor());
+            }));
+        }
+        authorize.run();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) { sourceCurrent.run(); }
+        });
+        return new PoolBatch(items,selected.size()>limit);
+    }
+
     @Override public List<AssignedSlot> assignedSlots(AssignedLoadAccess access, UUID courierId, UUID stationId,
                                                        List<Ref> requests) {
         var holder = joined();
@@ -219,7 +280,7 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
 
     // The consumed Booking is immutable. Even after rescheduling the service comes from
     // the original selection, not the sender address, the candidate Station or today's tariff.
-    private BookedRoute bookedRoute(Snapshot current, String policyVersion) {
+    BookedRoute bookedRoute(Snapshot current, String policyVersion) {
         var booking = current.booking();
         var rows = jdbc.query("""
                 SELECT s.owner_type, (s.quote_snapshot - 'pickupSelection')::text AS base_quote,
@@ -305,7 +366,7 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
         return issued;
     }
 
-    private Current load(Ref request, UUID station, String version) {
+    Current load(Ref request, UUID station, String version) {
         var rows = jdbc.query(LOAD, (r,n) -> {
             UUID shipment = r.getObject("shipment_id",UUID.class);
             var booking = new Booking(new Ref(r.getObject("preparation",UUID.class),r.getLong("draft_version")),
