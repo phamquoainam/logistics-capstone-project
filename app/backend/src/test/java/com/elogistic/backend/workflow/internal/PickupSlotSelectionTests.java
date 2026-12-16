@@ -4,8 +4,9 @@ import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.*;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
-import com.elogistic.backend.workflow.internal.PickupRequestChanges.History;
-import com.elogistic.backend.workflow.internal.PickupRequestChanges.Observation;
+import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
+import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.History;
+import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Observation;
 import com.elogistic.backend.workflow.internal.PickupSlotSelection.Offer;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -107,46 +108,103 @@ class PickupSlotSelectionTests {
         return new Current(s, s.booking(), s.parcels());
     }
 
+    private final Object transaction = new Object();
+    private final PickupAssignmentHistory.Access sender = (resource, locked) -> assertSame(transaction, resource);
+
+    private final class Dispatch implements PickupAssignmentHistory {
+        Observation observed;
+        Snapshot lastRead;
+        int reads;
+
+        Dispatch(Observation observed) { this.observed = observed; }
+
+        @Override public void initializeFresh(FreshBooking access, Snapshot booked) {
+            fail("Sender changes must not create a new baseline");
+        }
+
+        @Override public Observation read(Access access, Snapshot locked) {
+            reads++;
+            lastRead = locked;
+            access.requireCurrent(transaction, locked);
+            return observed;
+        }
+    }
+
     @Test void senderChangesRequireVerifiedAbsenceForThisRequestRevision() {
         var request = ref();
         var s = scheduled(request);
         var current = confirmed(s);
-        var free = new Observation(s, History.NEVER_ASSIGNED);
-        assertTrue(beforeAssignment(request, current, free));
-        assertFalse(beforeAssignment(ref(), current, free));
-        assertFalse(beforeAssignment(new Ref(request.id(), 1), current, free));
-        assertFalse(beforeAssignment(request, current, null));
-        assertFalse(beforeAssignment(request, current, new Observation(null, History.NEVER_ASSIGNED)));
-        assertFalse(beforeAssignment(request, current, new Observation(s, null)));
-        assertFalse(beforeAssignment(request, current, new Observation(scheduled(request), History.NEVER_ASSIGNED)));
-        assertFalse(beforeAssignment(request, new Cancelled(request), free));
-        assertFalse(beforeAssignment(request, null, free));
-        for (var state : Unavailable.values()) assertFalse(beforeAssignment(request, state, free));
+        var free = new Dispatch(new Observation(s, History.NEVER_ASSIGNED));
+        assertTrue(beforeAssignment(request, current, free, sender));
+        assertSame(s, free.lastRead);
+        assertFalse(beforeAssignment(ref(), current, free, sender));
+        assertFalse(beforeAssignment(new Ref(request.id(), 1), current, free, sender));
+        assertFalse(beforeAssignment(request, current, null, sender));
+        assertFalse(beforeAssignment(request, current, free, null));
+        assertFalse(beforeAssignment(request, new Cancelled(request), free, sender));
+        assertFalse(beforeAssignment(request, null, free, sender));
+        for (var state : Unavailable.values()) assertFalse(beforeAssignment(request, state, free, sender));
+        assertEquals(1, free.reads);
+        assertFalse(beforeAssignment(request, current, new Dispatch(null), sender));
+        assertThrows(NullPointerException.class, () -> new Observation(null, History.NEVER_ASSIGNED));
+        assertThrows(NullPointerException.class, () -> new Observation(s, null));
+        free.observed = new Observation(scheduled(request), History.NEVER_ASSIGNED);
+        assertFalse(beforeAssignment(request, current, free, sender));
+    }
+
+    @Test void secondRescheduleRequiresFreshHistoryForLatestSnapshotOfSameRequest() {
+        var first = scheduled(new Ref(randomUUID(), 1));
+        var dispatch = new Dispatch(new Observation(first, History.NEVER_ASSIGNED));
+        var revised = new Snapshot(new Ref(first.request().id(), 2), first.booking(), coverage, station, slot, first.parcels());
+        var nextSlot = new Slot(ref(), slot.start().plusSeconds(60), slot.end(), slot.zone());
+        var nextOffer = new Offer("V1", "A", "ROAD", nextSlot, now, null, 1, List.of(open));
+        var current = confirmed(revised);
+        assertTrue(reschedule(revised.request(), current, dispatch, sender, route, published, nextSlot, nextOffer, now).isEmpty());
+        assertSame(revised, dispatch.lastRead);
+        dispatch.observed = new Observation(revised, History.NEVER_ASSIGNED);
+        assertTrue(reschedule(revised.request(), current, dispatch, sender, route, published, nextSlot, nextOffer, now).isPresent());
+        dispatch.observed = new Observation(revised, History.ASSIGNED);
+        assertTrue(reschedule(revised.request(), current, dispatch, sender, route, published, nextSlot, nextOffer, now).isEmpty());
+        assertEquals(3, dispatch.reads);
+    }
+
+    @Test void deniedSenderAccessStopsBothActionsInsideDispatchRead() {
+        var s = scheduled(ref());
+        var current = confirmed(s);
+        var free = new Dispatch(new Observation(s, History.NEVER_ASSIGNED));
+        PickupAssignmentHistory.Access denied = (resource, locked) -> {
+            assertSame(transaction, resource);
+            assertSame(s, locked);
+            throw new SecurityException();
+        };
+        assertThrows(SecurityException.class, () -> beforeAssignment(s.request(), current, free, denied));
+        assertThrows(SecurityException.class, () ->
+                reschedule(s.request(), current, free, denied, route, published, slot, offer, now));
     }
 
     @Test void assignmentOrLostSourceBlocksBothSenderActionsOnRecheck() {
         var s = scheduled(ref());
         var current = confirmed(s);
-        assertTrue(reschedule(s.request(), current, new Observation(s, History.NEVER_ASSIGNED),
+        assertTrue(reschedule(s.request(), current, new Dispatch(new Observation(s, History.NEVER_ASSIGNED)), sender,
                 route, published, slot, offer, now).isPresent());
         for (var status : List.of(History.ASSIGNED, History.UNAVAILABLE)) {
-            var changed = new Observation(s, status);
-            assertFalse(beforeAssignment(s.request(), current, changed));
-            assertTrue(reschedule(s.request(), current, changed, route, published, slot, offer, now).isEmpty());
+            var changed = new Dispatch(new Observation(s, status));
+            assertFalse(beforeAssignment(s.request(), current, changed, sender));
+            assertTrue(reschedule(s.request(), current, changed, sender, route, published, slot, offer, now).isEmpty());
         }
     }
 
     @Test void rescheduleRechecksStationServiceCoverageAndTimeWithoutEditingTheBooking() {
         var s = scheduled(ref());
         var current = confirmed(s);
-        var free = new Observation(s, History.NEVER_ASSIGNED);
+        var free = new Dispatch(new Observation(s, History.NEVER_ASSIGNED));
         var elsewhere = offer(List.of(site(ref(), "A", "08:00-09:00")), 1);
-        assertTrue(reschedule(s.request(), current, free, route, published, slot, elsewhere, now).isEmpty());
-        assertTrue(reschedule(s.request(), current, free, route, null, slot, offer, now).isEmpty());
-        assertTrue(reschedule(s.request(), current, free, route, published, slot, offer, slot.end()).isEmpty());
+        assertTrue(reschedule(s.request(), current, free, sender, route, published, slot, elsewhere, now).isEmpty());
+        assertTrue(reschedule(s.request(), current, free, sender, route, null, slot, offer, now).isEmpty());
+        assertTrue(reschedule(s.request(), current, free, sender, route, published, slot, offer, slot.end()).isEmpty());
         var different = new BookedService("V1", "OTHER", "A", "B");
-        assertTrue(reschedule(s.request(), current, free, different, published, slot, offer, now).isEmpty());
-        var next = reschedule(s.request(), current, free, route, published, slot, offer, now).orElseThrow();
+        assertTrue(reschedule(s.request(), current, free, sender, different, published, slot, offer, now).isEmpty());
+        var next = reschedule(s.request(), current, free, sender, route, published, slot, offer, now).orElseThrow();
         assertEquals(station, next.station());
         assertEquals(slot, next.slot());
         assertNotEquals(next.slot(), current.snapshot().slot());
@@ -158,7 +216,7 @@ class PickupSlotSelectionTests {
         for (long version : List.of(1L, 2L, 3L)) {
             var replacement = new Slot(new Ref(s.slot().ref().id(), version), slot.start(), slot.end(), slot.zone());
             var changed = new Offer("V1", "A", "ROAD", replacement, now, null, 1, List.of(open));
-            assertEquals(version == 3, reschedule(s.request(), confirmed(s), new Observation(s, History.NEVER_ASSIGNED),
+            assertEquals(version == 3, reschedule(s.request(), confirmed(s), new Dispatch(new Observation(s, History.NEVER_ASSIGNED)), sender,
                     route, published, replacement, changed, now).isPresent());
         }
     }

@@ -1134,6 +1134,8 @@ REQUIRED[BASE + 'workflow.internal.PickupSlotSelectionTests'] = [
     'staleSlotOrChangedTimezoneCannotReuseTheDecision',
     'recheckRequiresExactCoverageAndStationVersionsFromOrders',
     'senderChangesRequireVerifiedAbsenceForThisRequestRevision',
+    'secondRescheduleRequiresFreshHistoryForLatestSnapshotOfSameRequest',
+    'deniedSenderAccessStopsBothActionsInsideDispatchRead',
     'assignmentOrLostSourceBlocksBothSenderActionsOnRecheck',
     'rescheduleRechecksStationServiceCoverageAndTimeWithoutEditingTheBooking',
     'reschedulingCannotRewriteOrDowngradeTheOriginalSlotRevision',
