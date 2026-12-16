@@ -1954,6 +1954,22 @@ STATION_RELEASE_CONTRACT_REQUIRED[BASE + 'dispatch.api.ReleasedDeliveryAssignmen
     'issuedProofRejectsAnotherThreadAndEscapedCallbackBeforeAnyNewQuery',
 ]
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
+    'assignmentRequiresTheOriginalBookingAndCurrentStationHours',
+    'onlyExactBookedParcelsAreEligibleRegardlessOfOrder',
+    'cancellationRescheduleAndAnyExistingAssignmentRemoveTheOldChoice',
+    'neitherAnAmbiguousStationNorAChangedCoverageVersionCanAssign',
+    'courierAndSlotMustStillMatchAtServerTime',
+    'onlyVerifiedLocalOrTestPickupCanEnterThePool',
+]
+REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
+    'receivingNeedsACommittedProofAndEveryActualStationScan',
+    'newlyObservedProofOrAssignmentCannotReuseTheOpenScanSet',
+    'changedRequestBookingCoverageOrStationCannotReuseAProof',
+    'receiptHistoryCannotReplaceCurrentFirstCourierPossession',
+    'cancelledUnavailableOrRevokedOrdersCannotOpenAnInboundReceipt',
+    'wrongActorStationOrTransactionCannotReadAndRevocationStopsProjection',
+]
 REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'viewingPickupDoesNotAuthorizeScanConfirmationOrCommandRecovery',
     'checksExactActorStationEnvironmentAndNativeTransaction',

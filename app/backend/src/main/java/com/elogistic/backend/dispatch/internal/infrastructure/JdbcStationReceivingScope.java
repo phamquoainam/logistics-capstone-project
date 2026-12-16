@@ -6,19 +6,19 @@ import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
-import com.elogistic.backend.dispatch.internal.application.PickupReceivingReview;
+import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Operation;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Station;
-import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.Receiving;
+import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.StationScan;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.Result;
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.ConnectionHolder;
@@ -43,17 +43,14 @@ public final class JdbcStationReceivingScope {
         this.enabled = Objects.requireNonNull(enabled);
     }
 
-    public Result pickup(LinehaulHandover.OpsAccess ops, UUID site, UUID proofId,
-                         PickupRequestReads orders, PickupRequestReads.Access issued, PickupRequestReads.Ref request,
-                         Supplier<PickupReceivingReview.DispatchFacts> dispatch) {
-        return operations(ops, site, Operation.PICKUP_CONFIRM, (resource, actor, stationVersion) -> {
-            var receiving = new Receiving(proofId, site, actor);
-            return PickupReceivingReview.check(orders, issued, resource, request, receiving, () -> {
-                var facts = dispatch.get();
-                if (facts != null && facts.selected() != null && facts.selected().station().version() != stationVersion)
-                    throw new ScopeChanged();
-                return facts;
-            });
+    /** The target is the original Station scan context, independent of current admission. */
+    public Result pickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
+                         PickupRequestReads.Access issued, PickupAssignmentReads.Source dispatch,
+                         PickupAssignmentReads.Target target, List<StationScan> scans) {
+        return operations(ops, site, Operation.PICKUP_CONFIRM, (resource, actor, scope) -> {
+            if (target == null || target.station() == null) return Result.SOURCE_UNAVAILABLE;
+            scope.require(Operation.PICKUP_CONFIRM, target.actorId(), target.station().id(), target.station().version());
+            return PickupAssignmentReads.currentForReceiving(orders, issued, dispatch, resource, target, scans);
         });
     }
 
@@ -72,7 +69,7 @@ public final class JdbcStationReceivingScope {
 
     @FunctionalInterface
     public interface Work<T> {
-        T apply(Object resource, UUID actor, long stationVersion);
+        T apply(Object resource, UUID actor, StationReceivingScope scope);
     }
 
     private interface Admission {
@@ -99,7 +96,7 @@ public final class JdbcStationReceivingScope {
             }
         });
         same(original);
-        var result = work.apply(original.holder(), actor, station.version());
+        var result = work.apply(original.holder(), actor, scope);
         same(original);
         access.requireCurrent(original.holder());
         if (!actor.equals(access.accountId())) throw new ScopeChanged();
