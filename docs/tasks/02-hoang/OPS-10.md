@@ -127,6 +127,14 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
 
 
+### Nhận Pickup tại Station trong SOURCE/TEST
+
+Bản ghép thử sau V88 và V89 dùng lần lượt [lưu trữ](../../../contracts/pickup-receiving/private-storage.sql), [quyền](../../../contracts/pickup-receiving/station-scope.sql), [đọc](../../../contracts/pickup-receiving/station-read.sql) và [ghi](../../../contracts/pickup-receiving/station-command.sql). Các phần này nằm ngoài thư mục migration. Chưa áp dụng lên target chung.
+
+- Theo [Demo Pack V2](https://github.com/phamquoainam/logistics-capstone-project/blob/70b5fd1b14e4bd2188b9e56c62cf1ea6380cc39d/docs/runbooks/roles-demo.md), xem cần `SITE_READ` và `PICKUP_RECEIVING_READ` còn hạn tại cùng Station. Quét, xác nhận và khôi phục lệnh của chính mình cần thêm `PICKUP_RECEIVING_CONFIRM`. Chưa có ánh xạ VT-1 được duyệt cho target.
+- Khi ghi, giữ khóa CHANGE của yêu cầu trước khi khóa kiện. Chỉ xác nhận sau khi COLLECT và đủ bản quét đã commit. Dùng lại khóa lệnh gốc khi mất phản hồi. Biên nhận lịch sử không cho biết ai đang giữ kiện hiện tại.
+- Lần xác nhận mới trả tham chiếu nội bộ `tracking` gồm mã sự kiện, đơn, trạm, nhân viên, môi trường và thời điểm để Orders ghi cùng giao dịch. Quét không tạo sự kiện. Thiếu ràng buộc hai chiều với Tracking phải chặn xác nhận. Chờ tích hợp phần COLLECT và quyền cột của Triết cùng phần ghi sự kiện của Nam trước khi nghiệm thu.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
