@@ -351,6 +351,12 @@ auth-only16 and SDK6b/a98 preparations are CLOSED and never retagged. [N01](http
 Genuine actual reroute remains with the owning producer; accepted policy is not
 physical movement, POD or task DONE.
 
+### Phiên Driver khi khôi phục lệnh — 16/12/2026
+
+Triết · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · LOCAL/TEST · SOURCE/TEST bổ sung. Khi Driver đăng xuất rồi đăng nhập lại trong lúc app đọc hoặc ghi lệnh chờ, thao tác đang chạy có thể dùng phiên mới, kể cả cùng tài khoản. Handover và Transport nay giữ phiên từ trước khi truy cập bộ nhớ máy, kiểm lại khi gọi API, sau phản hồi 404 và trước khi xóa lệnh. Nếu đổi phiên, dừng thao tác cũ và giữ khóa gốc để đối soát. Vẫn kiểm tra tuyến và quyền hiện hành với ROUTING_2.
+
+Bốn ca tái hiện lỗi trước sửa đều đạt sau sửa. Jest 354/354, kiểm tra cấu hình tin cậy Native 29/29, TypeScript, ESLint và xuất Hermes Android đạt. Chưa nghiệm thu thay đổi này trên APK cài thật. [Kế hoạch Roles V2](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7761320804) chưa cấp quyền tại các Site trên tuyến. Khi chạy từng chặng cần đối chiếu phân công Driver, hai đầu tuyến, niêm phong và người đang giữ kiện.
+
 ### Native recovery và Transport theo tuyến hiện hành — 11/12/2026
 
 - Lượt Android cài thật `34eea9c7` trên `dbf9b970` đã PASS pending qua restart,

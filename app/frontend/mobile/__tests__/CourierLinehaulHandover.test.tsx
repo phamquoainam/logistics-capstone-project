@@ -387,6 +387,71 @@ describe('CUR-06 Courier handover consumer', () => {
     expect(await operationStore.store.getPending()).toBeNull();
   });
 
+  test('a late handover 404 cannot replay the original scan after logout', async () => {
+    const operations = createOperationStore();
+    const scanCourierHandover = jest.fn(async () => RESULT);
+    let finish!: () => void;
+    const waiting = new Promise<void>(resolve => { finish = resolve; });
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    const api = createApi({
+      scanCourierHandover,
+      getCourierLinehaulCommand: async () => {
+        started();
+        await waiting;
+        throw new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      },
+    });
+    const sessionManager = await createSessionManager(api);
+    const service = new CourierLinehaulHandoverService({ api, sessionManager, operationStore: operations.store });
+    await operations.store.setPending({
+      kind: 'SCAN', accountId: ACCOUNT_ID, tripId: TRIP_ID, idempotencyKey: OPERATION_KEY,
+      etag: ETAG, body: { kind: 'PARCEL', value: RESULT.workspace.trip.items[0].barcode },
+    });
+    const recovery = service.reconcilePending(ACCOUNT_ID);
+    await reading;
+    await sessionManager.logout();
+    finish();
+    await expect(recovery).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(scanCourierHandover).not.toHaveBeenCalled();
+    expect(operations.getPending()?.idempotencyKey).toBe(OPERATION_KEY);
+  });
+
+  test.each(['SCAN', 'DEPART'] as const)('a delayed %s journal write cannot borrow a new login', async kind => {
+    const scanCourierHandover = jest.fn(async () => RESULT);
+    const departCourierTrip = jest.fn(async () => { throw new Error('unexpected departure'); });
+    const api = createApi({ scanCourierHandover, departCourierTrip });
+    const sessionManager = await createSessionManager(api);
+    let finish!: () => void;
+    const waiting = new Promise<void>(resolve => { finish = resolve; });
+    let started!: () => void;
+    const writing = new Promise<void>(resolve => { started = resolve; });
+    const operations = createOperationStore();
+    const service = new CourierLinehaulHandoverService({
+      api, sessionManager, createOperationKey: () => OPERATION_KEY,
+      operationStore: {
+        ...operations.store,
+        setPending: async operation => {
+          await operations.store.setPending(operation);
+          started();
+          await waiting;
+        },
+      },
+    });
+    const result = kind === 'SCAN'
+      ? service.scan(ACCOUNT_ID, TRIP_ID, ETAG, { kind: 'PARCEL', value: RESULT.workspace.trip.items[0].barcode })
+      : service.depart(ACCOUNT_ID, TRIP_ID, ETAG);
+    await writing;
+    await sessionManager.logout();
+    await sessionManager.login('courier@argopost.local', 'password');
+    finish();
+    await expect(result).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(scanCourierHandover).not.toHaveBeenCalled();
+    expect(departCourierTrip).not.toHaveBeenCalled();
+    expect(operations.getPending()?.idempotencyKey).toBe(OPERATION_KEY);
+    expect(sessionManager.getSnapshot().status).toBe('AUTHENTICATED');
+  });
+
   test('fails closed without sending a scan when SecureStore cannot journal it', async () => {
     const scanCourierHandover = jest.fn(async () => RESULT);
     const api = createApi({ scanCourierHandover });
