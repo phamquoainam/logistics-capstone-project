@@ -32,6 +32,50 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(48, len(self.cases))
         self.assertEqual(95, len(self.people))
 
+    def test_role_coverage_rejects_swapped_identities_and_duplicate_contexts(self):
+        from check import read, validate
+        for bad in ('swap', 'duplicate', 'realm'):
+            with self.subTest(bad=bad):
+                a = read('actors')
+                people = {p['alias']: p['requested_contexts'] for p in a['people']}
+                if bad == 'swap':
+                    left, right = people['dispatch-o'], people['identity']
+                    left[0], right[0] = right[0], left[0]
+                elif bad == 'duplicate':
+                    people['driver'].append(people['driver'][0])
+                else:
+                    people['dispatch-o'][0]['scope'] = 'REALM'
+                with self.assertRaises(ValueError):
+                    validate(a, self.orders, 'small')
+
+    def test_guest_recipient_and_client_cannot_become_login_accounts(self):
+        from check import read, validate
+        for i, key in enumerate(('account_required', 'account_required', 'relationship_only', 'human_login')):
+            with self.subTest(i=i):
+                a = read('actors')
+                row = a['non_human_or_context'][i]
+                row[key] = not row[key]
+                with self.assertRaises(ValueError):
+                    validate(a, self.orders, 'small')
+
+    def test_wrong_facility_or_swapped_load_cannot_preserve_a_valid_demo(self):
+        from check import read, validate
+        for bad in ('facility', 'parcel', 'scenario', 'parent'):
+            with self.subTest(bad=bad):
+                a = read('actors')
+                b = copy.deepcopy(self.orders)
+                rows = b['orders']
+                if bad == 'facility':
+                    rows[4].update(actor='operator-a', context='A1')
+                elif bad == 'parcel':
+                    rows[0]['parcels'].append(rows[1]['parcels'].pop())
+                elif bad == 'scenario':
+                    rows[0]['scenario'] = 'PERSONAL_DELIVERY'
+                else:
+                    a['facility_parent']['A2'] = 'B'
+                with self.assertRaises(ValueError):
+                    validate(a, b, 'small')
+
     def test_profiles_reject_wrong_pickup_method_and_over_limit_cod(self):
         from check import read, validate
         for reference in ('APD-001', 'APD-003', 'APD-004', 'APD-013'):

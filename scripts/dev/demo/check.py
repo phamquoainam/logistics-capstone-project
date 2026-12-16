@@ -1,6 +1,6 @@
 """Validate demo input offline. No network, database, credentials or write operations."""
 from pathlib import Path
-import json, argparse, collections
+import json, argparse, collections, re
 
 def require(ok, why):
     if not ok:
@@ -9,6 +9,27 @@ def require(ok, why):
 def read(name):
     return json.loads(Path(__file__).with_name(name+'.json').read_text(encoding='utf-8'))
 
+def validate_matrix(actors, rolemap):
+    matrix = Path(__file__).resolve().parents[3] / 'docs/portal/role-scenarios.md'
+    rows = re.findall(r'^\| (R\d\d) \| R\d\d \| [^|\n]+ \| ([^|\n]+) \|',
+                      matrix.read_text(encoding='utf-8'), re.MULTILINE)
+    require(len(rows) == len({code for code, _ in rows}) == 33, 'Role matrix')
+    expected = [(code, name.strip()) for code, names in rows for name in names.split(',')]
+    actual = {(role, alias) for alias, contexts in rolemap.items() for role, _ in contexts}
+    contexts = actors['non_human_or_context']
+    special = {(row['role'], row['alias']) for row in contexts}
+    require(len(special) == len(contexts) and len(expected) == len(set(expected))
+            and actual | special == set(expected), 'Role aliases')
+    for row in contexts:
+        role = row['role']
+        if role == 'R10':
+            require(row.get('human_login') is False and row.get('organization') == 'A', 'API client')
+        else:
+            require(role in ('R01', 'R03') and row.get('account_required') is False, 'Guest/recipient')
+            if role == 'R03':
+                require(row.get('relationship_only') is True, 'Recipient relationship')
+
+
 def validate(a, b, size):
     require(a['mode']==b['mode']=='PLAN_ONLY','Unrecognized mode')
     require(a['format_version']==b['format_version']==1,'Format')
@@ -16,22 +37,41 @@ def validate(a, b, size):
     require(len(people)==len(a['people'])==40,'Aliases')
     require(len({p['email_hint'].lower() for p in people.values()})==40,'Duplicate identity')
     scopes=set(a['scope_labels'])
+    require(a['facility_parent'] == {'A1': 'A', 'A2': 'A', 'B1': 'B'}, 'Facility ownership')
     rolemap={}
     for alias,p in people.items():
         require(p['email_hint'].endswith('@argopost.example.test'),'External email')
         rolemap[alias]={(v['role'],v['scope']) for v in p['requested_contexts']}
-        require(all(k in scopes for r,k in rolemap[alias]),alias)
+        require(len(rolemap[alias]) == len(p['requested_contexts']) > 0, alias)
+        for role, scope in rolemap[alias]:
+            require(scope in scopes and (scope == 'REALM') == (role == 'R30'), alias)
+            if role == 'R15':
+                require(scope in ('O', 'F'), alias)
         require(not {'R01','R03','R10'} & {r for r,k in rolemap[alias]},alias)
+    validate_matrix(a, rolemap)
     roles={r for s in rolemap.values() for r,k in s}|{d['role'] for d in a['non_human_or_context']}
     require(roles=={'R%02d'%i for i in range(1,34)},'Role coverage')
     require(rolemap['linh']=={('R02','PERSONAL'),('R04','A'),('R05','B1')},'Multi-context')
     rows=b['orders']
     require(len(rows)==len({r['reference'] for r in rows})==48,'Requests')
     require(b['profiles']==dict(small=8,standard=16,showcase=48),'Profiles')
-    kinds='PERSONAL_LABEL A_DROP B_PICKUP A_COD A2_SCOPE PERSONAL_DELIVERY A_SUPPORT B_TRANSIT A_PREP A_CASHIER A_RECON A_STATEMENT PICKUP_STATION A_REATTEMPT B_RETURN A_BULK'.split()
-    for o in rows:
-        k=o['reference']
-        require(o['scenario'] in kinds and o['actor'] in people,k)
+    # Each block of 16 APD references repeats the same scenario, scope and parcel count.
+    profile = (
+        ('PERSONAL_LABEL', 'PERSONAL', 1), ('A_DROP', 'A1', 2),
+        ('B_PICKUP', 'B1', 2), ('A_COD', 'A1', 2),
+        ('A2_SCOPE', 'A2', 1), ('PERSONAL_DELIVERY', 'PERSONAL', 1),
+        ('A_SUPPORT', 'A1', 1), ('B_TRANSIT', 'B1', 2),
+        ('A_PREP', 'A1', 2), ('A_CASHIER', 'A1', 1),
+        ('A_RECON', 'A1', 1), ('A_STATEMENT', 'A1', 3),
+        ('PICKUP_STATION', 'PERSONAL', 1), ('A_REATTEMPT', 'A1', 2),
+        ('B_RETURN', 'B1', 1), ('A_BULK', 'A1', 1),
+    )
+    require(rows[0]['actor'] == 'bao' and rows[0]['recipient_relation'] == 'linh', 'APD-001')
+    for index, o in enumerate(rows):
+        k = o['reference']
+        scenario, context, count = profile[index % len(profile)]
+        require(k == f'APD-{index+1:03}' and o['scenario'] == scenario and o['actor'] in people, k)
+        require(o['context'] == context and len(o['parcels']) == count, k)
         require(o['recipient_relation'] in ['linh','external-recipient'],k)
         require(('R02' if o['context']=='PERSONAL' else 'R06',o['context']) in rolemap[o['actor']],k)
         pickup = o['scenario'] in ('B_PICKUP', 'A_PREP', 'PICKUP_STATION')

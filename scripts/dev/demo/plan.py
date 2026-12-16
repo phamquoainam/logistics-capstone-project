@@ -23,8 +23,6 @@ BATCHES = ('compare', 'topology', 'walkthrough', 'shop-a-cod')
 def catalog():
     actors, orders = read('actors'), read('orders')
     validate(actors, orders, 'showcase')
-    require(orders['orders'][0]['actor'] == 'bao' and orders['orders'][0]['recipient_relation'] == 'linh',
-            'recipient is a relationship')
     require(actors['namespace'] == 'argopost-demo-01', 'base namespace')
     verify.check()
     people = actors['people'] + verify.read('organizations')['additional_people']
