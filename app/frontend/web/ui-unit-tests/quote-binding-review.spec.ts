@@ -65,6 +65,7 @@ test('Business recovery rejects a mismatched booking without losing the original
   const saved = toolsQuote();
   api.quotes.set(saved.quote.id, saved);
   const record = toolsItem().record;
+  record.shipment.quote = { ...saved.quote, consumedBy: record.shipment.id };
   const writes: string[] = [], reads: string[] = [];
   await page.route('**/bookings', route => {
     writes.push(route.request().headers()['idempotency-key']);
@@ -96,4 +97,61 @@ test('Business recovery rejects a mismatched booking without losing the original
   await expect(page).toHaveURL(base + '/shipments/' + shipment.id);
   expect(writes).toHaveLength(1);
   expect(reads).toEqual([writes[0], writes[0], writes[0]]);
+});
+
+test('Business export refuses a changed amount under the same quote ID', async ({ page, context }) => {
+  const api = await businessToolsFixture(context);
+  await page.goto(base + '/lookup?view=quote');
+  await page.locator('.bst-drafts label').first().getByRole('checkbox').check();
+  await page.getByLabel(/^Tất cả kiện là hàng thông thường/).check();
+  await page.getByRole('button', { name: 'Lấy báo giá đã chọn', exact: true }).click();
+  await expect(page.locator('.bst-quote-row').first()).toContainText('25.000');
+  const saved = [...api.quotes.values()][0];
+  const original = saved.quote;
+  saved.quote = { ...original, totalVnd: 30000, feeLines: [{ ...original.feeLines[0], feeVnd: 30000 }] };
+  const downloads: string[] = [];
+  page.on('download', d => downloads.push(d.suggestedFilename()));
+  const exportButton = page.getByRole('button', { name: 'Xuất báo giá CSV' });
+  await exportButton.click();
+  await expect(page.getByRole('alert')).toContainText('Chưa tạo file');
+  expect(downloads).toEqual([]);
+  saved.quote = original;
+  saved.usable = false;
+  const csv = page.waitForEvent('download');
+  await exportButton.click();
+  expect((await csv).suggestedFilename()).toBe('argopost-business-quotes.csv');
+  expect(api.calls.filter(c => c.path.endsWith('/quotes') && c.method === 'POST')).toHaveLength(1);
+});
+
+test('Business booking keeps the original key when a successful response changes the accepted tariff', async ({ page, context }) => {
+  const api = await businessToolsFixture(context);
+  const record = toolsItem().record;
+  const shipment = record.shipment;
+  const saved = toolsQuote();
+  saved.quote = { ...shipment.quote, consumedBy: null };
+  api.quotes.set(saved.quote.id, saved);
+  const writes: string[] = [], reads: string[] = [];
+  const headers = { ETag: '"v1"', 'Cache-Control': 'no-store' };
+  await page.route('**/bookings', route => {
+    writes.push(route.request().headers()['idempotency-key']);
+    return route.fulfill({ status: 201, headers, json: { ...record, shipment: {
+      ...shipment, quote: { ...shipment.quote, tariffVersion: 'DIFFERENT' },
+    } } });
+  });
+  await page.route('**/shipping-booking-receipts/*', route => {
+    reads.push(route.request().url().split('/').at(-1)!);
+    return route.fulfill({ json: { targetId: shipment.id, outcome: 'COMMITTED' }, headers });
+  });
+  await page.route('**/shipments/' + shipment.id, route => route.fulfill({ json: record, headers }));
+  await page.goto(base + '/create?draft=' + saved.quote.preparationId + '&step=review&quote=' + saved.quote.id);
+  await page.getByLabel(/^Tôi xác nhận chỉ khai hàng thông thường/).check();
+  const confirm = page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng' });
+  await confirm.click();
+  const recover = page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true });
+  await expect(recover).toBeEnabled();
+  await expect(confirm).toBeDisabled();
+  await recover.click();
+  await expect(page).toHaveURL(base + '/shipments/' + shipment.id);
+  expect(writes).toHaveLength(1);
+  expect(reads).toEqual(writes);
 });

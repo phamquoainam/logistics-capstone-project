@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessCatalog, BusinessPreparation, BusinessPreparationPage, BusinessQuoteView, PilotRoute } from './client';
 import type { BusinessContext } from './business-data';
-import { matchesQuotedRoute, parcelServiceIssues } from './shipping-entry';
+import { matchesQuotedRoute, sameQuoteSnapshot, parcelServiceIssues } from './shipping-entry';
 import { dimensionalGrams } from './shipping-tools-data';
 import { pilotMoney } from './PilotShipping';
 import { csvCell } from './shipment-management';
@@ -82,8 +82,8 @@ export function BusinessQuotation({ context }: { context: BusinessContext }) {
       for (const row of quotations) {
         if (!live.current.active || customerClient.getSnapshot() !== identity) return;
         const value = await customerClient.readBusinessQuote(current, row.quote!.quote.id);
-        if (!quoteMatchesDraft(value, row.draft) || !matchesQuotedRoute(value.quote, row.quote!.quote.route)
-            || value.quote.creatorAccountId !== row.quote!.quote.creatorAccountId) throw new Error('QUOTE_CHANGED');
+        if (!quoteMatchesDraft(value, row.draft) || !sameQuoteSnapshot(row.quote!.quote, value.quote))
+          throw new Error('QUOTE_CHANGED');
         verified.push(value);
       }
       if (!live.current.active || customerClient.getSnapshot() !== identity) return;

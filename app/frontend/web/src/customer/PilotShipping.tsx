@@ -1,5 +1,5 @@
 import { quoteMatchesDraft } from './business-shipping-tools';
-import { matchesQuotedRoute, parcelServiceIssues, quotedFeeBreakdown, quoteMatchesParcels } from './shipping-entry';
+import { matchesQuotedRoute, sameQuoteSnapshot, parcelServiceIssues, quotedFeeBreakdown, quoteMatchesParcels } from './shipping-entry';
 import { ShipmentManagement } from './ShipmentManagement';
 import { ShipmentTrackingBoundary } from './PrivateShipmentTimeline';
 import { HandlingBadge, HandlingDetail, useShipmentHandling } from './ShipmentHandling';
@@ -86,6 +86,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
       const result = await (business
         ? customerClient.confirmBusinessBooking(business, draft as BusinessPreparation, quote.quote.id, key)
         : customerClient.confirmPilotBooking(draft.id, draft.version, quote.quote.id, key));
+      if (!sameQuoteSnapshot(quote.quote, result.shipment.quote)) throw new CustomerApiError('OUTCOME_UNKNOWN');
       if (mounted.current) {
         pending.current = undefined;
         navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + result.shipment.id, { replace: true });
@@ -127,11 +128,7 @@ export function PilotBookingPanel({ draft, onEdit, preferredRoute, business, exi
         // A readable Shipment from the same Merchant is not necessarily this Booking.
         const booked = shipment.quote, accepted = request.accepted;
         verifyQuote(booked, accepted.route);
-        if (booked.id !== accepted.id || booked.totalVnd !== accepted.totalVnd
-            || booked.tariffVersion !== accepted.tariffVersion
-            || ('contractId' in accepted && (!('contractId' in booked)
-              || booked.contractId !== accepted.contractId || booked.contractVersion !== accepted.contractVersion)))
-          throw new CustomerApiError('RESPONSE_INVALID');
+        if (!sameQuoteSnapshot(accepted, booked)) throw new CustomerApiError('RESPONSE_INVALID');
         if (mounted.current) {
           pending.current = undefined;
           navigate((business ? '/merchant/' + business.organizationId : '/personal') + '/shipments/' + shipment.id, { replace: true });

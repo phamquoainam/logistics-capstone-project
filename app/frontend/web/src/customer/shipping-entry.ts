@@ -1,4 +1,4 @@
-import type { DraftParcel, PilotCatalog, PilotQuote, PilotRoute } from './client';
+import type { BusinessQuote, DraftParcel, PilotCatalog, PilotQuote, PilotRoute } from './client';
 
 export function matchesQuotedRoute(quote: Pick<PilotQuote, 'route'>, requested: PilotRoute | undefined) {
   const route = quote.route;
@@ -9,7 +9,7 @@ export function matchesQuotedRoute(quote: Pick<PilotQuote, 'route'>, requested: 
 
 // Parcel number is positional in a quote. Compare the original measurements,
 // never the chargeable weight or the order in which keys arrived in JSON.
-export function quoteMatchesParcels(quote: Pick<PilotQuote, 'parcels'>, parcels: readonly DraftParcel[]) {
+export function quoteMatchesParcels(quote: Pick<PilotQuote, 'parcels'>, parcels: Readonly<PilotQuote['parcels']>) {
   return quote.parcels.length === parcels.length && quote.parcels.every((quoted, index) => {
     const parcel = parcels[index];
     return quoted.weightGrams === parcel.weightGrams && quoted.lengthMm === parcel.lengthMm
@@ -18,6 +18,27 @@ export function quoteMatchesParcels(quote: Pick<PilotQuote, 'parcels'>, parcels:
 }
 
 /** Explain an already-issued server fee only when the immutable tariff agrees. Never issues a price. */
+// Only usage and server time can change after a quote is issued. Compare typed facts,
+// including the per-parcel fee split, before exporting or accepting a Booking response.
+export function sameQuoteSnapshot(accepted: PilotQuote | BusinessQuote, current: PilotQuote | BusinessQuote) {
+  const sameScope = 'organizationId' in accepted
+    ? 'organizationId' in current && accepted.organizationId === current.organizationId
+      && accepted.facilityId === current.facilityId && accepted.creatorAccountId === current.creatorAccountId
+      && accepted.preparationId === current.preparationId && accepted.preparationVersion === current.preparationVersion
+      && accepted.contractId === current.contractId && accepted.contractVersion === current.contractVersion
+    : 'accountId' in current && accepted.accountId === current.accountId
+      && accepted.draftId === current.draftId && accepted.draftVersion === current.draftVersion;
+  return sameScope && accepted.id === current.id && accepted.tariffVersion === current.tariffVersion
+    && accepted.totalVnd === current.totalVnd && accepted.taxTreatment === current.taxTreatment
+    && accepted.createdAt === current.createdAt && accepted.expiresAt === current.expiresAt
+    && matchesQuotedRoute(current, accepted.route) && quoteMatchesParcels(current, accepted.parcels)
+    && accepted.feeLines.length === current.feeLines.length && accepted.feeLines.every((line, i) => {
+      const other = current.feeLines[i];
+      return line.parcelNumber === other.parcelNumber && line.actualGrams === other.actualGrams
+        && line.chargeableGrams === other.chargeableGrams && line.feeVnd === other.feeVnd;
+    });
+}
+
 export function quotedFeeBreakdown(quote: Pick<PilotQuote, 'tariffVersion' | 'route'>, line: PilotQuote['feeLines'][number], tariff: PilotCatalog['tariff']) {
   if (quote.tariffVersion !== tariff.version || line.chargeableGrams % tariff.stepGrams !== 0) return undefined;
   const base = quote.route.classification === 'INTRA' ? tariff.intraFirstVnd : tariff.interFirstVnd;
