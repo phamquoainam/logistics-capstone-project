@@ -1,5 +1,7 @@
 # Spec 018 — billing-ledger-fees-invoices
 
+Đối chiếu [FIN-06](../../docs/tasks/03-nam/FIN-06.md#release-v1) và [Spec030](../030-capstone-e2e-hardening-release/spec.md#release-v1) khi nghiệm thu v1.0. Các yêu cầu dưới đây giữ mục tiêu đầy đủ và lịch sử của spec.
+
 Alias lịch sử logical `L018`. CANONICAL_TARGET / NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION. Owner accountable: `finance`; từng BC giữ DML owner riêng.
 
 ## Outcome và boundary

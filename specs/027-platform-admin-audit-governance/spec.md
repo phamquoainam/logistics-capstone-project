@@ -1,5 +1,7 @@
 # Spec 027 — platform-admin-audit-governance
 
+Đối chiếu [ADM-01](../../docs/tasks/02-hoang/ADM-01.md#release-v1) và [Spec030](../030-capstone-e2e-hardening-release/spec.md#release-v1) khi nghiệm thu v1.0. Các yêu cầu dưới đây giữ mục tiêu đầy đủ và lịch sử của spec.
+
 Alias lịch sử logical `L027`. CANONICAL_TARGET / NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION. Owner accountable: `identity`; từng BC giữ DML owner riêng.
 
 Controlled exception D8 (Owner approved 2026-11-27): [ADR-0024](../../docs/architecture/decisions/ADR-0024-local-test-startup-configuration-read.md)

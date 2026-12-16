@@ -19,6 +19,14 @@
 
 > **Task Directory — đặc tả thực thi, không tự phê duyệt business/API/security policy.** Wireframe là bố cục chức năng đề xuất, không phải Figma, ảnh runtime hay yêu cầu pixel-perfect. Đọc [Workflow](../WORKFLOW.md), [UX/UI standards](../UX-UI-STANDARDS.md), [Runtime Testing](../RUNTIME-TESTING.md) và [Contracts](../CONTRACTS.md) trước khi làm.
 
+<a id="release-v1"></a>
+### [Phạm vi v1.0](../README.md#release-v1) · DEFERRED_TO_V1.1
+
+Giữ cước, khấu trừ, hoàn cước, điều chỉnh và lịch sử bắt buộc theo FIN-01, FIN-05
+và FR-F04 trong v1.0. Hoãn billing nâng cao, tín dụng, công nợ và quản lý hóa đơn.
+
+Các tiêu chí bên dưới giữ đầy đủ backlog. Áp dụng Full DoD cho phần giữ lại.
+
 ## 1. Mục tiêu, phạm vi & actor
 
 Hoàn thiện billing, công nợ và điều chỉnh phí trong phạm vi Finance / Billing, Adjustments; Merchant / Invoices. Đầu ra phải hoạt động trên hệ thống dev/test thực, đúng role và resource scope.

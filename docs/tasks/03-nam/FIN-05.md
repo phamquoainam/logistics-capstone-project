@@ -19,6 +19,16 @@
 
 > **Task Directory — đặc tả thực thi, không tự phê duyệt business/API/security policy.** Wireframe là bố cục chức năng đề xuất, không phải Figma, ảnh runtime hay yêu cầu pixel-perfect. Đọc [Workflow](../WORKFLOW.md), [UX/UI standards](../UX-UI-STANDARDS.md), [Runtime Testing](../RUNTIME-TESTING.md) và [Contracts](../CONTRACTS.md) trước khi làm.
 
+<a id="release-v1"></a>
+### [Phạm vi v1.0](../README.md#release-v1) · REDUCED_SCOPE
+
+Giữ kiểm tra đủ điều kiện quyết toán, khấu trừ có căn cứ, net payable, duyệt theo quyền,
+phân tách nhiệm vụ, chi mô phỏng, xác nhận, lịch sử và Merchant Statement. Tra cứu
+kết quả chưa rõ trước khi retry, bảo đảm không chi trùng khi replay hoặc đồng thời.
+Hoãn tự động hóa chi nâng cao và tích hợp ngân hàng ngoài phạm vi bắt buộc.
+
+Các tiêu chí bên dưới giữ đầy đủ backlog. Áp dụng Full DoD cho phần giữ lại.
+
 ## 1. Mục tiêu, phạm vi & actor
 
 Hoàn thiện settlement và merchant cod statement trong phạm vi Finance / Settlement; Merchant / COD Statements. Đầu ra phải hoạt động trên hệ thống dev/test thực, đúng role và resource scope.
