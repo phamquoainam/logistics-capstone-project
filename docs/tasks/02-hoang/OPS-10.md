@@ -147,6 +147,22 @@ V89 đứng riêng vẫn kế thừa quyền đọc và ghi cả bảng từ V21
 - Hàm ghi trả `{replayed, entry}`. PostgreSQL quyết định `replayed` khi đang giữ khóa của nhân viên, trạm và mã lệnh. Lịch sử chỉ lưu `entry`. Danh sách kiện, người thao tác và thời điểm lấy từ bằng chứng gốc.
 - Chỉ xác nhận mới qua đối chiếu đủ tập mới gọi `TrackingWriter.append` với giao dịch đang mở, tham chiếu nội bộ `tracking` (mã sự kiện, đơn, trạm, nhân viên, môi trường, thời điểm) và tập kiện bất biến. Orders phải kiểm lại Booking, Request và tập kiện trước khi ghi. Thiếu bộ ghi hoặc lỗi ghi phải hủy giao dịch. Quét, phát lại và khôi phục không tạo sự kiện. Thiếu ràng buộc hai chiều với Tracking phải chặn xác nhận. [Bản ghép PostgreSQL 18](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7765866872) đã kiểm hai khóa ngoại và quyền Runtime. `TrackingWriter.orders` dùng `PilotHandling.acceptPickup` với đúng request và Station của giao dịch gốc. Workflow phải cung cấp `PickupConfirmation` còn hiệu lực và cấu hình Orders có nguồn Pickup. Chưa nghiệm thu chuỗi Booking, COLLECT và CONFIRM thật.
 
+#### Luồng nhận hàng của nhân viên trạm
+
+[Workflow](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupReceivingWorkflow.java) nhận ngữ cảnh do `OperationalStaffAdmission.execute` phát hành. [Cổng nội bộ của Dispatch](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/PickupStationReceiving.java) chỉ trả thông tin để thao tác tại trạm. [Bộ nối JDBC](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupStationReceiving.java) lấy nhân viên từ phiên và tái sử dụng các lệnh, truy vấn và biên nhận đã có.
+
+| Thao tác | Dữ liệu dùng để đối chiếu | Kết quả |
+|---|---|---|
+| `pending`, `detail` | Station, con trỏ và giới hạn 1–50 hoặc mã proof | Lô chờ nhận và số kiện đã quét của nhân viên hiện tại. Chi tiết có mã kiện, mã lượt quét và thời điểm. |
+| `receipt` | Station và proof | Mã biên nhận, lô hàng, phiên bản trạm, thời điểm và số kiện đã nhận. |
+| `scan` | Khóa lệnh, bộ chọn, kiện thuộc đơn và nhãn đã quét | Mã lượt quét và thời điểm. Lượt quét không có quyền ghi Tracking. |
+| `confirm` | Khóa lệnh, bộ chọn và toàn bộ mã lượt quét | Biên nhận. Chỉ lần ghi mới được chuyển sự kiện sang Orders trong cùng giao dịch. |
+| `recover` | Khóa lệnh gốc và bộ chọn gốc | Kết quả đã ghi của chính nhân viên. Không phát lại lệnh và không suy ra vị trí hiện tại của kiện. |
+
+Bộ chọn gồm Station, yêu cầu, phân công, lần lấy hàng theo đúng phiên bản và mã proof. Khi ghép, cấp `PickupRequestLock.change(source)` của Workflow. Quyền đọc Orders cho lệnh mới chỉ có hiệu lực sau khi khóa đúng yêu cầu, đúng giao dịch và đúng mục đích `RECEIVING`. Mã trạm ghi Tracking lấy từ Network theo phiên bản đã chọn. Kết thúc callback thì quyền hết hiệu lực. Chỉ trả kết quả ra ngoài sau commit.
+
+[Bản kiểm thử](https://github.com/phamquoainam/logistics-capstone-project/commit/728195f4b53aacd329da14d3071b36ce16db39d2) đạt 122/122 Java gồm 24 ca kiến trúc, hai kiểm tra danh mục và 117/117 ca trên bản ghép chọn lọc với [Triết](https://github.com/phamquoainam/logistics-capstone-project/commit/28d29dd6c7272481d8b04ed2881d4b8f49b394ef) và [Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/9b4aa98f5e3c3a040f4fafa0fc2666e62eb6fc82). Các bộ có ca trùng. [Triết đã tích hợp kiểm tra quyền Courier đích](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7767247060). Chưa đăng ký bean, mở HTTP, bật cờ hay nghiệm thu trên lô thật.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
