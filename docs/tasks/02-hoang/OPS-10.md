@@ -250,6 +250,21 @@ Kiểm thử SOURCE/TEST của Hoàng đạt 131/131 Java cho thay đổi quyề
 
 Bản ghép chọn lọc với [CUR-05](https://github.com/phamquoainam/logistics-capstone-project/commit/3de599b090c62332b72d87961a4d8e754b912fdb) và [CUS-06](https://github.com/phamquoainam/logistics-capstone-project/commit/a85f853e839b27358f3901215a1b68f2bbcd506a) đạt 89/89 ca Java trong 8 lớp. Hai tệp HTTP dùng chung trùng bản của Triết. [Tra cứu sau khi mở lại Web](https://github.com/phamquoainam/logistics-capstone-project/commit/2254457a8ccb08fdd62e88b292bd673586ad618d) đạt 8/8 kiểm thử liên quan, TypeScript và ESLint. Chromium cô lập 320, 390 và 1366 px đọc lại đúng biên nhận sau khi tải lại với danh sách chờ trống, vẫn chỉ có hai lượt quét và một lần xác nhận. Chưa gồm bộ PostgreSQL của Nam, phiên HTTPS thực, Inventory, Tracking hoặc nghiệm thu theo mục 9.
 
+#### Kiểm tra tích hợp ngày 16/12/2026
+
+Hai ca SOURCE/TEST dùng PostgreSQL 18 cục bộ, mỗi ca có một cơ sở dữ liệu riêng. Bản ghép dùng [Orders của Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/c13a91e21ee7ed884b0203f1ef677ce3772d854f), [Dispatch của Triết](https://github.com/phamquoainam/logistics-capstone-project/commit/f7ad77a58d924f6cd873bf1a613aa2b3ece6af0b) và [Station của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/commit/3eeb097359eea45d6e9e0577d52c214b513bdb9f). Spring tạo `PilotHandling` từ cấu hình Orders và bộ đọc Pickup hiện hành. V90 là bản ghép sáu phần chỉ dành cho kiểm thử. Controller chạy trong tiến trình với bộ xác minh token dành cho test.
+
+| Ca | Bằng chứng |
+|---|---|
+| [Personal và bản vá dùng chung](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7771036033) | Hai Booking cùng khung giờ, một chỗ trống. Sau phân công, danh sách chỉ còn yêu cầu Business. Đối chiếu đúng hai trường địa bàn. |
+| [Business](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7771149457) | Ưu tiên yêu cầu Business và bật nhận hàng doanh nghiệp trong ca này. Trước xác nhận, tổ chức đọc được `WAITING_FOR_HANDOVER`. Sau xác nhận và gửi lại, tổ chức đọc được `AT_STATION`, một sự kiện cấp đơn và hai sự kiện cấp kiện. Đơn Personal còn lại không có sự kiện nhận. |
+
+Cả hai ca đã kiểm tra hai kiện do Courier giữ ở phiên bản 1 sau COLLECT. Trạm thiếu một lượt quét bị từ chối. Quét đủ vẫn giữ nguyên bên giữ kiện đến khi xác nhận. Sau xác nhận, cả hai kiện thuộc trạm ở phiên bản 2, danh sách chờ trống và tra cứu hoặc gửi lại đều trả cùng biên nhận. Đã thu hồi hết quyền test và dừng hai máy chủ.
+
+[Thay đổi phản hồi khi quét](https://github.com/phamquoainam/logistics-capstone-project/commit/bb0bf614113d54819d37d6b109224139b0c84461) xóa thông báo thành công trước đó ngay khi nhân viên nhập mã tiếp theo. Ca hồi quy Playwright đạt với cờ bật và tắt. Đã ghép thử [màn hình điều phối](https://github.com/phamquoainam/logistics-capstone-project/commit/61efe84661f64affa68cfdfd18db5e127428fa51) với màn hình nhận hàng trên Chromium ở 320, 390 và 1366 px bằng API mô phỏng. Kiểm tra riêng liên kết điều hướng, tải lại biên nhận, quét trùng, khôi phục theo khóa gốc và từ chối quyền.
+
+Còn nghiệm thu HTTPS, Web và Mobile trên cùng lô, Inventory sau Pickup, Tracking và thông báo phía khách, migration chính thức và kiểm tra sau tích hợp. Không suy ra đủ điều kiện giao hàng từ trạng thái nhận tại trạm đầu.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
