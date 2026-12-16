@@ -1,4 +1,4 @@
-import { checkCourierCash, checkCourierCodPending, checkCourierCollectionReceipt } from '../src/features/delivery/courierCodCollection';
+import { checkCourierCash, checkCourierCodPending, checkCourierCollectionReceipt, reconcileCourierCod } from '../src/features/delivery/courierCodCollection';
 
 const id = (n: number) => n.toString(16).padStart(8, '0') + '-0000-4000-8000-000000000001';
 const shipmentId = id(1), courierId = id(2), siteId = id(3), movementId = id(4), key = id(5);
@@ -103,6 +103,32 @@ it('rejects missing or duplicate evidence, stale custody and cross-actor, attemp
     const data = scenario();
     change(data);
     expect(() => data.check('125000', true)).toThrow();
+  }
+});
+
+it('repeated missing originals stay unverified until the same key returns a verified Finance receipt', () => {
+  const { check, receipt } = scenario();
+  const intent = check('125000', true);
+  for (let i = 0; i < 2; i++) {
+    expect(reconcileCourierCod('SOURCE_UNAVAILABLE', intent, courierId, siteId)).toStrictEqual({ state: 'UNVERIFIED' });
+  }
+  expect(intent.key).toBe(key);
+  expect(reconcileCourierCod(receipt, intent, courierId, siteId)).toStrictEqual({
+    state: 'RECORDED', collectionId: receipt.collectionId, collectedAt,
+  });
+  receipt.original.key = id(81);
+  expect(() => reconcileCourierCod(receipt, intent, courierId, siteId)).toThrow('COD_EVIDENCE_INVALID');
+});
+
+it('recovery rejects Pending, other operations, ambiguous results and a changed Courier or station', () => {
+  const { check, receipt, pending } = scenario();
+  const intent = check('125000', true);
+  for (const result of [pending, 'INCOMPLETE', 'OUTSIDE_POLICY_SCOPE', { ...pending, ...receipt }] as const) {
+    expect(() => reconcileCourierCod(result, intent, courierId, siteId)).toThrow('COD_EVIDENCE_INVALID');
+  }
+  for (const result of [receipt, 'SOURCE_UNAVAILABLE'] as const) {
+    expect(() => reconcileCourierCod(result, intent, id(52), siteId)).toThrow('COD_EVIDENCE_INVALID');
+    expect(() => reconcileCourierCod(result, intent, courierId, id(52))).toThrow('COD_EVIDENCE_INVALID');
   }
 });
 

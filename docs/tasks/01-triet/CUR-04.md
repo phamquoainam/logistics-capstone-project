@@ -187,6 +187,12 @@ Triết · 16/12 · M5 LOCAL/TEST SOURCE/TEST. [Bộ đọc JDBC của Nam](http
 
 Chạy riêng 10/10 ca JdbcCourierCodPendingTests H2 của PR220, thêm bước xuất kết quả nội bộ trong bản sao test. Chuyển trực tiếp Pending và INCOMPLETE qua JSON thử sang TypeScript đã biên dịch. Đối chiếu đúng hai kiện, không trả số tiền khi thiếu kiện, từ chối khi đổi phiên bản custody. Dùng Release mô phỏng, chưa qua Identity thật hoặc HTTP. SHA-256 log Java `AECF7A27B460D68A14A164EA5EA7A73949B2A14F51A63ABD427982775B822C65`. TypeScript, ESLint và [8 ca COD](../../../app/frontend/mobile/__tests__/CourierCodCollection.test.tsx) trong 396/396 Jest đạt. Chưa nối UI, thu tiền, kích hoạt quyền hoặc ghi Finance. Nghiệm thu M4 non-COD giữ nguyên.
 
+### 7.4. Đối soát biên nhận COD theo khóa gốc
+
+Triết · 16/12 · M5 LOCAL/TEST SOURCE/TEST. Theo [CourierCodRecovery của Nam](https://github.com/phamquoainam/logistics-capstone-project/blob/e46174cf60860625f9587a3ae1e6c00ecada55dd/app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodRecovery.java), server kiểm lại đủ năm quyền CONFIRM tại Station. [Mobile](../../../app/frontend/mobile/src/features/delivery/courierCodCollection.ts) đối chiếu Courier và Station với yêu cầu ban đầu. Hai lần SOURCE_UNAVAILABLE liên tiếp vẫn là UNVERIFIED. Không phát lệnh mới. Chỉ Recorded khớp khóa, số tiền, nghĩa vụ, tải và POD từng kiện mới trả mã biên nhận cùng thời điểm thu. Pending và phản hồi lẫn nhiều trạng thái bị chặn.
+
+TypeScript, ESLint và 415/415 Jest đạt, gồm [hai ca mới](../../../app/frontend/mobile/__tests__/CourierCodCollection.test.tsx). SHA-256 log `9448a106c88f1e6469bb54eeb1f3dfad50106fd749bc1d7b0a081c319c12f3b7`. Đây là kiểm thử dữ liệu nội bộ. Chưa nối HTTP, UI hoặc xác minh quyền trên thiết bị, chưa thu tiền.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

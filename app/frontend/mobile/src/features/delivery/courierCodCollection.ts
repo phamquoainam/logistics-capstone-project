@@ -125,7 +125,19 @@ function sameFacts(a: ReturnType<typeof withEvidence>, b: ReturnType<typeof with
     });
 }
 
-export function checkCourierCollectionReceipt(saved: { collectionId: string; collectedAt: string; original: Original },
+type Recorded = { collectionId: string; collectedAt: string; original: Original };
+
+// OriginalReceipts is a read of an existing command. Only the server can recheck CONFIRM scope.
+// Neither an unavailable receipt nor a Pending projection authorizes another collection.
+export function reconcileCourierCod(result: Recorded | Pending | Unavailable,
+  requested: ReturnType<typeof checkCourierCash>, actor: string, station: string) {
+  requireFact(actor === requested.facts.courierId && station === requested.facts.siteId);
+  if (result === 'SOURCE_UNAVAILABLE') return { state: 'UNVERIFIED' as const };
+  requireFact(result && typeof result === 'object' && 'original' in result && !('method' in result));
+  return { state: 'RECORDED' as const, ...checkCourierCollectionReceipt(result, requested, actor) };
+}
+
+export function checkCourierCollectionReceipt(saved: Recorded,
   requested: ReturnType<typeof checkCourierCash>, actor: string) {
   const { collectionId, collectedAt, original } = saved;
   const actual = withEvidence(loadBinding(original), original.evidence);
