@@ -465,6 +465,15 @@ public final class PickupBookingPostgresCases {
         },station,cursor,limit));
     }
 
+    private PoolBatch exact(UUID station, UUID requestId) {
+        var reads = new JdbcPickupRequestReads(source,"TEST",() ->
+                policyActive.get() ? Optional.of("PICKUP-TEST-1") : Optional.empty());
+        return tx.execute(s -> reads.poolCandidates((resource, site) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source), resource);
+            assertEquals(station, site);
+        }, station, null, 1, requestId));
+    }
+
     // Scoped Orders test. The issuer stands in for Dispatch, not real workforce acceptance.
     private PoolArea area(UUID station, Ref expected, int denyAt) {
         var reads = new JdbcPickupRequestReads(source,"TEST",() ->
@@ -512,6 +521,21 @@ public final class PickupBookingPostgresCases {
         assertFalse(second.hasMore());
         var next = second.items().getFirst();
         assertNotEquals(row.request().id(),next.request().id());
+        // Even when page one is full, an exact search must reach page two.
+        assertEquals(second, exact(station, next.request().id()));
+        assertEquals(first, exact(station, null));
+        var empty = new PoolBatch(List.of(), false);
+        assertEquals(empty, exact(other, next.request().id()));
+        assertEquals(empty, exact(station, randomUUID()));
+        assertThrows(IllegalArgumentException.class, () -> exact(station, new UUID(0,0)));
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(s -> reads.poolCandidates(
+                (resource, site) -> fail(), station, row.cursor(), 1, next.request().id())));
+        for (UUID requested : List.of(next.request().id(), randomUUID())) {
+            var checks = new AtomicInteger();
+            assertThrows(SecurityException.class, () -> tx.execute(s -> reads.poolCandidates((resource, site) -> {
+                if (checks.incrementAndGet() == 2) throw new SecurityException();
+            }, station, null, 1, requested)));
+        }
         for (var candidate : List.of(row,next)) {
             var district = area(station,candidate.request(),0);
             assertEquals(new PoolArea("Locality","Area"),district);
@@ -623,13 +647,19 @@ public final class PickupBookingPostgresCases {
         assertEquals(receipt,http.reschedulePickup(id,command(key,initial,payload)).getBody());
         assertTrue(merchant.pickupStatus(org,other,version(1)).getBody().changeAllowed());
         assertTrue(merchant.alternatives(org,other,version(1)).getBody().items().contains(next));
+        var merchantRequestId = issued.get().request().id();
         var booking = new Ref(merchantShipment,1);
         assertEquals(2,merchant.reschedulePickup(org,other,command(randomUUID(),booking,payload)).getBody().version());
         var cancel = randomUUID();
         var updated = new Ref(merchantShipment,2);
+        var expected = new Ref(merchantRequestId,2);
+        assertEquals(List.of(expected),exact(station,merchantRequestId).items().stream()
+                .map(PoolCandidate::request).toList());
+        assertEquals(new PoolBatch(List.of(),false),exact(station,merchantShipment));
         var committed = merchant.cancelPickup(org,other,command(cancel,updated,Map.of())).getBody();
         assertEquals(committed,merchant.cancelPickup(org,other,command(cancel,updated,Map.of())).getBody());
         assertTrue(merchant.pickupStatus(org,other,version(3)).getBody().cancelled());
+        assertEquals(new PoolBatch(List.of(),false),exact(station,merchantRequestId));
         assertEquals(new PoolBatch(List.of(),false),candidates(station,null,25));
         assertEquals(6,jdbc.queryForObject("SELECT count(*) FROM orders.pickup_request_revision",Integer.class));
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment",Integer.class));

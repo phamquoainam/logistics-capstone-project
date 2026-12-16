@@ -233,6 +233,11 @@ Cùng khóa và nội dung sau khi kiểm quyền trả biên nhận cũ kể c�
 
 [Orders](../../app/backend/src/main/java/com/elogistic/backend/orders/api/PickupRequestReads.java)
 cung cấp `poolCandidates(PoolAccess access, UUID stationId, PoolCursor after, int limit)`.
+Overload thêm `UUID requestId` ở cuối để tra đúng một yêu cầu trong Station trước
+khi giới hạn trang. Có mã thì không nhận cursor. UUID toàn số 0 không hợp lệ.
+Mã không tồn tại, sai Station hoặc revision mới nhất đã hủy đều trả
+`PoolBatch([], false)` sau kiểm quyền. Thiếu quyền vẫn từ chối. Mã null giữ
+nguyên phân trang. Dispatch tiếp tục lọc điều kiện phân công như khi duyệt danh sách.
 Dispatch kiểm quyền Operations hiện hành `SITE_READ` và `PICKUP_ASSIGNMENT_READ`
 đúng Station trong `requireStation(resource, stationId)`, kể cả lô rỗng.
 Giữ kiểm tra riêng tới commit trên cùng resource READ_COMMITTED. Orders đọc

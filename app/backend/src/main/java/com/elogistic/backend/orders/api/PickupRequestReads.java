@@ -135,6 +135,15 @@ public interface PickupRequestReads {
         throw new IllegalStateException("PICKUP_POOL_UNAVAILABLE");
     }
 
+    /** Search one exact request within the authorized Station, independently of page.
+     * A legacy implementation must never substitute the first page for an exact match. */
+    default PoolBatch poolCandidates(PoolAccess access, UUID stationId, PoolCursor after, int limit, UUID requestId) {
+        if (requestId == null) return poolCandidates(access, stationId, after, limit);
+        if (after != null || requestId.equals(new UUID(0, 0)))
+            throw new IllegalArgumentException("PICKUP_POOL_INVALID");
+        throw new IllegalStateException("PICKUP_POOL_UNAVAILABLE");
+    }
+
     /** Only the immutable slot selected by this exact assigned revision. */
     record AssignedSlot(Ref request, Slot slot) {
         public AssignedSlot {

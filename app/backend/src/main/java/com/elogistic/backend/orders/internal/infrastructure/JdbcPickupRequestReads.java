@@ -42,6 +42,13 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
     private record Position(Ref request, PoolCursor cursor) {}
 
     @Override public PoolBatch poolCandidates(PoolAccess access, UUID stationId, PoolCursor after, int limit) {
+        return poolCandidates(access, stationId, after, limit, null);
+    }
+
+    @Override public PoolBatch poolCandidates(PoolAccess access, UUID stationId, PoolCursor after, int limit,
+                                               UUID requestId) {
+        if (requestId != null && (after != null || requestId.equals(new UUID(0,0))))
+            throw new IllegalArgumentException("PICKUP_POOL_INVALID");
         if (access == null || stationId == null || stationId.equals(new UUID(0,0)) || limit < 1 || limit > 25)
             throw new IllegalArgumentException("PICKUP_POOL_INVALID");
         var holder = joined();
@@ -66,15 +73,19 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
                  WHERE r.station_id=? AND r.operation<>'CANCEL'
                    AND NOT EXISTS (SELECT 1 FROM orders.pickup_request_revision newer
                                     WHERE newer.request_id=r.request_id AND newer.revision>r.revision)
-                """ + (after == null ? "" : " AND (r.recorded_at,r.request_id)>(?,?)")
+                """ + (requestId == null ? "" : " AND r.request_id=?")
+                + (after == null ? "" : " AND (r.recorded_at,r.request_id)>(?,?)")
                 + " ORDER BY r.recorded_at,r.request_id LIMIT ?";
-        Object[] args = after == null ? new Object[]{stationId,limit+1}
+        Object[] args = requestId != null ? new Object[]{stationId,requestId,limit+1}
+                : after == null ? new Object[]{stationId,limit+1}
                 : new Object[]{stationId, java.sql.Timestamp.from(after.recordedAt()),after.requestId(),limit+1};
         var selected = jdbc.query(query, (row,n) -> {
             var ref = new Ref(row.getObject(1,UUID.class),row.getLong(2));
             return new Position(ref,new PoolCursor(row.getTimestamp(3).toInstant(),ref.id()));
         },args);
         authorize.run();
+        if (requestId != null && (selected.size() > 1 || !selected.isEmpty()
+                && !requestId.equals(selected.getFirst().request().id()))) throw unavailable();
         var items = new java.util.ArrayList<PoolCandidate>();
         for (var position : selected.subList(0,Math.min(limit,selected.size()))) {
             var ref = position.request();
