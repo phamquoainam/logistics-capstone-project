@@ -150,9 +150,36 @@ public interface CourierCodCollections {
 
     enum Unavailable implements Result { SOURCE_UNAVAILABLE, INCOMPLETE, OUTSIDE_POLICY_SCOPE }
 
+    /** Cumulative permissions. The adapter must resolve each against the current native session. */
+    enum SitePermission {
+        SITE_READ, DELIVERY_ASSIGNMENT_READ, DELIVERY_CONFIRM, COD_COLLECTION_READ, COD_COLLECTION_CONFIRM
+    }
+
+    enum Operation {
+        READ, CONFIRM;
+
+        /** Run before lookup, before disclosure/write and through commit. Receipt recovery uses the
+         * original operation and its persisted binding, not a claim that custody is still active. */
+        public void requireScope(Object resource, Access access, Delivery delivery) {
+            Objects.requireNonNull(resource);
+            Objects.requireNonNull(delivery);
+            access.requireCurrent(resource);
+            for (var permission : SitePermission.values()) {
+                if (permission == SitePermission.COD_COLLECTION_CONFIRM && this == READ) continue;
+                access.requireSitePermission(resource, delivery.courierId(), delivery.siteId(), permission);
+            }
+            access.requireCurrent(resource);
+        }
+    }
+
     interface Access {
         /** Verify actual issued identity, session, environment and permission on this physical transaction. */
         void requireCurrent(Object resource);
+        /** Match the issued Courier and active Station, exact permission and finite grant, on the
+         * same physical transaction. Legacy consumers cannot authorize COD by default. */
+        default void requireSitePermission(Object resource, UUID courier, UUID station, SitePermission permission) {
+            throw new SecurityException("COD_AUTHORITY_REQUIRED");
+        }
         /** Check release, current custody, assignment, Shipment and complete authorized set. */
         void requireDelivery(Delivery delivery);
         /** Verify the separate cash acknowledgement and each accepted POD for the same current attempt. */
@@ -182,6 +209,7 @@ public interface CourierCodCollections {
      * same physical transaction as delivery/POD and tracking. Unique per obligation
      * and scoped key. No remittance, settlement, or external I/O.
      */
+    // Require Operation.CONFIRM on first submission and replay, including late authorization checks.
     Recorded confirm(Access access, Confirmation confirmation);
 
     private static void requireShipment(Terms terms, Delivery delivery) {

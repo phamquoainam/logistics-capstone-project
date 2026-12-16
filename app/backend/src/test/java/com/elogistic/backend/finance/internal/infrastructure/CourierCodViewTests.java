@@ -19,6 +19,8 @@ class CourierCodViewTests {
     private final Pending pending = new Pending(terms, delivery, Method.SIMULATED_CASH);
     private boolean admitted = true, held = true, sourceCurrent = true;
     private Recorded authorizedReceipt;
+    private final java.util.EnumSet<SitePermission> grants = java.util.EnumSet.allOf(SitePermission.class);
+    private java.util.UUID actor = delivery.courierId(), site = delivery.siteId();
 
     private static Reference ref() { return new Reference(randomUUID(), 1); }
 
@@ -26,6 +28,12 @@ class CourierCodViewTests {
         public void requireCurrent(Object actual) {
             assertSame(resource, actual);
             if (!admitted) throw new SecurityException();
+        }
+        public void requireSitePermission(Object physical, java.util.UUID courier, java.util.UUID station,
+                                          SitePermission permission) {
+            assertSame(resource, physical);
+            if (!actor.equals(courier) || !site.equals(station) || !grants.contains(permission))
+                throw new SecurityException();
         }
         public void requireDelivery(Delivery actual) {
             assertEquals(delivery, actual);
@@ -116,6 +124,36 @@ class CourierCodViewTests {
                     sourceCurrent = false;
                     return projected;
                 }));
+    }
+
+    @Test void exactStationReadAndConfirmAreIndependentAndCumulative() {
+        for (var permission : SitePermission.values()) {
+            grants.remove(permission);
+            assertThrows(SecurityException.class, () -> Operation.CONFIRM.requireScope(resource, access, delivery));
+            if (permission == SitePermission.COD_COLLECTION_CONFIRM) {
+                assertSame(pending, CourierCodView.project(resource, access, delivery, pending, this::recheck, View::result));
+            } else {
+                assertThrows(SecurityException.class, () -> CourierCodView.project(
+                        resource, access, delivery, pending, this::recheck, v -> fail()));
+            }
+            grants.add(permission);
+        }
+        Operation.CONFIRM.requireScope(resource, access, delivery);
+        site = randomUUID();
+        assertThrows(SecurityException.class, () -> Operation.CONFIRM.requireScope(resource, access, delivery));
+        site = delivery.siteId();
+        actor = randomUUID();
+        assertThrows(SecurityException.class, () -> CourierCodView.project(
+                resource, access, delivery, pending, this::recheck, v -> fail()));
+    }
+
+    @Test void revocationDuringSourceCheckBlocksAmountAndReceipt() {
+        authorizedReceipt = receipt();
+        for (Result result : List.of(pending, authorizedReceipt)) {
+            grants.add(SitePermission.COD_COLLECTION_READ);
+            assertThrows(SecurityException.class, () -> CourierCodView.project(resource, access, delivery,
+                    result, () -> grants.remove(SitePermission.COD_COLLECTION_READ), v -> fail()));
+        }
     }
 
     @Test void failedProjectionCannotLeakALiveView() {

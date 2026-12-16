@@ -1149,6 +1149,8 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'missingFactsStayUnavailableAndStillRequireDeliveryScope',
     'foreignConnectionAndThreadCannotUseTheView',
     'rechecksAccessOnReadAndSourceBeforeReturning',
+    'exactStationReadAndConfirmAreIndependentAndCumulative',
+    'revocationDuringSourceCheckBlocksAmountAndReceipt',
     'failedProjectionCannotLeakALiveView',
 ]
 REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [

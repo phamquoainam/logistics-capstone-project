@@ -41,7 +41,7 @@ final class CourierCodView implements View {
     @Override public void requireCurrent(Object physical) {
         if (Thread.currentThread() != issuer || !open || physical != resource)
             throw new IllegalStateException("COD_VIEW_EXPIRED");
-        access.requireCurrent(resource);
+        Operation.READ.requireScope(resource, access, requested);
         if (source instanceof Recorded receipt) {
             // Receipt recovery may follow the end of custody. Never substitute a new load.
             requireExact(receipt.original().delivery());
@@ -51,6 +51,7 @@ final class CourierCodView implements View {
             access.requireDelivery(requested);
         }
         recheck.run();
+        Operation.READ.requireScope(resource, access, requested);
     }
 
     private void requireExact(Delivery delivery) {
