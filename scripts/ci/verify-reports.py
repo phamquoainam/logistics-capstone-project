@@ -1171,6 +1171,10 @@ REQUIRED[BASE + 'orders.api.PickupRequestReadsContractTests'] = [
     'missingSourceCannotMasqueradeAsCancellationOrCurrentRequest',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
+    'courierDetailBindsOpenAssignmentAndRechecksBeforeReturning',
+    'courierDetailRejectsMissingProofWrongPurposeAndClosedAssignment',
+    'courierDetailDeniesLateClosureAndIncompleteSources',
+    'pickupAddressIsMinimalStrictAndRedacted',
     'stationConfirmationBindsOriginalOccurrenceAndExactCurrentLoad',
     'stationConfirmationRejectsInvalidIdsTimesAndCrossShipmentSubstitution',
     'rescheduleKeepsOriginalHistoryAnchorSeparateFromAssignableSlot',

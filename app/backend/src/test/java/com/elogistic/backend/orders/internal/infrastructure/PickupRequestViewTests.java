@@ -44,6 +44,79 @@ class PickupRequestViewTests {
                 barcode.getBytes(StandardCharsets.UTF_8)));
     }
 
+    private final Ref assignment = ref();
+    private final PickupAddress point = new PickupAddress("12 Sample", "Locality", "Area");
+    private boolean closed;
+    private final CourierDetailAccess detail = new CourierDetailAccess() {
+        @Override public void requireCurrent(Object resource, Purpose purpose, Ref ref, java.util.UUID station) {
+            access(Purpose.COURIER_DETAIL).requireCurrent(resource, purpose, ref, station);
+        }
+        @Override public void requireOpenAssignment(Object resource, Ref assigned, Snapshot locked) {
+            if (resource != physical || !assignment.equals(assigned) || locked != snapshot || closed)
+                throw new SecurityException();
+        }
+    };
+
+    private <T> T projectDetail(Access actor, Purpose purpose, Result result,
+                                java.util.function.Function<PickupRequestView,T> consumer) {
+        return PickupRequestView.projectResult(physical, actor, purpose, snapshot.request(), snapshot.station().id(),
+                result, this::checkSource, () -> fail("No history lookup"), consumer);
+    }
+
+    @Test void courierDetailBindsOpenAssignmentAndRechecksBeforeReturning() {
+        var result = projectDetail(detail, Purpose.COURIER_DETAIL, current, view ->
+                view.courierDetail(assignment, selected -> {
+                    assertSame(snapshot, selected);
+                    return point;
+                }, (selected, address) -> {
+                    assertSame(snapshot, selected);
+                    assertSame(point, address);
+                    return view;
+                }));
+        assertThrows(IllegalStateException.class, () -> result.courierDetail(assignment,
+                selected -> fail("Expired"), (s,p) -> fail()));
+        assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                view -> view.courierDetail(assignment, s -> point, (s,p) -> { revoked = true; return p; })));
+    }
+
+    @Test void courierDetailRejectsMissingProofWrongPurposeAndClosedAssignment() {
+        for (var p : Purpose.values())
+            assertThrows(IllegalStateException.class, () -> projectDetail(access(p), p, current,
+                    v -> v.courierDetail(assignment, s -> fail("Ordinary access"), (s,a) -> fail())));
+        for (Ref other : List.of(ref(), new Ref(assignment.id(), assignment.version()+1)))
+            assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                    v -> v.courierDetail(other, s -> fail("Foreign assignment"), (s,a) -> fail())));
+        closed = true;
+        assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierDetail(assignment, s -> fail("Closed assignment"), (s,a) -> fail())));
+    }
+
+    @Test void courierDetailDeniesLateClosureAndIncompleteSources() {
+        for (Result missing : List.of(Unavailable.STALE, new Cancelled(snapshot.request())))
+            assertThrows(IllegalStateException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, missing,
+                    v -> v.courierDetail(assignment, s -> fail(), (s,a) -> fail())));
+        assertThrows(IllegalStateException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierDetail(assignment, s -> null, (s,a) -> fail())));
+        assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierDetail(assignment, s -> { closed = true; return point; }, (s,a) -> fail())));
+        closed = false;
+        assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierDetail(assignment, s -> point, (s,a) -> { closed = true; return a; })));
+    }
+
+    @Test void pickupAddressIsMinimalStrictAndRedacted() {
+        assertEquals("PickupAddress[redacted]", point.toString());
+        assertEquals(3, PickupAddress.class.getRecordComponents().length);
+        assertDoesNotThrow(() -> new PickupAddress("X".repeat(500), "Y".repeat(160), "Z".repeat(160)));
+        for (String bad : new String[]{null, " ", " leading", "trailing ", "a\nb", "x".repeat(501)}) {
+            assertThrows(IllegalStateException.class, () -> new PickupAddress(bad,"Y","Z"));
+            assertThrows(IllegalStateException.class, () -> new PickupAddress("X",bad,"Z"));
+            assertThrows(IllegalStateException.class, () -> new PickupAddress("X","Y",bad));
+        }
+        assertThrows(IllegalStateException.class, () -> new PickupAddress("X","Y".repeat(161),"Z"));
+        assertThrows(IllegalStateException.class, () -> new PickupAddress("X","Y","Z".repeat(161)));
+    }
+
     @Test void stationConfirmationBindsOriginalOccurrenceAndExactCurrentLoad() {
         var actor = randomUUID();
         var id = randomUUID();

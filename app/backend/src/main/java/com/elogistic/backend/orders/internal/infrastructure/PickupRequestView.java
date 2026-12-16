@@ -8,6 +8,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -59,7 +60,7 @@ final class PickupRequestView implements View {
 
     static <T> T projectResult(Object resource, Access access, Purpose purpose, Ref request, UUID station,
                                Result result, Runnable recheckSource, Supplier<Current> original,
-                               Function<View, T> projection) {
+                               Function<? super PickupRequestView, T> projection) {
         var view = new PickupRequestView(resource, access, purpose, request, station, result, recheckSource, original);
         try {
             view.requireCurrent(resource);
@@ -69,6 +70,25 @@ final class PickupRequestView implements View {
         } finally {
             view.open = false;
         }
+    }
+
+    <T> T courierDetail(Ref assignment, Function<Snapshot, PickupAddress> source,
+                        BiFunction<Snapshot, PickupAddress, T> projection) {
+        requireCurrent(resource);
+        if (purpose != Purpose.COURIER_DETAIL || !(access instanceof CourierDetailAccess detail)
+                || !(result instanceof Current current) || assignment == null)
+            throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
+        Snapshot locked = current.snapshot();
+        detail.requireOpenAssignment(resource, assignment, locked);
+        requireCurrent(resource);
+        var address = source.apply(locked);
+        if (address == null) throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
+        requireCurrent(resource);
+        detail.requireOpenAssignment(resource, assignment, locked);
+        T response = projection.apply(locked, address);
+        requireCurrent(resource);
+        detail.requireOpenAssignment(resource, assignment, locked);
+        return response;
     }
 
     @Override public Current originalBooking(Object physical) {

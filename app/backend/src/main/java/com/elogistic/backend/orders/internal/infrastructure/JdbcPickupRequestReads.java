@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
@@ -48,6 +49,45 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
         return read(access, request, Purpose.RECEIVING, projection);
     }
 
+    @Override public <T> T currentForCourierDetail(CourierDetailAccess access, Ref request, Ref assignment,
+                                                   BiFunction<Snapshot, PickupAddress, T> projection) {
+        Objects.requireNonNull(projection);
+        return read(access, request, Purpose.COURIER_DETAIL,
+                view -> view.courierDetail(assignment, this::pickupAddress, projection));
+    }
+
+    // Only after scoped admission and assignment verification. The V88 request and
+    // immutable Quote must describe the same Pickup. No free-text lookup or fallback.
+    private PickupAddress pickupAddress(Snapshot locked) {
+        var booking = locked.booking();
+        var addresses = jdbc.query("""
+                SELECT s.draft_snapshot #>> '{sender,address,addressLine}' AS line,
+                       s.draft_snapshot #>> '{sender,address,locality}' AS locality,
+                       s.draft_snapshot #>> '{sender,address,administrativeArea}' AS area,
+                       s.owner_type, (s.quote_snapshot - 'pickupSelection')::text AS base_quote
+                  FROM orders.pilot_shipment s
+                  JOIN orders.pickup_request_revision r ON r.shipment_id=s.id AND r.quote_id=s.quote_id
+                 WHERE r.request_id=? AND r.revision=? AND r.station_id=? AND r.operation<>'CANCEL'
+                   AND s.id=? AND s.quote_id=? AND s.booking_state='CONFIRMED'
+                   AND s.quote_snapshot->'pickupSelection'->>'environment'=? AND s.quote_snapshot->'pickupSelection'->>'policyVersion'=?
+                   AND s.quote_snapshot #> '{route,dropOffCode}'='null'::jsonb
+                   AND s.draft_snapshot #>> '{sender,address,country}'='VN'
+                   AND jsonb_typeof(s.draft_snapshot #> '{sender,address,addressLine}')='string'
+                   AND jsonb_typeof(s.draft_snapshot #> '{sender,address,locality}')='string'
+                   AND jsonb_typeof(s.draft_snapshot #> '{sender,address,administrativeArea}')='string'
+                """, (row, n) -> {
+            // Reject unknown quote extensions, including COD. The Pickup extension
+            // alone is bound to the consumed Quote by V88 require_pickup_booking.
+            if (!JdbcDeliveryRestrictionReads.knownBookingFormat(row.getString("owner_type"),
+                    row.getString("base_quote"), booking.shipmentId(), booking.quoteId().toString(),
+                    locked.parcels().size())) throw unavailable();
+            return new PickupAddress(row.getString("line"), row.getString("locality"), row.getString("area"));
+        }, locked.request().id(), locked.request().version(), locked.station().id(), booking.shipmentId(),
+                booking.quoteId(), environment, activePolicy());
+        if (addresses.size() != 1) throw unavailable();
+        return addresses.getFirst();
+    }
+
     private record Revision(Ref request, UUID station, boolean cancelled) {}
 
     private Revision current(UUID id) {
@@ -66,7 +106,7 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
         return active.filter(value -> !value.isBlank()).orElseThrow(JdbcPickupRequestReads::unavailable);
     }
 
-    private <T> T read(Access access, Ref request, Purpose purpose, Function<View,T> projection) {
+    private <T> T read(Access access, Ref request, Purpose purpose, Function<? super PickupRequestView,T> projection) {
         Objects.requireNonNull(access);
         Objects.requireNonNull(request);
         Objects.requireNonNull(projection);

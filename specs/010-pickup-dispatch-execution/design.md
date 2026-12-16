@@ -104,6 +104,28 @@ thông tin không phải quyền thực hiện mutation và không thay kiểm t
   với biên nhận đã commit. Hết giờ lấy hay đã bàn giao không làm mất biên nhận.
   Không dùng đường khôi phục để ghi thêm hoặc trả thông tin liên hệ.
 
+<a id="cur05-pickup-address"></a>
+### CUR-05 · địa chỉ khi mở chi tiết nhiệm vụ
+
+[Quyết định 16/12](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7765680510)
+áp dụng cho Personal/Business Pickup non-COD LOCAL/TEST, phạm vi SOURCE/TEST.
+Chỉ GET chi tiết của chính Courier được phân công gọi
+`PickupRequestReads.currentForCourierDetail(access, request, assignment, projection)`.
+Hai Ref gồm ID và phiên bản. Dispatch cấp `CourierDetailAccess` đúng
+`COURIER_DETAIL`, kiểm phiên Native, SITE_READ và PICKUP_TASK_READ tại Station,
+khóa và đối chiếu phân công, Courier, Request và toàn bộ kiện trước khi đọc.
+`requireOpenAssignment` kiểm lại các điều kiện đó trước khi trả kết quả.
+Giữ khóa và kiểm tra riêng của bên cấp tới commit. Chặn ngay khi mất quyền,
+đổi phân công, COLLECT hoặc FAIL.
+
+Orders đối chiếu revision hiện hành, Quote, biên nhận và Shipment rồi đọc
+`sender.address` từ bản chụp Booking bất biến. Callback nhận riêng
+`PickupAddress(addressLine, locality, administrativeArea)`, tối đa 500/160/160
+ký tự. Thiếu dữ liệu thì chặn. Không suy từ Facility, Station hoặc người nhận.
+Không đưa địa chỉ vào Snapshot chung, danh sách, scan, command recovery,
+Dispatcher, Station, receipt, journal, cache, log hay event. GET dùng no-store.
+Chưa kích hoạt endpoint hoặc cấp quyền runtime.
+
 <a id="l011-orders-tracking"></a>
 ### L011 · biên nhận Station và Tracking
 
