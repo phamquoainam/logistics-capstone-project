@@ -111,6 +111,27 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Danh sách Dispatcher trên Edge
+
+Triết · SOURCE/TEST LOCAL/TEST · [Hợp đồng](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770972001).
+Operations → Điều phối lấy hàng tại `/ops/pickup-requests`. Cờ build
+`VITE_PICKUP_DISPATCH=1` bật riêng giao diện đọc. Khi tắt, không có mục
+menu, route riêng hoặc yêu cầu đến Pool. Quyền trên máy chủ vẫn bắt buộc.
+Mở danh sách theo Station, ngày địa phương và trang. Đổi trạm hoặc ngày
+bỏ cursor. Xóa dữ liệu cũ khi rời trang, kiểm lại quyền khi quay về.
+
+Edge với API chặn tại trình duyệt, 14/14 ca gồm 4 ca Pickup, 5 ca phân công
+giao và 5 ca Release. Đã kiểm ở 390 và 1280 px, không tràn bảng hoặc mã yêu
+cầu, chuyển qua trang trống còn cursor, đổi trạm, mất quyền và lỗi nguồn.
+Thêm 1/1 ca khi tắt cờ. TypeScript và ESLint theo tệp đạt. Có cảnh báo Vite
+về kích thước bundle. Còn nguồn chọn Courier đủ quyền, xác nhận phân công
+qua UI, mất quyền khi đang thao tác và nghiệm thu HTTP, Browser và APK cùng lô.
+
+[Hoàng đã kiểm đến Station](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7771036033)
+với PR144 `f7ad77a5`, PR217 `3eeb0973`, PR218 `c13a91e2`, PostgreSQL 18
+native và Spring Orders. Ca Personal qua hai holder Courier v1 đến hai
+holder Station v2. Không tính ca này là nghiệm thu thiết bị.
+
 ### Địa bàn và đối chiếu biên nhận trên Web
 
 Triết · SOURCE/TEST LOCAL/TEST. Đã ghép [hai tệp Orders f5835702](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770252643)
