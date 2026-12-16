@@ -272,6 +272,54 @@ class PickupRequestViewTests {
                 () -> { stale = true; return current; }, view -> view.originalBooking(physical)));
     }
 
+    private final BookedRoute route = new BookedRoute(booking, "dataset-v1", "ROAD_STANDARD", "FROM", "TO");
+
+    private <T> T routeView(Purpose purpose, Result result, java.util.function.Function<Snapshot, BookedRoute> reader,
+                            java.util.function.Function<PickupRequestView, T> action) {
+        return PickupRequestView.projectResult(physical, access(purpose), purpose, snapshot.request(),
+                snapshot.station().id(), result, this::checkSource, () -> fail("No history needed"), reader, action);
+    }
+
+    @Test void bookedRouteRequiresLiveScopedViewAndNeverRunsForReceiptRecovery() {
+        for (Purpose purpose : Purpose.values()) {
+            var escaped = routeView(purpose, current, locked -> {
+                assertTrue(purpose == Purpose.ASSIGNMENT || purpose == Purpose.COLLECTION);
+                assertSame(snapshot, locked);
+                return route;
+            }, view -> {
+                assertThrows(IllegalStateException.class, () -> view.bookedRoute(new Object()));
+                if (purpose == Purpose.ASSIGNMENT || purpose == Purpose.COLLECTION)
+                    assertSame(route, view.bookedRoute(physical));
+                else assertThrows(IllegalStateException.class, () -> view.bookedRoute(physical));
+                return view;
+            });
+            assertThrows(IllegalStateException.class, () -> escaped.bookedRoute(physical));
+        }
+        assertSame(current, routeView(Purpose.ASSIGNMENT, current, ignored -> fail("Recovery must skip route"),
+                view -> view.originalBooking(physical)));
+        for (Result absent : List.of(Unavailable.STALE, new Cancelled(snapshot.request())))
+            routeView(Purpose.ASSIGNMENT, absent, ignored -> fail("No current request"), view ->
+                    assertThrows(IllegalStateException.class, () -> view.bookedRoute(physical)));
+        assertFalse(route.toString().contains("FROM"));
+    }
+
+    @Test void bookedRouteRejectsSubstitutedOrMissingSourceAndRechecksRevocation() {
+        var other = new BookedRoute(new Booking(booking.preparation(), randomUUID(), booking.shipmentId()),
+                "dataset-v1", "ROAD_STANDARD", "FROM", "TO");
+        assertThrows(IllegalStateException.class, () -> routeView(Purpose.ASSIGNMENT, current,
+                ignored -> other, view -> view.bookedRoute(physical)));
+        assertThrows(IllegalStateException.class, () -> routeView(Purpose.ASSIGNMENT, current,
+                ignored -> null, view -> view.bookedRoute(physical)));
+        for (String malformed : List.of("", " TO", "A B", "X".repeat(33)))
+            assertThrows(IllegalStateException.class, () ->
+                    new BookedRoute(booking, "dataset-v1", "ROAD_STANDARD", "FROM", malformed));
+        assertThrows(SecurityException.class, () -> routeView(Purpose.COLLECTION, current,
+                ignored -> { revoked = true; return route; }, view -> view.bookedRoute(physical)));
+        revoked = false;
+        assertThrows(IllegalStateException.class, () -> routeView(Purpose.ASSIGNMENT, current,
+                ignored -> { stale = true; return route; }, view -> view.bookedRoute(physical)));
+    }
+
     @Test void onlyLiveAssignmentAndCollectionViewsCanResolveOriginalBooking() {
         for (Purpose purpose : Purpose.values())
             PickupRequestView.project(physical, access(purpose), purpose, current, this::checkSource, view -> {

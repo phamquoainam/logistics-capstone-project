@@ -206,7 +206,44 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
             @Override public void beforeCommit(boolean readOnly) { check.run(); }
         });
         return PickupRequestView.projectResult(holder, access, purpose, request, locked.station(), result,
-                check, () -> load(new Ref(request.id(), 1), locked.station(), version), projection);
+                check, () -> load(new Ref(request.id(), 1), locked.station(), version),
+                snapshot -> bookedRoute(snapshot, version), projection);
+    }
+
+    // The consumed Booking is immutable. Even after rescheduling the service comes from
+    // the original selection, not the sender address, the candidate Station or today's tariff.
+    private BookedRoute bookedRoute(Snapshot current, String policyVersion) {
+        var booking = current.booking();
+        var rows = jdbc.query("""
+                SELECT s.owner_type, (s.quote_snapshot - 'pickupSelection')::text AS base_quote,
+                       s.quote_snapshot #>> '{route,datasetVersion}' AS dataset_version,
+                       s.quote_snapshot #>> '{pickupSelection,serviceCode}' AS service_code,
+                       s.quote_snapshot #>> '{route,originCode}' AS area_code,
+                       s.quote_snapshot #>> '{route,destinationCode}' AS destination
+                  FROM orders.pickup_request_revision r
+                  JOIN orders.pilot_shipment s ON s.id=r.shipment_id AND s.quote_id=r.quote_id
+                  JOIN merchant.pickup_slot_revision slot ON slot.slot_id=r.slot_id AND slot.revision=r.slot_version
+                       AND slot.station_id=r.station_id AND slot.station_version=r.station_version
+                 WHERE r.request_id=? AND r.revision=? AND r.operation<>'CANCEL' AND r.station_id=?
+                   AND s.id=? AND s.quote_id=? AND s.booking_state='CONFIRMED'
+                   AND s.quote_snapshot #> '{route,dropOffCode}'='null'::jsonb
+                   AND s.quote_snapshot #> '{route,datasetVersion}'=to_jsonb(slot.dataset_version)
+                   AND s.quote_snapshot #> '{route,originCode}'=to_jsonb(slot.area_code)
+                   AND jsonb_typeof(s.quote_snapshot #> '{route,destinationCode}')='string'
+                   AND s.quote_snapshot #> '{pickupSelection,areaCode}'=to_jsonb(slot.area_code)
+                   AND s.quote_snapshot #> '{pickupSelection,serviceCode}'=to_jsonb(slot.service_code)
+                   AND s.quote_snapshot #>> '{pickupSelection,environment}'=slot.environment
+                   AND slot.environment=? AND s.quote_snapshot #>> '{pickupSelection,policyVersion}'=?
+                """, (row, n) -> {
+            if (!JdbcDeliveryRestrictionReads.knownBookingFormat(row.getString("owner_type"),
+                    row.getString("base_quote"), booking.shipmentId(), booking.quoteId().toString(),
+                    current.parcels().size())) throw unavailable();
+            return new BookedRoute(booking, row.getString("dataset_version"), row.getString("service_code"),
+                    row.getString("area_code"), row.getString("destination"));
+        }, current.request().id(), current.request().version(), current.station().id(),
+                booking.shipmentId(), booking.quoteId(), environment, policyVersion);
+        if (rows.size()!=1) throw unavailable();
+        return rows.getFirst();
     }
 
     ConnectionHolder joined() {

@@ -108,7 +108,12 @@ thông tin không phải quyền thực hiện mutation và không thay kiểm t
 #### Nguồn Coverage và khung giờ cho CUS-06, DSP-02 và CUR-05
 
 1. Sau kiểm tra phiên và quyền, Workflow cấp `PickupAccess` cho đúng tuyến
-   và slot từ nguồn đã xác minh. Gọi [withPickupNetwork](../../app/backend/src/main/java/com/elogistic/backend/merchant/api/OperationsCoverageReads.java)
+   và slot từ nguồn đã xác minh. Với DSP-02/CUR-05, giữ khóa Network do Station
+   cấp trước CHANGE. Trong callback Orders hiện hành, lấy `view.bookedRoute(resource)`
+   từ đúng Booking của request. Ánh xạ `datasetVersion`, `serviceCode`, `originAreaCode`,
+   `destinationAreaCode` sang `OperationsCoverageReads.BookedService`, dùng slot
+   của phiên bản request hiện hành kể cả sau đổi lịch. Không nhận tuyến từ client.
+   Chỉ với lệnh mới, gọi [withPickupNetwork](../../app/backend/src/main/java/com/elogistic/backend/merchant/api/OperationsCoverageReads.java)
    trong cùng giao dịch READ_COMMITTED. Lấy khóa Network dùng chung với V45/V56
    trước khóa request. Khi ghi, lấy CHANGE từ đầu. Không nâng cấp khóa đọc.
 2. Gọi [PickupSlotSelection.current](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupSlotSelection.java)
@@ -123,6 +128,8 @@ thông tin không phải quyền thực hiện mutation và không thay kiểm t
 4. Giữ kiểm tra riêng của IAM và Network tới commit. Merchant kiểm lại phiên bản
    lịch và Coverage trên cùng resource. Callback đã kết thúc không dùng lại được.
    Không dùng hạn đặt lịch để từ chối nhận về Station sau khi đã thực lấy.
+   Khi phục hồi biên nhận gốc, chỉ kiểm quyền hiện hành và đối chiếu binding
+   như trên. Không gọi `withPickupNetwork` vì giao dịch này bắt buộc kiểm slot còn hiệu lực.
 
 Khi tích hợp Booking, nhánh Pickup gọi `recordFreshPickup` sau ghi biên nhận
 gốc và trước commit. Orders đối chiếu actor, khóa thao tác, Shipment, Quote

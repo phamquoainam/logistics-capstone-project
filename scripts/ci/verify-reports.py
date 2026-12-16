@@ -1191,6 +1191,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
     'stationConfirmationBindsOriginalOccurrenceAndExactCurrentLoad',
     'stationConfirmationRejectsInvalidIdsTimesAndCrossShipmentSubstitution',
     'rescheduleKeepsOriginalHistoryAnchorSeparateFromAssignableSlot',
+    'bookedRouteRequiresLiveScopedViewAndNeverRunsForReceiptRecovery',
+    'bookedRouteRejectsSubstitutedOrMissingSourceAndRechecksRevocation',
     'onlyLiveAssignmentAndCollectionViewsCanResolveOriginalBooking',
     'staleOrCancelledRequestsNeverAuthorizeScansOrBypassRevocation',
     'rejectsMismatchedRequestOrStationBeforeDisclosure',
