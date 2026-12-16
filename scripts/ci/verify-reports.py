@@ -607,6 +607,10 @@ ORGANIZATION_SUPPORT_MIGRATION_REQUIRED = ['organizationSupportV35PreservesV34Da
 CUSTOMER_MIGRATION_PG_REQUIRED += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
+    'dispatchMatchesBothLocationsAndRejectsPartialScansAgainstTheOfficialLoad',
+    'dispatchChecksConsentAndActorBeforeAnyDocumentRead',
+    'dispatchRejectsChangedClerkDuringReceiptLookupBeforeReadingScans',
+    'dispatchRejectsPaymentFromAnotherOperationWithoutReadingScans',
     'readsStationAndPartnerDocumentsAfterQuoteExpiryWithoutRepricing',
     'rejectsMissingDuplicateAndForeignBookingParcels',
     'deniesAnotherPartnerAssignmentOperatorOrUnsupportedBookingBeforeQuoteLookup',
@@ -1964,6 +1968,8 @@ REQUIRED[BASE + 'dispatch.internal.application.CounterIntakeReviewTests'] = [
     'missingOrConflictingCashReceiptStopsBeforePhysicalReview',
     'requireAllAndOnlyTheBookedParcelBindings',
     'revocationWhileLookingUpMissingCashHidesThePaymentResult',
+    'missingRepeatedAndEscapedProjectionsCannotAuthorizeAnotherParcelRead',
+    'workerThreadCannotReuseTheIssuingThreadsProjection',
     'changedTransactionAndRevocationAbortEvenWithMatchingPayment',
 ]
 

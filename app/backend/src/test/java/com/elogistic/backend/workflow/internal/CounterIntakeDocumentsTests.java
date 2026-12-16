@@ -1,5 +1,7 @@
 package com.elogistic.backend.workflow.internal;
 
+import com.elogistic.backend.dispatch.api.CounterIntakeReview;
+import com.elogistic.backend.dispatch.api.OperationalStationIntake.OperationalSite;
 import com.elogistic.backend.finance.api.CounterFeeReceipts;
 import com.elogistic.backend.finance.api.CounterFeeReceipts.CommittedCash;
 import com.elogistic.backend.orders.api.CounterBookingReads;
@@ -181,5 +183,80 @@ class CounterIntakeDocumentsTests {
         };
         assertThrows(SecurityException.class, this::read);
         assertEquals(0, projections);
+    }
+
+    private final class CounterEvidence implements CounterIntakeReview.Evidence {
+        private final CounterIntakeReview.Selection selected = new CounterIntakeReview.Selection(
+                transaction, scope.counter(), clerk, key);
+        private final OperationalSite site = new OperationalSite(station.id(), "TEST", "Test", "STATION", "ACTIVE",
+                station.version(), List.of("SITE_READ"), booked.minusSeconds(120), null);
+        private UUID actor = clerk;
+        private boolean consent = true;
+        private List<Binding> observed = List.of(b, a);
+        private int scanReads;
+
+        @Override public CounterIntakeReview.Admitted requireCurrent(Object resource, CounterIntakeReview.Selection input) {
+            assertEquals(selected, input);
+            admit(resource, input.scope(), input.paymentKey());
+            return new CounterIntakeReview.Admitted("TEST", actor, input.counter(), site, now);
+        }
+        @Override public CounterIntakeReview.Verification verification(Revision id) {
+            assertEquals(transaction, id);
+            return new CounterIntakeReview.Verification(selected, true, consent, booked.minusSeconds(5));
+        }
+        @Override public List<Binding> observedParcels(Revision id) {
+            assertEquals(transaction, id);
+            scanReads++;
+            return observed;
+        }
+        CounterIntakeReview.Result review() {
+            return CounterIntakeWorkflow.review(physical, selected, this,
+                    new CounterIntakeDocuments(orders, pricing, finance));
+        }
+    }
+
+    @Test void dispatchMatchesBothLocationsAndRejectsPartialScansAgainstTheOfficialLoad() {
+        for (var counter : List.of(scope.counter(), new Station(station))) {
+            scope = new Scope(transaction, counter, clerk);
+            var lane = new CounterEvidence();
+            assertEquals(CounterIntakeReview.Result.EVIDENCE_MATCH, lane.review());
+            lane.observed = List.of(a);
+            assertEquals(CounterIntakeReview.Result.PARCEL_MISMATCH, lane.review());
+            assertEquals(2, lane.scanReads);
+        }
+        assertEquals(4, cashReads);
+    }
+
+    @Test void dispatchChecksConsentAndActorBeforeAnyDocumentRead() {
+        var lane = new CounterEvidence();
+        orders = (access, issued) -> fail("Unexpected booking lookup");
+        lane.consent = false;
+        assertEquals(CounterIntakeReview.Result.VERIFICATION_REQUIRED, lane.review());
+        lane.actor = randomUUID();
+        assertEquals(CounterIntakeReview.Result.SCOPE_CHANGED, lane.review());
+        assertEquals(0, lane.scanReads);
+    }
+
+    @Test void dispatchRejectsChangedClerkDuringReceiptLookupBeforeReadingScans() {
+        var lane = new CounterEvidence();
+        var original = finance;
+        finance = (access, id, version, operation) -> {
+            var paid = original.byOriginalKey(access, id, version, operation);
+            lane.actor = randomUUID();
+            return paid;
+        };
+        assertThrows(IllegalStateException.class, lane::review);
+        assertEquals(1, cashReads);
+        assertEquals(0, lane.scanReads);
+    }
+
+    @Test void dispatchRejectsPaymentFromAnotherOperationWithoutReadingScans() {
+        var lane = new CounterEvidence();
+        finance = (access, id, version, operation) -> {
+            access.requireReceipt(physical, id, version, operation);
+            return receipt(randomUUID(), transaction, pointId(), 43000, now);
+        };
+        assertThrows(IllegalStateException.class, lane::review);
+        assertEquals(0, lane.scanReads);
     }
 }

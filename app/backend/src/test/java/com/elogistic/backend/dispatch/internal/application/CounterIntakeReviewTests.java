@@ -1,18 +1,20 @@
 package com.elogistic.backend.dispatch.internal.application;
 
 import com.elogistic.backend.dispatch.api.OperationalStationIntake.OperationalSite;
-import com.elogistic.backend.dispatch.internal.application.CounterIntakeReview.*;
+import com.elogistic.backend.dispatch.api.CounterIntakeReview;
+import com.elogistic.backend.dispatch.api.CounterIntakeReview.*;
+import com.elogistic.backend.orders.api.CounterBookingReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-import static com.elogistic.backend.dispatch.internal.application.CounterIntakeReview.Result.*;
+import static com.elogistic.backend.dispatch.api.CounterIntakeReview.Result.*;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-class CounterIntakeReviewTests implements Sources {
+class CounterIntakeReviewTests implements Evidence, Documents {
     private final Object resource = new Object();
     private final Instant now = Instant.parse("2026-12-16T03:00:00Z");
     private final Revision station = ref(), point = ref(), assignment = ref(), transaction = ref();
@@ -43,7 +45,7 @@ class CounterIntakeReviewTests implements Sources {
         admitted = new Admitted("TEST", clerk, counter, site, now);
         verification = new Verification(selected, true, true, now.minusSeconds(20));
         consumed = new ConsumedQuote(transaction, counter, quote, shipment, 43000);
-        booking = new Booking(transaction, counter, quote, shipment, 43000, true, true,
+        booking = new Booking(selected.scope(), quote, shipment, 43000, true, true,
                 now.minusSeconds(10), List.of(a, b));
         payment = new CashReceipt(receipt, key, transaction, counter, quote, shipment, 43000, now);
         observed = List.of(b, a);
@@ -77,7 +79,7 @@ class CounterIntakeReviewTests implements Sources {
         parcelReads++;
         return observed;
     }
-    private Result check() { return CounterIntakeReview.check(resource, selected, this); }
+    private Result check() { return CounterIntakeReview.check(resource, selected, this, (current, projection) -> projection.accept(this)); }
 
     @Test void independentlyMatchesBothStaffedCountersWithoutCreatingAGuestOrChargingAgain() {
         for (Counter counter : List.of(direct, partner)) {
@@ -105,8 +107,7 @@ class CounterIntakeReviewTests implements Sources {
     }
 
     @Test void missingPartnerBindingOrExpiredStationNeverFallsBackToTheCarrier() {
-        prepare(new Partner(station, org, point, null));
-        assertEquals(SCOPE_CHANGED, check());
+        assertThrows(NullPointerException.class, () -> new Partner(station, org, point, null));
         prepare(direct);
         for (var wrong : List.of(site("HUB", "ACTIVE", null), site("STATION", "INACTIVE", null),
                 site("STATION", "ACTIVE", now))) {
@@ -136,12 +137,13 @@ class CounterIntakeReviewTests implements Sources {
 
     @Test void rejectCodUnverifiedGoodsAndInvalidBookingBeforeReadingCash() {
         prepare(direct);
+        assertThrows(IllegalArgumentException.class, () -> new Booking(selected.scope(), quote, shipment,
+                43000, true, true, now, List.of(a, a)));
         for (var wrong : List.of(
-                new Booking(transaction, direct, quote, shipment, 43000, false, true, now, List.of(a)),
-                new Booking(transaction, direct, quote, shipment, 43000, true, false, now, List.of(a)),
-                new Booking(transaction, direct, quote, shipment, 43000, true, true, now, List.of(a, a)),
-                new Booking(transaction, partner, quote, shipment, 43000, true, true, now, List.of(a, b)),
-                new Booking(transaction, direct, quote, shipment, 43000, true, true, now.minusSeconds(21), List.of(a)))) {
+                new Booking(selected.scope(), quote, shipment, 43000, false, true, now, List.of(a)),
+                new Booking(selected.scope(), quote, shipment, 43000, true, false, now, List.of(a)),
+                new Booking(new Scope(transaction, partner, clerk), quote, shipment, 43000, true, true, now, List.of(a, b)),
+                new Booking(selected.scope(), quote, shipment, 43000, true, true, now.minusSeconds(21), List.of(a)))) {
             booking = wrong;
             assertEquals(BOOKING_MISMATCH, check());
         }
@@ -202,9 +204,32 @@ class CounterIntakeReviewTests implements Sources {
         assertEquals(0, parcelReads);
     }
 
+    @Test void missingRepeatedAndEscapedProjectionsCannotAuthorizeAnotherParcelRead() {
+        prepare(direct);
+        var retained = new java.util.concurrent.atomic.AtomicReference<java.util.function.Consumer<Documents>>();
+        assertEquals(UNAVAILABLE, CounterIntakeReview.check(resource, selected, this,
+                (current, projection) -> retained.set(projection)));
+        assertThrows(IllegalStateException.class, () -> retained.get().accept(this));
+        assertEquals(0, parcelReads);
+        assertThrows(IllegalStateException.class, () -> CounterIntakeReview.check(resource, selected, this,
+                (current, projection) -> {
+                    projection.accept(this);
+                    projection.accept(this);
+                }));
+        assertEquals(1, parcelReads);
+    }
+
+    @Test void workerThreadCannotReuseTheIssuingThreadsProjection() {
+        prepare(partner);
+        assertEquals(UNAVAILABLE, CounterIntakeReview.check(resource, selected, this,
+                (current, projection) -> java.util.concurrent.CompletableFuture.runAsync(() ->
+                        assertThrows(IllegalStateException.class, () -> projection.accept(this))).join()));
+        assertEquals(0, parcelReads);
+    }
+
     @Test void changedTransactionAndRevocationAbortEvenWithMatchingPayment() {
         prepare(partner);
-        assertThrows(IllegalStateException.class, () -> CounterIntakeReview.check(new Object(), selected, this));
+        assertThrows(IllegalStateException.class, () -> CounterIntakeReview.check(new Object(), selected, this, (current, projection) -> projection.accept(this)));
         assertEquals(0, reads);
         revoke = true;
         assertThrows(IllegalStateException.class, this::check);
