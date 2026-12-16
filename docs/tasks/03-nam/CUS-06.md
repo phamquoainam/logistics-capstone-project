@@ -151,7 +151,10 @@ Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
   đọc [lịch sử Dispatch](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/PickupAssignmentHistory.java)
   theo yêu cầu đã khóa. Chỉ chấp nhận `NEVER_ASSIGNED` cho đúng snapshot đang xử lý.
   Mốc gốc được tạo một lần ở Booking v1, giữ xuyên các lần đổi lịch. Một lần phân
-  công dù đã thu hồi vẫn chặn thay đổi. Chưa có khóa hoặc nguồn PostgreSQL thật.
+  công dù đã thu hồi vẫn chặn thay đổi. Hủy lấy số phiên bản kế tiếp, đổi lịch
+  giữ nguyên yêu cầu, Booking và toàn bộ kiện, cập nhật slot, Coverage và phiên
+  bản của đúng trạm. Từ chối khi hết miền phiên bản. Kết quả chỉ để Orders
+  chuẩn bị ghi, chưa phải biên nhận. Chưa có khóa hoặc nguồn PostgreSQL thật.
 - Với Booking Pickup mới, sau khi đã xử lý replay, khóa độc quyền request
   trước các khóa theo kiện. `FreshDeliveryBaselineWorkflow.initializeFreshPickup`
   chỉ nhận request v1 đã đối chiếu receipt, đủ kiện và đúng quyết định Quote.
