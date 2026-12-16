@@ -1155,6 +1155,13 @@ REQUIRED[BASE + 'orders.api.PickupRequestReadsContractTests'] = [
     'versionedReferencesCannotBeAbsentOrZero',
     'missingSourceCannotMasqueradeAsCancellationOrCurrentRequest',
 ]
+REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
+    'verifiedCollectionMatchesBothOriginalLabelsBeforeCustody',
+    'rejectsForeignShipmentSubstitutionAndNonCanonicalBarcodesUniformly',
+    'assignmentReceivingAndOlderViewsDoNotGrantScanAuthority',
+    'onlyOriginalResourceThreadAndCallbackCanCheckALabel',
+    'lateRevocationAndChangedSourceAbortAndCloseTheView',
+]
 REQUIRED[BASE + 'orders.api.TerminalDeliveryFactsContractTests'] = [
     'emptyRequestStillRequiresExplicitCurrentSourceAttestation',
     'exactBindingOrderAndImmutableInputArePreserved',
