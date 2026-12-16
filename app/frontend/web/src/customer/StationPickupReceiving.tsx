@@ -219,7 +219,8 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
       <progress aria-label="Tiến độ quét kiện" max={detail.batch.expected} value={detail.batch.scanned} />
       <PickupContext batch={detail.batch} />
       {!detail.canConfirm ? <p>Bạn có quyền xem lô này. Nhân viên có quyền nhận hàng mới có thể quét và xác nhận.</p>
-        : remaining > 0 ? <LinehaulScanForm field={input} kind="PARCEL" value={barcode} onValue={setBarcode}
+        : remaining > 0 ? <LinehaulScanForm field={input} kind="PARCEL" value={barcode}
+          onValue={value => { setNotice(''); setBarcode(value); }}
           valid={assignmentUuid(matched)} mismatch={mismatch(matched)} locked={locked} maxLength={160} onScan={() => send('scan')} />
         : <div className="sp-confirm"><p>Đã quét đủ. Trước khi xác nhận, kiểm tra bạn đã nhận đủ hàng thực tế tại {site}.</p>
           <button className="cp-primary" disabled={locked} onClick={() => send('confirm')}>Xác nhận nhận {detail.batch.expected} kiện</button></div>}
