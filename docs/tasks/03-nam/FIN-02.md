@@ -129,6 +129,33 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID.
 
 
+### Ranh giới đọc và xác nhận thu hộ cho Courier
+
+Trên develop 8542efc8, `finance.pilot_shipping_obligation` và hai port ở trên
+chỉ có cước vận chuyển. Không lấy cước, khai giá, tổng từ thiết bị hay bằng chứng
+giao thành số COD. Theo [BR-16](../../domain/business-rules.md) và
+[state machine 5](../../domain/state-machines.md), Finance sở hữu nghĩa vụ COD
+theo vận đơn. Bước nộp quỹ, xác nhận, đối soát và chi trả có chứng từ riêng.
+
+[CourierCodCollections](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/CourierCodCollections.java) và [CodCollectionCheck](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodCollectionCheck.java) phục vụ BC-075/225, chưa có HTTP hoặc quyền runtime. Workflow
+phải xác minh lại Courier, đúng trạm, phân công hiện hành, tập kiện, custody sau
+xuất và quyền với vận đơn trên cùng giao dịch. Chỉ chiếu cho ứng dụng số tiền
+bất biến, tiền tệ, phiên bản nghĩa vụ và phương thức được phép sau khi có
+quyết định disclosure. Không cho sửa số COD gốc. Chưa chọn mã quyền, phương
+thức thu, giới hạn số tiền, điều kiện giao nhiều kiện hoặc loại bằng chứng.
+
+| Fixture trước khi triển khai | Kết quả cần kiểm khi có thẩm quyền ghi |
+|---|---|
+| Nghĩa vụ có phiên bản, đúng phân công, phương thức, số tiền và chứng từ thu riêng, POD đúng lần giao | Một khoản thu và nghĩa vụ nộp của Courier trong cùng giao dịch với kết quả giao, POD và Tracking. Không tự nộp, đối soát hoặc chi trả |
+| Cùng khóa, cùng ràng buộc sau xác minh lại quyền | Trả đúng biên nhận gốc kể cả sau mất phản hồi. Không ghi thêm |
+| Cùng khóa khác nội dung hoặc khác khóa trên khoản đã thu | Conflict hoặc đã thu. Không tạo khoản thu thứ hai |
+| Sai Courier, bị thu hồi quyền, phiên bản cũ, thiếu nguồn, thiếu chứng từ hoặc chỉ có POD | Từ chối. Không ghi tiền hay hoàn tất giao COD |
+| Hai lệnh đồng thời hoặc lỗi trước commit | Khóa và unique theo nghĩa vụ, một kết quả. Rollback cả giao dịch khi lỗi |
+
+Xem [ranh giới transaction](../../architecture/transactions-events.md).
+Chỉ dùng fixture để kiểm tra hợp đồng. Chưa có nguồn xác nhận đã thu, chưa cấp
+quyền kích hoạt COD và không đổi luồng non-COD.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
