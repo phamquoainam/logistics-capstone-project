@@ -7,9 +7,12 @@ import com.elogistic.backend.identity.internal.application.port.*;
 import com.elogistic.backend.identity.internal.domain.*;
 import java.time.Clock;
 import java.util.*;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Same Identity locks/session engine; issued-object and physical resource lifetime are mandatory. */
@@ -20,6 +23,7 @@ public final class JdbcOperationalStaffAdmission implements OperationalStaffAdmi
     private final CustomerAccessVerifier verifier;
     private final CustomerRequestAdmission requests;
     private final Clock clock;
+    private final BooleanSupplier pickupCollection;
     private final ThreadLocal<State> current=new ThreadLocal<>();
     private static final class State {
         final Context context; final Object resource; final CustomerAccessVerifier.Claim claim;
@@ -29,6 +33,12 @@ public final class JdbcOperationalStaffAdmission implements OperationalStaffAdmi
         }
     }
     public JdbcOperationalStaffAdmission(DataSource source,CustomerAccessVerifier verifier,CustomerRequestAdmission requests,Clock clock) {
+        this(source, verifier, requests, clock, () -> false);
+    }
+    public JdbcOperationalStaffAdmission(DataSource source, CustomerAccessVerifier verifier,
+                                         CustomerRequestAdmission requests, Clock clock,
+                                         BooleanSupplier pickupCollection) {
+        this.pickupCollection = Objects.requireNonNull(pickupCollection);
         this.source=Objects.requireNonNull(source);store=new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS);
         jdbc=new JdbcTemplate(source);this.verifier=Objects.requireNonNull(verifier);this.requests=Objects.requireNonNull(requests);this.clock=Objects.requireNonNull(clock);
     }
@@ -44,7 +54,7 @@ public final class JdbcOperationalStaffAdmission implements OperationalStaffAdmi
             IdentityAccessRules.admit(claim,account,session,clock.instant());
             var context=new Context(request,session.id(),new Subject(account.id(),accounts.accountView(account.id()).displayName(),account.version().authVersion()));
             var state=new State(context,TransactionSynchronizationManager.getResource(source),claim,account,session);current.set(state);
-            TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
                 @Override public void beforeCommit(boolean readOnly){verify(state);}
             });
             try {requireCurrent(context);T value=work.apply(context);requireCurrent(context);meaningful[0]=state.meaningful;return value;}
@@ -68,6 +78,51 @@ public final class JdbcOperationalStaffAdmission implements OperationalStaffAdmi
             ||s.resource!=physicalTransactionResource)throw invalid();
         verify(s);
     }
+    @Override public void requirePickupCourier(Context context, Object resource, UUID courierId) {
+        requireCurrent(context, resource);
+        if (!(resource instanceof ConnectionHolder holder)) throw invalid();
+        try {
+            if (courierId == null || courierId.equals(new UUID(0, 0)) || courierId.equals(context.actor().accountId()))
+                throw unavailable();
+            var connection = holder.getConnection();
+            long version = courierVersion(holder, courierId);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    // The public OPS callback is closed. The original session has its own private recheck.
+                    if (readOnly || connection != holder.getConnection() || version != courierVersion(holder, courierId))
+                        throw unavailable();
+                }
+            });
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private long courierVersion(ConnectionHolder holder, UUID courierId) {
+        if (!pickupCollection.getAsBoolean() || holder.isRollbackOnly()
+                || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                || TransactionSynchronizationManager.getResource(source) != holder) throw unavailable();
+        try {
+            // Do not wait for an account writer while holding Network and the request lock.
+            var version = jdbc.queryForObject("""
+                    SELECT a.auth_version FROM identity.user_account a
+                    WHERE a.id=? AND identity.courier_staff_eligible(a.id)
+                    FOR SHARE OF a NOWAIT
+                    """, Long.class, courierId);
+            if (version == null || version < 1) throw unavailable();
+            return version;
+        } catch (org.springframework.dao.DataAccessException denied) {
+            throw unavailable();
+        }
+    }
+
+    private static IdentityCommandFailure unavailable() {
+        return new IdentityCommandFailure(IdentityCommandFailure.Code.AUTHORITY_REQUIRED);
+    }
+
     private void verify(State s) {
         var context=s.context;if(s.resource==null||!TransactionSynchronizationManager.isActualTransactionActive()
             ||TransactionSynchronizationManager.getResource(source)!=s.resource)throw invalid();

@@ -13,5 +13,9 @@ public interface OperationalStaffAdmission {
     default void requireCurrent(Context context, Object physicalTransactionResource) {
         throw new IllegalStateException("OPS_PHYSICAL_TRANSACTION_REQUIRED");
     }
+    /** Target check inside an admitted Pickup assignment only. Does not authorize a Courier session. */
+    default void requirePickupCourier(Context context, Object resource, UUID courierId) {
+        throw new IllegalStateException("PICKUP_COURIER_UNAVAILABLE");
+    }
     default void meaningfulAction(Context context) { requireCurrent(context); }
 }

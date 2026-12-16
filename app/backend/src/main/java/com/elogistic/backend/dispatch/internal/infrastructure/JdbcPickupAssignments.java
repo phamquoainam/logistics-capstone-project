@@ -1,5 +1,6 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
+import com.elogistic.backend.dispatch.api.PickupEligibility.Coverage;
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Exclusive;
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment;

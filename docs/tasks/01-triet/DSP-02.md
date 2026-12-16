@@ -129,6 +129,18 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
 
 
+### Đối chiếu tải và quyền đích
+
+Triết · PR144 · SOURCE/TEST. Đã ghép [Orders b6ed3618](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7766855875) và [Station, Identity 8abe713d](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7767064826). Giữ nguyên PickupAssignmentHistory và PickupRequestLock dùng chung với OPS-10.
+
+1. [PickupDispatchContext](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupDispatchContext.java) giữ phiên Ops gốc cho Dispatcher. Station giữ khóa Network trước CHANGE. Lệnh mới gọi withPickupNetwork trong cùng giao dịch đã giữ khóa đó. Đối chiếu tuyến của Booking, phiên bản Coverage, slot và đúng một Station bằng PickupSlotSelection. Không đọc offer mới khi tra biên nhận cũ.
+2. [Dispatcher.currentCourier](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupStationCommands.java) gọi requirePickupCourier trước khi kiểm tải. Cần SITE_READ, PICKUP_TASK_READ và PICKUP_CONFIRM của đích tại đúng trạm đến commit. Không tạo phiên Courier để phân công.
+3. Sau khóa tải, Dispatch lấy toàn bộ ASSIGN đã commit theo đúng Courier và Station. Orders trả assignedSlots đúng thứ tự request/revision. Xác minh đủ tập trước và sau, kể cả tập rỗng. Không gộp hai yêu cầu cùng slot. Khóa kiện sau cùng. Chặn đổi quyền, kết nối, lịch gốc hoặc tập kiện.
+
+Đã kiểm 273/273 ca Java chọn lọc, 0 bỏ qua. Trong đó có 24 kiến trúc, 9 PostgreSQL 18, 19 StationReceivingScope và 6 ca mới về [ngữ cảnh quyền và Coverage](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupDispatchContextTests.java) cùng [tải đã phân công](../../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/PickupAssignedSlotsTests.java). PostgreSQL dùng caller tổng hợp, đã chạy truy vấn V88 thật trên tập rỗng dưới khóa và từ chối khi lịch rỗng. Kiểm danh mục chọn lọc đạt 8/8.
+
+Cần nguồn BookedService của Booking Pickup non-COD cho đúng Snapshot. StationParcelRoutingReads thuộc luồng Inventory hoặc Trip, không cấp quyền đọc tuyến trước khi nhận hàng. Các cấu hình runtime vẫn tắt. Bước nghiệm thu kế tiếp cần hai Booking thực, một suất còn lại và hai kết nối. Xác nhận đúng một ASSIGN rồi đọc lại bằng khóa gốc sau khi hết giờ.
+
 ### Lịch và sức chứa của Courier
 
 Triết · 16/12 · SOURCE/TEST LOCAL/TEST. Owner duyệt lịch khai báo theo phiên bản. [PickupCourierSchedule](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/PickupCourierSchedule.java) tách lịch khỏi kiểm tra tài khoản và quyền Pickup. Không dùng tài khoản Demo, quyền Delivery, giờ mở cửa hoặc hạn mức Merchant làm số suất của Courier.

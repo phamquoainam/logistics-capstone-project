@@ -39,7 +39,7 @@ public final class PickupAssignmentReads {
      */
     public interface Source {
         void requireCurrent(Object physicalResource, UUID actorId, Ref station);
-        Dispatch read(Ref attempt);
+        Dispatch read(Ref attempt, Snapshot locked);
     }
 
     /** Resolve for every scan and before confirmation. A historical receipt needs a separate scoped read. */
@@ -62,12 +62,12 @@ public final class PickupAssignmentReads {
             return new Inspection(Result.SOURCE_UNAVAILABLE, null, null);
         source.requireCurrent(physicalResource, target.actorId(), target.station());
         var receiving = new Receiving(target.proofId(), target.station().id(), target.actorId());
-        class Locked implements Supplier<DispatchFacts> {
+        class Locked implements java.util.function.Function<Snapshot, DispatchFacts> {
             private DispatchFacts facts;
             private Instant committedAt;
-            @Override public DispatchFacts get() {
+            @Override public DispatchFacts apply(Snapshot selected) {
                 source.requireCurrent(physicalResource, target.actorId(), target.station());
-                var snapshot = source.read(target.attempt());
+                var snapshot = source.read(target.attempt(), selected);
                 source.requireCurrent(physicalResource, target.actorId(), target.station());
                 facts = dispatchFacts(target, snapshot, scans);
                 if (facts != null) committedAt = snapshot.committed().committedAt();
@@ -75,7 +75,7 @@ public final class PickupAssignmentReads {
             }
         }
         var locked = new Locked();
-        var result = PickupReceivingReview.check(orders, access, physicalResource, target.request(), receiving, locked, pending);
+        var result = PickupReceivingReview.checkLocked(orders, access, physicalResource, target.request(), receiving, locked, pending);
         source.requireCurrent(physicalResource, target.actorId(), target.station());
         boolean matched = result == (pending == null ? Result.EXACT_SET : Result.SCAN_MATCH);
         if (matched && locked.facts == null) return new Inspection(Result.SOURCE_UNAVAILABLE, null, null);

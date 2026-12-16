@@ -34,6 +34,14 @@ public final class PickupReceivingReview {
     static Result check(PickupRequestReads orders, PickupRequestReads.Access access, Object resource,
                         PickupRequestReads.Ref request, Receiving receiving, Supplier<DispatchFacts> dispatch,
                         PickupReceivingCommands.Scan pending) {
+        return checkLocked(orders, access, resource, request, receiving,
+                dispatch == null ? null : ignored -> dispatch.get(), pending);
+    }
+
+    static Result checkLocked(PickupRequestReads orders, PickupRequestReads.Access access, Object resource,
+                              PickupRequestReads.Ref request, Receiving receiving,
+                              java.util.function.Function<PickupRequestReads.Snapshot, DispatchFacts> dispatch,
+                              PickupReceivingCommands.Scan pending) {
         if (orders == null || access == null || resource == null || request == null || receiving == null
                 || !receiving.valid() || dispatch == null) return Result.SOURCE_UNAVAILABLE;
         access.requireCurrent(resource, RECEIVING, request, receiving.stationId());
@@ -47,7 +55,7 @@ public final class PickupReceivingReview {
                 var snapshot = current.snapshot();
                 if (!request.equals(snapshot.request())) comparison = Result.STALE_PICKUP;
                 else if (!receiving.stationId().equals(snapshot.station().id())) comparison = Result.DIFFERENT_STATION;
-                else comparison = compare(snapshot, receiving, dispatch.get(), view, resource, pending);
+                else comparison = compare(snapshot, receiving, dispatch.apply(snapshot), view, resource, pending);
             } else if (source instanceof PickupRequestReads.Cancelled cancelled && request.equals(cancelled.request())) {
                 comparison = Result.STALE_PICKUP;
             } else {

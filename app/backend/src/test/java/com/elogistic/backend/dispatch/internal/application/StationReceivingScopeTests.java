@@ -4,6 +4,7 @@ import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
+import com.elogistic.backend.dispatch.api.PickupDispatcher;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Station;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivingScope;
@@ -211,7 +212,85 @@ class StationReceivingScopeTests {
     }
 
     // Exercise the real adapter around a simulated V45 result. No database or authority is issued.
+    @Test void pickupAssigneeNeedsDispatcherWriteAndAllTargetGrantsAtTheSameStationVersion() {
+        var origin = station(base, grant(clerk, "PICKUP_ASSIGNMENT_READ"), grant(clerk, "PICKUP_ASSIGNMENT_WRITE"));
+        var dispatcher = StationReceivingScope.ops(PICKUP_ASSIGNMENT_WRITE, "TEST", ops, resource, site, origin);
+        var reader = StationReceivingScope.ops(PICKUP_ASSIGNMENT_READ, "TEST", ops, resource, site, origin);
+        var a = grant(driver, "SITE_READ");
+        var b = grant(driver, "PICKUP_TASK_READ");
+        var c = grant(driver, "PICKUP_CONFIRM");
+        var target = station(a, b, c);
+        var recheck = dispatcher.pickupAssignee(driver, target);
+        recheck.accept(target);
+        assertThrows(ScopeChanged.class, () -> reader.pickupAssignee(driver, target));
+        assertThrows(ScopeChanged.class, () -> dispatcher.pickupAssignee(clerk, origin));
+        for (var bad : List.of(station(a, b), station(a, c), station(b, c), station(a, b, c, c),
+                station(a, b, grant(clerk, "PICKUP_CONFIRM")), station(a, b, grant(driver, "PICKUP_RECEIVING_CONFIRM")),
+                new Station("TEST", randomUUID(), 2, start, target.grants()),
+                new Station("TEST", site, 3, start, target.grants()),
+                new Station("LOCAL", site, 2, start, target.grants()),
+                new Station("TEST", site, 2, end, target.grants()))) {
+            assertThrows(ScopeChanged.class, () -> dispatcher.pickupAssignee(driver, bad));
+            assertThrows(ScopeChanged.class, () -> recheck.accept(bad));
+        }
+        assertThrows(ScopeChanged.class, () -> recheck.accept(station(a, b, grant(driver, "PICKUP_CONFIRM"))));
+    }
+
+    @Test void pickupTargetRevocationIsRecheckedAfterDispatcherCallbackCloses() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.assign();
+            assertEquals(1, tx.verified);
+            var checks = TransactionSynchronizationManager.getSynchronizations();
+            assertEquals(2, checks.size());
+            for (var sync : checks) sync.beforeCommit(false);
+            tx.dropTargetGrant = true;
+            checks.getFirst().beforeCommit(false);
+            assertThrows(ScopeChanged.class, () -> checks.getLast().beforeCommit(false));
+            assertEquals(1, tx.verified);
+        }
+    }
+
+    @Test void pickupAssignmentFailsClosedWhenTargetIsMissingOrIdentityDenies() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.dropTargetGrant = true;
+            assertThrows(ScopeChanged.class, tx::assign);
+            assertEquals(0, tx.verified);
+            assertTrue(tx.holder.isRollbackOnly());
+        }
+        try (var tx = new Boundary()) {
+            tx.denyTarget = true;
+            assertThrows(ScopeChanged.class, tx::assign);
+            assertEquals(1, tx.verified);
+            assertTrue(tx.holder.isRollbackOnly());
+        }
+    }
+
     private final class Boundary implements AutoCloseable {
+        private UUID selected;
+        private boolean dropTargetGrant, denyTarget;
+        private int verified;
+
+        private final class Dispatcher extends Clerk implements PickupDispatcher {
+            @Override public void requireCurrent(Object actual) { assertSame(holder, actual); }
+            @Override public void requirePickupCourier(Object actual, UUID courierId) {
+                assertSame(holder, actual);
+                assertEquals(driver, courierId);
+                verified++;
+                if (denyTarget) throw new ScopeChanged();
+            }
+        }
+
+        void assign() {
+            readCode = "PICKUP_ASSIGNMENT_READ";
+            writeCode = "PICKUP_ASSIGNMENT_WRITE";
+            var dispatcher = new Dispatcher();
+            var stations = new JdbcStationReceivingScope(source, "TEST", () -> false, () -> true);
+            stations.operations(dispatcher, site, PICKUP_ASSIGNMENT_WRITE, (tx, actor, scope) -> {
+                stations.requirePickupCourier(tx, scope, dispatcher, site, 2, driver);
+                return null;
+            });
+        }
+
         private final javax.sql.DataSource source = mock(javax.sql.DataSource.class);
         private final java.sql.Connection connection = mock(java.sql.Connection.class);
         private final org.springframework.jdbc.datasource.ConnectionHolder holder =
@@ -236,16 +315,19 @@ class StationReceivingScopeTests {
             when(lock.executeQuery(contains("pg_advisory_xact_lock"))).thenAnswer(call -> mock(java.sql.ResultSet.class));
             var prepared = mock(java.sql.PreparedStatement.class);
             when(connection.prepareStatement(contains("dispatch.operational_site_assignment"))).thenReturn(prepared);
+            doAnswer(call -> { selected = call.getArgument(1); return null; }).when(prepared).setObject(eq(2), any(UUID.class));
             when(prepared.executeQuery()).thenAnswer(call -> {
+                boolean target = "PICKUP_ASSIGNMENT_WRITE".equals(writeCode) && driver.equals(selected);
                 var rows = mock(java.sql.ResultSet.class);
-                when(rows.next()).thenReturn(true, true, !readOnlyGrants, false);
+                when(rows.next()).thenReturn(true, true, target ? !dropTargetGrant : !readOnlyGrants, false);
                 when(rows.getLong("site_version")).thenReturn(2L);
                 when(rows.getLong("version")).thenReturn(1L);
                 when(rows.getTimestamp("observed")).thenReturn(java.sql.Timestamp.from(start));
                 when(rows.getTimestamp("effective_from")).thenReturn(java.sql.Timestamp.from(start));
                 when(rows.getTimestamp("effective_to")).thenReturn(java.sql.Timestamp.from(end));
                 when(rows.getObject("id", UUID.class)).thenReturn(base.id(), read.id(), write.id());
-                when(rows.getString("permission")).thenReturn(base.permission(), readCode, writeCode);
+                when(rows.getString("permission")).thenReturn(base.permission(),
+                        target ? "PICKUP_TASK_READ" : readCode, target ? "PICKUP_CONFIRM" : writeCode);
                 return rows;
             });
             TransactionSynchronizationManager.bindResource(source, holder);

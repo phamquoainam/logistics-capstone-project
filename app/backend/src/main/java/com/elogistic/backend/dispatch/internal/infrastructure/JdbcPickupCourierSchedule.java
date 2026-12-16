@@ -6,6 +6,8 @@ import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment
 import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.Availability;
 import com.elogistic.backend.dispatch.internal.domain.PickupCourierCapacity;
 import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
+import com.elogistic.backend.orders.api.PickupRequestReads;
+import com.elogistic.backend.orders.api.PickupRequestReads.Slot;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -80,19 +82,21 @@ public final class JdbcPickupCourierSchedule {
         return connection;
     }
 
-    private Set<Work> assigned(UUID courier, UUID station) {
+    private List<Work> assigned(UUID courier, UUID station, boolean committed) {
         var rows = jdbc.query("""
-                SELECT request_id,request_revision,station_id,station_version
+                SELECT request_id,request_revision,station_id,station_version,xmin=pg_current_xact_id()::xid
                   FROM dispatch.pickup_assignment WHERE courier_id=? AND station_id=? AND kind='ASSIGN'
                  ORDER BY request_id
-                """, (r,n) -> new Work(new Ref(r.getObject(1, UUID.class), r.getLong(2)),
-                        new Ref(r.getObject(3, UUID.class), r.getLong(4))), courier, station);
-        var set = Set.copyOf(rows);
-        if (set.size() != rows.size()) throw unavailable();
-        return set;
+                """, (r,n) -> {
+                    if (committed && r.getBoolean(5)) throw unavailable();
+                    return new Work(new Ref(r.getObject(1, UUID.class), r.getLong(2)),
+                            new Ref(r.getObject(3, UUID.class), r.getLong(4)));
+                }, courier, station);
+        if (Set.copyOf(rows).size() != rows.size()) throw unavailable();
+        return List.copyOf(rows);
     }
 
-    public Availability current(Object resource, Choice choice) {
+    public Availability current(Object resource, Choice choice, PickupRequestReads orders, Runnable authorized) {
         var connection = connection(resource);
         var snapshot = choice.selected();
         var target = new Work(snapshot.request(), snapshot.station());
@@ -107,11 +111,18 @@ public final class JdbcPickupCourierSchedule {
         requireLock(key);
         var roster = schedule.currentRoster().orElseThrow(JdbcPickupCourierSchedule::unavailable);
         if (!environment.equals(roster.environment())) throw unavailable();
-        schedule.requireEligible(resource, choice.dispatcher(), choice.courier(), target.station(), slot);
+        authorized.run();
         // A fresh statement after waiting sees a concurrent writer's committed assignment.
-        var prior = assigned(choice.courier(), choice.station());
-        var slots = schedule.assignedSlots(resource, choice.courier(), choice.station(), prior);
-        var result = PickupCourierCapacity.available(environment, roster, choice.courier(), target, slot, prior, slots);
+        var prior = assigned(choice.courier(), choice.station(), true);
+        var slots = verifiedSlots(orders, resource, choice.courier(), choice.station(), prior, () -> {
+            authorized.run();
+            if (connection(resource) != connection) throw unavailable();
+            requireLock(requestKey);
+            requireLock(slotKey);
+            requireLock(key);
+            return assigned(choice.courier(), choice.station(), true);
+        });
+        var result = PickupCourierCapacity.available(environment, roster, choice.courier(), target, slot, Set.copyOf(prior), slots);
         if (connection(resource) != connection) throw unavailable();
         var expected = new HashSet<>(prior);
         expected.add(target);
@@ -122,12 +133,43 @@ public final class JdbcPickupCourierSchedule {
                 requireLock(slotKey);
                 requireLock(key);
                 if (schedule.currentRoster().filter(roster::equals).isEmpty()
-                        || !expected.equals(assigned(choice.courier(), choice.station()))
+                        || !expected.equals(Set.copyOf(assigned(choice.courier(), choice.station(), false)))
                         || !jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant().isBefore(slot.end()))
                     throw unavailable();
             }
         });
         return result;
+    }
+
+    static Map<Work,Slot> verifiedSlots(PickupRequestReads orders, Object resource, UUID courier, UUID station,
+                                        List<Work> prior, java.util.function.Supplier<List<Work>> current) {
+        var requests = prior.stream().map(Work::request).toList();
+        if (requests.stream().map(Ref::id).distinct().count() != prior.size()
+                || prior.stream().anyMatch(w -> !station.equals(w.station().id()))) throw unavailable();
+        final class Gate implements PickupRequestReads.AssignedLoadAccess {
+            final Thread thread = Thread.currentThread();
+            boolean open = true;
+            int checks;
+            public void requireComplete(Object physical, UUID actor, UUID site, List<Ref> refs) {
+                if (!open || Thread.currentThread() != thread || resource != physical || !courier.equals(actor)
+                        || !station.equals(site) || !requests.equals(refs) || !prior.equals(current.get()))
+                    throw unavailable();
+                checks++;
+            }
+        }
+        var gate = new Gate();
+        try {
+            var rows = orders.assignedSlots(gate, courier, station, requests);
+            if (gate.checks < 2 || rows == null || rows.size() != prior.size()) throw unavailable();
+            gate.requireComplete(resource, courier, station, requests);
+            var result = new HashMap<Work,Slot>();
+            for (int i = 0; i < rows.size(); i++) {
+                var row = rows.get(i);
+                if (row == null || !requests.get(i).equals(row.request())) throw unavailable();
+                result.put(prior.get(i), row.slot());
+            }
+            return Map.copyOf(result);
+        } finally { gate.open = false; }
     }
 
     private static IllegalStateException unavailable() {

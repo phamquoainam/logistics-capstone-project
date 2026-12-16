@@ -34,10 +34,4 @@ public interface PickupCourierSchedule {
     /** Default OFF. The configuration owner must retain the exact version through commit. */
     default Optional<Roster> currentRoster() { return Optional.empty(); }
 
-    /** Identity verifies the selected account and Station grants independently through commit. */
-    void requireEligible(Object resource, UUID dispatcher, UUID courier, Ref station, Slot slot);
-
-    /** Exact immutable V88 request revisions under existing admission. No address or sender data.
-     * Never lock another request for change or count a new reservation against merchant capacity. */
-    Map<Work,Slot> assignedSlots(Object resource, UUID courier, UUID station, Set<Work> assigned);
 }

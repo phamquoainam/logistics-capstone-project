@@ -5,6 +5,8 @@ import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
+import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Change;
+import com.elogistic.backend.dispatch.api.PickupDispatcher;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingInbox;
@@ -96,28 +98,23 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
         });
     }
 
-    /** Owner-supplied persisted rows only. Client scan IDs cannot provide parcel bindings or labels. */
-    public interface ConfirmationSource extends PickupAssignmentReads.Source {
-        List<StationScan> lockScans(PickupAssignmentReads.Target target, List<UUID> selected);
-    }
-
     public Scanned scanPickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
-                              PickupRequestReads.Access issued, ConfirmationSource dispatch,
+                              PickupRequestReads.Access issued, Change change,
                               PickupReceivingCommands.Scan command) {
-        return (Scanned) executePickup(ops, site, orders, issued, dispatch, command, null);
+        return (Scanned) executePickup(ops, site, orders, issued, change, command, null);
     }
 
     public Confirmed confirmPickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
-                                   PilotHandling.PickupConfirmation issued, ConfirmationSource dispatch,
+                                   PilotHandling.PickupConfirmation issued, Change change,
                                    PickupReceivingCommands.Command command, PilotHandling handling) {
         if (ops == null || command == null) throw new ScopeChanged();
         var writer = handling == null ? null : PickupReceivingCommands.TrackingWriter.orders(
                 handling, issued, ops.requestId(), command.target());
-        return (Confirmed) executePickup(ops, site, orders, issued, dispatch, command, writer);
+        return (Confirmed) executePickup(ops, site, orders, issued, change, command, writer);
     }
 
     private Recovered executePickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
-                                    PickupRequestReads.Access issued, ConfirmationSource dispatch,
+                                    PickupRequestReads.Access issued, Change change,
                                     PickupReceivingCommands.Input command,
                                     PickupReceivingCommands.TrackingWriter writer) {
         return operations(ops, site, Operation.PICKUP_CONFIRM, (resource, actor, scope) -> {
@@ -126,7 +123,17 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
             scope.require(Operation.PICKUP_CONFIRM, target.actorId(), target.station().id(), target.station().version());
             var physical = physical(false);
             if (resource != physical.holder()) throw new ScopeChanged();
+            if (change == null) throw new ScopeChanged();
+            var admitted = AdmissionKey.current(ops);
+            var dispatch = new JdbcPickupReceivingSource(jdbc, target, resource, change.acquire(resource, target.request().id()),
+                    () -> {
+                        same(physical);
+                        admitted.requireSame(ops, resource);
+                        scope.require(Operation.PICKUP_CONFIRM, actor, site, target.station().version());
+                    }, () -> PickupReceivingRows.detail(view(ops, actor, site, View.DETAIL,
+                            PickupReceivingRows.locator(target.proofId())), actor, site, target.proofId()));
             var key = command.key();
+            dispatch.lockCommand(key);
             var session = ops.sessionId();
             long security = ops.securityVersion();
             var request = ops.requestId();
@@ -143,7 +150,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
                     same(physical);
                     ops.requireCurrent(resource);
                     if (!(command instanceof PickupReceivingCommands.Command confirm)) throw new ScopeChanged();
-                    return dispatch.lockScans(target, confirm.scanIds());
+                    return dispatch.lockScans(confirm.scanIds());
                 }
 
                 public PickupReceivingCommands.Submission submit() {
@@ -240,6 +247,36 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
         if (operation == null || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
         return with(ops, site, operation, (resource, station) ->
                 StationReceivingScope.ops(operation, environment, ops, resource, site, station), work);
+    }
+
+    /** Only for a new assignment. Never infer a schedule from these grants or re-authorize a historical receipt. */
+    public void requirePickupCourier(Object resource, StationReceivingScope dispatcher, CourierSites.Access access,
+                                     UUID site, long siteVersion, UUID courier) {
+        var original = physical(true);
+        try {
+            if (resource != original.holder() || dispatcher == null || courier == null
+                    || !(access instanceof PickupDispatcher ops))
+                throw new ScopeChanged();
+            var admitted = AdmissionKey.current(ops);
+            admitted.requireSame(ops, resource);
+            dispatcher.require(Operation.PICKUP_ASSIGNMENT_WRITE, admitted.actor(), site, siteVersion);
+            dispatcher.requireUnchanged(read(admitted.actor(), site));
+            var target = dispatcher.pickupAssignee(courier, read(courier, site));
+            ops.requirePickupCourier(resource, courier);
+            same(original);
+            admitted.requireSame(ops, resource);
+            target.accept(read(courier, site));
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly) throw new ScopeChanged();
+                    same(original);
+                    target.accept(read(courier, site));
+                }
+            });
+        } catch (RuntimeException | Error failure) {
+            original.holder().setRollbackOnly();
+            throw failure;
+        }
     }
 
     public <T> T pickupTask(DeliveryAssignments.CourierAccess courier, UUID site, Operation operation, Work<T> work) {

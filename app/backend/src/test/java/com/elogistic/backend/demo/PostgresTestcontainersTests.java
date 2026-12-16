@@ -85,6 +85,7 @@ class PostgresTestcontainersTests {
     @Test void pickupScheduleRequiresSlotLockAndSerializesCourierAcrossConnections() throws Exception {
         var db = PostgresTestcontainersSupport.database(POSTGRES);
         try {
+            db.flyway("89").migrate();
             new com.elogistic.backend.workflow.internal.PickupRequestLockPostgresCases(db)
                     .scheduleLocksBeforeObservingCapacity();
         } finally {

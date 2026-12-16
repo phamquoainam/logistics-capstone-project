@@ -7,7 +7,7 @@ import com.elogistic.backend.orders.api.PickupRequestReads.Snapshot;
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.dispatch.api.PickupStationHours;
 import java.time.Instant;
-import java.util.List;
+import com.elogistic.backend.dispatch.api.PickupEligibility.Coverage;
 import java.util.UUID;
 
 /** DSP-02. Compare server observations only. No admission, custody or storage authority. */
@@ -22,11 +22,6 @@ public final class PickupAssignmentPolicy {
     /** Explicit request and Dispatch observations. An absent row does not establish an empty pool. */
     public enum RequestState { OPEN, CANCELLED, ASSIGNED, INELIGIBLE }
     public enum AssignmentState { NONE, ACTIVE }
-
-    /** Current Coverage result for the request, including every eligible receiving Station. */
-    public record Coverage(Ref request, Ref decision, Slot slot, List<Ref> activeStations) {
-        public Coverage { activeStations = List.copyOf(activeStations); }
-    }
 
     /** Issued only for a currently eligible Courier with availability for this exact slot. */
     public record Availability(UUID courierId, Ref station, Slot slot) {}

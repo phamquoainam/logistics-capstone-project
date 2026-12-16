@@ -117,6 +117,79 @@ class PickupRequestViewTests {
         assertThrows(IllegalStateException.class, () -> new PickupAddress("X","Y","Z".repeat(161)));
     }
 
+    private final java.util.UUID courier = randomUUID();
+    private final java.util.UUID stationId = snapshot.station().id();
+    private final Ref otherRequest = ref();
+    private final List<Ref> requests = List.of(otherRequest, snapshot.request());
+    private final AssignedLoadAccess authorizedLoad = (resource, actor, site, refs) -> {
+        if (physical != resource || !courier.equals(actor) || !stationId.equals(site)
+                || !requests.equals(refs) || revoked) throw new SecurityException();
+    };
+
+    @Test void assignedSlotsPreserveOrderAndSharedSlotMultiplicity() {
+        var source = new java.util.ArrayList<>(requests.stream().map(r -> new AssignedSlot(r,slot)).toList());
+        var selected = new java.util.ArrayList<>(requests);
+        var result = JdbcPickupRequestReads.verifiedLoad(physical,authorizedLoad,courier,stationId,
+                selected,this::checkSource,refs -> {
+                    selected.clear();
+                    assertEquals(requests,refs);
+                    assertThrows(UnsupportedOperationException.class,refs::clear);
+                    return source;
+                });
+        source.clear();
+        assertEquals(2,result.size());
+        assertEquals(requests,result.stream().map(AssignedSlot::request).toList());
+        assertEquals(List.of(slot,slot),result.stream().map(AssignedSlot::slot).toList());
+        assertThrows(UnsupportedOperationException.class,result::clear);
+        assertEquals(2,AssignedSlot.class.getRecordComponents().length);
+    }
+
+    @Test void loadRejectsIncompleteOrReorderedSourceAndDuplicateRevision() {
+        var firstSlot = new AssignedSlot(otherRequest,slot);
+        var secondSlot = new AssignedSlot(snapshot.request(),slot);
+        var changed = new AssignedSlot(new Ref(otherRequest.id(),2),slot);
+        for (var rows : List.of(List.of(firstSlot),List.of(secondSlot,firstSlot),List.of(changed,secondSlot),
+                List.of(firstSlot,firstSlot),List.of(firstSlot,secondSlot,changed)))
+            assertThrows(IllegalStateException.class, () -> JdbcPickupRequestReads.verifiedLoad(
+                    physical,authorizedLoad,courier,stationId,requests,this::checkSource,refs -> rows));
+        for (var duplicate : List.of(otherRequest,changed.request()))
+            assertThrows(IllegalStateException.class, () -> JdbcPickupRequestReads.verifiedLoad(
+                    physical,authorizedLoad,courier,stationId,List.of(duplicate,otherRequest),
+                    this::checkSource, refs -> fail("Duplicate request")));
+    }
+
+    @Test void loadChecksCompleteScopeEvenWhenEmptyAndRechecksRevocation() {
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        AssignedLoadAccess empty = (r,c,s,refs) -> {
+            assertTrue(refs.isEmpty());
+            checks.incrementAndGet();
+        };
+        assertTrue(JdbcPickupRequestReads.verifiedLoad(physical,empty,courier,stationId,
+                List.of(),this::checkSource,refs -> List.of()).isEmpty());
+        assertEquals(2,checks.get());
+        assertThrows(SecurityException.class, () -> JdbcPickupRequestReads.verifiedLoad(
+                physical,authorizedLoad,courier,stationId,List.of(),this::checkSource,refs -> fail()));
+        assertThrows(SecurityException.class, () -> JdbcPickupRequestReads.verifiedLoad(
+                physical,authorizedLoad,courier,stationId,requests,this::checkSource,refs -> {
+                    revoked = true;
+                    return refs.stream().map(r -> new AssignedSlot(r,slot)).toList();
+                }));
+    }
+
+    @Test void loadCannotMixCourierOrStationOrEscapeChangedPolicy() {
+        assertThrows(SecurityException.class, () -> JdbcPickupRequestReads.verifiedLoad(
+                physical,authorizedLoad,randomUUID(),stationId,requests,this::checkSource,refs -> fail()));
+        assertThrows(SecurityException.class, () -> JdbcPickupRequestReads.verifiedLoad(
+                physical,authorizedLoad,courier,randomUUID(),requests,this::checkSource,refs -> fail()));
+        assertThrows(SecurityException.class, () -> JdbcPickupRequestReads.verifiedLoad(
+                new Object(),authorizedLoad,courier,stationId,requests,this::checkSource,refs -> fail()));
+        assertThrows(IllegalStateException.class, () -> JdbcPickupRequestReads.verifiedLoad(
+                physical,authorizedLoad,courier,stationId,requests,this::checkSource,refs -> {
+                    stale = true;
+                    return refs.stream().map(r -> new AssignedSlot(r,slot)).toList();
+                }));
+    }
+
     @Test void stationConfirmationBindsOriginalOccurrenceAndExactCurrentLoad() {
         var actor = randomUUID();
         var id = randomUUID();

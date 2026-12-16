@@ -1938,6 +1938,10 @@ REQUIRED[BASE + 'dispatch.internal.domain.DeliveryFailureSiteScopeTests'] = [
     'commitCheckRejectsExpiryRevocationReissueOrChangedAssignment',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
+    'assignedSlotsPreserveOrderAndSharedSlotMultiplicity',
+    'loadRejectsIncompleteOrReorderedSourceAndDuplicateRevision',
+    'loadChecksCompleteScopeEvenWhenEmptyAndRechecksRevocation',
+    'loadCannotMixCourierOrStationOrEscapeChangedPolicy',
     'courierDetailBindsOpenAssignmentAndRechecksBeforeReturning',
     'courierDetailRejectsMissingProofWrongPurposeAndClosedAssignment',
     'courierDetailDeniesLateClosureAndIncompleteSources',
@@ -2023,6 +2027,34 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
     'cancelledUnavailableOrRevokedOrdersCannotOpenAnInboundReceipt',
     'wrongActorStationOrTransactionCannotReadAndRevocationStopsProjection',
 ]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupReceivingSourceTests'] = [
+    'collectedLoadUsesTheCommittedProofAndTheOriginalClerksScanBindings',
+    'aCollectedParcelNeverSynthesizesAnAbsentStationScan',
+    'rejectsChangedHolderLaterLegAndMissingOrCrossShipmentRows',
+    'requestAndStationMustMatchTheLockedRevisionBeforeProofDisclosure',
+    'onlyTheOriginalCommittedScanIdsCanBeUsedAndLateRevocationStopsReuse',
+    'foreignTransactionOrLostChangeLockCannotReachProofOrCommand',
+]
+REQUIRED[BASE + 'workflow.internal.PickupSlotSelectionTests'] = [
+    'lockedOfferBindsFullStationSetAndSlotRevision',
+    'lockedOfferDeniesTruncatedChangedOrAmbiguousPages',
+    'lockedOfferRechecksPublicationTimeAndAccessAfterPagination',
+    'rejectsSlotZoneDifferentFromTheStationZone',
+    'choosesOnlyStationCoveringTheWholeSlot',
+    'refusesAmbiguousDuplicateOrIncompleteStationSets',
+    'requiresExactAreaServiceDatasetAndPublishedRoute',
+    'deniesMissingFutureOrExpiringCoverageAndInactiveOffer',
+    'staleSlotOrChangedTimezoneCannotReuseTheDecision',
+    'recheckRequiresExactCoverageAndStationVersionsFromOrders',
+    'senderChangesRequireVerifiedAbsenceForThisRequestRevision',
+    'secondRescheduleRequiresFreshHistoryForLatestSnapshotOfSameRequest',
+    'senderChangesAdvanceTheLockedVersionAndRetainTheExactMultiParcelBooking',
+    'senderChangesNeverWrapOrReuseAnExhaustedRequestRevision',
+    'deniedSenderAccessStopsBothActionsInsideDispatchRead',
+    'assignmentOrLostSourceBlocksBothSenderActionsOnRecheck',
+    'rescheduleRechecksStationServiceCoverageAndTimeWithoutEditingTheBooking',
+    'reschedulingCannotRewriteOrDowngradeTheOriginalSlotRevision',
+]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] = [
     'writeDispositionIsRequiredAndNeverStoredInsideHistory',
     'onlyConfirmationCarriesTheOriginalEventIdentity',
@@ -2048,6 +2080,9 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingRowsTests'] = [
     'receiptIsHistoricalAndCannotExposeTheOriginalCommandOrCurrentHolder',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
+    'pickupAssigneeNeedsDispatcherWriteAndAllTargetGrantsAtTheSameStationVersion',
+    'pickupTargetRevocationIsRecheckedAfterDispatcherCallbackCloses',
+    'pickupAssignmentFailsClosedWhenTargetIsMissingOrIdentityDenies',
     'viewingPickupDoesNotAuthorizeScanConfirmationOrCommandRecovery',
     'pickupAssignmentAndCollectionGrantsCannotSubstituteForReceivingOrEachOther',
     'pickupCollectionHasIndependentOptInAndRechecksItAtCommit',
@@ -2144,6 +2179,16 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupCollectionTests'] = 
     'inconsistentOrUncommittedAttemptHistoryCannotBecomeANewAttempt',
     'proofBindsEachLabelToItsOwnParcelAndIgnoresOnlyOrdering',
     'failureBindsOriginalReasonCourierAttemptAndAssignmentWithoutSuccessEvidence',
+]
+REQUIRED[BASE + 'workflow.internal.PickupDispatchContextTests'] = [
+    'targetIdentityUsesOnlyTheOriginalOpsContextAndResource',
+    'coverageRequiresCurrentBookingAndTheExactOwnerDecision',
+    'changedRouteDuringProjectionCannotAuthorizeNewWork',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupAssignedSlotsTests'] = [
+    'twoDifferentRequestsSharingTheSameSlotCountTwiceAndAccessExpires',
+    'evenEmptyWorkRequiresOwnerChecksAndChangedHistoryAborts',
+    'wrongResourceActorSiteOrOrderCannotSupplyCapacity',
 ]
 REQUIRED[BASE + 'dispatch.internal.domain.PickupCourierCapacityTests'] = [
     'finalPlaceIsAvailableOnlyBeforeTheSecondAssignmentIsRecorded',

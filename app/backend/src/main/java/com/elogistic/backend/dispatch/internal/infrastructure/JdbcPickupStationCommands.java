@@ -12,7 +12,7 @@ import com.elogistic.backend.dispatch.internal.application.StationReceivingScope
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Operation;
 import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy;
 import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.Availability;
-import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.Coverage;
+import com.elogistic.backend.dispatch.api.PickupEligibility.Coverage;
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import java.util.Objects;
@@ -29,22 +29,15 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
     private final PickupAssignmentHistory.Change change;
     private final PickupRequestReads orders;
     private final CarrierNetworkReads network;
-    private final Eligibility eligibility;
+    private final PickupEligibility eligibility;
     private final JdbcPickupCourierSchedule schedule;
     private final JdbcPickupAssignments assignments;
     private final JdbcPickupCollection collection;
     private final JdbcPickupTask task;
 
-    /** Required owner sources for new work. Retain private rechecks until commit.
-     * A Site grant is neither a coverage decision nor Courier availability. */
-    public interface Eligibility extends PickupCourierSchedule {
-        boolean verifiedNonCodPickup(Object resource, Snapshot selected);
-        Coverage currentCoverage(Object resource, Snapshot selected);
-    }
-
     public JdbcPickupStationCommands(DataSource source, String environment, Supplier<Optional<String>> policy,
                                      PickupAssignmentHistory.Change change, PickupRequestReads orders,
-                                     CarrierNetworkReads network, Eligibility eligibility) {
+                                     CarrierNetworkReads network, PickupEligibility eligibility) {
         this.environment = environment;
         this.change = Objects.requireNonNull(change);
         this.orders = Objects.requireNonNull(orders);
@@ -191,7 +184,9 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
         }
         public Availability currentCourier(Object resource, Choice target) {
             requireDispatcher(resource, environment, target);
-            return schedule.current(resource, choice);
+            stations.requirePickupCourier(resource, session.scope(), session.access(), session.station().id(),
+                    session.station().version(), choice.courier());
+            return schedule.current(resource, choice, orders, () -> requireDispatcher(resource, environment, choice));
         }
         public SiteDetail currentStation(Object resource, Choice target) {
             requireDispatcher(resource, environment, target);
