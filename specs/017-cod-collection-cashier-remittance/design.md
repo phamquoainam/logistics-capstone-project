@@ -10,7 +10,7 @@ V88–V90. Phạm vi này thay phần chờ quyết định bên dưới chỉ v
 
 | Nguồn | Ràng buộc bắt buộc |
 |---|---|
-| `pricing.pilot_quote.cod_selection` | JSONB nullable bất biến cho Business Drop-off mới. Chốt số VND, policy/version và hiệu lực. Dùng ACL hiện tại, giữ quyền cột consumed. Không thông tin liên hệ hay số tiền trên nhãn. |
+| `pricing.pilot_quote.cod_selection` | JSONB nullable bất biến cho Business Drop-off mới. Chốt số VND, policy/version và hiệu lực. Dùng ACL hiện tại, giữ quyền cột consumed. Nhãn COD mới chỉ báo có thu hộ, giữ mã kiện và cước UNPAID. Không in thông tin liên hệ hoặc số tiền, không thay đổi nhãn cũ. |
 | `finance.cod_obligation` | Một nghĩa vụ trên mỗi Shipment COD, ghi nguyên tử cùng Booking và nguồn V69/V71 đúng phiên bản mới. Giữ nguyên dữ liệu cũ. |
 | `orders.cod_delivery_attempt` | Một lần giao chung đã xác minh. Liên kết từng attempt và POD V74. Kiểm đúng phân công, Release, Courier và holder. |
 | `finance.cod_collection` | Một biên nhận thu thành công và nghĩa vụ Courier duy nhất cho mỗi nghĩa vụ COD. Thời gian UTC của server. |

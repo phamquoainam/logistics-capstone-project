@@ -507,7 +507,7 @@ CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.TariffPublication
     'storageFailureAndFinalRevocationNeverReturnSuccessfulMutation',
     'previewResolvesCanonicalClassificationAndRejectsForeignOrExcessParcels',
 ]
-CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.infrastructure.PilotLabelTests'] = ['bookedMultiParcelLabelsRenderVietnameseAndDecodeStableUniqueCode128', 'labelBarcodeParserRejectsNonCanonicalAndCredentialOrPathPayloads']
+CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.infrastructure.PilotLabelTests'] = ['businessCodLabelIndicatesCollectionWithoutContactMoneyOrPaymentClaim', 'bookedMultiParcelLabelsRenderVietnameseAndDecodeStableUniqueCode128', 'labelBarcodeParserRejectsNonCanonicalAndCredentialOrPathPayloads']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.domain.RoadPilotCandidateTests'] = ['roundsEachParcelAtFiveHundredGramBoundary', 'dimensionalWeightUsesExactIntegerUnitsAndPerParcelSum', 'rejectsUnsupportedSizeGirthWeightAndParcelCount']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['merchant.internal.domain.CustomerAddressTests'] = ['domesticContactNormalizesWithoutBecomingIdentityCredential', 'invalidPhonesControlCharactersAndUnknownCountryFailBeforePersistence', 'archivePreservesBindingAndHistoryVersionButRemovesDefault', 'snapshotsAndQueriesNeverPrintPrivateContact']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['merchant.internal.infrastructure.MerchantFingerprintTests'] += ['addressCreateAllowsZeroVersionOnlyForApprovedCreationOperations']
