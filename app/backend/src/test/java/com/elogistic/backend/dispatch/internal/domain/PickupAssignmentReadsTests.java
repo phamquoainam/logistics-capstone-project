@@ -8,9 +8,11 @@ import com.elogistic.backend.orders.api.PickupRequestReads.Booking;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads.*;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
-import com.elogistic.backend.dispatch.internal.application.PickupReceivingConfirmation;
-import com.elogistic.backend.dispatch.internal.application.PickupReceivingConfirmation.*;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingCommands;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingCommands.*;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Confirmed;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Recovered;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Scanned;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -153,7 +155,7 @@ class PickupAssignmentReadsTests {
         final Issued dispatch = new Issued();
         Lookup prior = Absent.VERIFIED;
         List<StationScan> scans = List.of(right, left);
-        Confirmed response = saved;
+        Recovered response = saved;
         int writes, scanReads;
         public Lookup lookup() { return prior; }
         public List<StationScan> lockedScans() {
@@ -161,13 +163,78 @@ class PickupAssignmentReadsTests {
             scanReads++;
             return scans;
         }
-        public Confirmed submit() {
+        public Recovered submit() {
             writes++;
             prior = new Recorded(response);
             return response;
         }
+        Scanned scanOne(Scan selected) {
+            return PickupReceivingCommands.scan(selected, this, orders, orders, dispatch, transaction);
+        }
         Confirmed run(Command selected) {
-            return PickupReceivingConfirmation.confirm(selected, this, orders, orders, dispatch, transaction);
+            return PickupReceivingCommands.confirm(selected, this, orders, orders, dispatch, transaction);
+        }
+    }
+
+    private final Scan pending = new Scan(randomUUID(), target, a, left.barcode());
+    private final Scanned observed = new Scanned(pending.key(), target, left.id(), a, left.observedAt());
+
+    @Test void singleScanBindsOnlyTheObservedParcelAndReplayDoesNotMoveCustody() {
+        var ledger = new Ledger();
+        ledger.response = observed;
+        assertEquals(observed, ledger.scanOne(pending));
+        ledger.dispatch.snapshot = null;
+        assertEquals(observed, ledger.scanOne(pending));
+        assertEquals(1, ledger.dispatch.reads);
+        assertEquals(1, ledger.writes);
+        assertEquals(0, ledger.scanReads);
+        assertThrows(IllegalStateException.class, () -> ledger.run(command));
+        assertEquals(1, ledger.writes);
+    }
+
+    @Test void differentLabelOrUnbookedParcelCannotBeAcceptedAsASingleScan() {
+        var ledger = new Ledger();
+        ledger.response = observed;
+        for (var invalid : List.of(new Scan(pending.key(), target, a, right.barcode()),
+                new Scan(pending.key(), target, b, left.barcode()),
+                new Scan(pending.key(), target, new Binding(a.parcelId(), randomUUID()), left.barcode()),
+                new Scan(pending.key(), target, a, left.barcode() + " ")))
+            assertThrows(IllegalStateException.class, () -> ledger.scanOne(invalid));
+        assertEquals(0, ledger.writes);
+        assertThrows(IllegalArgumentException.class, () -> new Scan(randomUUID(), target, a, " "));
+        assertFalse(pending.toString().contains(left.barcode()));
+    }
+
+    @Test void freshObservationRequiresTheOriginalCommittedAttemptAndCurrentCourier() {
+        for (var invalid : List.of(new Dispatch(active, null, held),
+                new Dispatch(active, new Proof(next(attempt), now, booked, collected), held),
+                new Dispatch(active, proof, List.of(held.getFirst())),
+                new Dispatch(active, proof, List.of(held.getFirst(), new Held(b, courier, 2))))) {
+            var ledger = new Ledger();
+            ledger.dispatch.snapshot = invalid;
+            assertThrows(IllegalStateException.class, () -> ledger.scanOne(pending));
+            assertEquals(0, ledger.writes);
+        }
+        var revoked = new Ledger();
+        revoked.dispatch.revokedDuringRead = true;
+        assertThrows(IllegalStateException.class, () -> revoked.scanOne(pending));
+        assertEquals(0, revoked.writes);
+        var missing = new Ledger();
+        missing.prior = null;
+        assertThrows(IllegalStateException.class, () -> missing.scanOne(pending));
+        assertEquals(0, missing.dispatch.reads);
+        assertEquals(0, missing.writes);
+    }
+
+    @Test void unexpectedResultCannotStandInForTheServerIssuedObservation() {
+        for (var wrong : List.of(saved, new Scanned(randomUUID(), target, left.id(), a, now),
+                new Scanned(pending.key(), target, left.id(), b, now),
+                new Scanned(pending.key(), target, left.id(), a, now.minusSeconds(1)),
+                new Scanned(pending.key(), target, new UUID(0, 0), a, now))) {
+            var ledger = new Ledger();
+            ledger.response = wrong;
+            assertThrows(IllegalStateException.class, () -> ledger.scanOne(pending));
+            assertEquals(1, ledger.writes);
         }
     }
 

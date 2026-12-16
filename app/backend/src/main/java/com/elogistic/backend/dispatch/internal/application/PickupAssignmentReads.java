@@ -47,35 +47,39 @@ public final class PickupAssignmentReads {
                                              Source source, Object physicalResource, Target target,
                                              List<StationScan> stationScans) {
         if (stationScans == null) return Result.SOURCE_UNAVAILABLE;
-        return inspect(orders, access, source, physicalResource, target, () -> stationScans).result();
+        return inspect(orders, access, source, physicalResource, target, () -> stationScans, null).result();
     }
 
     /** Keep immutable facts only, never the public Orders view. Resolve scans after the Dispatch lock. */
-    record Inspection(Result result, DispatchFacts facts) {}
+    record Inspection(Result result, DispatchFacts facts, Instant committedAt) {}
 
     static Inspection inspect(PickupRequestReads orders, PickupRequestReads.Access access, Source source,
-                              Object physicalResource, Target target, Supplier<List<StationScan>> scans) {
+                              Object physicalResource, Target target, Supplier<List<StationScan>> scans,
+                              PickupReceivingCommands.Scan pending) {
         if (orders == null || access == null || source == null || physicalResource == null || target == null
                 || !present(target.actorId()) || target.station() == null || target.request() == null
                 || target.assignment() == null || target.attempt() == null || !present(target.proofId()) || scans == null)
-            return new Inspection(Result.SOURCE_UNAVAILABLE, null);
+            return new Inspection(Result.SOURCE_UNAVAILABLE, null, null);
         source.requireCurrent(physicalResource, target.actorId(), target.station());
         var receiving = new Receiving(target.proofId(), target.station().id(), target.actorId());
         class Locked implements Supplier<DispatchFacts> {
             private DispatchFacts facts;
+            private Instant committedAt;
             @Override public DispatchFacts get() {
                 source.requireCurrent(physicalResource, target.actorId(), target.station());
                 var snapshot = source.read(target.attempt());
                 source.requireCurrent(physicalResource, target.actorId(), target.station());
                 facts = dispatchFacts(target, snapshot, scans);
+                if (facts != null) committedAt = snapshot.committed().committedAt();
                 return facts;
             }
         }
         var locked = new Locked();
-        var result = PickupReceivingReview.check(orders, access, physicalResource, target.request(), receiving, locked);
+        var result = PickupReceivingReview.check(orders, access, physicalResource, target.request(), receiving, locked, pending);
         source.requireCurrent(physicalResource, target.actorId(), target.station());
-        if (result == Result.EXACT_SET && locked.facts == null) return new Inspection(Result.SOURCE_UNAVAILABLE, null);
-        return new Inspection(result, result == Result.EXACT_SET ? locked.facts : null);
+        boolean matched = result == (pending == null ? Result.EXACT_SET : Result.SCAN_MATCH);
+        if (matched && locked.facts == null) return new Inspection(Result.SOURCE_UNAVAILABLE, null, null);
+        return new Inspection(result, matched ? locked.facts : null, matched ? locked.committedAt : null);
     }
 
     /** Only expose the selected immutable proof to OPS-10. A replacement needs a fresh scan set. */

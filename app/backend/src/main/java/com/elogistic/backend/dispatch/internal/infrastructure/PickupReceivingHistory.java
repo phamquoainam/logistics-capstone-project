@@ -1,7 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads.Target;
-import com.elogistic.backend.dispatch.internal.application.PickupReceivingConfirmation;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingCommands;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.*;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.*;
@@ -30,7 +30,7 @@ final class PickupReceivingHistory {
 
     record Lookup(UUID key) {}
     // Historical responses deliberately exclude raw labels, session credentials and customer information.
-    record RecordedScan(UUID id, Receiving receiving, Binding parcel, Instant observedAt) {
+    record RecordedScan(UUID id, Receiving receiving, Binding parcel, Instant observedAt, String labelSha256) {
         StationScan asScan() { return new StationScan(id, receiving, parcel, observedAt); }
     }
     record Entry(UUID key, String operation, Target target, Instant proofCommittedAt,
@@ -45,31 +45,51 @@ final class PickupReceivingHistory {
     private record Selection(Ref request, Ref assignment, Ref attempt, UUID proofId, long stationVersion,
                              List<UUID> scanIds) {}
 
-    static String selection(PickupReceivingConfirmation.Command command) {
-        var t = command.target();
+    private record Observation(Ref request, Ref assignment, Ref attempt, UUID proofId, long stationVersion,
+                               Binding parcel, String labelSha256) {}
+
+    private static String digest(String label) {
+        try {
+            var hash = java.security.MessageDigest.getInstance("SHA-256");
+            return java.util.HexFormat.of().formatHex(hash.digest(label.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException unavailable) {
+            throw unavailable();
+        }
+    }
+
+    static String selection(PickupReceivingCommands.Input input) {
+        var t = input.target();
+        if (input instanceof PickupReceivingCommands.Scan scan)
+            return JSON.writeValueAsString(new Observation(t.request(), t.assignment(), t.attempt(), t.proofId(),
+                    t.station().version(), scan.parcel(), digest(scan.barcode())));
+        var command = (PickupReceivingCommands.Command) input;
         return JSON.writeValueAsString(new Selection(t.request(), t.assignment(), t.attempt(), t.proofId(),
                 t.station().version(), command.scanIds()));
     }
 
-    static PickupReceivingConfirmation.Lookup prior(String raw, UUID actor, UUID site,
-                                                      PickupReceivingConfirmation.Command command) {
+    static PickupReceivingCommands.Lookup prior(String raw, UUID actor, UUID site,
+                                                      PickupReceivingCommands.Input command) {
         try {
             var tree = JSON.readTree(raw);
             if (tree != null && tree.has("state")) {
                 var missing = JSON.treeToValue(tree, Missing.class);
                 if ("ABSENT".equals(missing.state()) && command.key().equals(missing.key()))
-                    return PickupReceivingConfirmation.Absent.VERIFIED;
+                    return PickupReceivingCommands.Absent.VERIFIED;
                 throw unavailable();
             }
-            if (decode(raw, actor, site, command.key(), command.target()) instanceof Confirmed confirmed)
-                return new PickupReceivingConfirmation.Recorded(confirmed);
+            var result = decode(raw, actor, site, command.key(), command.target(), command);
+            return new PickupReceivingCommands.Recorded(result);
         } catch (RuntimeException invalid) {
             throw unavailable();
         }
-        throw unavailable();
     }
 
     static Recovered decode(String value, UUID actor, UUID site, UUID key, Target selected) {
+        return decode(value, actor, site, key, selected, null);
+    }
+
+    static Recovered decode(String value, UUID actor, UUID site, UUID key, Target selected,
+                                    PickupReceivingCommands.Input input) {
         try {
             var row = JSON.readValue(value, Entry.class);
             var target = row.target();
@@ -89,9 +109,14 @@ final class PickupReceivingHistory {
                     && scans.size() == 1 && PickupInboundReconciliation.matchesRecordedScan(
                             receiving, row.proof(), row.booked(), scans.getFirst())) {
                 var scan = scans.getFirst();
+                var hash = row.scans().getFirst().labelSha256();
+                if (hash == null || !hash.matches("[a-f0-9]{64}")) throw unavailable();
+                if (input != null && (!(input instanceof PickupReceivingCommands.Scan expected)
+                        || !expected.parcel().equals(scan.parcel()) || !digest(expected.barcode()).equals(hash)))
+                    throw unavailable();
                 return new Scanned(key, target, scan.id(), scan.parcel(), scan.observedAt());
             }
-            if ("PICKUP_RECEIVING_CONFIRM".equals(row.operation())
+            if (!(input instanceof PickupReceivingCommands.Scan) && "PICKUP_RECEIVING_CONFIRM".equals(row.operation())
                     && PickupInboundReconciliation.matchesReceipt(row.receipt(), receiving, row.proof(), row.booked(), scans))
                 return new Confirmed(key, target, row.receipt());
         } catch (RuntimeException invalid) {

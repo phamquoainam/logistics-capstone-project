@@ -6,7 +6,7 @@ import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliatio
 import com.elogistic.backend.dispatch.internal.infrastructure.PickupReceivingHistory.*;
 import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
-import com.elogistic.backend.dispatch.internal.application.PickupReceivingConfirmation.*;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingCommands.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -28,8 +28,10 @@ class PickupReceivingHistoryTests {
     private final Instant committed = Instant.parse("2026-12-16T01:23:45.123456Z");
     private final Binding a = new Binding(randomUUID(), shipment), b = new Binding(randomUUID(), shipment);
     private final Collected proof = new Collected(proofId, handoff, List.of(new Held(a, courier, 1), new Held(b, courier, 1)));
-    private final RecordedScan first = new RecordedScan(randomUUID(), receiving, a, committed.plusSeconds(1));
-    private final RecordedScan last = new RecordedScan(randomUUID(), receiving, b, committed.plusSeconds(2));
+    private static final String LEFT = "db938e6e81518350bf902d5339ad04250f7ae6d02a5f8e000fe9e07ac53ecb73";
+    private static final String RIGHT = "d4d3be66b4c5ceeedb28adb11e0e4d9b05747f388af516d39b66eadace488b82";
+    private final RecordedScan first = new RecordedScan(randomUUID(), receiving, a, committed.plusSeconds(1), LEFT);
+    private final RecordedScan last = new RecordedScan(randomUUID(), receiving, b, committed.plusSeconds(2), RIGHT);
     private final Receipt receipt = new Receipt(randomUUID(), randomUUID(), receiving, handoff, committed.plusSeconds(3),
             List.of(new ReceivedItem(first.id(), a, 1, 2), new ReceivedItem(last.id(), b, 1, 2)));
 
@@ -83,14 +85,14 @@ class PickupReceivingHistoryTests {
         reject(row(SCAN, List.of(first, last), null));
         reject(row("RECEIVING_CONFIRM", List.of(first, last), receipt));
         reject(row(SCAN, List.of(new RecordedScan(first.id(), receiving, new Binding(randomUUID(), shipment),
-                first.observedAt())), null));
+                first.observedAt(), LEFT)), null));
     }
 
     @Test void scanTimingAndCourierVersionMustMatchTheOriginalProof() {
-        var early = new RecordedScan(first.id(), receiving, a, committed.minusNanos(1000));
+        var early = new RecordedScan(first.id(), receiving, a, committed.minusNanos(1000), LEFT);
         reject(row(SCAN, List.of(early), null));
         reject(row(CONFIRM, List.of(early, last), receipt));
-        var late = new RecordedScan(last.id(), receiving, b, receipt.confirmedAt().plusSeconds(1));
+        var late = new RecordedScan(last.id(), receiving, b, receipt.confirmedAt().plusSeconds(1), RIGHT);
         reject(row(CONFIRM, List.of(first, late), receipt));
         var moved = new Collected(proofId, handoff, List.of(new Held(a, courier, 3), new Held(b, courier, 1)));
         reject(JSON.writeValueAsString(new Entry(key, SCAN, target, committed, moved, List.of(a, b), List.of(first), null)));
@@ -106,6 +108,35 @@ class PickupReceivingHistoryTests {
         reject(raw.replace("\"observedAt\":", "\"barcode\":\"private-label\",\"observedAt\":"));
         reject(raw.replace("\"version\":3", "\"version\":3.1"));
         reject(raw.replace("\"version\":3", "\"version\":\"3\""));
+    }
+
+    @Test void exactLabelDigestBindsScanReplayAndNeverEscapesThePrivateLookup() {
+        var input = new Scan(key, target, a, "scan-A");
+        var raw = row(SCAN, List.of(first), null);
+        var result = new Scanned(key, target, first.id(), a, first.observedAt());
+        assertEquals(new Recorded(result), PickupReceivingHistory.prior(raw, clerk, site, input));
+        for (var changed : List.of(new Scan(key, target, b, "scan-A"), new Scan(key, target, a, "scan-B"),
+                new Scan(key, target, a, "scan-A ")))
+            assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.prior(raw, clerk, site, changed));
+        for (var other : List.of(raw.replace(LEFT, RIGHT), raw.replace(LEFT, "broken"),
+                row(CONFIRM, List.of(first, last), receipt)))
+            assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.prior(other, clerk, site, input));
+        assertFalse(JSON.writeValueAsString(result).contains(LEFT));
+        assertFalse(raw.contains("scan-A"));
+    }
+
+    @Test void scanPayloadCarriesNoClientTimeLocationIdentityOrRawLabel() {
+        var input = new Scan(key, target, a, "scan-A");
+        var raw = PickupReceivingHistory.selection(input);
+        assertTrue(raw.contains(LEFT));
+        assertTrue(raw.contains(a.parcelId().toString()));
+        assertTrue(raw.contains(target.attempt().id().toString()));
+        assertTrue(raw.contains(target.proofId().toString()));
+        for (var secret : List.of("scan-A", "observedAt", "scanId", clerk.toString(), key.toString(), site.toString()))
+            assertFalse(raw.contains(secret));
+        assertNotEquals(raw, PickupReceivingHistory.selection(new Scan(key, target, a, "scan-A ")));
+        assertEquals(Absent.VERIFIED, PickupReceivingHistory.prior(
+                "{\"state\":\"ABSENT\",\"key\":\"" + key + "\"}", clerk, site, input));
     }
 
     @Test void onlyExplicitAbsenceForTheOriginalKeyCanStartConfirmation() {

@@ -39,7 +39,8 @@ final class PickupOrdersFixture implements PickupRequestReads, PickupRequestRead
                 assertEquals(Purpose.RECEIVING, purpose);
                 assertTrue(read);
                 assertTrue(booked.parcels().contains(binding));
-                assertEquals(booked.parcels().getFirst().equals(binding) ? "scan-A" : "scan-B", code);
+                var expected = booked.parcels().getFirst().equals(binding) ? "scan-A" : "scan-B";
+                if (!expected.equals(code)) throw new IllegalArgumentException("PICKUP_SCAN_MISMATCH");
             }
             public void requireCurrent(Object r) {
                 assertSame(resource, r);

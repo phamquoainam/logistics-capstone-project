@@ -17,7 +17,7 @@ public final class PickupInboundReconciliation {
 
     public enum Result {
         SOURCE_UNAVAILABLE, DIFFERENT_STATION, STALE_PICKUP, CUSTODY_MISMATCH,
-        UNEXPECTED_SCAN, DUPLICATE_SCAN, MISSING_SCAN, EXACT_SET
+        UNEXPECTED_SCAN, DUPLICATE_SCAN, MISSING_SCAN, SCAN_MATCH, EXACT_SET
     }
 
     public record Revision(UUID id, long version) {

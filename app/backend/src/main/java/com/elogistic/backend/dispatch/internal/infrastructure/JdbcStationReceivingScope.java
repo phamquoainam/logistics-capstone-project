@@ -8,7 +8,7 @@ import com.elogistic.backend.dispatch.api.LinehaulHandover;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery;
-import com.elogistic.backend.dispatch.internal.application.PickupReceivingConfirmation;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingCommands;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Operation;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Station;
@@ -61,9 +61,21 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
         List<StationScan> lockScans(PickupAssignmentReads.Target target, List<UUID> selected);
     }
 
+    public Scanned scanPickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
+                              PickupRequestReads.Access issued, ConfirmationSource dispatch,
+                              PickupReceivingCommands.Scan command) {
+        return (Scanned) executePickup(ops, site, orders, issued, dispatch, command);
+    }
+
     public Confirmed confirmPickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
                                    PickupRequestReads.Access issued, ConfirmationSource dispatch,
-                                   PickupReceivingConfirmation.Command command) {
+                                   PickupReceivingCommands.Command command) {
+        return (Confirmed) executePickup(ops, site, orders, issued, dispatch, command);
+    }
+
+    private Recovered executePickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
+                                    PickupRequestReads.Access issued, ConfirmationSource dispatch,
+                                    PickupReceivingCommands.Input command) {
         return operations(ops, site, Operation.PICKUP_CONFIRM, (resource, actor, scope) -> {
             if (command == null) throw new ScopeChanged();
             var target = command.target();
@@ -75,8 +87,8 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
             long security = ops.securityVersion();
             var request = ops.requestId();
             var lookup = PickupReceivingHistory.lookup(key);
-            var store = new PickupReceivingConfirmation.Store() {
-                public PickupReceivingConfirmation.Lookup lookup() {
+            var store = new PickupReceivingCommands.Store() {
+                public PickupReceivingCommands.Lookup lookup() {
                     var raw = commandHistory(actor, session, security, site, lookup);
                     same(physical);
                     ops.requireCurrent(resource);
@@ -86,30 +98,39 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
                 public List<StationScan> lockedScans() {
                     same(physical);
                     ops.requireCurrent(resource);
-                    return dispatch.lockScans(target, command.scanIds());
+                    if (!(command instanceof PickupReceivingCommands.Command confirm)) throw new ScopeChanged();
+                    return dispatch.lockScans(target, confirm.scanIds());
                 }
 
-                public Confirmed submit() {
+                public Recovered submit() {
                     same(physical);
                     ops.requireCurrent(resource);
                     String raw;
                     try {
                         raw = jdbc.queryForObject("""
-                                SELECT dispatch.pickup_receiving_command(?,?,?,?,?,?,?,'PICKUP_RECEIVING_CONFIRM',?::jsonb)::text
+                                SELECT dispatch.pickup_receiving_command(?,?,?,?,?,?,?,?,?::jsonb)::text
                                 """, String.class, actor, session, security, request, environment, site, key,
+                                command instanceof PickupReceivingCommands.Scan
+                                        ? "PICKUP_RECEIVING_SCAN" : "PICKUP_RECEIVING_CONFIRM",
                                 PickupReceivingHistory.selection(command));
                     } catch (org.springframework.dao.DataAccessException unavailable) {
                         throw PickupReceivingHistory.unavailable();
                     }
                     same(physical);
-                    if (PickupReceivingHistory.decode(raw, actor, site, key, target) instanceof Confirmed result)
-                        return result;
+                    ops.requireCurrent(resource);
+                    if (PickupReceivingHistory.prior(raw, actor, site, command) instanceof PickupReceivingCommands.Recorded saved)
+                        return saved.result();
                     throw PickupReceivingHistory.unavailable();
                 }
             };
             try {
-                var result = PickupReceivingConfirmation.confirm(command, store, orders, issued, dispatch, resource);
-                var recorded = verifiedHistory(ops, actor, site, key, target, physical);
+                Recovered result = switch (command) {
+                    case PickupReceivingCommands.Scan scan ->
+                            PickupReceivingCommands.scan(scan, store, orders, issued, dispatch, resource);
+                    case PickupReceivingCommands.Command confirm ->
+                            PickupReceivingCommands.confirm(confirm, store, orders, issued, dispatch, resource);
+                };
+                var recorded = verifiedHistory(ops, actor, site, key, target, physical, command);
                 if (!result.equals(recorded)) throw PickupReceivingHistory.unavailable();
                 return result;
             } catch (RuntimeException failure) {
@@ -131,12 +152,13 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
                     || !site.equals(selected.station().id())) throw new ScopeChanged();
             var physical = physical();
             if (resource != physical.holder()) throw new ScopeChanged();
-            return verifiedHistory(ops, actor, site, key, selected, physical);
+            return verifiedHistory(ops, actor, site, key, selected, physical, null);
         });
     }
 
     private Recovered verifiedHistory(LinehaulHandover.OpsAccess ops, UUID actor, UUID site, UUID key,
-                                      PickupAssignmentReads.Target selected, Physical physical) {
+                                      PickupAssignmentReads.Target selected, Physical physical,
+                                      PickupReceivingCommands.Input command) {
         same(physical);
         ops.requireCurrent(physical.holder());
         var lookup = PickupReceivingHistory.lookup(key);
@@ -145,7 +167,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
         var raw = commandHistory(actor, session, security, site, lookup);
         same(physical);
         ops.requireCurrent(physical.holder());
-        var result = PickupReceivingHistory.decode(raw, actor, site, key, selected);
+        var result = PickupReceivingHistory.decode(raw, actor, site, key, selected, command);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void beforeCommit(boolean readOnly) {
                 same(physical);

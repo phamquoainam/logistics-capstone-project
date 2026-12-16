@@ -28,6 +28,12 @@ public final class PickupReceivingReview {
      */
     public static Result check(PickupRequestReads orders, PickupRequestReads.Access access, Object resource,
                                PickupRequestReads.Ref request, Receiving receiving, Supplier<DispatchFacts> dispatch) {
+        return check(orders, access, resource, request, receiving, dispatch, null);
+    }
+
+    static Result check(PickupRequestReads orders, PickupRequestReads.Access access, Object resource,
+                        PickupRequestReads.Ref request, Receiving receiving, Supplier<DispatchFacts> dispatch,
+                        PickupReceivingCommands.Scan pending) {
         if (orders == null || access == null || resource == null || request == null || receiving == null
                 || !receiving.valid() || dispatch == null) return Result.SOURCE_UNAVAILABLE;
         access.requireCurrent(resource, RECEIVING, request, receiving.stationId());
@@ -41,7 +47,7 @@ public final class PickupReceivingReview {
                 var snapshot = current.snapshot();
                 if (!request.equals(snapshot.request())) comparison = Result.STALE_PICKUP;
                 else if (!receiving.stationId().equals(snapshot.station().id())) comparison = Result.DIFFERENT_STATION;
-                else comparison = compare(snapshot, receiving, dispatch.get(), view, resource);
+                else comparison = compare(snapshot, receiving, dispatch.get(), view, resource, pending);
             } else if (source instanceof PickupRequestReads.Cancelled cancelled && request.equals(cancelled.request())) {
                 comparison = Result.STALE_PICKUP;
             } else {
@@ -55,7 +61,7 @@ public final class PickupReceivingReview {
     }
 
     private static Result compare(PickupRequestReads.Snapshot live, Receiving receiving, DispatchFacts facts,
-                                  PickupRequestReads.View view, Object resource) {
+                                  PickupRequestReads.View view, Object resource, PickupReceivingCommands.Scan pending) {
         if (facts == null || facts.selected() == null || facts.assignment() == null) return Result.SOURCE_UNAVAILABLE;
         // Snapshot equality binds the preparation/version, quote, shipment, slot, coverage,
         // Station version and full canonical parcel set, including a re-schedule at the same Site.
@@ -67,6 +73,17 @@ public final class PickupReceivingReview {
         // Do not disclose label validity for an uncommitted proof, wrong clerk or a stale holder.
         // A partial set still needs each observed code checked before accepting another scan.
         if (comparison != Result.EXACT_SET && comparison != Result.MISSING_SCAN) return comparison;
+        if (pending != null) {
+            // The database issues the observation ID/time. Never simulate a persisted row to check a label.
+            if (!facts.scans().isEmpty() || comparison != Result.MISSING_SCAN
+                    || !live.parcels().contains(pending.parcel())) return Result.UNEXPECTED_SCAN;
+            try {
+                view.requireReceivingScan(resource, pending.parcel(), pending.barcode());
+                return Result.SCAN_MATCH;
+            } catch (IllegalArgumentException mismatch) {
+                return Result.UNEXPECTED_SCAN;
+            }
+        }
         for (var scan : facts.scans()) {
             if (scan.barcode() == null || scan.barcode().isBlank()) return Result.SOURCE_UNAVAILABLE;
             try {
