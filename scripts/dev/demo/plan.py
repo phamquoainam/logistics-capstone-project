@@ -4,8 +4,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 import re
 import tempfile
+
+# Isolated Python omits the script directory. Trust this checkout, never the working directory.
+if __name__ == '__main__' and str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from check import read, require, validate
 from extended import verify
@@ -79,7 +84,12 @@ def select(orders, profile=None, batches=(), extended=False):
     facilities = {f['id']: f['merchant'] for f in verify.read('organizations')['facilities']}
     imports = set(verify.read('workflows')['batch_import'])
     if profile:
-        for row in orders['orders'][:orders['profiles'][profile]]:
+        # The approved profiles are nested prefixes. Refuse a reordered or incomplete batch.
+        count = orders['profiles'][profile]
+        batch = orders['orders'][:count]
+        require([row['reference'] for row in batch] == [f'APD-{i:03}' for i in range(1, count + 1)],
+                'profile order')
+        for row in batch:
             org = {'A1': 'A', 'A2': 'A', 'B1': 'B', 'PERSONAL': None}[row['context']]
             yield project(row, 'argopost-demo-01', row['path'], org, row['scenario'] == 'A_BULK'), row['scenario']
     refs = rows if extended else dict.fromkeys(ref for name in batches for ref in groups[name])

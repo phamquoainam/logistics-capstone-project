@@ -1,8 +1,14 @@
 """No business writes. Test the input adapter and fail-closed local resume."""
 import copy
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+
+# Isolated Python omits the script directory. Trust this checkout, never the working directory.
+if __name__ == '__main__' and str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from plan import BATCHES, catalog, project, select, stage
 
@@ -38,6 +44,23 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(source['dimensions_cm'][0] * 10, first['parcels'][0]['lengthMm'])
         self.assertNotIn('requested_contexts', first)
         self.assertNotIn('email_hint', first)
+
+    def test_isolated_cli_resolves_checked_out_inputs_from_another_directory(self):
+        script = Path(__file__).resolve().with_name('plan.py')
+        with TemporaryDirectory() as tmp:
+            Path(tmp, 'check.py').write_text('raise AssertionError("wrong module")', encoding='utf8')
+            result = subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', str(script), 'plan',
+                                     '--profile', 'small'], cwd=tmp, capture_output=True, encoding='utf8')
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(8, sum(line.startswith('APD-') for line in result.stdout.splitlines()))
+            self.assertFalse(Path(tmp, '.demo').exists())
+
+    def test_profile_rejects_reference_swapped_across_small_boundary(self):
+        changed = copy.deepcopy(self.orders)
+        rows = changed['orders']
+        rows[7], rows[8] = rows[8], rows[7]
+        with self.assertRaisesRegex(ValueError, 'profile order'):
+            list(select(changed, 'small'))
 
     def test_compare_is_quote_only_even_with_overlapping_batches(self):
         quotes = list(select(self.orders, batches=['compare']))

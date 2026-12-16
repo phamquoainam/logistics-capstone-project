@@ -2,8 +2,13 @@
 from collections import Counter
 import os
 from pathlib import Path
+import sys
 import subprocess
 import xml.etree.ElementTree as ET
+
+# Isolated Python omits the script directory. Trust this checkout, never the working directory.
+if __name__ == '__main__' and str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from plan import ROOT, catalog, encode, require, select, verify
 

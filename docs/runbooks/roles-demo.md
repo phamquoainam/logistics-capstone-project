@@ -8,21 +8,25 @@ Nam duy trì đầu vào [scripts/dev/demo](../../scripts/dev/demo) và đối c
 
 Python 3.9+ và thư viện chuẩn. Không cần tài khoản, kết nối hoặc quyền DB. Mặc định chỉ lập kế hoạch. Các lệnh sau **không** tạo đơn, người dùng, cấp quyền hoặc áp cấu hình.
 
+Các lệnh dùng Python cô lập (`-I`) và nạp mô-đun từ thư mục script trong checkout.
+Không cần đặt `PYTHONPATH`. Giữ đúng thứ tự APD-001 đến APD-008, APD-016 hoặc
+APD-048 theo profile. Nếu thứ tự sai, kiểm lại nguồn trước khi chuẩn bị dữ liệu.
+
 ```powershell
 $demo = 'scripts/dev/demo'
-python -B -X utf8 "$demo/check.py" --profile small
-python -B -X utf8 "$demo/extended/verify.py"
-python -B -X utf8 "$demo/plan.py"
-python -B -X utf8 "$demo/plan.py" directory
-python -B -X utf8 "$demo/plan.py" case --task CUR-03
-python -B -X utf8 "$demo/plan.py" prepare --profile small
-python -B -X utf8 "$demo/plan.py" verify --profile small
-python -B -X utf8 "$demo/plan.py" prepare --profile standard
-python -B -X utf8 "$demo/plan.py" prepare --profile showcase
-python -B -X utf8 "$demo/plan.py" verify --profile showcase
-python -B -X utf8 "$demo/plan.py" plan --batch compare --batch topology
-python -B -X utf8 "$demo/plan.py" plan --batch walkthrough --batch shop-a-cod
-python -B -X utf8 "$demo/test_plan.py"
+python -I -B -X utf8 "$demo/check.py" --profile small
+python -I -B -X utf8 "$demo/extended/verify.py"
+python -I -B -X utf8 "$demo/plan.py"
+python -I -B -X utf8 "$demo/plan.py" directory
+python -I -B -X utf8 "$demo/plan.py" case --task CUR-03
+python -I -B -X utf8 "$demo/plan.py" prepare --profile small
+python -I -B -X utf8 "$demo/plan.py" verify --profile small
+python -I -B -X utf8 "$demo/plan.py" prepare --profile standard
+python -I -B -X utf8 "$demo/plan.py" prepare --profile showcase
+python -I -B -X utf8 "$demo/plan.py" verify --profile showcase
+python -I -B -X utf8 "$demo/plan.py" plan --batch compare --batch topology
+python -I -B -X utf8 "$demo/plan.py" plan --batch walkthrough --batch shop-a-cod
+python -I -B -X utf8 "$demo/test_plan.py"
 ```
 
 `prepare` chỉ lưu đầu vào đã chuẩn hóa trong `.demo/role-inputs/<namespace>/<reference>.json` được Git bỏ qua. Dùng lại chính lệnh sau gián đoạn. Tệp trùng khớp được giữ, khác nội dung bị từ chối, thiếu tệp khi verify trả lỗi. Khóa theo namespace và reference, không theo tên lô. Không dùng các tệp này làm ID, idempotency key, receipt, quyền hay trạng thái máy chủ. Không POST toàn bộ tệp. Lệnh directory chỉ hiển thị alias, email thử và ngữ cảnh dự kiến. Xác nhận trạng thái tài khoản và lấy thông tin đăng nhập từ người quản lý môi trường qua kênh riêng. Không chia sẻ mật khẩu, session hay khóa dịch vụ.
@@ -35,7 +39,7 @@ try {
   mvn -B -ntp -o '-Dtest=RoadTariffCalculationTests' test
   if ($LASTEXITCODE) { throw 'Maven failed' }
 } finally { Pop-Location }
-python -B -X utf8 scripts/dev/demo/check_backend.py
+python -I -B -X utf8 scripts/dev/demo/check_backend.py
 ```
 
 Công cụ chạy ShippingPreparation, BusinessCsv, RoadTariffCalculation và QuoteSnapshotPolicy của checkout. Thử hai phân loại V20 độc lập, kiểm snapshot đúng, sai số tiền và sai thời hạn. Chỉ phép thử trong bộ nhớ dùng contact tổng hợp của test MER-04, số lượng 1 và giá trị khai báo 0. Lúc tạo đơn cần dữ liệu được xác minh cho target. Không biến COD thành trị giá hàng.
