@@ -157,14 +157,88 @@ export function reconcileCourierCod(result: Recorded | Pending | Unavailable,
   return { state: 'RECORDED' as const, ...checkCourierCollectionReceipt(result, requested, actor) };
 }
 
+function validCollectionIdentity(collectionId: unknown, requested: ReturnType<typeof checkCourierCash>): collectionId is string {
+  return deliveryUuid(collectionId) && collectionId !== requested.key && collectionId !== requested.facts.attempt.id
+    && !requested.facts.parcels.some(p => p.podId === collectionId);
+}
+
 export function checkCourierCollectionReceipt(saved: Recorded,
   requested: ReturnType<typeof checkCourierCash>, actor: string) {
   const { collectionId, collectedAt, original } = saved;
   const actual = withEvidence(loadBinding(original), original.evidence);
   requireFact(actor === requested.facts.courierId && original.key === requested.key
-    && deliveryUuid(collectionId) && collectionId !== requested.key && collectionId !== actual.attempt.id
-    && !actual.parcels.some(p => p.podId === collectionId) && completionInstant(collectedAt)
+    && validCollectionIdentity(collectionId, requested) && completionInstant(collectedAt)
     && original.cash.confirmed === true && amount(original.cash.received) === actual.expected
     && sameFacts(actual, requested.facts));
   return { collectionId, collectedAt };
+}
+
+type ResponseHeaders = { cacheControl: string | null; etag?: string | null };
+function responseFields(value: unknown, headers: ResponseHeaders, fields: string[]): asserts value is Record<string, unknown> {
+  requireFact(headers.cacheControl?.trim().toLowerCase() === 'no-store'
+    && value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === fields.length && fields.every(field => Object.hasOwn(value, field)));
+}
+
+const commonFields = ['assignmentId', 'assignmentVersion', 'shipmentId', 'obligationId',
+  'obligationVersion', 'attemptId', 'attemptVersion', 'currency', 'method'];
+
+/** FIN-02 detail never supplies custody or invents an attempt before all PODs are accepted. */
+export function parseCourierCodDetail(value: unknown, headers: ResponseHeaders, release: CourierReleaseWorkspace,
+  actor: string, station: string, shipment: string, details: readonly CourierCompletionDetail[]) {
+  responseFields(value, headers, [...commonFields, 'parcelIds', 'expectedVnd', 'policyVersion']);
+  requireFact(deliveryUuid(value.assignmentId) && releaseVersion(value.assignmentVersion)
+    && value.shipmentId === shipment && deliveryUuid(value.obligationId) && releaseVersion(value.obligationVersion)
+    && headers.etag === `"${value.obligationVersion}"` && value.policyVersion === 'BUSINESS_COD_CASH_V1'
+    && value.currency === 'VND' && value.method === 'SIMULATED_CASH' && typeof value.expectedVnd === 'number'
+    && Array.isArray(value.parcelIds) && value.parcelIds.every(deliveryUuid));
+  const { load, completed } = parseCourierReleaseWorkspace(release, value.assignmentId);
+  requireFact(completed && load.siteId === station && load.courierId === actor
+    && load.reference.assignmentVersion === value.assignmentVersion);
+  const assignment = reference({ id: value.assignmentId, version: value.assignmentVersion });
+  const parcels = load.items.filter(item => item.binding.shipmentId === shipment).map(item => Object.freeze({
+    parcelId: item.binding.parcelId, movementId: completed.movementId, custodyVersion: item.custodyVersion + 1,
+  }));
+  const pending = Object.freeze({
+    method: 'SIMULATED_CASH' as const,
+    terms: Object.freeze({ obligation: reference({ id: value.obligationId, version: value.obligationVersion }),
+      shipmentId: shipment, policyVersion: value.policyVersion, bookedParcelIds: Object.freeze([...value.parcelIds]),
+      expected: Object.freeze({ currency: 'VND' as const, minorUnits: value.expectedVnd }) }),
+    delivery: Object.freeze({ shipmentId: shipment, assignment, siteId: station,
+      courierId: actor, parcels: Object.freeze(parcels) }),
+  });
+  const facts = releasedLoad(pending, release, actor, shipment);
+  if (value.attemptId === null && value.attemptVersion === null)
+    return Object.freeze({ state: 'AWAITING_POD' as const, pending });
+  requireFact(deliveryUuid(value.attemptId) && releaseVersion(value.attemptVersion));
+  const attempt = reference({ id: value.attemptId, version: value.attemptVersion });
+  const current = byParcel(details, facts.parcels.length);
+  const pods = facts.parcels.map(({ parcelId }) => {
+    const detail = parseCourierCompletionDetail(current.get(parcelId), { ...load.reference, parcelId, shipmentId: shipment });
+    requireFact(detail.state === 'NONE' && detail.acceptedPodId !== null);
+    return Object.freeze({ parcelId, podId: detail.acceptedPodId, assignment, attempt, courierId: actor });
+  });
+  const evidence = Object.freeze({ attempt, pods: Object.freeze(pods) });
+  withEvidence(facts, evidence);
+  return Object.freeze({ state: 'POD_BOUND' as const, pending: Object.freeze({ ...pending, evidence }) });
+}
+
+/** The compact receipt omits key, PODs and movement. Only consume a successful response
+ * correlated to the complete original request. Never reconstruct proof from this body. */
+export function parseCourierCodReceipt(value: unknown, headers: ResponseHeaders,
+  requested: ReturnType<typeof checkCourierCash>, submission: ReturnType<typeof prepareCourierCodSubmission> | null,
+  actor: string, station: string) {
+  const { facts } = requested;
+  requireFact(facts.courierId === actor && facts.siteId === station);
+  if (!submission || requested.key !== submission.intent.key || !sameFacts(facts, submission.intent.facts))
+    return { state: 'UNVERIFIED' as const };
+  responseFields(value, headers, [...commonFields, 'collectionId', 'collectedAt', 'receivedVnd']);
+  const { collectionId, collectedAt } = value;
+  requireFact(value.assignmentId === facts.assignment.id && value.assignmentVersion === facts.assignment.version
+    && value.shipmentId === facts.shipmentId && value.obligationId === facts.obligation.id
+    && value.obligationVersion === facts.obligation.version && value.attemptId === facts.attempt.id
+    && value.attemptVersion === facts.attempt.version && value.receivedVnd === facts.expected
+    && value.currency === 'VND' && value.method === 'SIMULATED_CASH'
+    && validCollectionIdentity(collectionId, requested) && completionInstant(collectedAt));
+  return Object.freeze({ state: 'MATCHED' as const, collectionId, collectedAt });
 }

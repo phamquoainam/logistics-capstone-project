@@ -1,5 +1,6 @@
 import { checkCourierCash, checkCourierCodPending, checkCourierCollectionReceipt,
-  prepareCourierCodSubmission, reconcileCourierCod } from '../src/features/delivery/courierCodCollection';
+  parseCourierCodDetail, parseCourierCodReceipt, prepareCourierCodSubmission,
+  reconcileCourierCod } from '../src/features/delivery/courierCodCollection';
 
 const id = (n: number) => n.toString(16).padStart(8, '0') + '-0000-4000-8000-000000000001';
 const shipmentId = id(1), courierId = id(2), siteId = id(3), movementId = id(4), key = id(5);
@@ -207,4 +208,77 @@ it('recovery checks the immutable original, explicit cash, UTC and a distinct Fi
   original.terms.obligation.version--;
   original.evidence.pods[0].podId = id(53);
   expect(validate).toThrow();
+});
+
+function wire() {
+  const { release, details, pending } = scenario();
+  const headers = { cacheControl: 'no-store', etag: '"1"' };
+  const common = { ...reference, shipmentId, obligationId: pending.terms.obligation.id, obligationVersion: 1,
+    attemptId: attempt.id, attemptVersion: attempt.version, currency: 'VND', method: 'SIMULATED_CASH' };
+  const detail = { ...common, parcelIds: [...pending.terms.bookedParcelIds].reverse(),
+    expectedVnd: 125000, policyVersion: 'BUSINESS_COD_CASH_V1' };
+  const receipt = { ...common, collectionId: id(30), collectedAt, receivedVnd: 125000 };
+  const read = (body: unknown = detail, response = headers, station = siteId) =>
+    parseCourierCodDetail(body, response, release, courierId, station, shipmentId, details);
+  const submit = (originalKey = key) => {
+    const parsed = read();
+    if (parsed.state !== 'POD_BOUND') throw new Error('test requires accepted evidence');
+    return prepareCourierCodSubmission(parsed.pending, release, details, courierId, shipmentId, originalKey,
+      { delivered: true, cashConfirmed: true, enteredVnd: '125000' });
+  };
+  return { read, submit, detail, headers, receipt, details, release };
+}
+
+it('keeps the server attempt absent until assigned and ties each POD to the mixed release', () => {
+  const { read, detail, submit, details } = wire();
+  const partial = read({ ...detail, attemptId: null, attemptVersion: null });
+  expect(partial.state).toBe('AWAITING_POD');
+  expect(partial.pending).not.toHaveProperty('evidence');
+  expect(partial.pending.terms.expected.minorUnits).toBe(125000);
+  expect(JSON.parse(submit().request.body).pods).toEqual(details.map(({ parcelId, acceptedPodId }) =>
+    ({ parcelId, podId: acceptedPodId })).reverse());
+  details[0].acceptedPodId = details[1].acceptedPodId;
+  expect(() => read()).toThrow();
+  details.pop();
+  expect(() => read()).toThrow();
+});
+
+it('rejects extra fields, mixed nulls, stale ETags, missing no-store, wrong Station and incomplete COD sets', () => {
+  const { read, detail, headers, release } = wire();
+  for (const patch of [{ attemptId: null }, { attemptVersion: null }, { attemptVersion: 0 }, { policyVersion: 'OTHER' },
+    { privateData: true }, { assignmentVersion: 1 }, { shipmentId: id(15) }, { method: 'CASH' }, { currency: 'USD' },
+    { expectedVnd: 1.1 }, { expectedVnd: 10000001 }, { parcelIds: [id(11)] }, { parcelIds: [id(11), id(11)] },
+    { parcelIds: [id(15), id(11)] }]) expect(() => read({ ...detail, ...patch })).toThrow();
+  for (const etag of ['1', 'W/"1"', '"2"', '']) expect(() => read(detail, { ...headers, etag })).toThrow();
+  expect(() => read(detail, { ...headers, cacheControl: 'private' })).toThrow();
+  expect(() => read(detail, headers, id(66))).toThrow();
+  release.scans.parcelIds.pop();
+  expect(() => read()).toThrow();
+});
+
+it('matches compact receipts only to a correlated original and never invents missing binding data', () => {
+  const { submit, receipt, headers, details } = wire();
+  const original = submit();
+  const match = (sent: typeof original | null) =>
+    parseCourierCodReceipt(receipt, headers, original.intent, sent, courierId, siteId);
+  expect(match(null)).toEqual({ state: 'UNVERIFIED' });
+  expect(match(submit(id(56)))).toEqual({ state: 'UNVERIFIED' });
+  expect(match(submit())).toEqual({ state: 'MATCHED', collectionId: id(30), collectedAt });
+  details[0].acceptedPodId = id(70);
+  expect(match(submit())).toEqual({ state: 'UNVERIFIED' });
+});
+
+it('rejects altered receipts, impossible UTC, private fields and foreign reader context', () => {
+  const { submit, receipt, headers } = wire();
+  const sent = submit();
+  const parse = (body: unknown, cacheControl = headers.cacheControl, actor = courierId, station = siteId) =>
+    parseCourierCodReceipt(body, { cacheControl }, sent.intent, sent, actor, station);
+  for (const patch of [{ receivedVnd: 125001 }, { receivedVnd: '125000' }, { obligationVersion: 2 },
+    { attemptId: id(67) }, { assignmentVersion: 2 }, { currency: 'USD' }, { method: 'OTHER' },
+    { collectedAt: '2026-02-30T00:00:00Z' }, { collectedAt: '2026-12-16T12:02:00+00:00' },
+    { collectionId: key }, { collectionId: id(20) }, { collectionId: attempt.id }, { key }])
+    expect(() => parse({ ...receipt, ...patch })).toThrow();
+  expect(() => parse(receipt, '')).toThrow();
+  expect(() => parse(receipt, 'no-store', id(71))).toThrow();
+  expect(() => parse(receipt, 'no-store', courierId, id(72))).toThrow();
 });
