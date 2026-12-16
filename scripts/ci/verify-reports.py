@@ -1121,6 +1121,19 @@ ORDERS_RESTRICTION_PG_REQUIRED = [
     'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
+REQUIRED[BASE + 'dispatch.api.PickupStationHoursTests'] = [
+    'usesStationLocalWeekdayAndExactEffectiveBounds',
+    'distinguishesContinuousHoursFromALunchBreakEvenWhenEndpointsAreOpen',
+    'rejectsInactiveWrongTypeOrMissingAndInvalidScheduleFacts',
+]
+REQUIRED[BASE + 'workflow.internal.PickupSlotSelectionTests'] = [
+    'choosesOnlyStationCoveringTheWholeSlot',
+    'refusesAmbiguousDuplicateOrIncompleteStationSets',
+    'requiresExactAreaServiceDatasetAndPublishedRoute',
+    'deniesMissingFutureOrExpiringCoverageAndInactiveOffer',
+    'staleSlotOrChangedTimezoneCannotReuseTheDecision',
+    'recheckRequiresExactCoverageAndStationVersionsFromOrders',
+]
 REQUIRED[BASE + 'pricing.internal.domain.PickupQuoteSnapshotTests'] = [
     'explicitZeroUsesTheOriginalTransportTariff',
     'missingPolicyOrAmountNeverMeansFree',
