@@ -54,7 +54,7 @@ public final class LockedPickupHistory implements PickupAssignmentHistory {
         access.requireCurrent(resource, locked);
     }
 
-    private static History classify(Snapshot current, Evidence evidence) {
+    static History classify(Snapshot current, Evidence evidence) {
         if (evidence == null || evidence.initial() == null || evidence.assignments() < 0)
             return History.UNAVAILABLE;
         var original = evidence.initial();

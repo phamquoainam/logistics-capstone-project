@@ -129,6 +129,14 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
 
 
+### Khôi phục phân công đầu tiên sau khi mất phản hồi
+
+Triết · 16/12 · LOCAL/TEST · SOURCE/TEST. [FirstPickupAssignment](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/FirstPickupAssignment.java) dùng lại điều kiện phân công và lịch sử từ Booking. Chỉ xét ghi sau khi kiểm quyền Dispatcher, xác minh khóa lệnh chưa dùng, đúng yêu cầu, trạm, Courier, khung giờ và chưa từng phân công. Khi nguồn thiếu hoặc lịch sử không đầy đủ, dừng trước khi ghi. Sau ghi phải đọc được đúng biên nhận, toàn bộ kiện và đúng một phân công. Không chuyển người giữ kiện.
+
+Khi mất phản hồi, đối soát theo khóa gốc và kiểm lại quyền. Biên nhận cũ chỉ xác nhận thao tác trước đây. Không suy ra quyền nhận kiện hiện tại. [Sáu ca](../../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/domain/FirstPickupAssignmentTests.java) gồm đổi nội dung, hủy hoặc hết giờ, thiếu bằng chứng, mất quyền và phục hồi sau ghi. PR144 đạt 90/90 ca được chọn. Bản ghép đạt 163/163 gồm 24 ca kiến trúc và 9 ca tích hợp trong bộ nhớ. Hai tập có phần trùng.
+
+Nguồn lệnh trong các ca này còn dùng bộ nhớ. Chờ khóa ngoại cụ thể từ [V88](https://github.com/phamquoainam/logistics-capstone-project/blob/5df339cf63cfb6741429d03c53c67319f53ae3b0/specs/010-pickup-dispatch-execution/design.md) để nối V89. Cần kiểm ghi đồng thời với hủy và đổi lịch, rollback, quyền qua commit và API thật. [Phạm vi V2](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7761692535) chưa xác nhận Dispatcher tại VT-1.
+
 ### Khóa yêu cầu trước khi đọc trạng thái
 
 [PickupRequestLock](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupRequestLock.java) dùng chung tại Workflow theo [thỏa thuận với Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7760734962). Sau kiểm quyền và Network, khóa theo ID yêu cầu, giữ nguyên qua mọi phiên bản. Đọc lại trong câu lệnh mới ở READ_COMMITTED rồi mới khóa từng kiện. Dùng CHANGE từ đầu cho mọi lệnh ghi, kể cả Booking, phân công, hủy và đổi lịch. READ chỉ dùng cho lượt đọc. Khóa không thay quyền truy cập hoặc kiểm tra phiên bản.

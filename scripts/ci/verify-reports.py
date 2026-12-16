@@ -2061,6 +2061,15 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
     'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
 ]
 
+REQUIRED[BASE + 'dispatch.internal.domain.FirstPickupAssignmentTests'] = [
+    'lostResponseReturnsTheOriginalAssignmentWithoutReopeningThePool',
+    'changedCourierActorOrLoadCannotReuseTheOriginalKey',
+    'missingBaselineAndPreviousAssignmentsBlockFirstWrite',
+    'cancelledExpiredOrUnavailableSelectionCannotWrite',
+    'aWriteCountCannotReplaceReceiptItemsAndHistory',
+    'revocationStopsReplayAndInvalidatesAnUncommittedWrite',
+]
+
 REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
     'assignmentRequiresTheOriginalBookingAndCurrentStationHours',
     'onlyExactBookedParcelsAreEligibleRegardlessOfOrder',
