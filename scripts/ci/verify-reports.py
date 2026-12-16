@@ -988,6 +988,8 @@ REQUIRED[BASE + 'identity.internal.infrastructure.DeliveryNoticeReadProbeTests']
     'browserFailureSurvivesMissingDiagnosticDirectoryAndDisarmsObservation',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] = [
+    'pickupStartupRequiresExplicitTestRosterRateAndOriginalPolicyWindow',
+    'pickupDeviceHandoffStopsBeforeStationOnChangedCohortOrExpiryAndChecksReceipt',
     'preparedMaterialHasPublicBindingsButNoAuthorityOrBusinessCredentials',
     'readyKeepsOriginalDeadlineAndCannotRenewOrSurviveClose',
     'expiredOriginalScopeCannotBecomeReady',
