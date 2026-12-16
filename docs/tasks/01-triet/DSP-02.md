@@ -129,6 +129,12 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
 
 
+### Quyền phân công tại Station
+
+Triết · 16/12 · PR144 · SOURCE/TEST. [JdbcPickupStationCommands](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupStationCommands.java) dùng [Station của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/commit/43c5eb35b9a2a2dc412cd5459228f77a883ed7c5) và [Orders của Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/b2e2e7cce8dcf8573ed2f67cccf8d405a7230f46). Phân công và tra kết quả cần SITE_READ, PICKUP_ASSIGNMENT_READ và PICKUP_ASSIGNMENT_WRITE cùng trạm. Sau khi giữ khóa Identity và Network, Workflow cấp CHANGE trên đúng yêu cầu. Dùng originalBooking cho lịch sử BOOK và bản hiện hành cho khung giờ, phiên bản Station, Coverage và toàn bộ kiện. Tra khóa cũ trước khi xét lịch Courier cho lệnh mới.
+
+[Ca PostgreSQL](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupRequestLockPostgresCases.java) dùng đầu vào người gọi tổng hợp, không có grant hoặc Booking. Khi thiếu quyền, cả hai đường đều bị từ chối trước khi giữ khóa yêu cầu và khóa lệnh. Bắt lỗi bên ngoài vẫn rollback. [Ca Java](../../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupStationCommandsTests.java) kiểm đổi lịch, mất quyền và thay kiện. Cùng lượt với [CUR-05](CUR-05.md#chi-tiết-nhiệm-vụ-đang-mở). Cần nguồn Coverage và lịch Courier thật có kiểm tra tới commit, Booking, đăng ký API và nghiệm thu Dispatcher. NET-0055 dừng ở chờ lấy.
+
 ### Rollback khi lớp gọi bắt lỗi
 
 Triết · 16/12 · SOURCE/TEST. [Hai ca PostgreSQL](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupRequestLockPostgresCases.java) trên dc01d3a3 đã tái hiện việc lớp gọi có thể bắt lỗi từ chối tạo mốc Booking hoặc phân công rồi kết thúc giao dịch bình thường. Sau sửa, cả hai giao dịch buộc phải rollback. Dùng lại đối tượng đã hết hạn không thể hủy giao dịch mới. Bộ kiểm tra đạt 125/125 Java, gồm 7 PostgreSQL, và 8/8 ca kiểm danh mục. Lỗi được tiêm ở bước kiểm quyền trước ghi. Còn kiểm thu hồi giữa lúc ghi với Booking thật.

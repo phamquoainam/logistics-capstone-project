@@ -1,6 +1,12 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
+import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
+import com.elogistic.backend.dispatch.api.LinehaulHandover;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupStationCommands;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkReads;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcPickupRequestReads;
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Choice;
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Missing;
@@ -55,6 +61,59 @@ public final class PickupRequestLockPostgresCases {
         return Boolean.TRUE.equals(probe.queryForObject(
                 "SELECT pg_catalog." + function + "(pg_catalog.hashtextextended(?::text,0))",
                 Boolean.class, "orders.pickup_request_revision/v1:" + id));
+    }
+
+    public void stationDeniesBeforeOrders() {
+        var actor = UUID.randomUUID();
+        var session = UUID.randomUUID();
+        var trace = UUID.randomUUID();
+        var site = new Ref(UUID.randomUUID(), 1);
+        var assignment = new Ref(UUID.randomUUID(), 1);
+        var selected = new Ref(request, 2);
+        var key = UUID.randomUUID();
+        var courier = UUID.randomUUID();
+        // Synthetic caller only. No grant, session, Booking or assignment is inserted.
+        class Caller implements LinehaulHandover.OpsAccess, DeliveryAssignments.CourierAccess {
+            public UUID accountId() { return actor; }
+            public UUID sessionId() { return session; }
+            public long securityVersion() { return 1; }
+            public UUID requestId() { return trace; }
+            public void requireCurrent(Object physical) { assertSame(resource(), physical); }
+        }
+        var caller = new Caller();
+        var policy = new AtomicReference<>(java.util.Optional.of("isolated"));
+        var disabled = new JdbcPickupStationCommands.Eligibility() {
+            public boolean verifiedNonCodPickup(Object tx, Snapshot s) { return fail("unexpected policy read"); }
+            public Coverage currentCoverage(Object tx, Snapshot s) { return fail("unexpected coverage read"); }
+            public Availability currentCourier(Object tx, Choice c) { return fail("unexpected calendar read"); }
+        };
+        var commands = new JdbcPickupStationCommands(source, "TEST", policy::get, PickupRequestLock.change(source),
+                new JdbcPickupRequestReads(source, "TEST", policy::get),
+                new JdbcCarrierNetworkReads(source, java.time.Clock.systemUTC()), disabled);
+        for (boolean recovery : new boolean[]{false, true}) {
+            assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,
+                    () -> transaction.executeWithoutResult(status -> {
+                        assertThrows(ScopeChanged.class, () -> {
+                            if (recovery) commands.recoverAssignment(caller, site, selected, courier, key);
+                            else commands.assign(caller, site, selected, courier, key);
+                        });
+                        assertTrue(status.isRollbackOnly());
+                        assertTrue(available(request, false));
+                        assertTrue(commandAvailable(actor, key));
+                    }));
+        }
+        transaction.executeWithoutResult(status -> {
+            assertThrows(ScopeChanged.class, () -> commands.detail(caller, assignment.id()));
+            assertThrows(ScopeChanged.class, () -> commands.recover(caller, assignment, key));
+            assertThrows(ScopeChanged.class, () -> commands.submit(caller, assignment, key, new Fail(Reason.INACCESSIBLE)));
+            assertTrue(attemptAvailable(actor, key));
+            assertTrue(available(request, false));
+            policy.set(java.util.Optional.empty());
+            assertThrows(ScopeChanged.class, () -> commands.detail(caller, assignment.id()));
+            assertThrows(ScopeChanged.class, () -> commands.assign(caller, site, selected, courier, key));
+            assertEquals(0L, sql.queryForObject("SELECT count(*) FROM dispatch.pickup_attempt", Long.class));
+            assertEquals(0L, sql.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment", Long.class));
+        });
     }
 
     public void serializesChangesAndReleasesAfterCommit() throws Exception {

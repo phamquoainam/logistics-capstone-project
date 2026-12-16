@@ -1,0 +1,130 @@
+package com.elogistic.backend.dispatch.internal.application;
+
+import com.elogistic.backend.dispatch.api.CourierSites;
+import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
+import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.api.LinehaulHandover;
+import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Compares the current finite Station grants inside an already admitted Identity callback.
+ * Neither an assignment nor a receipt supplies the other party's permissions.
+ */
+public final class StationReceivingScope {
+    public enum Operation {
+        PICKUP_ASSIGNMENT_READ("PICKUP_ASSIGNMENT_READ"),
+        PICKUP_ASSIGNMENT_WRITE("PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE"),
+        PICKUP_TASK_READ("PICKUP_TASK_READ"),
+        PICKUP_TASK_CONFIRM("PICKUP_TASK_READ", "PICKUP_CONFIRM"),
+        PICKUP_READ("PICKUP_RECEIVING_READ"),
+        PICKUP_CONFIRM("PICKUP_RECEIVING_READ", "PICKUP_RECEIVING_CONFIRM"),
+        HANDBACK_READ("STATION_HANDBACK_READ"),
+        HANDBACK_CONFIRM("STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"),
+        COURIER_HANDBACK("DELIVERY_HANDBACK_CONFIRM");
+
+        public boolean courierTask() {
+            return this == PICKUP_TASK_READ || this == PICKUP_TASK_CONFIRM;
+        }
+
+        public boolean collection() {
+            return courierTask() || this == PICKUP_ASSIGNMENT_READ || this == PICKUP_ASSIGNMENT_WRITE;
+        }
+
+        private final Set<String> permissions;
+        Operation(String read) { permissions = Set.of("SITE_READ", read); }
+        Operation(String read, String confirm) { permissions = Set.of("SITE_READ", read, confirm); }
+    }
+
+    /** Single current active STATION with SITE_READ, resolved under the Network lock. */
+    public record Station(String environment, UUID id, long version, Instant observedAt, List<Grant> grants) {
+        public Station { grants = List.copyOf(grants); }
+    }
+
+    private final Operation operation;
+    private final String environment;
+    private final UUID actor;
+    private final UUID site;
+    private final long version;
+    private final Map<String, Grant> grants;
+
+    private StationReceivingScope(Operation operation, String environment, UUID actor, UUID site, Station station) {
+        if (operation == null || !("LOCAL".equals(environment) || "TEST".equals(environment))
+                || !valid(actor) || !valid(site) || station == null || station.version() < 1) throw new ScopeChanged();
+        this.operation = operation;
+        this.environment = environment;
+        this.actor = actor;
+        this.site = site;
+        this.version = station.version();
+        this.grants = current(station);
+    }
+
+    public static StationReceivingScope ops(Operation operation, String environment, LinehaulHandover.OpsAccess access,
+                                            Object resource, UUID site, Station station) {
+        if (access == null || !valid(access.sessionId()) || !valid(access.requestId()) || access.securityVersion() < 1
+                || operation == null || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
+        return new StationReceivingScope(operation, environment, account(access, resource), site, station);
+    }
+
+    /** Site admission only. CUR-05 must still bind the current assignment to this Courier in the callback. */
+    public static StationReceivingScope pickupTask(Operation operation, String environment,
+                                                   DeliveryAssignments.CourierAccess access, Object resource,
+                                                   UUID site, Station station) {
+        if (operation == null || !operation.courierTask() || access == null || !valid(access.sessionId())
+                || !valid(access.requestId()) || access.securityVersion() < 1) throw new ScopeChanged();
+        return new StationReceivingScope(operation, environment, account(access, resource), site, station);
+    }
+
+    public static StationReceivingScope courier(String environment, DeliveryAssignments.CourierAccess access,
+                                                Object resource, ActiveAssignment assignment, Station station) {
+        if (access == null || !valid(access.sessionId()) || !valid(access.requestId()) || access.securityVersion() < 1)
+            throw new ScopeChanged();
+        var actor = account(access, resource);
+        if (assignment == null || !assignment.courierId().equals(actor)) throw new ScopeChanged();
+        return new StationReceivingScope(Operation.COURIER_HANDBACK, environment, actor, assignment.siteId(), station);
+    }
+
+    private static UUID account(CourierSites.Access access, Object resource) {
+        if (access == null || resource == null) throw new ScopeChanged();
+        access.requireCurrent(resource);
+        return access.accountId();
+    }
+
+    public void require(Operation expected, UUID account, UUID station, long siteVersion) {
+        if (operation != expected || !actor.equals(account) || !site.equals(station) || siteVersion != version)
+            throw new ScopeChanged();
+    }
+
+    /** Private transaction recheck. The Identity and assignment owners retain their own checks. */
+    public void requireUnchanged(Station station) {
+        if (!grants.equals(current(station))) throw new ScopeChanged();
+    }
+
+    private Map<String, Grant> current(Station station) {
+        if (station == null || !environment.equals(station.environment()) || !site.equals(station.id())
+                || version != station.version() || station.observedAt() == null) throw new ScopeChanged();
+        var active = new HashMap<String, Grant>();
+        for (var row : station.grants()) {
+            if (!actor.equals(row.accountId()) || !site.equals(row.siteId()) || !"ACTIVE".equals(row.state())
+                    || row.permission() == null || !operation.permissions.contains(row.permission())) continue;
+            if (!valid(row.id()) || row.version() < 1 || row.effectiveFrom() == null || row.effectiveTo() == null
+                    || !row.effectiveFrom().isBefore(row.effectiveTo())) throw new ScopeChanged();
+            if (station.observedAt().isBefore(row.effectiveFrom())
+                    || !station.observedAt().isBefore(row.effectiveTo())) continue;
+            if (active.putIfAbsent(row.permission(), row) != null) throw new ScopeChanged();
+        }
+        if (!active.keySet().equals(operation.permissions)
+                || active.values().stream().map(Grant::id).distinct().count() != active.size()) throw new ScopeChanged();
+        return Map.copyOf(active);
+    }
+
+    private static boolean valid(UUID id) {
+        return id != null && (id.getLeastSignificantBits() != 0 || id.getMostSignificantBits() != 0);
+    }
+}

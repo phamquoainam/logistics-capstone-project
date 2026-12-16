@@ -156,6 +156,14 @@ Sau khi mở lại, [Orders](https://github.com/phamquoainam/logistics-capstone-
 
 Đã kiểm trên Java với kho lệnh thử. [Khóa request](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7761300709) đã kiểm riêng trên PostgreSQL 18. Còn tích hợp giao dịch V88, V89 và kiểm đồng thời trên nghiệp vụ thật, API và Android.
 
+### Chi tiết nhiệm vụ đang mở
+
+Triết · 16/12 · PR144 · SOURCE/TEST. [JdbcPickupTask](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupTask.java) lấy Station và yêu cầu từ phân công đã commit của Courier trong phiên hiện hành. Kiểm SITE_READ và PICKUP_TASK_READ trước khi đọc Orders. [Nguồn địa chỉ của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7766228304) chỉ dùng trong chi tiết. Kiểm phiên bản, dấu băm và toàn bộ kiện dưới khóa. Từ chối khi đã COLLECT, FAIL hoặc có người giữ. Kiểm lại trước commit mà không giữ địa chỉ trong đối tượng kiểm tra. HTTP còn phải đặt no-store.
+
+[Lệnh và khôi phục](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupStationCommands.java) cần thêm PICKUP_CONFIRM. Cả hai dùng phân công gốc, không đọc địa chỉ. Chỉ kiểm điều kiện lấy mới sau khi đối chiếu khóa. Xem [cách khóa và kiểm lại lịch](DSP-02.md#quyền-phân-công-tại-station).
+
+Lượt chọn trên PR144 đạt 196/196 Java, gồm 24 kiến trúc và 8 PostgreSQL 18, không bỏ qua. Kiểm thêm 8/8 ca danh mục. Ca PostgreSQL mới trên V89 xác nhận thiếu phân công thì không đọc được chi tiết, khôi phục hay ghi thất bại. Chưa chứng minh đọc địa chỉ thành công từ Booking thật hoặc thu hồi sau khi lấy trên Android. Cần ghép V90 trước khi kích hoạt. [Demo V2](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7761718350) đạt 10/10 ngoại tuyến, dùng lại 48/48 đầu vào. NET-0064 còn chờ ánh xạ VT-1 và quyền thật.
+
 ### Lần lấy do máy chủ xác định
 
 Triết · LOCAL/TEST · SOURCE/TEST. [JdbcPickupCollection](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupCollection.java) chỉ nhận tham chiếu phân công có phiên bản. Hàm requireCommand trả về Courier của phiên đã kiểm tại trạm, gồm cả quyền xác nhận cho đường khôi phục. Kiểm lại sau khi chờ khóa và trong cùng giao dịch. So khớp dấu vân tay phân công, Booking, từng kiện và trạm trước khi xét lịch sử lần lấy.

@@ -1,6 +1,7 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
+import com.elogistic.backend.orders.api.PilotHandling.PickupStationEvent;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -41,6 +42,203 @@ class PickupRequestViewTests {
     private static String digest(String barcode) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
                 barcode.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private final Ref assignment = ref();
+    private final PickupAddress point = new PickupAddress("12 Sample", "Locality", "Area");
+    private boolean closed;
+    private final CourierDetailAccess detail = new CourierDetailAccess() {
+        @Override public void requireCurrent(Object resource, Purpose purpose, Ref ref, java.util.UUID station) {
+            access(Purpose.COURIER_DETAIL).requireCurrent(resource, purpose, ref, station);
+        }
+        @Override public void requireOpenAssignment(Object resource, Ref assigned, Snapshot locked) {
+            if (resource != physical || !assignment.equals(assigned) || locked != snapshot || closed)
+                throw new SecurityException();
+        }
+    };
+
+    private <T> T projectDetail(Access actor, Purpose purpose, Result result,
+                                java.util.function.Function<PickupRequestView,T> consumer) {
+        return PickupRequestView.projectResult(physical, actor, purpose, snapshot.request(), snapshot.station().id(),
+                result, this::checkSource, () -> fail("No history lookup"), consumer);
+    }
+
+    @Test void courierDetailBindsOpenAssignmentAndRechecksBeforeReturning() {
+        var result = projectDetail(detail, Purpose.COURIER_DETAIL, current, view ->
+                view.courierDetail(assignment, selected -> {
+                    assertSame(snapshot, selected);
+                    return point;
+                }, (selected, address) -> {
+                    assertSame(snapshot, selected);
+                    assertSame(point, address);
+                    return view;
+                }));
+        assertThrows(IllegalStateException.class, () -> result.courierDetail(assignment,
+                selected -> fail("Expired"), (s,p) -> fail()));
+        assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                view -> view.courierDetail(assignment, s -> point, (s,p) -> { revoked = true; return p; })));
+    }
+
+    @Test void courierDetailRejectsMissingProofWrongPurposeAndClosedAssignment() {
+        for (var p : Purpose.values())
+            assertThrows(IllegalStateException.class, () -> projectDetail(access(p), p, current,
+                    v -> v.courierDetail(assignment, s -> fail("Ordinary access"), (s,a) -> fail())));
+        for (Ref other : List.of(ref(), new Ref(assignment.id(), assignment.version()+1)))
+            assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                    v -> v.courierDetail(other, s -> fail("Foreign assignment"), (s,a) -> fail())));
+        closed = true;
+        assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierDetail(assignment, s -> fail("Closed assignment"), (s,a) -> fail())));
+    }
+
+    @Test void courierDetailDeniesLateClosureAndIncompleteSources() {
+        for (Result missing : List.of(Unavailable.STALE, new Cancelled(snapshot.request())))
+            assertThrows(IllegalStateException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, missing,
+                    v -> v.courierDetail(assignment, s -> fail(), (s,a) -> fail())));
+        assertThrows(IllegalStateException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierDetail(assignment, s -> null, (s,a) -> fail())));
+        assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierDetail(assignment, s -> { closed = true; return point; }, (s,a) -> fail())));
+        closed = false;
+        assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierDetail(assignment, s -> point, (s,a) -> { closed = true; return a; })));
+    }
+
+    @Test void pickupAddressIsMinimalStrictAndRedacted() {
+        assertEquals("PickupAddress[redacted]", point.toString());
+        assertEquals(3, PickupAddress.class.getRecordComponents().length);
+        assertDoesNotThrow(() -> new PickupAddress("X".repeat(500), "Y".repeat(160), "Z".repeat(160)));
+        for (String bad : new String[]{null, " ", " leading", "trailing ", "a\nb", "x".repeat(501)}) {
+            assertThrows(IllegalStateException.class, () -> new PickupAddress(bad,"Y","Z"));
+            assertThrows(IllegalStateException.class, () -> new PickupAddress("X",bad,"Z"));
+            assertThrows(IllegalStateException.class, () -> new PickupAddress("X","Y",bad));
+        }
+        assertThrows(IllegalStateException.class, () -> new PickupAddress("X","Y".repeat(161),"Z"));
+        assertThrows(IllegalStateException.class, () -> new PickupAddress("X","Y","Z".repeat(161)));
+    }
+
+    @Test void stationConfirmationBindsOriginalOccurrenceAndExactCurrentLoad() {
+        var actor = randomUUID();
+        var id = randomUUID();
+        var event = new PickupStationEvent(snapshot.request(), snapshot.station(), id, booking.shipmentId(),
+                "SITE-A", actor, "TEST", Instant.EPOCH, List.of(second,first));
+        event.requireExact(snapshot, "TEST", actor, "SITE-A");
+        assertEquals(id, event.eventId());
+        assertEquals(snapshot.parcels(), event.parcels());
+        assertFalse(event.toString().contains(actor.toString()));
+        assertThrows(IllegalStateException.class, () -> event.requireExact(snapshot, "LOCAL", actor, "SITE-A"));
+        assertThrows(IllegalStateException.class, () -> event.requireExact(snapshot, "TEST", randomUUID(), "SITE-A"));
+        assertThrows(IllegalStateException.class, () -> event.requireExact(snapshot, "TEST", actor, "SITE-B"));
+        for (var changed : List.of(
+                new Snapshot(new Ref(snapshot.request().id(), 2), booking, ref(), snapshot.station(), slot, snapshot.parcels()),
+                new Snapshot(snapshot.request(), booking, ref(), new Ref(snapshot.station().id(), 2), slot, snapshot.parcels()),
+                new Snapshot(snapshot.request(), booking, ref(), snapshot.station(), slot, List.of(first))))
+            assertThrows(IllegalStateException.class, () -> event.requireExact(changed, "TEST", actor, "SITE-A"));
+    }
+
+    @Test void stationConfirmationRejectsInvalidIdsTimesAndCrossShipmentSubstitution() {
+        for (var invalid : List.of(List.of(first,first), List.of(first, new Binding(randomUUID(),randomUUID())),
+                List.<Binding>of()))
+            assertThrows(IllegalArgumentException.class, () -> new PickupStationEvent(snapshot.request(),
+                    snapshot.station(),randomUUID(),booking.shipmentId(),"SITE-A",randomUUID(),"TEST",Instant.EPOCH,invalid));
+        assertThrows(IllegalArgumentException.class, () -> new PickupStationEvent(snapshot.request(),
+                snapshot.station(),new java.util.UUID(0,0),booking.shipmentId(),"SITE-A",randomUUID(),
+                "TEST",Instant.EPOCH,snapshot.parcels()));
+        assertThrows(IllegalArgumentException.class, () -> new PickupStationEvent(snapshot.request(),
+                snapshot.station(),randomUUID(),booking.shipmentId(),"SITE-A",randomUUID(),
+                "TEST",Instant.EPOCH.plusNanos(1),snapshot.parcels()));
+    }
+
+    @Test void rescheduleKeepsOriginalHistoryAnchorSeparateFromAssignableSlot() {
+        var changed = new Ref(snapshot.request().id(), 2);
+        var nextSlot = new Slot(ref(), slot.end(), slot.end().plusSeconds(60), slot.zone());
+        var station = new Ref(snapshot.station().id(), 2);
+        var later = new Current(new Snapshot(changed, booking, ref(), station, nextSlot, snapshot.parcels()),
+                booking, snapshot.parcels());
+        Access scope = (holder, purpose, request, site) -> {
+            assertSame(physical, holder);
+            assertEquals(Purpose.ASSIGNMENT, purpose);
+            assertEquals(changed, request);
+            assertEquals(station.id(), site);
+        };
+        View escaped = PickupRequestView.projectResult(physical, scope, Purpose.ASSIGNMENT, changed,
+                station.id(), later, this::checkSource, () -> current, view -> {
+                    assertSame(later, view.result());
+                    assertThrows(IllegalStateException.class, () -> view.originalBooking(new Object()));
+                    assertSame(current, view.originalBooking(physical));
+                    assertSame(nextSlot, ((Current)view.result()).snapshot().slot());
+                    return view;
+                });
+        assertThrows(IllegalStateException.class, () -> escaped.originalBooking(physical));
+        Access courier = (holder, purpose, request, site) -> {
+            assertSame(physical, holder);
+            assertEquals(Purpose.COLLECTION, purpose);
+            assertEquals(changed, request);
+            assertEquals(station.id(), site);
+            if (revoked) throw new SecurityException();
+        };
+        PickupRequestView.projectResult(physical, courier, Purpose.COLLECTION, changed, station.id(), later,
+                this::checkSource, () -> current, view -> {
+                    assertSame(current, view.originalBooking(physical));
+                    assertSame(later, view.result());
+                    return null;
+                });
+        assertThrows(SecurityException.class, () -> PickupRequestView.projectResult(physical, courier,
+                Purpose.COLLECTION, changed, station.id(), later, this::checkSource,
+                () -> { revoked = true; return current; }, view -> view.originalBooking(physical)));
+        var wrong = new Current(new Snapshot(snapshot.request(), booking, ref(), snapshot.station(), slot,
+                List.of(first)), booking, List.of(first));
+        var foreign = new Current(new Snapshot(ref(), booking, ref(), station, slot, snapshot.parcels()),
+                booking, snapshot.parcels());
+        for (var mismatch : List.of(wrong, foreign, later))
+            assertThrows(IllegalStateException.class, () -> PickupRequestView.projectResult(physical, scope,
+                    Purpose.ASSIGNMENT, changed, station.id(), later, this::checkSource, () -> mismatch,
+                    view -> view.originalBooking(physical)));
+        assertThrows(IllegalStateException.class, () -> PickupRequestView.projectResult(physical, scope,
+                Purpose.ASSIGNMENT, changed, station.id(), later, this::checkSource,
+                () -> { stale = true; return current; }, view -> view.originalBooking(physical)));
+    }
+
+    @Test void onlyLiveAssignmentAndCollectionViewsCanResolveOriginalBooking() {
+        for (Purpose purpose : Purpose.values())
+            PickupRequestView.project(physical, access(purpose), purpose, current, this::checkSource, view -> {
+                if (purpose == Purpose.ASSIGNMENT || purpose == Purpose.COLLECTION)
+                    assertSame(current, view.originalBooking(physical));
+                else assertThrows(IllegalStateException.class, () -> view.originalBooking(physical));
+                return null;
+            });
+        for (Result missing : List.of(Unavailable.STALE, new Cancelled(snapshot.request())))
+            PickupRequestView.projectResult(physical, access(Purpose.ASSIGNMENT), Purpose.ASSIGNMENT,
+                    snapshot.request(), snapshot.station().id(), missing, this::checkSource,
+                    () -> fail("must not query history"), view -> {
+                        assertThrows(IllegalStateException.class, () -> view.originalBooking(physical));
+                        return null;
+                    });
+    }
+
+    @Test void staleOrCancelledRequestsNeverAuthorizeScansOrBypassRevocation() {
+        for (Result result : List.of(new Cancelled(snapshot.request()), Unavailable.STALE)) {
+            revoked = false;
+            PickupRequestView.projectResult(physical, access(Purpose.COLLECTION), Purpose.COLLECTION,
+                    snapshot.request(), snapshot.station().id(), result, this::checkSource, view -> {
+                        assertSame(result, view.result());
+                        assertThrows(IllegalStateException.class,
+                                () -> view.requireCollectionScan(physical, first, code));
+                        return null;
+                    });
+            assertThrows(SecurityException.class, () -> PickupRequestView.projectResult(physical,
+                    access(Purpose.RECEIVING), Purpose.RECEIVING, snapshot.request(), snapshot.station().id(),
+                    result, () -> revoked = true, view -> fail()));
+        }
+    }
+
+    @Test void rejectsMismatchedRequestOrStationBeforeDisclosure() {
+        assertThrows(IllegalStateException.class, () -> PickupRequestView.projectResult(physical,
+                access(Purpose.ASSIGNMENT), Purpose.ASSIGNMENT, snapshot.request(), randomUUID(),
+                current, this::checkSource, view -> fail()));
+        assertThrows(IllegalStateException.class, () -> PickupRequestView.projectResult(physical,
+                access(Purpose.ASSIGNMENT), Purpose.ASSIGNMENT, snapshot.request(), snapshot.station().id(),
+                new Cancelled(ref()), this::checkSource, view -> fail()));
     }
 
     @Test void recordedScansMatchOnlyExactLabelsAndNeverReplaceRawScans() throws Exception {

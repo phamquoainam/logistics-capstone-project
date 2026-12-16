@@ -7,7 +7,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
@@ -20,42 +23,101 @@ final class PickupRequestView implements View {
     private final Thread thread = Thread.currentThread();
     private final Access access;
     private final Purpose purpose;
-    private final Current current;
+    private final Ref request;
+    private final UUID station;
+    private final Result result;
+    private final Supplier<Current> original;
     private final Runnable recheckSource;
     private boolean open = true;
 
-    private PickupRequestView(Object resource, Access access, Purpose purpose, Current current, Runnable recheckSource) {
+    private PickupRequestView(Object resource, Access access, Purpose purpose, Ref request, UUID station,
+                              Result result, Runnable recheckSource, Supplier<Current> original) {
         this.resource = Objects.requireNonNull(resource);
         this.access = Objects.requireNonNull(access);
         this.purpose = Objects.requireNonNull(purpose);
-        this.current = Objects.requireNonNull(current);
+        this.request = Objects.requireNonNull(request);
+        this.station = Objects.requireNonNull(station);
+        this.result = Objects.requireNonNull(result);
+        this.original = Objects.requireNonNull(original);
+        if (result instanceof Current c && (!request.equals(c.snapshot().request())
+                || !station.equals(c.snapshot().station().id()))
+                || result instanceof Cancelled cancelled && !request.equals(cancelled.request()))
+            throw new IllegalStateException("PICKUP_SCOPE_MISMATCH");
         this.recheckSource = Objects.requireNonNull(recheckSource);
     }
 
     static <T> T project(Object resource, Access access, Purpose purpose, Current current,
                          Runnable recheckSource, Function<View, T> projection) {
-        var view = new PickupRequestView(resource, access, purpose, current, recheckSource);
+        return projectResult(resource, access, purpose, current.snapshot().request(), current.snapshot().station().id(),
+                current, recheckSource, projection);
+    }
+
+    static <T> T projectResult(Object resource, Access access, Purpose purpose, Ref request, UUID station,
+                               Result result, Runnable recheckSource, Function<View, T> projection) {
+        return projectResult(resource, access, purpose, request, station, result, recheckSource,
+                () -> { throw new IllegalStateException("PICKUP_BOOKING_UNAVAILABLE"); }, projection);
+    }
+
+    static <T> T projectResult(Object resource, Access access, Purpose purpose, Ref request, UUID station,
+                               Result result, Runnable recheckSource, Supplier<Current> original,
+                               Function<? super PickupRequestView, T> projection) {
+        var view = new PickupRequestView(resource, access, purpose, request, station, result, recheckSource, original);
         try {
             view.requireCurrent(resource);
-            T result = projection.apply(view);
+            T projected = projection.apply(view);
             view.requireCurrent(resource);
-            return result;
+            return projected;
         } finally {
             view.open = false;
         }
     }
 
+    <T> T courierDetail(Ref assignment, Function<Snapshot, PickupAddress> source,
+                        BiFunction<Snapshot, PickupAddress, T> projection) {
+        requireCurrent(resource);
+        if (purpose != Purpose.COURIER_DETAIL || !(access instanceof CourierDetailAccess detail)
+                || !(result instanceof Current current) || assignment == null)
+            throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
+        Snapshot locked = current.snapshot();
+        detail.requireOpenAssignment(resource, assignment, locked);
+        requireCurrent(resource);
+        var address = source.apply(locked);
+        if (address == null) throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
+        requireCurrent(resource);
+        detail.requireOpenAssignment(resource, assignment, locked);
+        T response = projection.apply(locked, address);
+        requireCurrent(resource);
+        detail.requireOpenAssignment(resource, assignment, locked);
+        return response;
+    }
+
+    @Override public Current originalBooking(Object physical) {
+        requireCurrent(physical);
+        if ((purpose != Purpose.ASSIGNMENT && purpose != Purpose.COLLECTION)
+                || !(result instanceof Current selected))
+            throw new IllegalStateException("PICKUP_BOOKING_UNAVAILABLE");
+        if (request.version() == 1) return selected;
+        var first = original.get();
+        requireCurrent(physical);
+        if (first == null || !first.snapshot().request().equals(new Ref(request.id(), 1))
+                || !first.snapshot().station().id().equals(station)
+                || !first.snapshot().booking().equals(selected.snapshot().booking())
+                || !first.snapshot().parcels().equals(selected.snapshot().parcels()))
+            throw new IllegalStateException("PICKUP_BOOKING_MISMATCH");
+        return first;
+    }
+
     @Override public Result result() {
         requireCurrent(resource);
-        return current;
+        return result;
     }
 
     @Override public void requireCurrent(Object physical) {
         if (Thread.currentThread() != thread || !open || physical != resource)
             throw new IllegalStateException("PICKUP_VIEW_EXPIRED");
-        var snapshot = current.snapshot();
-        access.requireCurrent(resource, purpose, snapshot.request(), snapshot.station().id());
+        access.requireCurrent(resource, purpose, request, station);
         recheckSource.run();
+        access.requireCurrent(resource, purpose, request, station);
     }
 
     @Override public void requireCollectionScan(Object physical, Binding expected, String barcode) {
@@ -86,7 +148,7 @@ final class PickupRequestView implements View {
     private void requireScan(Object physical, Purpose required, Binding expected, String supplied,
                              UnaryOperator<String> representation) {
         requireCurrent(physical);
-        if (purpose != required) throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
+        if (purpose != required || !(result instanceof Current current)) throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
         // Never decode a caller-supplied locator or search another request.
         if (expected == null || !current.snapshot().parcels().contains(expected)
                 || !representation.apply(PilotLabelRenderer.barcode(expected.parcelId())).equals(supplied))

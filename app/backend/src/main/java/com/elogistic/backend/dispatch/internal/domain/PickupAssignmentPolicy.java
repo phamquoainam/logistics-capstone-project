@@ -59,7 +59,7 @@ public final class PickupAssignmentPolicy {
                         if (site == null) result = Result.UNAVAILABLE;
                         else if (!station.equals(site.id()) || site.version() != selected.station().version())
                             result = Result.STALE_SELECTION;
-                        else if (!PickupStationHours.covers(site, selected.slot().start(), selected.slot().end()))
+                        else if (!coversSlot(selected, site))
                             result = Result.OUTSIDE_SCOPE;
                     }
                 }
@@ -86,20 +86,33 @@ public final class PickupAssignmentPolicy {
             return Result.ALREADY_ASSIGNED;
         if (current.state() != RequestState.OPEN || current.assignment() != AssignmentState.NONE)
             return Result.UNAVAILABLE;
-        var coverage = current.coverage();
-        if (coverage == null || coverage.activeStations().size() != 1
-                || coverage.decision() == null || coverage.request() == null || coverage.slot() == null)
-            return Result.UNAVAILABLE;
-        if (!selected.equals(current.selection()) || !selected.request().equals(coverage.request())
-                || !selected.coverage().equals(coverage.decision()) || !selected.slot().equals(coverage.slot()))
-            return Result.STALE_SELECTION;
-        if (!selected.station().equals(coverage.activeStations().getFirst())) return Result.DIFFERENT_STATION;
+        var coverage = coverage(selected, current.coverage());
+        if (coverage == Result.UNAVAILABLE) return coverage;
+        if (!selected.equals(current.selection())) return Result.STALE_SELECTION;
+        if (coverage != Result.ELIGIBLE) return coverage;
         if (!current.serverNow().isBefore(selected.slot().end())) return Result.SLOT_EXPIRED;
         var available = current.availability();
         if (available == null) return Result.UNAVAILABLE;
         if (!chosenCourier.equals(available.courierId()) || !selected.station().equals(available.station())
                 || !selected.slot().equals(available.slot())) return Result.COURIER_UNAVAILABLE;
         return Result.ELIGIBLE;
+    }
+
+    public static Result coverage(Snapshot selected, Coverage coverage) {
+        if (selected == null || coverage == null || coverage.activeStations().size() != 1
+                || coverage.decision() == null || coverage.request() == null || coverage.slot() == null)
+            return Result.UNAVAILABLE;
+        if (!selected.request().equals(coverage.request()) || !selected.coverage().equals(coverage.decision())
+                || !selected.slot().equals(coverage.slot())) return Result.STALE_SELECTION;
+        return selected.station().equals(coverage.activeStations().getFirst())
+                ? Result.ELIGIBLE : Result.DIFFERENT_STATION;
+    }
+
+    public static boolean coversSlot(Snapshot selected, SiteDetail site) {
+        return selected != null && site != null && selected.station().id().equals(site.id())
+                && selected.station().version() == site.version()
+                && selected.slot().zone().getId().equals(site.timezone())
+                && PickupStationHours.covers(site, selected.slot().start(), selected.slot().end());
     }
 
     private static boolean validId(UUID id) { return id != null && !id.equals(new UUID(0, 0)); }

@@ -48,6 +48,10 @@ final class PickupRequestLock {
         jdbc.setQueryTimeout(5);
     }
 
+    static PickupAssignmentHistory.Change change(DataSource source) {
+        return (resource, id) -> acquire(source, resource, id, Mode.CHANGE).exclusive();
+    }
+
     static PickupRequestLock acquire(DataSource source, Object admittedResource, UUID request, Mode mode) {
         if (source == null || request == null || request.equals(new UUID(0, 0)) || mode == null
                 || !(admittedResource instanceof ConnectionHolder holder)

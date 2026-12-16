@@ -1,0 +1,229 @@
+package com.elogistic.backend.dispatch.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.*;
+import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
+import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
+import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Exclusive;
+import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment;
+import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Choice;
+import com.elogistic.backend.dispatch.internal.application.PickupCollection;
+import com.elogistic.backend.dispatch.internal.application.PickupCommandHistory;
+import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
+import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Operation;
+import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy;
+import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.Availability;
+import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.Coverage;
+import com.elogistic.backend.orders.api.PickupRequestReads;
+import com.elogistic.backend.orders.api.PickupRequestReads.*;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import javax.sql.DataSource;
+
+/** L010 in the caller's live Identity transaction. Only expose results after commit. */
+public final class JdbcPickupStationCommands {
+    private final String environment;
+    private final JdbcStationReceivingScope stations;
+    private final PickupAssignmentHistory.Change change;
+    private final PickupRequestReads orders;
+    private final CarrierNetworkReads network;
+    private final Eligibility eligibility;
+    private final JdbcPickupAssignments assignments;
+    private final JdbcPickupCollection collection;
+    private final JdbcPickupTask task;
+
+    /** Required owner sources for new work. Retain private rechecks until commit.
+     * A Site grant is neither a coverage decision nor Courier availability. */
+    public interface Eligibility {
+        boolean verifiedNonCodPickup(Object resource, Snapshot selected);
+        Coverage currentCoverage(Object resource, Snapshot selected);
+        Availability currentCourier(Object resource, Choice choice);
+    }
+
+    public JdbcPickupStationCommands(DataSource source, String environment, Supplier<Optional<String>> policy,
+                                     PickupAssignmentHistory.Change change, PickupRequestReads orders,
+                                     CarrierNetworkReads network, Eligibility eligibility) {
+        this.environment = environment;
+        this.change = Objects.requireNonNull(change);
+        this.orders = Objects.requireNonNull(orders);
+        this.network = Objects.requireNonNull(network);
+        this.eligibility = Objects.requireNonNull(eligibility);
+        stations = new JdbcStationReceivingScope(source, environment, () -> false,
+                () -> policy.get().filter(s -> !s.isBlank()).isPresent());
+        assignments = new JdbcPickupAssignments(source, environment, policy);
+        collection = new JdbcPickupCollection(source, environment, policy);
+        task = new JdbcPickupTask(source, environment, stations, orders, policy);
+    }
+
+    public JdbcPickupTask.Detail detail(DeliveryAssignments.CourierAccess access, UUID assignmentId) {
+        return task.detail(access, assignmentId);
+    }
+
+    public FirstPickupAssignment.Receipt assign(LinehaulHandover.OpsAccess ops, Ref station, Ref request,
+                                                UUID courier, UUID key) {
+        return dispatcher(ops, station, request, courier, a ->
+                assignments.submit(orders, a.load.first, a.session.lock, a, key, a.choice));
+    }
+
+    public FirstPickupAssignment.Lookup recoverAssignment(LinehaulHandover.OpsAccess ops, Ref station, Ref request,
+                                                          UUID courier, UUID key) {
+        return dispatcher(ops, station, request, courier, a ->
+                assignments.recover(a.load.first, a.session.lock, a, key, a.choice));
+    }
+
+    public PickupCommandHistory.Receipt submit(DeliveryAssignments.CourierAccess access, Ref assignment, UUID key,
+                                               PickupCollection.Command command) {
+        return courier(access, assignment, a -> collection.submit(orders, a.load.first, a.load.selected,
+                a.session.lock, a, key, assignment, command));
+    }
+
+    public PickupCommandHistory.Resolution recover(DeliveryAssignments.CourierAccess access, Ref assignment, UUID key) {
+        return courier(access, assignment, a -> collection.recover(a.load.first, a.load.selected,
+                a.session.lock, a, key, assignment));
+    }
+
+    private <T> T dispatcher(LinehaulHandover.OpsAccess ops, Ref station, Ref request, UUID courier,
+                             Function<Dispatcher,T> work) {
+        var op = Operation.PICKUP_ASSIGNMENT_WRITE;
+        return stations.operations(ops, station.id(), op, (resource, actor, scope) -> {
+            var session = session(ops, resource, actor, scope, op, station, request, Purpose.ASSIGNMENT);
+            return orders.currentForAssignment(session, request, view -> {
+                var load = Load.resolve(view, resource, station, request);
+                var choice = new Choice(actor, station.id(), courier, load.selected.snapshot());
+                var result = work.apply(new Dispatcher(session, load, choice));
+                view.requireCurrent(resource);
+                return result;
+            });
+        });
+    }
+
+    private <T> T courier(DeliveryAssignments.CourierAccess access, Ref assignment, Function<Courier,T> work) {
+        var locator = task.locate(access, assignment.id());
+        var op = Operation.PICKUP_TASK_CONFIRM;
+        return stations.pickupTask(access, locator.station().id(), op, (resource, actor, scope) -> {
+            var session = session(access, resource, actor, scope, op, locator.station(), locator.request(), Purpose.COLLECTION);
+            locator.require(actor, assignment, task.locate(access, assignment.id()));
+            return orders.currentForCollection(session, locator.request(), view -> {
+                var load = Load.resolve(view, resource, locator.station(), locator.request());
+                locator.requireLoad(environment, load.selected.snapshot());
+                var result = work.apply(new Courier(session, load, assignment));
+                view.requireCurrent(resource);
+                return result;
+            });
+        });
+    }
+
+    /** Never use the original slot for a rescheduled action or a later revision for BOOK. */
+    record Load(Current first, Current selected) {
+        static Load resolve(View view, Object resource, Ref station, Ref request) {
+            view.requireCurrent(resource);
+            if (!(view.result() instanceof Current selected)) throw new ScopeChanged();
+            var now = selected.snapshot();
+            if (!request.equals(now.request()) || !station.equals(now.station())) throw new ScopeChanged();
+            var first = view.originalBooking(resource);
+            view.requireCurrent(resource);
+            if (first == null) throw new ScopeChanged();
+            var booked = first.snapshot();
+            if (!new Ref(request.id(), 1).equals(booked.request()) || !station.id().equals(booked.station().id())
+                    || !now.booking().equals(booked.booking()) || !now.parcels().equals(booked.parcels())
+                    || request.version() == 1 && !now.equals(booked)) throw new ScopeChanged();
+            return new Load(first, selected);
+        }
+    }
+
+    private Session session(CourierSites.Access access, Object resource, UUID actor, StationReceivingScope scope,
+                            Operation op, Ref station, Ref request, Purpose purpose) {
+        scope.require(op, actor, station.id(), station.version());
+        var lock = change.acquire(resource, request.id());
+        var session = new Session(access, resource, actor, scope, op, station, request, purpose, lock);
+        session.check(resource);
+        return session;
+    }
+
+    private record Session(CourierSites.Access access, Object resource, UUID actor, StationReceivingScope scope,
+                           Operation op, Ref station, Ref request, Purpose purpose, Exclusive lock)
+            implements PickupRequestReads.Access {
+        void check(Object physical) {
+            if (physical != resource || lock.requireLocked(request.id()) != resource) throw new ScopeChanged();
+            access.requireCurrent(physical);
+            if (!actor.equals(access.accountId())) throw new ScopeChanged();
+            scope.require(op, actor, station.id(), station.version());
+        }
+
+        public void requireCurrent(Object physical, Purpose action, Ref revision, UUID site) {
+            if (action != purpose || !request.equals(revision) || !station.id().equals(site)) throw new ScopeChanged();
+            check(physical);
+        }
+    }
+
+    private abstract class Admitted implements PickupRequestReads.Access {
+        final Session session;
+        final Load load;
+        Admitted(Session session, Load load) { this.session = session; this.load = load; }
+        public void requireCurrent(Object physical, Purpose action, Ref request, UUID site) {
+            session.requireCurrent(physical, action, request, site);
+        }
+        SiteDetail station(Object resource) {
+            return network.site(() -> session.check(resource), session.station.id());
+        }
+    }
+
+    private final class Dispatcher extends Admitted implements JdbcPickupAssignments.Admission {
+        final Choice choice;
+        Dispatcher(Session session, Load load, Choice choice) {
+            super(session, load);
+            this.choice = choice;
+        }
+        public void requireDispatcher(Object resource, String env, Choice target) {
+            if (!environment.equals(env) || !choice.equals(target)) throw new ScopeChanged();
+            session.check(resource);
+        }
+        public boolean verifiedNonCodPickup(Object resource, Choice target) {
+            requireDispatcher(resource, environment, target);
+            return eligibility.verifiedNonCodPickup(resource, choice.selected());
+        }
+        public Coverage currentCoverage(Object resource, Choice target) {
+            requireDispatcher(resource, environment, target);
+            return eligibility.currentCoverage(resource, choice.selected());
+        }
+        public Availability currentCourier(Object resource, Choice target) {
+            requireDispatcher(resource, environment, target);
+            return eligibility.currentCourier(resource, choice);
+        }
+        public SiteDetail currentStation(Object resource, Choice target) {
+            requireDispatcher(resource, environment, target);
+            return station(resource);
+        }
+    }
+
+    private final class Courier extends Admitted implements JdbcPickupCollection.Admission {
+        private final Ref assignment;
+        private boolean verified;
+        Courier(Session session, Load load, Ref assignment) {
+            super(session, load);
+            this.assignment = assignment;
+        }
+        public UUID requireCommand(Object resource, String env, Ref station, Ref request, Ref target) {
+            if (!environment.equals(env) || !session.station.equals(station) || !assignment.equals(target))
+                throw new ScopeChanged();
+            requireCurrent(resource, Purpose.COLLECTION, request, station.id());
+            return session.actor;
+        }
+        public void requireOpen(Object resource, PickupCollection.Target target, Snapshot selected) {
+            if (!target.courier().equals(requireCommand(resource, environment, target.station(),
+                    target.request(), target.assignment())) || !load.selected.snapshot().equals(selected))
+                throw new ScopeChanged();
+            // These issuers retain locks and private commit checks across repeated scan checks.
+            if (!verified) {
+                if (!eligibility.verifiedNonCodPickup(resource, selected)
+                        || PickupAssignmentPolicy.coverage(selected, eligibility.currentCoverage(resource, selected))
+                            != PickupAssignmentPolicy.Result.ELIGIBLE
+                        || !PickupAssignmentPolicy.coversSlot(selected, station(resource))) throw new ScopeChanged();
+                session.check(resource);
+                verified = true;
+            }
+        }
+    }
+}

@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -41,7 +42,7 @@ public interface PickupRequestReads {
 
     /**
      * Request revision also identifies the frozen pickup point inside Orders.
-     * No name, address, contact details, operation key, label or price crosses this port.
+     * No contact details, address, operation key, label or price in this shared snapshot.
      * Coverage and Station are the versioned decision for this revision. A later
      * assignment requires the current Coverage, Site and availability checks again.
      */
@@ -95,7 +96,39 @@ public interface PickupRequestReads {
     }
     enum Unavailable implements Result { SOURCE_UNAVAILABLE, INCOMPLETE, STALE, OUTSIDE_POLICY_SCOPE }
 
-    enum Purpose { ASSIGNMENT, COLLECTION, RECEIVING }
+    enum Purpose { ASSIGNMENT, COLLECTION, RECEIVING, COURIER_DETAIL }
+
+    /** Dedicated detail GET only. Never serialize this in commands, receipts, events or journals. */
+    record PickupAddress(String addressLine, String locality, String administrativeArea) {
+        public PickupAddress {
+            validate(addressLine, 500);
+            validate(locality, 160);
+            validate(administrativeArea, 160);
+        }
+        private static void validate(String value, int limit) {
+            if (value == null || value.isBlank() || !value.equals(value.strip())
+                    || value.codePointCount(0, value.length()) > limit
+                    || value.codePoints().anyMatch(Character::isISOControl))
+                throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
+        }
+        @Override public String toString() { return "PickupAddress[redacted]"; }
+    }
+
+    /**
+     * Dispatch-issued detail proof only. Require current Native session, SITE_READ and
+     * PICKUP_TASK_READ at this Station. Lock and verify the exact current assignment,
+     * its Courier, request and full load. Deny after COLLECT or FAIL. The issuer retains
+     * its private assignment and authority checks through transaction completion.
+     */
+    interface CourierDetailAccess extends Access {
+        void requireOpenAssignment(Object resource, Ref assignment, Snapshot locked);
+    }
+
+    /** No address for listing, scans, command recovery, Station or Dispatcher. */
+    default <T> T currentForCourierDetail(CourierDetailAccess access, Ref request, Ref assignment,
+                                         BiFunction<Snapshot, PickupAddress, T> projection) {
+        throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
+    }
 
     /**
      * Issued by the owning workflow for this action, exact request and admitted Station.
@@ -109,6 +142,16 @@ public interface PickupRequestReads {
     interface View {
         Result result();
         void requireCurrent(Object resource);
+
+        /**
+         * Inside currentForAssignment or authorized currentForCollection only, resolve
+         * immutable revision 1 for Dispatch's
+         * history anchor. The selected revision in result() remains the sole current
+         * request. A historic slot cannot authorize assignment or collection.
+         */
+        default Current originalBooking(Object resource) {
+            throw new IllegalStateException("PICKUP_BOOKING_UNAVAILABLE");
+        }
 
         /**
          * Current assigned Courier collection only. Verify a single actual scan against
