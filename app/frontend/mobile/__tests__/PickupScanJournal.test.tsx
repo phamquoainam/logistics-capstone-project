@@ -82,7 +82,7 @@ it('rechecks encrypted SQLite after a newer instance finds the server receipt du
     fromHttpResponse: true, status: 404, code: 'RESOURCE_NOT_FOUND', requestId: id(12),
   }));
   const write = jest.fn(async () => receipt);
-  const sync = () => new PickupScanQueue(pickupScanJournal).sync(owner, task.stationId, lookup.operationKey, {
+  const sync = () => new PickupScanQueue(pickupScanJournal).beginSync(owner, task.stationId, lookup.operationKey, {
     recoverCourierPickup: read, commandCourierPickup: write,
     getCourierPickupDetail: async () => {
       entered();
@@ -90,7 +90,7 @@ it('rechecks encrypted SQLite after a newer instance finds the server receipt du
       return { ...task, shipmentId: id(4), parcels: [{ parcelId: id(5), scanId: null }],
         pickupAddress: { addressLine: 'Synthetic', locality: 'Ward', administrativeArea: 'Province' } };
     },
-  }, 'test-access', () => {});
+  })('test-access', () => {});
   const previous = sync();
   await started;
   clock.mockReturnValue(1800000002000);

@@ -4,8 +4,8 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import { HomeScreen } from '../src/features/tasks/HomeScreen';
 import { CourierPickupPanel } from '../src/features/pickup/CourierPickupPanel';
 import * as SecureStore from 'expo-secure-store';
-import { createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
-import type { CourierAuthSnapshot, CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
+import { createCourierNativeApiClient, CourierApiError } from '../src/platform/api/courierNativeApi';
+import { CourierAuthSessionManager, type CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import { parsePickupDetail, validPickupSelection, type PickupDetail, type PickupSelection } from '../src/features/pickup/courierPickup';
 import { CourierPickupService } from '../src/features/pickup/courierPickupService';
 import { PickupScanQueue, type ScanEntry, type ScanJournal } from '../src/features/pickup/pickupScanQueue';
@@ -852,6 +852,108 @@ describe('CUR-05 command receipts', () => {
     auth.replace({ ...auth.getSnapshot(), sites: [] });
     await expect(open().queued()).rejects.toThrow();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  function refreshOnce(auth: ReturnType<typeof session>, after401: () => void | Promise<void> = () => {}) {
+    auth.runAuthenticated = async <T,>(request: (token: string) => Promise<T>) => {
+      try { return await request('expired'); }
+      catch (error) {
+        if (!(error instanceof CourierApiError) || error.status !== 401) throw error;
+        await after401();
+        return request('refreshed');
+      }
+    };
+  }
+
+  it('uses the session manager refresh once and revalidates the live task before the first POST', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const { api, fetchImpl } = client(response());
+    const { sites, subject } = session().getSnapshot();
+    if (!subject) throw new Error('test requires Courier');
+    const tokens = (accessToken: string) => ({ accountId: subject.accountId, accessToken, refreshToken: 'test-rotation',
+      expiresAt: '2027-02-01T00:00:00Z', absoluteExpiresAt: '2027-02-01T08:00:00Z' });
+    const refresh = jest.fn(async () => tokens('renewed'));
+    let saved: string | null = null;
+    const manager = new CourierAuthSessionManager({
+      api: { ...api, login: async () => tokens('first'), refresh,
+        getMe: async () => subject, getSites: async () => ({ items: [...sites] }) },
+      tokenStore: { origin: api.origin, getRefreshToken: async () => saved, setRefreshToken: async next => { saved = next; },
+        clearRefreshToken: async () => { saved = null; } },
+    });
+    await manager.login('courier@example.test', 'synthetic');
+    const service = new CourierPickupService(api, manager, true, new PickupScanQueue(journal().store));
+    await service.detail(selected);
+    await service.queueScan(selected, scanInput);
+    const missing = client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404).fetchImpl;
+    fetchImpl.mockImplementationOnce(missing)
+      .mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl)
+      .mockImplementationOnce(missing).mockImplementationOnce(client(response()).fetchImpl)
+      .mockImplementationOnce(client(scanned).fetchImpl);
+    await expect(service.syncScan(selected.stationId, scan.operationKey)).resolves.toMatchObject({
+      attempts: 1, outcome: { state: 'ACK', scanId: scanned.scanId },
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(6);
+    for (const [index, url] of [[4, path + '/commands/' + scan.operationKey], [5, path]] as const)
+      expect(fetchImpl).toHaveBeenNthCalledWith(index, url, expect.objectContaining({
+        method: 'GET', headers: expect.objectContaining({ Authorization: 'Bearer renewed' }),
+      }));
+    expect(fetchImpl).toHaveBeenLastCalledWith(path + '/scans', expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ 'Idempotency-Key': scan.operationKey, Authorization: 'Bearer renewed' }),
+    }));
+  });
+
+  it('reconciles the original key after a 401 on POST within the same explicit scan attempt', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const { save, sync, auth, fetchImpl, missing, service } = await offline();
+    await save();
+    refreshOnce(auth);
+    missing().mockImplementationOnce(client(response()).fetchImpl)
+      .mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl)
+      .mockImplementationOnce(client(scanned).fetchImpl);
+    await expect(sync()).resolves.toMatchObject({ attempts: 1, outcome: { state: 'ACK', scanId: scanned.scanId } });
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+    expect(fetchImpl).toHaveBeenLastCalledWith(path + '/commands/' + scan.operationKey,
+      expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ Authorization: 'Bearer refreshed' }) }));
+    await expect(service.queued()).resolves.toMatchObject([{ attempts: 1, outcome: { state: 'ACK' } }]);
+  });
+
+  it('retains the scan and stops before another request when the Station is lost during refresh', async () => {
+    const { save, sync, auth, fetchImpl, data } = await offline();
+    await save();
+    refreshOnce(auth, () => auth.replace({ ...auth.getSnapshot(), sites: [] }));
+    fetchImpl.mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl);
+    await expect(sync()).rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(JSON.parse([...data.values()][0])[0]).toMatchObject({ attempts: 1, outcome: { state: 'PENDING_SYNC' } });
+  });
+
+  it('cannot resume a refreshed scan after another instance reconciled the key', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const { save, sync, auth, fetchImpl, open, service } = await offline();
+    await save();
+    refreshOnce(auth, async () => {
+      clock.mockReturnValue(1800000002000);
+      await expect(sync(open())).resolves.toMatchObject({ attempts: 2, outcome: { state: 'ACK' } });
+    });
+    fetchImpl.mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl)
+      .mockImplementationOnce(client(scanned).fetchImpl);
+    await expect(sync()).rejects.toThrow('PICKUP_SYNC_SUPERSEDED');
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    await expect(service.queued()).resolves.toMatchObject([{ attempts: 2, outcome: { state: 'ACK' } }]);
+  });
+
+  it('keeps backoff for a new action and records denial on the authenticated second lookup', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const { save, sync, auth, fetchImpl, open } = await offline();
+    await save();
+    refreshOnce(auth);
+    fetchImpl.mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl)
+      .mockImplementationOnce(client(rejected('AUTHORITY_REQUIRED'), 'no-store', '"1"', 403).fetchImpl);
+    await expect(sync()).rejects.toMatchObject({ status: 403 });
+    await expect(sync(open())).rejects.toThrow('PICKUP_RETRY_LATER');
+    await expect(open().queued()).resolves.toMatchObject([{ attempts: 1, outcome: { state: 'CONFLICT', reason: 'DENIED' } }]);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
   it('restarts after a lost POST, reconciles before retry and removes the label only on exact ACK', async () => {
