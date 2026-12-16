@@ -322,6 +322,11 @@ Khi được phép chạy, caller cung cấp fixture riêng, hạn gốc, cohort
 - Đã tái hiện bộ chuyển tiếp HTTPS cho qua sai Courier ở đúng URL. Đã kiểm tra nội dung trước khi chuyển tiếp, gồm phiên bản yêu cầu và trạm, phân công, lần lấy, vận đơn, kiện và mã quét theo bước. Đạt 43/43 ca Java. JAR vẫn xác minh quyền, khóa và toàn bộ tập mã quét.
 - Edge đạt 14/14 ca giao diện với HTTP mô phỏng, gồm trạng thái chờ xác thực tiếng Việt, hạn hết trước khi ghi, hai lần quét, một lần xác nhận và tra lại biên nhận. TypeScript, ESLint và bản dựng Web đạt. Web entry SHA-256 `caa987b62a092614d8f96f8e0f6b67f224119054e8124e29fab1c12450c52838`, helper `5018a25a1eddd9616c818a5f1d95cd6154bbd709b971f708fbd265ce60333d6b`. Giữ JAR trước. Phải nối các bước Web với thiết bị và phiên đúng quyền, kiểm tra lại hash khi chạy. Chưa cấp PREPARED hay nghiệm thu Android.
 
+**17/12 · OPS-10 · Phân công từ Web qua HTTPS trên PostgreSQL 18 TEST cô lập.** Trên nền `0db62612`, đăng nhập và danh sách trạm trả 200 nhưng đọc yêu cầu lấy hàng trả 503, kể cả khi tìm theo đúng mã. Helper TEST thiếu cấu hình đọc vùng phục vụ của `OperationsCoverageConfiguration`.
+
+- Dùng cấu hình Network M0-v1 và Station Inventory trong helper TEST. Giữ kiểm tra môi trường, HTTPS và quyền hiện có. Web Ops từ chối POST tạo trạm và vùng phục vụ trước khi chuyển tiếp. Đạt 43/43 ca Java. Helper SHA-256 mới `f315a367247c1fb4e0f8989c2d1302616d8925f0a8afda8083c8a6d2874b572c`. Giữ nguyên JAR và Web của lượt trước, kiểm tra lại binding trước khi chuẩn bị thiết bị.
+- Dùng fixture Booking tạo một yêu cầu Personal và một Business qua nghiệp vụ trên V90. Trên Edge, đăng nhập Ops, tìm đúng yêu cầu tại trạm, chọn Courier, xác nhận rồi đăng xuất cho từng lô. Đọc yêu cầu và Courier, POST phân công đều trả 200 với `no-store`. PostgreSQL khớp yêu cầu, trạm, vận đơn, điều phối viên, Courier, phiên bản 1, khóa thao tác và đúng hai kiện mỗi lô. Mỗi lượt có một lệnh nghiệp vụ, chưa có lần lấy hàng. Thu hồi đủ sáu quyền thử nghiệm tại trạm, dừng cụm riêng. SHA-256 log `a64d1524d581a926446f633461566e8ca30f4dff02d93e936f37688b2a6689f6`.
+
 Còn nghiệm thu HTTPS, Web và Mobile trên cùng lô, Inventory sau Pickup, Tracking và thông báo phía khách, migration chính thức và kiểm tra sau tích hợp. Không suy ra đủ điều kiện giao hàng từ trạng thái nhận tại trạm đầu.
 
 ## 8. Implementation plan & Docker Compose

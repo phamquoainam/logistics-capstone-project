@@ -168,11 +168,15 @@ final class PickupNativeHttpsRuntime {
         input.forEach((key, value) -> {
             if (!"cohort".equals(key)) result.put(PILOT + "pickup-" + key, value);
         });
-        for (String name : List.of("operations", "courier-native")) {
+        // The Pickup pool reads physical coverage through the existing TEST network configuration.
+        // ProductionNetworkRequirements validates the paired switches. The Web relay stays Ops-only.
+        for (String name : List.of("operations", "courier-native", "admin-dashboard")) {
             result.put("identity." + name + ".enabled", true);
             result.put("identity." + name + ".environment", "TEST");
         }
-        result.put("identity.admin-dashboard.environment", "TEST");
+        result.put("dispatch.network-write.enabled", true);
+        result.put("merchant.network-coverage-write.enabled", true);
+        result.put(PILOT + "station-inventory-enabled", true);
         result.put(PILOT + "environment", "TEST");
         for (String name : List.of("pickup", "pickup-courier-roster", "pickup-assignment", "pickup-receiving",
                 "courier-pickup-read", "courier-pickup-command", "courier-pickup-handover",

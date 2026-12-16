@@ -245,6 +245,11 @@ class NativeHttpsPreparationTests {
                 "courier-roster-json", "{\"environment\":\"TEST\",\"version\":1,\"shifts\":[{}]}"));
         var flags = PickupNativeHttpsRuntime.settings(config, start, end);
         assertEquals("TEST", flags.get("identity.courier-native.environment"));
+        assertEquals("TEST", flags.get("identity.admin-dashboard.environment"));
+        for (String required : List.of("identity.operations.enabled", "identity.admin-dashboard.enabled",
+                "dispatch.network-write.enabled", "merchant.network-coverage-write.enabled",
+                "shipping.pilot.station-inventory-enabled"))
+            assertEquals(true, flags.get(required), required);
         assertEquals(true, flags.get("shipping.pilot.courier-pickup-handover-enabled"));
         assertEquals(false, flags.get("shipping.pilot.business-intake-enabled"));
         assertFalse(flags.containsKey("shipping.pilot.pickup-cohort"));
@@ -332,6 +337,8 @@ class NativeHttpsPreparationTests {
                         post(assign.replace(station.id().toString(), UUID.randomUUID().toString()), 404);
                         post(assign.replace(request.id().toString(), UUID.randomUUID().toString()), 404);
                         post(assign + "/reassign", 404);
+                        post("/api/v1/admin/carrier-sites", 404);
+                        post("/api/v1/admin/network-coverage", 404);
                         post(assign + "?other=1", 404);
                         post(assign.replace("/assignments", "/%61ssignments"), 404);
                         post(receive + "/confirm", 404);
