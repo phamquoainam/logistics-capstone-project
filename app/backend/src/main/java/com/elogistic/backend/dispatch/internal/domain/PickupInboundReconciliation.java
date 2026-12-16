@@ -42,7 +42,7 @@ public final class PickupInboundReconciliation {
 
     /** Server-side binding shared by the actual Station scans and their confirmation. */
     public record Receiving(UUID proofId, UUID stationId, UUID actorId) {
-        private boolean valid() { return present(proofId) && present(stationId) && present(actorId); }
+        public boolean valid() { return present(proofId) && present(stationId) && present(actorId); }
     }
 
     public record StationScan(UUID id, Receiving receiving, Binding parcel, Instant observedAt) {}

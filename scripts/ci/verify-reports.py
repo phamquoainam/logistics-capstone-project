@@ -1121,6 +1121,16 @@ ORDERS_RESTRICTION_PG_REQUIRED = [
     'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
+REQUIRED[BASE + 'orders.api.PickupRequestReadsContractTests'] = [
+    'immutableLoadMatchesReceiptInEitherOrder',
+    'truncatedOrSubstitutedShipmentCannotProveCompleteness',
+    'receiptMustMatchPreparationVersionQuoteAndShipment',
+    'invalidOrForeignBindingsAreRejectedBeforeProjection',
+    'currentSelectionIncludesEveryDecisionVersion',
+    'slotRequiresZoneAndStrictlyIncreasingInstants',
+    'versionedReferencesCannotBeAbsentOrZero',
+    'missingSourceCannotMasqueradeAsCancellationOrCurrentRequest',
+]
 REQUIRED[BASE + 'orders.api.TerminalDeliveryFactsContractTests'] = [
     'emptyRequestStillRequiresExplicitCurrentSourceAttestation',
     'exactBindingOrderAndImmutableInputArePreserved',
@@ -1944,6 +1954,13 @@ STATION_RELEASE_CONTRACT_REQUIRED[BASE + 'dispatch.api.ReleasedDeliveryAssignmen
     'issuedProofRejectsAnotherThreadAndEscapedCallbackBeforeAnyNewQuery',
 ]
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+REQUIRED[BASE + 'dispatch.internal.application.PickupReceivingReviewTests'] = [
+    'readsCommittedPickupInsideTheReceivingCallbackAfterSlotEnd',
+    'blocksMissingCancelledStaleAndForeignSourcesBeforeReadingDispatch',
+    'comparesEntireBookingAndVersionedSelectionEvenWithTheSameShipment',
+    'cannotUseAnotherRequestEvenWhenAssignmentAndProofAgree',
+    'rechecksBothTheLiveViewAndAdmissionAfterInspectingScans',
+]
 REQUIRED[BASE + 'dispatch.internal.domain.PickupStationHoursTests'] = [
     'usesStationLocalWeekdayAndExactEffectiveBounds',
     'distinguishesContinuousHoursFromALunchBreakEvenWhenEndpointsAreOpen',

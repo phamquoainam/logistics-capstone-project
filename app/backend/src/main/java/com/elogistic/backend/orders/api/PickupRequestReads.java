@@ -1,0 +1,133 @@
+package com.elogistic.backend.orders.api;
+
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+
+/**
+ * Current Orders evidence for a single, explicitly booked non-COD Pickup.
+ * No admission, assignment, collection, custody or disclosure authority.
+ */
+public interface PickupRequestReads {
+    record Ref(UUID id, long version) {
+        public Ref {
+            requireId(id);
+            if (version < 1) throw new IllegalArgumentException("PICKUP_VERSION_REQUIRED");
+        }
+    }
+
+    /** V20 draft/version or V26 preparation/expected_version, never the post-BOOK version. */
+    record Booking(Ref preparation, UUID quoteId, UUID shipmentId) {
+        public Booking {
+            Objects.requireNonNull(preparation);
+            requireId(quoteId);
+            requireId(shipmentId);
+        }
+    }
+
+    record Slot(Ref ref, Instant start, Instant end, ZoneId zone) {
+        public Slot {
+            Objects.requireNonNull(ref);
+            Objects.requireNonNull(zone);
+            if (!start.isBefore(end)) throw new IllegalArgumentException("PICKUP_SLOT_INVALID");
+        }
+    }
+
+    /**
+     * Request revision also identifies the frozen pickup point inside Orders.
+     * No name, address, contact details, operation key, label or price crosses this port.
+     * Coverage and Station are the versioned decision for this revision. A later
+     * assignment requires the current Coverage, Site and availability checks again.
+     */
+    record Snapshot(Ref request, Booking booking, Ref coverage, Ref station, Slot slot, List<Binding> parcels) {
+        public Snapshot {
+            Objects.requireNonNull(request);
+            Objects.requireNonNull(booking);
+            Objects.requireNonNull(coverage);
+            Objects.requireNonNull(station);
+            Objects.requireNonNull(slot);
+            parcels = exactSet(booking.shipmentId(), parcels);
+        }
+
+        /** Compare independently loaded confirmed receipt and full Shipment, never a scan or a page. */
+        private void requireBookedLoad(Booking receipt, List<Binding> booked) {
+            if (!booking.equals(receipt) || !parcels.equals(exactSet(booking.shipmentId(), booked)))
+                throw new IllegalArgumentException("PICKUP_BOOKING_MISMATCH");
+        }
+    }
+
+    private static List<Binding> exactSet(UUID shipmentId, List<Binding> input) {
+        var copy = List.copyOf(input);
+        if (copy.isEmpty()) throw new IllegalArgumentException("PICKUP_EMPTY_LOAD");
+        var seen = new HashSet<UUID>();
+        for (Binding parcel : copy) {
+            requireId(parcel.parcelId());
+            if (!shipmentId.equals(parcel.shipmentId()) || !seen.add(parcel.parcelId()))
+                throw new IllegalArgumentException("PICKUP_PARCEL_MISMATCH");
+        }
+        return copy.stream().sorted(Comparator.comparing(Binding::parcelId)).toList();
+    }
+
+    private static void requireId(UUID id) {
+        if (id == null || id.equals(new UUID(0, 0))) throw new IllegalArgumentException("PICKUP_ID_REQUIRED");
+    }
+
+    sealed interface Result permits Current, Cancelled, Unavailable {}
+    /** A verified non-cancelled request says nothing about the presence or absence of an assignment. */
+    final class Current implements Result {
+        private final Snapshot snapshot;
+
+        public Current(Snapshot snapshot, Booking receipt, List<Binding> booked) {
+            this.snapshot = Objects.requireNonNull(snapshot);
+            snapshot.requireBookedLoad(receipt, booked);
+        }
+
+        public Snapshot snapshot() { return snapshot; }
+    }
+    record Cancelled(Ref request) implements Result {
+        public Cancelled { Objects.requireNonNull(request); }
+    }
+    enum Unavailable implements Result { SOURCE_UNAVAILABLE, INCOMPLETE, STALE, OUTSIDE_POLICY_SCOPE }
+
+    enum Purpose { ASSIGNMENT, COLLECTION, RECEIVING }
+
+    /**
+     * Issued by the owning workflow for this action, exact request and admitted Station.
+     * Recheck real actor, tenant/site, operation scope and transaction. Deny foreign
+     * requests before disclosing state, including cancellation. IDs alone are not proof.
+     */
+    interface Access {
+        void requireCurrent(Object resource, Purpose purpose, Ref request, UUID stationId);
+    }
+
+    interface View {
+        Result result();
+        void requireCurrent(Object resource);
+    }
+
+    /**
+     * All reads lock the request against cancel, reschedule and assignment in the
+     * original transaction. Verify the current revision and independent receipt/load before
+     * exposing Current. Recheck issued access and source around the projection,
+     * expire the view on exit, retain private checks and locks through commit.
+     * Missing, stale or incompatible facts never imply an assignable request.
+     * Dispatcher must also verify the unexpired slot and explicit absence of assignment.
+     */
+    <T> T currentForAssignment(Access access, Ref request, Function<View, T> projection);
+
+    /** Same checks. Dispatch must bind the current assigned Courier and version before collection. */
+    <T> T currentForCollection(Access access, Ref request, Function<View, T> projection);
+
+    /**
+     * Same transaction and completeness contract. Receiving must additionally match
+     * committed proof, assignment, current Courier custody and actual Station scans.
+     * The end of a scheduling slot cannot invalidate a committed collection.
+     */
+    <T> T currentForReceiving(Access access, Ref request, Function<View, T> projection);
+}

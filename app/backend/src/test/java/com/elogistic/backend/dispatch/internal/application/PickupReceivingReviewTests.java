@@ -1,0 +1,136 @@
+package com.elogistic.backend.dispatch.internal.application;
+
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingReview.DispatchFacts;
+import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.*;
+import com.elogistic.backend.orders.api.PickupRequestReads;
+import com.elogistic.backend.orders.api.PickupRequestReads.*;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+
+import static com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.Result.*;
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PickupReceivingReviewTests {
+    private final Object transaction = new Object();
+    private final Ref request = ref(), station = ref(), coverage = ref();
+    private final Booking booking = new Booking(ref(), randomUUID(), randomUUID());
+    private final UUID courier = randomUUID();
+    private final Instant start = Instant.parse("2026-12-16T01:00:00Z");
+    private final Slot slot = new Slot(ref(), start, start.plusSeconds(3600), ZoneId.of("Asia/Ho_Chi_Minh"));
+    private final Binding a = new Binding(randomUUID(), booking.shipmentId()), b = new Binding(randomUUID(), booking.shipmentId());
+    private final Snapshot selected = new Snapshot(request, booking, coverage, station, slot, List.of(a, b));
+    private final Receiving receiving = new Receiving(randomUUID(), station.id(), randomUUID());
+    private final Handoff handoff = new Handoff(new Revision(request.id(), request.version()),
+            new Revision(randomUUID(), 1), booking.shipmentId(), courier, station.id());
+    private final List<Held> held = List.of(new Held(b, courier, 1), new Held(a, courier, 1));
+    private final Collected proof = new Collected(receiving.proofId(), handoff, held);
+    private final List<StationScan> scans = List.of(new StationScan(randomUUID(), receiving, a, start.plusSeconds(4200)),
+            new StationScan(randomUUID(), receiving, b, start.plusSeconds(4201)));
+    private final DispatchFacts facts = new DispatchFacts(selected, handoff, proof, held, scans);
+    private final Orders orders = new Orders();
+    private boolean admitted = true;
+    private final Access access = (resource, purpose, actual, site) -> {
+        assertSame(transaction, resource);
+        assertEquals(Purpose.RECEIVING, purpose);
+        assertEquals(request, actual);
+        assertEquals(station.id(), site);
+        if (!admitted) throw new IllegalStateException("REVOKED");
+    };
+
+    private static Ref ref() { return new Ref(randomUUID(), 1); }
+    private static Ref next(Ref old) { return new Ref(old.id(), old.version() + 1); }
+
+    /** A contract fixture. Only the receiving callback exists here, no DB, custody or IAM claim. */
+    private final class Orders implements PickupRequestReads {
+        private PickupRequestReads.Result source = new Current(selected, booking, List.of(b, a));
+        private boolean inside, valid = true;
+
+        public <T> T currentForAssignment(Access a, Ref r, Function<View, T> projection) { throw new AssertionError(); }
+        public <T> T currentForCollection(Access a, Ref r, Function<View, T> projection) { throw new AssertionError(); }
+        public <T> T currentForReceiving(Access a, Ref r, Function<View, T> projection) {
+            assertSame(access, a);
+            assertEquals(request, r);
+            inside = true;
+            try {
+                return projection.apply(new View() {
+                    public PickupRequestReads.Result result() { return source; }
+                    public void requireCurrent(Object resource) {
+                        assertSame(transaction, resource);
+                        if (!inside || !valid) throw new IllegalStateException("EXPIRED");
+                    }
+                });
+            } finally {
+                inside = false;
+            }
+        }
+    }
+
+    @Test void readsCommittedPickupInsideTheReceivingCallbackAfterSlotEnd() {
+        assertEquals(EXACT_SET, PickupReceivingReview.check(orders, access, transaction, request, receiving, () -> {
+            assertTrue(orders.inside);
+            return facts;
+        }));
+        assertFalse(orders.inside);
+        assertEquals(SOURCE_UNAVAILABLE, PickupReceivingReview.check(orders, access, transaction, request, receiving,
+                () -> new DispatchFacts(selected, handoff, null, held, scans)));
+    }
+
+    @Test void blocksMissingCancelledStaleAndForeignSourcesBeforeReadingDispatch() {
+        for (var reason : Unavailable.values()) {
+            orders.source = reason;
+            assertEquals(SOURCE_UNAVAILABLE, PickupReceivingReview.check(orders, access, transaction, request, receiving,
+                    () -> fail("Dispatch read for unavailable request")));
+        }
+        orders.source = new Cancelled(request);
+        assertEquals(STALE_PICKUP, PickupReceivingReview.check(orders, access, transaction, request, receiving,
+                () -> fail("Dispatch read for cancelled request")));
+        orders.source = new Current(new Snapshot(next(request), booking, coverage, station, slot, selected.parcels()),
+                booking, selected.parcels());
+        assertEquals(STALE_PICKUP, PickupReceivingReview.check(orders, access, transaction, request, receiving,
+                () -> fail("Dispatch read for stale request")));
+        orders.source = new Current(new Snapshot(request, booking, coverage, ref(), slot, selected.parcels()),
+                booking, selected.parcels());
+        assertEquals(DIFFERENT_STATION, PickupReceivingReview.check(orders, access, transaction, request, receiving,
+                () -> fail("Dispatch read for foreign station")));
+    }
+
+    @Test void comparesEntireBookingAndVersionedSelectionEvenWithTheSameShipment() {
+        var items = selected.parcels();
+        var quote = new Booking(booking.preparation(), randomUUID(), booking.shipmentId());
+        var prepared = new Booking(next(booking.preparation()), booking.quoteId(), booking.shipmentId());
+        var changedSlot = new Slot(next(slot.ref()), slot.start(), slot.end(), slot.zone());
+        for (var changed : List.of(
+                new Snapshot(request, quote, coverage, station, slot, items),
+                new Snapshot(request, prepared, coverage, station, slot, items),
+                new Snapshot(request, booking, next(coverage), station, slot, items),
+                new Snapshot(request, booking, coverage, next(station), slot, items),
+                new Snapshot(request, booking, coverage, station, changedSlot, items),
+                new Snapshot(request, booking, coverage, station, slot, List.of(a)))) {
+            assertEquals(STALE_PICKUP, PickupReceivingReview.check(orders, access, transaction, request, receiving,
+                    () -> new DispatchFacts(changed, handoff, proof, held, scans)));
+        }
+    }
+
+    @Test void cannotUseAnotherRequestEvenWhenAssignmentAndProofAgree() {
+        var other = new Handoff(new Revision(randomUUID(), 1), handoff.assignment(), booking.shipmentId(), courier, station.id());
+        var replaced = new Collected(proof.proofId(), other, held);
+        assertEquals(STALE_PICKUP, PickupReceivingReview.check(orders, access, transaction, request, receiving,
+                () -> new DispatchFacts(selected, other, replaced, held, scans)));
+    }
+
+    @Test void rechecksBothTheLiveViewAndAdmissionAfterInspectingScans() {
+        assertThrows(IllegalStateException.class, () -> PickupReceivingReview.check(orders, access, transaction,
+                request, receiving, () -> { orders.valid = false; return facts; }));
+        orders.valid = true;
+        assertThrows(IllegalStateException.class, () -> PickupReceivingReview.check(orders, access, transaction,
+                request, receiving, () -> { admitted = false; return facts; }));
+        assertThrows(IllegalStateException.class, () -> PickupReceivingReview.check(orders, access, transaction,
+                request, receiving, () -> fail("Dispatch read after revoke")));
+    }
+}
