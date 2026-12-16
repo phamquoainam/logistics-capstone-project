@@ -46,6 +46,7 @@ class CourierHandbackTests {
     private final ActiveAssignment next = new ActiveAssignment(randomUUID(), driver, site, 1);
     private final Revision attempt = revision();
     private AttemptEvidence evidence = failed(initial, 1);
+    private AttemptEvidence otherEvidence;
     private Designation selected = designation(evidence, history);
     private final Identity identity = new Identity();
     private final StationReceivingScope courier = StationReceivingScope.courier("TEST", identity, tx, initial,
@@ -101,6 +102,27 @@ class CourierHandbackTests {
     }
     private Command command() { return new Command(key, selected, true); }
 
+    private Map<Binding, AttemptEvidence> retained() {
+        return otherEvidence == null ? Map.of(b, evidence) : Map.of(a, otherEvidence, b, evidence);
+    }
+
+    private void designateBoth() {
+        var ref = new Revision(initial.id(), initial.version());
+        var releaseA = new Release(a, ref, driver, movement, 8);
+        var sourceA = new FailedDeliveryReads.Source(revision(), DeliveryReattemptLink.POLICY, 2);
+        var failureA = new FailedDeliveryReads.Failed(releaseA, sourceA, 1, revision(), new FailedDeliveryReads.NoDecision());
+        otherEvidence = new AttemptEvidence(failureA, FailedDeliveryReads.Reason.REFUSED,
+                FailedDeliveryReads.VerifiedContact.verify(RECIPIENT_REFUSED, NOT_VERIFIED), true, now.minusSeconds(3));
+        selected = new Designation(request, station, shipment, driver,
+                List.of(selected.items().getFirst(), new Item(releaseA, failureA.attempt(), sourceA.history())));
+        var heldA = new StationHandback.Current(new ParcelFact(a, new Present<>(initial), new None<>()),
+                driver, movement, new DeliveryAssignments.Item(a, 8));
+        locked = new Locked(now, true, Map.of(a, heldA, b, held(initial)), Map.of());
+        var active = new Reference(initial.id(), initial.version());
+        store.override = Map.of(a, new Detail(active, a, 1, State.NONE, null, null),
+                b, new Detail(active, b, 1, State.NONE, null, null));
+    }
+
     private final class Requests implements HandbackRequestReads, HandbackRequestReads.Access {
         boolean inside;
         int stationChecks;
@@ -124,12 +146,12 @@ class CourierHandbackTests {
             try {
                 access.requireDesignation(tx, selected);
                 return projection.apply(new View() {
-                    public Result result() { return new Current(selected, Map.of(b, evidence)); }
+                    public Result result() { return new Current(selected, retained()); }
                     public void requireCurrent(Object resource) { access.requireDesignation(resource, selected); }
                     public void requireRecordedStationScan(Object resource, Binding expected, String digest) {
                         access.requireStationScan(resource, selected);
-                        assertEquals(b, expected);
-                        assertEquals("b".repeat(64), digest);
+                        assertTrue(retained().containsKey(expected));
+                        assertEquals((expected.equals(a) ? "a" : "b").repeat(64), digest);
                     }
                 });
             } finally { inside = false; }
@@ -137,17 +159,19 @@ class CourierHandbackTests {
     }
     private final class Orders implements FailedDeliveryReads, FailedDeliveryReads.Access {
         boolean missing;
+        Binding denied;
         public void requireCurrent(Object resource, Release item) {
             assertTrue(requests.inside);
             identity.requireCurrent(resource);
-            assertEquals(evidence.failure().release(), item);
+            if (item.binding().equals(denied)) throw new ScopeChanged();
+            assertEquals(retained().get(item.binding()).failure().release(), item);
         }
         public <T> T read(Access access, Release item, Function<View,T> projection) {
             access.requireCurrent(tx, item);
             return projection.apply(new View() {
-                public Result result() { return CourierHandbackTests.this.evidence.failure(); }
+                public Result result() { return retained().get(item.binding()).failure(); }
                 public Optional<AttemptEvidence> evidence() {
-                    return missing ? Optional.empty() : Optional.of(CourierHandbackTests.this.evidence);
+                    return missing ? Optional.empty() : Optional.of(retained().get(item.binding()));
                 }
                 public void requireCurrent(Object resource) { access.requireCurrent(resource, item); }
             });
@@ -301,6 +325,34 @@ class CourierHandbackTests {
             store.saved = new Saved(key, new Committed(selected, true, replaced));
         };
         assertThrows(IllegalStateException.class, this::confirm);
+        assertEquals(1, store.writes);
+    }
+
+    @Test void bothFailuresNeedIndependentEvidenceAndTwoStationScansForOneConfirmation() {
+        designateBoth();
+        var committed = confirm();
+        assertEquals(2, committed.confirmed().request().items().size());
+        assertEquals(committed, confirm());
+        assertEquals(1, store.writes);
+        var scanA = new StationHandback.Scan(randomUUID(), confirmation, site, clerk, a, now.plusSeconds(1), "a".repeat(64));
+        var scanB = new StationHandback.Scan(randomUUID(), confirmation, site, clerk, b, now.plusSeconds(2), "b".repeat(64));
+        assertEquals(StationHandback.Result.SCAN_MISMATCH, stationReview(List.of(scanB)));
+        assertEquals(StationHandback.Result.SCAN_MISMATCH, stationReview(List.of(scanB, scanB)));
+        assertEquals(StationHandback.Result.EXACT_SET, stationReview(List.of(scanB, scanA)));
+    }
+
+    @Test void losingOneFailureAtPhysicalLockBlocksTheWholeSetBeforeAppend() {
+        designateBoth();
+        store.afterLock = () -> orders.denied = b;
+        assertThrows(ScopeChanged.class, this::confirm);
+        assertEquals(0, store.writes);
+        assertNull(store.saved);
+    }
+
+    @Test void revokingOnlyOneFailureAfterAppendMustPreventReturningAConfirmation() {
+        designateBoth();
+        store.afterWrite = () -> orders.denied = a;
+        assertThrows(ScopeChanged.class, this::confirm);
         assertEquals(1, store.writes);
     }
 

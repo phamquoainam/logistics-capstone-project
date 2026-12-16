@@ -132,12 +132,14 @@ public final class CourierHandback {
             var request = request(designation);
             view.requireCurrent(resource);
             access.requireDesignation(resource, designation);
+            requireFailureAccess(failureAccess, resource, designation);
             check(scope, command, store, resource);
             var id = store.record(command, request, physical.observedAt());
             require(valid(id));
             check(scope, command, store, resource);
             view.requireCurrent(resource);
             access.requireDesignation(resource, designation);
+            requireFailureAccess(failureAccess, resource, designation);
             return new StationHandback.Confirmation(id, request, designation.courierId(), physical.observedAt());
         });
         require(saved != null);
@@ -145,6 +147,12 @@ public final class CourierHandback {
         var original = recover(scope, command, store, resource);
         require(saved.equals(original.confirmed()));
         return original;
+    }
+
+    // A current designation does not prove continued access to each failure.
+    // Only recheck inside the live designation callback. Never retain an expired Orders view.
+    private static void requireFailureAccess(FailedDeliveryReads.Access access, Object resource, Designation designation) {
+        for (var item : designation.items()) access.requireCurrent(resource, item.release());
     }
 
     public static Committed recover(StationReceivingScope scope, Command command, History history, Object resource) {
