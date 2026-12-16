@@ -1979,6 +1979,9 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'disabledProductionAndMissingPhysicalTransactionDenyBeforeAnyDatabaseOrWork',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.PickupReceivingReviewTests'] = [
+    'verifiesRawCodesInTheReceivingViewForBothPartialAndCompleteScans',
+    'neitherSwappedNorMissingNorNormalizedLabelsCanConfirm',
+    'oldProviderAndRevocationDuringScanFailClosedWithoutDisclosingForeignCodes',
     'readsCommittedPickupInsideTheReceivingCallbackAfterSlotEnd',
     'blocksMissingCancelledStaleAndForeignSourcesBeforeReadingDispatch',
     'comparesEntireBookingAndVersionedSelectionEvenWithTheSameShipment',

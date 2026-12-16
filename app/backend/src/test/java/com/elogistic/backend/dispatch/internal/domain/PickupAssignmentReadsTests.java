@@ -35,7 +35,7 @@ class PickupAssignmentReadsTests {
 
     private final PickupOrdersFixture orders = new PickupOrdersFixture(transaction, booked, PickupRequestReads.Purpose.RECEIVING);
     private StationScan scan(Binding parcel) {
-        return new StationScan(randomUUID(), new Receiving(collected.proofId(), station.id(), actor), parcel, now.plusSeconds(3600));
+        return new StationScan(randomUUID(), new Receiving(collected.proofId(), station.id(), actor), parcel, now.plusSeconds(3600), booked.parcels().getFirst().equals(parcel) ? "scan-A" : "scan-B");
     }
 
     private static Ref ref() { return new Ref(randomUUID(), 1); }

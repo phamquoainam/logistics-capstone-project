@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.application;
 
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingReview.DispatchFacts;
+import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation;
 import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.*;
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
@@ -30,8 +31,8 @@ class PickupReceivingReviewTests {
             new Revision(randomUUID(), 1), booking.shipmentId(), courier, station.id());
     private final List<Held> held = List.of(new Held(b, courier, 1), new Held(a, courier, 1));
     private final Collected proof = new Collected(receiving.proofId(), handoff, held);
-    private final List<StationScan> scans = List.of(new StationScan(randomUUID(), receiving, a, start.plusSeconds(4200)),
-            new StationScan(randomUUID(), receiving, b, start.plusSeconds(4201)));
+    private final List<StationScan> scans = List.of(new StationScan(randomUUID(), receiving, a, start.plusSeconds(4200), "scan-A"),
+            new StationScan(randomUUID(), receiving, b, start.plusSeconds(4201), "scan-B"));
     private final DispatchFacts facts = new DispatchFacts(selected, handoff, proof, held, scans);
     private final Orders orders = new Orders();
     private boolean admitted = true;
@@ -49,7 +50,8 @@ class PickupReceivingReviewTests {
     /** A contract fixture. Only the receiving callback exists here, no DB, custody or IAM claim. */
     private final class Orders implements PickupRequestReads {
         private PickupRequestReads.Result source = new Current(selected, booking, List.of(b, a));
-        private boolean inside, valid = true;
+        private boolean inside, valid = true, unavailable, invalidateAfterScan;
+        private int scanned;
 
         public <T> T currentForAssignment(Access a, Ref r, Function<View, T> projection) { throw new AssertionError(); }
         public <T> T currentForCollection(Access a, Ref r, Function<View, T> projection) { throw new AssertionError(); }
@@ -60,6 +62,14 @@ class PickupReceivingReviewTests {
             try {
                 return projection.apply(new View() {
                     public PickupRequestReads.Result result() { return source; }
+                    @Override public void requireReceivingScan(Object resource, Binding expected, String barcode) {
+                        requireCurrent(resource);
+                        if (unavailable) View.super.requireReceivingScan(resource, expected, barcode);
+                        scanned++;
+                        if (!(expected.equals(PickupReceivingReviewTests.this.a) && "scan-A".equals(barcode)
+                                || expected.equals(b) && "scan-B".equals(barcode))) throw new IllegalArgumentException();
+                        if (invalidateAfterScan) valid = false;
+                    }
                     public void requireCurrent(Object resource) {
                         assertSame(transaction, resource);
                         if (!inside || !valid) throw new IllegalStateException("EXPIRED");
@@ -69,6 +79,43 @@ class PickupReceivingReviewTests {
                 inside = false;
             }
         }
+    }
+
+    private PickupInboundReconciliation.Result review(List<StationScan> observed) {
+        return PickupReceivingReview.check(orders, access, transaction, request, receiving,
+                () -> new DispatchFacts(selected, handoff, proof, held, observed));
+    }
+
+    @Test void verifiesRawCodesInTheReceivingViewForBothPartialAndCompleteScans() {
+        assertEquals(MISSING_SCAN, review(List.of(scans.getLast())));
+        assertEquals(1, orders.scanned);
+        assertEquals(EXACT_SET, review(scans.reversed()));
+        assertEquals(3, orders.scanned);
+        assertFalse(scans.getFirst().toString().contains("scan-A"));
+    }
+
+    @Test void neitherSwappedNorMissingNorNormalizedLabelsCanConfirm() {
+        var first = scans.getFirst();
+        for (var code : List.of("scan-B", " scan-A", "scan-A ", "scan-a")) {
+            var wrong = new StationScan(first.id(), receiving, a, first.observedAt(), code);
+            assertEquals(UNEXPECTED_SCAN, review(List.of(wrong, scans.getLast())));
+            assertEquals(UNEXPECTED_SCAN, review(List.of(wrong)));
+        }
+        var historical = new StationScan(first.id(), receiving, a, first.observedAt());
+        assertEquals(SOURCE_UNAVAILABLE, review(List.of(historical, scans.getLast())));
+        assertEquals(SOURCE_UNAVAILABLE, review(List.of(new StationScan(first.id(), receiving, a, first.observedAt(), " "))));
+    }
+
+    @Test void oldProviderAndRevocationDuringScanFailClosedWithoutDisclosingForeignCodes() {
+        orders.unavailable = true;
+        assertThrows(IllegalStateException.class, () -> review(scans));
+        var foreign = new Receiving(receiving.proofId(), station.id(), randomUUID());
+        assertEquals(UNEXPECTED_SCAN, review(List.of(new StationScan(randomUUID(), foreign, a, start, "scan-A"))));
+        assertEquals(0, orders.scanned);
+        orders.unavailable = false;
+        orders.invalidateAfterScan = true;
+        assertThrows(IllegalStateException.class, () -> review(scans));
+        assertEquals(1, orders.scanned);
     }
 
     @Test void readsCommittedPickupInsideTheReceivingCallbackAfterSlotEnd() {

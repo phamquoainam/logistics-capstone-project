@@ -41,7 +41,7 @@ public final class PickupReceivingReview {
                 var snapshot = current.snapshot();
                 if (!request.equals(snapshot.request())) comparison = Result.STALE_PICKUP;
                 else if (!receiving.stationId().equals(snapshot.station().id())) comparison = Result.DIFFERENT_STATION;
-                else comparison = compare(snapshot, receiving, dispatch.get());
+                else comparison = compare(snapshot, receiving, dispatch.get(), view, resource);
             } else if (source instanceof PickupRequestReads.Cancelled cancelled && request.equals(cancelled.request())) {
                 comparison = Result.STALE_PICKUP;
             } else {
@@ -54,14 +54,27 @@ public final class PickupReceivingReview {
         return result == null ? Result.SOURCE_UNAVAILABLE : result;
     }
 
-    private static Result compare(PickupRequestReads.Snapshot live, Receiving receiving, DispatchFacts facts) {
+    private static Result compare(PickupRequestReads.Snapshot live, Receiving receiving, DispatchFacts facts,
+                                  PickupRequestReads.View view, Object resource) {
         if (facts == null || facts.selected() == null || facts.assignment() == null) return Result.SOURCE_UNAVAILABLE;
         // Snapshot equality binds the preparation/version, quote, shipment, slot, coverage,
         // Station version and full canonical parcel set, including a re-schedule at the same Site.
         var request = new Revision(live.request().id(), live.request().version());
         if (!live.equals(facts.selected()) || !request.equals(facts.assignment().request())
                 || !live.booking().shipmentId().equals(facts.assignment().shipmentId())) return Result.STALE_PICKUP;
-        return PickupInboundReconciliation.forConfirmation(receiving, facts.assignment(), live.parcels(),
+        var comparison = PickupInboundReconciliation.forConfirmation(receiving, facts.assignment(), live.parcels(),
                 facts.proof(), facts.holders(), facts.scans());
+        // Do not disclose label validity for an uncommitted proof, wrong clerk or a stale holder.
+        // A partial set still needs each observed code checked before accepting another scan.
+        if (comparison != Result.EXACT_SET && comparison != Result.MISSING_SCAN) return comparison;
+        for (var scan : facts.scans()) {
+            if (scan.barcode() == null || scan.barcode().isBlank()) return Result.SOURCE_UNAVAILABLE;
+            try {
+                view.requireReceivingScan(resource, scan.parcel(), scan.barcode());
+            } catch (IllegalArgumentException mismatch) {
+                return Result.UNEXPECTED_SCAN;
+            }
+        }
+        return comparison;
     }
 }

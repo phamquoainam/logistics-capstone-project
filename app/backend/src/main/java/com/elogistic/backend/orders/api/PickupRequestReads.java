@@ -109,6 +109,24 @@ public interface PickupRequestReads {
     interface View {
         Result result();
         void requireCurrent(Object resource);
+
+        /**
+         * Current assigned Courier collection only. Verify a single actual scan against
+         * a member of the confirmed load before custody. No lookup, label disclosure,
+         * deduplication, completion or transfer. Dispatch verifies the full scan set.
+         */
+        default void requireCollectionScan(Object resource, Binding expected, String barcode) {
+            throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
+        }
+
+        /**
+         * Verify one raw Station scan inside currentForReceiving, before Station custody.
+         * Dispatch still verifies the assigned Courier, committed collection proof,
+         * current holder, scan timing and exact set. This check cannot transfer custody.
+         */
+        default void requireReceivingScan(Object resource, Binding expected, String barcode) {
+            throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
+        }
     }
 
     /**
