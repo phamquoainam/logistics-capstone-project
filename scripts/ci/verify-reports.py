@@ -834,7 +834,8 @@ BASELINE_UNIT_REQUIRED = {
     BASE + 'identity.internal.ProductionOperationsConfigurationTests': [
         'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout',
         'stationPickupNeedsBothSwitchesAndMatchingSandboxPolicy',
-        'pickupAssignmentNeedsCurrentBookingPolicyAndOperationsIndependentlyOfReceiving'],
+        'pickupAssignmentNeedsCurrentBookingPolicyAndOperationsIndependentlyOfReceiving',
+        'reassignmentRequiresOptInAndCurrentAssignmentPolicy'],
     BASE + 'merchant.internal.infrastructure.MerchantViewCursorTests': [
         'cursorBindsCurrentActorRealmAuthorityQuerySourceSizeAndDeadline'],
     BASE + 'merchant.internal.infrastructure.OrganizationCasePolicyTests': [
@@ -1230,6 +1231,7 @@ REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
     'stationPickupOnlyAdmitsTheSixScopedRoutesWithStaffCsrf',
     'pickupAssignmentOnlyAdmitsPoolFirstAssignmentAndCommandLookup',
+    'pickupReplacementAndLookupRequireBothFlagsCurrentStaffCsrfAndExactPost',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [

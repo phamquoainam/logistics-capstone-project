@@ -63,5 +63,32 @@ class ProductionOperationsConfigurationTests {
         e.setActiveProfiles("customer","identity","postgres","prod");
         assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupAssignment(e));
     }
+    @Test void reassignmentRequiresOptInAndCurrentAssignmentPolicy() {
+        String flag = "shipping.pilot.pickup-reassignment-enabled";
+        var env = valid().withProperty("identity.admin-dashboard.environment", "TEST")
+                .withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("shipping.pilot.pickup-policy-version", "policy-1")
+                .withProperty("shipping.pilot.pickup-enabled", "true");
+        var off = ProductionOperationsConfiguration.pickupAssignment(env);
+        var disabled = ProductionOperationsConfiguration.pickupReassignment(env, off);
+        env.setProperty(flag, "true");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReassignment(env, off));
+        env.setProperty("shipping.pilot.pickup-assignment-enabled", "true");
+        var assignment = ProductionOperationsConfiguration.pickupAssignment(env);
+        var enabled = ProductionOperationsConfiguration.pickupReassignment(env, assignment);
+        assertTrue(enabled.getAsBoolean());
+        assertFalse(disabled.getAsBoolean());
+        env.setProperty(flag, "TRUE");
+        assertFalse(enabled.getAsBoolean());
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReassignment(env, assignment));
+        env.setProperty(flag, "false");
+        var initialOnly = ProductionOperationsConfiguration.pickupReassignment(env, assignment);
+        assertFalse(enabled.getAsBoolean());
+        assertTrue(assignment.getAsBoolean());
+        env.setProperty(flag, "true");
+        assertFalse(initialOnly.getAsBoolean());
+        env.setProperty("shipping.pilot.pickup-policy-version", "policy-2");
+        assertFalse(enabled.getAsBoolean());
+    }
     private MockEnvironment valid(){var e=new MockEnvironment().withProperty("identity.operations.enabled","true").withProperty("identity.operations.environment","TEST").withProperty("customer.rollout","SANDBOX");e.setActiveProfiles("customer","identity","postgres");return e;}
 }
