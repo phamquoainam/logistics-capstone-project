@@ -215,6 +215,44 @@ async function workforceSites(context: BrowserContext) {
   return staff;
 }
 
+test('Workforce prevents duplicate grants and limits the change preview to the selected site', async ({ page, context }) => {
+  await workforceSites(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + '/admin/security/staff?tab=workforce');
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  const site = page.locator('#workforce-site');
+  const submit = page.getByRole('button', { name: 'Cấp quyền địa điểm', exact: true });
+  await page.locator('#workforce-site-reason').fill('Kiểm tra điểm được phân công');
+  await site.fill(other);
+  await expect(submit).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('Chưa thể cấp trùng');
+  await page.getByLabel('Quyền được cấp').selectOption('TRANSFER_REROUTE');
+  await expect(submit).toBeEnabled();
+  const unchanged = page.locator('#workforce-grant-unchanged');
+  await expect(unchanged).toContainText('Xem địa điểm');
+  await expect(unchanged).not.toContainText('Đổi tuyến chuyến trung chuyển');
+  await site.fill(realm);
+  await expect(unchanged).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('#workforce-grant-summary')).toContainText(realm);
+});
+
+test('Workforce distinguishes retained grants from usable access after site read revocation', async ({ page, context }) => {
+  await workforceSites(context);
+  await page.goto(origin + '/admin/security/staff?tab=workforce');
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  const history = page.getByRole('table', { name: 'Lịch sử quyền địa điểm của Staff' });
+  await history.getByRole('row').filter({ hasText: 'Xem địa điểm' }).getByRole('button').click();
+  const unchanged = page.locator('#workforce-revoke-unchanged');
+  await expect(unchanged).toContainText('Xử lý sự cố chuyến');
+  await expect(unchanged).toContainText('Quét và xác nhận hàng lấy về trạm');
+  await expect(unchanged).not.toContainText('Đổi tuyến chuyến trung chuyển');
+  await expect(unchanged).not.toContainText('Xem địa điểm');
+  await expect(page.getByLabel('Lý do thu hồi', { exact: true })).toHaveAccessibleDescription(/cần quyền xem địa điểm/);
+  await page.getByRole('button', { name: 'Đóng thu hồi' }).click();
+  await expect(unchanged).toHaveCount(0);
+});
+
 test('Workforce isolates site changes from the previous staff filter', async ({ page, context }) => {
   await workforceSites(context);
   await page.goto(origin + '/admin/security/staff?tab=workforce');

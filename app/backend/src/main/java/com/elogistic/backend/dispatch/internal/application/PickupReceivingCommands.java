@@ -91,7 +91,7 @@ public final class PickupReceivingCommands {
                                     PickupRequestReads.Access access, Source dispatch, Object resource) {
         if (command == null || store == null || resource == null) throw unavailable();
         var prior = store.lookup();
-        if (prior instanceof Recorded recorded) return exact(command, recorded.result());
+        if (prior instanceof Recorded recorded) return requireExactConfirmation(command, recorded.result());
         if (prior != Absent.VERIFIED) throw unavailable();
 
         var target = command.target();
@@ -100,7 +100,7 @@ public final class PickupReceivingCommands {
         var facts = inspection.facts();
         var ids = facts.scans().stream().map(StationScan::id).sorted().toList();
         if (!command.scanIds().equals(ids)) throw unavailable();
-        var result = exact(command, store.submit());
+        var result = requireExactConfirmation(command, store.submit());
         var receiving = new Receiving(target.proofId(), target.station().id(), target.actorId());
         if (!PickupInboundReconciliation.matchesReceipt(result.receipt(), receiving, facts.proof(),
                 facts.selected().parcels(), facts.scans())) throw unavailable();
@@ -108,7 +108,7 @@ public final class PickupReceivingCommands {
     }
 
     // Both paths compare against the original scan selection, independent of its ordering.
-    private static Confirmed exact(Command command, Recovered value) {
+    public static Confirmed requireExactConfirmation(Command command, Recovered value) {
         if (!(value instanceof Confirmed result) || !command.key().equals(result.key()) || !command.target().equals(result.target())
                 || result.receipt() == null || !command.scanIds().equals(result.receipt().items().stream()
                         .map(PickupInboundReconciliation.ReceivedItem::scanId).sorted().toList())) throw unavailable();

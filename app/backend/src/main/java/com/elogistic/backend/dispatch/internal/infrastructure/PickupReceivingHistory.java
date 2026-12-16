@@ -103,22 +103,25 @@ final class PickupReceivingHistory {
 
             var scans = row.scans().stream().map(RecordedScan::asScan).toList();
             for (var scan : scans) {
-                if (scan.observedAt().isBefore(row.proofCommittedAt())) throw unavailable();
+                if (scan.observedAt().isBefore(row.proofCommittedAt()) || scan.labelSha256() == null
+                        || !scan.labelSha256().matches("[a-f0-9]{64}")) throw unavailable();
             }
             if ("PICKUP_RECEIVING_SCAN".equals(row.operation()) && row.receipt() == null
                     && scans.size() == 1 && PickupInboundReconciliation.matchesRecordedScan(
                             receiving, row.proof(), row.booked(), scans.getFirst())) {
                 var scan = scans.getFirst();
                 var hash = row.scans().getFirst().labelSha256();
-                if (hash == null || !hash.matches("[a-f0-9]{64}")) throw unavailable();
                 if (input != null && (!(input instanceof PickupReceivingCommands.Scan expected)
                         || !expected.parcel().equals(scan.parcel()) || !digest(expected.barcode()).equals(hash)))
                     throw unavailable();
                 return new Scanned(key, target, scan.id(), scan.parcel(), scan.observedAt());
             }
             if (!(input instanceof PickupReceivingCommands.Scan) && "PICKUP_RECEIVING_CONFIRM".equals(row.operation())
-                    && PickupInboundReconciliation.matchesReceipt(row.receipt(), receiving, row.proof(), row.booked(), scans))
-                return new Confirmed(key, target, row.receipt());
+                    && PickupInboundReconciliation.matchesReceipt(row.receipt(), receiving, row.proof(), row.booked(), scans)) {
+                var result = new Confirmed(key, target, row.receipt());
+                return input instanceof PickupReceivingCommands.Command command
+                        ? PickupReceivingCommands.requireExactConfirmation(command, result) : result;
+            }
         } catch (RuntimeException invalid) {
             // Never attach a SQL result, barcode or parser diagnostic to an application error.
             throw unavailable();

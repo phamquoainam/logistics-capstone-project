@@ -10,6 +10,18 @@ import type { WorkforcePage, WorkforcePurpose, WorkforceSiteGrant, WorkforceStaf
 const localTime = (time: number) => { const date = new Date(time);return new Date(time - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19); };
 const errorCode = (failure: unknown) => failure instanceof AdminSessionError ? failure.code : 'SERVICE_UNAVAILABLE';
 const dateText = (value: string) => new Date(value).toLocaleString('vi-VN');
+/** Only the loaded Workforce records are known here. The server still decides effective access. */
+function UnchangedSiteGrants({ id, rows, now }: { id: string; rows: WorkforceSiteGrant[]; now: number }) {
+  if (!rows.length) return null;
+  return <div id={id} className="ps-scope">
+    <strong>Các quyền tại điểm này không thay đổi</strong>
+    <ul>{rows.map(row => <li key={row.id}>
+      {workforceSitePermissions[row.permission]} · {workforceGrantStatus(row, now)} · đến {dateText(row.effectiveTo)}
+    </li>)}</ul>
+    <p>Danh sách chỉ gồm các quyền đã tải từ hồ sơ nhân viên. Hệ thống kiểm tra quyền thực tế khi sử dụng.</p>
+  </div>;
+}
+
 export default function Workforce({ block }: { block: (value: boolean) => void }) {
   const [page, setPage] = useState<WorkforcePage>(), [selected, setSelected] = useState<WorkforceStaff>(), [sites, setSites] = useState<WorkforceSiteGrant[]>();
   const [purpose, setPurpose] = useState(''), [state, setState] = useState(''), [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [index, setIndex] = useState(0), [revision, setRevision] = useState(0);
@@ -108,9 +120,15 @@ export default function Workforce({ block }: { block: (value: boolean) => void }
       if (owner.active) setBusy(false);
     }
   }
-  const validGrant = identityUuid(siteId) && Date.parse(effectiveFrom) < Date.parse(effectiveTo);
+  const active = (sites ?? []).filter(row => row.state === 'ACTIVE' && row.accountId === selected?.accountId);
+  // An unrevoked row reserves its exact (account, site, permission), even outside its effective period.
+  const duplicate = active.find(row => row.siteId === siteId && row.permission === permission);
+  const validGrant = !duplicate && identityUuid(siteId) && Date.parse(effectiveFrom) < Date.parse(effectiveTo);
+  const retained = (site: string, exclude?: string) => active.filter(row =>
+    row.siteId === site && row.id !== exclude && Date.parse(row.effectiveTo) > observedAt);
+  const afterRevoke = revoking ? retained(revoking.siteId, revoking.id) : [];
   function grant() {
-    if (!selected || !identityUuid(siteId) || !workforcePermissionsForPurpose(selected.purpose).some(([code]) => code === permission)) { setError('VALIDATION_FAILED');return; }
+    if (!selected || !validGrant || !siteReason.trim() || !workforcePermissionsForPurpose(selected.purpose).some(([code]) => code === permission)) { setError('VALIDATION_FAILED');return; }
     try { const from = new Date(effectiveFrom).toISOString(), to = new Date(effectiveTo).toISOString();if (Date.parse(to) <= Date.parse(from)) throw new Error();void submit({ kind: 'grant', target: selected.accountId, version: selected.version, key: crypto.randomUUID(), body: { siteId, permission, effectiveFrom: from, effectiveTo: to, reason: siteReason.trim() } }); }
     catch { setError('VALIDATION_FAILED'); }
   }
@@ -145,13 +163,23 @@ export default function Workforce({ block }: { block: (value: boolean) => void }
         <p id="workforce-revoke-summary" aria-live="polite" style={{ overflowWrap: 'anywhere' }}>
           <strong>{workforceSitePermissions[revoking.permission]}</strong> của {selected.displayName} tại <code>{revoking.siteId}</code>
           <br />Từ {dateText(revoking.effectiveFrom)} đến {dateText(revoking.effectiveTo)}
+          {revoking.permission === 'SITE_READ' && afterRevoke.length > 0 &&
+            <strong> Các thao tác cần quyền xem địa điểm sẽ không dùng được nếu thiếu quyền này.</strong>}
+          {revoking.permission === 'PICKUP_RECEIVING_READ' && afterRevoke.some(row => row.permission === 'PICKUP_RECEIVING_CONFIRM') &&
+            <strong> Xác nhận nhận hàng từ Courier cũng cần quyền xem hàng lấy về trạm.</strong>}
         </p>
+        <UnchangedSiteGrants id="workforce-revoke-unchanged" rows={afterRevoke} now={observedAt} />
         <fieldset disabled={locked}><label htmlFor="workforce-revoke-reason">Lý do thu hồi</label><textarea id="workforce-revoke-reason" aria-describedby="workforce-revoke-summary" required maxLength={500} value={revokeReason} onChange={event => setRevokeReason(event.target.value)} /><label className="ps-confirm"><input type="checkbox" required checked={revokeConfirmed} onChange={event => setRevokeConfirmed(event.target.checked)} />Xác nhận thu hồi quyền và các phiên hiện tại; giữ lịch sử quyền.</label></fieldset><button className="ap-primary" disabled={locked || !revokeReason.trim() || !revokeConfirmed}>Xác nhận thu hồi</button><button type="button" className="ap-secondary" disabled={locked} onClick={() => setRevoking(undefined)}>Đóng thu hồi</button></form>}
-      {(selected.purpose === 'OPERATIONS' || selected.purpose === 'COURIER') && selected.accountStatus === 'ACTIVE' ? <form className="ps-action" onSubmit={event => { event.preventDefault();grant(); }}><h4>Cấp quyền địa điểm</h4><fieldset disabled={locked}><label htmlFor="workforce-site">Mã Station/Hub</label><input id="workforce-site" required maxLength={36} autoComplete="off" value={siteId} onChange={event => setSiteId(event.target.value)} /><label htmlFor="workforce-permission">Quyền được cấp</label><select id="workforce-permission" value={permission} onChange={event => setPermission(event.target.value as typeof permission)}>{workforcePermissionsForPurpose(selected.purpose).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select><label htmlFor="workforce-from">Hiệu lực từ</label><input id="workforce-from" required type="datetime-local" step="1" value={effectiveFrom} onChange={event => setEffectiveFrom(event.target.value)} /><label htmlFor="workforce-to">Hiệu lực đến</label><input id="workforce-to" required type="datetime-local" step="1" value={effectiveTo} onChange={event => setEffectiveTo(event.target.value)} /><label htmlFor="workforce-site-reason">Lý do cấp quyền</label><textarea id="workforce-site-reason" aria-describedby={validGrant ? 'workforce-grant-summary' : undefined} required maxLength={500} value={siteReason} onChange={event => setSiteReason(event.target.value)} /></fieldset>
+      {(selected.purpose === 'OPERATIONS' || selected.purpose === 'COURIER') && selected.accountStatus === 'ACTIVE' ? <form className="ps-action" onSubmit={event => { event.preventDefault();grant(); }}><h4>Cấp quyền địa điểm</h4><fieldset disabled={locked}><label htmlFor="workforce-site">Mã Station/Hub</label><input id="workforce-site" aria-invalid={!!duplicate} aria-describedby={duplicate ? 'workforce-duplicate' : undefined} required maxLength={36} autoComplete="off" value={siteId} onChange={event => setSiteId(event.target.value)} /><label htmlFor="workforce-permission">Quyền được cấp</label><select id="workforce-permission" value={permission} onChange={event => setPermission(event.target.value as typeof permission)}>{workforcePermissionsForPurpose(selected.purpose).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select><label htmlFor="workforce-from">Hiệu lực từ</label><input id="workforce-from" required type="datetime-local" step="1" value={effectiveFrom} onChange={event => setEffectiveFrom(event.target.value)} /><label htmlFor="workforce-to">Hiệu lực đến</label><input id="workforce-to" required type="datetime-local" step="1" value={effectiveTo} onChange={event => setEffectiveTo(event.target.value)} /><label htmlFor="workforce-site-reason">Lý do cấp quyền</label><textarea id="workforce-site-reason" aria-describedby={validGrant ? 'workforce-grant-summary' : undefined} required maxLength={500} value={siteReason} onChange={event => setSiteReason(event.target.value)} /></fieldset>
+        {duplicate && <p className="ap-error" role="alert" id="workforce-duplicate">
+          Chưa thể cấp trùng quyền “{workforceSitePermissions[duplicate.permission]}” tại điểm này.
+          {' '}Bản ghi chưa thu hồi. Thời hạn đến {dateText(duplicate.effectiveTo)}. Kiểm tra lịch sử quyền địa điểm trước khi tiếp tục.
+        </p>}
         {validGrant && <p id="workforce-grant-summary" style={{ overflowWrap: 'anywhere' }}>
           Cấp <strong>{workforceSitePermissions[permission]}</strong> cho {selected.displayName} ({selected.maskedEmail}) tại <code>{siteId}</code>
           <br />Từ {dateText(effectiveFrom)} đến {dateText(effectiveTo)} theo giờ địa phương
         </p>}
+        {validGrant && <UnchangedSiteGrants id="workforce-grant-unchanged" rows={retained(siteId)} now={observedAt} />}
         {effectiveFrom && effectiveTo && Date.parse(effectiveFrom) >= Date.parse(effectiveTo) &&
           <p role="alert" className="ap-error">Thời điểm kết thúc phải sau thời điểm bắt đầu.</p>}
         <p>Nhập mã địa điểm được cung cấp. Driver cần quyền xem địa điểm và đọc chuyến ở cả hai đầu, cùng chuyến thực sự được giao. Quyền của Vận hành được cấp riêng, không bao hàm nhau.</p><button className="ap-primary" disabled={locked || !validGrant || !siteReason.trim()}>Cấp quyền địa điểm</button></form> : <p>{selected.purpose === 'SUPPORT' ? 'Quyền nghiệp vụ CSKH được quản lý riêng; không cấp quyền Station/Hub tại đây.' : 'Chỉ cấp địa điểm sau khi tài khoản đã xác minh và đang hoạt động.'}</p>}

@@ -153,6 +153,29 @@ class PickupReceivingHistoryTests {
         assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.prior(null, clerk, site, input));
     }
 
+    @Test void confirmationRequiresEveryOriginalScanDigestEvenWhenTheReceiptLooksComplete() {
+        var raw = row(CONFIRM, List.of(last, first), receipt);
+        for (var label : List.of(LEFT, RIGHT)) {
+            for (var bad : List.of("null", "\"\"", "\"broken\"", "\"" + label.toUpperCase(java.util.Locale.ROOT) + "\"")) {
+                reject(raw.replace("\"" + label + "\"", bad));
+            }
+        }
+        assertEquals(new Confirmed(key, target, receipt), read(raw));
+    }
+
+    @Test void historicalLookupRejectsAnotherSelectionBeforeReturningARecordedConfirmation() {
+        var raw = row(CONFIRM, List.of(first, last), receipt);
+        for (var ids : List.of(List.of(first.id()), List.of(last.id(), randomUUID()),
+                List.of(first.id(), last.id(), randomUUID()))) {
+            var changed = new Command(key, target, ids);
+            assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.prior(raw, clerk, site, changed));
+            assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.decode(raw, clerk, site, key, target, changed));
+        }
+        var original = new Command(key, target, List.of(last.id(), first.id()));
+        assertEquals(new Recorded(new Confirmed(key, target, receipt)),
+                PickupReceivingHistory.prior(raw, clerk, site, original));
+    }
+
     @Test void confirmationPayloadOmitsActorLocationAndRawLabelsAndNormalizesOrder() {
         var input = new Command(key, target, List.of(first.id(), last.id()));
         var raw = PickupReceivingHistory.selection(input);

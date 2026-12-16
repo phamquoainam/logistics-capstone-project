@@ -1993,6 +1993,8 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] 
     'exactLabelDigestBindsScanReplayAndNeverEscapesThePrivateLookup',
     'scanPayloadCarriesNoClientTimeLocationIdentityOrRawLabel',
     'onlyExplicitAbsenceForTheOriginalKeyCanStartConfirmation',
+    'confirmationRequiresEveryOriginalScanDigestEvenWhenTheReceiptLooksComplete',
+    'historicalLookupRejectsAnotherSelectionBeforeReturningARecordedConfirmation',
     'confirmationPayloadOmitsActorLocationAndRawLabelsAndNormalizesOrder',
     'recoversOnlyTheOriginalScanOrTheFullCommittedReceipt',
     'actorSiteCommandAndOriginalTargetAreAllIndependentBindings',
