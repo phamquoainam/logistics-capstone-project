@@ -1,5 +1,8 @@
 package com.elogistic.backend.dispatch.internal.application;
 
+import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
+import com.elogistic.backend.dispatch.api.PickupStationReceiving.Reason;
+import com.elogistic.backend.dispatch.api.PickupStationReceiving.Rejected;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads.Source;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads.Target;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Confirmed;
@@ -107,7 +110,8 @@ public final class PickupReceivingCommands {
         if (prior != Absent.VERIFIED) throw unavailable();
 
         var review = PickupAssignmentReads.inspect(orders, access, dispatch, resource, command.target(), List::of, command);
-        if (review.result() != Result.SCAN_MATCH || review.facts() == null) throw unavailable();
+        if (review.result() != Result.SCAN_MATCH) throw rejected(review.result());
+        if (review.facts() == null) throw unavailable();
         var submitted = store.submit();
         if (submitted == null) throw unavailable();
         var result = exact(command, submitted.result());
@@ -131,7 +135,8 @@ public final class PickupReceivingCommands {
 
         var target = command.target();
         var inspection = PickupAssignmentReads.inspect(orders, access, dispatch, resource, target, store::lockedScans, null);
-        if (inspection.result() != Result.EXACT_SET || inspection.facts() == null) throw unavailable();
+        if (inspection.result() != Result.EXACT_SET) throw rejected(inspection.result());
+        if (inspection.facts() == null) throw unavailable();
         var facts = inspection.facts();
         var ids = facts.scans().stream().map(StationScan::id).sorted().toList();
         if (!command.scanIds().equals(ids)) throw unavailable();
@@ -156,6 +161,18 @@ public final class PickupReceivingCommands {
 
     private static boolean valid(UUID id) {
         return id != null && (id.getMostSignificantBits() != 0 || id.getLeastSignificantBits() != 0);
+    }
+
+    private static RuntimeException rejected(Result result) {
+        return switch (result) {
+            case DIFFERENT_STATION -> new ScopeChanged();
+            case STALE_PICKUP -> new Rejected(Reason.PRECONDITION_STALE);
+            case CUSTODY_MISMATCH -> new Rejected(Reason.STATE_CONFLICT);
+            case UNEXPECTED_SCAN -> new Rejected(Reason.UNEXPECTED_SCAN);
+            case DUPLICATE_SCAN -> new Rejected(Reason.DUPLICATE_SCAN);
+            case MISSING_SCAN -> new Rejected(Reason.MISSING_SCAN);
+            case SOURCE_UNAVAILABLE, SCAN_MATCH, EXACT_SET -> unavailable();
+        };
     }
 
     private static IllegalStateException unavailable() {

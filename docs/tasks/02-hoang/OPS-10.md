@@ -163,6 +163,23 @@ Bộ chọn gồm Station, yêu cầu, phân công, lần lấy hàng theo đún
 
 [Bản kiểm thử](https://github.com/phamquoainam/logistics-capstone-project/commit/728195f4b53aacd329da14d3071b36ce16db39d2) đạt 122/122 Java gồm 24 ca kiến trúc, hai kiểm tra danh mục và 117/117 ca trên bản ghép chọn lọc với [Triết](https://github.com/phamquoainam/logistics-capstone-project/commit/28d29dd6c7272481d8b04ed2881d4b8f49b394ef) và [Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/9b4aa98f5e3c3a040f4fafa0fc2666e62eb6fc82). Các bộ có ca trùng. [Triết đã tích hợp kiểm tra quyền Courier đích](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7767247060). Chưa đăng ký bean, mở HTTP, bật cờ hay nghiệm thu trên lô thật.
 
+#### Giao diện HTTP nhận Pickup cho Operations
+
+Phạm vi SOURCE/TEST dưới `/api/v1/ops/sites/{siteId}/pickup-receiving`, chỉ trong phiên Ops của nhân viên. Mặc định tắt. Chưa mở đường dẫn trên bộ lọc Operations hoặc kích hoạt target. Mọi phản hồi cần `Cache-Control: no-store`. Các trường UUID dùng dạng chuẩn chữ thường, khác UUID rỗng.
+
+| Phương thức và phần đường dẫn | Đầu vào | Kết quả 200 |
+|---|---|---|
+| GET tại đường dẫn gốc | `after` tùy chọn và `limit` từ 1 đến 50, mặc định 25 | `Page` |
+| GET `/{proofId}` | Trạm và mã proof trên đường dẫn | `Detail` |
+| GET `/{proofId}/receipt` | Trạm và mã proof trên đường dẫn | `Receipt` |
+| POST `/{proofId}/scans` | Bộ chọn, `parcelId`, `shipmentId` và `barcode` dạng `AP-P-` kèm 32 chữ số hex thường | `Scanned` |
+| POST `/{proofId}/confirm` | Bộ chọn và `scanIds` không rỗng, không trùng, đủ toàn bộ kiện | `Receipt` |
+| POST `/{proofId}/recovery` | Bộ chọn gốc và khóa lệnh gốc, chỉ đọc bằng chứng của người gửi | `Scanned` hoặc `Receipt` |
+
+Dùng [kiểu kết quả của Dispatch](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/PickupStationReceiving.java). GET cần `SITE_READ` và `PICKUP_RECEIVING_READ`. POST cần thêm `PICKUP_RECEIVING_CONFIRM`, một `Idempotency-Key` dạng UUID và một object JSON tối đa 65.536 byte. Bộ chọn gồm `stationVersion`, `request`, `assignment`, `attempt`. Ba tham chiếu cuối chỉ chứa `id` và `version`. Mỗi phiên bản là số nguyên dương an toàn cho JavaScript. ID trạm và proof chỉ lấy từ đường dẫn. Không nhận trường thừa, thông tin phiên hoặc quyền trong body.
+
+Lỗi 400 cho đầu vào sai, 401 cho phiên không hợp lệ, 403 cho thiếu quyền, 409 cho lượt quét hoặc tập kiện không khớp, 412 cho phiên bản Pickup đã cũ và 503 khi chưa thể kiểm chứng nguồn. Không tự tạo khóa mới sau lỗi không rõ kết quả. Khôi phục bằng khóa gốc và bộ chọn ban đầu.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

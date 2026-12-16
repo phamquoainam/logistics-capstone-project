@@ -334,6 +334,20 @@ class PickupAssignmentReadsTests {
         assertEquals(1, ledger.writes);
     }
 
+    @Test void distinguishDeterminateScanErrorsFromUnavailableEvidenceBeforeWriting() {
+        var ledger = new Ledger();
+        var bad = new Scan(pending.key(), target, a, originalLabel(b));
+        assertEquals("UNEXPECTED_SCAN", assertThrows(IllegalStateException.class, () -> ledger.scanOne(bad)).getMessage());
+        var partial = new Ledger();
+        partial.scans = List.of(left);
+        assertEquals("MISSING_SCAN", assertThrows(IllegalStateException.class, () -> partial.run(command)).getMessage());
+        var unknown = new Ledger();
+        unknown.scans = null;
+        assertEquals("PICKUP_COMMAND_UNAVAILABLE", assertThrows(IllegalStateException.class,
+                () -> unknown.run(command)).getMessage());
+        assertEquals(0, ledger.writes + partial.writes + unknown.writes);
+    }
+
     @Test void differentLabelOrUnbookedParcelCannotBeAcceptedAsASingleScan() {
         var ledger = new Ledger();
         ledger.response = observed;

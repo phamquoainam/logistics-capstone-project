@@ -1971,7 +1971,17 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
     'courierAndSlotMustStillMatchAtServerTime',
     'onlyVerifiedLocalOrTestPickupCanEnterThePool',
 ]
+REQUIRED[BASE + 'workflow.internal.web.PickupReceivingHttpTests'] = [
+    'scanAndConfirmUseExactVersionsAndOriginalKeyWhileRecoveryOnlyReads',
+    'malformedOrForgedScansNeverReachWorkflow',
+    'confirmationRequiresOneKeyAndANonemptyDistinctSet',
+    'listingIsBoundedAndReadsRejectBodiesAndQueryAuthority',
+    'admissionPrecedesParsingAndUnknownSourcesAreNeverEmptyOrSuccessful',
+    'selectionConflictsReturnSafeReasonsWithoutRecordingActivity',
+    'mvcRoutesReturnNoStoreAndUseTheSharedProblemEnvelope',
+]
 REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
+    'distinguishDeterminateScanErrorsFromUnavailableEvidenceBeforeWriting',
     'ordersReceivesTheLockedRequestStationAndExactReceiptOnce',
     'ordersWriterDeniesChangedActorRequestStationAndRevocationDuringAppend',
     'onlyFreshConfirmationAppendsOneExactTrackingSetOnTheOriginalTransaction',

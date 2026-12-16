@@ -27,6 +27,14 @@ public interface PickupStationReceiving {
         public Detail { parcels = List.copyOf(parcels); }
     }
 
+    /** Only determinate business rejections. Lack of evidence remains unavailable. */
+    enum Reason { UNEXPECTED_SCAN, DUPLICATE_SCAN, MISSING_SCAN, STATE_CONFLICT, PRECONDITION_STALE }
+    final class Rejected extends IllegalStateException {
+        private final Reason reason;
+        public Rejected(Reason reason) { super(reason.name()); this.reason = reason; }
+        public Reason reason() { return reason; }
+    }
+
     /** Historical results never assert who holds a parcel now. */
     sealed interface Result permits Scanned, Receipt {}
     record Scanned(UUID scanId, Binding parcel, Instant observedAt) implements Result {}
