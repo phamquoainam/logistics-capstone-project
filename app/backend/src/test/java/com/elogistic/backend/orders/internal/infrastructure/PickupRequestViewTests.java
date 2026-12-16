@@ -2,8 +2,11 @@ package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
@@ -33,6 +36,81 @@ class PickupRequestViewTests {
             assertEquals(snapshot.station().id(), station);
             if (revoked) throw new SecurityException();
         };
+    }
+
+    private static String digest(String barcode) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
+                barcode.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test void recordedScansMatchOnlyExactLabelsAndNeverReplaceRawScans() throws Exception {
+        String hash = digest(code);
+        String other = digest(PilotLabelRenderer.barcode(second.parcelId()));
+        String padded = digest(code + " ");
+        for (var p : List.of(Purpose.COLLECTION, Purpose.RECEIVING)) {
+            PickupRequestView.project(physical, access(p), p, current, this::checkSource, view -> {
+                checkRecorded(view, p, physical, first, hash);
+                checkRecorded(view, p, physical, second, other);
+                for (String wrong : new String[]{null, "", code, other, padded, hash + " ", "A".repeat(64)})
+                    assertEquals("PICKUP_SCAN_MISMATCH", assertThrows(IllegalArgumentException.class,
+                            () -> checkRecorded(view, p, physical, first, wrong)).getMessage());
+                for (Binding wrong : new Binding[]{null, new Binding(first.parcelId(), randomUUID()),
+                        new Binding(randomUUID(), booking.shipmentId())})
+                    assertThrows(IllegalArgumentException.class, () -> checkRecorded(view, p, physical, wrong, hash));
+                assertThrows(IllegalArgumentException.class, () -> {
+                    if (p == Purpose.COLLECTION) view.requireCollectionScan(physical, first, hash);
+                    else view.requireReceivingScan(physical, first, hash);
+                });
+                return null;
+            });
+        }
+    }
+
+    private static void checkRecorded(View view, Purpose purpose, Object resource, Binding parcel, String hash) {
+        if (purpose == Purpose.COLLECTION) view.requireRecordedCollectionScan(resource, parcel, hash);
+        else view.requireRecordedReceivingScan(resource, parcel, hash);
+    }
+
+    @Test void recordedChecksEnforcePurposePhysicalResourceThreadAndLifetime() throws Exception {
+        String hash = digest(code);
+        for (var p : Purpose.values()) {
+            View expired = PickupRequestView.project(physical, access(p), p, current, this::checkSource, view -> {
+                for (var operation : List.of(Purpose.COLLECTION, Purpose.RECEIVING)) {
+                    if (p != operation)
+                        assertThrows(IllegalStateException.class, () -> checkRecorded(view, operation, physical, first, hash));
+                    assertThrows(IllegalStateException.class, () -> checkRecorded(view, operation, new Object(), first, hash));
+                    CompletableFuture.runAsync(() -> assertThrows(IllegalStateException.class,
+                            () -> checkRecorded(view, operation, physical, first, hash))).join();
+                }
+                return view;
+            });
+            assertThrows(IllegalStateException.class, () -> expired.requireRecordedCollectionScan(physical, first, hash));
+            assertThrows(IllegalStateException.class, () -> expired.requireRecordedReceivingScan(physical, first, hash));
+        }
+    }
+
+    @Test void recordedChecksRejectChangedAuthorityOrSourceBeforeReturning() throws Exception {
+        String hash = digest(code);
+        for (var p : List.of(Purpose.COLLECTION, Purpose.RECEIVING)) {
+            for (boolean revoke : List.of(true, false)) {
+                int[] checks = {0};
+                Access authority = (resource, purpose, request, station) -> {
+                    access(p).requireCurrent(resource, purpose, request, station);
+                    if (++checks[0] == 3 && revoke) throw new SecurityException();
+                };
+                Runnable source = () -> {
+                    if (checks[0] == 3) throw new IllegalStateException("STALE");
+                };
+                Class<? extends RuntimeException> failure = revoke ? SecurityException.class : IllegalStateException.class;
+                assertThrows(failure, () ->
+                        PickupRequestView.project(physical, authority, p, current, source, view -> {
+                            checkRecorded(view, p, physical, first, hash);
+                            fail("A stale digest check returned to Dispatch");
+                            return null;
+                        }));
+                assertEquals(3, checks[0]);
+            }
+        }
     }
 
     @Test void verifiedCollectionMatchesBothOriginalLabelsBeforeCustody() {
@@ -72,6 +150,8 @@ class PickupRequestViewTests {
         };
         assertThrows(IllegalStateException.class, () -> old.requireCollectionScan(physical, first, code));
         assertThrows(IllegalStateException.class, () -> old.requireReceivingScan(physical, first, code));
+        assertThrows(IllegalStateException.class, () -> old.requireRecordedCollectionScan(physical, first, code));
+        assertThrows(IllegalStateException.class, () -> old.requireRecordedReceivingScan(physical, first, code));
     }
 
     @Test void receivingMatchesExactBookingLabelsWithoutUsingCollectionAuthority() {

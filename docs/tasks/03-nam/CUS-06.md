@@ -172,6 +172,13 @@ Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
   `View.requireReceivingScan` khi Station nhận hàng. Truyền đúng resource
   và cặp kiện/vận đơn dự kiến. Dispatch đối chiếu quyền, nguồn, thời điểm,
   tập scan và chống trùng. Không tạo lại mã từ UUID thay cho thao tác quét.
+- Khi đọc lại lượt quét đã lưu, Dispatch truyền SHA-256 của mã gốc UTF-8
+  (64 ký tự hex thường) vào `View.requireRecordedCollectionScan` cho Courier
+  hoặc `View.requireRecordedReceivingScan` cho trạm. Orders kiểm nhãn theo
+  đúng cặp kiện/vận đơn trong callback tương ứng, không trả mã nhãn.
+  Digest khớp chỉ xác nhận nhãn. Dispatch phải kiểm tra riêng nguồn lượt quét,
+  người thực hiện, phân công, thời điểm và toàn bộ tập kiện trước khi xác nhận.
+  Không dùng lượt quét của Courier thay lượt quét tại trạm.
 
 ## 8. Implementation plan & Docker Compose
 
