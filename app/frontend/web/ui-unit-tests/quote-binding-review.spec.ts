@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { businessToolsFixture, toolsQuote, toolsId } from './support/business-tools-fixture';
+import { businessToolsFixture, toolsQuote, toolsId, toolsItem } from './support/business-tools-fixture';
 import { organizationA } from './support/business-fixture';
 
 const base = '/merchant/' + organizationA;
@@ -58,4 +58,42 @@ test('lost Business quote recovery keeps the original key until the exact route 
   expect(reads).toHaveLength(2);
   expect(reads[0].path).toBe(reads[1].path);
   expect(api.calls.filter(c => c.path.endsWith('/quotes') && c.method === 'POST')).toHaveLength(1);
+});
+
+test('Business recovery rejects a mismatched booking without losing the original key', async ({ page, context }) => {
+  const api = await businessToolsFixture(context);
+  const saved = toolsQuote();
+  api.quotes.set(saved.quote.id, saved);
+  const record = toolsItem().record;
+  const writes: string[] = [], reads: string[] = [];
+  await page.route('**/bookings', route => {
+    writes.push(route.request().headers()['idempotency-key']);
+    return route.abort('connectionfailed');
+  });
+  await page.route('**/shipping-booking-receipts/*', route => {
+    reads.push(route.request().url().split('/').at(-1)!);
+    return route.fulfill({ json: { targetId: record.shipment.id, outcome: 'COMMITTED' }, headers: { 'Cache-Control': 'no-store' } });
+  });
+  let result = record;
+  await page.route('**/shipments/' + record.shipment.id, route => route.fulfill({
+    json: result, headers: { ETag: '"v1"', 'Cache-Control': 'no-store' },
+  }));
+  await page.goto(base + '/create?draft=' + saved.quote.preparationId + '&step=review&quote=' + saved.quote.id);
+  await page.getByLabel(/^Tôi xác nhận chỉ khai hàng thông thường/).check();
+  const confirm = page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng' });
+  const recover = page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true });
+  await confirm.click();
+  const shipment = record.shipment;
+  for (const change of [{ creatorAccountId: toolsId(83) }, { preparationVersion: 2 }]) {
+    result = { ...record, shipment: { ...shipment, ...change, quote: { ...shipment.quote, ...change } } };
+    await recover.click();
+    await expect(recover).toBeEnabled();
+    await expect(page.getByText(/Chưa xác nhận được kết quả/)).toBeVisible();
+    await expect(confirm).toBeDisabled();
+  }
+  result = record;
+  await recover.click();
+  await expect(page).toHaveURL(base + '/shipments/' + shipment.id);
+  expect(writes).toHaveLength(1);
+  expect(reads).toEqual([writes[0], writes[0], writes[0]]);
 });
