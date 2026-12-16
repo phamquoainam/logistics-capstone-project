@@ -191,7 +191,7 @@ class StationHandbackReviewTests {
         return check(original, orders.current, Map.of(), true, false);
     }
 
-    private final class Journal implements History {
+    private final class Journal implements ConfirmationStore {
         final Revision revision = new Revision(randomUUID(), 1);
         final Target target = new Target(station, 3, clerk, revision, confirmationId);
         final Expected expected = new Expected(held, movement, initialAttempt.id(), initialAttempt.version(), original);
@@ -218,6 +218,141 @@ class StationHandbackReviewTests {
             return StationHandbackReview.recover(scope(), selected, command, List.of(ids), this, tx);
         }
         Receipt retry() { return recover(target, key, scan.id()); }
+        KeyState state = KeyState.RECORDED;
+        int writes;
+        boolean moved, denied, missingConfirmation, cod;
+        private final Requests requests = new Requests(new HandbackRequestReads.Current(selected, Map.of(b,
+                refusal(original, 1, initialAttempt, first))));
+
+        @Override public KeyState lockKey(Target destination, UUID command) {
+            assertEquals(target, destination);
+            assertEquals(key, command);
+            return state;
+        }
+        @Override public void requireCurrent(Object resource, Target destination) {
+            assertSame(tx, resource);
+            assertEquals(target, destination);
+            if (denied && physicalReads > 0) throw new ScopeChanged();
+        }
+        @Override public Committed lockCurrent(Revision selectedId, UUID confirmed) {
+            assertTrue(requests.inside);
+            assertEquals(revision, selectedId);
+            assertEquals(confirmation.id(), confirmed);
+            locks++;
+            if (missingConfirmation) return null;
+            return cod ? new Committed(selected, false, confirmation) : courier;
+        }
+        @Override public Physical lockPhysical(Target destination, List<UUID> ids) {
+            assertTrue(requests.inside);
+            assertEquals(target, destination);
+            physicalReads++;
+            var fact = new ParcelFact(b, new Present<>(original), new None<>());
+            var holder = new Current(fact, driver, moved ? randomUUID() : movement, held);
+            return new Physical(List.of(holder), List.of(scan), Map.of(), observedAt);
+        }
+        @Override public void record(Target destination, UUID command, Committed confirmed, Physical physical) {
+            assertFalse(requests.inside);
+            assertEquals(KeyState.VERIFIED_UNUSED, state);
+            assertEquals(target, destination);
+            assertEquals(key, command);
+            assertSame(courier, confirmed);
+            assertEquals(List.of(scan), physical.scans());
+            writes++;
+            state = KeyState.RECORDED;
+        }
+        Receipt confirm(List<UUID> selectedIds) {
+            return StationHandbackReview.confirm(scope(), target, key, selectedIds, this, requests, requests,
+                    orders, (resource, item) -> {
+                        assertSame(tx, resource);
+                        assertEquals(release(original), item);
+                    }, tx);
+        }
+        Receipt submit() { return confirm(List.of(scan.id())); }
+    }
+
+    private Journal fresh() {
+        orders.current = refusal(original, 1, initialAttempt, first);
+        var journal = new Journal();
+        journal.state = KeyState.VERIFIED_UNUSED;
+        return journal;
+    }
+
+    @Test void stationRecordsOnlyTheDesignatedSubsetAndReplaysWithoutReadingNewHolders() {
+        var journal = fresh();
+        assertEquals(journal.receipt, journal.submit());
+        journal.moved = true;
+        journal.missingConfirmation = true;
+        orders.missing = true;
+        assertEquals(journal.receipt, journal.submit());
+        assertEquals(1, journal.writes);
+        assertEquals(1, physicalReads);
+        assertEquals(1, designationReads);
+        assertEquals(1, locks);
+        assertEquals(2, journal.reads);
+    }
+
+    @Test void unknownKeyAndMissingArchivedReceiptNeverBecomeNewConfirmations() {
+        var journal = fresh();
+        journal.state = KeyState.UNAVAILABLE;
+        assertThrows(IllegalStateException.class, journal::submit);
+        journal.state = null;
+        assertThrows(IllegalStateException.class, journal::submit);
+        journal.state = KeyState.RECORDED;
+        journal.row = null;
+        assertThrows(IllegalStateException.class, journal::submit);
+        assertEquals(0, journal.writes);
+        assertEquals(0, designationReads);
+        assertEquals(0, physicalReads);
+    }
+
+    @Test void anExactLoadCannotSubstituteForTheClerksOriginalScanSelection() {
+        var journal = fresh();
+        for (var ids : List.of(List.of(randomUUID()), List.of(journal.scan.id(), randomUUID()),
+                List.of(journal.scan.id(), journal.scan.id()), List.of(new UUID(0, 0)))) {
+            assertThrows(IllegalStateException.class, () -> journal.confirm(ids));
+        }
+        assertEquals(0, journal.writes);
+        assertEquals(0, journal.reads);
+    }
+
+    @Test void changedHolderOrMissingCourierOrNonCodProofStopsBeforeStationWrite() {
+        var journal = fresh();
+        journal.missingConfirmation = true;
+        assertThrows(IllegalStateException.class, journal::submit);
+        journal.missingConfirmation = false;
+        journal.cod = true;
+        assertThrows(IllegalStateException.class, journal::submit);
+        assertEquals(0, physicalReads);
+        journal.cod = false;
+        journal.moved = true;
+        assertThrows(IllegalStateException.class, journal::submit);
+        assertEquals(1, physicalReads);
+        assertEquals(0, journal.writes);
+    }
+
+    @Test void lostRightsAndExpiredViewsCannotSubmitEvenWithMatchingScans() {
+        var journal = fresh();
+        operation = Operation.HANDBACK_READ;
+        assertThrows(ScopeChanged.class, journal::submit);
+        operation = Operation.HANDBACK_CONFIRM;
+        journal.denied = true;
+        assertThrows(ScopeChanged.class, journal::submit);
+        journal.denied = false;
+        lostView = true;
+        assertThrows(ScopeChanged.class, journal::submit);
+        assertEquals(0, journal.writes);
+    }
+
+    @Test void receiptReadBackMustPreserveLockedScanTimeAndFollowObservation() {
+        var journal = fresh();
+        var replaced = new Scan(journal.scan.id(), confirmationId, station, clerk, b, scannedAt.plusSeconds(1));
+        journal.row = new Archived(journal.selected, journal.courier, List.of(replaced), journal.receipt);
+        assertThrows(IllegalStateException.class, journal::submit);
+        assertEquals(1, journal.writes);
+        var early = fresh();
+        observedAt = observedAt.plusSeconds(1);
+        assertThrows(IllegalStateException.class, early::submit);
+        assertEquals(1, early.writes);
     }
 
     @Test void recoversOnlyTheOriginalHandbackWithoutRequiringLiveCourierPossession() {

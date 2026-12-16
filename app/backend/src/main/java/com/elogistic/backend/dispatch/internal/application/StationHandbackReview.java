@@ -62,21 +62,90 @@ public final class StationHandbackReview {
         Archived original(UUID key);
     }
 
+    /** Private transaction only. A missing response or an empty history is not proof of an unused key. */
+    public enum KeyState { VERIFIED_UNUSED, RECORDED, UNAVAILABLE }
+
+    public interface ConfirmationStore extends History, CourierSource {
+        /** Lock the actor and operation key before checking history, through commit. */
+        KeyState lockKey(Target target, UUID key);
+        /** Resolve persisted Station scans, delivery state and holders under the same lock. */
+        Physical lockPhysical(Target target, List<UUID> scanIds);
+        /** Persist one receipt and its movement atomically. Any error must roll back the whole caller transaction. */
+        void record(Target target, UUID key, Committed courier, Physical observed);
+    }
+
+    /**
+     * Within the existing admitted transaction. Publish only after commit. Replay never reads current custody
+     * or reapplies a movement. No HTTP input, DB adapter or authority is provided by this operation.
+     */
+    public static StationHandback.Receipt confirm(StationReceivingScope scope, Target target, UUID key,
+                                                 List<UUID> scanIds, ConfirmationStore store,
+                                                 HandbackRequestReads requests, HandbackRequestReads.Access admission,
+                                                 FailedDeliveryReads orders, FailedDeliveryReads.Access access,
+                                                 Object resource) {
+        var selected = selection(scope, target, key, scanIds, store, resource);
+        store.requireCurrent(resource, target, key);
+        var prior = store.lockKey(target, key);
+        store.requireCurrent(resource, target, key);
+        if (prior == KeyState.RECORDED) return recover(scope, target, key, selected, store, resource);
+        if (prior != KeyState.VERIFIED_UNUSED) throw unavailable();
+
+        // Keep exactly the facts that passed the review. Never resolve a new set after releasing an Orders view.
+        class Locked implements CourierSource {
+            Committed courier;
+            Physical actual;
+            @Override public void requireCurrent(Object physical, Target expected) {
+                store.requireCurrent(physical, expected);
+            }
+            @Override public Committed lockCurrent(Revision request, UUID confirmation) {
+                if (courier != null) throw unavailable();
+                courier = store.lockCurrent(request, confirmation);
+                return courier;
+            }
+            Physical read() {
+                if (actual != null) throw unavailable();
+                actual = store.lockPhysical(target, selected);
+                return actual;
+            }
+        }
+        var locked = new Locked();
+        if (check(scope, target, locked, requests, admission, orders, access, resource, locked::read) != Result.EXACT_SET
+                || locked.courier == null || locked.actual == null
+                || !selected.equals(locked.actual.scans().stream().map(Scan::id).sorted().toList())) throw unavailable();
+        store.requireCurrent(resource, target);
+        store.requireCurrent(resource, target, key);
+        store.record(target, key, locked.courier, locked.actual);
+        var saved = readOriginal(target, key, selected, store, resource);
+        if (!locked.courier.equals(saved.courier())
+                || !java.util.Set.copyOf(locked.actual.scans()).equals(java.util.Set.copyOf(saved.scans()))
+                || saved.receipt().confirmedAt().isBefore(locked.actual.observedAt())) throw unavailable();
+        return saved.receipt();
+    }
+
     /**
      * Recover the original result under current confirmation authority. There is no fallback to
      * a new submission, a live Courier holder or the latest delivery assignment on this path.
      */
     public static StationHandback.Receipt recover(StationReceivingScope scope, Target target, UUID key,
                                                  List<UUID> scanIds, History history, Object resource) {
+        var selected = selection(scope, target, key, scanIds, history, resource);
+        return readOriginal(target, key, selected, history, resource).receipt();
+    }
+
+    private static List<UUID> selection(StationReceivingScope scope, Target target, UUID key, List<UUID> scanIds,
+                                        History history, Object resource) {
         if (scope == null || target == null || target.request() == null || target.confirmationId() == null
                 || target.confirmationId().equals(new UUID(0, 0)) || key == null || key.equals(new UUID(0, 0))
                 || history == null || resource == null || scanIds == null || scanIds.isEmpty()
-                || scanIds.stream().anyMatch(java.util.Objects::isNull)) throw unavailable();
+                || scanIds.stream().anyMatch(id -> id == null || id.equals(new UUID(0, 0)))) throw unavailable();
         scope.require(StationReceivingScope.Operation.HANDBACK_CONFIRM, target.clerk(), target.station(),
                 target.stationVersion());
         var selected = scanIds.stream().sorted().toList();
         if (selected.stream().distinct().count() != selected.size()) throw unavailable();
+        return selected;
+    }
 
+    private static Archived readOriginal(Target target, UUID key, List<UUID> selected, History history, Object resource) {
         history.requireCurrent(resource, target, key);
         var row = history.original(key);
         history.requireCurrent(resource, target, key);
@@ -91,7 +160,7 @@ public final class StationHandbackReview {
                 || !selected.equals(row.scans().stream().map(Scan::id).sorted().toList())
                 || !sameSelection(row.designated(), original.request())) throw unavailable();
         history.requireCurrent(resource, target, key);
-        return row.receipt();
+        return row;
     }
 
     // Both owners canonicalize by parcel ID. Compare the release and failed attempt, not just set size.
