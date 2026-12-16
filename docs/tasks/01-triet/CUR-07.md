@@ -177,6 +177,25 @@ Trước commit, bên giữ giao dịch phải kiểm lại phiên, các bản c
 
 Đây là bước chuẩn bị trên thiết bị, chưa có nguồn cấp lý do trong ứng dụng đang chạy. Không lưu bản nháp, gửi lệnh, xác minh liên hệ, ghi attempt hay chuyển custody. Chỉ nối thao tác ghi sau khi Orders và IAM cung cấp hợp đồng và quyền tương ứng.
 
+### Xác nhận phía Courier trước khi trạm nhận · 17/12/2026 · SOURCE/TEST
+
+Triết phụ trách [CourierHandback](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/CourierHandback.java).
+Trong giao dịch có quyền COURIER_HANDBACK, `confirm` so khớp toàn bộ chỉ định do Orders cấp với
+[HandbackRequestReads của Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/822640d195e963f844cb3c59aace508334befa95).
+Chỉ định gốc giữ phiên bản yêu cầu, Station, vận đơn, Courier và lịch sử của từng kiện.
+Phải có xác nhận chủ động và khóa gốc. Không nhận dữ liệu quyết định, phiên bản lịch sử hoặc người giữ do Mobile khai báo.
+Khi một kiện đã giao, chỉ kiện còn lại được chỉ định mới thuộc tập bàn giao. Với lần giao thứ hai,
+kiểm cả phân công mới và biên nhận xuất gốc. Chặn khi thiếu nguồn, có POD đã nhận hoặc có terminal.
+
+Sau commit thành công, phía trạm đọc lại `StationHandbackReview.Committed` theo revision và mã xác nhận
+qua [CourierSource của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/blob/67e72f0abf9ef00f0bea3bd42ba9df8a633af365/app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/StationHandbackReview.java#L38-L53).
+Phía Courier gọi `recover` để kiểm quyền và đọc bản gốc kể cả sau khi trạm đã nhận. Thiếu lịch sử hoặc không xác minh được khóa thì dừng.
+Xác nhận của Courier chưa chuyển custody. Trạm phải xác minh độc lập, quét đủ kiện và commit movement cùng biên nhận.
+
+[Ca kiểm liên thông](../../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/application/CourierHandbackTests.java)
+dùng nguồn thử trong tiến trình. Chưa đăng ký adapter lưu trữ, API, IAM hoặc mở quyền.
+Cần chỉ định bền vững của Orders, kiểm tra độc lập đến commit, giao dịch PostgreSQL và luồng Mobile cùng trạm trước nghiệm thu.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

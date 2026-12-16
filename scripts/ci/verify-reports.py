@@ -2179,6 +2179,19 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
     'legacyNoneAndEmptyAttestationDoNotRequireCompletionStorage',
 ]
 
+REQUIRED[BASE + 'dispatch.internal.application.CourierHandbackTests'] = [
+    'onlyDesignatedFailureReachesStationAndStillRequiresStationScans',
+    'originalKeyReadsAfterCustodyChangeButNeverWithChangedHistoryActorOrKey',
+    'unconfirmedUnknownKeyOrMissingReceiptCannotBeginANewConfirmation',
+    'changedDesignationOrMissingIndependentContactEvidenceBlocksConfirmation',
+    'neverConfirmCodDeliveredForeignOrIncompletePossession',
+    'acceptedPodOrWrongCompletionCannotHideBehindTerminalNone',
+    'revokedScopeBetweenPhysicalReadAndAppendStopsTheCommand',
+    'changedAuthorityAfterAppendMustAbortTheTransaction',
+    'corruptConfirmationIdOnReadbackCannotReachStation',
+    'secondAttemptRequiresOriginalReleaseButNotPossessionOfDeliveredSibling',
+]
+
 REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
     'secondAssignmentUsesOriginalMovementOnlyForTheExactUnfinishedParcel',
     'receiptMustMatchTheEntireArchivedLoadAndBothConfirmations',

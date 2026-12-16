@@ -1,0 +1,339 @@
+package com.elogistic.backend.dispatch.internal.application;
+
+import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
+import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.*;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.api.DeliveryReattemptLink;
+import com.elogistic.backend.dispatch.api.LinehaulHandover;
+import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
+import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
+import com.elogistic.backend.dispatch.internal.application.CourierHandback.*;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.*;
+import com.elogistic.backend.dispatch.internal.domain.StationHandback;
+import com.elogistic.backend.orders.api.CourierDeliveryCompletions.Detail;
+import com.elogistic.backend.orders.api.CourierDeliveryCompletions.Reference;
+import com.elogistic.backend.orders.api.TerminalDeliveryFacts.State;
+import com.elogistic.backend.orders.api.FailedDeliveryReads;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.HandbackRequestReads;
+import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import com.elogistic.backend.orders.api.HandbackRequestReads.Item;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+
+import static com.elogistic.backend.orders.api.FailedDeliveryReads.ContactOutcome.*;
+import static com.elogistic.backend.orders.api.FailedDeliveryReads.SiteVerification.NOT_VERIFIED;
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** In-process owner ports. No DB, session, custody change or genuine confirmation. */
+class CourierHandbackTests {
+    private final Object tx = new Object();
+    private final Instant now = Instant.parse("2026-12-16T08:10:00Z");
+    private final UUID driver = randomUUID(), clerk = randomUUID(), site = randomUUID(), shipment = randomUUID();
+    private final UUID movement = randomUUID(), key = randomUUID(), confirmation = randomUUID();
+    private final Binding a = new Binding(randomUUID(), shipment), b = new Binding(randomUUID(), shipment);
+    private final Revision request = revision(), station = new Revision(site, 3), history = revision();
+    private final ActiveAssignment initial = new ActiveAssignment(randomUUID(), driver, site, 1);
+    private final ActiveAssignment next = new ActiveAssignment(randomUUID(), driver, site, 1);
+    private final Revision attempt = revision();
+    private AttemptEvidence evidence = failed(initial, 1);
+    private Designation selected = designation(evidence, history);
+    private final Identity identity = new Identity();
+    private final StationReceivingScope courier = StationReceivingScope.courier("TEST", identity, tx, initial,
+            grant(driver, "SITE_READ", "DELIVERY_HANDBACK_CONFIRM"));
+    private final StationReceivingScope ops = StationReceivingScope.ops(StationReceivingScope.Operation.HANDBACK_CONFIRM,
+            "TEST", new Identity() { public UUID accountId() { return clerk; } }, tx, site,
+            grant(clerk, "SITE_READ", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
+    private final Requests requests = new Requests();
+    private final Orders orders = new Orders();
+    private final Memory store = new Memory();
+    private boolean revoked;
+    private int reads;
+    private Locked locked = new Locked(now, true, Map.of(b, held(initial)), Map.of());
+
+    private static Revision revision() { return new Revision(randomUUID(), 1); }
+    private class Identity implements DeliveryAssignments.CourierAccess, LinehaulHandover.OpsAccess {
+        final UUID session = randomUUID(), requestId = randomUUID();
+        public UUID sessionId() { return session; }
+        public UUID requestId() { return requestId; }
+        public long securityVersion() { return 1; }
+        public UUID accountId() { return driver; }
+        public void requireCurrent(Object resource) {
+            assertSame(tx, resource);
+            if (revoked) throw new ScopeChanged();
+        }
+    }
+
+    private StationReceivingScope.Station grant(UUID actor, String... permissions) {
+        var grants = List.of(permissions).stream().map(name -> new Grant(randomUUID(), actor, site, name, "ACTIVE",
+                now.minusSeconds(120), now.plusSeconds(120), 1)).toList();
+        return new StationReceivingScope.Station("TEST", site, 3, now, grants);
+    }
+
+    private Release release(ActiveAssignment assignment) {
+        return new Release(b, new Revision(assignment.id(), assignment.version()), driver, movement, 5);
+    }
+    private FailedDeliveryReads.Source source() {
+        return new FailedDeliveryReads.Source(history, DeliveryReattemptLink.POLICY, 2);
+    }
+    private AttemptEvidence failed(ActiveAssignment assignment, int count) {
+        var failure = new FailedDeliveryReads.Failed(release(assignment), source(), count, attempt,
+                new FailedDeliveryReads.NoDecision());
+        return new AttemptEvidence(failure, FailedDeliveryReads.Reason.REFUSED,
+                FailedDeliveryReads.VerifiedContact.verify(RECIPIENT_REFUSED, NOT_VERIFIED), true, now.minusSeconds(5));
+    }
+    private Designation designation(AttemptEvidence proof, Revision revision) {
+        return new Designation(request, station, shipment, driver,
+                List.of(new Item(proof.failure().release(), attempt, revision)));
+    }
+    private StationHandback.Current held(ActiveAssignment active) {
+        return new StationHandback.Current(new ParcelFact(b, new Present<>(active), new None<>()),
+                driver, movement, new DeliveryAssignments.Item(b, 5));
+    }
+    private Command command() { return new Command(key, selected, true); }
+
+    private final class Requests implements HandbackRequestReads, HandbackRequestReads.Access {
+        boolean inside;
+        int stationChecks;
+        public void requireCurrent(Object resource, Revision ref) {
+            identity.requireCurrent(resource);
+            assertEquals(request, ref);
+        }
+        public void requireDesignation(Object resource, Designation d) {
+            requireCurrent(resource, d.request());
+            assertTrue(inside);
+            assertEquals(selected, d);
+        }
+        public void requireStationScan(Object resource, Designation d) {
+            requireDesignation(resource, d);
+            stationChecks++;
+        }
+        public <T> T read(Access access, Revision ref, Function<View,T> projection) {
+            access.requireCurrent(tx, ref);
+            reads++;
+            inside = true;
+            try {
+                access.requireDesignation(tx, selected);
+                return projection.apply(new View() {
+                    public Result result() { return new Current(selected, Map.of(b, evidence)); }
+                    public void requireCurrent(Object resource) { access.requireDesignation(resource, selected); }
+                    public void requireRecordedStationScan(Object resource, Binding expected, String digest) {
+                        access.requireStationScan(resource, selected);
+                        assertEquals(b, expected);
+                        assertEquals("b".repeat(64), digest);
+                    }
+                });
+            } finally { inside = false; }
+        }
+    }
+    private final class Orders implements FailedDeliveryReads, FailedDeliveryReads.Access {
+        boolean missing;
+        public void requireCurrent(Object resource, Release item) {
+            assertTrue(requests.inside);
+            identity.requireCurrent(resource);
+            assertEquals(evidence.failure().release(), item);
+        }
+        public <T> T read(Access access, Release item, Function<View,T> projection) {
+            access.requireCurrent(tx, item);
+            return projection.apply(new View() {
+                public Result result() { return CourierHandbackTests.this.evidence.failure(); }
+                public Optional<AttemptEvidence> evidence() {
+                    return missing ? Optional.empty() : Optional.of(CourierHandbackTests.this.evidence);
+                }
+                public void requireCurrent(Object resource) { access.requireCurrent(resource, item); }
+            });
+        }
+    }
+
+    private final class Memory implements Store, CourierSource {
+        KeyState state = KeyState.VERIFIED_UNUSED;
+        int writes;
+        Saved saved;
+        Runnable afterLock = () -> {};
+        Runnable afterWrite = () -> {};
+        Map<Binding, Detail> override;
+        public Map<Binding, Detail> lockCompletions(Command target) {
+            var ref = evidence.failure().release().assignment();
+            return override != null ? override
+                    : Map.of(b, new Detail(new Reference(ref.id(), ref.version()), b, 1, State.NONE, null, null));
+        }
+        public void requireCurrent(Object resource, Command target) { identity.requireCurrent(resource); }
+        public void requireCurrent(Object resource, Target target) { identity.requireCurrent(resource); }
+        public KeyState lock(Command target) { return state; }
+        public Saved original(Command target) { return saved; }
+        public Locked lockPhysical(Command target) { afterLock.run(); return locked; }
+        public UUID record(Command target, StationHandback.Request request, Instant at) {
+            assertTrue(requests.inside);
+            assertEquals(now, at);
+            assertEquals(1, ++writes);
+            var result = new StationHandback.Confirmation(confirmation, request, driver, at);
+            saved = new Saved(target.key(), new Committed(target.original(), true, result));
+            state = KeyState.RECORDED;
+            afterWrite.run();
+            return confirmation;
+        }
+        public Committed lockCurrent(Revision ref, UUID id) {
+            assertEquals(request, ref);
+            assertEquals(confirmation, id);
+            return saved.courier();
+        }
+    }
+
+    private Committed confirm() {
+        return CourierHandback.confirm(courier, command(), store, requests, requests, orders, orders, tx);
+    }
+
+    private StationHandback.Result stationReview(List<StationHandback.Scan> scans) {
+        return StationHandbackReview.check(ops, new Target(site, 3, clerk, request, confirmation),
+                store, requests, requests, orders, orders, tx,
+                () -> new Physical(List.copyOf(locked.held().values()), scans, locked.retries(), now.plusSeconds(5)));
+    }
+
+    @Test void onlyDesignatedFailureReachesStationAndStillRequiresStationScans() {
+        var committed = confirm();
+        assertEquals(confirmation, committed.confirmed().id());
+        assertEquals(selected, committed.original());
+        assertEquals(List.of(b), committed.confirmed().request().items().stream()
+                .map(item -> item.released().binding()).toList());
+        assertEquals(0, requests.stationChecks);
+        assertEquals(StationHandback.Result.SCAN_MISMATCH, stationReview(List.of()));
+        var scan = new StationHandback.Scan(randomUUID(), confirmation, site, clerk, b, now.plusSeconds(1), "b".repeat(64));
+        assertEquals(StationHandback.Result.EXACT_SET, stationReview(List.of(scan)));
+        assertTrue(requests.stationChecks > 0);
+        assertEquals(1, store.writes);
+    }
+
+    @Test void originalKeyReadsAfterCustodyChangeButNeverWithChangedHistoryActorOrKey() {
+        var saved = confirm();
+        locked = null;
+        assertEquals(saved, confirm());
+        assertEquals(saved, CourierHandback.recover(courier, command(), store, tx));
+        assertThrows(IllegalStateException.class, () -> CourierHandback.recover(courier,
+                new Command(randomUUID(), selected, true), store, tx));
+        assertThrows(IllegalStateException.class, () -> CourierHandback.recover(courier,
+                new Command(key, designation(evidence, revision()), true), store, tx));
+        assertThrows(ScopeChanged.class, () -> CourierHandback.recover(ops, command(), store, tx));
+        revoked = true;
+        assertThrows(ScopeChanged.class, this::confirm);
+        assertEquals(1, reads);
+        assertEquals(1, store.writes);
+    }
+
+    @Test void unconfirmedUnknownKeyOrMissingReceiptCannotBeginANewConfirmation() {
+        assertThrows(IllegalArgumentException.class, () -> new Command(key, selected, false));
+        assertThrows(IllegalArgumentException.class, () -> new Command(new UUID(0, 0), selected, true));
+        store.state = KeyState.UNAVAILABLE;
+        assertThrows(IllegalStateException.class, this::confirm);
+        store.state = KeyState.RECORDED;
+        assertThrows(IllegalStateException.class, this::confirm);
+        assertEquals(0, reads);
+        assertEquals(0, store.writes);
+    }
+
+    @Test void changedDesignationOrMissingIndependentContactEvidenceBlocksConfirmation() {
+        var original = new Command(key, designation(evidence, revision()), true);
+        assertThrows(IllegalStateException.class, () -> CourierHandback.confirm(courier, original, store, requests,
+                requests, orders, orders, tx));
+        orders.missing = true;
+        assertThrows(IllegalStateException.class, this::confirm);
+        assertEquals(0, store.writes);
+    }
+
+    @Test void neverConfirmCodDeliveredForeignOrIncompletePossession() {
+        var current = held(initial);
+        var terminal = new ParcelFact(b, new Present<>(initial), new Present<>(new Delivered(randomUUID(), randomUUID(), now)));
+        for (var invalid : List.of(new Locked(now, false, Map.of(b, current), Map.of()),
+                new Locked(now, true, Map.of(), Map.of()),
+                new Locked(now, true, Map.of(a, current, b, current), Map.of()),
+                new Locked(now.minusSeconds(60), true, Map.of(b, current), Map.of()))) {
+            locked = invalid;
+            assertThrows(IllegalStateException.class, this::confirm);
+        }
+        for (var invalid : List.of(held(next), new StationHandback.Current(terminal, driver, movement, current.held()),
+                new StationHandback.Current(current.delivery(), randomUUID(), movement, current.held()),
+                new StationHandback.Current(current.delivery(), driver, randomUUID(), current.held()),
+                new StationHandback.Current(current.delivery(), driver, movement, new DeliveryAssignments.Item(b, 6)))) {
+            locked = new Locked(now, true, Map.of(b, invalid), Map.of());
+            assertThrows(IllegalStateException.class, this::confirm);
+        }
+        assertEquals(0, store.writes);
+    }
+
+    @Test void acceptedPodOrWrongCompletionCannotHideBehindTerminalNone() {
+        var ref = new Reference(initial.id(), initial.version());
+        store.override = Map.of();
+        assertThrows(IllegalStateException.class, this::confirm);
+        for (var invalid : List.of(new Detail(ref, b, 1, State.NONE, randomUUID(), null),
+                new Detail(ref, a, 1, State.NONE, null, null),
+                new Detail(new Reference(next.id(), 1), b, 1, State.NONE, null, null),
+                new Detail(ref, b, 1, State.DELIVERED, randomUUID(), now))) {
+            store.override = Map.of(b, invalid);
+            assertThrows(IllegalStateException.class, this::confirm);
+        }
+        assertEquals(0, store.writes);
+    }
+
+    @Test void revokedScopeBetweenPhysicalReadAndAppendStopsTheCommand() {
+        store.afterLock = () -> revoked = true;
+        assertThrows(ScopeChanged.class, this::confirm);
+        assertEquals(0, store.writes);
+    }
+
+    @Test void changedAuthorityAfterAppendMustAbortTheTransaction() {
+        store.afterWrite = () -> revoked = true;
+        assertThrows(ScopeChanged.class, this::confirm);
+        assertEquals(1, store.writes);
+    }
+
+    @Test void corruptConfirmationIdOnReadbackCannotReachStation() {
+        store.afterWrite = () -> {
+            var original = store.saved.courier().confirmed();
+            var replaced = new StationHandback.Confirmation(randomUUID(), original.request(), driver, now);
+            store.saved = new Saved(key, new Committed(selected, true, replaced));
+        };
+        assertThrows(IllegalStateException.class, this::confirm);
+        assertEquals(1, store.writes);
+    }
+
+    @Test void secondAttemptRequiresOriginalReleaseButNotPossessionOfDeliveredSibling() {
+        evidence = failed(next, 2);
+        selected = designation(evidence, history);
+        locked = new Locked(now, true, Map.of(b, held(next)), Map.of());
+        assertThrows(IllegalStateException.class, this::confirm);
+        var firstAttempt = revision();
+        var decision = new FailedDeliveryReads.Decision(revision(), firstAttempt, FailedDeliveryReads.Kind.REATTEMPT_APPROVED);
+        var first = new FailedDeliveryReads.Failed(release(initial), source(), 1, firstAttempt, decision);
+        var proof = new AttemptEvidence(first, FailedDeliveryReads.Reason.RECIPIENT_RESCHEDULED,
+                FailedDeliveryReads.VerifiedContact.verify(RECIPIENT_REQUESTED_RESCHEDULE, NOT_VERIFIED),
+                true, now.minusSeconds(80));
+        var opsKey = randomUUID();
+        var link = new DeliveryReattemptLink(next, now.minusSeconds(65), opsKey, proof);
+        var load = new StationDeliveryRelease.Load(new StationDeliveryRelease.Reference(initial.id(), 1),
+                site, driver, List.of(new DeliveryAssignments.Item(a, 7), new DeliveryAssignments.Item(b, 4)));
+        var original = new StationDeliveryRelease.Workspace(load, StationDeliveryRelease.Side.OPS,
+                new StationDeliveryRelease.Progress(List.of(a.parcelId(), b.parcelId())), true, true,
+                new StationDeliveryRelease.Completed(movement, now.minusSeconds(90)), false);
+        var receipt = new StationDeliveryRelease.Receipt(opsKey, initial.id(), StationDeliveryRelease.Operation.CONFIRM, 1, true);
+        var result = new StationDeliveryRelease.Result(original, receipt);
+        var mismatched = new DeliveryReattemptLink(next, now.minusSeconds(65), randomUUID(), proof);
+        locked = new Locked(now, true, Map.of(b, held(next)), Map.of(b, new Reattempt(mismatched, load, result)));
+        assertThrows(IllegalStateException.class, this::confirm);
+        locked = new Locked(now, true, Map.of(b, held(next)), Map.of(b, new Reattempt(link, load, result)));
+        var saved = confirm();
+        var item = saved.confirmed().request().items().getFirst();
+        assertEquals(next, item.assignment());
+        assertEquals(movement, item.releaseMovementId());
+        assertEquals(5, item.released().custodyVersion());
+        var scan = new StationHandback.Scan(randomUUID(), confirmation, site, clerk, b, now.plusSeconds(1), "b".repeat(64));
+        assertEquals(StationHandback.Result.EXACT_SET, stationReview(List.of(scan)));
+    }
+}
