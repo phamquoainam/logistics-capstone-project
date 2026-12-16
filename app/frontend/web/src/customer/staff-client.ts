@@ -115,7 +115,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     if (purpose === 'FINANCE' && (!path.startsWith('finance-operations/charges') || method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     const current = await currentAccess(operator);
     const headers: Record<string, string> = { Authorization: 'Bearer ' + current.token };
-    if (purpose === 'OPERATIONS' && intake && !/^ops\/sites\/[a-f0-9-]{36}\/pickup-receiving(?:[/?]|$)/.test(path)) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
+    if (purpose === 'OPERATIONS' && intake && !/^ops\/sites\/[a-f0-9-]{36}\/(?:pickup-receiving(?:[/?]|$)|pickup-requests(?:\?|$))/.test(path)) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
     // Pickup recovery compares the original request version, even on the read-only lookup.
     if (assignment === 'pickup' || (assignment === 'delivery' && method !== 'GET' && version !== undefined)) {
       if (!Number.isSafeInteger(version) || Number(version) < 1) throw new CustomerApiError('VALIDATION_FAILED');

@@ -112,10 +112,11 @@ final class ProductionOperationalGuardTests {
         verifyNoInteractions(f.staff);
     }
 
-    @Test void pickupAssignmentOnlyAdmitsFirstAssignmentAndCommandLookup() throws Exception {
-        String base = BASE + "/pickup-requests/" + TRIP + "/assignments";
+    @Test void pickupAssignmentOnlyAdmitsPoolFirstAssignmentAndCommandLookup() throws Exception {
+        String pool = BASE + "/pickup-requests";
+        String base = pool + "/" + TRIP + "/assignments";
         String lookup = base + "/commands/" + UUID.randomUUID();
-        for (var route : List.of(new String[]{"POST", base}, new String[]{"GET", lookup})) {
+        for (var route : List.of(new String[]{"GET", pool}, new String[]{"POST", base}, new String[]{"GET", lookup})) {
             var active = new java.util.concurrent.atomic.AtomicBoolean(true);
             var f = new Fixture(true, false, active::get);
             var chain = new MockFilterChain();
@@ -133,12 +134,13 @@ final class ProductionOperationalGuardTests {
             rejected(f, route[0], route[1]);
             rejected(new Fixture(true,true), route[0], route[1]);
         }
-        for (var path : List.of(base + "/reassign", base + "/revoke", base + "/", lookup, base.replace(TRIP,"invalid"),
+        for (var path : List.of(pool, base + "/reassign", base + "/revoke", base + "/", lookup, base.replace(TRIP,"invalid"),
                 base.replace(SITE, "invalid"), BASE + "/pickup-receiving/" + TRIP + "/confirm"))
             rejected(new Fixture(true,false,()->true), "POST", path);
-        for (var path : List.of(base, lookup + "/more", base + "/commands/not-a-key"))
+        for (var path : List.of(pool + "/", pool + "/" + TRIP, pool.replace(SITE, "invalid"), pool + "-other", base, lookup + "/more", base + "/commands/not-a-key"))
             rejected(new Fixture(true,false,()->true), "GET", path);
         rejected(new Fixture(true,false,()->true), "DELETE", base);
+        rejected(new Fixture(true,false,()->true), "PATCH", pool);
         var f = new Fixture(true,false,()->true);
         var missing = f.request("POST", base);
         missing.removeHeader("X-CSRF-Token");

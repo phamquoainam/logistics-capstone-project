@@ -16,7 +16,7 @@ function fixture() {
     lock: async work => { const pause = wait; wait = undefined; await pause; return work(); },
     fetch: async (url, init) => {
       const path = String(url);
-      if (path.includes('/pickup-requests/')) pickupCalls.push({ path, init });
+      if (path.includes('/pickup-requests')) pickupCalls.push({ path, init });
       if (path.startsWith('/api/v1/ops/') && init?.method !== 'POST') reads.push(path);
       if (path.endsWith('/labels.pdf')) return new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' } });
       if (path.endsWith('/me') && !profileAvailable) return Response.json({ code: 'PROFILE_UNAVAILABLE' }, { status: 503 });
@@ -35,6 +35,20 @@ function fixture() {
 const pickup = { stationId: assignmentSite, stationVersion: 3, requestId: assignmentId, requestVersion: 4,
   courierId: assignmentCourier, operationKey: '77777777-7777-4777-8777-777777777777' };
 const assignments = '/api/v1/' + prefix + '/pickup-requests/' + assignmentId + '/assignments';
+
+test('Pickup Pool reads scoped requests as JSON without legacy intake or command headers', async () => {
+  const f = fixture();
+  await f.client.initialize();
+  const path = prefix + '/pickup-requests?stationVersion=3&limit=10';
+  await f.client.operationsRequest(path, value => value);
+  expect(f.pickupCalls).toHaveLength(1);
+  const [pool] = f.pickupCalls;
+  expect(pool.path).toBe('/api/v1/' + path);
+  expect(pool.init?.method).toBe('GET');
+  const headers = new Headers(pool.init?.headers);
+  expect(headers.has('Authorization')).toBe(true);
+  for (const name of ['Accept', 'If-Match', 'Idempotency-Key', 'X-CSRF-Token']) expect(headers.has(name)).toBe(false);
+});
 
 test('Pickup assignment submits and recovers the same selection with the original request version', async () => {
   const f = fixture();

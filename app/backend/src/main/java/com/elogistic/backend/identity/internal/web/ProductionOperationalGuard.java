@@ -32,7 +32,8 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private final BooleanSupplier available;
     private final boolean pickupReceiving;
     private final BooleanSupplier pickupAssignment;
-    private static final String PICKUP_ASSIGNMENT = SITE_PATH + "/pickup-requests/" + PATH_UUID + "/assignments";
+    private static final String PICKUP_REQUESTS = SITE_PATH + "/pickup-requests";
+    private static final String PICKUP_ASSIGNMENT = PICKUP_REQUESTS + "/" + PATH_UUID + "/assignments";
     private static final String PICKUP = SITE_PATH + "/pickup-receiving";
     private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;pickupReceiving=false;pickupAssignment=()->false;available=()->false;}
     public static ProductionOperationalGuard disabled(){return new ProductionOperationalGuard();}
@@ -91,10 +92,10 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         }catch(Exception unavailable){deny(response,503,"STAFF_UNAVAILABLE");}
     }
     private boolean operationsOperation(String method,String path){
-        if (path.contains("/pickup-requests/")) {
+        if (path.contains("/pickup-requests")) {
             return pickupAssignment.getAsBoolean() && switch (method) {
                 case "POST" -> path.matches(PICKUP_ASSIGNMENT);
-                case "GET" -> path.matches(PICKUP_ASSIGNMENT + "/commands/" + PATH_UUID);
+                case "GET" -> path.matches(PICKUP_REQUESTS) || path.matches(PICKUP_ASSIGNMENT + "/commands/" + PATH_UUID);
                 default -> false;
             };
         }
