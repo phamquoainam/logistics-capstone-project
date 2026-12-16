@@ -606,6 +606,11 @@ REQUIRED[IDENTITY_GRANTS] += ORGANIZATION_SUPPORT_PG_REQUIRED
 ORGANIZATION_SUPPORT_MIGRATION_REQUIRED = ['organizationSupportV35PreservesV34DataChecksumsAndTeamCeilings']
 CUSTOMER_MIGRATION_PG_REQUIRED += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
+REQUIRED[BASE + 'orders.internal.infrastructure.HandbackRequestViewTests'] = [
+    'onlyExactDesignatedLabelOrRecordedDigestMatches',
+    'readAccessMissingEvidenceAndStaleRequestNeverPermitScan',
+    'checksThreadTransactionLifetimeAndRevocation',
+]
 REQUIRED[BASE + 'orders.internal.domain.FailedDeliveryPolicyTests'] = [
     'firstTwoFailuresPermitReviewOnlyAndThirdPrecludesAnotherAttempt',
     'policyLimitIsNotAProductConstant',

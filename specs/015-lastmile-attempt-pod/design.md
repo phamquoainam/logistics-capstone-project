@@ -268,7 +268,14 @@ lưu độc lập theo binding. Thiếu nguồn, sai phiên bản hoặc khác p
 `FailedDeliveryReads`, assignment, liên kết lần hai nếu có, terminal/POD, custody
 và scan trong cùng giao dịch. View hết hạn khi callback trả về. Nguồn sở hữu
 giữ kiểm tra riêng đến commit. Chỉ dùng nội bộ, không đưa kết quả liên hệ ra
-API. Hợp đồng chưa cung cấp lưu trữ, chỉ định thực tế hay quyền ghi.
+API. Chỉ thao tác nhận của Station đã kiểm quyền mới được gọi
+`View.requireStationScan(resource, expected, barcode)` hoặc
+`View.requireRecordedStationScan(resource, expected, labelSha256)`.
+`Access.requireStationScan(resource, designation)` mặc định từ chối. So khớp
+Binding trong đúng tập chỉ định còn hiệu lực, dùng nhãn Booking nguyên gốc
+hoặc SHA-256 hex thường của UTF-8 nhãn đã ghi. Không tra cứu toàn cục, không
+trả nhãn, không suy ra đã quét, đã nhận hoặc đã chuyển custody từ việc khớp mã.
+Hợp đồng chưa cung cấp lưu trữ, chỉ định thực tế hay quyền ghi.
 
 ### DES-BC-299
 
