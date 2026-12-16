@@ -166,8 +166,30 @@ public final class PickupRequestLockPostgresCases {
                 throw new IllegalStateException("DENIED");
             }, input));
         });
-        transaction.executeWithoutResult(status ->
-                assertThrows(IllegalStateException.class, () -> expired.get().read(admitted, input)));
+        transaction.executeWithoutResult(status -> {
+            assertThrows(IllegalStateException.class, () -> expired.get().read(admitted, input));
+            assertFalse(status.isRollbackOnly());
+        });
+        var denied = new PickupAssignmentHistory.FreshBooking() {
+            @Override public void requireCurrent(Object physical, Snapshot current) {
+                admitted.requireCurrent(physical, current);
+            }
+            @Override public void requireNewBooking(Object physical, Snapshot current) {
+                admitted.requireCurrent(physical, current);
+                throw new SecurityException("DENIED");
+            }
+        };
+        assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,
+                () -> transaction.executeWithoutResult(status -> {
+                    var lock = PickupRequestLock.acquire(source, resource(), request, CHANGE);
+                    var fresh = lock.history(factory, locator);
+                    assertThrows(SecurityException.class, () -> fresh.initializeFresh(denied, input));
+                }));
+        assertTrue(available(request, false));
+        transaction.executeWithoutResult(status -> {
+            assertThrows(IllegalStateException.class, () -> expired.get().initializeFresh(denied, input));
+            assertFalse(status.isRollbackOnly(), "An escaped scope cannot roll back a different transaction");
+        });
         var changed = assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status -> {
             var locked = PickupRequestLock.acquire(source, resource(), request, CHANGE);
             var history = locked.history(factory, locator);
@@ -224,6 +246,14 @@ public final class PickupRequestLockPostgresCases {
             status.setRollbackOnly();
         });
         assertTrue(commandAvailable(choice.dispatcher(), key));
+        // A denied submit must not allow the outer transaction to commit even when the caller catches it.
+        assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,
+                () -> transaction.executeWithoutResult(status -> {
+                    var lock = PickupRequestLock.acquire(source, resource(), request, CHANGE);
+                    assertEquals("DENIED", assertThrows(IllegalStateException.class,
+                            () -> writer.submit(null, locator, lock.exclusive(), access, key, wrong)).getMessage());
+                }));
+        assertTrue(commandAvailable(wrong.dispatcher(), key));
         assertEquals(0, probe.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE operation_key=?",
                 Integer.class, key));
     }

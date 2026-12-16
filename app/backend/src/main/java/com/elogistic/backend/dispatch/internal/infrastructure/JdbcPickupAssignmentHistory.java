@@ -40,7 +40,20 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
     }
 
     @Override public PickupAssignmentHistory bind(Current original, PickupAssignmentHistory.Exclusive exclusive) {
-        return new LockedPickupHistory(open(original, exclusive));
+        var ledger = open(original, exclusive);
+        var history = new LockedPickupHistory(ledger);
+        return new PickupAssignmentHistory() {
+            @Override public void initializeFresh(FreshBooking access, Snapshot booked) {
+                ledger.mutate(() -> {
+                    history.initializeFresh(access, booked);
+                    return null;
+                });
+            }
+
+            @Override public Observation read(Access access, Snapshot locked) {
+                return history.read(access, locked);
+            }
+        };
     }
 
     Ledger open(Current original, PickupAssignmentHistory.Exclusive exclusive) {
@@ -88,6 +101,20 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
             return holder;
         }
 
+        /** Only a command on this physical transaction may mark it for rollback. In particular,
+         * a stale handle invoked from another transaction cannot poison that transaction. */
+        <T> T mutate(Supplier<T> command) {
+            requireLocked(initial.request().id());
+            try {
+                T result = command.get();
+                requireLocked(initial.request().id());
+                return result;
+            } catch (RuntimeException | Error failure) {
+                holder.setRollbackOnly();
+                throw failure;
+            }
+        }
+
         @Override public void insertInitial(Snapshot booked) {
             if (!initial.equals(booked)) throw unavailable();
             var requestId = booked.request().id();
@@ -100,6 +127,13 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
                     """, entry, requestId, booked.booking().shipmentId(), booked.station().id(), booked.station().version());
             if (inserted != 1) throw unavailable();
             insertItems(entry, booked);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    var evidence = completeHistory(requestId);
+                    if (readOnly || evidence == null || evidence.assignments() != 0
+                            || !booked.equals(evidence.initial())) throw unavailable();
+                }
+            });
         }
 
         void insertItems(UUID entry, Snapshot booked) {

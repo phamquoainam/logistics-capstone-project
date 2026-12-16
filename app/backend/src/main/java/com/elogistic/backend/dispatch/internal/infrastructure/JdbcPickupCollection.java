@@ -48,13 +48,7 @@ public final class JdbcPickupCollection {
     public Receipt submit(PickupRequestReads orders, Current original, Current assigned, Exclusive lock,
                           Admission admission, UUID key, Target target, Command command) {
         var scope = new Scope(original, assigned, lock, admission, target);
-        try {
-            return PickupCollection.submit(orders, scope, scope.resource, key, target, command);
-        } catch (RuntimeException | Error failure) {
-            // Even a caller which catches a late denial must not accidentally commit the action.
-            scope.resource.setRollbackOnly();
-            throw failure;
-        }
+        return scope.ledger.mutate(() -> PickupCollection.submit(orders, scope, scope.resource, key, target, command));
     }
 
     public Resolution recover(Current original, Current assigned, Exclusive lock, Admission admission,
@@ -73,6 +67,7 @@ public final class JdbcPickupCollection {
         private UUID operation;
         private byte[] assignmentDigest;
         private Open reviewed;
+        private Entry written;
 
         Scope(Current original, Current assigned, Exclusive lock, Admission admission, Target target) {
             this.admission = Objects.requireNonNull(admission);
@@ -113,6 +108,12 @@ public final class JdbcPickupCollection {
                 operation = key;
             } else if (!key.equals(operation)) throw unavailable();
             requireRecovery(physical, expected);
+            var result = lookup(key);
+            if (reviewed != null && result instanceof Entry entry) written = entry;
+            return result;
+        }
+
+        private Lookup lookup(UUID key) {
             if (!assigned()) return Missing.UNAVAILABLE;
             var rows = jdbc.query("""
                     SELECT action_id,kind,reason,recorded_at,fingerprint,
@@ -263,9 +264,10 @@ public final class JdbcPickupCollection {
             }
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {
-                    if (readOnly || !(PickupCommandHistory.recover(Scope.this, resource, key, target) instanceof Original saved))
-                        throw unavailable();
-                    if (outcome instanceof Collected) requireInitialHolders(saved.receipt());
+                    // The caller's Identity/Orders views have expired. Their issuers retain private
+                    // commit guards. Re-read the exact entry verified during submit under CHANGE.
+                    if (readOnly || written == null || !written.equals(lookup(key))) throw unavailable();
+                    if (outcome instanceof Collected) requireInitialHolders(written.receipt());
                     else requireUnheld();
                 }
             });

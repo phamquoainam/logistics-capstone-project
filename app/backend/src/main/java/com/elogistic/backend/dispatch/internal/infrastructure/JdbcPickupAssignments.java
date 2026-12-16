@@ -50,7 +50,7 @@ public final class JdbcPickupAssignments {
     public Receipt submit(PickupRequestReads orders, PickupRequestReads.Current original, Exclusive lock,
                           Admission admission, UUID key, Choice choice) {
         var scope = new Scope(original, lock, admission, choice);
-        return FirstPickupAssignment.submit(orders, scope, scope.resource, key, choice);
+        return scope.ledger.mutate(() -> FirstPickupAssignment.submit(orders, scope, scope.resource, key, choice));
     }
 
     /** Read only. Missing does not trigger submission. */

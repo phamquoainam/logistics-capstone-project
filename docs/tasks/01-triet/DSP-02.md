@@ -129,6 +129,10 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
 
 
+### Rollback khi lớp gọi bắt lỗi
+
+Triết · 16/12 · SOURCE/TEST. [Hai ca PostgreSQL](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupRequestLockPostgresCases.java) trên dc01d3a3 đã tái hiện việc lớp gọi có thể bắt lỗi từ chối tạo mốc Booking hoặc phân công rồi kết thúc giao dịch bình thường. Sau sửa, cả hai giao dịch buộc phải rollback. Dùng lại đối tượng đã hết hạn không thể hủy giao dịch mới. Bộ kiểm tra đạt 125/125 Java, gồm 7 PostgreSQL, và 8/8 ca kiểm danh mục. Lỗi được tiêm ở bước kiểm quyền trước ghi. Còn kiểm thu hồi giữa lúc ghi với Booking thật.
+
 ### Ghi và đối soát phân công đầu tiên · 16/12/2026
 
 Triết · LOCAL/TEST · SOURCE/TEST. [JdbcPickupAssignments](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupAssignments.java) dùng khóa CHANGE của Workflow và [lịch sử Booking](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7762913792). Khóa lệnh theo Dispatcher và khóa idempotency trên mọi trạm. Chỉ ghi sau khi kiểm quyền, nguồn non-COD, điều kiện trạm, Courier, khung giờ và từng kiện. Ghi ASSIGN cùng các dòng kiện, đối chiếu biên nhận trước khi trả về và kiểm lại trước commit. Không chuyển custody.
