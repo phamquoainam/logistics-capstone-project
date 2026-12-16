@@ -157,6 +157,31 @@ final class PickupNativeHttpsRuntime {
             throw new IllegalStateException("PICKUP_RECEIPT_MISMATCH");
     }
 
+    static void requireTestBindings(java.sql.Connection connection) throws java.sql.SQLException {
+        try (var query = connection.prepareStatement("""
+                SELECT identity.local_staff_environment_matches('TEST')
+                   AND identity.local_admin_environment_matches('TEST')
+                """)) {
+            query.setQueryTimeout(3);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next() || !rows.getBoolean(1))
+                    throw new IllegalStateException("PICKUP_TEST_BINDINGS_REQUIRED");
+            }
+        }
+    }
+
+    static void requireProtectedRoutes(HttpClient client, URI origin) throws java.io.IOException, InterruptedException {
+        UUID station = UUID.randomUUID();
+        for (String path : List.of("/api/v1/courier/pickup-assignments?limit=1",
+                "/api/v1/courier/pickup-assignments/handovers?stationId=" + station + "&state=PENDING&limit=1",
+                "/api/v1/ops/sites/" + station + "/pickup-receiving?limit=1")) {
+            var response = client.send(HttpRequest.newBuilder(origin.resolve(path))
+                    .timeout(Duration.ofSeconds(5)).GET().build(), HttpResponse.BodyHandlers.discarding());
+            if (response.statusCode() != 401 || !"no-store".equals(response.headers().firstValue("Cache-Control").orElse("")))
+                throw new IllegalStateException("PICKUP_NATIVE_ROUTE_NOT_READY");
+        }
+    }
+
     static Path integratedJar() throws Exception {
         if (!Boolean.getBoolean("test.pod.full-application"))
             throw new IllegalStateException("PICKUP_PREPARED_FULL_JAR_REQUIRED");
@@ -187,6 +212,9 @@ final class PickupNativeHttpsRuntime {
                 || !Boolean.getBoolean("test.pod.full-application") || directory.toString().isBlank())
             throw new IllegalStateException("PICKUP_PREPARED_FULL_JAR_REQUIRED");
         var flags = settings(inputs, Instant.now(), originalUntil);
+        try (var connection = fixture.database().runtimeConnection()) {
+            requireTestBindings(connection);
+        }
         Path jar = integratedJar();
         try (var prepared = CourierNativeHttpsPreparation.forRun(directory.toString())) {
             if (prepared.jar == null || !prepared.jar.equals(jar))
@@ -208,10 +236,7 @@ final class PickupNativeHttpsRuntime {
                 try (var process = CourierCompletionFullBackendProcess.start(p, prepared.directory, prepared.tls(), origin.toString());
                      var client = HttpClient.newBuilder().sslContext(prepared.tls()).connectTimeout(Duration.ofSeconds(3))
                              .followRedirects(HttpClient.Redirect.NEVER).build()) {
-                    var response = client.send(HttpRequest.newBuilder(origin.resolve("/api/v1/courier/pickup-assignments?limit=1"))
-                            .timeout(Duration.ofSeconds(5)).GET().build(), HttpResponse.BodyHandlers.discarding());
-                    if (response.statusCode() != 401 || !"no-store".equals(response.headers().firstValue("Cache-Control").orElse("")))
-                        throw new IllegalStateException("PICKUP_NATIVE_ROUTE_NOT_READY");
+                    requireProtectedRoutes(client, origin);
                     prepared.ready(deadline);
                     Runnable current = () -> {
                         prepared.requireCurrent();
