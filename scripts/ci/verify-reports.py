@@ -2260,6 +2260,8 @@ REQUIRED[BASE + 'workflow.internal.web.PickupAssignmentHttpTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
+    'handoversUseOriginalCourierAndOnlyExposeVerifiedStationReceipt',
+    'handoverRejectsPartialReceiptMixedStationAndNonProgressingPage',
     'listUsesCurrentCourierWithoutAddressOrShipmentAndRechecksLateRollback',
     'listRejectsForgedScopeDuplicateParametersAndInvalidCursors',
     'missingSourceCannotMasqueradeAsEmptyOrIssueAnInvalidPage',

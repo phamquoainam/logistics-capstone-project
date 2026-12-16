@@ -69,6 +69,31 @@ public final class CourierPickupHttp {
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(page);
     }
 
+    public record HandoverPage(UUID stationId, CourierPickupReads.HandoverState state,
+                               List<CourierPickupReads.Handover> items, UUID nextAfter) {
+        @Override public String toString() { return "PickupHandoverPage[redacted]"; }
+    }
+
+    @GetMapping("/api/v1/courier/pickup-assignments/handovers")
+    public ResponseEntity<HandoverPage> handovers(HttpServletRequest http) {
+        var page = authorized(access -> {
+            closed(http, Set.of("stationId", "state", "after", "limit"), "PICKUP_UNAVAILABLE");
+            if (http.getHeader("Idempotency-Key") != null || http.getHeader("If-Match") != null)
+                throw problem(400, "VALIDATION_FAILED");
+            var site = uuid(java.util.Objects.toString(http.getParameter("stationId"), ""));
+            CourierPickupReads.HandoverState state;
+            try { state = CourierPickupReads.HandoverState.valueOf(java.util.Objects.toString(http.getParameter("state"), "")); }
+            catch (IllegalArgumentException invalid) { throw problem(400, "VALIDATION_FAILED"); }
+            var after = optional(http.getParameter("after"));
+            int size = limit(http.getParameter("limit"));
+            var result = tasks.handovers(access, site, state, after, size);
+            if (result == null) throw problem(503, "PICKUP_UNAVAILABLE");
+            result.verify(site, state, after, size);
+            return new HandoverPage(site, state, result.items(), result.nextAfter());
+        });
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(page);
+    }
+
     @GetMapping("/api/v1/courier/pickup-assignments/{assignmentId}")
     public ResponseEntity<Detail> detail(@PathVariable String assignmentId, HttpServletRequest http) {
         var detail = authorized(access -> {

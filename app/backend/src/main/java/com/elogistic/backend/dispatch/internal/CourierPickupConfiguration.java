@@ -44,7 +44,8 @@ public class CourierPickupConfiguration {
     @ConditionalOnProperty(name = READ, havingValue = "true")
     CourierPickupReads courierPickupReads(DataSource source, Environment env, PickupRequestReads orders) {
         String mode = env.getProperty("shipping.pilot.environment", "");
-        return new JdbcPickupTask(source, mode, orders, policy(env, mode, READ));
+        return new JdbcPickupTask(source, mode, orders, policy(env, mode, READ),
+                () -> "true".equals(env.getProperty("shipping.pilot.courier-pickup-handover-enabled")));
     }
 
     @Bean

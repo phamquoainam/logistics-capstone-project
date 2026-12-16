@@ -311,6 +311,60 @@ describe('CUR-05 actions on the selected assignment', () => {
   });
 });
 
+describe('CUR-05 personal handovers', () => {
+  const row = { assignmentId: id(1), assignmentVersion: 2, stationId: id(2), parcelIds: [id(4), id(5)],
+    collectedAt: '2026-12-16T03:01:00Z', receiptId: null, receivedAt: null };
+  const pending = { stationId: id(2), state: 'PENDING', items: [row], nextAfter: null };
+  const received = { ...row, receiptId: id(11), receivedAt: '2026-12-16T03:05:00Z' };
+  const history = { ...pending, state: 'RECEIVED', items: [received] };
+  const create = (body: unknown, cache = 'no-store') => {
+    const { api, fetchImpl } = client(body, cache);
+    const auth = session();
+    return { api, auth, fetchImpl, service: new CourierPickupService(api, auth, false, undefined, true) };
+  };
+
+  it('reopens a completed assignment outside the open list and only shows a confirmed Station receipt', async () => {
+    const { service, auth, fetchImpl } = create({ items: [], nextAfter: null });
+    const screen = await render(<CourierPickupPanel service={service} sites={auth.getSnapshot().sites} />);
+    fetchImpl.mockImplementationOnce(client(pending).fetchImpl);
+    await fireEvent.press(await screen.findByText('Bàn giao tại trạm'));
+    await screen.findByText('Chờ trạm tiếp nhận');
+    expect(fetchImpl).toHaveBeenLastCalledWith('https://native.example.test/api/v1/courier/pickup-assignments/handovers'
+      + '?stationId=' + id(2) + '&state=PENDING&limit=10', expect.objectContaining({ method: 'GET', credentials: 'omit' }));
+    expect(screen.getByText('Kiện 2 · ' + id(5))).toBeOnTheScreen();
+    expect(screen.queryByText('Biên nhận ' + id(11))).toBeNull();
+    fetchImpl.mockImplementationOnce(client(history).fetchImpl);
+    await fireEvent.press(screen.getByText('Xem biên nhận của trạm'));
+    await screen.findByText('Biên nhận ' + id(11));
+    expect(screen.queryByText('Địa chỉ lấy hàng')).toBeNull();
+    fetchImpl.mockImplementationOnce(client({}, 'no-store', '"1"', 503).fetchImpl);
+    await fireEvent.press(screen.getByText('Làm mới'));
+    await screen.findByText(/Chưa xác minh được bàn giao/);
+    expect(screen.queryByText('Biên nhận ' + id(11))).toBeNull();
+    expect(screen.queryByText('Chưa có biên nhận tại trạm này.')).toBeNull();
+  });
+
+  it('rejects foreign, partial, extra, cached and stale projections including empty pages', async () => {
+    for (const bad of [{ ...pending, stationId: id(9), items: [] }, { ...pending, nextAfter: id(1) },
+      { ...pending, items: [row, row] }, { ...pending, items: [received] }, history,
+      ...[{ receiptId: id(8) }, { receivedAt: received.receivedAt }, { stationId: id(9) }, { assignmentVersion: 0 },
+        { parcelIds: [] }, { parcelIds: [id(4), id(4)] }, { proofId: id(6) }, { pickupAddress: 'private' }]
+        .map(change => ({ ...pending, items: [{ ...row, ...change }] }))]) {
+      await expect(create(bad).service.handovers(id(2), 'PENDING')).rejects.toMatchObject({ status: 502 });
+    }
+    await expect(create(pending).service.handovers(id(2), 'RECEIVED')).rejects.toMatchObject({ status: 502 });
+    await expect(create(pending).service.handovers(id(2), 'PENDING', id(1))).rejects.toMatchObject({ status: 502 });
+    await expect(create(history, 'public, no-store').service.handovers(id(2), 'RECEIVED')).rejects.toMatchObject({ status: 502 });
+    const { service, auth, api, fetchImpl } = create(history);
+    await expect(new CourierPickupService(api, auth).handovers(id(2), 'RECEIVED')).rejects.toMatchObject({ status: 503 });
+    await expect(service.handovers(id(9), 'RECEIVED')).rejects.toMatchObject({ status: 403 });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const read = service.handovers(id(2), 'RECEIVED');
+    auth.replace({ ...auth.getSnapshot(), sites: [] });
+    await expect(read).rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+  });
+});
+
 describe('CUR-05 assigned tasks', () => {
   const second = { ...selected, assignmentId: id(10) };
 

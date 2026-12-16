@@ -40,6 +40,55 @@ function selection(value: Record<string, unknown>): PickupSelection {
 
 export interface PickupPage { items: PickupSelection[]; nextAfter: string | null }
 
+export type HandoverState = 'PENDING' | 'RECEIVED';
+export interface PickupHandover {
+  assignmentId: string; assignmentVersion: number; stationId: string; parcelIds: string[];
+  collectedAt: string; receiptId: string | null; receivedAt: string | null;
+}
+export interface PickupHandovers {
+  stationId: string; state: HandoverState; items: PickupHandover[]; nextAfter: string | null;
+}
+export function validHandoverQuery(station: string, state: HandoverState, limit: number, after?: string) {
+  return deliveryUuid(station) && (state === 'PENDING' || state === 'RECEIVED') && validPickupCursor(after, limit);
+}
+
+export function parsePickupHandovers(value: unknown, station: string, state: HandoverState,
+  limit: number, after?: string): PickupHandovers {
+  exact(value, ['stationId', 'state', 'items', 'nextAfter']);
+  if (!validHandoverQuery(station, state, limit, after) || value.stationId !== station || value.state !== state
+    || !Array.isArray(value.items) || value.items.length > limit) invalid();
+  const items: PickupHandover[] = [];
+  const seen = new Set<string>(), receipts = new Set<string>();
+  let previous = after;
+  for (const raw of value.items) {
+    exact(raw, ['assignmentId', 'assignmentVersion', 'stationId', 'parcelIds', 'collectedAt', 'receiptId', 'receivedAt']);
+    const { assignmentId, assignmentVersion, stationId, parcelIds, collectedAt, receiptId, receivedAt } = raw;
+    if (!deliveryUuid(assignmentId) || (previous !== undefined && assignmentId <= previous)
+      || !releaseVersion(assignmentVersion) || stationId !== station || !completionInstant(collectedAt)
+      || !Array.isArray(parcelIds) || !parcelIds.length) invalid();
+    previous = assignmentId;
+    const ids: string[] = [];
+    for (const id of parcelIds) {
+      if (!deliveryUuid(id) || seen.has(id)) invalid();
+      seen.add(id);
+      ids.push(id);
+    }
+    const assignment = { assignmentId, assignmentVersion, stationId, parcelIds: ids, collectedAt };
+    if (state === 'PENDING') {
+      if (receiptId !== null || receivedAt !== null) invalid();
+      items.push({ ...assignment, receiptId, receivedAt });
+    } else {
+      if (!deliveryUuid(receiptId) || receipts.has(receiptId) || !completionInstant(receivedAt)
+        || Date.parse(receivedAt) < Date.parse(collectedAt)) invalid();
+      receipts.add(receiptId);
+      items.push({ ...assignment, receiptId, receivedAt });
+    }
+  }
+  if (value.nextAfter !== null && (!deliveryUuid(value.nextAfter) || items.length !== limit
+    || value.nextAfter !== previous)) invalid();
+  return { stationId: station, state, items, nextAfter: value.nextAfter };
+}
+
 export function validPickupCursor(after: unknown, limit: number) {
   return (after === undefined || deliveryUuid(after)) && releaseVersion(limit) && limit <= 50;
 }

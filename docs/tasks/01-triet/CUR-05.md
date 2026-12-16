@@ -328,6 +328,16 @@ POST dùng JSON đóng, đúng một Idempotency-Key dạng UUID và If-Match ch
 
 Xử lý 400 sai dữ liệu, 401 phiên không còn hợp lệ, 403 mất quyền, 404 tài nguyên ngoài phạm vi hoặc chưa đọc được biên nhận, 409 xung đột trạng thái hoặc khóa, 412 phiên bản cũ, 428 thiếu điều kiện và 503 thiếu nguồn. Khi mất phản hồi, giữ khóa và đối chiếu trước khi thử lại. Không coi 404 là đã thất bại hoặc tự đổi khóa. [Phạm vi địa chỉ được duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7765680510) không cho phép ghi địa chỉ vào log, journal, cache, receipt hay event.
 
+### Đọc bàn giao sau khi đã lấy hàng
+
+Triết · 16/12 · LOCAL/TEST SOURCE/TEST trên [V90 của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7775083954). Dùng đúng station-read.sql ở 3ea5246b giữa station-scope và station-command trong bộ ghép mới. Giữ nguyên EXECUTE. Không thay migration đã áp dụng. Bật riêng `shipping.pilot.courier-pickup-handover-enabled=true` dưới cấu hình đọc Pickup và `EXPO_PUBLIC_COURIER_PICKUP_HANDOVER=1` dưới cờ đọc Native. Mặc định tắt.
+
+Từ Lịch lấy hàng hoặc sau COLLECT, mở **Bàn giao tại trạm**. Chọn trạm khi có nhiều trạm. [Mobile](../../../app/frontend/mobile/src/features/pickup/CourierPickupPanel.tsx) đọc [GET /api/v1/courier/pickup-assignments/handovers](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupHttp.java) với stationId, state PENDING hoặc RECEIVED, after tùy chọn và limit 1–50. Trả stationId, state, items và nextAfter, no-store. Chỉ Courier đã lấy hàng có SITE_READ và PICKUP_TASK_READ hiện hành tại trạm gốc. Đọc và kiểm lại cùng giao dịch tới commit, nguồn thiếu hoặc dữ liệu không khớp phải báo lỗi.
+
+Từng dòng chỉ có assignmentId, assignmentVersion, stationId, parcelIds, collectedAt, receiptId, receivedAt. PENDING yêu cầu bằng chứng đủ kiện đang ở Courier v1, hai trường biên nhận null. RECEIVED đối chiếu biên nhận OPS-10 và movement đủ tập gốc. Không trả địa chỉ, tên nhân viên, khóa lệnh hoặc mã proof.
+
+Java 330/330, gồm hai ca bắt buộc mới trong danh mục CI. Mobile typecheck, ESLint và Jest 406/406. PostgreSQL 18 cô lập 1/1 trong 126,1 giây qua controller trong tiến trình với phiên kiểm thử, nguồn V90 và V92. Personal đổi Courier v2, quét 2/2, COLLECT, nhận thiếu vẫn PENDING, nhận đủ trùng biên nhận trạm và hai SITE v2. Courier cũ không thấy lô. Phát lại và phân trang đạt. Còn 0 grant hiệu lực và 0 container, volume riêng. SHA-256 log `ce5d3f9b81647ed77b6b6a5043e24092b489369396576d0beaf9d0895eb694fb`. Hermes dev `07bdd6e8105fd6e6c8565ff62e579464d276c746f7db09fd819a0d14e18a571d`. Chưa nghiệm thu APK, HTTPS, CI và hậu kiểm.
+
 ### Danh sách nhiệm vụ và quyền đọc
 
 Triết · PR144 · SOURCE/TEST. [HTTP](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupHttp.java) chỉ nhận after và limit (mặc định 25, tối đa 50). Thứ tự UUID theo PostgreSQL, nextAfter chỉ được trỏ tới mục cuối của trang đủ số lượng. Không đưa địa chỉ, Shipment hoặc danh sách kiện lên trang. Chỉ trả trang rỗng khi có phản hồi hợp lệ của nguồn. Chưa cấp nguồn thì trả 503.

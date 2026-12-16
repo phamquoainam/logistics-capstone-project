@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
-import type { PickupCommand, PickupDetail, PickupLookup, PickupPage, PickupReceipt, PickupSelection } from './courierPickup';
+import type { PickupCommand, PickupDetail, PickupLookup, PickupPage, PickupReceipt, PickupSelection,
+  HandoverState, PickupHandovers } from './courierPickup';
 import type { CourierPickupService } from './courierPickupService';
 import { failureLabels, PickupActions } from './PickupActions';
 import type { ScanStatus } from './pickupScanQueue';
@@ -19,6 +20,8 @@ type Props = { service: CourierPickupService; sites: CourierSite[] };
 type Display = { mode: 'loading' } | { mode: 'hidden' } | { mode: 'error'; message: string }
   | { mode: 'sending' }
   | { mode: 'queue'; rows: ScanStatus[]; error?: string }
+  | { mode: 'station' }
+  | { mode: 'handovers'; page: PickupHandovers; cursors: string[] }
   | { mode: 'receipt'; saved: PickupReceipt; selected?: PickupSelection; cursors: string[] }
   | { mode: 'list'; page: PickupPage; cursors: string[]; pending?: PickupLookup }
   | { mode: 'detail'; detail: PickupDetail; selected: PickupSelection; cursors: string[]; pending?: PickupLookup; queued: string[] };
@@ -80,6 +83,25 @@ export function CourierPickupPanel({ service, sites }: Props) {
   function load(cursors: string[], selected?: PickupSelection) {
     setView({ mode: 'loading' });
     return read(cursors, selected);
+  }
+
+  async function handovers(stationId: string, state: HandoverState, cursors: string[] = []) {
+    const turn = ++generation.current;
+    setView({ mode: 'loading' });
+    try {
+      const page = await service.handovers(stationId, state, cursors.at(-1));
+      if (turn === generation.current) setView({ mode: 'handovers', page, cursors });
+    } catch (error) {
+      if (turn === generation.current) setView({ mode: 'error', message: error instanceof CourierApiError
+        && [401, 403].includes(error.status) ? failureMessage(error)
+        : 'Chưa xác minh được bàn giao tại trạm. Hãy kiểm tra kết nối và tải lại.' });
+    }
+  }
+
+  function chooseStation() {
+    const stations = sites.filter(s => s.type === 'STATION');
+    if (stations.length === 1) void handovers(stations[0].id, 'PENDING');
+    else setView({ mode: 'station' });
   }
 
   async function queueView(sync?: ScanStatus) {
@@ -155,11 +177,52 @@ export function CourierPickupPanel({ service, sites }: Props) {
     </Text>
   </View>;
   const queueLink = service.showQueue && <Action title="Hàng đợi quét nhãn" onPress={() => void queueView()} />;
+  const stationLink = service.showHandovers && <Action title="Bàn giao tại trạm" onPress={chooseStation} />;
   if (view.mode === 'hidden' || view.mode === 'error') return <View style={styles.panel}>
     {view.mode === 'error' && <Text accessibilityRole="alert" style={styles.error}>{view.message}</Text>}
     <Action title="Tải lại danh sách lấy hàng" onPress={() => void load([])} />
+    {stationLink}
     {queueLink}
   </View>;
+  if (view.mode === 'station') return <View style={styles.panel}>
+    <Text accessibilityRole="header" style={styles.title}>Chọn trạm bàn giao</Text>
+    {sites.filter(s => s.type === 'STATION').map(s =>
+      <Action key={s.id} title={s.name + ' · ' + s.code} onPress={() => void handovers(s.id, 'PENDING')} />)}
+    {!sites.some(s => s.type === 'STATION') && <Text style={styles.text}>Bạn chưa có trạm được phép xem.</Text>}
+    <Action title="Xem lịch lấy hàng" onPress={() => void load([])} />
+  </View>;
+  if (view.mode === 'handovers') {
+    const { stationId, state, items, nextAfter } = view.page;
+    const pending = state === 'PENDING';
+    const cursors = view.cursors;
+    return <View style={styles.panel}>
+      <Action title="Xem lịch lấy hàng" onPress={() => void load([])} />
+      <Text accessibilityRole="header" style={styles.title}>{station(stationId)}</Text>
+      <Text style={styles.label} accessibilityLiveRegion="polite">{pending ? 'Chờ trạm tiếp nhận' : 'Trạm đã nhận đủ'}</Text>
+      <View style={styles.paging}>
+        <Action title={pending ? 'Xem biên nhận của trạm' : 'Xem kiện chờ bàn giao'}
+          onPress={() => void handovers(stationId, pending ? 'RECEIVED' : 'PENDING')} />
+        <Action title="Làm mới" onPress={() => void handovers(stationId, state)} />
+      </View>
+      {sites.filter(s => s.type === 'STATION').length > 1 && <Action title="Đổi trạm" onPress={chooseStation} />}
+      {!items.length && <Text style={styles.text}>{cursors.length ? 'Không còn kết quả trên trang này.'
+        : pending ? 'Không có kiện chờ bàn giao tại trạm này.' : 'Chưa có biên nhận tại trạm này.'}</Text>}
+      {items.map(item => <View style={styles.row} key={item.assignmentId}>
+        <Text style={styles.label}>{item.parcelIds.length} kiện · Đã lấy lúc {new Date(item.collectedAt).toLocaleString('vi-VN')}</Text>
+        <Text style={styles.code}>Phân công {item.assignmentId} · v{item.assignmentVersion}</Text>
+        {item.parcelIds.map((id, index) => <Text style={styles.code} key={id}>Kiện {index + 1} · {id}</Text>)}
+        {item.receivedAt && <View>
+          <Text style={styles.label}>Trạm nhận lúc {new Date(item.receivedAt).toLocaleString('vi-VN')}</Text>
+          <Text style={styles.code}>Biên nhận {item.receiptId}</Text>
+        </View>}
+      </View>)}
+      {(cursors.length > 0 || nextAfter) && <View style={styles.paging}>
+        {cursors.length > 0 && <Action title="Trang trước" onPress={() => void handovers(stationId, state, cursors.slice(0, -1))} />}
+        <Text style={styles.text}>Trang {cursors.length + 1}</Text>
+        {nextAfter && <Action title="Trang sau" onPress={() => void handovers(stationId, state, [...cursors, nextAfter])} />}
+      </View>}
+    </View>;
+  }
   if (view.mode === 'queue') return <View style={styles.panel}>
     <Text accessibilityRole="header" style={styles.title}>Hàng đợi quét nhãn</Text>
     <Action title="Tải lại lịch lấy hàng" onPress={() => void load([])} />
@@ -190,7 +253,8 @@ export function CourierPickupPanel({ service, sites }: Props) {
       </Text>
       {saved.kind === 'FAIL' && <Text style={styles.text}>{failureLabels[saved.reason]}</Text>}
       {saved.kind === 'SCAN' && <Text style={styles.code}>Kiện {saved.parcelId}</Text>}
-      {saved.kind === 'COLLECT' && <Text style={styles.text}>Kiểm tra biên nhận tại trạm khi bàn giao kiện.</Text>}
+      {saved.kind === 'COLLECT' && (service.showHandovers ? stationLink
+        : <Text style={styles.text}>Kiểm tra biên nhận tại trạm khi bàn giao kiện.</Text>)}
       <Text style={styles.text}>{new Date(saved.recordedAt).toLocaleString('vi-VN')}</Text>
       <Text style={styles.code}>Mã phân công {saved.assignmentId}</Text>
       <Text style={styles.code}>Mã thao tác {saved.operationKey}</Text>
@@ -227,6 +291,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
   const cursors = view.cursors;
   return <View style={styles.panel}>
     <Text accessibilityRole="header" style={styles.title}>Lịch lấy hàng</Text>
+    {stationLink}
     {queueLink}
     {view.pending && <>
       <Text style={styles.error} accessibilityRole="alert">Chưa tìm thấy biên nhận cho phân công {view.pending.assignmentId}.

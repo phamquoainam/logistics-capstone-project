@@ -112,7 +112,8 @@ function CourierApplication({
   const pickup = useMemo(() => showPickup ? new CourierPickupService(resolvedApi, sessionManager,
     process.env.EXPO_PUBLIC_COURIER_PICKUP_COMMAND === '1',
     __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_PICKUP_OFFLINE === '1'
-      ? new PickupScanQueue(pickupScanJournal) : undefined) : undefined,
+      ? new PickupScanQueue(pickupScanJournal) : undefined,
+    process.env.EXPO_PUBLIC_COURIER_PICKUP_HANDOVER === '1') : undefined,
     [showPickup, resolvedApi, sessionManager]);
   useEffect(() => () => pickup?.dispose(), [pickup]);
   const resolvedReleaseStore = useMemo(() => deliveryReleaseStore ?? new ExpoCourierDeliveryReleaseStore(), [deliveryReleaseStore]);

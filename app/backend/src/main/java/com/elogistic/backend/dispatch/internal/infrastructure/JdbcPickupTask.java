@@ -11,6 +11,9 @@ import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.function.BooleanSupplier;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.ConnectionHolder;
@@ -25,15 +28,31 @@ public final class JdbcPickupTask implements CourierPickupReads {
     private final PickupRequestReads orders;
     private final Supplier<Optional<String>> policy;
     private final JdbcTemplate jdbc;
+    private final BooleanSupplier handoverEnabled;
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES,
+                    DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES, DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .disable(tools.jackson.databind.MapperFeature.ALLOW_COERCION_OF_SCALARS).build();
 
     public JdbcPickupTask(DataSource source, String environment, PickupRequestReads orders,
                           Supplier<Optional<String>> policy) {
+        this(source, environment, orders, policy, () -> false);
+    }
+
+    public JdbcPickupTask(DataSource source, String environment, PickupRequestReads orders,
+                          Supplier<Optional<String>> policy, BooleanSupplier handoverEnabled) {
         this(source, environment, new JdbcStationReceivingScope(source, environment, () -> false,
-                () -> policy.get().filter(s -> !s.isBlank()).isPresent()), orders, policy);
+                () -> policy.get().filter(s -> !s.isBlank()).isPresent()), orders, policy, handoverEnabled);
     }
 
     JdbcPickupTask(DataSource source, String environment, JdbcStationReceivingScope stations,
                    PickupRequestReads orders, Supplier<Optional<String>> policy) {
+        this(source, environment, stations, orders, policy, () -> false);
+    }
+
+    private JdbcPickupTask(DataSource source, String environment, JdbcStationReceivingScope stations,
+                           PickupRequestReads orders, Supplier<Optional<String>> policy, BooleanSupplier handoverEnabled) {
+        this.handoverEnabled = Objects.requireNonNull(handoverEnabled);
         this.source = source;
         this.environment = environment;
         this.stations = stations;
@@ -126,6 +145,52 @@ public final class JdbcPickupTask implements CourierPickupReads {
             }
         });
         return page;
+    }
+
+    private record Cursor(UUID after, int limit) {}
+
+    @Override public Handovers handovers(CourierAccess access, UUID site, HandoverState state, UUID after, int limit) {
+        if (!handoverEnabled.getAsBoolean()) throw new IllegalStateException("PICKUP_HANDOVER_UNAVAILABLE");
+        if (site == null || state == null || limit < 1 || limit > 50 || new UUID(0, 0).equals(after))
+            throw new IllegalArgumentException();
+        var holder = bound(access);
+        var expected = version();
+        // Same Identity then Network lock order as the V90 reader.
+        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(5279420865908921433)", (row, index) -> 0);
+        access.requireCurrent(holder);
+        return stations.pickupTask(access, site, Operation.PICKUP_TASK_READ, (resource, actor, scope) -> {
+            if (resource != holder || !actor.equals(access.accountId())) throw new ScopeChanged();
+            var station = taskSites(actor).stream().filter(s -> site.equals(s.id())).findFirst().orElseThrow(ScopeChanged::new);
+            scope.require(Operation.PICKUP_TASK_READ, actor, site, station.version());
+            var session = access.sessionId();
+            long security = access.securityVersion();
+            var input = JSON.writeValueAsString(new Cursor(after, limit));
+            // Only immutable admission facts survive the callback. V90 rechecks the
+            // native session and both Station permissions on every invocation.
+            Supplier<Handovers> read = () -> {
+                if (TransactionSynchronizationManager.getResource(source) != holder || holder.isRollbackOnly()
+                        || !handoverEnabled.getAsBoolean() || !expected.equals(version())) throw new ScopeChanged();
+                try {
+                    var raw = jdbc.queryForObject("SELECT dispatch.pickup_receiving_read(?,?,?,?,?,?,?::jsonb)::text",
+                            String.class, actor, session, security, environment, site, "COURIER_" + state.name(), input);
+                    var page = JSON.readValue(raw, Handovers.class);
+                    page.verify(site, state, after, limit);
+                    return page;
+                } catch (RuntimeException failure) {
+                    if (failure instanceof org.springframework.dao.DataAccessException db
+                            && db.getMostSpecificCause() instanceof java.sql.SQLException sql
+                            && "42501".equals(sql.getSQLState())) throw new ScopeChanged();
+                    throw new IllegalStateException("PICKUP_HANDOVER_UNAVAILABLE");
+                }
+            };
+            var page = read.get();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly || !page.equals(read.get())) throw new ScopeChanged();
+                }
+            });
+            return page;
+        });
     }
 
     private List<Ref> taskSites(UUID actor) {

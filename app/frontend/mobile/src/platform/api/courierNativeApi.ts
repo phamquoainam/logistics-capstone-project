@@ -8,6 +8,7 @@ import { INCIDENT_HANDLING_VIEW, parseCourierIncidentHistory2, parseCourierIncid
 import { parseCourierDestination, type CourierDestination, parseCourierCompletionDetail, validCompletionReference, type CourierCompletionReference, type CourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierPodReservation, type CourierAcceptedPod, type CourierCompletedDelivery } from '../../features/delivery/courierDeliveryCompletion';
 import { parsePickupDetail, validPickupSelection, pickupLookup, pickupCommand, parsePickupReceipt,
   parsePickupPage, validPickupCursor, type PickupPage,
+  parsePickupHandovers, validHandoverQuery, type PickupHandovers, type HandoverState,
   type PickupSelection, type PickupDetail, type PickupLookup, type PickupCommand, type PickupReceipt } from '../../features/pickup/courierPickup';
 import { MAX_POD_PHOTO_BYTES, type PodPhotoMetadata } from '../../features/delivery/courierPodPhoto';
 import {
@@ -278,6 +279,8 @@ export class CourierApiError extends Error {
 
 export interface CourierNativeApiClient {
   getCourierPickupAssignments?(accessToken: string, after?: string, limit?: number): Promise<PickupPage>;
+  getCourierPickupHandovers?(accessToken: string, stationId: string, state: HandoverState,
+    limit: number, after?: string): Promise<PickupHandovers>;
   getCourierPickupDetail?(accessToken: string, selection: PickupSelection): Promise<PickupDetail>;
   commandCourierPickup?(accessToken: string, lookup: PickupLookup, input: PickupCommand): Promise<PickupReceipt>;
   recoverCourierPickup?(accessToken: string, lookup: PickupLookup): Promise<PickupReceipt>;
@@ -810,6 +813,17 @@ export function createCourierNativeApiClient(config: {
       catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
       const path = `/api/v1/courier/pickup-assignments/${ref.assignmentId}/commands/${ref.operationKey}`;
         return pickupReceipt(await getWithBearerResponse(path, accessToken, 'pickup-lookup'), ref);
+    },
+    getCourierPickupHandovers: async (accessToken, stationId, state, limit, after) => {
+      if (!validHandoverQuery(stationId, state, limit, after))
+        throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const query = new URLSearchParams({ stationId, state, limit: String(limit) });
+      if (after) query.set('after', after);
+      const response = await getWithBearerResponse(`/api/v1/courier/pickup-assignments/handovers?${query}`, accessToken);
+      try {
+        requirePickupHeaders(response);
+        return parsePickupHandovers(await response.json(), stationId, state, limit, after);
+      } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     },
     getCourierPickupAssignments: async (accessToken, after, limit = 25) => {
       if (!validPickupCursor(after, limit)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });

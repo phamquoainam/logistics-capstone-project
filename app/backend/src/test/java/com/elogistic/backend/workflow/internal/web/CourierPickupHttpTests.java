@@ -77,6 +77,71 @@ class CourierPickupHttpTests {
         });
     }
 
+    @Test void handoversUseOriginalCourierAndOnlyExposeVerifiedStationReceipt() {
+        var parcelId = UUID.randomUUID();
+        var receiptId = UUID.randomUUID();
+        var seen = new MockHttpServletRequest();
+        seen.addParameter("stationId", site.toString());
+        seen.addParameter("state", "RECEIVED");
+        var row = new Handover(id, 2, site, List.of(parcelId), "2026-12-16T10:01:00+07:00",
+                receiptId, "2026-12-16T03:02:00.123456Z");
+        var handler = http(new CourierPickupReads() {
+            public Detail detail(DeliveryAssignments.CourierAccess access, UUID assignment) { return fail(); }
+            public Handovers handovers(DeliveryAssignments.CourierAccess access, UUID station, HandoverState state,
+                                        UUID after, int limit) {
+                access.requireCurrent(tx);
+                assertEquals(context.actor().accountId(), access.accountId());
+                assertEquals(site, station);
+                assertNull(after);
+                assertEquals(25, limit);
+                return new Handovers(List.of(row), null);
+            }
+        });
+        var result = handler.handovers(seen);
+        assertEquals("no-store", result.getHeaders().getCacheControl());
+        var body = JsonMapper.builder().build().valueToTree(result.getBody());
+        assertEquals(Set.of("stationId","state","items","nextAfter"), body.propertyNames());
+        var first = body.get("items").get(0);
+        assertEquals(Set.of("assignmentId","assignmentVersion","stationId","parcelIds","collectedAt",
+                "receiptId","receivedAt"), first.propertyNames());
+        assertEquals(receiptId.toString(), first.get("receiptId").asString());
+        assertEquals("2026-12-16T03:01:00Z", first.get("collectedAt").asString());
+        assertFalse(result.getBody().toString().contains(parcelId.toString()));
+        lateDenial = true;
+        rejects(503, () -> handler.handovers(seen));
+        lateDenial = false;
+        seen.setParameter("state", "PENDING");
+        rejects(503, () -> handler.handovers(seen));
+        rejects(503, () -> http((a,b) -> fail()).handovers(seen));
+        seen.addParameter("courierId", id.toString());
+        rejects(400, () -> handler.handovers(seen));
+        seen.removeParameter("courierId");
+        seen.setParameter("state", "OPEN");
+        rejects(400, () -> handler.handovers(seen));
+        seen.removeParameter("stationId");
+        rejects(400, () -> handler.handovers(seen));
+        denied = true;
+        rejects(401, () -> handler.handovers(seen));
+    }
+
+    @Test void handoverRejectsPartialReceiptMixedStationAndNonProgressingPage() {
+        var start = "2026-12-16T03:01:00Z";
+        var parcelIds = List.of(UUID.randomUUID());
+        var row = new Handover(id, 1, site, parcelIds, start, null, null);
+        var page = new Handovers(List.of(row), id);
+        page.verify(site, HandoverState.PENDING, null, 1);
+        assertThrows(IllegalStateException.class, () -> page.verify(site, HandoverState.RECEIVED, null, 1));
+        assertThrows(IllegalStateException.class, () -> page.verify(site, HandoverState.PENDING, id, 1));
+        assertThrows(IllegalStateException.class, () -> page.verify(site, HandoverState.PENDING, null, 2));
+        assertThrows(IllegalStateException.class, () -> page.verify(id, HandoverState.PENDING, null, 1));
+        assertThrows(IllegalStateException.class, () -> new Handover(id,1,site,parcelIds,start,id,null));
+        assertThrows(IllegalStateException.class, () -> new Handover(id,1,site,parcelIds,start,null,start));
+        assertThrows(IllegalStateException.class, () -> new Handover(id,1,site,parcelIds,start,id,"2026-12-15T01:00:00Z"));
+        var duplicate = new Handover(id,1,site,List.of(id,id),start,null,null);
+        assertThrows(IllegalStateException.class, () -> new Handovers(List.of(duplicate),null)
+                .verify(site, HandoverState.PENDING,null,1));
+    }
+
     @Test void listUsesCurrentCourierWithoutAddressOrShipmentAndRechecksLateRollback() {
         var cursor = UUID.fromString("7fffffff-ffff-ffff-ffff-ffffffffffff");
         var next = UUID.fromString("80000000-0000-0000-0000-000000000000");

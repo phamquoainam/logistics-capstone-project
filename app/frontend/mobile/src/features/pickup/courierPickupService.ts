@@ -5,6 +5,7 @@ import { clearPickup, pendingPickup, pickupIntent, savePickup, type PendingPicku
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { parsePickupDetail, validPickupSelection, pickupCommand, pickupLookup, parsePickupReceipt,
   parsePickupPage, validPickupCursor, type PickupPage,
+  parsePickupHandovers, validHandoverQuery, type HandoverState,
   type PickupDetail, type PickupSelection, type PickupLookup, type PickupCommand, type PickupReceipt } from './courierPickup';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
@@ -23,8 +24,9 @@ export class CourierPickupService {
   private unknown?: PendingPickup;
   private opened?: { turn: number; scope: string | null; detail: PickupDetail };
   constructor(private readonly api: Pick<CourierNativeApiClient, 'origin' | 'getCourierPickupAssignments'
-    | 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup'>,
-    private readonly session: Session, readonly showCommands = false, private readonly queue?: PickupScanQueue) {}
+    | 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup' | 'getCourierPickupHandovers'>,
+    private readonly session: Session, readonly showCommands = false, private readonly queue?: PickupScanQueue,
+    readonly showHandovers = false) {}
 
   dismiss(): void { this.generation++; this.unknown = undefined; this.opened = undefined; }
   dispose(): void { this.disposed = true; this.dismiss(); }
@@ -44,6 +46,20 @@ export class CourierPickupService {
       if (page.items.some(item => !stations.has(item.stationId)))
         throw new CourierApiError({ status: 403, code: 'PICKUP_TASK_FORBIDDEN' });
       return page;
+    });
+  }
+
+  async handovers(stationId: string, state: HandoverState, after?: string, limit = 10) {
+    this.opened = undefined;
+    const read = this.api.getCourierPickupHandovers;
+    if (!this.showHandovers || !read) throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+    if (!validHandoverQuery(stationId, state, limit, after))
+      throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+    return this.atStation(++this.generation, stationId, async (token, check) => {
+      const page = await read(token, stationId, state, limit, after);
+      check();
+      try { return parsePickupHandovers(page, stationId, state, limit, after); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     });
   }
 
