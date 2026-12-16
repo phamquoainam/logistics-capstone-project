@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.PickupEligibility.Coverage;
+import com.elogistic.backend.dispatch.api.PickupAssignmentCommands.Replacement;
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Exclusive;
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment;
@@ -23,7 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** V89 initial assignment. Joins the admitted transaction and never changes Orders or custody. */
+/** Full immutable assignments. Joins the admitted transaction and never changes Orders or custody. */
 public final class JdbcPickupAssignments {
     private final JdbcTemplate jdbc;
     private final String environment;
@@ -130,16 +131,44 @@ public final class JdbcPickupAssignments {
             if (!MessageDigest.isEqual(row.digest(), fingerprint))
                 throw new IllegalStateException("PICKUP_IDEMPOTENCY_CONFLICT");
             // completeHistory independently checked each immutable item set, including this ASSIGN.
-            if (evidence.assignments() != 1 || !selected.request().equals(row.request())
+            if (evidence.assignments() < row.assignment().version() || row.assignment().version() != choice.version()
+                    || !Objects.equals(choice.replacement(), replacement(jdbc, row.assignment()))
+                    || !selected.request().equals(row.request())
                     || !selected.station().equals(row.station()) || !selected.booking().shipmentId().equals(row.shipment())
                     || !choice.courier().equals(row.courier())) throw unavailable();
             return new Receipt(commandKey, choice, row.assignment(), row.observed());
         }
 
         @Override public PickupAssignmentPolicy.Current current(Choice target) {
+            if (target.replacement() != null) throw unavailable();
+            return evaluate(target, null);
+        }
+
+        @Override public PickupAssignmentPolicy.Current currentForReplacement(Choice target) {
+            requireDispatcher(resource, target);
+            var prior = target.replacement().previous();
+            var rows = jdbc.query("""
+                    SELECT dispatcher_id,courier_id,fingerprint FROM dispatch.pickup_assignment a
+                     WHERE kind='ASSIGN' AND request_id=? AND request_revision=? AND station_id=? AND station_version=?
+                       AND assignment_id=? AND assignment_version=? AND shipment_id=? AND xmin<>pg_current_xact_id()::xid
+                       AND NOT EXISTS (SELECT FROM dispatch.pickup_attempt WHERE assignment_id=a.assignment_id)
+                       AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment WHERE previous_assignment_id=a.assignment_id)
+                    """, (r,n) -> new Predecessor(r.getObject(1, UUID.class), r.getObject(2, UUID.class), r.getBytes(3)),
+                    selected.request().id(), selected.request().version(), selected.station().id(), selected.station().version(),
+                    prior.id(), prior.version(), selected.booking().shipmentId());
+            if (rows.size() != 1) throw new IllegalStateException("PICKUP_STALE_SELECTION");
+            var previous = rows.getFirst();
+            if (previous.courier().equals(target.courier())) throw new IllegalStateException("PICKUP_ALREADY_ASSIGNED");
+            var original = new Choice(previous.dispatcher(), choice.station(), previous.courier(), selected,
+                    replacement(jdbc, prior));
+            if (!MessageDigest.isEqual(previous.digest(), fingerprint(environment, original))) throw unavailable();
+            return evaluate(target, previous.courier());
+        }
+
+        private PickupAssignmentPolicy.Current evaluate(Choice target, UUID previous) {
             requireDispatcher(resource, target);
             var state = ledger.completeHistory(selected.request().id());
-            if (state == null || state.assignments() != 0) throw unavailable();
+            if (state == null || state.assignments() != target.version() - 1) throw unavailable();
             boolean eligible = admission.verifiedNonCodPickup(resource, target);
             if (!eligible) throw unavailable();
             // The Coverage issuer locks the booked merchant slot before the Courier schedule.
@@ -147,11 +176,14 @@ public final class JdbcPickupAssignments {
             var coverage = admission.currentCoverage(resource, target);
             if (PickupAssignmentPolicy.coverage(selected, coverage) != PickupAssignmentPolicy.Result.ELIGIBLE)
                 throw unavailable();
+            if (previous != null) JdbcPickupCourierSchedule.lockTransfer(jdbc, previous, target.courier());
             var courier = admission.currentCourier(resource, target);
             PickupJdbc.lockLoad(jdbc, selected);
             requireUnheld();
             requireDispatcher(resource, target);
-            return new PickupAssignmentPolicy.Current(environment, eligible, RequestState.OPEN, AssignmentState.NONE,
+            return new PickupAssignmentPolicy.Current(environment, eligible,
+                    previous == null ? RequestState.OPEN : RequestState.ASSIGNED,
+                    previous == null ? AssignmentState.NONE : AssignmentState.ACTIVE,
                     selected, coverage, courier, jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant());
         }
 
@@ -170,7 +202,18 @@ public final class JdbcPickupAssignments {
             requireDispatcher(resource, target);
             if (!key.equals(commandKey)) throw unavailable();
             UUID id = UUID.randomUUID();
-            if (jdbc.update("""
+            var change = choice.replacement();
+            if (change != null) {
+                if (jdbc.update("""
+                        INSERT INTO dispatch.pickup_assignment
+                            (entry_id,kind,request_id,request_revision,shipment_id,station_id,station_version,
+                             assignment_id,assignment_version,dispatcher_id,courier_id,operation_key,fingerprint,
+                             previous_assignment_id,reassignment_reason)
+                        VALUES (?,'ASSIGN',?,?,?,?,?,?,?,?,?,?,?,?,?)
+                        """, id, selected.request().id(), selected.request().version(), selected.booking().shipmentId(),
+                        selected.station().id(), selected.station().version(), id, choice.version(), choice.dispatcher(),
+                        choice.courier(), key, fingerprint, change.previous().id(), change.reason()) != 1) throw unavailable();
+            } else if (jdbc.update("""
                     INSERT INTO dispatch.pickup_assignment
                         (entry_id,kind,request_id,request_revision,shipment_id,station_id,station_version,
                          assignment_id,assignment_version,dispatcher_id,courier_id,operation_key,fingerprint)
@@ -192,6 +235,18 @@ public final class JdbcPickupAssignments {
 
     private record Saved(Ref assignment, java.time.Instant observed, Ref request, Ref station,
                          UUID shipment, UUID courier, byte[] digest) {}
+    private record Predecessor(UUID dispatcher, UUID courier, byte[] digest) {}
+
+    static Replacement replacement(JdbcTemplate jdbc, Ref assignment) {
+        if (assignment.version() == 1) return null; // Keep V89 reads independent of the forward migration.
+        var rows = jdbc.query("""
+                SELECT previous_assignment_id,reassignment_reason FROM dispatch.pickup_assignment
+                 WHERE kind='ASSIGN' AND assignment_id=? AND assignment_version=?
+                """, (r,n) -> new Replacement(new Ref(r.getObject(1, UUID.class), assignment.version() - 1),
+                        r.getString(2)), assignment.id(), assignment.version());
+        if (rows.size() != 1) throw unavailable();
+        return rows.getFirst();
+    }
 
     static byte[] fingerprint(String environment, Choice choice) {
         var s = choice.selected();
@@ -203,7 +258,10 @@ public final class JdbcPickupAssignments {
                 b.shipmentId(), s.coverage().id(), s.coverage().version(), s.station().version(), t.ref().id(),
                 t.ref().version(), t.start().toString(), t.end().toString(), t.zone().getId(),
                 s.parcels().stream().map(p -> p.parcelId().toString()).toList());
-        return PickupJdbc.digest(values);
+        var base = PickupJdbc.digest(values);
+        var change = choice.replacement();
+        return change == null ? base : PickupJdbc.digest(List.of("pickup.reassign.v1",
+                java.util.HexFormat.of().formatHex(base), change.previous().id(), change.previous().version(), change.reason()));
     }
 
     private static IllegalStateException unavailable() {

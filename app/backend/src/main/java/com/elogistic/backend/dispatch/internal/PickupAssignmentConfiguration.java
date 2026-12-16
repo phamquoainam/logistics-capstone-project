@@ -15,6 +15,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Configuration(proxyBeanMethods = false)
 @Profile("customer & identity & postgres")
@@ -61,9 +63,13 @@ public class PickupAssignmentConfiguration {
             private Receipt resolve(PickupDispatcher access, Selection target, boolean submit) {
                 FirstPickupAssignment.Lookup result;
                 try {
-                    result = submit
-                            ? commands.assign(access, target.station(), target.request(), target.courierId(), target.operationKey())
-                            : commands.recoverAssignment(access, target.station(), target.request(), target.courierId(), target.operationKey());
+                    if (target.replacement() != null) {
+                        requireReplacementEnabled();
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            @Override public void beforeCommit(boolean readOnly) { requireReplacementEnabled(); }
+                        });
+                    }
+                    result = commands.resolve(access, target, submit);
                 } catch (IllegalStateException failure) {
                     throw switch (String.valueOf(failure.getMessage())) {
                         case "PICKUP_IDEMPOTENCY_CONFLICT" -> new Rejected(Code.IDEMPOTENCY_CONFLICT);
@@ -78,10 +84,16 @@ public class PickupAssignmentConfiguration {
                 if (!(result instanceof FirstPickupAssignment.Receipt saved)
                         || !target.operationKey().equals(saved.key()) || !access.accountId().equals(saved.original().dispatcher())
                         || !target.courierId().equals(saved.original().courier())
+                        || !java.util.Objects.equals(target.replacement(), saved.original().replacement())
                         || !target.station().equals(saved.original().selected().station())
                         || !target.request().equals(saved.original().selected().request()))
                     throw new IllegalStateException("PICKUP_ASSIGNMENT_UNAVAILABLE");
                 return new Receipt(target, saved.assignment(), saved.original().selected().parcels().size(), saved.assignedAt());
+            }
+
+            private void requireReplacementEnabled() {
+                if (!"true".equals(env.getProperty("shipping.pilot.pickup-reassignment-enabled")))
+                    throw new IllegalStateException("PICKUP_ASSIGNMENT_UNAVAILABLE");
             }
         };
     }

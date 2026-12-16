@@ -2,6 +2,7 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Choice;
 import com.elogistic.backend.dispatch.api.PickupCourierSchedule.*;
+import com.elogistic.backend.dispatch.api.PickupAssignmentCommands.Replacement;
 import org.springframework.mock.env.MockEnvironment;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
@@ -27,6 +28,22 @@ class JdbcPickupAssignmentsTests {
     private static Ref next(Ref value) { return new Ref(value.id(), value.version() + 1); }
     private byte[] fingerprint(Snapshot value) {
         return JdbcPickupAssignments.fingerprint("TEST", new Choice(actor, value.station().id(), courier, value));
+    }
+
+    @Test void replacementBindsPriorIdVersionAndReasonWithoutLoggingTheReason() {
+        var old = ref();
+        var change = new Replacement(old, "Roster updated");
+        var target = new Choice(actor, station.id(), courier, original, change);
+        var digest = JdbcPickupAssignments.fingerprint("TEST", target);
+        assertFalse(target.toString().contains(change.reason()));
+        assertFalse(Arrays.equals(digest, fingerprint(original)));
+        for (var different : List.of(new Replacement(next(old), change.reason()), new Replacement(ref(), change.reason()),
+                new Replacement(old, "Another reason")))
+            assertFalse(Arrays.equals(digest, JdbcPickupAssignments.fingerprint("TEST",
+                    new Choice(actor, station.id(), courier, original, different))));
+        for (var reason : List.of("", " ", " test", "test ", "test\nend", "a".repeat(251), "\ud800"))
+            assertThrows(IllegalArgumentException.class, () -> new Replacement(old, reason));
+        assertThrows(IllegalArgumentException.class, () -> new Replacement(new Ref(old.id(), 9007199254740991L), "Next"));
     }
 
     @Test void operatorRosterIsExplicitStrictEnvironmentBoundAndRedactsInvalidInputs() {

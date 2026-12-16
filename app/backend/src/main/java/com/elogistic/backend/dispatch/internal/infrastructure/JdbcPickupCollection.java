@@ -200,14 +200,15 @@ public final class JdbcPickupCollection {
 
         private boolean assigned() {
             var evidence = ledger.completeHistory(selected.request().id());
-            if (evidence == null || evidence.assignments() != 1) return false;
+            if (evidence == null || evidence.assignments() != assignment.version()) return false;
+            var change = JdbcPickupAssignments.replacement(jdbc, assignment);
             var rows = jdbc.query("""
                     SELECT dispatcher_id,fingerprint FROM dispatch.pickup_assignment
                      WHERE kind='ASSIGN' AND request_id=? AND request_revision=? AND station_id=? AND station_version=?
                        AND assignment_id=? AND assignment_version=? AND courier_id=? AND shipment_id=?
                        AND xmin<>pg_current_xact_id()::xid
                     """, (r,n) -> {
-                        var choice = new Choice(r.getObject(1, UUID.class), selected.station().id(), courier, selected);
+                        var choice = new Choice(r.getObject(1, UUID.class), selected.station().id(), courier, selected, change);
                         byte[] digest = JdbcPickupAssignments.fingerprint(environment, choice);
                         if (!MessageDigest.isEqual(digest, r.getBytes(2))) throw unavailable();
                         return digest;

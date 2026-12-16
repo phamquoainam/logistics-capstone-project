@@ -2,6 +2,7 @@ package com.elogistic.backend.dispatch.internal.application;
 
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.History;
+import com.elogistic.backend.dispatch.api.PickupAssignmentCommands.Replacement;
 import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy;
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
@@ -11,16 +12,21 @@ import java.util.UUID;
 
 import static com.elogistic.backend.orders.api.PickupRequestReads.Purpose.ASSIGNMENT;
 
-/** DSP-02. Initial assignment only. A historical receipt never authorizes collection or reassignment. */
+/** DSP-02. Each revision is a full assignment. Receipts never confer current authority. */
 public final class FirstPickupAssignment {
     private FirstPickupAssignment() {}
 
     /** Actor and Station come from admission, the complete selection from the server. */
-    public record Choice(UUID dispatcher, UUID station, UUID courier, Snapshot selected) {
+    public record Choice(UUID dispatcher, UUID station, UUID courier, Snapshot selected, Replacement replacement) {
+        public Choice(UUID dispatcher, UUID station, UUID courier, Snapshot selected) {
+            this(dispatcher, station, courier, selected, null);
+        }
         public Choice {
             if (!valid(dispatcher) || !valid(station) || !valid(courier) || selected == null
+                    || replacement != null && dispatcher.equals(courier)
                     || !station.equals(selected.station().id())) throw unavailable();
         }
+        public long version() { return replacement == null ? 1 : replacement.previous().version() + 1; }
     }
 
     public sealed interface Lookup permits Receipt, Missing {}
@@ -37,6 +43,8 @@ public final class FirstPickupAssignment {
         LockedPickupHistory.Evidence completeHistory(UUID requestId);
         /** Lock the exact load, check custody, Coverage and Courier availability through commit. */
         PickupAssignmentPolicy.Current current(Choice choice);
+        /** Must also verify the exact committed predecessor and absence of attempts. */
+        default PickupAssignmentPolicy.Current currentForReplacement(Choice choice) { throw unavailable(); }
         SiteDetail station();
         /** Append the assignment, items and audit atomically. No custody write. */
         void insert(UUID key, Choice choice);
@@ -51,9 +59,9 @@ public final class FirstPickupAssignment {
         var result = PickupAssignmentPolicy.currentForAssignment(orders, store, resource, choice.selected(),
                 choice.station(), choice.courier(), () -> {
                     requireAccess(store, resource, choice);
-                    requireHistory(store, choice, History.NEVER_ASSIGNED);
-                    return store.current(choice);
-                }, store::station);
+                    requireHistory(store, choice, choice.version() - 1);
+                    return choice.replacement() == null ? store.current(choice) : store.currentForReplacement(choice);
+                }, store::station, choice.replacement() != null);
         requireAccess(store, resource, choice);
         if (result == null) throw unavailable();
         if (result != PickupAssignmentPolicy.Result.ELIGIBLE)
@@ -61,7 +69,7 @@ public final class FirstPickupAssignment {
 
         store.insert(key, choice);
         if (!(recover(store, resource, key, choice) instanceof Receipt saved)) throw unavailable();
-        requireHistory(store, choice, History.ASSIGNED);
+        requireHistory(store, choice, choice.version());
         requireAccess(store, resource, choice);
         return saved;
     }
@@ -74,7 +82,10 @@ public final class FirstPickupAssignment {
         requireAccess(store, resource, choice);
         if (row instanceof Missing missing) return missing;
         if (!(row instanceof Receipt saved) || !key.equals(saved.key()) || saved.original() == null
-                || saved.assignment() == null || saved.assignment().version() != 1 || saved.assignedAt() == null
+                || saved.assignment() == null || saved.assignment().version() != saved.original().version()
+                || saved.original().replacement() != null
+                    && saved.original().replacement().previous().id().equals(saved.assignment().id())
+                || saved.assignedAt() == null
                 || !saved.assignedAt().isBefore(saved.original().selected().slot().end())) throw unavailable();
         if (!choice.equals(saved.original())) throw new IllegalStateException("PICKUP_IDEMPOTENCY_CONFLICT");
         return saved;
@@ -85,14 +96,14 @@ public final class FirstPickupAssignment {
         store.requireCurrent(resource, ASSIGNMENT, choice.selected().request(), choice.station());
     }
 
-    private static void requireHistory(Store store, Choice choice, History expected) {
+    private static void requireHistory(Store store, Choice choice, long count) {
         var selected = choice.selected();
         var evidence = store.completeHistory(selected.request().id());
         var status = LockedPickupHistory.classify(selected, evidence);
         if (status == History.UNAVAILABLE) throw unavailable();
-        if (expected == History.NEVER_ASSIGNED && status == History.ASSIGNED)
+        if (count == 0 && status == History.ASSIGNED)
             throw new IllegalStateException("PICKUP_ALREADY_ASSIGNED");
-        if (status != expected || evidence.assignments() > 1) throw unavailable();
+        if (evidence.assignments() != count) throw new IllegalStateException("PICKUP_STALE_SELECTION");
     }
 
     private static boolean valid(UUID id) { return id != null && !id.equals(new UUID(0, 0)); }

@@ -2,6 +2,7 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CourierPickupReads;
+import com.elogistic.backend.dispatch.api.PickupAssignmentCommands.Replacement;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Choice;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
@@ -43,14 +44,18 @@ public final class JdbcPickupTask implements CourierPickupReads {
     }
 
     record Locator(UUID courier, UUID dispatcher, Ref assignment, Ref request, Ref station,
-                   UUID shipment, String fingerprint) {
+                   UUID shipment, String fingerprint, Replacement replacement) {
+        Locator(UUID courier, UUID dispatcher, Ref assignment, Ref request, Ref station, UUID shipment, String fingerprint) {
+            this(courier, dispatcher, assignment, request, station, shipment, fingerprint, null);
+        }
         void require(UUID actor, Ref expected, Locator observed) {
             if (!courier.equals(actor) || !assignment.equals(expected) || !equals(observed)) throw new ScopeChanged();
         }
         void requireLoad(String environment, Snapshot locked) {
             if (!request.equals(locked.request()) || !station.equals(locked.station())
                     || !shipment.equals(locked.booking().shipmentId())) throw new ScopeChanged();
-            var choice = new Choice(dispatcher, station.id(), courier, locked);
+            var choice = new Choice(dispatcher, station.id(), courier, locked, replacement);
+            if (assignment.version() != choice.version()) throw new ScopeChanged();
             if (!HexFormat.of().formatHex(JdbcPickupAssignments.fingerprint(environment, choice)).equals(fingerprint))
                 throw new ScopeChanged();
         }
@@ -143,6 +148,8 @@ public final class JdbcPickupTask implements CourierPickupReads {
                 SELECT a.assignment_id,a.assignment_version,a.station_id,a.station_version
                   FROM dispatch.pickup_assignment a
                  WHERE a.kind='ASSIGN' AND a.courier_id=? AND a.station_id=ANY(?::uuid[])
+                   AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment newer WHERE newer.request_id=a.request_id
+                                   AND newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version)
                    AND a.xmin<>pg_current_xact_id()::xid AND (?::uuid IS NULL OR a.assignment_id>?::uuid)
                    AND NOT EXISTS (SELECT FROM dispatch.pickup_attempt p WHERE p.assignment_id=a.assignment_id
                                     AND p.kind IN ('COLLECT','FAIL'))
@@ -193,14 +200,19 @@ public final class JdbcPickupTask implements CourierPickupReads {
         var rows = jdbc.query("""
                 SELECT dispatcher_id,assignment_version,request_id,request_revision,station_id,station_version,
                        shipment_id,fingerprint
-                  FROM dispatch.pickup_assignment
+                  FROM dispatch.pickup_assignment a
                  WHERE assignment_id=? AND courier_id=? AND kind='ASSIGN' AND xmin<>pg_current_xact_id()::xid
+                   AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment newer WHERE newer.request_id=a.request_id
+                                   AND newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version)
                 """, (r,n) -> new Locator(actor, r.getObject(1, UUID.class), new Ref(id, r.getLong(2)),
                         new Ref(r.getObject(3, UUID.class), r.getLong(4)), new Ref(r.getObject(5, UUID.class), r.getLong(6)),
                         r.getObject(7, UUID.class), HexFormat.of().formatHex(r.getBytes(8))), id, actor);
         if (rows.isEmpty()) throw new NotFound();
         if (rows.size() != 1) throw new ScopeChanged();
-        return rows.getFirst();
+        var row = rows.getFirst();
+        if (row.assignment.version() == 1) return row;
+        return new Locator(actor, row.dispatcher, row.assignment, row.request, row.station, row.shipment, row.fingerprint,
+                JdbcPickupAssignments.replacement(jdbc, row.assignment));
     }
 
     @Override public Detail detail(CourierAccess access, UUID id) {

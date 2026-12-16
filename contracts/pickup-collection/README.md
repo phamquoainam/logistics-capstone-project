@@ -8,6 +8,16 @@ Triết phụ trách phần khởi tạo Courier v1 trong LOCAL/TEST ở mức S
 2. Thử cài mới và nâng cấp từ V89, kiểm lại Flyway không còn thay đổi. Chạy [verify-runtime.sql](verify-runtime.sql) bằng runtime. Khi tích hợp, riêng ca nâng cấp V43 trong IdentityMigrationTests phải đòi quyền SELECT cấp bảng của pilot_custody bằng false và kiểm quyền theo cột thay thế. V89 độc lập giữ nguyên kỳ vọng cũ.
 3. Đối chiếu Intake với quyền SELECT 12 cột hiện hữu, INSERT 7 đầu vào cũ. Năm cột trạng thái do trigger xác định. Runtime không có quyền trực tiếp trên hai cột proof, không được gọi hai hàm trigger. Hàm kiểm đủ tập V89 giữ thân hàm, owner, ACL và search_path, chạy dưới owner để đọc tham chiếu riêng lúc commit.
 
+## BC-049 · Đổi Courier trước lượt quét đầu
+
+Triết phụ trách [ứng viên V92](reassignment.sql) trong LOCAL/TEST. Tệp nằm ngoài Flyway của ứng dụng trong lúc [đối chiếu số migration](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7772495870). V89 không đổi. Dùng lại SELECT và INSERT hiện hữu, không thêm bảng, EXECUTE hay quyền IAM. Khi kiểm cô lập, ghép V90 như trên và kiểm V91 của Finance khi có bản tương thích. Phải kiểm nâng cấp khi đã có BOOK, ASSIGN và biên nhận gốc. Không chạy trên target dùng chung.
+
+Lệnh nội bộ đi qua `PickupAssignmentWorkflow.execute` và `PickupAssignmentCommands.Selection`. Giữ nguyên bốn trường của lần đầu. Khi đổi người, truyền thêm `Replacement(previous, reason)` với đúng ID và phiên bản hiện hành. Lý do bắt buộc, giới hạn kỹ thuật 250 ký tự Unicode, không có ký tự điều khiển hoặc khoảng trắng đầu cuối. Cờ `shipping.pilot.pickup-reassignment-enabled` mặc định tắt. Chỉ thử khi đã có nguồn V92, đầy đủ cấu hình Pickup, lịch Courier và profile hiện hành. Cờ này không mở route Web.
+
+- Dispatcher phải còn SITE_READ, PICKUP_ASSIGNMENT_READ và PICKUP_ASSIGNMENT_WRITE ở đúng Station. Kiểm lại yêu cầu, khung giờ, Coverage, quyền của người mới và suất theo lịch. Khóa yêu cầu, khung giờ, hai Courier theo thứ tự UUID và toàn bộ kiện. Chặn ngay khi đã có SCAN, FAIL hoặc COLLECT, kể cả khi chưa tạo custody.
+- Giữ một BOOK và chuỗi ASSIGN. Mỗi bản có `entry_id = assignment_id` mới, phiên bản tăng đúng một, cùng yêu cầu, Shipment, Station và toàn bộ kiện. Chỉ bản cuối cùng còn tính suất và cấp quyền xem nhiệm vụ. Sau commit, người cũ không còn quyền xem chi tiết hay quét. Không chuyển custody khi đổi người.
+- Mất phản hồi thì dùng đúng khóa và đầu vào cũ với `submit=false`. Không gửi lý do trong URL hoặc nhật ký. Tra lại phân công lịch sử không mở quyền hiện hành. Đổi lý do dưới cùng khóa là xung đột. OPS-10 nối đúng ID và phiên bản trên proof COLLECT. Phiên bản phân công độc lập với phiên bản custody.
+
 ## Giao dịch
 
 [JdbcPickupCollection](../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupCollection.java) dùng đúng actor, phiên, Site, phân công và lần lấy của máy chủ. Khóa Identity, Network, yêu cầu CHANGE, khóa lệnh của Courier rồi khóa kiện theo thứ tự UUID của PostgreSQL. Kiểm quyền tới commit. Chỉ SCAN đã commit cùng lần lấy mới dùng cho COLLECT. Khi có đủ item và xác nhận nhận thật, trigger tạo toàn bộ holder từ proof trong cùng giao dịch. Sai số lượng hoặc thiếu liên kết phải rollback. SCAN và FAIL không chuyển holder.

@@ -5,9 +5,21 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Initial assignment and original receipt only. No current custody, address or task payload. */
+/** Original receipt only. No current custody, address or task payload. */
 public interface PickupAssignmentCommands {
-    record Selection(Ref station, Ref request, UUID courierId, UUID operationKey) {
+    record Replacement(Ref previous, String reason) {
+        public Replacement {
+            if (previous == null || previous.version() >= 9007199254740991L || reason == null
+                    || reason.isBlank() || !reason.equals(reason.strip()) || reason.codePointCount(0, reason.length()) > 250
+                    || reason.codePoints().anyMatch(c -> Character.isISOControl(c) || c >= 0xd800 && c <= 0xdfff))
+                throw new IllegalArgumentException("PICKUP_REPLACEMENT_INVALID");
+        }
+        @Override public String toString() { return "Replacement[redacted]"; }
+    }
+    record Selection(Ref station, Ref request, UUID courierId, UUID operationKey, Replacement replacement) {
+        public Selection(Ref station, Ref request, UUID courierId, UUID operationKey) {
+            this(station,request,courierId,operationKey,null);
+        }
         public Selection {
             Objects.requireNonNull(station);
             Objects.requireNonNull(request);
@@ -17,7 +29,9 @@ public interface PickupAssignmentCommands {
     }
     record Receipt(Selection selection, Ref assignment, int parcelCount, Instant assignedAt) {
         public Receipt {
-            if (selection == null || assignment == null || assignment.version() != 1 || parcelCount < 1
+            if (selection == null || assignment == null || parcelCount < 1
+                    || assignment.version() != (selection.replacement() == null ? 1 : selection.replacement().previous().version() + 1)
+                    || selection.replacement() != null && selection.replacement().previous().id().equals(assignment.id())
                     || assignedAt == null) throw new IllegalStateException("PICKUP_ASSIGNMENT_UNAVAILABLE");
         }
     }

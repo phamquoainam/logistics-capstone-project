@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.domain;
 
 import com.elogistic.backend.dispatch.api.PickupEligibility.Coverage;
+import com.elogistic.backend.dispatch.api.PickupAssignmentCommands.Replacement;
 
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment;
@@ -40,6 +41,7 @@ class FirstPickupAssignmentTests {
         Evidence history = new Evidence(booked, 0), recorded = new Evidence(booked, 1);
         Instant now = start;
         boolean revoked, revokeOnLookup, revokeOnInsert;
+        boolean priorVerified;
         int writes, reads;
 
         public void requireCurrent(Object actual, Purpose purpose, Ref request, UUID siteId) {
@@ -70,9 +72,16 @@ class FirstPickupAssignmentTests {
                     null, "A1", null, null, slot.zone().getId(), Map.of("WED", List.of("08:00-09:00")),
                     List.of("SITE_READ"), start.minusSeconds(3600), null, "SIMULATION", List.of());
         }
+        public PickupAssignmentPolicy.Current currentForReplacement(Choice selected) {
+            if (!priorVerified) return Store.super.currentForReplacement(selected);
+            return new PickupAssignmentPolicy.Current("TEST", true, RequestState.ASSIGNED, AssignmentState.ACTIVE, booked,
+                    new Coverage(booked.request(), booked.coverage(), slot, List.of(station)),
+                    new Availability(selected.courier(), station, slot), now);
+        }
         public void insert(UUID command, Choice selected) {
             assertEquals(key, command);
-            assertEquals(choice, selected);
+            if (!priorVerified) assertEquals(choice, selected);
+            else assertEquals(assignment, selected.replacement().previous());
             writes++;
             row = after;
             history = recorded;
@@ -81,6 +90,47 @@ class FirstPickupAssignmentTests {
     }
 
     private Receipt submit() { return FirstPickupAssignment.submit(orders, store, resource, key, choice); }
+
+    @Test void replacementRequiresAnExactPredecessorAndAnOpenSlotBeforeWriting() {
+        var next = new Choice(choice.dispatcher(), station.id(), randomUUID(), booked,
+                new Replacement(assignment, "Schedule changed"));
+        Runnable command = () -> FirstPickupAssignment.submit(orders, store, resource, key, next);
+        for (long count : List.of(0L, 2L)) {
+            store.history = new Evidence(booked, count);
+            assertEquals("PICKUP_STALE_SELECTION", assertThrows(IllegalStateException.class, command::run).getMessage());
+        }
+        store.history = new Evidence(booked, 1);
+        assertThrows(IllegalStateException.class, command::run);
+        store.priorVerified = true;
+        store.now = slot.end();
+        assertEquals("PICKUP_SLOT_EXPIRED", assertThrows(IllegalStateException.class, command::run).getMessage());
+        assertEquals(0, store.writes);
+        store.now = start;
+        store.recorded = new Evidence(booked, 2);
+        var saved = new Receipt(key, next, new Ref(randomUUID(), 2), start);
+        store.after = saved;
+        command.run();
+        store.now = slot.end();
+        store.history = new Evidence(booked, 3);
+        assertEquals(saved, FirstPickupAssignment.submit(orders, store, resource, key, next));
+        store.revoked = true;
+        assertThrows(IllegalStateException.class, command::run);
+        assertEquals(1, store.writes);
+    }
+
+    @Test void replacementCannotReuseAnIdSkipARevisionOrAuthorizeTheDispatcherAsCourier() {
+        var change = new Replacement(assignment, "Route changed");
+        assertThrows(IllegalStateException.class, () ->
+                new Choice(choice.dispatcher(), station.id(), choice.dispatcher(), booked, change));
+        var next = new Choice(choice.dispatcher(), station.id(), randomUUID(), booked, change);
+        for (var bad : List.of(new Ref(assignment.id(), 2), ref(), new Ref(randomUUID(), 3))) {
+            store.row = new Receipt(key, next, bad, start);
+            assertThrows(IllegalStateException.class, () -> FirstPickupAssignment.recover(store, resource, key, next));
+        }
+        var empty = store.current(next);
+        assertEquals(PickupAssignmentPolicy.Result.STALE_SELECTION, check(booked, station.id(), next.courier(), empty, true));
+        assertEquals(0, store.writes);
+    }
 
     @Test void lostResponseReturnsTheOriginalAssignmentWithoutReopeningThePool() {
         assertEquals(Missing.VERIFIED_UNUSED, FirstPickupAssignment.recover(store, resource, key, choice));

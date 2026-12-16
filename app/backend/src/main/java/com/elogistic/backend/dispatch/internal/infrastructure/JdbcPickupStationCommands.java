@@ -61,14 +61,21 @@ public final class JdbcPickupStationCommands implements CourierPickupReads, Cour
 
     public FirstPickupAssignment.Receipt assign(LinehaulHandover.OpsAccess ops, Ref station, Ref request,
                                                 UUID courier, UUID key) {
-        return dispatcher(ops, station, request, courier, a ->
+        return dispatcher(ops, station, request, courier, null, a ->
                 assignments.submit(orders, a.load.first, a.session.lock, a, key, a.choice));
     }
 
     public FirstPickupAssignment.Lookup recoverAssignment(LinehaulHandover.OpsAccess ops, Ref station, Ref request,
                                                           UUID courier, UUID key) {
-        return dispatcher(ops, station, request, courier, a ->
+        return dispatcher(ops, station, request, courier, null, a ->
                 assignments.recover(a.load.first, a.session.lock, a, key, a.choice));
+    }
+
+    public FirstPickupAssignment.Lookup resolve(PickupDispatcher ops, PickupAssignmentCommands.Selection target,
+                                                boolean submit) {
+        return dispatcher(ops, target.station(), target.request(), target.courierId(), target.replacement(),
+                a -> submit ? assignments.submit(orders, a.load.first, a.session.lock, a, target.operationKey(), a.choice)
+                        : assignments.recover(a.load.first, a.session.lock, a, target.operationKey(), a.choice));
     }
 
     @Override public CommandReceipt execute(DeliveryAssignments.CourierAccess access, Ref assignment, UUID key,
@@ -100,6 +107,7 @@ public final class JdbcPickupStationCommands implements CourierPickupReads, Cour
     }
 
     private <T> T dispatcher(LinehaulHandover.OpsAccess ops, Ref station, Ref request, UUID courier,
+                             PickupAssignmentCommands.Replacement replacement,
                              Function<Dispatcher,T> work) {
         var op = Operation.PICKUP_ASSIGNMENT_WRITE;
         return stations.operations(ops, station.id(), op, (resource, actor, scope) -> {
@@ -112,7 +120,7 @@ public final class JdbcPickupStationCommands implements CourierPickupReads, Cour
                     throw new PickupAssignmentCommands.Rejected(PickupAssignmentCommands.Code.STATE_CONFLICT);
                 if (!(view.result() instanceof Current)) throw new IllegalStateException("PICKUP_ASSIGNMENT_UNAVAILABLE");
                 var load = Load.resolve(view, resource, station, request);
-                var choice = new Choice(actor, station.id(), courier, load.selected.snapshot());
+                var choice = new Choice(actor, station.id(), courier, load.selected.snapshot(), replacement);
                 var result = work.apply(new Dispatcher(session, load, choice));
                 view.requireCurrent(resource);
                 return result;

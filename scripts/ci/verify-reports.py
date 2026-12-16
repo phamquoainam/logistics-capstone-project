@@ -2177,6 +2177,7 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
 ]
 
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupAssignmentsTests'] = [
+    'replacementBindsPriorIdVersionAndReasonWithoutLoggingTheReason',
     'operatorRosterIsExplicitStrictEnvironmentBoundAndRedactsInvalidInputs',
     'itemOrderIsCanonicalButMissingOrSubstitutedParcelsConflict',
     'commandBindsDispatcherEnvironmentCourierAndEachSelectedRevision',
@@ -2279,6 +2280,8 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupStationCommandsTests
     'addressNeverAppearsInDiagnosticRepresentations',
 ]
 REQUIRED[BASE + 'dispatch.internal.domain.FirstPickupAssignmentTests'] = [
+    'replacementRequiresAnExactPredecessorAndAnOpenSlotBeforeWriting',
+    'replacementCannotReuseAnIdSkipARevisionOrAuthorizeTheDispatcherAsCourier',
     'lostResponseReturnsTheOriginalAssignmentWithoutReopeningThePool',
     'changedCourierActorOrLoadCannotReuseTheOriginalKey',
     'missingBaselineAndPreviousAssignmentsBlockFirstWrite',

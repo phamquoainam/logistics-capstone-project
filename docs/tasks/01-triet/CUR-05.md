@@ -109,6 +109,14 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Quyền của Courier sau khi đổi phân công
+
+Triết · 16/12 · PR144 · LOCAL/TEST SOURCE/TEST. [JdbcPickupTask](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupTask.java) loại bản cũ ở danh sách, tra chi tiết và định vị lệnh. [JdbcPickupCollection](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupCollection.java) đối chiếu phiên bản mới với toàn bộ lịch sử và mã băm của phân công. [Hợp đồng BC-049](../../../contracts/pickup-collection/README.md#bc-049--đổi-courier-trước-lượt-quét-đầu).
+
+Personal trên PostgreSQL 18 và Spring cô lập. Trước khi đổi, Courier cũ xem được địa chỉ. Sau commit, danh sách trống, mở chi tiết và quét trả RESOURCE_NOT_FOUND. Courier mới đọc đúng hai kiện. Sau SCAN đầu tiên, đổi tiếp bị chặn. Khi COLLECT, hai kiện cùng chuyển sang Courier mới ở custody v1. Station nhận đúng phân công v2, thiếu một lượt quét thì từ chối. Xác nhận đủ và tra biên nhận cho kết quả hai kiện tại Station ở custody v2. Dùng bộ xác minh phiên trong test và mã nhãn tạo từ ID kiện, chưa qua HTTPS hoặc camera Android.
+
+Business sau nâng cấp đã tới COLLECT và hai holder Courier v1. Lần xác nhận nhận đủ hai kiện tại trạm trả 503. Cần đối chiếu OPS-10 trước khi nghiệm thu Business. Không kích hoạt trên target chung.
+
 ### Từ Courier đến Station trên cùng hai kiện
 
 Triết · 16/12 · [Đối chiếu OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7771399591) · PR144 `61efe846`, PR217 `3eeb0973`, PR218 `c13a91e2`. PostgreSQL 18 cô lập đạt 1/1. Sau COLLECT của Personal, trạm quét một kiện rồi xác nhận thiếu bị từ chối. Cả hai kiện vẫn thuộc Courier v1. Quét đủ, xác nhận, gửi lại, khôi phục và tra cứu cùng một biên nhận. Hộp chờ trống, cả hai kiện thuộc Station v2.

@@ -111,6 +111,14 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Đổi Courier trước lượt quét đầu
+
+Triết · 16/12 · PR144 · LOCAL/TEST SOURCE/TEST. [BC-049 và ứng viên V92](../../../contracts/pickup-collection/README.md#bc-049--đổi-courier-trước-lượt-quét-đầu) giữ nguyên V89, lưu liên kết bản trước và lý do, giữ cặp ID và phiên bản cho [OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7772523550). Cờ tắt mặc định. Lệnh qua Spring trong giao dịch đã xác thực. Chưa mở thao tác đổi người qua HTTP hoặc Web.
+
+Trên PostgreSQL 18 cô lập, tạo mới với ứng viên V92, kiểm tập đủ hai kiện, rollback, chặn bản trước sai, nhảy phiên bản, trùng người, thiếu lý do, thiếu kiện và tác vụ từ bản cũ. Personal dùng hai tài khoản Courier và hai lịch có sức chứa một yêu cầu. Sau khi ghi v2, chỉ người cũ còn suất. Đọc lại khóa v1 và v2 trả đúng từng biên nhận. Đổi lý do trên cùng khóa bị từ chối. Không tạo custody trước COLLECT. Bộ hồi quy V89 đạt 332/332 ca trên 37 nhóm, gồm 24 kiến trúc và 9 PostgreSQL. Cần kiểm lại với V91 Finance, Browser HTTPS và APK trên cùng lô trước nghiệm thu.
+
+Business trên một cơ sở dữ liệu thử riêng. Tạo Booking và phân công v1 trước khi nâng từ V90 lên ứng viên V92, chưa ghép V91. Flyway thực thi đúng một migration, chạy lại không còn thay đổi và biên nhận v1 giữ nguyên. Hai lệnh đổi từ cùng bản trước, khác khóa, cùng xuất phát qua hàng rào đồng bộ. Chính xác một lệnh thành công và một lệnh trả PRECONDITION_STALE. Đây là kiểm cạnh tranh giữa hai lệnh đổi người. Còn kiểm đua trực tiếp với SCAN đầu tiên.
+
 ### Nối Identity với danh sách Courier
 
 Triết · 16/12 · LOCAL/TEST SOURCE/TEST. Dùng đúng [Identity và guard của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7772178298) tại `11ab75ff`. [PickupDispatchContext](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupDispatchContext.java) kiểm phiên Operations trên đúng tài nguyên giao dịch trước và sau khi lấy tên. Chỉ bỏ qua người đã được xác minh không đủ điều kiện. Thiếu nguồn hoặc thay đổi quyền phải chặn. Guard chỉ nhận GET đúng tuyến khi bật phân công. Cờ mặc định tắt. Không thay đổi ACL hoặc kích hoạt target.

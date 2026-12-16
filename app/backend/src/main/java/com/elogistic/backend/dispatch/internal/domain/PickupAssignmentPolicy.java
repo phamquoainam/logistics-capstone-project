@@ -35,6 +35,13 @@ public final class PickupAssignmentPolicy {
                                                Object resource, Snapshot selected, UUID station, UUID courier,
                                                java.util.function.Supplier<Current> dispatch,
                                                java.util.function.Supplier<SiteDetail> network) {
+        return currentForAssignment(orders, access, resource, selected, station, courier, dispatch, network, false);
+    }
+
+    public static Result currentForAssignment(PickupRequestReads orders, PickupRequestReads.Access access,
+                                               Object resource, Snapshot selected, UUID station, UUID courier,
+                                               java.util.function.Supplier<Current> dispatch,
+                                               java.util.function.Supplier<SiteDetail> network, boolean replacing) {
         if (orders == null || access == null || resource == null || selected == null || dispatch == null
                 || network == null || !validId(station) || !validId(courier)) return Result.UNAVAILABLE;
         access.requireCurrent(resource, PickupRequestReads.Purpose.ASSIGNMENT, selected.request(), station);
@@ -48,7 +55,7 @@ public final class PickupAssignmentPolicy {
             } else if (request instanceof PickupRequestReads.Current live) {
                 if (!selected.equals(live.snapshot())) result = Result.STALE_SELECTION;
                 else {
-                    result = check(selected, station, courier, dispatch.get());
+                    result = check(selected, station, courier, dispatch.get(), replacing);
                     if (result == Result.ELIGIBLE) {
                         var site = network.get();
                         if (site == null) result = Result.UNAVAILABLE;
@@ -67,6 +74,10 @@ public final class PickupAssignmentPolicy {
 
     /** Re-read all inputs under the same resource locks through commit, including the first assignment. */
     static Result check(Snapshot selected, UUID admittedStation, UUID chosenCourier, Current current) {
+        return check(selected, admittedStation, chosenCourier, current, false);
+    }
+
+    static Result check(Snapshot selected, UUID admittedStation, UUID chosenCourier, Current current, boolean replacing) {
         if (current == null || current.state() == null || current.serverNow() == null
                 || selected == null || !validId(admittedStation) || !validId(chosenCourier))
             return Result.UNAVAILABLE;
@@ -77,10 +88,15 @@ public final class PickupAssignmentPolicy {
         if (!selected.request().id().equals(current.selection().request().id())) return Result.STALE_SELECTION;
         if (current.state() == RequestState.CANCELLED) return Result.CANCELLED;
         if (current.state() == RequestState.INELIGIBLE) return Result.OUTSIDE_SCOPE;
-        if (current.state() == RequestState.ASSIGNED || current.assignment() == AssignmentState.ACTIVE)
-            return Result.ALREADY_ASSIGNED;
-        if (current.state() != RequestState.OPEN || current.assignment() != AssignmentState.NONE)
-            return Result.UNAVAILABLE;
+        if (replacing) {
+            if (current.state() != RequestState.ASSIGNED || current.assignment() != AssignmentState.ACTIVE)
+                return Result.STALE_SELECTION;
+        } else {
+            if (current.state() == RequestState.ASSIGNED || current.assignment() == AssignmentState.ACTIVE)
+                return Result.ALREADY_ASSIGNED;
+            if (current.state() != RequestState.OPEN || current.assignment() != AssignmentState.NONE)
+                return Result.UNAVAILABLE;
+        }
         var coverage = coverage(selected, current.coverage());
         if (coverage == Result.UNAVAILABLE) return coverage;
         if (!selected.equals(current.selection())) return Result.STALE_SELECTION;

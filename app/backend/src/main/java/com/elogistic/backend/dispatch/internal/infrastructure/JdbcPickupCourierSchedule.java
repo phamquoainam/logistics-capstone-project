@@ -57,6 +57,12 @@ public final class JdbcPickupCourierSchedule {
 
     private static String courierKey(UUID courier) { return "dispatch.pickup_courier/v1:" + courier; }
 
+    static void lockTransfer(JdbcTemplate jdbc, UUID previous, UUID next) {
+        // Same order as the candidate directory. Retain both capacity locks through commit.
+        List.of(previous, next).stream().map(JdbcPickupCourierSchedule::courierKey).sorted()
+                .forEach(key -> PickupJdbc.lock(jdbc, key));
+    }
+
     private void requireLock(String key) {
         requireLock(key, "ExclusiveLock");
     }
@@ -89,7 +95,9 @@ public final class JdbcPickupCourierSchedule {
     private List<Work> assigned(UUID courier, UUID station, boolean committed) {
         var rows = jdbc.query("""
                 SELECT request_id,request_revision,station_id,station_version,xmin=pg_current_xact_id()::xid
-                  FROM dispatch.pickup_assignment WHERE courier_id=? AND station_id=? AND kind='ASSIGN'
+                  FROM dispatch.pickup_assignment a WHERE courier_id=? AND station_id=? AND kind='ASSIGN'
+                   AND NOT EXISTS (SELECT FROM dispatch.pickup_assignment newer WHERE newer.request_id=a.request_id
+                                   AND newer.kind='ASSIGN' AND newer.assignment_version>a.assignment_version)
                  ORDER BY request_id
                 """, (r,n) -> {
                     if (committed && r.getBoolean(5)) throw unavailable();
