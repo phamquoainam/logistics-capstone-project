@@ -249,6 +249,13 @@ public interface CourierCodCollections {
         BookedLoad requireBooking(Object resource, Delivery delivery);
     }
 
+    /** Write scope issued only inside the native workflow. Complete the locked V74
+     * deliveries and Orders group once on this resource. Retain private permission,
+     * policy and outcome checks through commit. Never perform external I/O here. */
+    interface CollectionAccess extends PendingAccess, OriginalAccess {
+        void completeDelivery(Object resource, Confirmation confirmation);
+    }
+
     /** A live, unpaid detail only. A recorded collection requires separate original-key recovery. */
     interface PendingReads {
         <T> T readPending(PendingAccess access, Delivery delivery, Function<View, T> projection);

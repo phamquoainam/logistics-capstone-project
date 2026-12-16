@@ -164,6 +164,24 @@ theo `CodCollectionCheck`. Biên nhận không xác nhận đã nộp quỹ.
 Đây là adapter SOURCE/TEST. Chưa đăng ký đường ghi hoặc đọc COD trên HTTP.
 Kiểm thử JDBC cô lập không thay thế nghiệm thu Booking, Courier và từng POD.
 
+### Ghi biên nhận COD theo vận đơn
+
+[JdbcCourierCodCollections](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcCourierCodCollections.java)
+xử lý một lệnh trong giao dịch READ COMMITTED do workflow mở. Sau khi kiểm đủ
+năm quyền CONFIRM, Finance khóa theo môi trường, Courier và khóa gốc, rồi
+khóa nghĩa vụ. Đọc lại sau cả hai khóa. Nếu đã có khóa gốc, chỉ trả biên nhận
+đã kiểm quyền và khớp nguyên lệnh. Biên nhận thiếu liên kết hoặc sai số tiền
+làm giao dịch thất bại. Khóa mới cũng phải tìm được đúng nghĩa vụ chưa thu.
+
+Khi thu mới, đối chiếu Booking với nghĩa vụ, phiên bản, đủ kiện, POD và xác
+nhận tiền độc lập. Chỉ khi khớp mới gọi `CollectionAccess.completeDelivery`
+trên chính kết nối đang giữ khóa. Orders chịu trách nhiệm ghi các lần giao
+V74 và nhóm V91. Finance đọc lại nhóm, ghi số tiền từ nghĩa vụ và từng liên
+kết kiện, lần giao, POD. Đọc lại toàn bộ biên nhận và giữ kiểm tra riêng tới
+commit. Lỗi sau khi bắt đầu ghi đánh dấu rollback cả giao dịch. Thời điểm
+thu do PostgreSQL cấp. Workflow phải duy trì kiểm tra riêng của các nguồn
+sau khi callback công khai kết thúc. Adapter chưa đăng ký vào HTTP.
+
 ## Construction
 
 BE: Collection contract trước L015; remittance/allocation/shift/variance.
@@ -180,7 +198,7 @@ Bộ đối chiếu chỉ nhận dữ liệu do workflow đã xác minh. Nguồn
 
 [BusinessCodQuotePolicy](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/BusinessCodQuotePolicy.java) dùng lại scope Business hiện hành. Kiểm `shipment.draft.read`, `shipment.draft.write`, `shipment.quote`, `shipment.book` và `shipment.finance.read` trên cùng phạm vi ở cả hai bước. Đối chiếu tài khoản hiện hành với người tạo báo giá theo điều kiện của Pricing khi dùng Quote. Nhân viên khác cùng Merchant và Facility có đủ quyền vẫn không được dùng thay. Bản `BUSINESS_COD_CASH_V1` chỉ được chọn khi có cấu hình hợp lệ. Khóa lựa chọn theo tổ chức, Facility, preparation/version, Quote và policy. Booking mới chỉ nhận số tiền từ lựa chọn đã lưu phía máy chủ. Luồng khôi phục kiểm quyền và biên nhận gốc trước khi xét điều kiện tạo mới.
 
-Khi tạo nghĩa vụ mới, gọi [BusinessCodQuotePolicy.requireFreshTerms](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/BusinessCodQuotePolicy.java) trong callback Orders `TerminalDeliveryFacts.BookingView`. Đối chiếu khóa Booking, vận đơn đã sử dụng Quote, tổ chức, kho, người lập, phiên bản preparation trước khi đặt, số tiền và policy đã chốt. Đối chiếu số thứ tự và kích thước từng kiện với Quote và snapshot, sau đó kiểm đúng tập ID trong biên nhận và nghĩa vụ, độc lập với thứ tự UUID. Thiếu callback, nguồn hoặc quyền thì phải từ chối cả giao dịch. Phép kiểm chỉ so sánh các nguồn do từng domain cấp. Chưa có provider tạo nghĩa vụ hoặc tích hợp vào giao dịch Booking thật. Không chạy bước tạo mới khi khôi phục biên nhận.
+Khi tạo nghĩa vụ mới, gọi [BusinessCodQuotePolicy.requireFreshTerms](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/BusinessCodQuotePolicy.java) trong callback Orders `TerminalDeliveryFacts.BookingView`. Đối chiếu khóa Booking, vận đơn đã sử dụng Quote, tổ chức, kho, người lập, phiên bản preparation trước khi đặt, số tiền và policy đã chốt. Đối chiếu số thứ tự và kích thước từng kiện với Quote và snapshot, sau đó kiểm đúng tập ID trong biên nhận và nghĩa vụ, độc lập với thứ tự UUID. Thiếu callback, nguồn hoặc quyền thì phải từ chối cả giao dịch. Phép kiểm chỉ so sánh các nguồn do từng domain cấp. Thử nghiệm PostgreSQL cô lập đã kiểm tra việc tạo nghĩa vụ cùng giao dịch Booking. Không chạy bước tạo mới khi khôi phục biên nhận.
 
 [CodCollectionCheck.compareCount](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodCollectionCheck.java) chỉ đối chiếu từng biên nhận với số thực đếm và phần đã phân bổ từ nguồn có thẩm quyền. FIN-03 phải kiểm tra Cashier, ca, trạm, người khai, khóa và nguồn hiện hành trước khi ghi. Việc so sánh không phát sinh receipt, quyền hay thay đổi số dư.
 

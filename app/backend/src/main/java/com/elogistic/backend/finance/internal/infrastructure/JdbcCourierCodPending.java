@@ -57,7 +57,7 @@ public final class JdbcCourierCodPending implements PendingReads {
         }, projection);
     }
 
-    private Result lookup(BookedLoad booking, Delivery delivery) {
+    Result lookup(BookedLoad booking, Delivery delivery) {
         if (!booking.parcelIds().equals(delivery.parcels().stream().map(ReleasedParcel::parcelId).toList()))
             return Unavailable.INCOMPLETE;
         var rows = jdbc.query(QUERY, (rs, index) -> new Terms(

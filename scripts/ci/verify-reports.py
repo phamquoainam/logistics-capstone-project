@@ -1151,6 +1151,16 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] 
     'rejectsForeignPodAndReceiptChangedBeforeCommit',
     'refusesUnboundOrDisabledReceiptRecovery',
 ]
+REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodCollectionsTests'] = [
+    'recordsServerAmountAndTwoItemsOnceAcrossLostResponse',
+    'sameKeyDifferentPayloadAndSecondKeyCannotCollectAgain',
+    'existingBrokenReceiptCannotAuthorizeNewDelivery',
+    'staleObligationIncorrectCashOrForeignPodPreventsCompletion',
+    'refusesDisabledReadOnlyAndMissingAuthority',
+    'revocationAfterDeliveryOrReceiptInvalidatesEntireTransaction',
+    'caughtFailureAfterFirstItemStillMarksOuterTransactionRollbackOnly',
+    'mutationAfterReceiptReadFailsBeforeCommit',
+]
 REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodPendingTests'] = [
     'freshObligationRoundTripsTheOriginalQuoteAndExactLoad',
     'revocationAfterInsertRollsBackBothObligationAndCallingTransaction',
