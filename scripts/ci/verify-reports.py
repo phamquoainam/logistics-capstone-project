@@ -1955,6 +1955,15 @@ REQUIRED[BASE + 'dispatch.internal.application.PickupCollectionTests'] = [
     'serverWindowIncludesStartAndExcludesEndForEveryCommand',
     'forgedOrReusedScanRecordsInvalidateTheWholeLoad',
 ]
+REQUIRED[BASE + 'dispatch.internal.application.PickupCommandHistoryTests'] = [
+    'lostResponseRecoversOriginalWithoutRequiringAnOpenAttemptOrCurrentSlot',
+    'scanReplayRequiresExactLabelAndBindingAndDoesNotReturnTheBarcode',
+    'failureRetainsItsReasonAndCannotBecomeSuccessOnRetry',
+    'absentRowUnknownKeyOrUnreadableHistoryCannotStartASecondWrite',
+    'inaccessibleOrRevokedReceiptNeverLeavesTheTransaction',
+    'rejectsUnrelatedKeyStaleAttemptAndIncorrectOriginalWindow',
+    'corruptProofIncompleteScansOrRepeatedParcelCannotRecoverSuccess',
+]
 REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
     'receivingNeedsACommittedProofAndEveryActualStationScan',
     'newlyObservedProofOrAssignmentCannotReuseTheOpenScanSet',

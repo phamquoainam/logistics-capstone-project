@@ -38,7 +38,12 @@ public final class PickupCollection {
         }
     }
     /** A committed successful scan from Dispatch, never a client assertion. */
-    public record Recorded(UUID id, Target target, Binding parcel, Instant observedAt) {}
+    public record Recorded(UUID id, Target target, Binding parcel, Instant observedAt) {
+        boolean matches(Target selected, Instant startedAt, Instant asOf) {
+            return !missing(id) && selected.equals(target) && observedAt != null
+                    && !observedAt.isBefore(startedAt) && !observedAt.isAfter(asOf);
+        }
+    }
     public enum Possession { VERIFIED_UNHELD, HELD, UNAVAILABLE }
     public record Open(Target active, Snapshot assigned, Instant startedAt, Instant serverTime,
                        Possession possession, List<Recorded> scans) {
@@ -106,8 +111,7 @@ public final class PickupCollection {
         var remaining = new HashSet<>(live.parcels());
         var ids = new HashSet<UUID>();
         for (var scan : open.scans()) {
-            if (missing(scan.id()) || !target.equals(scan.target()) || scan.observedAt() == null
-                    || scan.observedAt().isBefore(open.startedAt()) || scan.observedAt().isAfter(open.serverTime())
+            if (!scan.matches(target, open.startedAt(), open.serverTime())
                     || !ids.add(scan.id()) || !remaining.remove(scan.parcel())) return Decision.UNAVAILABLE;
         }
         return switch (command) {

@@ -136,6 +136,12 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 Chỉ cho phép ghi nhận thực nhận khi Courier xác nhận, chưa có người giữ, đủ từng kiện đúng một lần và tập ID khớp hoàn toàn. Các lý do thất bại gồm người gửi vắng, hàng chưa đủ, từ chối giao và không tiếp cận được. Không khởi tạo custody hoặc tự phân công lại khi thất bại. Các kết quả kiểm điều kiện chưa phải biên nhận. Còn lưu trữ giao dịch, kiểm idempotency, audit, IAM và xác nhận Android.
 
+### Khôi phục sau khi mất phản hồi
+
+[PickupCommandHistory](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/PickupCommandHistory.java) kiểm quyền hiện tại của chính Courier trước và sau khi đọc lệnh đã khóa. Trả biên nhận gốc theo trạm, phiên bản yêu cầu, phân công và lần lấy. Không suy ra người giữ hiện tại từ lịch sử. Khi gửi lại, cùng khóa nhưng thay mã, kiện, lý do, xác nhận hoặc tập ID quét sẽ bị từ chối. Lịch sử thiếu hoặc hỏng không cho phép ghi tiếp. Chỉ khi nguồn xác minh khóa chưa dùng mới xét lệnh mới trong cùng giao dịch.
+
+Đã kiểm ở mức mã nguồn. Bộ đọc PostgreSQL phải khóa chung với bên ghi, đối chiếu proof và audit, giữ quyền tới commit và kiểm race cùng rollback. Chưa có kết quả API hoặc Native.
+
 Triết giữ [V89 sau V88 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757716611) cho DSP-02/CUR-05. Hoàng phụ trách nhận về trạm ở V90. Đã kiểm SOURCE/TEST. Còn nguồn giao dịch CUS-06, lưu trữ, IAM hiện hành, API, thao tác Android và biên nhận thật của trạm. Kết quả đối chiếu đủ tập chưa phải biên nhận.
 
 
