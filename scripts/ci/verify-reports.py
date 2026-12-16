@@ -1146,6 +1146,8 @@ REQUIRED[BASE + 'workflow.internal.PickupSlotSelectionTests'] = [
     'recheckRequiresExactCoverageAndStationVersionsFromOrders',
     'senderChangesRequireVerifiedAbsenceForThisRequestRevision',
     'secondRescheduleRequiresFreshHistoryForLatestSnapshotOfSameRequest',
+    'senderChangesAdvanceTheLockedVersionAndRetainTheExactMultiParcelBooking',
+    'senderChangesNeverWrapOrReuseAnExhaustedRequestRevision',
     'deniedSenderAccessStopsBothActionsInsideDispatchRead',
     'assignmentOrLostSourceBlocksBothSenderActionsOnRecheck',
     'rescheduleRechecksStationServiceCoverageAndTimeWithoutEditingTheBooking',

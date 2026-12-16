@@ -26,8 +26,20 @@ final class PickupRequestChanges {
                 && locked.equals(observed.snapshot());
     }
 
-    /** Validate a new time only. Preserve the original Booking, location and exact load. */
-    static Optional<PickupSlotSelection.Decision> reschedule(
+    /** A candidate revision only. Only Orders can persist it and report a committed cancellation. */
+    static Optional<Ref> cancellationRevision(Ref expected, Result orders, PickupAssignmentHistory dispatch,
+                                              PickupAssignmentHistory.Access access) {
+        if (!beforeAssignment(expected, orders, dispatch, access)) return Optional.empty();
+        return nextRevision(expected);
+    }
+
+    private static Optional<Ref> nextRevision(Ref locked) {
+        if (locked.version() == Long.MAX_VALUE) return Optional.empty();
+        return Optional.of(new Ref(locked.id(), locked.version() + 1));
+    }
+
+    /** Build the next revision under the same lock. Preserve the original Booking, location and exact load. */
+    static Optional<Snapshot> reschedule(
             Ref expected, Result orders, PickupAssignmentHistory dispatch, PickupAssignmentHistory.Access access,
             BookedService booked, PublishedService published, Slot requested, PickupSlotSelection.Offer offer,
             Instant serverNow) {
@@ -38,6 +50,9 @@ final class PickupRequestChanges {
         if (requested.ref().id().equals(previous.id()) && requested.ref().version() <= previous.version())
             return Optional.empty();
         return PickupSlotSelection.select(booked, published, requested, offer, serverNow)
-                .filter(next -> next.station().id().equals(original.station().id()));
+                .filter(next -> next.station().id().equals(original.station().id()))
+                .flatMap(next -> nextRevision(original.request()).map(revision ->
+                        new Snapshot(revision, original.booking(), next.coverage(), next.station(),
+                                next.slot(), original.parcels())));
     }
 }

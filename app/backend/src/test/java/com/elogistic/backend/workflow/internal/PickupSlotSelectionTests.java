@@ -16,6 +16,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import static com.elogistic.backend.workflow.internal.PickupRequestChanges.beforeAssignment;
+import static com.elogistic.backend.workflow.internal.PickupRequestChanges.cancellationRevision;
 import static com.elogistic.backend.workflow.internal.PickupRequestChanges.reschedule;
 import static com.elogistic.backend.workflow.internal.PickupSlotSelection.select;
 import static java.util.UUID.randomUUID;
@@ -168,6 +169,40 @@ class PickupSlotSelectionTests {
         assertEquals(3, dispatch.reads);
     }
 
+    @Test void senderChangesAdvanceTheLockedVersionAndRetainTheExactMultiParcelBooking() {
+        var initial = scheduled(ref());
+        var original = new Snapshot(initial.request(), initial.booking(), coverage, station, initial.slot(),
+                List.of(initial.parcels().getFirst(), new Binding(randomUUID(), initial.booking().shipmentId())));
+        var dispatch = new Dispatch(new Observation(original, History.NEVER_ASSIGNED));
+        var current = confirmed(original);
+        var newer = new Ref(station.id(), station.version() + 1);
+        var latest = offer(List.of(site(newer, "A", "08:00-09:00")), 1);
+        var revised = reschedule(original.request(), current, dispatch, sender, route, published, slot, latest, now)
+                .orElseThrow();
+        assertEquals(new Ref(original.request().id(), 3), revised.request());
+        assertEquals(original.booking(), revised.booking());
+        assertEquals(original.parcels(), revised.parcels());
+        assertEquals(newer, revised.station());
+        assertEquals(coverage, revised.coverage());
+        assertEquals(slot, revised.slot());
+        assertSame(original, current.snapshot());
+        var lockedAgain = confirmed(revised);
+        assertTrue(cancellationRevision(original.request(), lockedAgain, dispatch, sender).isEmpty());
+        assertTrue(cancellationRevision(revised.request(), lockedAgain, dispatch, sender).isEmpty());
+        dispatch.observed = new Observation(revised, History.NEVER_ASSIGNED);
+        var cancelled = cancellationRevision(revised.request(), lockedAgain, dispatch, sender).orElseThrow();
+        assertEquals(new Ref(original.request().id(), 4), cancelled);
+        assertTrue(cancellationRevision(cancelled, new Cancelled(cancelled), dispatch, sender).isEmpty());
+    }
+
+    @Test void senderChangesNeverWrapOrReuseAnExhaustedRequestRevision() {
+        var request = new Ref(randomUUID(), Long.MAX_VALUE);
+        var s = scheduled(request);
+        var dispatch = new Dispatch(new Observation(s, History.NEVER_ASSIGNED));
+        assertTrue(cancellationRevision(request, confirmed(s), dispatch, sender).isEmpty());
+        assertTrue(reschedule(request, confirmed(s), dispatch, sender, route, published, slot, offer, now).isEmpty());
+    }
+
     @Test void deniedSenderAccessStopsBothActionsInsideDispatchRead() {
         var s = scheduled(ref());
         var current = confirmed(s);
@@ -178,6 +213,7 @@ class PickupSlotSelectionTests {
             throw new SecurityException();
         };
         assertThrows(SecurityException.class, () -> beforeAssignment(s.request(), current, free, denied));
+        assertThrows(SecurityException.class, () -> cancellationRevision(s.request(), current, free, denied));
         assertThrows(SecurityException.class, () ->
                 reschedule(s.request(), current, free, denied, route, published, slot, offer, now));
     }
@@ -190,6 +226,7 @@ class PickupSlotSelectionTests {
         for (var status : List.of(History.ASSIGNED, History.UNAVAILABLE)) {
             var changed = new Dispatch(new Observation(s, status));
             assertFalse(beforeAssignment(s.request(), current, changed, sender));
+            assertTrue(cancellationRevision(s.request(), current, changed, sender).isEmpty());
             assertTrue(reschedule(s.request(), current, changed, sender, route, published, slot, offer, now).isEmpty());
         }
     }
