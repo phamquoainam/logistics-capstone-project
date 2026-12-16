@@ -70,6 +70,15 @@ class MavenPublicInputs(unittest.TestCase):
                 self.invoke()
                 self.assertFalse(self.output.exists())
 
+    def test_docker_context_keeps_only_locked_maven_build_paths(self):
+        rules = (ROOT / '.dockerignore').read_text(encoding='utf-8').splitlines()
+        prefix = '!scripts/ci/.maven-public/'
+        paths = [line[66:] for line in LOCK.read_text(encoding='ascii').splitlines()]
+        expected = [prefix + path for path in paths if 'build' in path.split('/')[:-1]]
+        self.assertCountEqual(expected, [rule for rule in rules if rule.startswith(prefix)])
+        for rule in expected:
+            self.assertGreater(rules.index(rule), rules.index('**/build'))
+
     def test_pinned_inputs_and_cold_mode(self):
         records = LOCK.read_text(encoding='ascii').splitlines()
         self.assertTrue(records)
