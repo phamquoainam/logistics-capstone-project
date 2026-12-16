@@ -215,23 +215,74 @@ test('organization lifecycle keeps exact key on lost response and refreshes curr
   await expect(page.getByRole('heading', { name: 'Khôi phục tổ chức', exact: true })).toBeVisible();expect(proofs).toBe(1);expect(requests).toHaveLength(2);expect(requests[0]).toEqual(requests[1]);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
+function platformResult(apiAvailability: unknown) {
+  const missing = { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] };
+  return { checkedAt: new Date().toISOString(), apiAvailability, queues: missing, scheduledJobs: missing, integrationFailures: missing };
+}
+
+test('technical page rejects a malformed API status without presenting an outage', async ({ page, context }) => {
+  await fixture(context);
+  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ json: platformResult(['UP']) }));
+  await page.goto(origin + '/admin/platform/health');
+  const panel = page.locator('.ap-service-health');
+  await expect(panel.getByRole('alert')).toHaveText('Chưa kiểm tra được API quản trị. Hãy thử lại.');
+  await expect(panel.getByText('Chưa khả dụng', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText('Đang phản hồi', { exact: true })).toHaveCount(0);
+});
+
+test('technical page keeps keyboard focus and allows only one refresh in flight', async ({ page, context }) => {
+  await fixture(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let requests = 0;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await context.route(origin + '/api/v1/admin/dashboard/platform', async route => {
+    const number = ++requests;
+    if (number > 1) await pending;
+    await route.fulfill({ json: platformResult(number === 1 ? 'UP' : 'UNAVAILABLE') });
+  });
+  await page.goto(origin + '/admin/platform/health');
+  const panel = page.locator('.ap-service-health');
+  const refresh = panel.getByRole('button', { name: 'Kiểm tra lại dịch vụ' });
+  await expect(panel.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+  const before = requests;
+  try {
+    await refresh.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => requests).toBe(before + 1);
+    await expect(refresh).toBeDisabled();
+    await expect(refresh).toBeFocused();
+    await expect(panel.getByText('Đang phản hồi', { exact: true })).toHaveCount(0);
+    await page.keyboard.press('Space');
+  } finally { release(); }
+  await expect(panel.getByText('Chưa khả dụng', { exact: true })).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  await expect(refresh).toBeFocused();
+  expect(requests).toBe(before + 1);
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
 test('technical page reads its actual source independently of business aggregates and clears stale health on failure', async ({ page, context }) => {
   const calls = await fixture(context); let availability = 'UP', status = 200;
-  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status !== 200 ? {} : { checkedAt: new Date().toISOString(), apiAvailability: availability, queues: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, scheduledJobs: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, integrationFailures: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] } }) }));
+  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status !== 200 ? {} : platformResult(availability)) }));
   await page.goto(origin + '/admin/platform/health'); await expect(page.getByRole('heading', { name: 'Tình trạng dịch vụ', exact: true })).toBeVisible();
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible(); await expect(page.locator('.ap-service-health [data-state="UNAVAILABLE"]')).toHaveCount(3);
   expect(calls.some(path => path.startsWith('/api/v1/admin/dashboard?'))).toBe(false); await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
   availability = 'UNAVAILABLE'; await page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true }).click(); await expect(page.getByText('Chưa khả dụng', { exact: true })).toBeVisible(); await expect(page.locator('.ap-service-health .ap-health-up')).toHaveCount(0);
   const healthPage = page.locator('.ap-service-health');
+  await expect(healthPage.getByRole('heading', { name: 'API quản trị', exact: true })).toBeVisible();
+  await expect(healthPage.getByRole('status')).toContainText('giờ Việt Nam');
+  await expect(healthPage.locator('time')).toHaveAttribute('datetime', /Z$/);
+  await expect(healthPage.locator('.ap-health-grid h2')).toHaveText(['Hàng đợi', 'Tác vụ định kỳ', 'Lỗi tích hợp']);
   const refresh = page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true });
   status = 503;
   await refresh.click();
   await expect(healthPage.getByRole('alert')).toHaveText('Chưa kiểm tra được API quản trị. Hãy thử lại.');
-  await expect(healthPage.getByRole('heading', { name: 'Administration API', exact: true })).toHaveCount(0);
+  await expect(healthPage.getByRole('heading', { name: 'API quản trị', exact: true })).toHaveCount(0);
   status = 403;
   await refresh.click();
   await expect(healthPage.getByRole('alert')).toHaveText('Bạn chưa có quyền kỹ thuật để kiểm tra API quản trị.');
-  await expect(healthPage.getByRole('heading', { name: 'Administration API', exact: true })).toHaveCount(0);
+  await expect(healthPage.getByRole('heading', { name: 'API quản trị', exact: true })).toHaveCount(0);
   status = 200; availability = 'UP';
   await refresh.click();
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();

@@ -13,8 +13,6 @@ export function ServiceHealth() {
   const [value, setValue] = useState<PlatformStatus | null>(null), [error, setError] = useState(''), [refresh, setRefresh] = useState(0);
   useEffect(() => {
     let active = true;
-    setValue(null);
-    setError('');
     void adminSession.read('platform', new URLSearchParams(), parsePlatform).then(result => {
       if (active) setValue(result);
     }).catch((failure: unknown) => {
@@ -25,5 +23,44 @@ export function ServiceHealth() {
     });
     return () => { active = false; };
   }, [refresh]);
-  return <section className="ap-service-health" aria-label="Service Health"><div className="ap-v2-title"><div><h2>Tình trạng dịch vụ</h2><p>Kiểm tra endpoint Administration; không đại diện cho sức khỏe toàn nền tảng.</p></div><button className="ap-secondary" onClick={() => setRefresh(n => n + 1)}>Kiểm tra lại dịch vụ</button></div>{!value && !error && <p role="status">Đang kiểm tra API…</p>}{error && <p role="alert">{error}</p>}{value && <><section className="ap-panel"><h3>Administration API</h3><strong className={value.apiAvailability === 'UP' ? 'ap-health-up' : ''}>{value.apiAvailability === 'UP' ? 'Đang phản hồi' : 'Chưa khả dụng'}</strong><p>Backend kiểm tra lúc {new Date(value.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}.</p></section><div className="ap-health-grid">{[{ title: 'Queues', source: value.queues }, { title: 'Scheduled jobs', source: value.scheduledJobs }, { title: 'Integration failures', source: value.integrationFailures }].map(item => <SourceState key={item.title} state="UNAVAILABLE" title={item.title}>{item.source.availability === 'SOURCE_NOT_IMPLEMENTED' ? 'Chưa có telemetry canonical được kết nối.' : 'Nguồn chưa có dữ liệu được phép hiển thị.'}</SourceState>)}</div></>}</section>;
+
+  const pending = !value && !error;
+  function checkAgain() {
+    if (pending) return;
+    setValue(null);
+    setError('');
+    setRefresh(n => n + 1);
+  }
+
+  return <section className="ap-service-health" aria-label="Tình trạng dịch vụ">
+    <div className="ap-v2-title">
+      <div>
+        <h2>Tình trạng dịch vụ</h2>
+        <p>Kết quả chỉ phản ánh khả năng phản hồi của API quản trị tại thời điểm kiểm tra.</p>
+      </div>
+      <button type="button" className="ap-secondary" aria-disabled={pending} onClick={checkAgain}>
+        Kiểm tra lại dịch vụ
+      </button>
+    </div>
+    {pending && <p role="status">Đang kiểm tra API quản trị…</p>}
+    {error && <p role="alert">{error}</p>}
+    {value && <>
+      <section className="ap-panel" role="status" aria-atomic="true">
+        <h3>API quản trị</h3>
+        <strong className={value.apiAvailability === 'UP' ? 'ap-health-up' : ''}>
+          {value.apiAvailability === 'UP' ? 'Đang phản hồi' : 'Chưa khả dụng'}
+        </strong>
+        <p>Kiểm tra lúc <time dateTime={value.checkedAt}>{new Date(value.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time> (giờ Việt Nam).</p>
+      </section>
+      <div className="ap-health-grid">
+        {[
+          { title: 'Hàng đợi', source: value.queues, detail: 'Chưa xác định được số yêu cầu đang chờ xử lý.' },
+          { title: 'Tác vụ định kỳ', source: value.scheduledJobs, detail: 'Chưa có kết quả các lần chạy theo lịch.' },
+          { title: 'Lỗi tích hợp', source: value.integrationFailures, detail: 'Chưa xác định được số lần kết nối với dịch vụ khác bị lỗi.' },
+        ].map(item => <SourceState key={item.title} state="UNAVAILABLE" title={item.title}>
+          {item.source.availability === 'SOURCE_NOT_IMPLEMENTED' ? item.detail : 'Chưa có dữ liệu trong phạm vi truy cập của bạn.'}
+        </SourceState>)}
+      </div>
+    </>}
+  </section>;
 }

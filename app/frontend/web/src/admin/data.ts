@@ -133,7 +133,7 @@ export function parseShipmentOversight(value: unknown, expected: Shipment, repor
 }
 export function parsePlatform(value: unknown): PlatformStatus {
   const v = obj(value, ['checkedAt', 'apiAvailability', 'queues', 'scheduledJobs', 'integrationFailures']);
-  if (!instant(v.checkedAt) || !['UP', 'UNAVAILABLE'].includes(String(v.apiAvailability))) return fail();
+  if (!instant(v.checkedAt) || (v.apiAvailability !== 'UP' && v.apiAvailability !== 'UNAVAILABLE')) return fail();
   for (const key of ['queues', 'scheduledJobs', 'integrationFailures']) { const source = obj(v[key], ['availability', 'metrics']); if (source.availability !== 'SOURCE_NOT_IMPLEMENTED' || !Array.isArray(source.metrics) || source.metrics.length) return fail(); }
   return v as PlatformStatus;
 }
