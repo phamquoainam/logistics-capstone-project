@@ -133,6 +133,8 @@ Triết · 16/12 · [CUR-08.b](https://github.com/phamquoainam/logistics-capston
 Node 24.13.0 · typecheck, ESLint, Jest 404/404 và trust 29/29 đạt. Hai ca dùng SQLite và AES-GCM của Node qua adapter kiểm thử, giả lập cầu nối Expo và kho khóa. Kiểm thử giao diện dùng camera và HTTP mô phỏng. SHA-256 của bytecode Hermes biên dịch từ gói dev là `8b13728561b3318200c2e4f8810c0fcb88c5e8f40f9202cb7d93373ca842f332`. Chưa có APK và phiên tích hợp để nghiệm thu keystore, mất mạng, khởi động lại, thu hồi quyền, đối soát HTTP/PG và audit cùng lô. CUR-08.a Team Leader còn riêng.
 
 
+Đã kiểm thêm ở a595dc74. Gradle debugRuntimeClasspath phân giải expo.modules.sqlite 57.0.7 qua project Expo. AAR chứa x86_64 và arm64-v8a, SHA-256 `f9037ca314a4344b39e5a2590c4b9187ef923be330dab351e36f238fdc158c36`. TypeScript, ESLint, trust 29/29, Jest 406/406 và export Hermes đạt. [Đối chứng Business](CUR-05.md#đối-soát-biên-nhận-trên-mobile) xác minh hành vi tra khóa và phát lại phía server trong tiến trình. Còn kiểm SQLite, khóa và đồng bộ trên Android thật.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

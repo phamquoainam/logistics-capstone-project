@@ -313,9 +313,9 @@ describe('CUR-05 actions on the selected assignment', () => {
 
 describe('CUR-05 personal handovers', () => {
   const row = { assignmentId: id(1), assignmentVersion: 2, stationId: id(2), parcelIds: [id(4), id(5)],
-    collectedAt: '2026-12-16T03:01:00Z', receiptId: null, receivedAt: null };
+    collectedAt: '2026-12-16T03:01:00.000987Z', receiptId: null, receivedAt: null };
   const pending = { stationId: id(2), state: 'PENDING', items: [row], nextAfter: null };
-  const received = { ...row, receiptId: id(11), receivedAt: '2026-12-16T03:05:00Z' };
+  const received = { ...row, receiptId: id(11), receivedAt: '2026-12-16T03:05:00.112233Z' };
   const history = { ...pending, state: 'RECEIVED', items: [received] };
   const create = (body: unknown, cache = 'no-store') => {
     const { api, fetchImpl } = client(body, cache);
@@ -332,14 +332,24 @@ describe('CUR-05 personal handovers', () => {
     expect(fetchImpl).toHaveBeenLastCalledWith('https://native.example.test/api/v1/courier/pickup-assignments/handovers'
       + '?stationId=' + id(2) + '&state=PENDING&limit=10', expect.objectContaining({ method: 'GET', credentials: 'omit' }));
     expect(screen.getByText('Kiện 2 · ' + id(5))).toBeOnTheScreen();
+    expect(screen.queryByTestId('pickup-station')).toBeNull();
+    await fireEvent.press(screen.getByTestId('pickup-reconcile-' + row.assignmentId));
+    expect(screen.getByTestId('pickup-station')).toHaveTextContent('Mã trạm ' + row.stationId);
+    expect(screen.getByTestId('pickup-collected')).toHaveTextContent('Lấy hàng ' + row.collectedAt);
+    expect(screen.getByTestId('pickup-waiting')).toBeOnTheScreen();
+    expect(screen.queryByTestId('pickup-received')).toBeNull();
     expect(screen.queryByText('Biên nhận ' + id(11))).toBeNull();
     fetchImpl.mockImplementationOnce(client(history).fetchImpl);
     await fireEvent.press(screen.getByText('Xem biên nhận của trạm'));
     await screen.findByText('Biên nhận ' + id(11));
+    expect(screen.queryByTestId('pickup-waiting')).toBeNull();
+    await fireEvent.press(screen.getByTestId('pickup-reconcile-' + row.assignmentId));
+    expect(screen.getByTestId('pickup-received')).toHaveTextContent('Trạm nhận ' + received.receivedAt);
     expect(screen.queryByText('Địa chỉ lấy hàng')).toBeNull();
     fetchImpl.mockImplementationOnce(client({}, 'no-store', '"1"', 503).fetchImpl);
     await fireEvent.press(screen.getByText('Làm mới'));
     await screen.findByText(/Chưa xác minh được bàn giao/);
+    expect(screen.queryByTestId('pickup-received')).toBeNull();
     expect(screen.queryByText('Biên nhận ' + id(11))).toBeNull();
     expect(screen.queryByText('Chưa có biên nhận tại trạm này.')).toBeNull();
   });
@@ -353,6 +363,8 @@ describe('CUR-05 personal handovers', () => {
       await expect(create(bad).service.handovers(id(2), 'PENDING')).rejects.toMatchObject({ status: 502 });
     }
     await expect(create(pending).service.handovers(id(2), 'RECEIVED')).rejects.toMatchObject({ status: 502 });
+    const early = { ...history, items: [{ ...received, receivedAt: '2026-12-16T03:01:00.000986Z' }] };
+    await expect(create(early).service.handovers(id(2), 'RECEIVED')).rejects.toMatchObject({ status: 502 });
     await expect(create(pending).service.handovers(id(2), 'PENDING', id(1))).rejects.toMatchObject({ status: 502 });
     await expect(create(history, 'public, no-store').service.handovers(id(2), 'RECEIVED')).rejects.toMatchObject({ status: 502 });
     const { service, auth, api, fetchImpl } = create(history);

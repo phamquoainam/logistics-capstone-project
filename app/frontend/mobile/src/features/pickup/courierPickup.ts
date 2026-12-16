@@ -79,7 +79,7 @@ export function parsePickupHandovers(value: unknown, station: string, state: Han
       items.push({ ...assignment, receiptId, receivedAt });
     } else {
       if (!deliveryUuid(receiptId) || receipts.has(receiptId) || !completionInstant(receivedAt)
-        || Date.parse(receivedAt) < Date.parse(collectedAt)) invalid();
+        || instantOrder(receivedAt) < instantOrder(collectedAt)) invalid();
       receipts.add(receiptId);
       items.push({ ...assignment, receiptId, receivedAt });
     }
@@ -87,6 +87,11 @@ export function parsePickupHandovers(value: unknown, station: string, state: Han
   if (value.nextAfter !== null && (!deliveryUuid(value.nextAfter) || items.length !== limit
     || value.nextAfter !== previous)) invalid();
   return { stationId: station, state, items, nextAfter: value.nextAfter };
+}
+
+// Both values have passed completionInstant. Date.parse alone drops sub-millisecond precision.
+function instantOrder(instant: string) {
+  return instant.slice(0, 19) + instant.slice(20, -1).padEnd(9, '0');
 }
 
 export function validPickupCursor(after: unknown, limit: number) {

@@ -1,0 +1,254 @@
+"""LOCAL/TEST PickupNativeHttpsRuntime.Journey client for the existing bound Android UI.
+
+The caller owns the READY lease, authenticated Courier, memory-only UI snapshots,
+original Booking label presentation and physical collection decision. No standalone entry point,
+credentials, network commands, generated labels, authority or business writes.
+"""
+from datetime import datetime
+from time import monotonic, sleep, time
+from uuid import UUID
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+
+
+class PickupDeviceError(RuntimeError):
+    pass
+
+
+def require(condition):
+    if not condition:
+        raise PickupDeviceError("PICKUP_DEVICE_STATE_MISMATCH")
+
+
+class MemorySnapshots:
+    """Mix in before the bound UI class. pickup_adb must use its exact SDK, port and emulator."""
+    memory_only = True
+
+    def dump(self):
+        self.guard(True)
+        adb = self.pickup_adb
+        require(len(adb) == 5 and adb[1] == "-P" and adb[3] == "-s"
+                and re.fullmatch(r"emulator-[0-9]+", adb[4]))
+        # Allocate a terminal instead of writing the hierarchy to a device file.
+        # Never fall back to the legacy snapshot server or include bytes in exceptions.
+        try:
+            result = subprocess.run([*adb, "shell", "-tt", "uiautomator", "dump", "/dev/tty"],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, timeout=12, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            raise PickupDeviceError("PICKUP_UI_UNAVAILABLE") from None
+        raw = result.stdout
+        tag = b"</hierarchy>"
+        require(result.returncode == 0 and 0 < len(raw) <= 2_000_000 and raw.count(tag) == 1
+                and b"<!DOCTYPE" not in raw and b"<!ENTITY" not in raw)
+        try:
+            tree = ET.fromstring(raw[:raw.index(tag) + len(tag)].strip())
+        except ET.ParseError:
+            raise PickupDeviceError("PICKUP_UI_INVALID") from None
+        require(tree.tag == "hierarchy" and len(tree) == 1 and tree[0].tag == "node")
+        require(all(node.get("package") in ("com.elogistic.shipper.dev", "com.android.permissioncontroller")
+                    for node in tree.iter("node")))
+        self.guard(True)
+        return tree
+
+    snapshot_once = dump
+
+
+def identifier(value):
+    require(type(value) is str and re.fullmatch(r"[a-f0-9-]{36}", value))
+    try:
+        parsed = UUID(value)
+    except ValueError:
+        raise PickupDeviceError("PICKUP_DEVICE_ID_INVALID") from None
+    require(parsed.int and str(parsed) == value)
+    return value
+
+
+def instant(value):
+    require(type(value) is str and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z", value, re.ASCII))
+    try:
+        datetime.strptime(value[:19], "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        raise PickupDeviceError("PICKUP_DEVICE_TIME_INVALID") from None
+    return value[:19] + value[20:-1].ljust(9, "0")
+
+
+def key(node):
+    return node.get("resource-id", "").split(":id/")[-1]
+
+
+def nodes(tree, name):
+    return [node for node in tree.iter("node") if key(node) == name]
+
+
+def field(tree, name, prefix):
+    found = nodes(tree, name)
+    require(len(found) == 1)
+    text = found[0].get("text", "")
+    require(text.startswith(prefix))
+    return text[len(prefix):]
+
+
+def assignment(row):
+    parts = field(row, "pickup-reference", "Phân công ").split(" · v")
+    require(len(parts) == 2 and re.fullmatch("[1-9][0-9]{0,15}", parts[1]))
+    require(int(parts[1]) <= 9007199254740991)
+    return identifier(parts[0]), int(parts[1])
+
+
+def cohort(assigned):
+    def ref(name):
+        item = assigned[name]
+        version = item["version"]
+        require(type(version) is int and 0 < version <= 9007199254740991)
+        return identifier(item["id"]), version
+
+    require(type(assigned["parcels"]) in (list, tuple) and len(assigned["parcels"]) == 2)
+    parcels = frozenset(identifier(p) for p in assigned["parcels"])
+    require(len(parcels) == 2)
+    return (ref("station"), ref("request"), ref("assignment"),
+            identifier(assigned["courier"]), identifier(assigned["shipment"]), parcels)
+
+
+def read_handover(row, received):
+    """One expanded Android UI row. Never fill missing fields from the expected cohort."""
+    require(type(received) is bool and key(row) == "pickup-handover-row")
+    require(all(node.get("package") == "com.elogistic.shipper.dev" for node in row.iter("node")))
+    aid, version = assignment(row)
+    station = identifier(field(row, "pickup-station", "Mã trạm "))
+    collected = field(row, "pickup-collected", "Lấy hàng ")
+    start = instant(collected)
+    parcels = []
+    for index, label in enumerate(nodes(row, "pickup-parcel"), 1):
+        parcels.append(identifier(field(label, "pickup-parcel", f"Kiện {index} · ")))
+    require(len(set(parcels)) == len(parcels) > 0)
+    if received:
+        require(not nodes(row, "pickup-waiting"))
+        receipt = identifier(field(row, "pickup-receipt", "Biên nhận "))
+        end = field(row, "pickup-received", "Trạm nhận ")
+        require(instant(end) >= start)
+    else:
+        require(field(row, "pickup-waiting", "") == "Chưa có biên nhận của trạm")
+        require(not nodes(row, "pickup-receipt") and not nodes(row, "pickup-received"))
+        receipt = end = None
+    return dict(assignmentId=aid, assignmentVersion=version, stationId=station, parcelIds=parcels,
+                collectedAt=collected, receiptId=receipt, receivedAt=end)
+
+
+class PickupDevice:
+    """One instance per Assigned. Call only from the isolated runner's private controller."""
+    def __init__(self, ui, assigned, deadline, present_label, confirm_collection):
+        self.ui = ui
+        # The legacy controller persists XML snapshots and cannot be used for address screens.
+        require(getattr(ui, "memory_only", False) is True)
+        require(ui.data and ui.until and type(deadline) in (int, float) and time() < deadline <= ui.until)
+        require(callable(confirm_collection) and callable(present_label))
+        self.deadline = deadline
+        self.stop = monotonic() + (deadline - time())
+        self.present = present_label
+        self.confirm = confirm_collection
+        self.bound = cohort(assigned)
+        station, _, self.reference, self.courier, self.shipment, _ = self.bound
+        require(self.courier == ui.data["courierId"] and self.shipment == ui.data["shipmentId"])
+        self.station = station[0]
+        self.parcels = tuple(assigned["parcels"])
+        self.phase = "ASSIGNED"
+        self.collected = None
+
+    def current(self):
+        require(time() < self.deadline and monotonic() < self.stop)
+        require(self.ui.memory_only is True and self.deadline <= self.ui.until)
+        require(self.ui.data and self.courier == self.ui.data["courierId"] and self.shipment == self.ui.data["shipmentId"])
+        self.ui.guard(True)
+        require(time() < self.deadline and monotonic() < self.stop)
+
+    def wait(self, name):
+        self.current()
+        self.ui.wait(name, seconds=min(25, self.stop - monotonic()), scroll=True)
+        self.current()
+
+    def tap(self, name):
+        self.current()
+        self.ui.tap(name, scroll=True)
+        self.current()
+
+    def collectOnDevice(self, assigned, deadline):
+        require(self.phase == "ASSIGNED" and self.bound == cohort(assigned) and deadline == self.deadline)
+        # Never repeat camera submission or confirmation after interruption.
+        self.phase = "COLLECTING"
+        self.current()
+        self.ui.installed()
+        self.tap("tab-home")
+        self.tap("Lấy hàng")
+        self.tap("pickup-task-" + self.reference[0])
+        reference = f"Phân công {self.reference[0]} · v{self.reference[1]}"
+        self.wait(reference)
+        self.wait("Đã quét 0/2 kiện")
+        for parcel in self.parcels:
+            self.wait(parcel)
+        for index, parcel in enumerate(self.parcels, 1):
+            self.wait(parcel)
+            self.present(parcel, self.deadline)
+            self.tap("Quét nhãn lấy hàng")
+            self.ui.camera_permission("pickup-camera")
+            self.wait("pickup-camera")
+            self.tap("Chụp để đọc mã")
+            self.wait("Đã ghi nhận quét kiện")
+            self.wait("Kiện " + parcel)
+            self.wait(reference)
+            self.tap("Tiếp tục đối chiếu kiện")
+            self.wait(reference)
+            self.wait(f"Đã quét {index}/2 kiện")
+        # Only the authorized actor decides COLLECT through the app. This client
+        # has no action for the checkbox, confirmation, credentials or station.
+        self.current()
+        self.confirm(self.deadline)
+        self.wait("Đã xác nhận lấy hàng")
+        self.wait(reference)
+        self.phase = "COLLECTED"
+
+    def refreshOnDevice(self, assigned, deadline):
+        require(self.phase in ("COLLECTED", "PENDING"))
+        require(self.bound == cohort(assigned) and deadline == self.deadline)
+        received = self.phase == "PENDING"
+        self.phase = "READING"
+        self.current()
+        self.ui.installed()
+        if received:
+            self.tap("pickup-open-received")
+            self.wait("Trạm đã nhận đủ")
+        else:
+            self.tap("pickup-handovers")
+            self.wait_for_station()
+            self.wait("Chờ trạm tiếp nhận")
+        detail = "pickup-reconcile-" + self.reference[0]
+        self.tap(detail)
+        self.wait("pickup-received" if received else "pickup-waiting")
+        # All observations must belong to the same expanded card and snapshot.
+        tree = self.ui.dump()
+        rows = [row for row in nodes(tree, "pickup-handover-row") if nodes(row, detail)]
+        require(len(rows) == 1 and len(nodes(tree, detail)) == 1)
+        item = read_handover(rows[0], received)
+        require((item["assignmentId"], item["assignmentVersion"]) == self.reference)
+        require(item["stationId"] == self.station and set(item["parcelIds"]) == set(self.parcels))
+        if received:
+            require(self.collected == item["collectedAt"])
+        self.current()
+        self.collected = item["collectedAt"]
+        self.phase = "RECEIVED" if received else "PENDING"
+        return item
+
+    def wait_for_station(self):
+        end = min(self.stop, monotonic() + 25)
+        while monotonic() < end:
+            self.current()
+            tree = self.ui.dump()
+            if self.ui.find(tree, "Chọn trạm bàn giao") is not None:
+                self.tap("pickup-station-" + self.station)
+                return
+            if self.ui.find(tree, "Chờ trạm tiếp nhận") is not None:
+                return
+            self.ui.scroll(top=True)
+            sleep(.2)
+        raise PickupDeviceError("PICKUP_STATION_UNAVAILABLE")

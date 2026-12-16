@@ -3,7 +3,7 @@ import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from '
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
 import type { PickupCommand, PickupDetail, PickupLookup, PickupPage, PickupReceipt, PickupSelection,
-  HandoverState, PickupHandovers } from './courierPickup';
+  HandoverState, PickupHandover, PickupHandovers } from './courierPickup';
 import type { CourierPickupService } from './courierPickupService';
 import { failureLabels, PickupActions } from './PickupActions';
 import type { ScanStatus } from './pickupScanQueue';
@@ -43,10 +43,36 @@ function failureMessage(error: unknown) {
   return 'Chưa tải được nhiệm vụ lấy hàng. Kiểm tra kết nối rồi thử lại.';
 }
 
-function Action({ title, onPress }: { title: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+function Action({ title, onPress, testID }: { title: string; onPress: () => void; testID?: string }) {
+  return <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
     <Text style={styles.link}>{title}</Text>
   </Pressable>;
+}
+
+function HandoverRow({ item }: { item: PickupHandover }) {
+  const [expanded, setExpanded] = useState(false);
+  return <View style={styles.row} testID="pickup-handover-row">
+    <Text style={styles.label}>{item.parcelIds.length} kiện · Đã lấy lúc {new Date(item.collectedAt).toLocaleString('vi-VN')}</Text>
+    <Text style={styles.code} testID="pickup-reference">Phân công {item.assignmentId} · v{item.assignmentVersion}</Text>
+    {item.parcelIds.map((id, index) => <Text style={styles.code} key={id} testID="pickup-parcel">Kiện {index + 1} · {id}</Text>)}
+    {item.receivedAt && <View>
+      <Text style={styles.label}>Trạm nhận lúc {new Date(item.receivedAt).toLocaleString('vi-VN')}</Text>
+      <Text style={styles.code} testID="pickup-receipt">Biên nhận {item.receiptId}</Text>
+    </View>}
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+      testID={`pickup-reconcile-${item.assignmentId}`} onPress={() => setExpanded(value => !value)}
+      style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+      <Text style={styles.link}>{expanded ? 'Thu gọn thông tin đối soát' : 'Xem thông tin đối soát'}</Text>
+    </Pressable>
+    {expanded && <View style={styles.reconciliation}>
+      <Text style={styles.label}>Thời điểm máy chủ (UTC)</Text>
+      <Text testID="pickup-station" style={styles.code}>Mã trạm {item.stationId}</Text>
+      <Text testID="pickup-collected" style={styles.code}>Lấy hàng {item.collectedAt}</Text>
+      {item.receivedAt
+        ? <Text testID="pickup-received" style={styles.code}>Trạm nhận {item.receivedAt}</Text>
+        : <Text testID="pickup-waiting" style={styles.code}>Chưa có biên nhận của trạm</Text>}
+    </View>}
+  </View>;
 }
 
 export function CourierPickupPanel({ service, sites }: Props) {
@@ -177,7 +203,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
     </Text>
   </View>;
   const queueLink = service.showQueue && <Action title="Hàng đợi quét nhãn" onPress={() => void queueView()} />;
-  const stationLink = service.showHandovers && <Action title="Bàn giao tại trạm" onPress={chooseStation} />;
+  const stationLink = service.showHandovers && <Action testID="pickup-handovers" title="Bàn giao tại trạm" onPress={chooseStation} />;
   if (view.mode === 'hidden' || view.mode === 'error') return <View style={styles.panel}>
     {view.mode === 'error' && <Text accessibilityRole="alert" style={styles.error}>{view.message}</Text>}
     <Action title="Tải lại danh sách lấy hàng" onPress={() => void load([])} />
@@ -187,7 +213,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
   if (view.mode === 'station') return <View style={styles.panel}>
     <Text accessibilityRole="header" style={styles.title}>Chọn trạm bàn giao</Text>
     {sites.filter(s => s.type === 'STATION').map(s =>
-      <Action key={s.id} title={s.name + ' · ' + s.code} onPress={() => void handovers(s.id, 'PENDING')} />)}
+      <Action key={s.id} testID={`pickup-station-${s.id}`} title={s.name + ' · ' + s.code} onPress={() => void handovers(s.id, 'PENDING')} />)}
     {!sites.some(s => s.type === 'STATION') && <Text style={styles.text}>Bạn chưa có trạm được phép xem.</Text>}
     <Action title="Xem lịch lấy hàng" onPress={() => void load([])} />
   </View>;
@@ -200,22 +226,15 @@ export function CourierPickupPanel({ service, sites }: Props) {
       <Text accessibilityRole="header" style={styles.title}>{station(stationId)}</Text>
       <Text style={styles.label} accessibilityLiveRegion="polite">{pending ? 'Chờ trạm tiếp nhận' : 'Trạm đã nhận đủ'}</Text>
       <View style={styles.paging}>
-        <Action title={pending ? 'Xem biên nhận của trạm' : 'Xem kiện chờ bàn giao'}
+        <Action testID={pending ? 'pickup-open-received' : 'pickup-open-pending'}
+          title={pending ? 'Xem biên nhận của trạm' : 'Xem kiện chờ bàn giao'}
           onPress={() => void handovers(stationId, pending ? 'RECEIVED' : 'PENDING')} />
         <Action title="Làm mới" onPress={() => void handovers(stationId, state)} />
       </View>
       {sites.filter(s => s.type === 'STATION').length > 1 && <Action title="Đổi trạm" onPress={chooseStation} />}
       {!items.length && <Text style={styles.text}>{cursors.length ? 'Không còn kết quả trên trang này.'
         : pending ? 'Không có kiện chờ bàn giao tại trạm này.' : 'Chưa có biên nhận tại trạm này.'}</Text>}
-      {items.map(item => <View style={styles.row} key={item.assignmentId}>
-        <Text style={styles.label}>{item.parcelIds.length} kiện · Đã lấy lúc {new Date(item.collectedAt).toLocaleString('vi-VN')}</Text>
-        <Text style={styles.code}>Phân công {item.assignmentId} · v{item.assignmentVersion}</Text>
-        {item.parcelIds.map((id, index) => <Text style={styles.code} key={id}>Kiện {index + 1} · {id}</Text>)}
-        {item.receivedAt && <View>
-          <Text style={styles.label}>Trạm nhận lúc {new Date(item.receivedAt).toLocaleString('vi-VN')}</Text>
-          <Text style={styles.code}>Biên nhận {item.receiptId}</Text>
-        </View>}
-      </View>)}
+      {items.map(item => <HandoverRow item={item} key={item.assignmentId} />)}
       {(cursors.length > 0 || nextAfter) && <View style={styles.paging}>
         {cursors.length > 0 && <Action title="Trang trước" onPress={() => void handovers(stationId, state, cursors.slice(0, -1))} />}
         <Text style={styles.text}>Trang {cursors.length + 1}</Text>
@@ -256,7 +275,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
       {saved.kind === 'COLLECT' && (service.showHandovers ? stationLink
         : <Text style={styles.text}>Kiểm tra biên nhận tại trạm khi bàn giao kiện.</Text>)}
       <Text style={styles.text}>{new Date(saved.recordedAt).toLocaleString('vi-VN')}</Text>
-      <Text style={styles.code}>Mã phân công {saved.assignmentId}</Text>
+      <Text style={styles.code} testID="pickup-reference">Phân công {saved.assignmentId} · v{saved.assignmentVersion}</Text>
       <Text style={styles.code}>Mã thao tác {saved.operationKey}</Text>
       {saved.kind === 'SCAN' && selected && <Action title="Tiếp tục đối chiếu kiện" onPress={() => void load(cursors, selected)} />}
       <Action title="Xem lịch lấy hàng" onPress={() => void load([])} />
@@ -269,6 +288,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
     return <View style={styles.panel}>
       <Action title="Quay lại danh sách lấy hàng" onPress={() => void load(view.cursors)} />
       <Text accessibilityRole="header" style={styles.title}>{station(task.stationId)}</Text>
+      <Text style={styles.code} testID="pickup-reference">Phân công {task.assignmentId} · v{task.assignmentVersion}</Text>
       <Text style={styles.text}>{windowText(task)}</Text>
       <Text style={styles.label}>Địa chỉ lấy hàng</Text>
       <Text style={styles.text}>{[address.addressLine, address.locality, address.administrativeArea].join(', ')}</Text>
@@ -300,7 +320,8 @@ export function CourierPickupPanel({ service, sites }: Props) {
     </>}
     {!items.length && !view.pending && <Text style={styles.text} accessibilityLiveRegion="polite">{cursors.length
       ? 'Không còn nhiệm vụ ở trang này.' : 'Bạn chưa có nhiệm vụ lấy hàng đang mở.'}</Text>}
-    {items.map(item => <Pressable key={item.assignmentId} accessibilityRole="button" accessibilityHint="Xem địa chỉ và từng kiện"
+    {items.map(item => <Pressable key={item.assignmentId} testID={`pickup-task-${item.assignmentId}`}
+      accessibilityRole="button" accessibilityHint="Xem địa chỉ và từng kiện"
       disabled={!!view.pending && item.assignmentId !== view.pending.assignmentId}
       accessibilityState={{ disabled: !!view.pending && item.assignmentId !== view.pending.assignmentId }}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => void load(cursors, item)}>
@@ -323,6 +344,7 @@ const styles = StyleSheet.create({
   panel: { padding: 16, gap: 10, backgroundColor: colors.surface, borderRadius: 12 },
   loading: { paddingVertical: 20, gap: 10, alignItems: 'center' },
   row: { borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12, gap: 6 },
+  reconciliation: { gap: 6, padding: 10, borderRadius: 8, backgroundColor: colors.canvas },
   title: { fontSize: 19, fontWeight: '700', color: colors.ink },
   label: { fontSize: 16, fontWeight: '600', color: colors.ink },
   text: { fontSize: 16, lineHeight: 23, color: colors.ink },
