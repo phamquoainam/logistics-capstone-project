@@ -1,4 +1,4 @@
-package com.elogistic.backend.dispatch.internal.domain;
+package com.elogistic.backend.dispatch.api;
 
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import java.time.DateTimeException;

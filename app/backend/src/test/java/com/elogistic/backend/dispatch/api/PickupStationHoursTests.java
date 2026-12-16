@@ -1,4 +1,4 @@
-package com.elogistic.backend.dispatch.internal.domain;
+package com.elogistic.backend.dispatch.api;
 
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import java.time.Instant;
@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-import static com.elogistic.backend.dispatch.internal.domain.PickupStationHours.covers;
+import static com.elogistic.backend.dispatch.api.PickupStationHours.covers;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

@@ -1961,7 +1961,7 @@ REQUIRED[BASE + 'dispatch.internal.application.PickupReceivingReviewTests'] = [
     'cannotUseAnotherRequestEvenWhenAssignmentAndProofAgree',
     'rechecksBothTheLiveViewAndAdmissionAfterInspectingScans',
 ]
-REQUIRED[BASE + 'dispatch.internal.domain.PickupStationHoursTests'] = [
+REQUIRED[BASE + 'dispatch.api.PickupStationHoursTests'] = [
     'usesStationLocalWeekdayAndExactEffectiveBounds',
     'distinguishesContinuousHoursFromALunchBreakEvenWhenEndpointsAreOpen',
     'rejectsInactiveWrongTypeOrMissingAndInvalidScheduleFacts',
