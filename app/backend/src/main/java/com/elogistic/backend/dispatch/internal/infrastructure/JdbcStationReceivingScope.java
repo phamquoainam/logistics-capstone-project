@@ -5,7 +5,7 @@ import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
-import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Exclusive;
+import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Change;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingInbox;
@@ -97,19 +97,14 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
         });
     }
 
-    /** Workflow acquires CHANGE here, after Station admission and before any Orders or parcel read. */
-    @FunctionalInterface public interface ChangeLock {
-        Exclusive acquire(UUID requestId);
-    }
-
     public Scanned scanPickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
-                              PickupRequestReads.Access issued, ChangeLock change,
+                              PickupRequestReads.Access issued, Change change,
                               PickupReceivingCommands.Scan command) {
         return (Scanned) executePickup(ops, site, orders, issued, change, command, null);
     }
 
     public Confirmed confirmPickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
-                                   PilotHandling.PickupConfirmation issued, ChangeLock change,
+                                   PilotHandling.PickupConfirmation issued, Change change,
                                    PickupReceivingCommands.Command command, PilotHandling handling) {
         if (ops == null || command == null) throw new ScopeChanged();
         var writer = handling == null ? null : PickupReceivingCommands.TrackingWriter.orders(
@@ -118,7 +113,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
     }
 
     private Recovered executePickup(LinehaulHandover.OpsAccess ops, UUID site, PickupRequestReads orders,
-                                    PickupRequestReads.Access issued, ChangeLock change,
+                                    PickupRequestReads.Access issued, Change change,
                                     PickupReceivingCommands.Input command,
                                     PickupReceivingCommands.TrackingWriter writer) {
         return operations(ops, site, Operation.PICKUP_CONFIRM, (resource, actor, scope) -> {
@@ -129,7 +124,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
             if (resource != physical.holder()) throw new ScopeChanged();
             if (change == null) throw new ScopeChanged();
             var admitted = AdmissionKey.current(ops);
-            var dispatch = new JdbcPickupReceivingSource(jdbc, target, resource, change.acquire(target.request().id()),
+            var dispatch = new JdbcPickupReceivingSource(jdbc, target, resource, change.acquire(resource, target.request().id()),
                     () -> {
                         same(physical);
                         admitted.requireSame(ops, resource);

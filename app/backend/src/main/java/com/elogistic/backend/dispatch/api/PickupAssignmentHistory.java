@@ -19,6 +19,11 @@ public interface PickupAssignmentHistory {
         PickupAssignmentHistory bind(PickupRequestReads.Current original, Exclusive exclusive);
     }
 
+    /** Acquire after Identity and Network admission and before reading the selected revision. */
+    interface Change {
+        Exclusive acquire(Object resource, java.util.UUID requestId);
+    }
+
     /** Workflow retains the actual exclusive lock, transaction and thread through commit. */
     interface Exclusive {
         Object requireLocked(java.util.UUID requestId);
