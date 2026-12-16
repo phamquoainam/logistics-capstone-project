@@ -1175,6 +1175,9 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'failedProjectionCannotLeakALiveView',
 ]
 REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
+    'originalReceiptRequiresConfirmAndExactCompletedLoadWithoutCurrentCustody',
+    'originalReceiptDeniesRevocationAndForeignEnvironmentBeforeReturn',
+    'receiptProofRejectsForeignScopeWriteAndEscapedThread',
     'originalCodMapsSeparateAttemptsAndRefusesForeignResources',
     'oneReleaseWithDistinctCustodyVersionsAndReorderedPodsMatches',
     'sameCourierAndPodIdsCannotSubstituteForVerifiedAttempt',

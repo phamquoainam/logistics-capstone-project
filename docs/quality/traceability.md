@@ -11,6 +11,7 @@ Chưa bật thu hộ hoặc mở quyền trên môi trường dùng chung.
 
 [Chính sách thu](../../specs/017-cod-collection-cashier-remittance/spec.md#thu-hộ-business-bằng-tiền-mặt-mô-phỏng)
 → [hợp đồng Orders và Finance](../../specs/017-cod-collection-cashier-remittance/design.md#khôi-phục-biên-nhận-thu-theo-khóa-gốc)
+→ `CourierSites.CodStations` → `CourierCodRecovery`
 → `CompletedDeliveryOccurrencesTests`, `CourierCodDeliveryTests`,
 `JdbcOriginalCodReceiptsTests`. [PR220](https://github.com/phamquoainam/logistics-capstone-project/pull/220)
 phân biệt kiểm thử biên nhận bằng fixture với nghiệm thu thu tiền qua Native.

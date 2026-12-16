@@ -128,6 +128,14 @@ tìm theo Courier, môi trường và khóa gốc. Chỉ biên nhận đã xác 
 Thiếu nguồn trả `SOURCE_UNAVAILABLE`. Không lấy mã từ client, mở lại custody
 hoặc khởi tạo lần thu mới qua đường đọc này.
 
+[CourierCodRecovery](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodRecovery.java)
+chỉ chạy trong callback của [CourierSites.CodStations](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CourierSites.java).
+Dispatch kiểm tập quyền hữu hạn tại Station đang hoạt động theo thao tác READ
+hoặc CONFIRM, kiểm lại phiên bản trạm và từng quyền tới commit.
+Workflow lấy Courier và môi trường từ phiên Native, yêu cầu CONFIRM khi
+khôi phục. Phạm vi đọc biên nhận kết thúc cùng callback và không trao
+quyền giao kiện hay ghi bằng chứng. Thiếu bên cấp quyền thì giữ chức năng tắt.
+
 [Orders](../../app/backend/src/main/java/com/elogistic/backend/orders/api/OriginalCodDeliveryReads.java)
 đối chiếu toàn bộ kiện của Shipment với lần giao chung V91, phân công và
 phiên bản, lần xuất tại trạm, từng lần giao V74, POD đã kiểm tra và nguồn

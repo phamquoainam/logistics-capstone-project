@@ -1,5 +1,9 @@
 package com.elogistic.backend.workflow.internal;
 
+import com.elogistic.backend.dispatch.api.CourierSites;
+import com.elogistic.backend.dispatch.api.LinehaulPlanning;
+import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences;
+import com.elogistic.backend.orders.api.OriginalCodDeliveryReads;
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
@@ -65,6 +69,91 @@ class CourierCodDeliveryTests {
     }
 
     private void verify() { CourierCodDelivery.requireConsistent(tx, command, evidence, scope); }
+
+    private final class Recovery implements CourierSites.CodStations, CourierDeliveryCompletionCommands.Access {
+        String env = "TEST";
+        boolean active = true;
+        OriginalAccess escaped;
+        final Recorded receipt = new Recorded(randomUUID(), command, Instant.now());
+        final List<OriginalCodDeliveryReads.Item> items = List.of(completed(first), completed(second));
+
+        private OriginalCodDeliveryReads.Item completed(Item item) {
+            var event = new CompletedDeliveryOccurrences.Event(randomUUID(), item.version, randomUUID(),
+                    item.binding, ref, movement, courier, Instant.now());
+            return new OriginalCodDeliveryReads.Item(event, item.podId, item.version);
+        }
+
+        @Override public <T> T withStation(LinehaulPlanning.CourierAccess access, UUID station,
+                CourierSites.CodOperation op, java.util.function.Function<CourierSites.CodStation, T> work) {
+            assertSame(this, access);
+            assertEquals(CourierSites.CodOperation.CONFIRM, op);
+            return work.apply((bound, environment, actor, requested, operation) -> {
+                if (!active || bound != tx || !site.equals(station) || !site.equals(requested)
+                        || !courier.equals(actor) || !env.equals(environment) || op != operation)
+                    throw new SecurityException();
+            });
+        }
+        public UUID accountId() { return courier; }
+        public UUID sessionId() { return assignment.id(); }
+        public long securityVersion() { return 1; }
+        public UUID requestId() { return command.key(); }
+        public String environment() { return env; }
+        public void requireCurrent(Object resource) { if (resource != tx) throw new SecurityException(); }
+        Result recover(OriginalReceipts source, UUID key) {
+            return new CourierCodRecovery(this, source, (access,c,s,g,o) -> {
+                access.requireOriginal(tx, "TEST", c,s,g,o);
+                return items;
+            }).recover(this, site, key);
+        }
+        Recorded recorded(OriginalAccess access, UUID key) {
+            escaped = access;
+            Operation.CONFIRM.requireScope(tx, access, command.delivery());
+            access.requireOriginalAttempt(tx, attempt.id(), command.terms().obligation().id());
+            return receipt;
+        }
+    }
+
+    @Test void originalReceiptRequiresConfirmAndExactCompletedLoadWithoutCurrentCustody() {
+        var r = new Recovery();
+        first.active = second.active = false;
+        assertEquals(r.receipt, r.recover(r::recorded, command.key()));
+        assertThrows(SecurityException.class, () -> r.escaped.requireCurrent(tx));
+        assertThrows(SecurityException.class, () -> r.recover(r::recorded, randomUUID()));
+        assertThrows(SecurityException.class, () -> r.recover((access,key) -> {
+            access.requireCurrent(tx);
+            return r.receipt;
+        }, command.key()));
+    }
+
+    @Test void originalReceiptDeniesRevocationAndForeignEnvironmentBeforeReturn() {
+        var r = new Recovery();
+        r.env = "PRODUCTION";
+        assertThrows(SecurityException.class, () -> r.recover(r::recorded, command.key()));
+        r.env = "LOCAL";
+        assertThrows(SecurityException.class, () -> r.recover(r::recorded, command.key()));
+        r.env = "TEST";
+        assertThrows(SecurityException.class, () -> r.recover((a,k) -> {
+            var result = r.recorded(a,k);
+            r.active = false;
+            return result;
+        }, command.key()));
+        assertThrows(SecurityException.class, () -> r.escaped.requireCurrent(tx));
+    }
+
+    @Test void receiptProofRejectsForeignScopeWriteAndEscapedThread() {
+        var r = new Recovery();
+        assertEquals(Unavailable.SOURCE_UNAVAILABLE, r.recover((a,k) -> {
+            a.requireCurrent(tx);
+            assertThrows(SecurityException.class, () -> a.requireCurrent(new Object()));
+            assertThrows(SecurityException.class, () -> a.requireSitePermission(tx, courier, randomUUID(), SitePermission.SITE_READ));
+            assertThrows(SecurityException.class, () -> a.requireSitePermission(tx, randomUUID(), site, SitePermission.COD_COLLECTION_CONFIRM));
+            assertThrows(SecurityException.class, () -> a.requireDelivery(command.delivery()));
+            assertThrows(SecurityException.class, () -> a.requireEvidence(command));
+            java.util.concurrent.CompletableFuture.runAsync(() ->
+                    assertThrows(SecurityException.class, () -> a.requireCurrent(tx))).join();
+            return Unavailable.SOURCE_UNAVAILABLE;
+        }, command.key()));
+    }
 
     @Test void originalCodMapsSeparateAttemptsAndRefusesForeignResources() {
         var attempts = new java.util.HashMap<UUID, UUID>();
