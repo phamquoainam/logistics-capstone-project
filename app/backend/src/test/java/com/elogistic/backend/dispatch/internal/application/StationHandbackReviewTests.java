@@ -1,6 +1,10 @@
 package com.elogistic.backend.dispatch.internal.application;
 
+import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.*;
+import com.elogistic.backend.dispatch.api.LinehaulHandover;
+import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
+import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Operation;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.Item;
 import com.elogistic.backend.dispatch.api.DeliveryReattemptLink;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
@@ -40,7 +44,28 @@ class StationHandbackReviewTests {
     private final Scan scan = new Scan(randomUUID(), confirmationId, station, clerk, b);
     private final Orders orders = new Orders();
     private boolean revoked;
-    private int physicalReads;
+    private int physicalReads, locks;
+    private Operation operation = Operation.HANDBACK_CONFIRM;
+    private long stationVersion = 3;
+    private boolean superseded;
+    private Function<Designation, Designation> live = Function.identity();
+
+    private Grant grant(String permission) {
+        return new Grant(randomUUID(), clerk, station, permission, "ACTIVE", first, first.plusSeconds(3600), 1);
+    }
+    private StationReceivingScope scope() {
+        var stationNow = new StationReceivingScope.Station("TEST", station, 3, first.plusSeconds(800),
+                List.of(grant("SITE_READ"), grant("STATION_HANDBACK_READ"), grant("STATION_HANDBACK_CONFIRM")));
+        var ops = new LinehaulHandover.OpsAccess() {
+            final UUID session = randomUUID(), command = randomUUID();
+            public UUID sessionId() { return session; }
+            public UUID requestId() { return command; }
+            public long securityVersion() { return 1; }
+            public UUID accountId() { return clerk; }
+            public void requireCurrent(Object resource) { assertSame(tx, resource); }
+        };
+        return StationReceivingScope.ops(operation, "TEST", ops, tx, station, stationNow);
+    }
 
     private Release release(ActiveAssignment assignment) {
         return new Release(b, new Revision(assignment.id(), assignment.version()), driver, movement, 5);
@@ -93,8 +118,21 @@ class StationHandbackReviewTests {
         var request = new Request(randomUUID(), 1, station, shipment, driver, List.of(expected));
         var confirmation = new Confirmation(confirmationId, request, driver, first.plusSeconds(600));
         var facts = new ParcelFact(b, new Present<>(assignment), new None<>());
-        return StationHandbackReview.check("TEST", station, clerk, new Designation(request, nonCod, Map.of(b, designated)),
-                confirmation, orders, (resource, release) -> {
+        var target = new Target(station, stationVersion, clerk, new Revision(request.id(), request.version()), confirmationId);
+        var source = new DesignationSource() {
+            public void requireCurrent(Object resource, Target selected) {
+                assertSame(tx, resource);
+                assertEquals(target, selected);
+                if (superseded && physicalReads > 0) throw new ScopeChanged();
+            }
+            public Designation lockCurrent(Revision selected, UUID confirmed) {
+                locks++;
+                assertEquals(target.request(), selected);
+                assertEquals(confirmation.id(), confirmed);
+                return live.apply(new Designation(request, nonCod, Map.of(b, designated), confirmation));
+            }
+        };
+        return StationHandbackReview.check(scope(), target, source, orders, (resource, release) -> {
                     if (revoked) throw new IllegalStateException("REVOKED");
                     assertSame(tx, resource);
                     assertEquals(designated.failure().release(), release);
@@ -103,6 +141,52 @@ class StationHandbackReviewTests {
                     revoked = revokeInCallback;
                     return new Physical(List.of(new Current(facts, driver, movement, held)), List.of(scan), links);
                 });
+    }
+
+    private StationHandback.Result review() {
+        orders.current = refusal(original, 1, initialAttempt, first);
+        return check(original, orders.current, Map.of(), true, false);
+    }
+
+    @Test void readOnlyAndStaleStationCannotEvenLockTheReturnRequest() {
+        operation = Operation.HANDBACK_READ;
+        assertThrows(ScopeChanged.class, this::review);
+        operation = Operation.HANDBACK_CONFIRM;
+        stationVersion++;
+        assertThrows(ScopeChanged.class, this::review);
+        assertEquals(0, locks);
+        assertEquals(0, orders.checks);
+    }
+
+    @Test void matchingFailureAndAssignmentNeverReplaceTheDesignationOrCourierConfirmation() {
+        live = row -> null;
+        assertEquals(UNAVAILABLE, review());
+        live = row -> new Designation(row.request(), true, row.evidence(), null);
+        assertEquals(UNAVAILABLE, review());
+        live = row -> new Designation(row.request(), true, row.evidence(),
+                new Confirmation(randomUUID(), row.request(), driver, first.plusSeconds(600)));
+        assertEquals(STALE_CONFIRMATION, review());
+        assertEquals(0, orders.checks);
+        assertEquals(0, physicalReads);
+    }
+
+    @Test void evenAConsistentReplacementPairCannotAdoptTheOriginalSelection() {
+        live = row -> {
+            var old = row.request();
+            var newer = new Request(old.id(), old.version() + 1, station, shipment, driver, old.items());
+            return new Designation(newer, true, row.evidence(),
+                    new Confirmation(confirmationId, newer, driver, first.plusSeconds(600)));
+        };
+        assertEquals(STALE_CONFIRMATION, review());
+        assertEquals(0, orders.checks);
+        assertEquals(0, physicalReads);
+    }
+
+    @Test void losingTheDesignationDuringHolderReadInvalidatesAnOtherwiseExactSet() {
+        superseded = true;
+        assertThrows(ScopeChanged.class, this::review);
+        assertEquals(1, locks);
+        assertEquals(1, physicalReads);
     }
 
     @Test void onlyConfirmedNonCodFailureForTheDesignatedParcelCanReachTheStation() {
