@@ -1,4 +1,5 @@
 """Offline contract tests only. No Android, credentials or live acceptance."""
+from contextlib import contextmanager
 from time import time
 from unittest import TestCase
 from unittest.mock import Mock, patch
@@ -71,6 +72,48 @@ class SnapshotContract(TestCase):
             self.assertNotIn("private", str(result.exception))
         self.assertEqual(run.call_count, 4)
 
+    @patch("pickup_device.subprocess.run")
+    def test_different_emulator_cannot_supply_permission_after_snapshot(self, run):
+        run.return_value = Mock(returncode=0, stdout=(
+            b"<hierarchy><node package='com.elogistic.shipper.dev'/></hierarchy>"))
+        self.ui.dump()
+        self.ui.pickup_adb = (*self.ui.pickup_adb[:4], "emulator-5594")
+        self.assertRaises(device.PickupDeviceError, self.ui._camera_granted)
+        self.assertEqual(run.call_count, 1)
+
+    @patch("pickup_device.subprocess.run")
+    def test_privacy_return_requires_a_real_prompt_and_unambiguous_camera_grant(self, run):
+        class BoundUI:
+            def camera_permission(self, camera_id):
+                self.dump()
+                self.dump()
+
+        class Reader(device.MemorySnapshots, BoundUI):
+            pass
+
+        reader = Reader()
+        reader.pickup_adb = self.ui.pickup_adb
+        reader.guard = Mock()
+        reader.find = lambda tree, name: next((n for n in tree.iter("node") if n.get("text") == name), None)
+        dialog = Mock(returncode=0, stdout=(
+            b'<hierarchy><node package="com.android.permissioncontroller" '
+            b'resource-id="com.android.permissioncontroller:id/permission_allow_foreground_only_button"/></hierarchy>'))
+        hidden = Mock(returncode=0, stdout=(
+            '<hierarchy><node package="com.elogistic.shipper.dev" text="Tải lại danh sách lấy hàng"/></hierarchy>'.encode()))
+        grant = b"    android.permission.CAMERA: granted=true, flags=[ USER_SET ]\r\n"
+        for permission, accepted in [(grant, True), (grant.replace(b"true", b"false"), False),
+                                     (b"", False), (grant * 2, False)]:
+            with self.subTest(granted=accepted):
+                run.side_effect = [dialog, hidden, Mock(returncode=0, stdout=permission)]
+                with self.assertRaises(device.PickupDeviceError) as result:
+                    reader.camera_permission("pickup-camera")
+                self.assertEqual(isinstance(result.exception, device._CameraPanelHidden), accepted)
+                self.assertEqual(run.call_args.args[0], [*reader.pickup_adb, "shell", "dumpsys", "package",
+                                                        "com.elogistic.shipper.dev"])
+        run.side_effect = [hidden, hidden]
+        reader.camera_permission("pickup-camera")
+        self.assertFalse(reader._watch_permission)
+
 
 class DeviceContract(TestCase):
     def setUp(self):
@@ -87,6 +130,119 @@ class DeviceContract(TestCase):
 
     def read(self):
         return self.client.refreshOnDevice(self.item, self.end)
+
+    def reconnect(self, *snapshots):
+        self.transitions = []
+
+        @contextmanager
+        def offline(deadline):
+            self.assertEqual(deadline, self.end)
+            self.transitions.append("disconnected")
+            try:
+                yield
+            finally:
+                self.transitions.append("restored")
+
+        self.ui.dump.side_effect = snapshots
+        self.client = device.PickupDevice(self.ui, self.item, self.end, self.labels, self.actor,
+                                           offline_window=offline)
+
+    def queue(self, recorded=False):
+        tree = Element("hierarchy")
+        for label in ["Lượt quét 1", "Số lần đối soát " + ("1" if recorded else "0"),
+                      "Máy chủ đã ghi nhận quét lúc 12:00:00" if recorded else "Máy chủ đã phản hồi lúc 11:59:59 theo giờ thiết bị."]:
+            SubElement(tree, "node", node("", label))
+        if not recorded:
+            SubElement(tree, "node", node("", "Chờ đồng bộ · Máy chủ chưa xác nhận."))
+        return tree
+
+    def test_reconnect_requires_a_single_pending_label_then_server_ack_and_reload(self):
+        self.reconnect(self.queue(), self.queue(True))
+        self.collect()
+        self.assertEqual(["disconnected", "restored"], self.transitions)
+        self.assertEqual([c.args[0] for c in self.labels.call_args_list], [uid(4), uid(5)])
+        taps = [c.args[0] for c in self.ui.tap.call_args_list]
+        self.assertEqual(taps.count("Chụp để đọc mã"), 1)
+        self.assertEqual(taps.count("Đọc mã và lưu chờ gửi"), 1)
+        self.assertEqual(taps.count("Kiểm tra kết nối"), 2)
+        self.assertEqual(taps.count("Kiểm tra và đồng bộ"), 1)
+        self.assertEqual(taps[-2:], ["Tải lại lịch lấy hàng", "pickup-task-" + uid(1)])
+        self.assertEqual(self.ui.installed.call_count, 2)
+        self.actor.assert_called_once_with(self.end)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+
+    def test_reconnect_never_touches_an_existing_queue(self):
+        self.reconnect()
+        self.ui.wait.side_effect = TimeoutError
+        self.assertRaises(TimeoutError, self.collect)
+        self.assertEqual(self.transitions, [])
+        self.labels.assert_not_called()
+        self.actor.assert_not_called()
+
+    def test_interruption_inside_offline_window_restores_and_prevents_retry(self):
+        self.reconnect()
+        def interrupt(name, **_):
+            if name == "Đọc mã và lưu chờ gửi":
+                raise TimeoutError
+        self.ui.tap.side_effect = interrupt
+        self.assertRaises(TimeoutError, self.collect)
+        self.assertEqual(["disconnected", "restored"], self.transitions)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.actor.assert_not_called()
+
+    def test_multiple_operations_block_first_sync(self):
+        pending = self.queue()
+        SubElement(pending, "node", node("", "Lượt quét 2"))
+        self.reconnect(pending)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertNotIn("Kiểm tra và đồng bộ", [c.args[0] for c in self.ui.tap.call_args_list])
+        self.actor.assert_not_called()
+
+    def test_ambiguous_pending_and_recorded_view_stops_before_sync(self):
+        pending = self.queue()
+        SubElement(pending, "node", node("", "Máy chủ đã ghi nhận quét lúc 12:00:00"))
+        self.reconnect(pending)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertNotIn("Kiểm tra và đồng bộ", [c.args[0] for c in self.ui.tap.call_args_list])
+        self.actor.assert_not_called()
+
+    def test_invalid_ack_time_cannot_reach_collection(self):
+        ack = self.queue(True)
+        ack[2].set("text", "Máy chủ đã ghi nhận quét lúc Invalid Date")
+        self.reconnect(self.queue(), ack)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.actor.assert_not_called()
+
+    def test_late_snapshot_cannot_authorize_sync(self):
+        self.reconnect(self.queue())
+        with patch("pickup_device.monotonic", return_value=1) as clock:
+            def late():
+                clock.return_value = 27
+                return self.queue()
+            self.ui.dump.side_effect = late
+            self.assertRaisesRegex(device.PickupDeviceError, "SYNC_NOT_VERIFIED",
+                                   self.client._queue_snapshot, recorded=False)
+        self.ui.tap.assert_not_called()
+        self.actor.assert_not_called()
+
+    def test_ack_from_another_attempt_cannot_reach_collection(self):
+        ack = self.queue(True)
+        ack[1].set("text", "Số lần đối soát 2")
+        self.reconnect(self.queue(), ack)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertEqual([c.args[0] for c in self.ui.tap.call_args_list].count("Kiểm tra và đồng bộ"), 1)
+        self.actor.assert_not_called()
+
+    def test_revoked_authority_after_connectivity_probe_stops_before_sync(self):
+        def revoked():
+            self.ui.guard.side_effect = RuntimeError("CLOSED")
+            return self.queue()
+        self.reconnect()
+        self.ui.dump.side_effect = revoked
+        self.assertRaisesRegex(RuntimeError, "CLOSED", self.collect)
+        self.assertNotIn("Kiểm tra và đồng bộ", [c.args[0] for c in self.ui.tap.call_args_list])
+        self.actor.assert_not_called()
 
     def test_exact_pair_and_two_distinct_reads(self):
         self.collect()
@@ -119,6 +275,35 @@ class DeviceContract(TestCase):
         self.assertRaises(device.PickupDeviceError, self.client.collectOnDevice, self.item, self.end + 1)
         self.assertRaises(device.PickupDeviceError, self.read)
         self.ui.tap.assert_not_called()
+
+    def test_permission_blur_reopens_only_the_same_unscanned_pair_before_capture(self):
+        self.ui.camera_permission.side_effect = [device._CameraPanelHidden(), None]
+        self.collect()
+        taps = [call.args[0] for call in self.ui.tap.call_args_list]
+        self.assertEqual(taps[3:8], ["Quét nhãn lấy hàng", "Tải lại danh sách lấy hàng",
+                                     "pickup-task-" + uid(1), "Quét nhãn lấy hàng", "Chụp để đọc mã"])
+        self.assertEqual(taps.count("Chụp để đọc mã"), 2)
+        self.assertEqual(self.ui.installed.call_count, 2)
+        self.assertEqual(self.labels.call_count, 2)
+        self.actor.assert_called_once_with(self.end)
+
+    def test_changed_assignment_after_camera_permission_blocks_capture(self):
+        self.ui.camera_permission.side_effect = device._CameraPanelHidden
+        def changed(name, **_):
+            if name.startswith("Phân công ") and self.ui.installed.call_count == 2:
+                raise TimeoutError
+        self.ui.wait.side_effect = changed
+        self.assertRaises(TimeoutError, self.collect)
+        self.assertNotIn("Chụp để đọc mã", [c.args[0] for c in self.ui.tap.call_args_list])
+        self.actor.assert_not_called()
+
+    def test_no_permission_recovery_after_a_scan(self):
+        self.ui.camera_permission.side_effect = [None, device._CameraPanelHidden()]
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        taps = [call.args[0] for call in self.ui.tap.call_args_list]
+        self.assertNotIn("Tải lại danh sách lấy hàng", taps)
+        self.assertEqual(taps.count("Chụp để đọc mã"), 1)
+        self.actor.assert_not_called()
 
     def test_expiry_or_replaced_courier_blocks_first_scan(self):
         self.assertRaises(device.PickupDeviceError, device.PickupDevice, self.ui, self.item, time() - 2,

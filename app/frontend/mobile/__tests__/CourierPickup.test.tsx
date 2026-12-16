@@ -912,6 +912,44 @@ describe('CUR-05 command receipts', () => {
     }
   });
 
+  it('does not return an old conflict when another screen recovered the receipt during lookup', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const { save, sync, open, fetchImpl } = await offline();
+    await save();
+    fetchImpl.mockImplementationOnce(client(rejected('STATE_CONFLICT'), 'no-store', '"1"', 409).fetchImpl);
+    await expect(sync()).resolves.toMatchObject({ outcome: { state: 'CONFLICT' } });
+    clock.mockReturnValue(1800000002000);
+    fetchImpl.mockImplementationOnce(async () => {
+      clock.mockReturnValue(1800000005000);
+      await expect(sync(open())).resolves.toMatchObject({ outcome: { state: 'ACK' } });
+      return client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404).fetchImpl();
+    }).mockImplementationOnce(client(scanned).fetchImpl);
+    await expect(sync()).rejects.toThrow('PICKUP_SYNC_SUPERSEDED');
+    await expect(open().queued()).resolves.toMatchObject([{ attempts: 3, outcome: { state: 'ACK', scanId: scanned.scanId } }]);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it.each(['parcel', 'created', 'lastAttempt'])('rejects a late receipt after journal replacement of %s', async field => {
+    const { save, sync, open, fetchImpl, data } = await offline();
+    await save();
+    fetchImpl.mockImplementationOnce(async () => {
+      const [[owner, stored]] = data;
+      const [entry] = JSON.parse(stored) as ScanEntry[];
+      if (field === 'parcel') {
+        entry.lookup.parcelId = id(72);
+        entry.payload = null;
+        entry.outcome = { state: 'CONFLICT', reason: 'EXPIRED' };
+      } else if (field === 'created') entry.created--;
+      else entry.lastAttempt = entry.lastAttempt! + 1;
+      data.set(owner, JSON.stringify([entry]));
+      return client(scanned).fetchImpl();
+    });
+    await expect(sync()).rejects.toThrow('PICKUP_SYNC_SUPERSEDED');
+    const [row] = await open().queued();
+    expect(row.outcome.state).not.toBe('ACK');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it('stops a delayed detail from posting after a newer sync has already recorded a denial', async () => {
     const clock = jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
     const { save, sync, open, missing, fetchImpl } = await offline();

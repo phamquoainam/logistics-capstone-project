@@ -77,6 +77,13 @@ function status({ lookup, stationId, created, attempts, lastAttempt, outcome }: 
   return { lookup: { ...lookup }, stationId, created, attempts, lastAttempt, outcome: { ...outcome } };
 }
 
+function requireAttempt(row: Entry | undefined, ticket: ScanStatus): asserts row is Entry {
+  if (!row || row.outcome.state === 'ACK' || row.stationId !== ticket.stationId
+    || row.attempts !== ticket.attempts || row.lastAttempt !== ticket.lastAttempt
+    || row.created !== ticket.created || JSON.stringify(row.lookup) !== JSON.stringify(ticket.lookup))
+    throw new Error('PICKUP_SYNC_SUPERSEDED');
+}
+
 type Api = Pick<CourierNativeApiClient, 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup'>;
 
 /** Explicit sync only. A crash after POST always restarts with the original key lookup. */
@@ -138,10 +145,7 @@ export class PickupScanQueue {
       refresh(rows, now);
       const row = rows.find(r => r.lookup.operationKey === key && r.stationId === station);
       if (previous) {
-        if (!row || row.outcome.state === 'ACK' || row.attempts !== previous.attempts
-          || row.lastAttempt !== previous.lastAttempt || row.created !== previous.created
-          || JSON.stringify(row.lookup) !== JSON.stringify(previous.lookup))
-          throw new Error('PICKUP_SYNC_SUPERSEDED');
+        requireAttempt(row, previous);
         return { ...row };
       }
       if (!row || row.outcome.state === 'ACK') invalid();
@@ -156,7 +160,7 @@ export class PickupScanQueue {
       check();
       refresh(rows, Date.now());
       const row = rows.find(r => r.lookup.operationKey === key && r.stationId === station);
-      if (!row || row.attempts !== ticket.attempts || row.outcome.state === 'ACK') invalid();
+      requireAttempt(row, ticket);
       if (outcome.state === 'ACK') row.payload = null;
       if (row.outcome.state === 'PENDING_SYNC' || outcome.state === 'ACK') row.outcome = outcome;
       return status(row);
@@ -176,7 +180,7 @@ export class PickupScanQueue {
       }
       check();
       // A conflict can be reconciled by receipt, never replayed over a newer state.
-      if (ticket.outcome.state === 'CONFLICT') return status(ticket);
+      if (ticket.outcome.state === 'CONFLICT') return finish(ticket.outcome);
       if (!ticket.payload) invalid();
       const { task, command } = ticket.payload;
       const current = parsePickupDetail(await detail(token, task), task);
@@ -191,9 +195,7 @@ export class PickupScanQueue {
         check();
         refresh(rows, Date.now());
         const row = rows.find(r => r.lookup.operationKey === key && r.stationId === station);
-        if (!row || row.attempts !== ticket.attempts || row.lastAttempt !== ticket.lastAttempt
-          || row.created !== ticket.created || JSON.stringify(row.lookup) !== JSON.stringify(ticket.lookup))
-          throw new Error('PICKUP_SYNC_SUPERSEDED');
+        requireAttempt(row, ticket);
         if (row.outcome.state !== 'PENDING_SYNC') return status(row);
         if (JSON.stringify(row.payload) !== JSON.stringify(ticket.payload)) invalid();
         return null;
