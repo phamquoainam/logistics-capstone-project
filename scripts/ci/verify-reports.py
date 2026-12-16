@@ -2203,6 +2203,9 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupCourierCapacityTests'] = [
     'workOutsideTheIntervalDoesNotConsumeItsCapacity',
 ]
 REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
+    'listUsesCurrentCourierWithoutAddressOrShipmentAndRechecksLateRollback',
+    'listRejectsForgedScopeDuplicateParametersAndInvalidCursors',
+    'missingSourceCannotMasqueradeAsEmptyOrIssueAnInvalidPage',
     'detailUsesLiveNativeIdentityAndOnlyReturnsApprovedFieldsAfterCommit',
     'detailRejectsBodyQueryAndInvalidLocatorAfterSessionAdmission',
     'foreignMissingAndRevokedTasksCannotDiscloseAnAddress',

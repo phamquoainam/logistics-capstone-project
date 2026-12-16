@@ -2,15 +2,16 @@ import { CourierApiError, type CourierNativeApiClient } from '../../platform/api
 import { clearPickup, pendingPickup, pickupIntent, savePickup, type PendingPickup } from '../../platform/secure-storage/courierPickupStorage';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { parsePickupDetail, validPickupSelection, pickupCommand, pickupLookup, parsePickupReceipt,
+  parsePickupPage, validPickupCursor, type PickupPage,
   type PickupDetail, type PickupSelection, type PickupLookup, type PickupCommand, type PickupReceipt } from './courierPickup';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
 
-function stationScope(snapshot: CourierAuthSnapshot, stationId: string): string | null {
-  const sites = snapshot.sites.filter(site => site.id === stationId);
+function stationScope(snapshot: CourierAuthSnapshot, stationId?: string): string | null {
+  const sites = snapshot.sites.filter(site => site.type === 'STATION' && (stationId === undefined || site.id === stationId));
   if (snapshot.status !== 'AUTHENTICATED' || !snapshot.accountId || snapshot.subject?.accountId !== snapshot.accountId
-    || sites.length !== 1 || sites[0].type !== 'STATION') return null;
-  return JSON.stringify([snapshot.accountId, snapshot.subject.securityVersion, stationId, sites[0].version]);
+    || !sites.length || new Set(snapshot.sites.map(site => site.id)).size !== snapshot.sites.length) return null;
+  return JSON.stringify([snapshot.accountId, snapshot.subject.securityVersion, sites.map(site => [site.id,site.version]).sort()]);
 }
 
 /** Open detail is transient. Only a bounded recovery reference survives a restart. */
@@ -18,11 +19,29 @@ export class CourierPickupService {
   private generation = 0;
   private disposed = false;
   private unknown?: PendingPickup;
-  constructor(private readonly api: Pick<CourierNativeApiClient, 'origin' | 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup'>,
+  constructor(private readonly api: Pick<CourierNativeApiClient, 'origin' | 'getCourierPickupAssignments'
+    | 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup'>,
     private readonly session: Session) {}
 
   dismiss(): void { this.generation++; this.unknown = undefined; }
   dispose(): void { this.disposed = true; this.dismiss(); }
+
+  async list(after?: string, limit = 25): Promise<PickupPage> {
+    const read = this.api.getCourierPickupAssignments;
+    if (!read) throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+    if (!validPickupCursor(after, limit)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+    return this.atStation(++this.generation, undefined, async (token, check) => {
+      const value = await read(token, after, limit);
+      check();
+      let page: PickupPage;
+      try { page = parsePickupPage(value, limit, after); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+      const stations = new Set(this.session.getSnapshot().sites.filter(site => site.type === 'STATION').map(site => site.id));
+      if (page.items.some(item => !stations.has(item.stationId)))
+        throw new CourierApiError({ status: 403, code: 'PICKUP_TASK_FORBIDDEN' });
+      return page;
+    });
+  }
 
   async detail(selection: PickupSelection): Promise<PickupDetail> {
     const read = this.api.getCourierPickupDetail;
@@ -168,7 +187,7 @@ export class CourierPickupService {
     return this.atStation(turn, expected.stationId, (token, check) => run(token, expected, check));
   }
 
-  private async atStation<T>(turn: number, stationId: string, run: (token: string, check: () => void) => Promise<T>): Promise<T> {
+  private async atStation<T>(turn: number, stationId: string | undefined, run: (token: string, check: () => void) => Promise<T>): Promise<T> {
     const original = stationScope(this.session.getSnapshot(), stationId);
     if (this.disposed || !original) throw new CourierApiError({ status: 403, code: 'PICKUP_TASK_FORBIDDEN' });
     let revoked = false;

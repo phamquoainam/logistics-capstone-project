@@ -2,6 +2,7 @@ package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.dispatch.api.CourierPickupReads;
 import com.elogistic.backend.dispatch.api.CourierSites;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
@@ -10,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
@@ -37,31 +39,58 @@ public final class CourierPickupHttp {
         this.tasks = tasks;
     }
 
-    public record Window(String start, String end, String zone) {}
+    public record Window(String start, String end, String zone) {
+        static Window from(com.elogistic.backend.orders.api.PickupRequestReads.Slot slot) {
+            return new Window(slot.start().toString(), slot.end().toString(), slot.zone().getId());
+        }
+    }
+    public record Item(UUID assignmentId, long assignmentVersion, UUID stationId, Window slot,
+                       int parcelCount, String state) {}
+    public record Page(List<Item> items, UUID nextAfter) {}
     public record Detail(UUID assignmentId, long assignmentVersion, UUID stationId, Window slot,
                          int parcelCount, String state, UUID shipmentId,
                          List<CourierPickupReads.Parcel> parcels, PickupAddress pickupAddress) {
         @Override public String toString() { return "CourierPickupDetail[redacted]"; }
     }
 
+    @GetMapping("/api/v1/courier/pickup-assignments")
+    public ResponseEntity<Page> list(HttpServletRequest http) {
+        var page = authorized(access -> {
+            closed(http, Set.of("after", "limit"), "PICKUP_UNAVAILABLE");
+            var after = optional(http.getParameter("after"));
+            int size = limit(http.getParameter("limit"));
+            var result = tasks.list(access, after, size);
+            if (result == null) throw problem(503, "PICKUP_UNAVAILABLE");
+            result.verify(after, size);
+            var items = result.items().stream().map(item -> new Item(item.assignment().id(),
+                    item.assignment().version(), item.stationId(), Window.from(item.slot()), item.parcelCount(), "OPEN")).toList();
+            return new Page(items, result.nextAfter());
+        });
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(page);
+    }
+
     @GetMapping("/api/v1/courier/pickup-assignments/{assignmentId}")
     public ResponseEntity<Detail> detail(@PathVariable String assignmentId, HttpServletRequest http) {
+        var detail = authorized(access -> {
+            closed(http, Set.of(), "PICKUP_UNAVAILABLE");
+            var id = uuid(assignmentId);
+            var task = tasks.detail(access, id);
+            if (task == null || !id.equals(task.assignment().id())) throw problem(503, "PICKUP_UNAVAILABLE");
+            return new Detail(id, task.assignment().version(), task.stationId(), Window.from(task.slot()), task.parcels().size(),
+                    "OPEN", task.shipmentId(), task.parcels(), task.pickupAddress());
+        });
+        return ResponseEntity.ok().header("Cache-Control", "no-store")
+                .eTag("\"" + detail.assignmentVersion() + "\"").body(detail);
+    }
+
+    private <T> T authorized(Function<CourierAccess,T> read) {
         try {
             var request = requests.current();
-            var detail = courier.execute(request.encodedAccess(), request.requestId(), context -> {
-                closed(http, Set.of(), "PICKUP_UNAVAILABLE");
-                var id = uuid(assignmentId);
-                var access = courierAccess(courier, context);
-                var task = tasks.detail(access, id);
+            return courier.execute(request.encodedAccess(), request.requestId(), context -> {
+                var result = read.apply(courierAccess(courier, context));
                 courier.requireCurrent(context);
-                if (task == null || !id.equals(task.assignment().id())) throw problem(503, "PICKUP_UNAVAILABLE");
-                var slot = task.slot();
-                var window = new Window(slot.start().toString(), slot.end().toString(), slot.zone().getId());
-                return new Detail(id, task.assignment().version(), task.stationId(), window, task.parcels().size(),
-                        "OPEN", task.shipmentId(), task.parcels(), task.pickupAddress());
+                return result;
             });
-            return ResponseEntity.ok().header("Cache-Control", "no-store")
-                    .eTag("\"" + detail.assignmentVersion() + "\"").body(detail);
         } catch (IdentityCommandFailure denied) {
             throw problem(401, "SESSION_INVALID");
         } catch (CourierPickupReads.NotFound missing) {

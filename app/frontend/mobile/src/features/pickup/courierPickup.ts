@@ -38,6 +38,31 @@ function selection(value: Record<string, unknown>): PickupSelection {
     stationId: value.stationId, slot: { start, end, zone }, parcelCount: value.parcelCount, state: 'OPEN' };
 }
 
+export interface PickupPage { items: PickupSelection[]; nextAfter: string | null }
+
+export function validPickupCursor(after: unknown, limit: number) {
+  return (after === undefined || deliveryUuid(after)) && releaseVersion(limit) && limit <= 50;
+}
+
+/** This is a projection of OPEN assignments only. Re-read detail on every selection. */
+export function parsePickupPage(value: unknown, limit: number, after?: string): PickupPage {
+  if (!validPickupCursor(after, limit)) invalid();
+  exact(value, ['items', 'nextAfter']);
+  if (!Array.isArray(value.items) || value.items.length > limit) invalid();
+  const items: PickupSelection[] = [];
+  let previous = after;
+  for (const raw of value.items) {
+    exact(raw, selectionKeys);
+    const item = selection(raw);
+    if (previous !== undefined && item.assignmentId <= previous) invalid();
+    previous = item.assignmentId;
+    items.push(item);
+  }
+  if (value.nextAfter !== null && (!deliveryUuid(value.nextAfter) || items.length !== limit
+    || value.nextAfter !== previous)) invalid();
+  return { items, nextAfter: value.nextAfter };
+}
+
 export function validPickupSelection(value: unknown): value is PickupSelection {
   try {
     exact(value, selectionKeys);

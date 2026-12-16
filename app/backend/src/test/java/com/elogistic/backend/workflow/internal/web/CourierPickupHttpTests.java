@@ -61,6 +61,70 @@ class CourierPickupHttpTests {
                 new PickupAddress("Synthetic", "Ward", "Province"));
     }
 
+    private CourierPickupHttp listSource(UUID cursor, int size, Page response) {
+        return http(new CourierPickupReads() {
+            public Detail detail(DeliveryAssignments.CourierAccess access, UUID assignment) {
+                return fail("detail not permitted");
+            }
+            public Page list(DeliveryAssignments.CourierAccess access, UUID after, int limit) {
+                access.requireCurrent(tx);
+                assertEquals(context.actor().accountId(), access.accountId());
+                assertEquals(cursor, after);
+                assertEquals(size, limit);
+                return response;
+            }
+        });
+    }
+
+    @Test void listUsesCurrentCourierWithoutAddressOrShipmentAndRechecksLateRollback() {
+        var cursor = UUID.fromString("7fffffff-ffff-ffff-ffff-ffffffffffff");
+        var next = UUID.fromString("80000000-0000-0000-0000-000000000000");
+        var page = new Page(List.of(new Summary(new Ref(next, 3), site, task(next).slot(), 2)), next);
+        var handler = listSource(cursor, 1, page);
+        var request = new MockHttpServletRequest();
+        request.addParameter("after", cursor.toString());
+        request.addParameter("limit", "1");
+        var reply = handler.list(request);
+        assertFalse(active);
+        assertEquals("no-store", reply.getHeaders().getCacheControl());
+        var mapper = JsonMapper.builder().build();
+        var body = mapper.readTree(mapper.writeValueAsBytes(reply.getBody()));
+        assertEquals(Set.of("items","nextAfter"), body.propertyNames());
+        assertEquals(next.toString(), body.get("nextAfter").asString());
+        var first = body.get("items").get(0);
+        assertEquals(Set.of("assignmentId","assignmentVersion","stationId","slot","parcelCount","state"), first.propertyNames());
+        assertEquals("OPEN", first.get("state").asString());
+        assertEquals(2, first.get("parcelCount").asInt());
+        lateDenial = true;
+        rejects(503, () -> handler.list(request));
+    }
+
+    @Test void listRejectsForgedScopeDuplicateParametersAndInvalidCursors() {
+        var handler = http((access, selected) -> fail("detail not permitted"));
+        for (String field : List.of("courierId", "stationId", "after", "limit")) {
+            var request = new MockHttpServletRequest();
+            request.addParameter(field, "bad");
+            rejects(400, () -> handler.list(request));
+        }
+        var repeated = new MockHttpServletRequest();
+        repeated.addParameter("limit", "2", "3");
+        rejects(400, () -> handler.list(repeated));
+        denied = true;
+        rejects(401, () -> handler.list(repeated));
+    }
+
+    @Test void missingSourceCannotMasqueradeAsEmptyOrIssueAnInvalidPage() {
+        var request = new MockHttpServletRequest();
+        rejects(503, () -> http((access, selected) -> fail("unexpected detail")).list(request));
+        var empty = listSource(null, 25, new Page(List.of(), null)).list(request);
+        assertTrue(empty.getBody().items().isEmpty());
+        assertNull(empty.getBody().nextAfter());
+        var row = new Summary(new Ref(id, 1), site, task(id).slot(), 2);
+        for (var bad : List.of(new Page(List.of(row), id), new Page(List.of(row, row), null),
+                new Page(List.of(), id)))
+            rejects(503, () -> listSource(null, 25, bad).list(request));
+    }
+
     @Test void detailUsesLiveNativeIdentityAndOnlyReturnsApprovedFieldsAfterCommit() {
         var escaped = new ArrayList<DeliveryAssignments.CourierAccess>();
         var reply = http((access, selected) -> {

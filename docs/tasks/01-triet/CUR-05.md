@@ -184,7 +184,7 @@ Lệnh đầu tiên mới có thể tạo mã lần lấy ở máy chủ. Lệnh
 
 ### Lệnh Pickup và khôi phục biên nhận trên Mobile
 
-Triết · 16/12 · PR144 · SOURCE/TEST. Đường dẫn gốc `/api/v1/courier/pickup-assignments`. [HTTP](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupCommandsHttp.java) dùng phiên Native, cần customer và identity cùng `shipping.pilot.courier-pickup-command-enabled=true` và [CourierPickupCommands](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CourierPickupCommands.java) do Dispatch cung cấp. Mặc định tắt. Chưa đăng ký bean nguồn, chưa kích hoạt hoặc có danh sách. Kiểm SITE_READ và PICKUP_TASK_READ tại Station cho chính Courier. Ghi và phục hồi lệnh cần thêm PICKUP_CONFIRM. Phản hồi dùng Cache-Control no-store, khi thành công trả 200 và ETag mạnh của phân công.
+Triết · 16/12 · PR144 · SOURCE/TEST. Đường dẫn gốc `/api/v1/courier/pickup-assignments`. [HTTP](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupCommandsHttp.java) dùng phiên Native, cần customer và identity cùng `shipping.pilot.courier-pickup-command-enabled=true` và [CourierPickupCommands](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CourierPickupCommands.java) do Dispatch cung cấp. Mặc định tắt. Chưa đăng ký bean nguồn hoặc kích hoạt. Kiểm SITE_READ và PICKUP_TASK_READ tại Station cho chính Courier. Ghi và phục hồi lệnh cần thêm PICKUP_CONFIRM. Phản hồi dùng Cache-Control no-store. Chi tiết và biên nhận thành công trả 200 và ETag mạnh của phân công.
 
 [Mobile](../../../app/frontend/mobile/src/features/pickup/courierPickupService.ts) kiểm lại tập kiện và các lượt quét trước khi xác nhận. Khi phục hồi chỉ cần tham chiếu nhiệm vụ đã chọn, khóa gốc và loại thao tác, kèm mã kiện nếu quét hoặc lý do nếu thất bại. Không cần đọc lại địa chỉ hoặc mở lại nhiệm vụ đã đóng. Không tự gửi POST khi GET trả 404. Xem [khôi phục qua lần mở app tiếp theo](#khôi-phục-khi-mở-lại-app).
 
@@ -204,6 +204,12 @@ Cây ghép thử với [OPS-10](https://github.com/phamquoainam/logistics-capsto
 POST dùng JSON đóng, đúng một Idempotency-Key dạng UUID và If-Match chứa phiên bản phân công trong ngoặc kép. Biên nhận có operationKey, assignmentId, assignmentVersion, kind, recordedAt và kết quả tương ứng (SCAN có scanId và parcelId, FAIL có reason, COLLECT chỉ xác nhận đã nhận hàng). Không trả ảnh, mã nhãn, dấu băm, proof riêng hoặc thông tin liên hệ. Không nhận actor, thời điểm hay ID lần lấy do app gửi.
 
 Xử lý 400 sai dữ liệu, 401 phiên không còn hợp lệ, 403 mất quyền, 404 tài nguyên ngoài phạm vi hoặc chưa đọc được biên nhận, 409 xung đột trạng thái hoặc khóa, 412 phiên bản cũ, 428 thiếu điều kiện và 503 thiếu nguồn. Khi mất phản hồi, giữ khóa và đối chiếu trước khi thử lại. Không coi 404 là đã thất bại hoặc tự đổi khóa. [Phạm vi địa chỉ được duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7765680510) không cho phép ghi địa chỉ vào log, journal, cache, receipt hay event.
+
+### Danh sách nhiệm vụ và quyền đọc
+
+Triết · PR144 · SOURCE/TEST. [HTTP](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupHttp.java) chỉ nhận after và limit (mặc định 25, tối đa 50). Thứ tự UUID theo PostgreSQL, nextAfter chỉ được trỏ tới mục cuối của trang đủ số lượng. Không đưa địa chỉ, Shipment hoặc danh sách kiện lên trang. Chỉ trả trang rỗng khi có phản hồi hợp lệ của nguồn. Chưa cấp nguồn thì trả 503.
+
+[Mobile](../../../app/frontend/mobile/src/features/pickup/courierPickupService.ts) từ chối cả trang nếu lộ dữ liệu chi tiết, sai thứ tự, khác trạm hoặc đổi phiên khi đang tải. Typecheck và ESLint đạt. 378/378 Jest, gồm 24 Pickup. 288/288 Java chọn lọc gồm 13 ca HTTP Pickup và 24 kiến trúc. Kiểm danh mục 8/8. HTTP và Mobile kiểm bằng dữ liệu thử. Còn nối nguồn Orders không đọc địa chỉ và kiểm lô thật trước khi bật chức năng. [Hoàng đã xác nhận](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7767892469) phần nhận tại trạm dùng quyền riêng.
 
 ### Tương thích HTTP với OPS-10
 

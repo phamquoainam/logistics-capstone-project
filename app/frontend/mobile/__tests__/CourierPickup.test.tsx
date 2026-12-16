@@ -48,6 +48,57 @@ function session() {
     replace: (next: CourierAuthSnapshot) => { snapshot = next; listeners.forEach(listener => listener(snapshot)); } };
 }
 
+describe('CUR-05 assigned tasks', () => {
+  const second = { ...selected, assignmentId: id(10) };
+
+  it('pages only open work and does not request a detail or transmit a Station filter', async () => {
+    const page = { items: [second], nextAfter: id(10) };
+    const { api, fetchImpl } = client(page);
+    const service = new CourierPickupService(api, session());
+    await expect(service.list(id(1), 1)).resolves.toEqual(page);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledWith('https://native.example.test/api/v1/courier/pickup-assignments?limit=1&after=' + id(1),
+      expect.objectContaining({ method: 'GET', credentials: 'omit' }));
+    const empty = { items: [], nextAfter: null };
+    await expect(new CourierPickupService(client(empty).api, session()).list()).resolves.toEqual(empty);
+  });
+
+  it('rejects unsolicited address data, duplicates, reordering, partial cursors and stale rows', async () => {
+    for (const page of [{ items: [response()], nextAfter: null }, { items: [selected, selected], nextAfter: null },
+      { items: [second, selected], nextAfter: null }, { items: [selected], nextAfter: id(1) },
+      { items: [selected, second], nextAfter: id(1) }, { items: [{ ...selected, state: 'FAIL' }], nextAfter: null }]) {
+      await expect(new CourierPickupService(client(page).api, session()).list(undefined, 2)).rejects.toMatchObject({ status: 502 });
+    }
+    const { api } = client({ items: [selected], nextAfter: null });
+    await expect(new CourierPickupService(api, session()).list(id(1))).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('does not expose data across a Station switch and never turns denial into an empty list', async () => {
+    const auth = session(), before = auth.getSnapshot();
+    const { api } = client({ items: [selected], nextAfter: null });
+    const service = new CourierPickupService(api, auth);
+    const loading = service.list();
+    auth.replace({ ...before, sites: [] });
+    auth.replace(before);
+    await expect(loading).rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+    const foreign = client({ items: [{ ...selected, stationId: id(9) }], nextAfter: null });
+    await expect(new CourierPickupService(foreign.api, auth).list()).rejects.toMatchObject({ status: 403 });
+    const denied = client({ code: 'AUTHORITY_REQUIRED' }, 'no-store', '"1"', 403);
+    await expect(new CourierPickupService(denied.api, auth).list()).rejects.toMatchObject({ code: 'PICKUP_TASK_FORBIDDEN' });
+  });
+
+  it('refuses invalid parameters, missing source and cacheable responses', async () => {
+    const { api, fetchImpl, json } = client({ items: [], nextAfter: null }, 'private');
+    const service = new CourierPickupService(api, session());
+    await expect(service.list('../')).rejects.toMatchObject({ status: 400 });
+    await expect(service.list(undefined, 51)).rejects.toMatchObject({ status: 400 });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await expect(service.list()).rejects.toMatchObject({ status: 502 });
+    expect(json).not.toHaveBeenCalled();
+    await expect(new CourierPickupService({}, session()).list()).rejects.toMatchObject({ status: 503 });
+  });
+});
+
 describe('CUR-05 private detail', () => {
   it('reads an explicit assignment without a cookie, body, local cache or address in the request', async () => {
     const { api, fetchImpl } = client(response(), 'private, no-store');
