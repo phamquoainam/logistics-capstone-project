@@ -62,6 +62,19 @@ Dùng [IAM-01](../tasks/02-hoang/IAM-01.md), [IAM-02](../tasks/02-hoang/IAM-02.m
 | Khóa, nghỉ việc, mở lại | Không trì hoãn khóa khẩn cấp để chờ giao tài sản. Thu hồi đúng phiên và quan hệ, giữ audit và nghĩa vụ. Mở lại không phục sinh session, quyền hết hạn hoặc nhiệm vụ đã chuyển. |
 | Kiểm soát | Tách SYSTEM, Operations, Business & Finance, Courier và Customer ngay cả khi dùng chung shell. Xem, xuất, đề nghị, duyệt và ghi là quyền riêng. Đổi workspace không thay người chịu trách nhiệm. Đối chiếu actor, thời gian server, lý do, scope và kết quả trong audit đã lọc. |
 
+### Đối chiếu quyền theo tài nguyên
+
+Dùng [Workforce](../../contracts/openapi/workforce-management.yaml) cho nhân viên hãng trong đúng Realm. Mời qua `/api/v1/admin/workforce/invitations` chỉ tạo danh tính chờ. Kiểm tra trạng thái, chấp nhận lời mời và nguồn grant riêng. Các thao tác `/{accountId}/sites` và `/{accountId}/sites/{grantId}/revoke` dưới cùng API cần quyền SYSTEM tương ứng. Không gửi actor, role hoặc Realm trong body. Thay đổi phạm vi phải nhất quán với Dispatch, tăng phiên bản bảo mật và vô hiệu hóa phiên bị ảnh hưởng. Khi mất phản hồi, đối chiếu `/api/v1/admin/workforce-commands/{operationId}` theo quyền hiện hành trước khi thử lại.
+
+| Đầu mối | Đối chiếu khi có thẩm quyền | Đối chứng bắt buộc |
+|---|---|---|
+| Quản trị Identity và quản lý điểm | Kiểm riêng quyền đề nghị, mời, cấp từng thao tác và thu hồi. Hiển thị người nhận, phần thêm, bỏ, còn giữ qua nguồn khác, điểm và hạn trước khi lưu. | Đổi điểm sau khi mở form, vượt trần thời hạn hoặc tự cấp Admin phải bị chặn ở API. Không dùng bootstrap để phục hồi quyền. |
+| Merchant Owner hoặc thành viên được ủy quyền | Mời theo MER-03 trong đúng tổ chức. Xác minh quyền tại từng kho và hiệu lực membership khi chấp nhận. | Thử link bị thay thế, hết hạn hoặc dùng lại. Đổi Merchant khi còn bản nháp, bộ lọc và số thông báo. Kiểm lại URL cũ và tải tệp trực tiếp. |
+| Điều phối và Courier | Kiểm purpose Mobile, quyền tại điểm, phân công hiện hành và người giữ từng kiện. Sau đổi đội, kiểm cả lệnh ngoại tuyến chưa đồng bộ. | Đúng điểm nhưng sai phân công vẫn bị từ chối. Kiểm lại quyền trên server cả khi có receipt cũ. |
+| Business & Finance | Đối chiếu riêng người thu, người kiểm đếm, người đối soát và người duyệt theo chứng từ. | Thử cùng người đổi workspace hoặc có hai nguồn quyền. Không tự duyệt khi phải tách trách nhiệm. |
+
+Ghi bằng chứng trong PR hiện có với revision, mã ca, actor tổng hợp, phạm vi, thao tác, kết quả UI/API trước và sau thu hồi, audit và dữ liệu thực sự thay đổi. Không đưa token hay PII vào bằng chứng. Nếu thiếu quyền thử thu hồi, ghi phần chưa kiểm chứng.
+
 ## Pricing và giao dịch nhạy cảm
 
 [Quyết định Pricing](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01) và [V50](../../app/backend/src/main/resources/db/migration/V50__scoped_pricing_publication_identity.sql) dùng **profile Pricing**, khác cả hai danh bạ. R25 trong V50 có thể được cấp từng quyền riêng, R28 chỉ trong phạm vi `TARIFF_DRAFT` và `TARIFF_PUBLISH`, R29 chỉ `TARIFF_PROPOSE`. R26 không phải profile cấp quyền trong V50. Đặc biệt, hai vai trò quản trị 28 và 29 trong gói không cấp quyền biểu phí. Chỉ dùng phiên Staff có purpose PRICING và audience riêng theo [ADR-0027](../architecture/decisions/ADR-0027-local-pricing-publication-identity.md). [Admission](../../app/backend/src/main/java/com/elogistic/backend/identity/api/pricing/PricingPublicationAdmission.java) kiểm dịch vụ, phiên bản dữ liệu, cặp vùng có hướng và quyền hiện hành. Thử người chỉ được đề xuất, sai tuyến, hết hạn và bị thu hồi.

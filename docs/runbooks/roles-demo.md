@@ -53,6 +53,24 @@ Công cụ chạy ShippingPreparation, BusinessCsv, RoadTariffCalculation và Qu
 - `compare` chỉ so sáu báo giá, kể cả khi trường goal có bước xa hơn. `topology` gồm 0–3 Hub, dùng chung NET-0088. Cùng lần chọn thì giữ mức giới hạn báo giá. Không thực hiện Booking lần hai khi chuyển lô. `walkthrough` gồm 16 điểm dừng. `shop-a-cod` dùng **năm đơn khác nhau** cho chuẩn bị, thu, nộp, đối soát và bảng kê. Nêu rõ khi đổi đơn hoặc kỳ.
 - APD-016/032/048 và NET-0224/0293/0297 chỉ qua MER-04, không nhập lại từng đơn. Preview theo mẫu máy chủ tại `/api/v1/merchant-organizations/{organizationId}/shipment-imports`, kiểm `shipment.import` và `shipment.draft.read` đúng kho. Commit còn cần `shipment.draft.write`. Preview không tạo đơn. Dùng key ổn định cho từng thao tác, kiểm dòng lỗi trước commit.
 
+## Đối chiếu tuyến nhiều Hub và quyền tại từng điểm
+
+Tra theo `reference` trong [yêu cầu](../../scripts/dev/demo/extended/requests.json),
+ghép `route_plan` với `routes[].id` trong [Network](../../scripts/dev/demo/extended/network.json)
+và đối chiếu [giá minh họa](../../scripts/dev/demo/extended/expected.json).
+Ba ví dụ dưới đây đều là Personal một kiện 1 kg, non-COD. Các số VND là kết quả
+mẫu V1, không dùng để xác nhận báo giá thật hoặc cài biểu phí.
+
+| Ca | Đường ROAD có hướng | Giá mẫu VND | Dừng tại |
+|---|---|---|---|
+| NET-0055 · RT-13 | VT-1 → VT-H → SG-H → SG-2 | ECO 16.000 + 6.000 = 22.000 | PICKUP_WAIT, chưa có chứng cứ lấy kiện |
+| NET-0064 · RT-15 | VT-1 → VT-H → DN-H → DN-2 | STD 21.000 + 14.000 = 35.000 | PICKUP_RECEIVE, kiểm trạm nhận từ Courier |
+| NET-0088 · RT-21 | SG-1 → SG-H → HN-H → HN-2 | STD 21.000 + 22.000 = 43.000 | Chỉ Quote trong compare, không chạy Intake khi dùng chung lô |
+
+VT-1 cần mapping và quyền thực trên target. Alias `pickup-vt` và các điểm O/H/F không thay thế được. Với NET-0064, kiểm Station trên Booking và request, assignment/version, proof đã commit, đúng Courier giữ kiện và `SITE_READ` cùng `PICKUP_RECEIVING_READ` hoặc `PICKUP_RECEIVING_CONFIRM` theo thao tác của OPS-10. Không đi tiếp chỉ vì có tuyến mẫu. Mỗi chặng cần quyền Driver ở hai đầu, Trip, Seal, assignment và custody hiện hành. Đối chứng Partner riêng trong [workflows](../../scripts/dev/demo/extended/workflows.json) dùng `agent-vt` tại VT-P về VT-1 và chặn `agent-sg` ngoài phạm vi.
+
+Nam đã duyệt SOURCE/TEST cô lập cho [Pickup V88](https://github.com/phamquoainam/logistics-capstone-project/blob/5df339cf63cfb6741429d03c53c67319f53ae3b0/specs/010-pickup-dispatch-execution/design.md#m51-pickup-local-test-policy) và [Business COD FIN-02](https://github.com/phamquoainam/logistics-capstone-project/blob/958bdae61da0405b524dc9df7b4cdef44ef14b52/specs/017-cod-collection-cashier-remittance/design.md). Dùng hai hợp đồng ở nhánh tương ứng khi tích hợp, kiểm lại revision trước khi chạy. Không ghép Pickup với COD. Không suy quyền cấp grant, cài policy, chạy migration hay tạo lô trên target dùng chung từ các ca này.
+
 ## Đối chiếu Pricing và luồng thật
 
 [Giá gói](../../scripts/dev/demo/extended/pricing.json) là phép thử ngoại tuyến. `expected.json` chỉ dùng trong verifier. Bảy dịch vụ mẫu tính theo tổng gram quy đổi, bậc vượt 1 kg, bốn vùng và ưu đãi CT-A-STD. Mốc V1/V2 năm 2030 không thay đồng hồ, version hay giá thật. Không áp AIR, RAIL, CITY hoặc gán STD thành ROAD_STANDARD. Ví dụ 1 kg SG–HN cùng kích thước có thể cho 43.000 đồng ở STD, bằng phép thử INTER của V20, dù cách tính khác nhau.
