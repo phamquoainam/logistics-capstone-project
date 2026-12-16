@@ -3,6 +3,10 @@
 The caller owns the READY lease, authenticated Courier, memory-only UI snapshots,
 original Booking label presentation and physical collection decision. No standalone entry point,
 credentials, network commands, generated labels, authority or business writes.
+
+The optional offline_window(deadline) context is for an isolated device with an
+empty queue. The caller must restore connectivity on every exit. Only the second
+of two original labels is queued. Collection still requires the actor's decision.
 """
 from datetime import datetime
 from time import monotonic, sleep, time
@@ -138,7 +142,7 @@ def read_handover(row, received):
 
 class PickupDevice:
     """One instance per Assigned. Call only from the isolated runner's private controller."""
-    def __init__(self, ui, assigned, deadline, present_label, confirm_collection):
+    def __init__(self, ui, assigned, deadline, present_label, confirm_collection, *, offline_window=None):
         self.ui = ui
         # The legacy controller persists XML snapshots and cannot be used for address screens.
         require(getattr(ui, "memory_only", False) is True)
@@ -148,6 +152,10 @@ class PickupDevice:
         self.stop = monotonic() + (deadline - time())
         self.present = present_label
         self.confirm = confirm_collection
+        # Optional runner-owned context for an explicitly isolated device. The
+        # runner restores connectivity on exit, including interruption or expiry.
+        require(offline_window is None or callable(offline_window))
+        self.offline_window = offline_window
         self.bound = cohort(assigned)
         station, _, self.reference, self.courier, self.shipment, _ = self.bound
         require(self.courier == ui.data["courierId"] and self.shipment == ui.data["shipmentId"])
@@ -181,6 +189,12 @@ class PickupDevice:
         self.ui.installed()
         self.tap("tab-home")
         self.tap("Lấy hàng")
+        if self.offline_window is not None:
+            # The redacted queue has no public parcel identifiers. Never choose
+            # among prior operations, even if they belong to this Courier.
+            self.tap("Hàng đợi quét nhãn")
+            self.wait("Chưa có lượt quét được lưu.")
+            self.tap("Tải lại lịch lấy hàng")
         self.tap("pickup-task-" + self.reference[0])
         reference = f"Phân công {self.reference[0]} · v{self.reference[1]}"
         self.wait(reference)
@@ -190,6 +204,9 @@ class PickupDevice:
         for index, parcel in enumerate(self.parcels, 1):
             self.wait(parcel)
             self.present(parcel, self.deadline)
+            if self.offline_window is not None and index == 2:
+                self._reconnect_scan(reference)
+                continue
             self.tap("Quét nhãn lấy hàng")
             self.ui.camera_permission("pickup-camera")
             self.wait("pickup-camera")
@@ -207,6 +224,61 @@ class PickupDevice:
         self.wait("Đã xác nhận lấy hàng")
         self.wait(reference)
         self.phase = "COLLECTED"
+
+    def _queue_snapshot(self, *, recorded):
+        """Require a single redacted operation and a positive server response."""
+        until = min(self.stop, monotonic() + 25)
+        while monotonic() < until:
+            self.current()
+            tree = self.ui.dump()
+            self.current()
+            if monotonic() >= until:
+                break
+            labels = [node.get("text", "") for node in tree.iter("node")
+                      if node.get("package") == "com.elogistic.shipper.dev"]
+            prefix = "Máy chủ đã ghi nhận quét lúc " if recorded else "Máy chủ đã phản hồi lúc "
+            matches = [s for s in labels if s.startswith(prefix) and s[len(prefix):].strip()]
+            if matches:
+                require(len(matches) == 1 and re.search(r"\d+:\d\d", matches[0][len(prefix):]))
+                require(sum(s.startswith("Máy chủ đã ghi nhận quét lúc ") for s in labels) == int(recorded))
+                require([s for s in labels if s.startswith("Lượt quét ")] == ["Lượt quét 1"])
+                count = "Số lần đối soát " + ("1" if recorded else "0")
+                require([s for s in labels if s.startswith("Số lần đối soát ")] == [count])
+                require(labels.count("Chờ đồng bộ · Máy chủ chưa xác nhận.") == int(not recorded))
+                return
+            sleep(.2)
+        raise PickupDeviceError("PICKUP_SYNC_NOT_VERIFIED")
+
+    def _reconnect_scan(self, reference):
+        # Do not retry a camera capture or sync after losing the response.
+        self.current()
+        observed = False
+        with self.offline_window(self.deadline):
+            self.tap("Quét để gửi sau")
+            self.ui.camera_permission("pickup-camera")
+            self.wait("pickup-camera")
+            self.tap("Đọc mã và lưu chờ gửi")
+            self.wait("Cần đối soát 1 nhãn trước khi xác nhận lấy hàng.")
+            self.wait(reference)
+            self.wait("Đã quét 1/2 kiện")
+            self.tap("Hàng đợi quét nhãn")
+            self.wait("Chờ đồng bộ · Máy chủ chưa xác nhận.")
+            self.tap("Kiểm tra kết nối")
+            self.wait("Không kết nối được với máy chủ. Hãy kiểm tra mạng.")
+            observed = True
+        require(observed)
+        self.current()
+        self.ui.installed()
+        self.tap("Kiểm tra kết nối")
+        self._queue_snapshot(recorded=False)
+        self.tap("Kiểm tra và đồng bộ")
+        self._queue_snapshot(recorded=True)
+        self.tap("Tải lại lịch lấy hàng")
+        self.tap("pickup-task-" + self.reference[0])
+        self.wait(reference)
+        self.wait("Đã quét 2/2 kiện")
+        for parcel in self.parcels:
+            self.wait(parcel)
 
     def refreshOnDevice(self, assigned, deadline):
         require(self.phase in ("COLLECTED", "PENDING"))

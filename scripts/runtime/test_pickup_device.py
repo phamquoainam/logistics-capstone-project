@@ -1,4 +1,5 @@
 """Offline contract tests only. No Android, credentials or live acceptance."""
+from contextlib import contextmanager
 from time import time
 from unittest import TestCase
 from unittest.mock import Mock, patch
@@ -87,6 +88,119 @@ class DeviceContract(TestCase):
 
     def read(self):
         return self.client.refreshOnDevice(self.item, self.end)
+
+    def reconnect(self, *snapshots):
+        self.transitions = []
+
+        @contextmanager
+        def offline(deadline):
+            self.assertEqual(deadline, self.end)
+            self.transitions.append("disconnected")
+            try:
+                yield
+            finally:
+                self.transitions.append("restored")
+
+        self.ui.dump.side_effect = snapshots
+        self.client = device.PickupDevice(self.ui, self.item, self.end, self.labels, self.actor,
+                                           offline_window=offline)
+
+    def queue(self, recorded=False):
+        tree = Element("hierarchy")
+        for label in ["Lượt quét 1", "Số lần đối soát " + ("1" if recorded else "0"),
+                      "Máy chủ đã ghi nhận quét lúc 12:00:00" if recorded else "Máy chủ đã phản hồi lúc 11:59:59 theo giờ thiết bị."]:
+            SubElement(tree, "node", node("", label))
+        if not recorded:
+            SubElement(tree, "node", node("", "Chờ đồng bộ · Máy chủ chưa xác nhận."))
+        return tree
+
+    def test_reconnect_requires_a_single_pending_label_then_server_ack_and_reload(self):
+        self.reconnect(self.queue(), self.queue(True))
+        self.collect()
+        self.assertEqual(["disconnected", "restored"], self.transitions)
+        self.assertEqual([c.args[0] for c in self.labels.call_args_list], [uid(4), uid(5)])
+        taps = [c.args[0] for c in self.ui.tap.call_args_list]
+        self.assertEqual(taps.count("Chụp để đọc mã"), 1)
+        self.assertEqual(taps.count("Đọc mã và lưu chờ gửi"), 1)
+        self.assertEqual(taps.count("Kiểm tra kết nối"), 2)
+        self.assertEqual(taps.count("Kiểm tra và đồng bộ"), 1)
+        self.assertEqual(taps[-2:], ["Tải lại lịch lấy hàng", "pickup-task-" + uid(1)])
+        self.assertEqual(self.ui.installed.call_count, 2)
+        self.actor.assert_called_once_with(self.end)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+
+    def test_reconnect_never_touches_an_existing_queue(self):
+        self.reconnect()
+        self.ui.wait.side_effect = TimeoutError
+        self.assertRaises(TimeoutError, self.collect)
+        self.assertEqual(self.transitions, [])
+        self.labels.assert_not_called()
+        self.actor.assert_not_called()
+
+    def test_interruption_inside_offline_window_restores_and_prevents_retry(self):
+        self.reconnect()
+        def interrupt(name, **_):
+            if name == "Đọc mã và lưu chờ gửi":
+                raise TimeoutError
+        self.ui.tap.side_effect = interrupt
+        self.assertRaises(TimeoutError, self.collect)
+        self.assertEqual(["disconnected", "restored"], self.transitions)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.actor.assert_not_called()
+
+    def test_multiple_operations_block_first_sync(self):
+        pending = self.queue()
+        SubElement(pending, "node", node("", "Lượt quét 2"))
+        self.reconnect(pending)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertNotIn("Kiểm tra và đồng bộ", [c.args[0] for c in self.ui.tap.call_args_list])
+        self.actor.assert_not_called()
+
+    def test_ambiguous_pending_and_recorded_view_stops_before_sync(self):
+        pending = self.queue()
+        SubElement(pending, "node", node("", "Máy chủ đã ghi nhận quét lúc 12:00:00"))
+        self.reconnect(pending)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertNotIn("Kiểm tra và đồng bộ", [c.args[0] for c in self.ui.tap.call_args_list])
+        self.actor.assert_not_called()
+
+    def test_invalid_ack_time_cannot_reach_collection(self):
+        ack = self.queue(True)
+        ack[2].set("text", "Máy chủ đã ghi nhận quét lúc Invalid Date")
+        self.reconnect(self.queue(), ack)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.actor.assert_not_called()
+
+    def test_late_snapshot_cannot_authorize_sync(self):
+        self.reconnect(self.queue())
+        with patch("pickup_device.monotonic", return_value=1) as clock:
+            def late():
+                clock.return_value = 27
+                return self.queue()
+            self.ui.dump.side_effect = late
+            self.assertRaisesRegex(device.PickupDeviceError, "SYNC_NOT_VERIFIED",
+                                   self.client._queue_snapshot, recorded=False)
+        self.ui.tap.assert_not_called()
+        self.actor.assert_not_called()
+
+    def test_ack_from_another_attempt_cannot_reach_collection(self):
+        ack = self.queue(True)
+        ack[1].set("text", "Số lần đối soát 2")
+        self.reconnect(self.queue(), ack)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertEqual([c.args[0] for c in self.ui.tap.call_args_list].count("Kiểm tra và đồng bộ"), 1)
+        self.actor.assert_not_called()
+
+    def test_revoked_authority_after_connectivity_probe_stops_before_sync(self):
+        def revoked():
+            self.ui.guard.side_effect = RuntimeError("CLOSED")
+            return self.queue()
+        self.reconnect()
+        self.ui.dump.side_effect = revoked
+        self.assertRaisesRegex(RuntimeError, "CLOSED", self.collect)
+        self.assertNotIn("Kiểm tra và đồng bộ", [c.args[0] for c in self.ui.tap.call_args_list])
+        self.actor.assert_not_called()
 
     def test_exact_pair_and_two_distinct_reads(self):
         self.collect()
