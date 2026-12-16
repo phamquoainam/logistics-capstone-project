@@ -117,6 +117,10 @@ Trong BC-077, [StationHandbackReview.inspectScan](../../../app/backend/src/main/
 
 [Orders đã bàn giao phép so khớp nhãn](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7765876992). `inspectScan` đối chiếu nguyên mã trên nhãn trong giao dịch hiện hành. Với lượt quét đã lưu, kiểm lại SHA-256 của chuỗi UTF-8 gốc dưới dạng 64 ký tự hex thường. Khi ghi nhận trả, tất cả lượt quét phải qua kiểm tra này trước khi lập biên nhận. Gửi lại đúng lệnh đã hoàn tất chỉ đọc biên nhận gốc sau kiểm quyền.
 
+[StationHandbackScans.register](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/StationHandbackScans.java) dùng lại bước kiểm nhãn trên. Chỉ ghi khi khóa lệnh đã được xác minh chưa dùng. Trong cùng giao dịch, khóa cả tập quét trước đó, lấy thời điểm từ lần đọc đã khóa, ghi dấu băm và đối chiếu bản ghi đọc lại. Chỉ trả mã lượt quét sau commit. Gửi lại cùng khóa phải khớp nhân viên, trạm và phiên bản, yêu cầu, xác nhận Courier, kiện và nhãn gốc. Quyền hiện tại vẫn bắt buộc. Khóa chưa rõ trạng thái hoặc thiếu lịch sử phải dừng. Lượt quét chưa chuyển người giữ kiện.
+
+Bộ kiểm thử riêng dùng mã sinh nhãn và view Orders tại [822640d1](https://github.com/phamquoainam/logistics-capstone-project/commit/822640d195e963f844cb3c59aace508334befa95). Đã kiểm nhãn sai kiện, quyền bị từ chối, gửi lại và đọc lại dấu băm. Kho kiểm thử trong bộ nhớ chưa chứng minh khóa đồng thời, rollback hay lưu bền trên PostgreSQL.
+
 Trạm chưa giữ kiện nên không dùng tra cứu tồn kho để xác minh. Nguồn chỉ định phải ràng buộc đúng nhân viên có quyền xác nhận, yêu cầu, phiên bản trạm và giao dịch. Quyền đọc của Courier không cho phép đối chiếu nhãn. Chưa có nguồn chỉ định đã lưu và giao dịch ghi nhận trả thật.
 
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
