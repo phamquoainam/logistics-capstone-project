@@ -147,6 +147,11 @@ Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
   trạm và phiên bản trong cùng giao dịch đến commit. Từ chối trước khi tiết lộ
   trạng thái nếu sai quyền. `Cancelled` và `Unavailable` đều chặn xử lý.
   Thiếu phân công hoặc proof không chứng minh kiện đang sẵn sàng.
+- Khi hủy hoặc đổi lịch, [Workflow](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupRequestChanges.java)
+  đọc [lịch sử Dispatch](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/PickupAssignmentHistory.java)
+  theo yêu cầu đã khóa. Chỉ chấp nhận `NEVER_ASSIGNED` cho đúng snapshot đang xử lý.
+  Mốc gốc được tạo một lần ở Booking v1, giữ xuyên các lần đổi lịch. Một lần phân
+  công dù đã thu hồi vẫn chặn thay đổi. Chưa có khóa hoặc nguồn PostgreSQL thật.
 - Khi xác nhận nhận hàng, kiểm proof đã commit, đúng người giữ kiện và tập scan.
   Hạn slot áp dụng khi xét phân công. Kiện đã lấy vẫn cần được nhận về trạm.
   Đọc port không đổi custody và không tạo biên nhận.
