@@ -1121,6 +1121,13 @@ ORDERS_RESTRICTION_PG_REQUIRED = [
     'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
+REQUIRED[BASE + 'pricing.internal.domain.PickupQuoteSnapshotTests'] = [
+    'explicitZeroUsesTheOriginalTransportTariff',
+    'missingPolicyOrAmountNeverMeansFree',
+    'cannotReplaceTheIssuedVersionEvenAtTheSamePrice',
+    'issuanceBindsServiceTariffAndHalfOpenInterval',
+    'hypotheticalRateIsAddedOnceAndCannotOverflow',
+]
 REQUIRED[BASE + 'orders.api.PickupRequestReadsContractTests'] = [
     'immutableLoadMatchesReceiptInEitherOrder',
     'truncatedOrSubstitutedShipmentCannotProveCompleteness',
