@@ -19,10 +19,16 @@ test('Merchant and assigned Staff process real Claim intake without compensation
     await review.getByRole('button', { name: 'Cập nhật hồ sơ sự cố', exact: true }).click(); await expect(review.locator('.os-conversation')).toContainText('Synthetic additional documentation description'); await review.getByLabel('Nội dung xử lý hồ sơ').fill('Synthetic document review closed without award'); await review.getByRole('button', { name: 'Đóng hồ sơ không quyết định bồi thường', exact: true }).click(); await expect(review.getByRole('heading', { name: /Đã đóng hồ sơ/ })).toBeVisible();
     await expect(review.getByRole('button', { name: /Phê duyệt|Chi trả|Hoàn tiền/ })).toHaveCount(0); await expect(intake.getByText(/không phải quyết định bồi thường/)).toBeVisible();
     await page.goto('/merchant/' + org + '/support?view=claims'); await page.getByRole('button', { name: 'Thống kê hồ sơ', exact: true }).click(); await expect(page.locator('.os-claim-metrics article').filter({ hasText: 'Hồ sơ đã nhận' }).getByText('1', { exact: true })).toBeVisible(); await expect(page.locator('.os-claim-metrics article').filter({ hasText: 'Tệp đã kiểm tra' }).getByText('1', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Cập nhật của tôi', exact: true }).click(); await expect(page.getByRole('link', { name: 'Xem cập nhật', exact: true })).toHaveCount(2); await page.getByRole('link', { name: 'Xem cập nhật', exact: true }).first().click(); await expect(page.getByRole('region', { name: 'Hồ sơ sự cố', exact: true }).getByRole('heading', { name: /Hàng hư hỏng.*Đã đóng hồ sơ/ })).toBeVisible(); await expect(page.getByRole('button', { name: 'Tải tệp bằng chứng', exact: true })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     const closeMenu = page.getByRole('button', { name: 'Đóng menu cá nhân', exact: true });
     if (await closeMenu.isVisible()) await closeMenu.click();
+    await page.getByRole('button', { name: 'Cập nhật của tôi', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Xem cập nhật', exact: true })).toHaveCount(2);
+    await page.getByRole('link', { name: 'Xem cập nhật', exact: true }).first().click();
+    const claimHeading = page.getByRole('region', { name: 'Hồ sơ sự cố', exact: true }).getByRole('heading', { name: /Hàng hư hỏng.*Đã đóng hồ sơ/ });
+    await expect(claimHeading).toBeFocused();
+    await expect(claimHeading).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Tải tệp bằng chứng', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Tải bằng chứng 1', exact: true })).toBeVisible();
     await expect(page.getByText('Đang tải danh sách tệp…', { exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
