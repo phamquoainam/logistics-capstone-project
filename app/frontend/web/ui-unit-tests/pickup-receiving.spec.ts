@@ -9,7 +9,8 @@ const time = '2026-12-10T07:00:00Z', barcode = 'AP-P-' + id(21).replaceAll('-', 
 const selection = { station, proofId, request: ref(5), assignment: ref(6), attempt: ref(7) };
 
 test(enabled ? 'Station scan feedback applies only to the last submitted parcel' : 'Receiving stays hidden by default', async ({ page }) => {
-  let scans = 0, reads = 0;
+  let scans = 0, reads = 0, lookups = 0;
+  let lostKey = '';
   const batch = () => ({ selection, shipmentId, courierId: id(9), recordedAt: time, expected: 2, scanned: scans });
   await page.route('**/api/v1/**', route => {
     const request = route.request(), path = new URL(request.url()).pathname;
@@ -29,8 +30,20 @@ test(enabled ? 'Station scan feedback applies only to the last submitted parcel'
     })) });
     if (path === root + '/' + proofId + '/scans' && request.method() === 'POST') {
       scans++;
+      if (scans === 2) {
+        expect(request.postDataJSON().barcode).toBe('AP-P-' + id(22).replaceAll('-', ''));
+        lostKey = request.headers()['idempotency-key'];
+        return route.abort();
+      }
       expect(request.postDataJSON().barcode).toBe(barcode);
       return reply({ scanId: id(31), parcel: { parcelId: id(21), shipmentId }, observedAt: time });
+    }
+    if (path === root + '/' + proofId + '/recovery') {
+      lookups++;
+      expect(request.method()).toBe('POST');
+      expect(request.headers()['idempotency-key']).toBe(lostKey);
+      expect(request.postDataJSON()).not.toHaveProperty('barcode');
+      return reply({ scanId: id(32), parcel: { parcelId: id(22), shipmentId }, observedAt: time });
     }
     return route.abort();
   });
@@ -57,4 +70,25 @@ test(enabled ? 'Station scan feedback applies only to the last submitted parcel'
   await expect(status).toBeEmpty();
   await expect(page.getByText('Đã quét 1 / 2 kiện')).toBeVisible();
   expect(scans).toBe(1);
+
+  // A response can be lost just before a clerk switches Operations screens.
+  await input.fill('AP-P-' + id(22).replaceAll('-', ''));
+  await input.press('Enter');
+  const recover = page.getByRole('button', { name: 'Tra cứu yêu cầu gốc' });
+  await expect(recover).toBeVisible();
+  expect(lostKey).toBeTruthy();
+  const menu = page.getByRole('button', { name: 'Mở menu nội bộ' });
+  if (await menu.isVisible()) await menu.click();
+  await page.locator('a[href="/ops/inventory"]').click();
+  await expect(page).toHaveURL(/\/ops\/inventory$/);
+  await page.goBack();
+  await expect(recover).toBeVisible();
+  await expect(page.getByText(proofId)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Mở lô/ })).toHaveCount(0);
+  await expect(input).toHaveCount(0);
+  await recover.click();
+  await expect(page.getByText('Đã quét 2 / 2 kiện')).toBeVisible();
+  await expect(recover).toHaveCount(0);
+  expect(lookups).toBe(1);
+  expect(scans).toBe(2);
 });

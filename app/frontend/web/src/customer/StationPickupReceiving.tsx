@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CustomerApiError } from './client';
 import { assignmentUuid } from './delivery-assignments';
 import { LinehaulScanForm } from './LinehaulScanForm';
@@ -23,6 +23,18 @@ function mismatch(value: string) {
 type View = { page: PickupPage } | { detail: PickupDetail } | { receipt: PickupReceipt; batch?: PickupBatch };
 type Client = Pick<typeof operationsClient, 'listPickupSites' | 'pickup'>;
 
+// Keep only the active command in this tab. Never persist the scanned label or render a cached batch on return.
+type Outstanding = { actor: string; site: string; command: PickupAttempt; settled: Promise<void> };
+let outstanding: Outstanding | undefined;
+function operator() {
+  const session = operationsClient.getSnapshot();
+  return session.status === 'authenticated' ? session.subject?.accountId : undefined;
+}
+operationsClient.subscribe(() => {
+  if (outstanding && operator() !== outstanding.actor) outstanding = undefined;
+});
+const checkOriginal = 'Chưa xác định kết quả. Tra cứu yêu cầu gốc trước khi tiếp tục.';
+
 export default function StationPickupReceiving({ client = operationsClient }: { client?: Client }) {
   const [view, setView] = useState<View>();
   const [history, setHistory] = useState(['']);
@@ -38,8 +50,25 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
   const mounted = useRef(false);
   const focus = useRef<'scan' | 'title' | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const { site, sites, setSite, clearSites, retrySites } = useLinehaulSites(client.listPickupSites, code => {
-    if (code) void list(code, ['']);
+  const readSites = useCallback(async () => {
+    // A previous mount can still be waiting for the response. Do not race it with another scan.
+    const saved = outstanding;
+    await saved?.settled;
+    const rows = await client.listPickupSites();
+    if (saved && saved === outstanding && (!rows.some(row => row.code === saved.site)
+      || operationsClient.siteCode(saved.command.detail.batch.selection.station.id) !== saved.site)) {
+      outstanding = undefined;
+      throw new CustomerApiError('AUTHORITY_REQUIRED');
+    }
+    return rows;
+  }, [client]);
+  const { site, sites, setSite, clearSites, retrySites } = useLinehaulSites(readSites, code => {
+    if (outstanding) {
+      setSite(outstanding.site);
+      setPending(outstanding.command);
+      setError(checkOriginal);
+      setBusy(false);
+    } else if (code) void list(code, ['']);
     else setBusy(false);
   }, () => {
     clearSites();
@@ -79,20 +108,23 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
     try {
       await work();
     } catch (failure) {
-      if (!mounted.current) return;
       const api = failure instanceof CustomerApiError ? failure : undefined;
       const status = api?.status ?? 0;
-      if (status === 401 || status === 403 || api?.code === 'AUTHORITY_REQUIRED') {
+      const denied = status === 401 || status === 403 || api?.code === 'AUTHORITY_REQUIRED';
+      const unknown = !denied && (pending || !status || status >= 500 || api?.code === 'OUTCOME_UNKNOWN');
+      if (command && !unknown && outstanding?.command === command) outstanding = undefined;
+      if (!mounted.current) return;
+      if (denied) {
         clear();
         clearSites();
         setError('Không còn quyền thực hiện tại trạm này. Kiểm tra lại phiên và phạm vi của bạn.');
         if (status === 403) retrySites(site);
         return;
       }
-      if (command && (pending || !status || status >= 500 || api?.code === 'OUTCOME_UNKNOWN')) {
+      if (command && unknown) {
         setBarcode('');
         setPending(command);
-        setError('Chưa xác định kết quả. Giữ màn hình này mở và tra cứu yêu cầu gốc trước khi tiếp tục.');
+        setError(checkOriginal);
         return;
       }
       clear();
@@ -125,12 +157,21 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
     });
   }
   function send(action: 'scan' | 'confirm' | 'recover') {
-    if (!detail || !detail.canConfirm || busy || !!pending !== (action === 'recover')) return;
-    if (action === 'scan' && !assignmentUuid(matched) || action === 'confirm' && remaining !== 0) return;
-    const command = pending ?? { key: crypto.randomUUID(), detail, parcelId: action === 'scan' ? matched : undefined };
-    void run(async () => {
+    const actor = operator();
+    if (!actor || busy || running.current) return;
+    let command: PickupAttempt;
+    if (action === 'recover') {
+      if (!pending || pending !== outstanding?.command || actor !== outstanding.actor || site !== outstanding.site) return;
+      command = pending;
+    } else {
+      if (!detail?.canConfirm || pending || outstanding) return;
+      if (action === 'scan' && !assignmentUuid(matched) || action === 'confirm' && remaining !== 0) return;
+      command = { key: crypto.randomUUID(), detail, parcelId: action === 'scan' ? matched : undefined };
+    }
+    const settled = run(async () => {
       const result = await client.pickup.submit(site, command, action, action === 'scan' ? barcode : undefined);
-      if (!mounted.current) return;
+      if (!mounted.current || outstanding?.command !== command) return;
+      outstanding = undefined;
       setPending(undefined);
       setBarcode('');
       const batch = command.detail.batch;
@@ -154,6 +195,7 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
           : 'Đã ghi nhận lượt quét. Tải lại lô để kiểm tra danh sách kiện trước khi tiếp tục.');
       }
     }, command);
+    outstanding = { actor, site, command, settled };
   }
   function reload() {
     if (site) void list(site, ['']);
