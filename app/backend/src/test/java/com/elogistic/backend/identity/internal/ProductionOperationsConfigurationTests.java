@@ -15,5 +15,20 @@ class ProductionOperationsConfigurationTests {
         assertThrows(IllegalStateException.class,()->ProductionOperationsConfiguration.enabled(valid().withProperty("server.forward-headers-strategy","NATIVE")));
         assertTrue(ProductionOperationsConfiguration.enabled(valid()));
     }
+    @Test void stationPickupNeedsBothSwitchesAndMatchingSandboxPolicy() {
+        assertFalse(ProductionOperationsConfiguration.pickupReceiving(valid()));
+        var e = valid().withProperty("shipping.pilot.pickup-receiving-enabled", "true");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReceiving(e));
+        e.setProperty("shipping.pilot.pickup-enabled", "true");
+        e.setProperty("shipping.pilot.environment", "TEST");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReceiving(e));
+        e.setProperty("shipping.pilot.pickup-policy-version", "test-version");
+        assertTrue(ProductionOperationsConfiguration.pickupReceiving(e));
+        e.setProperty("shipping.pilot.environment", "LOCAL");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReceiving(e));
+        e.setProperty("shipping.pilot.environment", "TEST");
+        e.setActiveProfiles("customer", "identity", "postgres", "prod");
+        assertThrows(IllegalStateException.class, () -> ProductionOperationsConfiguration.pickupReceiving(e));
+    }
     private MockEnvironment valid(){var e=new MockEnvironment().withProperty("identity.operations.enabled","true").withProperty("identity.operations.environment","TEST").withProperty("customer.rollout","SANDBOX");e.setActiveProfiles("customer","identity","postgres");return e;}
 }

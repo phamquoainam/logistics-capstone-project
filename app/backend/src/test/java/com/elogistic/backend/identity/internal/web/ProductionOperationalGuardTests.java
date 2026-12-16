@@ -26,10 +26,11 @@ final class ProductionOperationalGuardTests {
         final ProductionStaffRequestAdmission requests=new ProductionStaffRequestAdmission(browser,ORIGIN,true);
         final UUID session=UUID.randomUUID();
         final ProductionOperationalGuard guard;
-        Fixture(boolean available){
+        Fixture(boolean available){ this(available, false); }
+        Fixture(boolean available,boolean receiving){
             SecurityContextHolder.clearContext();
             var now=Instant.now();when(tokens.verify(TOKEN)).thenReturn(new CurrentSessionAdmission.Context(session,UUID.randomUUID(),1,now,now.plusSeconds(300)));
-            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available);
+            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available,receiving);
         }
         MockHttpServletRequest request(String method,String path){
             var r=new MockHttpServletRequest(method,path);r.setSecure(true);r.setScheme("https");r.addHeader("Authorization","Bearer "+TOKEN);
@@ -80,6 +81,45 @@ final class ProductionOperationalGuardTests {
             assertThrows(IdentityCommandFailure.class,f.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());
         }
     }
+    @Test void stationPickupOnlyAdmitsTheSixScopedRoutesWithStaffCsrf() throws Exception {
+        String root = BASE + "/pickup-receiving", proof = root + "/" + TRIP;
+        for (String[] route : List.of(new String[]{"GET",root},new String[]{"GET",proof},new String[]{"GET",proof+"/receipt"},
+                new String[]{"POST",proof+"/scans"},new String[]{"POST",proof+"/confirm"},new String[]{"POST",proof+"/recovery"})) {
+            var f = new Fixture(true,true);
+            var response = new MockHttpServletResponse();
+            var chain = new MockFilterChain();
+            f.guard.doFilter(f.request(route[0],route[1]),response,chain);
+            assertNotNull(chain.getRequest());
+            verify(f.staff).execute(eq(TOKEN),any(),any());
+            if ("POST".equals(route[0])) verify(f.browser).verify("synthetic-cookie","synthetic-challenge",f.session,false);
+            else verifyNoInteractions(f.browser);
+            assertEquals("no-store",response.getHeader("Cache-Control"));
+            assertNull(SecurityContextHolder.getContext().getAuthentication());
+            assertThrows(IdentityCommandFailure.class,f.requests::current);
+            rejected(new Fixture(true),route[0],route[1]);
+        }
+        for (String path : List.of(root, proof, proof+"/receipt", proof+"/cancel", root+"/invalid/scans", proof+"/confirm/extra"))
+            rejected(new Fixture(true,true),"POST",path);
+        rejected(new Fixture(true,true),"GET",proof+"/recovery");
+        rejected(new Fixture(true,true),"DELETE",proof);
+        var f = new Fixture(true,true);
+        var missing = f.request("POST",proof+"/confirm");
+        missing.removeHeader("X-CSRF-Token");
+        var chain = new MockFilterChain();
+        f.guard.doFilter(missing,new MockHttpServletResponse(),chain);
+        assertNull(chain.getRequest());
+        verifyNoInteractions(f.staff);
+    }
+
+    private static void rejected(Fixture f,String method,String path) throws Exception {
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+        f.guard.doFilter(f.request(method,path),response,chain);
+        assertEquals(403,response.getStatus());
+        assertNull(chain.getRequest());
+        verifyNoInteractions(f.staff);
+    }
+
     @Test void disabledMissingBearerAndRevokedNativeSessionRemainDenied()throws Exception{
         var disabled=new Fixture(false);var response=new MockHttpServletResponse();var chain=new MockFilterChain();disabled.guard.doFilter(disabled.request("GET",BASE+"/transfers"),response,chain);
         assertEquals(503,response.getStatus());assertNull(chain.getRequest());verifyNoInteractions(disabled.tokens,disabled.staff,disabled.browser);

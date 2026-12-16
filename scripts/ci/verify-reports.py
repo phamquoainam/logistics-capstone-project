@@ -832,7 +832,8 @@ for _anchor, _methods in BASELINE_PG_INSERTIONS:
 REQUIRED[IDENTITY_MIGRATION][0:0] = ['nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary']
 BASELINE_UNIT_REQUIRED = {
     BASE + 'identity.internal.ProductionOperationsConfigurationTests': [
-        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout'],
+        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout',
+        'stationPickupNeedsBothSwitchesAndMatchingSandboxPolicy'],
     BASE + 'merchant.internal.infrastructure.MerchantViewCursorTests': [
         'cursorBindsCurrentActorRealmAuthorityQuerySourceSizeAndDeadline'],
     BASE + 'merchant.internal.infrastructure.OrganizationCasePolicyTests': [
@@ -1222,6 +1223,7 @@ REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCo
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
+    'stationPickupOnlyAdmitsTheSixScopedRoutesWithStaffCsrf',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
@@ -1970,6 +1972,10 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
     'neitherAnAmbiguousStationNorAChangedCoverageVersionCanAssign',
     'courierAndSlotMustStillMatchAtServerTime',
     'onlyVerifiedLocalOrTestPickupCanEnterThePool',
+]
+REQUIRED[BASE + 'dispatch.internal.PickupReceivingConfigurationTests'] = [
+    'stationBeanDefaultsOffAndNeedsTheOrdersSource',
+    'policyOrEnvironmentDriftDisablesTheOriginalScope',
 ]
 REQUIRED[BASE + 'workflow.internal.web.PickupReceivingHttpTests'] = [
     'scanAndConfirmUseExactVersionsAndOriginalKeyWhileRecoveryOnlyReads',
