@@ -1,5 +1,10 @@
 # GROUP_A_B_PORTAL_FULL_ACCEPTANCE
 
+Bộ gate dưới đây đánh giá **full Group A/B**. Đánh giá v1.0 riêng theo
+[phạm vi từng journey](journeys.md#release-v1) và [Spec030](../../specs/030-capstone-e2e-hardening-release/spec.md#release-v1).
+Giữ nguyên coverage BC và các yêu cầu từ chối. Ghi rõ phần chưa chứng minh, kể cả
+J-AB-09 dương. Không quy đổi kết quả release thành PASS toàn bộ gate.
+
 PRODUCT_MILESTONE / NOT_STARTED_NOT_ACCEPTED. Đây là register cross-Spec, không Spec031 hoặc thay thế phát triển Spec-by-Spec. 112 BC của Group A/B gồm110 CORE+2 DEFER/deny BC006/085; thêm supplemental requirements từ Owner mà matrix cũ không phân biệt đầy đủ. C–F vẫn366 CORE toàn nền tảng, không xóa để ưu tiên portal.
 
 ## Gate tích lũy

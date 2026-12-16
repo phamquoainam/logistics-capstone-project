@@ -2,6 +2,12 @@
 
 Dự án đồ án 3 thành viên, phát triển theo SDD và Milestone-first Task-based Full-stack Delivery. Trao đổi bằng tiếng Việt; identifier code/API bằng tiếng Anh rõ nghĩa. Ưu tiên phần mềm hoạt động thật, quy trình tinh gọn và không mở rộng scope tùy ý.
 
+**Release v1.0 · quyết định của Nam ngày 17/12/2026.** Nam, Hoàng, Triết và các phiên Codex
+đọc [phạm vi trong Task Directory](docs/tasks/README.md#release-v1) trước khi chọn
+increment M5–M6. Tách phạm vi phát hành khỏi trạng thái thực hiện. Giữ Full DoD,
+[nghĩa vụ đồ án](docs/quality/traceability.md#academic-v1), quyền và chứng cứ hiện có.
+Báo riêng kết quả v1.0 và phần backlog còn lại. Không tự cấp quyền hoặc mở môi trường.
+
 ## 1. Nguồn yêu cầu và thứ tự ưu tiên
 
 - Báo cáo DOCX nghiệp vụ (BR-01–21, FR/NFR Chương 2, state machine/domain model Chương 3); quyết định nghiệp vụ mới nhất đã được Owner xác lập hợp lệ.

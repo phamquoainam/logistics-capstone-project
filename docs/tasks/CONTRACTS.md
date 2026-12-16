@@ -1,5 +1,16 @@
 # Handoff contracts & dependency scheduling
 
+<a id="minimum-v1"></a>
+## Hợp đồng tối thiểu cho [v1.0](README.md#release-v1)
+
+| Nguồn và consumer | Điều kiện sử dụng |
+|---|---|
+| Orders → CUR-07, OPS-11 | Xác minh Failed Attempt, Assignment, Release, holder, trạm được chỉ định và quyết định có phiên bản theo [CUS-07](03-nam/CUS-07.md#release-v1). Dispatch cấp phân công mới. Operations chỉ chuyển custody qua receipt thật. |
+| FIN-01, phần cần từ FIN-06 → FIN-04/05 | Giữ cước, chứng từ, khấu trừ hợp lệ, lịch sử và nghiệp vụ hoàn cước, điều chỉnh có quyền, lý do, liên kết gốc theo FR-F04. Không yêu cầu toàn bộ công nợ trước khi đối soát. Không sửa kỳ đóng hoặc coi UNPAID là doanh thu. |
+| SUP-01, CUS-05 → SUP-02.a và Return | Giữ intake, evidence, đọc đúng scope và liên kết tranh chấp cần thiết. Ticket, yêu cầu hoàn và Claim có thẩm quyền riêng. Không cần quyết định bồi thường để chuyển kiện theo Return hợp lệ. |
+| INT-01 và Network → các portal | Giữ API nội bộ, event, tích hợp hiện hữu, phân quyền và cách ly R10, Partner, site, tổ chức. Không dùng machine credential bên ngoài làm điều kiện cho API nội bộ. Quầy J3 dùng nguồn Network thật. |
+| CUR-08 → Pickup, Delivery, POD, COD | Lưu thao tác cần recovery, tra trạng thái và chứng từ trước retry với key gốc. Kiểm lại actor, quyền, phiên bản và binding. Không ghi thành công offline khi chưa xác nhận. |
+
 Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi triển khai. Một nguồn sự thật cho Shipment, Custody, Assignment, Tracking, Ledger; không tự nhân bản engine. Dependency là output kỹ thuật/nghiệp vụ, không phải approval chain.
 
 ## Ranh giới contract tối thiểu

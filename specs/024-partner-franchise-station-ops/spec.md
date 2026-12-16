@@ -1,5 +1,7 @@
 # Spec 024 — partner-franchise-station-ops
 
+Đối chiếu [OPS-12](../../docs/tasks/02-hoang/OPS-12.md#release-v1) và [Spec030](../030-capstone-e2e-hardening-release/spec.md#release-v1) khi nghiệm thu v1.0. Các yêu cầu dưới đây giữ mục tiêu đầy đủ và lịch sử của spec.
+
 Alias lịch sử logical `L024`. CANONICAL_TARGET / NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION. Owner accountable: `dispatch`; từng BC giữ DML owner riêng.
 
 ## Outcome và boundary
