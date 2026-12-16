@@ -13,6 +13,8 @@ export interface CourierCodFacts {
   delivery: { shipmentId: string; assignment: Reference; siteId: string; courierId: string; parcels: readonly Released[] };
   evidence: { attempt: Reference; pods: readonly Pod[] };
 }
+type Pending = Pick<CourierCodFacts, 'terms' | 'delivery'> & { method: 'SIMULATED_CASH' };
+type Unavailable = 'SOURCE_UNAVAILABLE' | 'INCOMPLETE' | 'OUTSIDE_POLICY_SCOPE';
 
 function requireFact(valid: unknown): asserts valid {
   if (!valid) throw new Error('COD_EVIDENCE_INVALID');
@@ -39,45 +41,72 @@ function byParcel<T extends { parcelId: string }>(rows: readonly T[], count: num
   return index;
 }
 
-// Compare by binding, independent of Java UUID sort order. Copy only the evidence needed for recovery.
-function binding({ terms, delivery, evidence }: CourierCodFacts) {
+// Compare by binding, independent of Java UUID sort order. Pending does not include a POD or an attempt.
+function loadBinding({ terms, delivery }: Pick<CourierCodFacts, 'terms' | 'delivery'>) {
   const { shipmentId, policyVersion } = terms;
   const { siteId, courierId } = delivery;
   requireFact(deliveryUuid(shipmentId) && delivery.shipmentId === shipmentId && deliveryUuid(siteId)
     && deliveryUuid(courierId) && typeof policyVersion === 'string' && policyVersion.length
     && policyVersion.trim() === policyVersion && !/\p{Cc}/u.test(policyVersion));
-  const obligation = reference(terms.obligation), assignment = reference(delivery.assignment), attempt = reference(evidence.attempt);
+  const obligation = reference(terms.obligation), assignment = reference(delivery.assignment);
   const ids = [...terms.bookedParcelIds].sort();
   requireFact(ids.length && new Set(ids).size === ids.length && ids.every(deliveryUuid));
-  const released = byParcel(delivery.parcels, ids.length), pods = byParcel(evidence.pods, ids.length);
+  const released = byParcel(delivery.parcels, ids.length);
   const movementId = delivery.parcels[0].movementId;
-  requireFact(deliveryUuid(movementId) && new Set(evidence.pods.map(pod => pod.podId)).size === ids.length);
+  requireFact(deliveryUuid(movementId));
   const parcels = ids.map(parcelId => {
-    const item = released.get(parcelId), pod = pods.get(parcelId);
-    requireFact(item && item.movementId === movementId && releaseVersion(item.custodyVersion) && item.custodyVersion >= 2
-      && pod && deliveryUuid(pod.podId) && pod.courierId === courierId
-      && same(pod.assignment, assignment) && same(pod.attempt, attempt));
-    return Object.freeze({ parcelId, podId: pod.podId, custodyVersion: item.custodyVersion });
+    const item = released.get(parcelId);
+    requireFact(item && item.movementId === movementId && releaseVersion(item.custodyVersion) && item.custodyVersion >= 2);
+    return Object.freeze({ parcelId, custodyVersion: item.custodyVersion });
   });
-  return Object.freeze({ shipmentId, policyVersion, siteId, courierId, obligation, assignment, attempt,
+  return Object.freeze({ shipmentId, policyVersion, siteId, courierId, obligation, assignment,
     movementId, parcels: Object.freeze(parcels), expected: amount(terms.expected) });
 }
 
-export function checkCourierCash(pending: CourierCodFacts & { method: 'SIMULATED_CASH' },
+function releasedLoad(pending: Pending, release: CourierReleaseWorkspace, actor: string, shipment: string) {
+  const facts = loadBinding(pending);
+  requireFact(actor === facts.courierId && shipment === facts.shipmentId && pending.method === 'SIMULATED_CASH');
+  const { load, completed, scans } = parseCourierReleaseWorkspace(release, facts.assignment.id);
+  requireFact(load.reference.assignmentVersion === facts.assignment.version && load.siteId === facts.siteId
+    && load.courierId === actor && completed?.movementId === facts.movementId && scans.parcelIds.length === load.items.length);
+  // V73 RELEASED increments the pre-release version of each individual item, including mixed loads.
+  const selected = new Map(load.items.filter(item => item.binding.shipmentId === shipment)
+    .map(item => [item.binding.parcelId, item.custodyVersion + 1]));
+  requireFact(selected.size === facts.parcels.length);
+  for (const item of facts.parcels) requireFact(selected.get(item.parcelId) === item.custodyVersion);
+  return facts;
+}
+
+/** Internal Finance projection. No amount fallback from Booking, declared value, shipping fee or a receipt. */
+export function checkCourierCodPending(result: Pending | Unavailable, release: CourierReleaseWorkspace,
+  actor: string, shipment: string) {
+  if (result === 'SOURCE_UNAVAILABLE' || result === 'INCOMPLETE' || result === 'OUTSIDE_POLICY_SCOPE') return null;
+  const facts = releasedLoad(result, release, actor, shipment);
+  return Object.freeze({ minorUnits: facts.expected, currency: 'VND' as const, method: result.method });
+}
+
+function withEvidence(load: ReturnType<typeof loadBinding>, evidence: CourierCodFacts['evidence']) {
+  const attempt = reference(evidence.attempt);
+  const pods = byParcel(evidence.pods, load.parcels.length);
+  requireFact(new Set(evidence.pods.map(pod => pod.podId)).size === load.parcels.length);
+  const parcels = load.parcels.map(item => {
+    const pod = pods.get(item.parcelId);
+    requireFact(pod && deliveryUuid(pod.podId) && pod.courierId === load.courierId
+      && same(pod.assignment, load.assignment) && same(pod.attempt, attempt));
+    return Object.freeze({ ...item, podId: pod.podId });
+  });
+  return Object.freeze({ ...load, attempt, parcels: Object.freeze(parcels) });
+}
+
+export function checkCourierCash(pending: CourierCodFacts & Pending,
   release: CourierReleaseWorkspace, details: readonly CourierCompletionDetail[], actor: string, shipment: string,
   key: string, enteredVnd: string, explicitlyReceived: boolean) {
-  const facts = binding(pending);
-  requireFact(deliveryUuid(key) && actor === facts.courierId && shipment === facts.shipmentId && pending.method === 'SIMULATED_CASH');
-  const { load, completed } = parseCourierReleaseWorkspace(release, facts.assignment.id);
-  requireFact(load.reference.assignmentVersion === facts.assignment.version && load.siteId === facts.siteId
-    && load.courierId === actor && completed?.movementId === facts.movementId);
-  const selected = new Set(load.items.filter(item => item.binding.shipmentId === shipment).map(item => item.binding.parcelId));
-  requireFact(selected.size === facts.parcels.length);
-  const current = byParcel(details, selected.size);
+  requireFact(deliveryUuid(key));
+  const facts = withEvidence(releasedLoad(pending, release, actor, shipment), pending.evidence);
+  const current = byParcel(details, facts.parcels.length);
   for (const parcel of facts.parcels) {
-    requireFact(selected.has(parcel.parcelId));
     const detail = parseCourierCompletionDetail(current.get(parcel.parcelId), {
-      ...load.reference, parcelId: parcel.parcelId, shipmentId: shipment,
+      assignmentId: facts.assignment.id, assignmentVersion: facts.assignment.version, parcelId: parcel.parcelId, shipmentId: shipment,
     });
     requireFact(detail.state === 'NONE' && detail.acceptedPodId === parcel.podId);
   }
@@ -86,7 +115,7 @@ export function checkCourierCash(pending: CourierCodFacts & { method: 'SIMULATED
 }
 
 type Original = CourierCodFacts & { key: string; cash: { confirmed: boolean; received: Vnd } };
-function sameFacts(a: ReturnType<typeof binding>, b: ReturnType<typeof binding>) {
+function sameFacts(a: ReturnType<typeof withEvidence>, b: ReturnType<typeof withEvidence>) {
   return a.shipmentId === b.shipmentId && a.policyVersion === b.policyVersion && a.siteId === b.siteId
     && a.courierId === b.courierId && same(a.obligation, b.obligation) && same(a.assignment, b.assignment)
     && same(a.attempt, b.attempt) && a.movementId === b.movementId && a.expected === b.expected
@@ -99,7 +128,7 @@ function sameFacts(a: ReturnType<typeof binding>, b: ReturnType<typeof binding>)
 export function checkCourierCollectionReceipt(saved: { collectionId: string; collectedAt: string; original: Original },
   requested: ReturnType<typeof checkCourierCash>, actor: string) {
   const { collectionId, collectedAt, original } = saved;
-  const actual = binding(original);
+  const actual = withEvidence(loadBinding(original), original.evidence);
   requireFact(actor === requested.facts.courierId && original.key === requested.key
     && deliveryUuid(collectionId) && collectionId !== requested.key && collectionId !== actual.attempt.id
     && !actual.parcels.some(p => p.podId === collectionId) && completionInstant(collectedAt)

@@ -1,4 +1,4 @@
-import { checkCourierCash, checkCourierCollectionReceipt } from '../src/features/delivery/courierCodCollection';
+import { checkCourierCash, checkCourierCodPending, checkCourierCollectionReceipt } from '../src/features/delivery/courierCodCollection';
 
 const id = (n: number) => n.toString(16).padStart(8, '0') + '-0000-4000-8000-000000000001';
 const shipmentId = id(1), courierId = id(2), siteId = id(3), movementId = id(4), key = id(5);
@@ -9,13 +9,13 @@ const collectedAt = '2026-12-16T12:02:00.000001Z';
 function scenario(minorUnits = 125000) {
   const bookedParcelIds = [id(0xffffffff), id(11)];
   const pods = bookedParcelIds.map((parcelId,i) => ({ podId: id(i+20), parcelId, courierId, assignment: { ...assignment }, attempt: { ...attempt } }));
-  const parcels = bookedParcelIds.map((parcelId,i) => ({ parcelId, movementId, custodyVersion: i+3 }));
+  const parcels = bookedParcelIds.map((parcelId,i) => ({ parcelId, movementId, custodyVersion: 4 + 2*i }));
   const terms = { obligation: { id: id(8), version: 1 }, shipmentId, policyVersion: 'TEST-1',
     bookedParcelIds, expected: { minorUnits, currency: 'VND' as const } };
   const pending = { terms, delivery: { shipmentId, courierId, siteId, assignment: { ...assignment }, parcels },
     evidence: { attempt: { ...attempt }, pods }, method: 'SIMULATED_CASH' as const };
-  const items = bookedParcelIds.map(parcelId => ({ binding: { parcelId, shipmentId }, custodyVersion: 2 }));
-  items.push({ binding: { parcelId: id(15), shipmentId: id(16) }, custodyVersion: 2 });
+  const items = bookedParcelIds.map((parcelId,i) => ({ binding: { parcelId, shipmentId }, custodyVersion: 3 + 2*i }));
+  items.push({ binding: { parcelId: id(15), shipmentId: id(16) }, custodyVersion: 5 });
   const release = { load: { reference: { ...reference }, courierId, siteId, items }, side: 'COURIER' as const,
     scans: { parcelIds: items.map(item => item.binding.parcelId) }, courierConfirmed: true, opsConfirmed: true,
     completed: { movementId, confirmedAt: '2026-12-16T12:00:00Z' }, canConfirm: false };
@@ -26,6 +26,36 @@ function scenario(minorUnits = 125000) {
   const check = (entered: string, confirmed: boolean) => checkCourierCash(pending, release, details, courierId, shipmentId, key, entered, confirmed);
   return { pending, release, details, receipt, check };
 }
+
+it('reads only Finance Pending for the exact released subset before POD without leaking private fields', () => {
+  const { pending: { terms, delivery, method }, release } = scenario();
+  delivery.parcels.reverse();
+  const read = checkCourierCodPending({ terms, delivery, method }, release, courierId, shipmentId);
+  terms.expected.minorUnits++;
+  expect(read).toEqual({ minorUnits: 125000, currency: 'VND', method: 'SIMULATED_CASH' });
+  expect(Object.isFrozen(read)).toBe(true);
+  for (const missing of ['INCOMPLETE', 'SOURCE_UNAVAILABLE', 'OUTSIDE_POLICY_SCOPE'] as const)
+    expect(checkCourierCodPending(missing, release, courierId, shipmentId)).toBeNull();
+});
+
+it('rejects wrong custody on each parcel, incomplete Release and stale or foreign Pending before read or confirmation', () => {
+  for (const mutate of [
+    (s: ReturnType<typeof scenario>) => { s.pending.delivery.parcels[0].custodyVersion--; },
+    (s: ReturnType<typeof scenario>) => { s.pending.delivery.parcels[1].custodyVersion++; },
+    (s: ReturnType<typeof scenario>) => { s.release.load.items[0].custodyVersion = 5; },
+    (s: ReturnType<typeof scenario>) => { s.release.scans.parcelIds.pop(); },
+    (s: ReturnType<typeof scenario>) => { s.pending.delivery.parcels[0].parcelId = id(15); },
+    (s: ReturnType<typeof scenario>) => { s.pending.delivery.assignment.version++; },
+    (s: ReturnType<typeof scenario>) => { s.pending.delivery.siteId = id(50); },
+    (s: ReturnType<typeof scenario>) => { s.pending.delivery.courierId = id(51); },
+    (s: ReturnType<typeof scenario>) => { s.pending.terms.bookedParcelIds.pop(); },
+  ]) {
+    const data = scenario();
+    mutate(data);
+    expect(() => checkCourierCodPending(data.pending, data.release, courierId, shipmentId)).toThrow();
+    expect(() => data.check('125000', true)).toThrow();
+  }
+});
 
 it.each([1,125000,10000000])('binds the exact shipment in a mixed released load and confirms only a separate receipt for %i VND', value => {
   const { receipt, check } = scenario(value);

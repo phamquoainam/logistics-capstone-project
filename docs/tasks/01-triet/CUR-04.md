@@ -181,6 +181,12 @@ Triết · 16/12 · M5 SOURCE/TEST LOCAL/TEST. Giữ nguyên luồng non-COD đ�
 
 **Kiểm ngày 16/12.** [Sáu ca COD](../../../app/frontend/mobile/__tests__/CourierCodCollection.test.tsx) trong 391/391 Jest, 29/29 ca cấu hình tin cậy, TypeScript và ESLint đạt. Xuất Hermes với hai cờ Pickup, SHA-256 `6D5415961058EB53289B3F0AAA043B6414B84CE1D24615707F1DF5B601E79602`. Bộ kiểm COD chưa nối vào đường chạy. Chưa nghiệm thu thu hộ bằng thiết bị.
 
+### 7.3. Đối chiếu khoản chờ thu trước POD
+
+Triết · 16/12 · M5 LOCAL/TEST SOURCE/TEST. [Bộ đọc JDBC của Nam](https://github.com/phamquoainam/logistics-capstone-project/blob/8305cecc80a603cd52d383d30c5af98d28b372d1/app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcCourierCodPending.java) trả Pending chưa có POD. [Mobile](../../../app/frontend/mobile/src/features/delivery/courierCodCollection.ts) đối chiếu riêng khoản chờ thu với tải đã Release. Từng kiện phải cùng movement và đúng phiên bản custody sau Release bằng phiên bản lúc phân công cộng một theo [V73](../../../app/backend/src/main/resources/db/migration/V73__station_delivery_release.sql#L391). Đối chiếu đúng tập kiện của Shipment trong tải nhiều đơn. INCOMPLETE, SOURCE_UNAVAILABLE và OUTSIDE_POLICY_SCOPE đều không cung cấp số tiền. Xác nhận thu vẫn cần POD từng kiện trên cùng lần giao và xác nhận riêng của Courier.
+
+Chạy riêng 10/10 ca JdbcCourierCodPendingTests H2 của PR220, thêm bước xuất kết quả nội bộ trong bản sao test. Chuyển trực tiếp Pending và INCOMPLETE qua JSON thử sang TypeScript đã biên dịch. Đối chiếu đúng hai kiện, không trả số tiền khi thiếu kiện, từ chối khi đổi phiên bản custody. Dùng Release mô phỏng, chưa qua Identity thật hoặc HTTP. SHA-256 log Java `AECF7A27B460D68A14A164EA5EA7A73949B2A14F51A63ABD427982775B822C65`. TypeScript, ESLint và [8 ca COD](../../../app/frontend/mobile/__tests__/CourierCodCollection.test.tsx) trong 396/396 Jest đạt. Chưa nối UI, thu tiền, kích hoạt quyền hoặc ghi Finance. Nghiệm thu M4 non-COD giữ nguyên.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
