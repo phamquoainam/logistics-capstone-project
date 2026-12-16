@@ -7,7 +7,7 @@ import { analyticsFixture, shippingReportsFixture } from './support/analytics-fi
 const owner = '10000000-0000-4000-8000-000000000001', draftId = '10000000-0000-4000-8000-000000000002', quoteId = '10000000-0000-4000-8000-000000000003', shipmentId = '10000000-0000-4000-8000-000000000004';
 const time = { startsAt: '2027-03-02T02:00:00Z', endsAt: '2027-03-02T03:00:00Z', zoneId: 'Asia/Ho_Chi_Minh' };
 const slot = { ...time, slotId: 'cef169c0-8f30-45a7-aced-479674da6d15', slotVersion: 2 };
-async function pilotFixture(context: BrowserContext, expiresSoon = false, sharing?: { status: number; reference: string }, pickup = false) {
+async function pilotFixture(context: BrowserContext, expiresSoon = false, sharing?: { status: number; reference: string }, pickup = false, recovery?: { writes: string[]; reads: string[] }) {
   const now = Date.now(), created = now - (expiresSoon ? 898000 : 0), contact = { name: 'Synthetic contact', phone: '+84901234567', address: { country: 'VN', administrativeArea: 'Synthetic area', locality: 'Synthetic locality', addressLine: 'Synthetic street' } }, parcel = { description: 'Ordinary synthetic box', quantity: 1, weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100, declaredValueVnd: 0 };
   const route = { datasetVersion: 'ARGO-SIM-COVERAGE-1', originCode: 'SIM-A1', destinationCode: 'SIM-A2', classification: 'INTRA', dropOffCode: 'SIM-DROP-A1' }, input = { reference: 'Synthetic UI draft', instructions: null, sender: contact, recipient: contact, parcels: [parcel] };
   const quote = { id: quoteId, accountId: owner, draftId, draftVersion: 1, tariffVersion: 'ARGO-ROAD-TARIFF-1', route, parcels: [{ weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100 }], feeLines: [{ parcelNumber: 1, actualGrams: 500, chargeableGrams: 500, feeVnd: 25000 }], totalVnd: 25000, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE', createdAt: new Date(created).toISOString(), expiresAt: new Date(created + 900000).toISOString(), consumedBy: null };
@@ -39,6 +39,19 @@ async function pilotFixture(context: BrowserContext, expiresSoon = false, sharin
     }
     if (path.endsWith('/quotes')) return reply({ quote: pickup ? { ...quote, route: { ...route, dropOffCode: null } } : quote,
       ...(pickup ? { pickup: { ...time, surchargeVnd: 0 } } : {}), usable: true, serverTime: new Date(now).toISOString() }, 201);
+    if (pickup && recovery) {
+      const booked = { simulation: true, obligation, pickup: { ...time, surchargeVnd: 0 },
+        shipment: { ...shipment, quote: { ...shipment.quote, route: { ...route, dropOffCode: null } } } };
+      const changed = { ...booked, shipment: { ...booked.shipment,
+        quote: { ...booked.shipment.quote, tariffVersion: 'DIFFERENT' } } };
+      if (path.endsWith('/bookings')) {
+        recovery.writes.push(request.request().headers()['idempotency-key']);
+        return reply(changed, 201, { ETag: '"v1"' });
+      }
+      if (path.includes('/booking-receipts/')) recovery.reads.push(path.split('/').at(-1)!);
+      if (path.endsWith('/shipments/' + shipmentId))
+        return reply(recovery.reads.length === 1 ? changed : booked, 200, { ETag: '"v1"' });
+    }
     if (path.endsWith('/bookings')) return request.abort('failed');
     if (path.includes('/booking-receipts/')) return reply({ targetId: shipmentId, outcome: 'COMMITTED' });
     if (path === '/api/v1/customer/shipments/' + shipmentId) return reply({ simulation: true, obligation,
@@ -382,6 +395,29 @@ test('Pickup Personal · explicit schedule and draft binding', async ({ page, co
   await page.getByLabel('Cách gửi hàng').selectOption('drop-off');
   await expect(choices).toHaveCount(0);
   await expect(price).toBeEnabled();
+});
+
+test('Pickup Personal · changed tariff on both Booking and first recovery keeps the same key', async ({ page, context }) => {
+  const recovery = { writes: [] as string[], reads: [] as string[] };
+  await pilotFixture(context, false, undefined, true, recovery);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/personal/drafts/' + draftId);
+  await page.getByLabel('Cách gửi hàng').selectOption('pickup');
+  await page.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check();
+  await page.getByLabel('Khung giờ lấy hàng').selectOption(slot.slotId);
+  await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
+  const confirm = page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng' });
+  const recover = page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true });
+  await confirm.click();
+  await expect(recover).toBeEnabled();
+  await expect(confirm).toBeDisabled();
+  await recover.click();
+  await expect(page.locator('.pb-panel [role="alert"]')).toContainText('Chưa xác nhận được kết quả');
+  await expect(confirm).toBeDisabled();
+  await recover.click();
+  await expect(page).toHaveURL('/personal/shipments/' + shipmentId);
+  expect(recovery.writes).toHaveLength(1);
+  expect(recovery.reads).toEqual([recovery.writes[0], recovery.writes[0]]);
 });
 
 test('Pickup Personal · never submit a stale or unverified slot', async ({ page, context }) => {
