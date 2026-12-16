@@ -32,6 +32,36 @@ Không sao chép ảnh, địa chỉ hay PII. Không mở rộng quyền xem đ�
 Tracking hoặc Notice. Không cấp grant thật, cài đặt trên 19443/5743,
 mở phiên, thu tiền thật, nộp quỹ, quyết toán hoặc triển khai Production.
 
+### FIN-02 · ghép SQL sau V90
+
+[Phần dữ liệu V91](../../contracts/cod-collection/booking-and-receipt.sql) và
+[kiểm tra quyền, biên tiền, rollback](../../contracts/cod-collection/verify-runtime.sql)
+dùng trên PostgreSQL 18 cô lập. Nam giữ phần này ngoài đường dẫn Flyway đến khi
+ghép V90 của Hoàng và phần mã quyền. Không chạy trên target dùng chung.
+Bản thử ghép V88 và V89, rồi private-storage, station-scope, station-read,
+station-command của #217, initial-holders của #144 và orders-tracking của #218
+trong một V90. Thêm SQL dữ liệu vào migration thử tiếp theo, chạy Flyway cài mới
+và nâng cấp từ V90, validate và migrate lại. Dùng runtime chạy kiểm tra SQL trên
+DB thử có Booking Business và Personal non-COD được tạo bằng luồng ứng dụng.
+Các phép thử Quote hợp lệ hủy trong giao dịch con. Không dùng dữ liệu thử để
+chứng minh một lần thu, POD hay biên nhận kinh doanh.
+
+Pricing lưu \`amountVnd\` dạng số nguyên, \`currency\`, \`policyVersion\`,
+\`environment\`, \`validFrom\` và \`validUntil\` UTC trong \`cod_selection\`.
+Booking sao đúng dữ liệu đã chốt vào \`codSelection\`. Ghi nghĩa vụ cùng giao
+dịch với biên nhận, cước UNPAID và các nguồn đầu tiên của từng kiện. V69 dùng
+tham chiếu \`BUSINESS_COD_CASH_V1\` phiên bản 1 cho COD mới. V71 giữ nguồn Assignment
+và Terminal đúng môi trường. Hợp đồng non-COD cũ giữ nguyên. Guard V74 kiểm
+tham chiếu này theo Quote và nghĩa vụ, giữ các kiểm tra gốc về nguồn, quyền,
+Release, POD và thứ tự sự kiện.
+
+Mỗi lần thu gắn với một lần giao chung độc lập. Dùng các lần giao V74 từng kiện,
+kết quả Terminal, biên nhận xác nhận tiền mặt và toàn bộ liên kết kiện trong cùng
+giao dịch. Chỉ công bố kết quả sau commit. Khóa truy hồi theo Courier, môi trường
+và khóa gốc. Không suy ra số đã nộp từ biên nhận thu. SQL không thay việc kiểm
+quyền qua Identity, phân công, người giữ, policy và xác nhận thực tế của Courier
+trong workflow.
+
 ## Construction
 
 BE: Collection contract trước L015; remittance/allocation/shift/variance.
