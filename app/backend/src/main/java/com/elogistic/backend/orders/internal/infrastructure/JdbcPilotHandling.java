@@ -29,9 +29,16 @@ public final class JdbcPilotHandling implements PilotHandling {
     /** The default constructors leave Pickup off. The policy supplier belongs to Orders. */
     public JdbcPilotHandling(DataSource source, boolean enabled, String environment, boolean businessEnabled,
                              java.util.function.Supplier<Optional<String>> pickupPolicy) {
+        this(source, enabled && pickupPolicy != null ? new JdbcPickupRequestReads(source, environment, pickupPolicy) : null,
+                enabled, environment, businessEnabled);
+    }
+
+    /** Share the conditional Orders reader and its live policy with Booking and Dispatch. */
+    public JdbcPilotHandling(DataSource source, JdbcPickupRequestReads pickup, boolean enabled,
+                             String environment, boolean businessEnabled) {
         this.source=source;this.jdbc=new JdbcTemplate(source);shipments=new JdbcPilotShipmentStore(source);
-        this.pickup = enabled && pickupPolicy != null ? new JdbcPickupRequestReads(source, environment, pickupPolicy) : null;
         this.enabled=enabled&&Set.of("LOCAL","TEST").contains(environment);this.environment=environment;
+        this.pickup=this.enabled ? pickup : null;
         this.businessEnabled=this.enabled&&businessEnabled;
     }
     private void joined(){

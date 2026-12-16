@@ -16,6 +16,9 @@ import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcOperationsCoverageReads;
 import com.elogistic.backend.orders.api.*;
+import com.elogistic.backend.orders.internal.PilotBookingConfiguration;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.mock.env.MockEnvironment;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.internal.application.*;
 import com.elogistic.backend.orders.internal.infrastructure.*;
@@ -351,6 +354,57 @@ public final class PickupBookingPostgresCases {
         }));
     }
 
+    // Exercise the actual Orders bean and stop at receipt validation. No Dispatch
+    // receipt exists in this fixture, so no Station event may be appended.
+    private void verifyStationPolicy(Snapshot selected) {
+        var actor = randomUUID();
+        var denied = new PilotHandling.PickupStationEvent(selected.request(),selected.station(),
+                randomUUID(),selected.booking().shipmentId(),"OTHER",actor,"TEST",Instant.now(clock)
+                .truncatedTo(java.time.temporal.ChronoUnit.MICROS),selected.parcels());
+        var guard = new PilotHandling.PickupConfirmation() {
+            public UUID actorId() { return actor; }
+            public UUID requestId() { return denied.eventId(); }
+            public String stationCode() { return "ADMITTED"; }
+            public void requireCurrent() { assertTrue(TransactionSynchronizationManager.hasResource(source)); }
+            public void requireCurrent(Object physical,Purpose purpose,Ref request,UUID station) {
+                assertSame(TransactionSynchronizationManager.getResource(source),physical);
+                assertEquals(Purpose.RECEIVING,purpose);
+                assertEquals(selected.request(),request);
+                assertEquals(selected.station().id(),station);
+            }
+        };
+        for (boolean enabled : List.of(false,true)) {
+            var env = new MockEnvironment().withProperty("customer.rollout","SANDBOX")
+                    .withProperty("shipping.pilot.environment","TEST")
+                    .withProperty("shipping.pilot.pickup-policy-version","PICKUP-TEST-1");
+            env.setActiveProfiles("customer","identity");
+            if (enabled) env.setProperty("shipping.pilot.pickup-enabled","true");
+            try (var context = new AnnotationConfigApplicationContext()) {
+                context.setEnvironment(env);
+                context.getBeanFactory().registerSingleton("dataSource",source);
+                context.getBeanFactory().registerSingleton("identityHttpClock",clock);
+                if (enabled) context.getBeanFactory().registerSingleton("pickupPolicy",
+                        new PickupPolicy("TEST","PICKUP-TEST-1",service.serviceCode(),
+                                tx.execute(s -> store.rules(clock.instant()).version()),0,
+                                Instant.EPOCH,clock.instant().plus(Duration.ofDays(30))));
+                context.register(PilotBookingConfiguration.class);
+                context.refresh();
+                var handling = context.getBean(PilotHandling.class);
+                Runnable confirm = () -> tx.executeWithoutResult(s -> handling.acceptPickup(
+                        TransactionSynchronizationManager.getResource(source),guard,denied));
+                assertEquals(enabled ? "PICKUP_RECEIPT_MISMATCH" : "PICKUP_TRACKING_UNAVAILABLE",
+                        assertThrows(IllegalStateException.class,confirm::run).getMessage());
+                if (enabled) {
+                    env.setProperty("shipping.pilot.pickup-policy-version","incompatible");
+                    assertEquals("PICKUP_REQUEST_UNAVAILABLE",
+                            assertThrows(IllegalStateException.class,confirm::run).getMessage());
+                }
+            }
+        }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event WHERE shipment_id=?",
+                Integer.class,selected.booking().shipmentId()));
+    }
+
     private void verify() throws Exception {
         var personalOp = tx.execute(s -> preparePersonal(false));
         interrupt.set(true);
@@ -360,6 +414,7 @@ public final class PickupBookingPostgresCases {
         var first = bookPersonal(personalOp);
         verifyCount(1);
         verifyRoute(first.id());
+        verifyStationPolicy(issued.get());
         var personalRequest = issued.get().request();
         var left = scoped(this::prepareBusiness);
         var right = scoped(this::prepareBusiness);
