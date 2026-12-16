@@ -49,6 +49,71 @@ public final class StationHandbackReview {
     public record Committed(HandbackRequestReads.Designation original, boolean verifiedNonCod,
                             Confirmation confirmed) {}
 
+    /** Independent, immutable Station and Courier observations retained at the original commit. */
+    public record Archived(HandbackRequestReads.Designation designated, Committed courier,
+                           List<Scan> scans, StationHandback.Receipt receipt) {
+        public Archived { scans = List.copyOf(scans); }
+        @Override public String toString() { return "ArchivedHandback[redacted]"; }
+    }
+
+    /** Resolve only this clerk's own confirmation on this connection. Retain private commit rechecks. */
+    public interface History {
+        void requireCurrent(Object resource, Target target, UUID key);
+        Archived original(UUID key);
+    }
+
+    /**
+     * Recover the original result under current confirmation authority. There is no fallback to
+     * a new submission, a live Courier holder or the latest delivery assignment on this path.
+     */
+    public static StationHandback.Receipt recover(StationReceivingScope scope, Target target, UUID key,
+                                                 List<UUID> scanIds, History history, Object resource) {
+        if (scope == null || target == null || target.request() == null || target.confirmationId() == null
+                || target.confirmationId().equals(new UUID(0, 0)) || key == null || key.equals(new UUID(0, 0))
+                || history == null || resource == null || scanIds == null || scanIds.isEmpty()
+                || scanIds.stream().anyMatch(java.util.Objects::isNull)) throw unavailable();
+        scope.require(StationReceivingScope.Operation.HANDBACK_CONFIRM, target.clerk(), target.station(),
+                target.stationVersion());
+        var selected = scanIds.stream().sorted().toList();
+        if (selected.stream().distinct().count() != selected.size()) throw unavailable();
+
+        history.requireCurrent(resource, target, key);
+        var row = history.original(key);
+        history.requireCurrent(resource, target, key);
+        if (row == null || row.designated() == null || row.courier() == null || !row.courier().verifiedNonCod()
+                || !row.designated().equals(row.courier().original()) || row.courier().confirmed() == null)
+            throw unavailable();
+        var original = row.courier().confirmed();
+        if (!target.confirmationId().equals(original.id()) || !target.request().equals(row.designated().request())
+                || !target.station().equals(row.designated().station().id())
+                || target.stationVersion() != row.designated().station().version()
+                || !StationHandback.matchesReceipt(target.station(), target.clerk(), key, original, row.scans(), row.receipt())
+                || !selected.equals(row.scans().stream().map(Scan::id).sorted().toList())
+                || !sameSelection(row.designated(), original.request())) throw unavailable();
+        history.requireCurrent(resource, target, key);
+        return row.receipt();
+    }
+
+    // Both owners canonicalize by parcel ID. Compare the release and failed attempt, not just set size.
+    private static boolean sameSelection(HandbackRequestReads.Designation designated, Request request) {
+        if (!designated.request().equals(new Revision(request.id(), request.version()))
+                || !designated.shipmentId().equals(request.shipmentId())
+                || !designated.courierId().equals(request.courierId())
+                || designated.items().size() != request.items().size()) return false;
+        for (int i = 0; i < request.items().size(); i++) {
+            var item = request.items().get(i);
+            var expected = designated.items().get(i);
+            if (!expected.release().equals(releaseOf(item))
+                    || !expected.attempt().equals(new Revision(item.failedAttemptId(), item.attemptRevision())))
+                return false;
+        }
+        return true;
+    }
+
+    private static IllegalStateException unavailable() {
+        return new IllegalStateException("HANDBACK_RECEIPT_UNAVAILABLE");
+    }
+
     /** Use persisted scan times and the database clock at the locked read, never handset time. */
     public record Physical(List<Current> held, List<Scan> scans, Map<Binding, Reattempt> retries, Instant observedAt) {
         public Physical {
@@ -113,7 +178,7 @@ public final class StationHandbackReview {
         if (!selection.shipmentId().equals(request.shipmentId()) || !selection.courierId().equals(request.courierId())
                 || !request.courierId().equals(confirmation.courierId())
                 || clerk == null || clerk.equals(new UUID(0, 0)) || clerk.equals(request.courierId())) return Result.STALE_CONFIRMATION;
-        if (request.items().size() != designated.evidence().size()) return Result.UNAVAILABLE;
+        if (!sameSelection(selection, request)) return Result.UNAVAILABLE;
 
         // Request sorts by parcel. Orders retains private checks through commit, even after each view expires.
         for (var item : request.items()) {

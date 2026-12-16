@@ -1952,6 +1952,10 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
     'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
+    'recoversOnlyTheOriginalHandbackWithoutRequiringLiveCourierPossession',
+    'historicalConfirmationStillRequiresCurrentRightsAndTheExactStation',
+    'changedCommandOrScanSelectionNeverRecoversAnotherReceipt',
+    'archivedStationAndCourierMustAgreeOnHistoryAttemptAndNonCod',
     'missingOrDeniedDesignationNeverReadsCourierOrPhysicalFacts',
     'currentStationAndRequestRevisionsMustMatchBeforeLockingCourier',
     'matchingAttemptCannotReplaceTheHistoryConfirmedByTheCourier',

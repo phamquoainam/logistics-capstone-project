@@ -191,6 +191,92 @@ class StationHandbackReviewTests {
         return check(original, orders.current, Map.of(), true, false);
     }
 
+    private final class Journal implements History {
+        final Revision revision = new Revision(randomUUID(), 1);
+        final Target target = new Target(station, 3, clerk, revision, confirmationId);
+        final Expected expected = new Expected(held, movement, initialAttempt.id(), initialAttempt.version(), original);
+        final Request request = new Request(revision.id(), revision.version(), station, shipment, driver, List.of(expected));
+        final Confirmation confirmation = new Confirmation(confirmationId, request, driver, first.plusSeconds(600));
+        final Scan scan = new Scan(randomUUID(), confirmationId, station, clerk, b, scannedAt);
+        final Receipt receipt = new Receipt(randomUUID(), key, randomUUID(), clerk, confirmation, observedAt,
+                List.of(new Received(scan.id(), b, 5, 6)));
+        final HandbackRequestReads.Designation selected = designation(initialAttempt, history.history());
+        final Committed courier = new Committed(selected, true, confirmation);
+        Archived row = new Archived(selected, courier, List.of(scan), receipt);
+        int reads;
+        boolean revokeAfterRead;
+
+        HandbackRequestReads.Designation designation(Revision attempt, Revision historyId) {
+            return new HandbackRequestReads.Designation(revision, new Revision(station, 3), shipment, driver,
+                    List.of(new HandbackRequestReads.Item(release(original), attempt, historyId)));
+        }
+        public void requireCurrent(Object resource, Target selected, UUID command) {
+            if (resource != tx || (revokeAfterRead && reads > 0)) throw new ScopeChanged();
+        }
+        public Archived original(UUID command) { reads++; return row; }
+        Receipt recover(Target selected, UUID command, UUID... ids) {
+            return StationHandbackReview.recover(scope(), selected, command, List.of(ids), this, tx);
+        }
+        Receipt retry() { return recover(target, key, scan.id()); }
+    }
+
+    @Test void recoversOnlyTheOriginalHandbackWithoutRequiringLiveCourierPossession() {
+        var journal = new Journal();
+        assertEquals(journal.receipt, journal.retry());
+        assertEquals(journal.receipt, journal.retry());
+        assertEquals(2, journal.reads);
+        assertEquals(0, designationReads);
+        assertEquals(0, physicalReads);
+        assertEquals(0, locks);
+        assertFalse(journal.row.toString().contains(driver.toString()));
+    }
+
+    @Test void historicalConfirmationStillRequiresCurrentRightsAndTheExactStation() {
+        var journal = new Journal();
+        operation = Operation.HANDBACK_READ;
+        assertThrows(ScopeChanged.class, journal::retry);
+        operation = Operation.HANDBACK_CONFIRM;
+        for (var other : List.of(new Target(randomUUID(), 3, clerk, journal.revision, confirmationId),
+                new Target(station, 4, clerk, journal.revision, confirmationId),
+                new Target(station, 3, randomUUID(), journal.revision, confirmationId)))
+            assertThrows(ScopeChanged.class, () -> journal.recover(other, key, journal.scan.id()));
+        assertEquals(0, journal.reads);
+        journal.revokeAfterRead = true;
+        assertThrows(ScopeChanged.class, journal::retry);
+        assertEquals(1, journal.reads);
+    }
+
+    @Test void changedCommandOrScanSelectionNeverRecoversAnotherReceipt() {
+        var j = new Journal();
+        assertThrows(IllegalStateException.class, () -> j.recover(j.target, key, j.scan.id(), j.scan.id()));
+        assertThrows(IllegalStateException.class, () -> j.recover(j.target, key));
+        assertEquals(0, j.reads);
+        assertThrows(IllegalStateException.class, () -> j.recover(j.target, randomUUID(), j.scan.id()));
+        assertThrows(IllegalStateException.class, () -> j.recover(j.target, key, randomUUID()));
+        var replacement = new Revision(j.revision.id(), 2);
+        for (var other : List.of(new Target(station, 3, clerk, replacement, confirmationId),
+                new Target(station, 3, clerk, j.revision, randomUUID())))
+            assertThrows(IllegalStateException.class, () -> j.recover(other, key, j.scan.id()));
+        j.row = null;
+        assertThrows(IllegalStateException.class, j::retry);
+        assertEquals(0, physicalReads);
+    }
+
+    @Test void archivedStationAndCourierMustAgreeOnHistoryAttemptAndNonCod() {
+        var j = new Journal();
+        var scans = List.of(j.scan);
+        var replacedHistory = j.designation(initialAttempt, new Revision(history.history().id(), 3));
+        var other = j.designation(secondAttempt, history.history());
+        var mismatch = new Committed(other, true, j.confirmation);
+        for (var invalid : List.of(new Archived(replacedHistory, j.courier, scans, j.receipt),
+                new Archived(other, mismatch, scans, j.receipt),
+                new Archived(j.selected, new Committed(j.selected, false, j.confirmation), scans, j.receipt),
+                new Archived(j.selected, j.courier, scans, null))) {
+            j.row = invalid;
+            assertThrows(IllegalStateException.class, j::retry);
+        }
+    }
+
     @Test void missingOrDeniedDesignationNeverReadsCourierOrPhysicalFacts() {
         for (var reason : DeliveryRestrictionReads.UnavailableReason.values()) {
             designation = row -> new HandbackRequestReads.Unavailable(reason);
