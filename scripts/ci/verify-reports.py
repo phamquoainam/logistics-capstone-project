@@ -1953,6 +1953,8 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
 ]
 REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
     'scanPreflightChecksOnlyTheDesignatedMemberInsideTheLiveOrdersView',
+    'stationScanAuthorityIsRequiredEvenWithAnIssuedDesignation',
+    'invalidOrReplacedDigestFailsBeforeAnyReceiptAndNeverLeaksFromScan',
     'scanPreflightDeniesChangedCustodyAndRechecksAccessAfterLabelComparison',
     'stationRecordsOnlyTheDesignatedSubsetAndReplaysWithoutReadingNewHolders',
     'unknownKeyAndMissingArchivedReceiptNeverBecomeNewConfirmations',

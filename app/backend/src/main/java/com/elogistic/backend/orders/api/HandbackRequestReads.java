@@ -75,11 +75,23 @@ public interface HandbackRequestReads {
         void requireCurrent(Object resource, Revision request);
         /** Verify Station version, Courier, scope and complete declared set before disclosure. */
         void requireDesignation(Object resource, Designation designation);
+        /** Only a live Station receiving action under the designated Site may verify labels. */
+        default void requireStationScan(Object resource, Designation designation) {
+            throw new SecurityException("HANDBACK_STATION_REQUIRED");
+        }
     }
 
     interface View {
         Result result();
         void requireCurrent(Object resource);
+        /** Match one original label. Does not record a scan, disclose a label or change custody. */
+        default void requireStationScan(Object resource, Binding expected, String barcode) {
+            throw new IllegalStateException("HANDBACK_SCAN_UNAVAILABLE");
+        }
+        /** Verify a persisted lower-case SHA-256 hex digest of the unmodified UTF-8 label. */
+        default void requireRecordedStationScan(Object resource, Binding expected, String labelSha256) {
+            throw new IllegalStateException("HANDBACK_SCAN_UNAVAILABLE");
+        }
     }
 
     /**

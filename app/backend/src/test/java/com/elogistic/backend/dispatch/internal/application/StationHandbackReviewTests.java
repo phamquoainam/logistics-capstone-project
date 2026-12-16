@@ -53,7 +53,12 @@ class StationHandbackReviewTests {
     private Function<Committed, Committed> live = Function.identity();
     private Function<HandbackRequestReads.Current, HandbackRequestReads.Result> designation = row -> row;
     private boolean lostView, denyDesignation, expiredAccess;
-    private int designationReads;
+    private int designationReads, labelChecks, recordedChecks;
+    private static final String LABEL = "ORIGINAL-TEST-LABEL";
+    private static final String DIGEST = "b".repeat(64);
+    private Runnable afterLabel = () -> {};
+    private boolean stationDenied;
+    private String persistedDigest = DIGEST;
 
     private final class Requests implements HandbackRequestReads, HandbackRequestReads.Access {
         final Current saved;
@@ -70,6 +75,11 @@ class StationHandbackReviewTests {
             assertTrue(inside);
             if (denyDesignation) throw new ScopeChanged();
         }
+        @Override public void requireStationScan(Object resource, Designation designated) {
+            requireDesignation(resource, designated);
+            assertEquals(saved.designation(), designated);
+            if (stationDenied) throw new ScopeChanged();
+        }
         public <T> T read(Access access, Revision request, Function<View, T> projection) {
             access.requireCurrent(tx, request);
             designationReads++;
@@ -77,6 +87,20 @@ class StationHandbackReviewTests {
             try {
                 return projection.apply(new View() {
                     public Result result() { return designation.apply(saved); }
+                    public void requireStationScan(Object resource, Binding expected, String barcode) {
+                        requireCurrent(resource);
+                        assertEquals(b, expected);
+                        labelChecks++;
+                        if (!LABEL.equals(barcode)) throw new IllegalArgumentException("HANDBACK_SCAN_MISMATCH");
+                        afterLabel.run();
+                    }
+                    public void requireRecordedStationScan(Object resource, Binding expected, String digest) {
+                        requireCurrent(resource);
+                        assertEquals(b, expected);
+                        recordedChecks++;
+                        if (!DIGEST.equals(digest)) throw new IllegalArgumentException("HANDBACK_SCAN_MISMATCH");
+                        afterLabel.run();
+                    }
                     public void requireCurrent(Object resource) {
                         assertSame(tx, resource);
                         assertTrue(inside);
@@ -181,7 +205,7 @@ class StationHandbackReviewTests {
                 }, tx, () -> {
                     physicalReads++;
                     revoked = revokeInCallback;
-                    var scan = new Scan(randomUUID(), confirmationId, station, clerk, b, scannedAt);
+                    var scan = new Scan(randomUUID(), confirmationId, station, clerk, b, scannedAt, persistedDigest);
                     return new Physical(List.of(new Current(facts, driver, movement, held)), List.of(scan), links, observedAt);
                 });
     }
@@ -197,7 +221,7 @@ class StationHandbackReviewTests {
         final Expected expected = new Expected(held, movement, initialAttempt.id(), initialAttempt.version(), original);
         final Request request = new Request(revision.id(), revision.version(), station, shipment, driver, List.of(expected));
         final Confirmation confirmation = new Confirmation(confirmationId, request, driver, first.plusSeconds(600));
-        final Scan scan = new Scan(randomUUID(), confirmationId, station, clerk, b, scannedAt);
+        final Scan scan = new Scan(randomUUID(), confirmationId, station, clerk, b, scannedAt, persistedDigest);
         final Receipt receipt = new Receipt(randomUUID(), key, randomUUID(), clerk, confirmation, observedAt,
                 List.of(new Received(scan.id(), b, 5, 6)));
         final HandbackRequestReads.Designation selected = designation(initialAttempt, history.history());
@@ -267,7 +291,7 @@ class StationHandbackReviewTests {
                         assertEquals(release(original), item);
                     }, tx);
         }
-        StationHandback.Result inspect(Binding expected, StationLabel label) {
+        StationHandback.Result inspect(Binding expected, String label) {
             return StationHandbackReview.inspectScan(scope(), target, this, requests, requests, orders,
                     (resource, item) -> assertEquals(release(original), item), tx, () -> {
                         var current = lockPhysical(target, List.of());
@@ -287,16 +311,11 @@ class StationHandbackReviewTests {
     @Test void scanPreflightChecksOnlyTheDesignatedMemberInsideTheLiveOrdersView() {
         var journal = fresh();
         assertEquals(UNAVAILABLE, journal.inspect(b, null));
-        assertEquals(SCAN_MISMATCH, journal.inspect(a, (resource, view, member) -> fail("outside designation")));
-        assertEquals(SCAN_MISMATCH, journal.inspect(b, (resource, view, member) -> false));
-        assertEquals(SCAN_CANDIDATE, journal.inspect(b, (resource, view, member) -> {
-            assertSame(tx, resource);
-            assertEquals(b, member);
-            assertTrue(journal.requests.inside);
-            view.requireCurrent(tx);
-            assertSame(journal.requests.saved, view.result());
-            return true;
-        }));
+        assertEquals(SCAN_MISMATCH, journal.inspect(a, LABEL));
+        assertEquals(0, labelChecks);
+        assertThrows(IllegalArgumentException.class, () -> journal.inspect(b, LABEL + " "));
+        assertEquals(SCAN_CANDIDATE, journal.inspect(b, LABEL));
+        assertEquals(2, labelChecks);
         assertEquals(0, journal.writes);
         assertEquals(KeyState.VERIFIED_UNUSED, journal.state);
     }
@@ -304,21 +323,39 @@ class StationHandbackReviewTests {
     @Test void scanPreflightDeniesChangedCustodyAndRechecksAccessAfterLabelComparison() {
         var journal = fresh();
         journal.moved = true;
-        assertEquals(CUSTODY_CHANGED, journal.inspect(b, (resource, view, member) -> fail("moved parcel")));
+        assertEquals(CUSTODY_CHANGED, journal.inspect(b, LABEL));
         journal.moved = false;
         orders.missing = true;
-        assertEquals(UNAVAILABLE, journal.inspect(b, (resource, view, member) -> fail("missing attempt")));
+        assertEquals(UNAVAILABLE, journal.inspect(b, LABEL));
         orders.missing = false;
-        assertThrows(ScopeChanged.class, () -> journal.inspect(b, (resource, view, member) -> {
-            journal.denied = true;
-            return true;
-        }));
+        assertEquals(0, labelChecks);
+        afterLabel = () -> journal.denied = true;
+        assertThrows(ScopeChanged.class, () -> journal.inspect(b, LABEL));
         journal.denied = false;
-        assertThrows(ScopeChanged.class, () -> journal.inspect(b, (resource, view, member) -> {
-            lostView = true;
-            return true;
-        }));
+        afterLabel = () -> lostView = true;
+        assertThrows(ScopeChanged.class, () -> journal.inspect(b, LABEL));
         assertEquals(0, journal.writes);
+    }
+
+    @Test void stationScanAuthorityIsRequiredEvenWithAnIssuedDesignation() {
+        var journal = fresh();
+        stationDenied = true;
+        assertThrows(ScopeChanged.class, () -> journal.inspect(b, LABEL));
+        assertThrows(ScopeChanged.class, journal::submit);
+        assertEquals(0, recordedChecks + labelChecks + journal.writes);
+    }
+
+    @Test void invalidOrReplacedDigestFailsBeforeAnyReceiptAndNeverLeaksFromScan() {
+        persistedDigest = DIGEST.toUpperCase(java.util.Locale.ROOT);
+        var malformed = fresh();
+        assertThrows(IllegalStateException.class, malformed::submit);
+        assertEquals(0, recordedChecks + malformed.writes);
+        persistedDigest = "a".repeat(64);
+        var changed = fresh();
+        assertThrows(IllegalArgumentException.class, changed::submit);
+        assertFalse(changed.scan.toString().contains(persistedDigest));
+        assertEquals(1, recordedChecks);
+        assertEquals(0, changed.writes);
     }
 
     @Test void stationRecordsOnlyTheDesignatedSubsetAndReplaysWithoutReadingNewHolders() {
@@ -328,6 +365,7 @@ class StationHandbackReviewTests {
         journal.missingConfirmation = true;
         orders.missing = true;
         assertEquals(journal.receipt, journal.submit());
+        assertEquals(1, recordedChecks);
         assertEquals(1, journal.writes);
         assertEquals(1, physicalReads);
         assertEquals(1, designationReads);
@@ -389,7 +427,7 @@ class StationHandbackReviewTests {
 
     @Test void receiptReadBackMustPreserveLockedScanTimeAndFollowObservation() {
         var journal = fresh();
-        var replaced = new Scan(journal.scan.id(), confirmationId, station, clerk, b, scannedAt.plusSeconds(1));
+        var replaced = new Scan(journal.scan.id(), confirmationId, station, clerk, b, scannedAt.plusSeconds(1), persistedDigest);
         journal.row = new Archived(journal.selected, journal.courier, List.of(replaced), journal.receipt);
         assertThrows(IllegalStateException.class, journal::submit);
         assertEquals(1, journal.writes);

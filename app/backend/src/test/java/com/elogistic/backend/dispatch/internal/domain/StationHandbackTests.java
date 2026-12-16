@@ -29,7 +29,7 @@ class StationHandbackTests {
     private final Confirmation confirmation = new Confirmation(confirmationId, request, courier, now);
     private final ParcelFact pending = new ParcelFact(b, new Present<>(active), new None<>());
     private final Current held = new Current(pending, courier, movement, failed.released());
-    private final Scan scan = new Scan(randomUUID(), confirmationId, station, clerk, b, now);
+    private final Scan scan = new Scan(randomUUID(), confirmationId, station, clerk, b, now, "b".repeat(64));
 
     private Request request(List<Expected> items) {
         return new Request(handback, 1, station, shipment, courier, items);
@@ -56,7 +56,7 @@ class StationHandbackTests {
         assertEquals(EXACT_SET, compare(station, clerk, request, confirmation, List.of(held), List.of(scan), now));
         assertEquals(DELIVERY_CONFLICT, compare(station, clerk, request, confirmation, List.of(sibling, held), List.of(scan), now));
         assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held),
-                List.of(scan, new Scan(randomUUID(), confirmationId, station, clerk, a, now)), now));
+                List.of(scan, new Scan(randomUUID(), confirmationId, station, clerk, a, now, "a".repeat(64))), now));
         assertEquals(UNAVAILABLE, compare(station, clerk, request, null, List.of(held), List.of(scan), now));
     }
 
@@ -97,9 +97,9 @@ class StationHandbackTests {
     @Test void rejectsScansFromAnotherConfirmationClerkOrStationAndMissingOrRepeatedScans() {
         assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held), List.of(), now));
         assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held), List.of(scan, scan), now));
-        for (var other : List.of(new Scan(scan.id(), randomUUID(), station, clerk, b, now),
-                new Scan(scan.id(), confirmationId, randomUUID(), clerk, b, now),
-                new Scan(scan.id(), confirmationId, station, randomUUID(), b, now))) {
+        for (var other : List.of(new Scan(scan.id(), randomUUID(), station, clerk, b, now, "b".repeat(64)),
+                new Scan(scan.id(), confirmationId, randomUUID(), clerk, b, now, "b".repeat(64)),
+                new Scan(scan.id(), confirmationId, station, randomUUID(), b, now, "b".repeat(64)))) {
             assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held), List.of(other), now));
         }
     }
@@ -109,12 +109,12 @@ class StationHandbackTests {
         var both = request(List.of(failed, other));
         var confirmed = new Confirmation(confirmationId, request(List.of(other, failed)), courier, now);
         var observed = new Current(new ParcelFact(a, new Present<>(active), new None<>()), courier, movement, other.released());
-        var scans = List.of(new Scan(randomUUID(), confirmationId, station, clerk, a, now), scan);
+        var scans = List.of(new Scan(randomUUID(), confirmationId, station, clerk, a, now, "a".repeat(64)), scan);
         assertEquals(EXACT_SET, compare(station, clerk, both, confirmed, List.of(held, observed), scans, now));
         assertEquals(UNAVAILABLE, compare(station, clerk, both, confirmed, List.of(held), scans, now));
         assertEquals(DELIVERY_CONFLICT, compare(station, clerk, both, confirmed, List.of(held, held), scans, now));
         assertEquals(SCAN_MISMATCH, compare(station, clerk, both, confirmed, List.of(held, observed),
-                List.of(scan, new Scan(scan.id(), confirmationId, station, clerk, a, now)), now));
+                List.of(scan, new Scan(scan.id(), confirmationId, station, clerk, a, now, "a".repeat(64))), now));
         assertThrows(IllegalArgumentException.class, () -> request(List.of(failed, failed)));
         assertThrows(IllegalArgumentException.class, () -> new Request(handback, 1, randomUUID(), shipment, courier, List.of(failed)));
     }
@@ -136,7 +136,7 @@ class StationHandbackTests {
         var updated = new Request(handback, 2, station, shipment, courier, request.items());
         var replacement = new Confirmation(confirmationId, updated, courier, now);
         assertFalse(matchesReceipt(station, clerk, command, replacement, scans, saved));
-        var late = new Scan(scan.id(), confirmationId, station, clerk, b, saved.confirmedAt().plusNanos(1));
+        var late = new Scan(scan.id(), confirmationId, station, clerk, b, saved.confirmedAt().plusNanos(1), "b".repeat(64));
         assertFalse(matchesReceipt(station, clerk, command, confirmation, List.of(late), saved));
     }
 
@@ -153,7 +153,7 @@ class StationHandbackTests {
     @Test void equalParcelAndScanSetsCannotHideSwappedBindingsOrDuplicatedRows() {
         var other = new Expected(new Item(a, 6), movement, randomUUID(), 1, active);
         var both = new Confirmation(confirmationId, request(List.of(other, failed)), courier, now);
-        var second = new Scan(randomUUID(), confirmationId, station, clerk, a, now);
+        var second = new Scan(randomUUID(), confirmationId, station, clerk, a, now, "a".repeat(64));
         var scans = List.of(scan, second);
         var row = new Received(second.id(), a, 6, 7);
         assertTrue(matchesReceipt(station, clerk, command, both, scans, receipt(both, inbound, row, received)));

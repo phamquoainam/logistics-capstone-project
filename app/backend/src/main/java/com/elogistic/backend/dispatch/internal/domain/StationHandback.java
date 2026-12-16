@@ -61,7 +61,10 @@ public final class StationHandback {
     /** Read each parcel at the current holder, not through a Station-held inventory projection. */
     public record Current(ParcelFact delivery, UUID courierId, UUID movementId, Item held) {}
 
-    public record Scan(UUID id, UUID confirmationId, UUID stationId, UUID clerkId, Binding binding, Instant scannedAt) {}
+    public record Scan(UUID id, UUID confirmationId, UUID stationId, UUID clerkId, Binding binding,
+                       Instant scannedAt, String labelSha256) {
+        @Override public String toString() { return "HandbackScan[redacted]"; }
+    }
 
     /** Reconcile again at Station confirmation. EXACT_SET grants no right to write or release. */
     public static Result compare(UUID stationId, UUID clerkId, Request current, Confirmation confirmation,
@@ -158,6 +161,7 @@ public final class StationHandback {
         var scanIds = new HashSet<UUID>();
         for (var scan : scans) {
             if (scan == null || !valid(scan.id()) || !scanIds.add(scan.id())
+                    || scan.labelSha256() == null || !scan.labelSha256().matches("[0-9a-f]{64}")
                     || scan.scannedAt() == null || scan.scannedAt().isBefore(confirmation.confirmedAt())
                     || scan.scannedAt().isAfter(observedAt)
                     || !confirmation.id().equals(scan.confirmationId()) || !stationId.equals(scan.stationId())
