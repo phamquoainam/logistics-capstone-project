@@ -513,6 +513,35 @@ describe('CUR-05 command receipts', () => {
     }));
   });
 
+  it('uses the replacement ID and version on scan and restart, rejecting either mixed pair', async () => {
+    const changed = { assignmentId: id(91), assignmentVersion: 2 };
+    const task = { ...selected, ...changed };
+    const detail = { ...response(), ...changed };
+    const reference = { ...scan, ...changed };
+    const receipt = { ...scanned, ...changed };
+    const resource = 'https://native.example.test/api/v1/courier/pickup-assignments/' + changed.assignmentId;
+    const { api, fetchImpl } = client(receipt, 'no-store', '"2"');
+    const service = new CourierPickupService(api, session());
+    fetchImpl.mockImplementationOnce(client(detail, 'no-store', '"2"').fetchImpl);
+    await expect(service.detail(task)).resolves.toEqual(detail);
+    fetchImpl.mockImplementationOnce(async () => { throw new TypeError('connection lost'); });
+    await expect(service.submit(task, detail, reference, scanInput)).rejects.toThrow('connection lost');
+    expect(fetchImpl).toHaveBeenLastCalledWith(resource + '/scans', expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ 'If-Match': '"2"', 'Idempotency-Key': scan.operationKey }),
+    }));
+    service.dispose();
+    const restart = new CourierPickupService(api, session());
+    for (const wrong of [{ assignmentId: selected.assignmentId }, { assignmentVersion: 1 }]) {
+      fetchImpl.mockImplementationOnce(client({ ...receipt, ...wrong }, 'no-store', '"2"').fetchImpl);
+      await expect(restart.recoverPending()).rejects.toMatchObject({ status: 502 });
+      expect(mockStorage.size).toBe(1);
+    }
+    await expect(restart.recoverPending()).resolves.toEqual(receipt);
+    expect(fetchImpl).toHaveBeenLastCalledWith(resource + '/commands/' + scan.operationKey, expect.objectContaining({ method: 'GET' }));
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+    expect(mockStorage.size).toBe(0);
+  });
+
   it('sends only the exact scan with a strong version and recovers without resending a barcode', async () => {
     const { api, fetchImpl } = client(scanned);
     const service = new CourierPickupService(api, session());

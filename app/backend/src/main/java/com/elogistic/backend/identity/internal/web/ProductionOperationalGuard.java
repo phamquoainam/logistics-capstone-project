@@ -32,10 +32,11 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private final BooleanSupplier available;
     private final boolean pickupReceiving;
     private final BooleanSupplier pickupAssignment;
+    private final BooleanSupplier pickupReassignment;
     private static final String PICKUP_REQUESTS = SITE_PATH + "/pickup-requests";
     private static final String PICKUP_ASSIGNMENT = PICKUP_REQUESTS + "/" + PATH_UUID + "/assignments";
     private static final String PICKUP = SITE_PATH + "/pickup-receiving";
-    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;pickupReceiving=false;pickupAssignment=()->false;available=()->false;}
+    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;pickupReceiving=false;pickupAssignment=()->false;pickupReassignment=()->false;available=()->false;}
     public static ProductionOperationalGuard disabled(){return new ProductionOperationalGuard();}
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
@@ -51,6 +52,13 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
         IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving,
         BooleanSupplier pickupAssignment){
+        this(tokens,requests,staff,authentication,activation,browser,limiter,origin,environment,available,pickupReceiving,pickupAssignment,()->false);
+    }
+    public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
+        ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
+        IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving,
+        BooleanSupplier pickupAssignment,BooleanSupplier pickupReassignment){
+        this.pickupReassignment=Objects.requireNonNull(pickupReassignment);
         this.pickupAssignment=Objects.requireNonNull(pickupAssignment);
         this.pickupReceiving=pickupReceiving;
         this.tokens=Objects.requireNonNull(tokens);this.requests=Objects.requireNonNull(requests);this.staff=Objects.requireNonNull(staff);
@@ -80,7 +88,7 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
                     var result=staff.execute(encoded,requestId,c->Map.of("accountId",c.actor().accountId(),"displayName",c.actor().displayName(),"principalType","STAFF","purpose","OPERATIONS","environment",environment));
                     response.setStatus(200);response.setContentType("application/json;charset=UTF-8");response.getWriter().write(JSON.writeValueAsString(result));return;
                 }
-                if(!operationsOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
+                if(!operationsOperation(request.getMethod(),path,request.getQueryString())){deny(response,403,"AUTHORITY_REQUIRED");return;}
                 staff.execute(encoded,requestId,OperationalStaffAdmission.Context::actor);
                 var security=SecurityContextHolder.createEmptyContext();security.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(requests.current(),"",List.of()));SecurityContextHolder.setContext(security);
                 try{chain.doFilter(request,response);}finally{SecurityContextHolder.clearContext();}
@@ -91,10 +99,12 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
             deny(response,status,status==401?"SESSION_INVALID":code);
         }catch(Exception unavailable){deny(response,503,"STAFF_UNAVAILABLE");}
     }
-    private boolean operationsOperation(String method,String path){
+    private boolean operationsOperation(String method,String path,String query){
         if (path.contains("/pickup-requests")) {
             return pickupAssignment.getAsBoolean() && switch (method) {
-                case "POST" -> path.matches(PICKUP_ASSIGNMENT);
+                case "POST" -> path.matches(PICKUP_ASSIGNMENT)
+                        || (query == null && path.matches(PICKUP_ASSIGNMENT + "/reassign(?:/lookup)?")
+                            && pickupReassignment.getAsBoolean());
                 case "GET" -> path.matches(PICKUP_REQUESTS)
                         || path.matches(PICKUP_REQUESTS + "/" + PATH_UUID + "/couriers")
                         || path.matches(PICKUP_ASSIGNMENT + "/commands/" + PATH_UUID);

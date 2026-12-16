@@ -29,9 +29,13 @@ final class ProductionOperationalGuardTests {
         Fixture(boolean available){ this(available, false); }
         Fixture(boolean available,boolean receiving){ this(available, receiving, () -> false); }
         Fixture(boolean available,boolean receiving,java.util.function.BooleanSupplier assignment){
+            this(available, receiving, assignment, () -> false);
+        }
+        Fixture(boolean available,boolean receiving,java.util.function.BooleanSupplier assignment,
+                java.util.function.BooleanSupplier reassignment){
             SecurityContextHolder.clearContext();
             var now=Instant.now();when(tokens.verify(TOKEN)).thenReturn(new CurrentSessionAdmission.Context(session,UUID.randomUUID(),1,now,now.plusSeconds(300)));
-            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available,receiving,assignment);
+            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available,receiving,assignment,reassignment);
         }
         MockHttpServletRequest request(String method,String path){
             var r=new MockHttpServletRequest(method,path);r.setSecure(true);r.setScheme("https");r.addHeader("Authorization","Bearer "+TOKEN);
@@ -150,6 +154,44 @@ final class ProductionOperationalGuardTests {
         f.guard.doFilter(missing,new MockHttpServletResponse(),chain);
         assertNull(chain.getRequest());
         verifyNoInteractions(f.staff);
+    }
+
+    @Test void pickupReplacementAndLookupRequireBothFlagsCurrentStaffCsrfAndExactPost() throws Exception {
+        String base = BASE + "/pickup-requests/" + TRIP + "/assignments/reassign";
+        for (String path : List.of(base, base + "/lookup")) {
+            var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var f = new Fixture(true, false, () -> true, enabled::get);
+            var chain = new MockFilterChain();
+            var response = new MockHttpServletResponse();
+            f.guard.doFilter(f.request("POST", path), response, chain);
+            assertNotNull(chain.getRequest());
+            verify(f.staff).execute(eq(TOKEN), any(), any());
+            verify(f.browser).verify("synthetic-cookie", "synthetic-challenge", f.session, false);
+            assertEquals("no-store", response.getHeader("Cache-Control"));
+            assertNull(SecurityContextHolder.getContext().getAuthentication());
+            assertThrows(IdentityCommandFailure.class, f.requests::current);
+            clearInvocations(f.staff);
+            enabled.set(false);
+            rejected(f, "POST", path);
+            rejected(new Fixture(true, true, () -> false, () -> true), "POST", path);
+            enabled.set(true);
+            for (String method : List.of("GET", "PATCH", "DELETE")) rejected(f, method, path);
+            for (String invalid : List.of(path + "/", path + "/extra", path.replace(SITE, "bad"),
+                    path.replace(TRIP, "bad"), path + "/commands/" + TRIP)) rejected(f, "POST", invalid);
+            var query = f.request("POST", path);
+            query.setQueryString("reason=invalid");
+            var denied = new MockFilterChain();
+            f.guard.doFilter(query, new MockHttpServletResponse(), denied);
+            assertNull(denied.getRequest());
+            for (String header : List.of("X-CSRF-Token", "Authorization")) {
+                var missing = f.request("POST", path);
+                missing.removeHeader(header);
+                var blocked = new MockFilterChain();
+                f.guard.doFilter(missing, new MockHttpServletResponse(), blocked);
+                assertNull(blocked.getRequest());
+            }
+            verifyNoInteractions(f.staff);
+        }
     }
 
     private static void rejected(Fixture f,String method,String path) throws Exception {

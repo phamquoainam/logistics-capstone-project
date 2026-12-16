@@ -109,6 +109,12 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Quét trên phiên bản mới và mở lại ứng dụng
+
+Triết · 16/12 · LOCAL/TEST SOURCE/TEST. [Kiểm Mobile](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx) đối chiếu chi tiết v2, đường dẫn mới, If-Match và khóa lệnh. Mất phản hồi khi quét thì mở lại app và tra khóa gốc. Ghép ID cũ với v2 hoặc ID mới với v1 đều bị từ chối và giữ khóa. Chỉ biên nhận khớp toàn bộ mới hoàn tất lượt quét. TypeScript và ESLint đạt. Lần đầu ca đổi tài khoản hết 5 giây. Chạy lại toàn bộ Jest cùng giới hạn đạt 392/392 trong 19 bộ. Dùng API mô phỏng, còn nghiệm thu camera APK.
+
+Xem [hai thứ tự tranh chấp trên PostgreSQL 18](DSP-02.md#đổi-người-và-lượt-quét-đầu-chạy-đồng-thời). Còn tình huống Courier cũ mất phản hồi và phân công đã được thay trước khi SCAN kịp ghi. Không suy kết quả lệnh từ 404.
+
 ### Quyền của Courier sau khi đổi phân công
 
 Triết · 16/12 · PR144 · LOCAL/TEST SOURCE/TEST. [JdbcPickupTask](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupTask.java) loại bản cũ ở danh sách, tra chi tiết và định vị lệnh. [JdbcPickupCollection](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupCollection.java) đối chiếu phiên bản mới với toàn bộ lịch sử và mã băm của phân công. [Hợp đồng BC-049](../../../contracts/pickup-collection/README.md#bc-049--đổi-courier-trước-lượt-quét-đầu).
