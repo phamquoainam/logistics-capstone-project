@@ -3,6 +3,7 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Exclusive;
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Choice;
 import com.elogistic.backend.dispatch.internal.application.PickupCollection;
+import com.elogistic.backend.dispatch.api.CourierPickupCommands.*;
 import com.elogistic.backend.dispatch.internal.application.PickupCollection.*;
 import com.elogistic.backend.dispatch.internal.application.PickupCommandHistory;
 import com.elogistic.backend.dispatch.internal.application.PickupCommandHistory.*;
@@ -187,7 +188,7 @@ public final class JdbcPickupCollection {
             if (rows.size() != 1) throw unavailable();
             var row = rows.getFirst();
             if (!row.assignment().equals(target.assignment()) || !row.attempt().equals(target.attempt())
-                    || !shipment.equals(row.shipment())) throw new IllegalStateException("PICKUP_IDEMPOTENCY_CONFLICT");
+                    || !shipment.equals(row.shipment())) throw new Rejected(Code.IDEMPOTENCY_CONFLICT);
             var started = start();
             if (started == null) throw unavailable();
             var scans = scans(row.id(), row.kind());

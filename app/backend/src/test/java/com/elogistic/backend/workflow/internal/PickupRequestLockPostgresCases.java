@@ -15,6 +15,7 @@ import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Missing;
 import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.Availability;
 import com.elogistic.backend.dispatch.api.PickupEligibility.Coverage;
+import com.elogistic.backend.dispatch.api.CourierPickupCommands.*;
 import com.elogistic.backend.dispatch.internal.application.PickupCollection.*;
 import com.elogistic.backend.dispatch.internal.application.PickupCommandHistory;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupCollection;
@@ -161,8 +162,8 @@ public final class PickupRequestLockPostgresCases {
         }
         transaction.executeWithoutResult(status -> {
             assertThrows(NotFound.class, () -> commands.detail(caller, assignment.id()));
-            assertThrows(NotFound.class, () -> commands.recover(caller, assignment, key));
-            assertThrows(NotFound.class, () -> commands.submit(caller, assignment, key, new Fail(Reason.INACCESSIBLE)));
+            assertThrows(NotFound.class, () -> commands.lookup(caller, assignment.id(), key));
+            assertThrows(NotFound.class, () -> commands.execute(caller, assignment, key, new Fail(Reason.INACCESSIBLE)));
             assertTrue(attemptAvailable(actor, key));
             assertTrue(available(request, false));
             policy.set(java.util.Optional.empty());

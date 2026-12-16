@@ -6,7 +6,8 @@ import { INCIDENT_HANDLING_VIEW, parseCourierIncidentHistory2, parseCourierIncid
   parseCourierIncidentResult2, parseCourierIncidentOwnHandling, type CourierIncidentHistory2,
   type CourierIncidentReport2, type CourierIncidentResult2, type CourierIncidentOwnHandling } from '../../features/incidents/courierIncidentHandling';
 import { parseCourierDestination, type CourierDestination, parseCourierCompletionDetail, validCompletionReference, type CourierCompletionReference, type CourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierPodReservation, type CourierAcceptedPod, type CourierCompletedDelivery } from '../../features/delivery/courierDeliveryCompletion';
-import { parsePickupDetail, validPickupSelection, type PickupSelection, type PickupDetail } from '../../features/pickup/courierPickup';
+import { parsePickupDetail, validPickupSelection, pickupLookup, pickupCommand, parsePickupReceipt,
+  type PickupSelection, type PickupDetail, type PickupLookup, type PickupCommand, type PickupReceipt } from '../../features/pickup/courierPickup';
 import { MAX_POD_PHOTO_BYTES, type PodPhotoMetadata } from '../../features/delivery/courierPodPhoto';
 import {
   deliveryUuid, parseCourierDeliveryLoad, parseCourierDeliveryPage,
@@ -276,6 +277,8 @@ export class CourierApiError extends Error {
 
 export interface CourierNativeApiClient {
   getCourierPickupDetail?(accessToken: string, selection: PickupSelection): Promise<PickupDetail>;
+  commandCourierPickup?(accessToken: string, lookup: PickupLookup, input: PickupCommand): Promise<PickupReceipt>;
+  recoverCourierPickup?(accessToken: string, lookup: PickupLookup): Promise<PickupReceipt>;
   readonly origin?: string;
   getCourierIncidentTripContexts?(accessToken: string, params?: { after?: string; limit?: number }): Promise<CourierIncidentContextPage>;
   reserveCourierPod?(accessToken: string, reference: CourierCompletionReference, key: string, completionVersion: 1, content: PodPhotoMetadata): Promise<CourierPodReservation>;
@@ -469,6 +472,7 @@ export function createCourierNativeApiClient(config: {
     idempotencyKey: string,
     etag: string,
     body: unknown,
+    read?: (response: Response) => Promise<TResponse>,
   ): Promise<TResponse> {
     const response = await fetchFn(`${baseUrl}${path}`, {
       method: 'POST',
@@ -488,7 +492,20 @@ export function createCourierNativeApiClient(config: {
       throw await parseRejectedError(response);
     }
 
-    return (await response.json()) as TResponse;
+    return read ? read(response) : (await response.json()) as TResponse;
+  }
+
+  function requirePickupHeaders(response: Response, version: number) {
+    const directives = response.headers.get('Cache-Control')?.toLowerCase().split(',').map(s => s.trim());
+    if (response.status !== 200 || !directives?.includes('no-store') || response.headers.get('ETag') !== `"${version}"`)
+      throw new Error('INVALID_PICKUP_HEADERS');
+  }
+
+  async function pickupReceipt(response: Response, ref: PickupLookup): Promise<PickupReceipt> {
+    try {
+      requirePickupHeaders(response, ref.assignmentVersion);
+      return parsePickupReceipt(await response.json(), ref);
+    } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
   }
 
   async function readHandover(path: string, accessToken: string) {
@@ -762,15 +779,28 @@ export function createCourierNativeApiClient(config: {
       try { return parseCourierReleaseResult(value, reference, key, input); }
       catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     },
+    commandCourierPickup: async (accessToken, lookup, input) => {
+      let ref: PickupLookup, command: PickupCommand;
+      try { ref = pickupLookup(lookup); command = pickupCommand(ref, input); }
+      catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+      const suffix = { SCAN: 'scans', COLLECT: 'confirm', FAIL: 'failures' }[command.kind];
+      const path = `/api/v1/courier/pickup-assignments/${ref.assignmentId}/${suffix}`;
+      return postCourierCommand(path, accessToken, ref.operationKey, `"${ref.assignmentVersion}"`, command.body,
+        response => pickupReceipt(response, ref));
+    },
+    recoverCourierPickup: async (accessToken, lookup) => {
+      let ref: PickupLookup;
+      try { ref = pickupLookup(lookup); }
+      catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+      const path = `/api/v1/courier/pickup-assignments/${ref.assignmentId}/commands/${ref.operationKey}`;
+      return pickupReceipt(await getWithBearerResponse(path, accessToken), ref);
+    },
     getCourierPickupDetail: async (accessToken, selection) => {
       if (!validPickupSelection(selection)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
       const expected = { ...selection, slot: { ...selection.slot } };
       const response = await getWithBearerResponse(`/api/v1/courier/pickup-assignments/${expected.assignmentId}`, accessToken);
       try {
-        const directives = response.headers.get('Cache-Control')?.toLowerCase().split(',').map(s => s.trim());
-        if (!directives?.includes('no-store') || response.headers.get('ETag') !== `"${expected.assignmentVersion}"`) {
-          throw new Error('INVALID_PICKUP_HEADERS');
-        }
+        requirePickupHeaders(response, expected.assignmentVersion);
         return parsePickupDetail(await response.json(), expected);
       } catch {
         throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });

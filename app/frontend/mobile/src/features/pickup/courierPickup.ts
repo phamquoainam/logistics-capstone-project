@@ -72,3 +72,76 @@ export function parsePickupDetail(value: unknown, expected: PickupSelection): Pi
   if (Object.values(pickupAddress).some(field => field.trim() !== field)) invalid();
   return { ...actual, shipmentId: value.shipmentId, parcels, pickupAddress };
 }
+
+const reasons = ['SENDER_ABSENT', 'GOODS_NOT_READY', 'HANDOVER_REFUSED', 'INACCESSIBLE'] as const;
+type PickupReason = typeof reasons[number];
+
+type PickupAction = { kind: 'SCAN'; parcelId: string } | { kind: 'COLLECT' } | { kind: 'FAIL'; reason: PickupReason };
+export type PickupLookup = Pick<PickupSelection, 'assignmentId' | 'assignmentVersion'> & { operationKey: string } & PickupAction;
+export type PickupReceipt = PickupLookup & { recordedAt: string } & (
+  { kind: 'SCAN'; scanId: string } | { kind: 'COLLECT' } | { kind: 'FAIL' }
+);
+export type PickupCommand =
+  | { kind: 'SCAN'; body: { parcelId: string; shipmentId: string; barcode: string } }
+  | { kind: 'COLLECT'; body: { received: true; scanIds: string[] } }
+  | { kind: 'FAIL'; body: { reason: PickupReason } };
+
+function reason(value: unknown): value is PickupReason {
+  return reasons.some(code => value === code);
+}
+
+const lookupKeys = ['operationKey', 'assignmentId', 'assignmentVersion'];
+
+/** The recovery reference never needs a barcode, address or a live task detail. */
+export function pickupLookup(input: unknown): PickupLookup {
+  const kind = input && typeof input === 'object' && 'kind' in input ? input.kind : undefined;
+  const fields = kind === 'SCAN' ? ['parcelId'] : kind === 'FAIL' ? ['reason'] : [];
+  exact(input, [...lookupKeys, 'kind', ...fields]);
+  const { operationKey, assignmentId, assignmentVersion } = input;
+  if (!deliveryUuid(operationKey) || !deliveryUuid(assignmentId) || !releaseVersion(assignmentVersion)) invalid();
+  const ref = { operationKey, assignmentId, assignmentVersion };
+  if (input.kind === 'SCAN' && deliveryUuid(input.parcelId)) return { ...ref, kind: 'SCAN', parcelId: input.parcelId };
+  if (input.kind === 'FAIL' && reason(input.reason)) return { ...ref, kind: 'FAIL', reason: input.reason };
+  if (input.kind === 'COLLECT') return { ...ref, kind: 'COLLECT' };
+  return invalid();
+}
+
+export function pickupCommand(ref: PickupLookup, input: unknown): PickupCommand {
+  exact(input, ['kind', 'body']);
+  if (input.kind !== ref.kind) invalid();
+  const body = input.body;
+  switch (ref.kind) {
+    case 'SCAN': {
+      exact(body, ['parcelId', 'shipmentId', 'barcode']);
+      const { parcelId, shipmentId, barcode } = body;
+      if (parcelId !== ref.parcelId || !deliveryUuid(shipmentId) || typeof barcode !== 'string'
+        || barcode !== 'AP-P-' + parcelId.replace(/-/g, '')) invalid();
+      return { kind: 'SCAN', body: { parcelId, shipmentId, barcode } };
+    }
+    case 'COLLECT': {
+      exact(body, ['received', 'scanIds']);
+      if (body.received !== true || !Array.isArray(body.scanIds)) invalid();
+      const ids: unknown[] = Array.from(body.scanIds);
+      if (!ids.length || !ids.every(deliveryUuid) || new Set(ids).size !== ids.length) invalid();
+      return { kind: 'COLLECT', body: { received: true, scanIds: ids } };
+    }
+    case 'FAIL':
+      exact(body, ['reason']);
+      if (body.reason !== ref.reason) invalid();
+      return { kind: 'FAIL', body: { reason: ref.reason } };
+  }
+}
+
+export function parsePickupReceipt(value: unknown, ref: PickupLookup): PickupReceipt {
+  const fields = ref.kind === 'SCAN' ? ['parcelId', 'scanId'] : ref.kind === 'FAIL' ? ['reason'] : [];
+  exact(value, [...lookupKeys, 'kind', 'recordedAt', ...fields]);
+  const { recordedAt } = value;
+  if (value.operationKey !== ref.operationKey || value.assignmentId !== ref.assignmentId
+    || value.assignmentVersion !== ref.assignmentVersion || value.kind !== ref.kind || !completionInstant(recordedAt)) invalid();
+  if (ref.kind === 'SCAN') {
+    if (value.parcelId !== ref.parcelId || !deliveryUuid(value.scanId)) invalid();
+    return { ...ref, recordedAt, scanId: value.scanId };
+  }
+  if (ref.kind === 'FAIL' && value.reason !== ref.reason) invalid();
+  return { ...ref, recordedAt };
+}

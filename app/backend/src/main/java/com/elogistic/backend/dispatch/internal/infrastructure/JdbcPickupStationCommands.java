@@ -23,7 +23,7 @@ import java.util.function.Supplier;
 import javax.sql.DataSource;
 
 /** L010 in the caller's live Identity transaction. Only expose results after commit. */
-public final class JdbcPickupStationCommands implements CourierPickupReads {
+public final class JdbcPickupStationCommands implements CourierPickupReads, CourierPickupCommands {
     private final String environment;
     private final JdbcStationReceivingScope stations;
     private final PickupAssignmentHistory.Change change;
@@ -67,15 +67,32 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
                 assignments.recover(a.load.first, a.session.lock, a, key, a.choice));
     }
 
-    public PickupCommandHistory.Receipt submit(DeliveryAssignments.CourierAccess access, Ref assignment, UUID key,
-                                               PickupCollection.Command command) {
-        return courier(access, assignment, a -> collection.submit(orders, a.load.first, a.load.selected,
-                a.session.lock, a, key, assignment, command));
+    @Override public CommandReceipt execute(DeliveryAssignments.CourierAccess access, Ref assignment, UUID key,
+                                            Command command) {
+        return courier(access, task.locate(access, assignment.id()), assignment, a -> project(collection.submit(
+                orders, a.load.first, a.load.selected, a.session.lock, a, key, assignment, command)));
     }
 
-    public PickupCommandHistory.Resolution recover(DeliveryAssignments.CourierAccess access, Ref assignment, UUID key) {
-        return courier(access, assignment, a -> collection.recover(a.load.first, a.load.selected,
-                a.session.lock, a, key, assignment));
+    @Override public CommandReceipt lookup(DeliveryAssignments.CourierAccess access, UUID id, UUID key) {
+        var locator = task.locate(access, id);
+        var resolution = courier(access, locator, locator.assignment(), a -> collection.recover(
+                a.load.first, a.load.selected, a.session.lock, a, key, locator.assignment()));
+        if (resolution instanceof PickupCommandHistory.Original saved) return project(saved.receipt());
+        if (resolution == PickupCommandHistory.Status.UNUSED) throw new NotFound();
+        if (resolution == PickupCommandHistory.Status.CONFLICT) throw new Rejected(Code.IDEMPOTENCY_CONFLICT);
+        throw new IllegalStateException("PICKUP_COMMAND_UNAVAILABLE");
+    }
+
+    static CommandReceipt project(PickupCommandHistory.Receipt saved) {
+        var ref = saved.target().assignment();
+        return switch (saved.outcome()) {
+            case PickupCommandHistory.Scanned scan -> new CommandReceipt(saved.key(), ref.id(), ref.version(),
+                    Kind.SCAN, saved.recordedAt(), scan.scanId(), scan.parcel().parcelId(), null);
+            case PickupCommandHistory.Collected collected -> new CommandReceipt(saved.key(), ref.id(), ref.version(),
+                    Kind.COLLECT, saved.recordedAt(), null, null, null);
+            case PickupCommandHistory.Failed failed -> new CommandReceipt(saved.key(), ref.id(), ref.version(),
+                    Kind.FAIL, saved.recordedAt(), null, null, failed.reason());
+        };
     }
 
     private <T> T dispatcher(LinehaulHandover.OpsAccess ops, Ref station, Ref request, UUID courier,
@@ -93,12 +110,13 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
         });
     }
 
-    private <T> T courier(DeliveryAssignments.CourierAccess access, Ref assignment, Function<Courier,T> work) {
-        var locator = task.locate(access, assignment.id());
+    private <T> T courier(DeliveryAssignments.CourierAccess access, JdbcPickupTask.Locator locator,
+                          Ref assignment, Function<Courier,T> work) {
         var op = Operation.PICKUP_TASK_CONFIRM;
         return stations.pickupTask(access, locator.station().id(), op, (resource, actor, scope) -> {
             var session = session(access, resource, actor, scope, op, locator.station(), locator.request(), Purpose.COLLECTION);
-            locator.require(actor, assignment, task.locate(access, assignment.id()));
+            locator.require(actor, locator.assignment(), task.locate(access, assignment.id()));
+            if (!locator.assignment().equals(assignment)) throw new Rejected(Code.PRECONDITION_STALE);
             return orders.currentForCollection(session, locator.request(), view -> {
                 var load = Load.resolve(view, resource, locator.station(), locator.request());
                 locator.requireLoad(environment, load.selected.snapshot());

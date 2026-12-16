@@ -1,5 +1,6 @@
 package com.elogistic.backend.dispatch.internal.application;
 
+import com.elogistic.backend.dispatch.api.CourierPickupCommands.*;
 import com.elogistic.backend.dispatch.internal.application.PickupCollection.*;
 import com.elogistic.backend.orders.api.PickupRequestReads.Snapshot;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;

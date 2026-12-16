@@ -2177,6 +2177,7 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupAssignmentsTests'] =
     'commandBindsDispatcherEnvironmentCourierAndEachSelectedRevision',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupCollectionTests'] = [
+    'publicReceiptOmitsAttemptProofLabelsAndPrivateScanSet',
     'onlySubmissionMayIssueTheFirstAttemptAndRecoveryReusesItsExactVersion',
     'inconsistentOrUncommittedAttemptHistoryCannotBecomeANewAttempt',
     'proofBindsEachLabelToItsOwnParcelAndIgnoresOnlyOrdering',
@@ -2206,6 +2207,11 @@ REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
     'detailRejectsBodyQueryAndInvalidLocatorAfterSessionAdmission',
     'foreignMissingAndRevokedTasksCannotDiscloseAnAddress',
     'rollbackAfterProjectionCannotReturnPrivateDetail',
+    'nativeScanRecoveryReturnsOnlyCommittedBindingAndNeverSubmits',
+    'collectionAndFailureReturnOnlyTheirOwnOutcome',
+    'commandInputsRejectForgedFieldsDuplicatesAndMissingPreconditions',
+    'unknownDeniedStaleAndUnavailableAreNeverAutomaticRetries',
+    'wrongReceiptAndLateRollbackNeverReportSuccess',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupStationCommandsTests'] = [
     'rescheduledActionRetainsFirstBookingButUsesCurrentStationAndSlot',

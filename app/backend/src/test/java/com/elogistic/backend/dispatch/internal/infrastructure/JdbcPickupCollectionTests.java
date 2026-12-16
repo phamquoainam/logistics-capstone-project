@@ -1,5 +1,6 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
+import com.elogistic.backend.dispatch.api.CourierPickupCommands.*;
 import com.elogistic.backend.dispatch.internal.application.PickupCollection.*;
 import com.elogistic.backend.dispatch.internal.application.PickupCommandHistory.*;
 import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
@@ -26,6 +27,18 @@ class JdbcPickupCollectionTests {
     private static Ref next(Ref ref) { return new Ref(ref.id(), ref.version() + 1); }
     private Recorded scan(String digit) {
         return new Recorded(randomUUID(), target, new Binding(randomUUID(), shipment), Instant.EPOCH, digit.repeat(64));
+    }
+
+    @Test void publicReceiptOmitsAttemptProofLabelsAndPrivateScanSet() {
+        var ref = target.assignment();
+        assertEquals(new CommandReceipt(key, ref.id(), ref.version(), Kind.COLLECT, Instant.EPOCH, null, null, null),
+                JdbcPickupStationCommands.project(new Receipt(key, target, Instant.EPOCH, proof)));
+        assertEquals(new CommandReceipt(key, ref.id(), ref.version(), Kind.SCAN, Instant.EPOCH,
+                        a.id(), a.parcel().parcelId(), null),
+                JdbcPickupStationCommands.project(new Receipt(key, target, Instant.EPOCH, new Scanned(a.id(), a.parcel()))));
+        assertEquals(new CommandReceipt(key, ref.id(), ref.version(), Kind.FAIL, Instant.EPOCH,
+                        null, null, Reason.INACCESSIBLE),
+                JdbcPickupStationCommands.project(new Receipt(key, target, Instant.EPOCH, new Failed(Reason.INACCESSIBLE))));
     }
 
     @Test void onlySubmissionMayIssueTheFirstAttemptAndRecoveryReusesItsExactVersion() {

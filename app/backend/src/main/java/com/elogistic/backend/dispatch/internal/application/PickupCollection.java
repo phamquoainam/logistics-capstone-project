@@ -1,5 +1,6 @@
 package com.elogistic.backend.dispatch.internal.application;
 
+import com.elogistic.backend.dispatch.api.CourierPickupCommands.*;
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
 import com.elogistic.backend.orders.api.PickupRequestReads.Snapshot;
@@ -15,17 +16,6 @@ import static com.elogistic.backend.orders.api.PickupRequestReads.Purpose.COLLEC
 /** CUR-05. Review is a precondition only. Submit verifies an original receipt before returning. */
 public final class PickupCollection {
     private PickupCollection() {}
-
-    public enum Reason { SENDER_ABSENT, GOODS_NOT_READY, HANDOVER_REFUSED, INACCESSIBLE }
-    public sealed interface Command permits Scan, Confirm, Fail {}
-    /** Expected binding is selected from the assigned load. Never look up an arbitrary label. */
-    public record Scan(Binding expected, String barcode) implements Command {
-        @Override public String toString() { return "Scan[redacted]"; }
-    }
-    public record Confirm(boolean received, List<UUID> scanIds) implements Command {
-        public Confirm { scanIds = List.copyOf(scanIds); }
-    }
-    public record Fail(Reason reason) implements Command {}
 
     /** Courier and Station are derived from current admission. */
     public record Target(UUID courier, Ref station, Ref request, Ref assignment, Ref attempt) {
@@ -78,7 +68,7 @@ public final class PickupCollection {
         var prior = PickupCommandHistory.retry(store, resource, key, target, command);
         if (prior instanceof PickupCommandHistory.Original original) return original.receipt();
         if (prior == PickupCommandHistory.Status.CONFLICT)
-            throw new IllegalStateException("PICKUP_IDEMPOTENCY_CONFLICT");
+            throw new Rejected(Code.IDEMPOTENCY_CONFLICT);
         if (prior != PickupCommandHistory.Status.UNUSED) throw unavailable();
 
         var decision = review(orders, store, resource, target, command);
@@ -87,7 +77,8 @@ public final class PickupCollection {
                 requireAccess(store, resource, target);
                 store.append(resource, key, target, command);
             }
-            default -> throw new IllegalStateException("PICKUP_" + decision.name());
+            case UNAVAILABLE -> throw unavailable();
+            default -> throw new Rejected(Code.STATE_CONFLICT);
         }
         // A write count cannot prove that the original key and the exact reviewed operation were saved.
         var saved = PickupCommandHistory.retry(store, resource, key, target, command);

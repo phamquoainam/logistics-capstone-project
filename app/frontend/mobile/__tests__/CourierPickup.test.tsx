@@ -123,3 +123,95 @@ describe('CUR-05 private detail', () => {
     }
   });
 });
+
+describe('CUR-05 command receipts', () => {
+  const path = 'https://native.example.test/api/v1/courier/pickup-assignments/' + id(1);
+  const base = { operationKey: id(11), assignmentId: id(1), assignmentVersion: 1 };
+  const recordedAt = '2026-12-16T01:05:00Z';
+  const scan = { ...base, kind: 'SCAN', parcelId: id(5) } as const;
+  const scanInput = { kind: 'SCAN', body: { parcelId: id(5), shipmentId: id(3), barcode: 'AP-P-' + id(5).replace(/-/g, '') } } as const;
+  const scanned = { ...scan, recordedAt, scanId: id(8) };
+  const collect = { ...base, kind: 'COLLECT' } as const;
+  const failure = { ...base, kind: 'FAIL', reason: 'INACCESSIBLE' } as const;
+
+  it('sends only the exact scan with a strong version and recovers without resending a barcode', async () => {
+    const { api, fetchImpl } = client(scanned);
+    const service = new CourierPickupService(api, session());
+    await expect(service.submit(selected, response(), scan, scanInput)).resolves.toEqual(scanned);
+    expect(fetchImpl).toHaveBeenCalledWith(path + '/scans', {
+      method: 'POST', credentials: 'omit', body: JSON.stringify(scanInput.body),
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer test-access',
+        'Cache-Control': 'no-store', 'Idempotency-Key': id(11), 'If-Match': '"1"' },
+    });
+    await expect(service.recover(selected, scan)).resolves.toEqual(scanned);
+    expect(fetchImpl).toHaveBeenLastCalledWith(path + '/commands/' + id(11), {
+      method: 'GET', credentials: 'omit', headers: { Accept: 'application/json', Authorization: 'Bearer test-access', 'Cache-Control': 'no-store' },
+    });
+  });
+
+  it('blocks cross-shipment, duplicate, partial and unbound observations before writing', async () => {
+    const { api, fetchImpl } = client(scanned);
+    const service = new CourierPickupService(api, session());
+    for (const change of [{ shipmentId: id(9) }, { barcode: 'manual' }, { parcelId: id(4) }, { actor: id(9) }]) {
+      await expect(service.submit(selected, response(), scan, { kind: 'SCAN', body: { ...scanInput.body, ...change } }))
+        .rejects.toMatchObject({ status: 400 });
+    }
+    for (const scanIds of [[], [id(6)], [id(6), id(6)], [id(6), id(8)]]) {
+      await expect(service.submit(selected, response(), collect, { kind: 'COLLECT', body: { received: true, scanIds } }))
+        .rejects.toMatchObject({ status: 400 });
+    }
+    await expect(service.submit(selected, response(), { ...scan, assignmentVersion: 2 }, scanInput)).rejects.toMatchObject({ status: 400 });
+    const extra = { ...scan, pickupAddress: response().pickupAddress };
+    await expect(service.recover(selected, extra)).rejects.toMatchObject({ status: 400 });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('binds the whole scan set and keeps a failure distinct from a collection', async () => {
+    const detail = response();
+    detail.parcels[1].scanId = id(8);
+    const body = { received: true as const, scanIds: [id(8), id(6)] };
+    const ok = client({ ...collect, recordedAt });
+    const service = new CourierPickupService(ok.api, session());
+    await expect(service.submit(selected, detail, collect, { kind: 'COLLECT', body })).resolves.toEqual({ ...collect, recordedAt });
+    expect(ok.fetchImpl).toHaveBeenCalledWith(path + '/confirm', expect.objectContaining({ body: JSON.stringify(body) }));
+    const fail = client({ ...failure, recordedAt });
+    const outcome = await new CourierPickupService(fail.api, session()).submit(selected, response(), failure,
+      { kind: 'FAIL', body: { reason: 'INACCESSIBLE' } });
+    expect(outcome).toEqual({ ...failure, recordedAt });
+    expect(fail.fetchImpl).toHaveBeenCalledWith(path + '/failures', expect.objectContaining({ body: '{"reason":"INACCESSIBLE"}' }));
+    await expect(service.recover(selected, failure)).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('keeps a missing original key unknown and never falls back to POST', async () => {
+    const { api, fetchImpl } = client({ code: 'RESOURCE_NOT_FOUND' }, 'no-store', '"1"', 404);
+    const service = new CourierPickupService(api, session());
+    for (let i = 0; i < 2; i++) {
+      await expect(service.recover(selected, scan)).rejects.toMatchObject({ status: 404, code: 'PICKUP_OUTCOME_UNKNOWN' });
+      expect(fetchImpl).toHaveBeenLastCalledWith(path + '/commands/' + scan.operationKey, expect.objectContaining({ method: 'GET' }));
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects wrong receipt, unsolicited proof, bad headers and stale responses on both paths', async () => {
+    for (const change of [{ recordedAt: 'invalid' }, { operationKey: id(3) }, { assignmentVersion: 2 }, { assignmentId: id(2) },
+      { kind: 'COLLECT' }, { scanId: null }, { parcelId: id(4) }, { proofId: id(4) }, { barcode: scanInput.body.barcode }]) {
+      const service = new CourierPickupService(client({ ...scanned, ...change }).api, session());
+      await expect(service.recover(selected, scan)).rejects.toMatchObject({ status: 502 });
+      await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 502 });
+    }
+    for (const [cache, tag] of [['private', '"1"'], ['no-store', 'W/"1"']]) {
+      const { api, json } = client(scanned, cache, tag);
+      const service = new CourierPickupService(api, session());
+      await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 502 });
+      await expect(service.recover(selected, scan)).rejects.toMatchObject({ status: 502 });
+      expect(json).not.toHaveBeenCalled();
+    }
+    const auth = session();
+    const service = new CourierPickupService(client(scanned).api, auth);
+    const pending = service.submit(selected, response(), scan, scanInput);
+    auth.replace({ ...auth.getSnapshot(), sites: [] });
+    await expect(pending).rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+    await expect(service.recover(selected, scan)).rejects.toMatchObject({ status: 403 });
+    expect(auth.listeners.size).toBe(0);
+  });
+});

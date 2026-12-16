@@ -1,5 +1,7 @@
 package com.elogistic.backend.workflow.internal.web;
 
+import com.elogistic.backend.dispatch.api.CourierPickupCommands;
+import com.elogistic.backend.dispatch.api.CourierPickupCommands.*;
 import com.elogistic.backend.dispatch.api.CourierPickupReads;
 import com.elogistic.backend.dispatch.api.CourierPickupReads.*;
 import com.elogistic.backend.dispatch.api.CourierSites;
@@ -37,6 +39,7 @@ class CourierPickupHttpTests {
                 return value;
             } finally { active = false; }
         }
+        public void meaningfulAction(Context observed) { requireCurrent(observed); actions++; }
         public void requireCurrent(Context observed) {
             if (observed != context || !active) throw new IllegalStateException();
         }
@@ -122,5 +125,155 @@ class CourierPickupHttpTests {
     @Test void rollbackAfterProjectionCannotReturnPrivateDetail() {
         lateDenial = true;
         rejected(503, (access, selected) -> task(selected));
+    }
+
+    private final UUID key = UUID.randomUUID(), parcel = UUID.randomUUID(), shipment = UUID.randomUUID();
+    private final UUID scan = UUID.randomUUID();
+    private final Instant now = Instant.parse("2026-12-16T01:05:00Z");
+    private final String label = "AP-P-" + "a".repeat(32);
+    private final String failure = "{\"reason\":\"SENDER_ABSENT\"}";
+    private final Set<String> common = Set.of("operationKey","assignmentId","assignmentVersion","recordedAt","kind");
+    private int writes, lookups, actions;
+    private Command submitted;
+    private CommandReceipt saved;
+    private RuntimeException rejection;
+    private final CourierPickupCommandsHttp commands = new CourierPickupCommandsHttp(admission,
+            () -> new StaffRequestContext.Request(context.requestId(), "test"), new CourierPickupCommands() {
+        private void require(DeliveryAssignments.CourierAccess access, UUID assignmentId, UUID operation) {
+            access.requireCurrent(tx);
+            assertEquals(context.actor().accountId(), access.accountId());
+            assertEquals(id, assignmentId);
+            assertEquals(key, operation);
+            if (rejection != null) throw rejection;
+        }
+        public CommandReceipt execute(DeliveryAssignments.CourierAccess access, Ref ref, UUID operation, Command input) {
+            writes++;
+            require(access, ref.id(), operation);
+            assertEquals(2, ref.version());
+            submitted = input;
+            return saved;
+        }
+        public CommandReceipt lookup(DeliveryAssignments.CourierAccess access, UUID assignmentId, UUID operation) {
+            lookups++;
+            require(access, assignmentId, operation);
+            return saved;
+        }
+    });
+
+    private MockHttpServletRequest request(String body) {
+        var http = new MockHttpServletRequest();
+        http.addHeader("Idempotency-Key", key.toString());
+        http.addHeader("If-Match", "\"2\"");
+        http.setContent(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return http;
+    }
+
+    private void rejects(int status, Runnable call) {
+        var error = assertThrows(CustomerProfileHttp.HttpProblem.class, call::run);
+        assertEquals(status, error.status);
+        assertFalse(error.getMessage().contains(label));
+    }
+
+    @Test void nativeScanRecoveryReturnsOnlyCommittedBindingAndNeverSubmits() {
+        saved = new CommandReceipt(key, id, 2, Kind.SCAN, now, scan, parcel, null);
+        var http = request("{\"parcelId\":\"" + parcel + "\",\"shipmentId\":\"" + shipment
+                + "\",\"barcode\":\"" + label + "\"}");
+        var posted = commands.scan(id.toString(), http);
+        assertEquals(new Scan(new com.elogistic.backend.orders.api.StationParcelReads.Binding(parcel,shipment), label), submitted);
+        assertFalse(submitted.toString().contains(label));
+        assertFalse(active);
+        var read = commands.recover(id.toString(), key.toString(), new MockHttpServletRequest());
+        assertEquals(posted, read);
+        assertEquals("no-store", read.getHeaders().getCacheControl());
+        assertEquals("\"2\"", read.getHeaders().getETag());
+        assertEquals(Map.of("operationKey",key, "assignmentId",id, "assignmentVersion",2L, "kind","SCAN",
+                "recordedAt",now.toString(), "scanId",scan, "parcelId",parcel), read.getBody());
+        assertEquals(1, actions);
+        assertEquals(1, writes);
+        assertEquals(1, lookups);
+    }
+
+    @Test void collectionAndFailureReturnOnlyTheirOwnOutcome() {
+        var second = UUID.randomUUID();
+        saved = new CommandReceipt(key, id, 2, Kind.COLLECT, now, null, null, null);
+        var accepted = commands.collect(id.toString(), request("{\"received\":true,\"scanIds\":[\"" + scan
+                + "\",\"" + second + "\"]}"));
+        assertEquals(new Confirm(true, List.of(scan,second)), submitted);
+        assertEquals(common, accepted.getBody().keySet());
+        assertEquals("COLLECT", accepted.getBody().get("kind"));
+        for (var reason : Reason.values()) {
+            saved = new CommandReceipt(key, id, 2, Kind.FAIL, now, null, null, reason);
+            var body = commands.failure(id.toString(), request("{\"reason\":\"" + reason + "\"}")).getBody();
+            assertEquals(new Fail(reason), submitted);
+            assertEquals("FAIL", body.get("kind"));
+            assertEquals(reason.name(), body.get("reason"));
+            assertTrue(body.keySet().containsAll(common));
+            assertEquals(common.size() + 1, body.size());
+        }
+    }
+
+    @Test void commandInputsRejectForgedFieldsDuplicatesAndMissingPreconditions() {
+        for (var json : List.of(failure + "{}", "{\"reason\":\"UNKNOWN\"}", "{\"reason\":1}",
+                "{\"reason\":\"SENDER_ABSENT\",\"reason\":\"SENDER_ABSENT\"}",
+                "{\"reason\":\"INACCESSIBLE\",\"actor\":\"fake\"}"))
+            rejects(400, () -> commands.failure(id.toString(), request(json)));
+        for (var json : List.of("{\"received\":true,\"scanIds\":[]}", "{\"received\":false,\"scanIds\":[\"" + scan + "\"]}",
+                "{\"received\":true,\"scanIds\":[\"" + scan + "\",\"" + scan + "\"]}"))
+            rejects(400, () -> commands.collect(id.toString(), request(json)));
+        rejects(400, () -> commands.scan(id.toString(), request("{\"parcelId\":\"" + parcel
+                + "\",\"shipmentId\":\"" + shipment + "\",\"barcode\":\"manual\"}")));
+        for (String name : List.of("Idempotency-Key", "If-Match")) {
+            var empty = request(failure);
+            empty.removeHeader(name);
+            rejects(name.equals("If-Match") ? 428 : 400, () -> commands.failure(id.toString(), empty));
+            var duplicate = request(failure);
+            duplicate.addHeader(name, duplicate.getHeader(name));
+            rejects(400, () -> commands.failure(id.toString(), duplicate));
+        }
+        var query = request(failure);
+        query.addParameter("site", site.toString());
+        rejects(400, () -> commands.failure(id.toString(), query));
+        rejects(400, () -> commands.recover(id.toString(), key.toString(), request(failure)));
+        assertEquals(0, writes + lookups);
+    }
+
+    @Test void unknownDeniedStaleAndUnavailableAreNeverAutomaticRetries() {
+        Runnable read = () -> commands.recover(id.toString(), key.toString(), new MockHttpServletRequest());
+        rejection = new NotFound();
+        rejects(404, read);
+        rejection = new CourierSites.ScopeChanged();
+        rejects(403, read);
+        rejection = new IllegalStateException(label);
+        rejects(503, read);
+        rejection = new Rejected(Code.IDEMPOTENCY_CONFLICT);
+        rejects(409, read);
+        denied = true;
+        rejects(401, read);
+        assertEquals(0, writes);
+        assertEquals(4, lookups);
+        denied = false;
+        rejection = new Rejected(Code.PRECONDITION_STALE);
+        rejects(412, () -> commands.failure(id.toString(), request(failure)));
+        rejection = new Rejected(Code.STATE_CONFLICT);
+        rejects(409, () -> commands.failure(id.toString(), request(failure)));
+        assertEquals(0, actions);
+    }
+
+    @Test void wrongReceiptAndLateRollbackNeverReportSuccess() {
+        Runnable send = () -> commands.failure(id.toString(), request(failure));
+        for (var wrong : List.of(
+                new CommandReceipt(UUID.randomUUID(), id, 2, Kind.FAIL, now, null, null, Reason.SENDER_ABSENT),
+                new CommandReceipt(key, UUID.randomUUID(), 2, Kind.FAIL, now, null, null, Reason.SENDER_ABSENT),
+                new CommandReceipt(key, id, 3, Kind.FAIL, now, null, null, Reason.SENDER_ABSENT),
+                new CommandReceipt(key, id, 2, Kind.FAIL, now, null, null, Reason.INACCESSIBLE),
+                new CommandReceipt(key, id, 2, Kind.COLLECT, now, null, null, null))) {
+            saved = wrong;
+            rejects(503, send);
+        }
+        assertEquals(0, actions);
+        saved = new CommandReceipt(key, id, 2, Kind.FAIL, now, null, null, Reason.SENDER_ABSENT);
+        lateDenial = true;
+        rejects(503, send);
+        rejects(503, () -> commands.recover(id.toString(), key.toString(), new MockHttpServletRequest()));
     }
 }

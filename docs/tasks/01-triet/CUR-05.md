@@ -182,9 +182,15 @@ Lệnh đầu tiên mới có thể tạo mã lần lấy ở máy chủ. Lệnh
 
 [Kiểm thử lựa chọn lần lấy](../../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupCollectionTests.java) và [đổi Courier trong lúc chờ khóa](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupRequestLockPostgresCases.java) nằm trong 127/127 ca Java đã qua. Kiểm danh mục đạt 8/8. Chưa có bằng chứng thực nhận kiện.
 
-### Hợp đồng Mobile đề xuất trước khi ghép HTTP
+### Lệnh Pickup và khôi phục biên nhận trên Mobile
 
-Chưa đăng ký endpoint. Dùng lại quy ước của [Station Delivery Release](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/StationDeliveryReleaseHttp.java). Đường dẫn gốc `/api/v1/courier/pickup-assignments`. Xác thực phiên Native, kiểm SITE_READ và PICKUP_TASK_READ tại Station cho chính Courier. Ghi và phục hồi lệnh cần thêm PICKUP_CONFIRM. Mọi phản hồi dùng Cache-Control no-store.
+Triết · 16/12 · PR144 · SOURCE/TEST. Đường dẫn gốc `/api/v1/courier/pickup-assignments`. [HTTP](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupCommandsHttp.java) dùng phiên Native, cần customer và identity cùng `shipping.pilot.courier-pickup-command-enabled=true` và [CourierPickupCommands](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CourierPickupCommands.java) do Dispatch cung cấp. Mặc định tắt. Chưa đăng ký bean nguồn, chưa kích hoạt hoặc có danh sách. Kiểm SITE_READ và PICKUP_TASK_READ tại Station cho chính Courier. Ghi và phục hồi lệnh cần thêm PICKUP_CONFIRM. Phản hồi dùng Cache-Control no-store, khi thành công trả 200 và ETag mạnh của phân công.
+
+[Mobile](../../../app/frontend/mobile/src/features/pickup/courierPickupService.ts) kiểm lại tập kiện và các lượt quét trước khi xác nhận. Khi phục hồi chỉ cần tham chiếu nhiệm vụ đã chọn, khóa gốc và loại thao tác, kèm mã kiện nếu quét hoặc lý do nếu thất bại. Không cần đọc lại địa chỉ hoặc mở lại nhiệm vụ đã đóng. Không tự gửi POST khi GET trả 404. Bên gọi phải giữ khóa trước khi gửi. Việc lưu khóa qua lần khởi động lại, giao diện và quét trên APK còn chờ nghiệm thu.
+
+[Kiểm thử HTTP](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/web/CourierPickupHttpTests.java) dùng phiên mô phỏng, kiểm 9 ca gồm từ chối sai quyền, khóa, dữ liệu và rollback. PR144 đạt 283/283 ca Java, gồm 9 PostgreSQL 18 và 24 kiến trúc. Kiểm danh mục chọn lọc đạt 8/8. [Mobile](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx) đạt 13 ca Pickup, typecheck và ESLint. Jest lượt đầu 365/367, DEPART quá hạn 5 giây và ARRIVE không thấy nút. Chạy lại không đổi test hoặc timeout đạt 24/24 Handover rồi 367/367 trên cả 18 bộ.
+
+Cây ghép thử với [OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7767360062) và [Quote của Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/e266df67fb791ec1c9ca0c92d1e8834ed88ca982) đạt 288/288 ca Java chọn lọc, gồm 24 kiến trúc. Kết quả này có phần trùng với PR144, chưa chứng minh giao dịch thực từ Booking đến trạm. Chưa nghiệm thu API chạy thật, APK, quyền hay thay đổi custody.
 
 | Phương thức và đường dẫn tương đối | Đầu vào và dữ liệu tối thiểu |
 |---|---|
