@@ -23,5 +23,15 @@ public final class ReviewedMigrationBaseline {
         return VERSIONS.subList(index+1,VERSIONS.size());
     }
     public static int pendingAfter(String version) { return pendingVersionsAfter(version).size(); }
+    /**
+     * Compare complete pre-V88 rows (SQL alias t) across the column addition.
+     * Keep populated selections visible. Check SQL NULL independently after migration.
+     * Query the composite via JSONB so this also parses before V88.
+     */
+    public static String legacyBookingRow(String table) {
+        if (!"pricing.pilot_quote".equals(table)) return "to_jsonb(t)";
+        return "(CASE WHEN to_jsonb(t)->'pickup_selection'='null'::jsonb "
+                + "THEN to_jsonb(t)-'pickup_selection' ELSE to_jsonb(t) END)";
+    }
     private ReviewedMigrationBaseline(){}
 }

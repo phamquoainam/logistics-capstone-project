@@ -111,6 +111,16 @@ public interface PickupRequestReads {
         void requireCurrent(Object resource);
 
         /**
+         * Inside currentForAssignment or authorized currentForCollection only, resolve
+         * immutable revision 1 for Dispatch's
+         * history anchor. The selected revision in result() remains the sole current
+         * request. A historic slot cannot authorize assignment or collection.
+         */
+        default Current originalBooking(Object resource) {
+            throw new IllegalStateException("PICKUP_BOOKING_UNAVAILABLE");
+        }
+
+        /**
          * Current assigned Courier collection only. Verify a single actual scan against
          * a member of the confirmed load before custody. No lookup, label disclosure,
          * deduplication, completion or transfer. Dispatch verifies the full scan set.

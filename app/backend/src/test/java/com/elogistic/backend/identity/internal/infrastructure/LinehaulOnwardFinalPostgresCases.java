@@ -86,6 +86,16 @@ final class LinehaulOnwardFinalPostgresCases {
             if (!Boolean.getBoolean("test.onward.transfer-driver-outage-web-main")) {
                 CurrentLegCommandPostgresCases.upgradeTripPlanningFromV86(fixture);
             }
+            // Keep the populated V86 -> V87 assertion above. Upgrade the same records
+            // through the reviewed Pickup migration before validating the current stream.
+            var latest = fixture.database().flyway("latest", fixture.realm());
+            assertEquals("87", latest.info().current().getVersion().toString());
+            assertEquals(com.elogistic.backend.testsupport.ReviewedMigrationBaseline.pendingVersionsAfter("87"),
+                java.util.Arrays.stream(latest.info().pending()).map(m -> m.getVersion().toString()).toList());
+            assertEquals(com.elogistic.backend.testsupport.ReviewedMigrationBaseline.pendingAfter("87"),
+                latest.migrate().migrationsExecuted);
+            latest.validate();
+            assertEquals(0, latest.migrate().migrationsExecuted);
             try (var login = sessions.loginIdentity(new IdentitySessionCommands.Login(staffName, password, UUID.randomUUID()))) {
                 var ops = StationSortingCommandPostgresCases.admission(source, login.access());
                 var reader = new JdbcDestinationDeliveryFacts(source, true, "TEST");

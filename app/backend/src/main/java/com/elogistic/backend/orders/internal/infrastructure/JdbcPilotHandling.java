@@ -19,11 +19,18 @@ public final class JdbcPilotHandling implements PilotHandling {
     private final JdbcPilotShipmentStore shipments;
     private final boolean enabled,businessEnabled;
     private final String environment;
+    private final JdbcPickupRequestReads pickup;
     private final PilotLabelRenderer renderer=new PilotLabelRenderer();
 
     public JdbcPilotHandling(DataSource source,boolean enabled,String environment){this(source,enabled,environment,false);}
     public JdbcPilotHandling(DataSource source,boolean enabled,String environment,boolean businessEnabled){
+        this(source,enabled,environment,businessEnabled,null);
+    }
+    /** The default constructors leave Pickup off. The policy supplier belongs to Orders. */
+    public JdbcPilotHandling(DataSource source, boolean enabled, String environment, boolean businessEnabled,
+                             java.util.function.Supplier<Optional<String>> pickupPolicy) {
         this.source=source;this.jdbc=new JdbcTemplate(source);shipments=new JdbcPilotShipmentStore(source);
+        this.pickup = enabled && pickupPolicy != null ? new JdbcPickupRequestReads(source, environment, pickupPolicy) : null;
         this.enabled=enabled&&Set.of("LOCAL","TEST").contains(environment);this.environment=environment;
         this.businessEnabled=this.enabled&&businessEnabled;
     }
@@ -63,12 +70,55 @@ public final class JdbcPilotHandling implements PilotHandling {
         var s=shipments.find(owners.getFirst(),shipment);a.requireCurrent();return new Cargo(s,projection(s));
     }
     private void append(CarrierAccess a,CarrierCargo cargo,UUID acceptance,Instant occurredAt){
-        UUID event=UUID.randomUUID();
-        one(jdbc.update("INSERT INTO orders.pilot_tracking_event(id,shipment_id,owner_type,owner_id,organization_id,facility_id,source_acceptance_id,event_type,station_code,actor_id,occurred_at,version,environment,provenance) VALUES (?,?,?,?,?,?,?,'CARRIER_ACCEPTED_AT_STATION',?,?,?,1,?,'SIMULATION')",
-            event,cargo.shipmentId(),cargo.ownerType(),cargo.accountId(),cargo.organizationId(),cargo.facilityId(),acceptance,a.stationCode(),a.actorId(),Timestamp.from(occurredAt),environment));
-        for(var p:cargo.parcels())one(jdbc.update("INSERT INTO orders.pilot_parcel_event(event_id,shipment_id,parcel_id,event_type,occurred_at) VALUES (?,?,?,'CARRIER_ACCEPTED_AT_STATION',?)",event,cargo.shipmentId(),p.id(),Timestamp.from(occurredAt)));
+        appendEvent(UUID.randomUUID(), cargo.shipmentId(), cargo.ownerType(), cargo.accountId(), cargo.organizationId(),
+                cargo.facilityId(), acceptance, a.stationCode(), a.actorId(), occurredAt,
+                cargo.parcels().stream().map(PilotShipments.Parcel::id).toList());
         a.requireCurrent();
     }
+
+    private void appendEvent(UUID event, UUID shipment, String type, UUID owner, UUID organization, UUID facility,
+                             UUID intake, String station, UUID actor, Instant occurredAt, List<UUID> parcels) {
+        one(jdbc.update("INSERT INTO orders.pilot_tracking_event(id,shipment_id,owner_type,owner_id,organization_id,facility_id,source_acceptance_id,event_type,station_code,actor_id,occurred_at,version,environment,provenance) VALUES (?,?,?,?,?,?,?,'CARRIER_ACCEPTED_AT_STATION',?,?,?,1,?,'SIMULATION')",
+                event,shipment,type,owner,organization,facility,intake,station,actor,Timestamp.from(occurredAt),environment));
+        for(UUID parcel:parcels)one(jdbc.update("INSERT INTO orders.pilot_parcel_event(event_id,shipment_id,parcel_id,event_type,occurred_at) VALUES (?,?,?,'CARRIER_ACCEPTED_AT_STATION',?)",event,shipment,parcel,Timestamp.from(occurredAt)));
+    }
+
+    @Override public void acceptPickup(Object resource, PickupConfirmation access, PickupStationEvent event) {
+        joined();
+        if (pickup == null || access == null || event == null || resource == null
+                || resource != TransactionSynchronizationManager.getResource(source)
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly())
+            throw new IllegalStateException("PICKUP_TRACKING_UNAVAILABLE");
+        access.requireCurrent();
+        pickup.currentForReceiving(access, event.request(), view -> {
+            view.requireCurrent(resource);
+            if (!(view.result() instanceof PickupRequestReads.Current selected))
+                throw new IllegalStateException("PICKUP_TRACKING_UNAVAILABLE");
+            var snapshot = selected.snapshot();
+            event.requireExact(snapshot, environment, access.actorId(), access.stationCode());
+            record Owner(String type, UUID account, UUID organization, UUID facility) {}
+            var owners = jdbc.query("""
+                    SELECT owner_type,owner_id,organization_id,facility_id
+                    FROM orders.pilot_shipment
+                    WHERE id=? AND quote_id=? AND booking_state='CONFIRMED'
+                      AND carrier_state='NOT_ACCEPTED' AND created_at<=?
+                    """, (r,n) -> new Owner(r.getString(1), r.getObject(2,UUID.class),
+                    r.getObject(3,UUID.class), r.getObject(4,UUID.class)),
+                    event.shipmentId(), snapshot.booking().quoteId(), Timestamp.from(event.occurredAt()));
+            if (owners.size()!=1 || (!businessEnabled && !"PERSONAL".equals(owners.getFirst().type())))
+                throw new IllegalStateException("PICKUP_TRACKING_UNAVAILABLE");
+            var owner = owners.getFirst();
+            access.requireCurrent();
+            view.requireCurrent(resource);
+            appendEvent(event.eventId(),event.shipmentId(),owner.type(),owner.account(),owner.organization(),
+                    owner.facility(),null,event.stationCode(),event.actorId(),event.occurredAt(),
+                    snapshot.parcels().stream().map(StationParcelReads.Binding::parcelId).toList());
+            view.requireCurrent(resource);
+            access.requireCurrent();
+            return null;
+        });
+    }
+
     private static void acceptable(Handling handling,long expected,UUID acceptance,Instant occurredAt){
         if(expected!=handling.version())throw new PilotHandlingFailure(PRECONDITION_STALE);
         if(expected!=0||!handling.events().isEmpty())throw new PilotHandlingFailure(ALREADY_ACCEPTED);

@@ -95,6 +95,44 @@ thông tin không phải quyền thực hiện mutation và không thay kiểm t
   nguyên revision này và có version riêng. Replay cùng actor còn quyền, khóa
   và nội dung trả receipt gốc. Khác nội dung phải báo xung đột.
 
+- DSP-02 và CUR-05 dùng Ref hiện hành đã kiểm quyền trong callback
+  `currentForAssignment` hoặc `currentForCollection`. `view.result()` cung cấp
+  phiên bản đang chọn. `view.originalBooking(resource)` đọc revision BOOK 1
+  để đối chiếu lịch sử cùng Request, Shipment, Quote, Station và tập kiện.
+  Không dùng lịch cũ để phân công hoặc xác nhận lấy hàng. Khi khôi phục theo
+  khóa gốc, Dispatch kiểm lại quyền hiện hành, actor, lệnh, phạm vi và nội dung
+  với biên nhận đã commit. Hết giờ lấy hay đã bàn giao không làm mất biên nhận.
+  Không dùng đường khôi phục để ghi thêm hoặc trả thông tin liên hệ.
+
+<a id="l011-orders-tracking"></a>
+### L011 · biên nhận Station và Tracking
+
+Ngày 16/12/2026 Nam chấp thuận phần Orders trong bản ghép V90, chỉ SOURCE/TEST
+LOCAL/TEST. Hoàng giữ migration tích hợp. Sau V88, V89, bốn fragment OPS-10
+và phần khởi tạo holder CUR-05, ghép [Orders](../../contracts/pickup-receiving/orders-tracking.sql)
+trong cùng V90. Giữ nguyên V21/V48 lịch sử, ACL và luồng Drop-off. Chạy
+[kiểm tra quyền và FK](../../contracts/pickup-receiving/verify-orders.sql)
+bằng runtime trên PostgreSQL TEST cô lập có Booking Personal và Business
+Drop-off chưa tiếp nhận. Không dùng script này trên target dùng chung.
+
+- Dispatch chỉ gọi `TrackingWriter.append` trong lần CONFIRM mới, sau khi
+  kiểm proof đã commit, phân công, quyền xác nhận tại Station, toàn bộ scan
+  và holder. Workflow chuyển nguyên request, station/version, bộ sáu trường
+  của receipt và đúng tập Binding vào `PilotHandling.acceptPickup`.
+  Dùng cùng resource, thread và transaction. `PickupConfirmation` do
+  workflow cấp, giữ kiểm quyền hiện hành và khóa tới commit.
+- Orders đọc lại yêu cầu hiện hành, Quote, chủ sở hữu, biên nhận Booking và
+  toàn bộ kiện. Ghi một sự kiện và một dòng mỗi kiện cùng giờ DB. Giữ
+  `source_acceptance_id` cho Intake, chỉ NULL với Pickup. UUID sinh
+  `pickup_receiving_event_id` là id sự kiện đã có, không chứa id proof.
+  FK thuận ràng buộc id, Shipment, Station code, actor, môi trường và thời điểm.
+  FK ngược hoãn đến commit bắt buộc biên nhận có sự kiện của đúng Shipment.
+  Thiếu nguồn hoặc lệch dữ liệu phải rollback cả giao dịch.
+- Scan, replay và recovery không gọi append. Không bật reader, thay đổi
+  công bố Tracking/Notice hoặc quyền truy cập bảng riêng. Constructor cũ
+  giữ Pickup tắt. Trước kích hoạt phải kiểm chứng luồng thành công, sai
+  liên kết, cạnh tranh, thu hồi, rollback và replay cùng các consumer liên quan.
+
 ### Kiểm chứng tích hợp trước khi kích hoạt
 
 1. Pricing/Orders hiện trả Route có dropOffCode và V20/V21 buộc pilot cũ chỉ

@@ -99,7 +99,7 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
             @Override public void beforeCommit(boolean readOnly) { check.run(); }
         });
         return PickupRequestView.projectResult(holder, access, purpose, request, locked.station(), result,
-                check, projection);
+                check, () -> load(new Ref(request.id(), 1), locked.station(), version), projection);
     }
 
     private ConnectionHolder joined() {

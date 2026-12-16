@@ -9,6 +9,7 @@ import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
@@ -24,17 +25,19 @@ final class PickupRequestView implements View {
     private final Ref request;
     private final UUID station;
     private final Result result;
+    private final Supplier<Current> original;
     private final Runnable recheckSource;
     private boolean open = true;
 
     private PickupRequestView(Object resource, Access access, Purpose purpose, Ref request, UUID station,
-                              Result result, Runnable recheckSource) {
+                              Result result, Runnable recheckSource, Supplier<Current> original) {
         this.resource = Objects.requireNonNull(resource);
         this.access = Objects.requireNonNull(access);
         this.purpose = Objects.requireNonNull(purpose);
         this.request = Objects.requireNonNull(request);
         this.station = Objects.requireNonNull(station);
         this.result = Objects.requireNonNull(result);
+        this.original = Objects.requireNonNull(original);
         if (result instanceof Current c && (!request.equals(c.snapshot().request())
                 || !station.equals(c.snapshot().station().id()))
                 || result instanceof Cancelled cancelled && !request.equals(cancelled.request()))
@@ -50,7 +53,14 @@ final class PickupRequestView implements View {
 
     static <T> T projectResult(Object resource, Access access, Purpose purpose, Ref request, UUID station,
                                Result result, Runnable recheckSource, Function<View, T> projection) {
-        var view = new PickupRequestView(resource, access, purpose, request, station, result, recheckSource);
+        return projectResult(resource, access, purpose, request, station, result, recheckSource,
+                () -> { throw new IllegalStateException("PICKUP_BOOKING_UNAVAILABLE"); }, projection);
+    }
+
+    static <T> T projectResult(Object resource, Access access, Purpose purpose, Ref request, UUID station,
+                               Result result, Runnable recheckSource, Supplier<Current> original,
+                               Function<View, T> projection) {
+        var view = new PickupRequestView(resource, access, purpose, request, station, result, recheckSource, original);
         try {
             view.requireCurrent(resource);
             T projected = projection.apply(view);
@@ -59,6 +69,22 @@ final class PickupRequestView implements View {
         } finally {
             view.open = false;
         }
+    }
+
+    @Override public Current originalBooking(Object physical) {
+        requireCurrent(physical);
+        if ((purpose != Purpose.ASSIGNMENT && purpose != Purpose.COLLECTION)
+                || !(result instanceof Current selected))
+            throw new IllegalStateException("PICKUP_BOOKING_UNAVAILABLE");
+        if (request.version() == 1) return selected;
+        var first = original.get();
+        requireCurrent(physical);
+        if (first == null || !first.snapshot().request().equals(new Ref(request.id(), 1))
+                || !first.snapshot().station().id().equals(station)
+                || !first.snapshot().booking().equals(selected.snapshot().booking())
+                || !first.snapshot().parcels().equals(selected.snapshot().parcels()))
+            throw new IllegalStateException("PICKUP_BOOKING_MISMATCH");
+        return first;
     }
 
     @Override public Result result() {
