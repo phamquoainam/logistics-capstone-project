@@ -1,5 +1,7 @@
 package com.elogistic.backend.workflow.internal;
 
+import com.elogistic.backend.dispatch.api.CarrierNetworkReads;
+import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SitePage;
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.*;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
@@ -43,6 +45,75 @@ class PickupSlotSelectionTests {
     }
     private Offer offer(List<SiteDetail> sites, int total) {
         return new Offer("V1", "A", "ROAD", slot, now, null, total, sites);
+    }
+
+    private final Object physical = new Object();
+    private PickupOffer config(Ref target) {
+        return new PickupOffer(published, new PickupSlot(slot.ref().id(), slot.ref().version(), target.id(),
+                target.version(), slot.zone().getId(), slot.start(), slot.end(), now, null, 1), now);
+    }
+
+    private CarrierNetworkReads sites(SitePage... pages) {
+        return new CarrierNetworkReads() {
+            public SiteDetail site(Access a, UUID id) { return fail("Single site is not proof of uniqueness"); }
+            public SitePage sites(Access a, SiteQuery q) {
+                assertEquals("ACTIVE",q.state());
+                assertEquals("STATION",q.type());
+                assertEquals(route.originAreaCode(),q.areaCode());
+                assertEquals(100,q.size());
+                return pages[q.page()];
+            }
+        };
+    }
+
+    @Test void lockedOfferBindsFullStationSetAndSlotRevision() {
+        var network = sites(new SitePage(List.of(open),1,0,100));
+        var decision = PickupSlotSelection.current(physical, r -> {
+            assertSame(physical, r);
+            return config(station);
+        }, route, slot, network, () -> {});
+        assertEquals(station, decision.station());
+        assertEquals(coverage, decision.coverage());
+        for (var target : List.of(ref(), new Ref(station.id(), station.version()+1)))
+            assertThrows(IllegalStateException.class, () -> PickupSlotSelection.current(
+                    physical, r -> config(target), route, slot, network, () -> {}));
+        var other = new Slot(ref(),slot.start(),slot.end(),slot.zone());
+        assertThrows(IllegalStateException.class, () -> PickupSlotSelection.current(
+                physical,r -> config(station),route,other,network,() -> {}));
+    }
+
+    @Test void lockedOfferDeniesTruncatedChangedOrAmbiguousPages() {
+        var first = java.util.stream.IntStream.range(0,100)
+                .mapToObj(i -> site(ref(),"A","07:00-07:59")).toList();
+        var start = new SitePage(first,101,0,100);
+        var end = new SitePage(List.of(open),101,1,100);
+        assertEquals(station, PickupSlotSelection.current(physical, r -> config(station), route,
+                slot, sites(start,end), () -> {}).station());
+        for (var network : List.of(sites(new SitePage(List.of(open),2,0,100)),
+                sites(start,new SitePage(List.of(open),102,1,100)),
+                sites(start,new SitePage(List.of(open),101,0,100)),
+                sites(new SitePage(List.of(open,site(ref(),"A","08:00-09:00")),2,0,100))))
+            assertThrows(IllegalStateException.class, () -> PickupSlotSelection.current(
+                    physical,r -> config(station),route,slot,network,() -> {}));
+    }
+
+    @Test void lockedOfferRechecksPublicationTimeAndAccessAfterPagination() {
+        var network = sites(new SitePage(List.of(open),1,0,100));
+        for (var changed : List.of(config(ref()), new PickupOffer(published,config(station).slot(),slot.end()),
+                new PickupOffer(publication(now,null),config(station).slot(),now))) {
+            var reads = new java.util.concurrent.atomic.AtomicInteger();
+            assertThrows(IllegalStateException.class, () -> PickupSlotSelection.current(physical,
+                    r -> reads.incrementAndGet() == 1 ? config(station) : changed, route,slot,network,() -> {}));
+        }
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        assertThrows(SecurityException.class, () -> PickupSlotSelection.current(physical,r -> config(station),
+                route,slot,network,() -> { if (checks.incrementAndGet() > 1) throw new SecurityException(); }));
+    }
+
+    @Test void rejectsSlotZoneDifferentFromTheStationZone() {
+        var wrong = new Slot(slot.ref(),slot.start(),slot.end(),ZoneId.of("UTC"));
+        var bad = new Offer("V1","A","ROAD",wrong,now,null,1,List.of(open));
+        assertTrue(select(route,published,wrong,bad,now).isEmpty());
     }
 
     @Test void choosesOnlyStationCoveringTheWholeSlot() {

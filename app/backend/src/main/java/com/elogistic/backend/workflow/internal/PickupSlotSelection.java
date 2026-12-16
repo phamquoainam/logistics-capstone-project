@@ -1,6 +1,9 @@
 package com.elogistic.backend.workflow.internal;
 
+import com.elogistic.backend.dispatch.api.CarrierNetworkReads;
 import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
+import com.elogistic.backend.merchant.api.OperationsCoverageReads.LockedPickupNetwork;
+import java.util.ArrayList;
 import com.elogistic.backend.dispatch.api.PickupStationHours;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.BookedService;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.PublishedService;
@@ -62,11 +65,57 @@ final class PickupSlotSelection {
                     || !current.areaCode().equals(site.areaCode())) return Optional.empty();
             if (site.effectiveFrom() == null || serverNow.isBefore(site.effectiveFrom())
                     || !PickupStationHours.covers(site, requested.start(), requested.end())) continue;
-            if (receiver != null) return Optional.empty();
+            if (receiver != null || !requested.zone().getId().equals(site.timezone())) return Optional.empty();
             receiver = new Ref(site.id(), site.version());
         }
         if (receiver == null) return Optional.empty();
         return Optional.of(new Decision(new Ref(coverage.coverageId(), coverage.publishedVersion()), receiver, requested));
+    }
+
+    /** Inside withPickupNetwork, after the request lock. Never accept a prefiltered
+     * list from the caller. The owning workflow rechecks before committing a command. */
+    static Decision current(Object physical, LockedPickupNetwork locked, BookedService booked, Slot wanted,
+                            CarrierNetworkReads network, CarrierNetworkReads.Access access) {
+        if (physical == null || locked == null || booked == null || wanted == null
+                || network == null || access == null) throw unavailable();
+        access.requireNetworkFacts();
+        var source = locked.current(physical);
+        if (source == null || source.slot() == null || source.publication() == null
+                || !booked.equals(source.publication().booked())) throw unavailable();
+        var slot = source.slot();
+        if (!wanted.ref().id().equals(slot.id()) || wanted.ref().version() != slot.revision()
+                || !wanted.start().equals(slot.startsAt()) || !wanted.end().equals(slot.endsAt())
+                || !wanted.zone().getId().equals(slot.zone()) || slot.capacity() < 1) throw unavailable();
+
+        var sites = new ArrayList<SiteDetail>();
+        int size = 100;
+        long total = -1;
+        for (int page = 0; ; page++) {
+            var query = new CarrierNetworkReads.SiteQuery("ACTIVE","STATION",booked.originAreaCode(),page,size);
+            var batch = network.sites(access, query);
+            if (batch == null || batch.page() != page || batch.size() != size || batch.total() <= 0
+                    || (page > 0 && batch.total() != total)) throw unavailable();
+            total = batch.total();
+            if (batch.items().size() != Math.min(size, total - sites.size())) throw unavailable();
+            sites.addAll(batch.items());
+            if (sites.size() == total) break;
+        }
+        access.requireNetworkFacts();
+        var checked = locked.current(physical);
+        if (checked == null || !slot.equals(checked.slot()) || !source.publication().equals(checked.publication()))
+            throw unavailable();
+        var offer = new Offer(booked.datasetVersion(), booked.originAreaCode(), booked.serviceCode(), wanted,
+                slot.effectiveFrom(), slot.effectiveTo(), total, sites);
+        var selected = select(booked, checked.publication(), wanted, offer, checked.observedAt())
+                .orElseThrow(PickupSlotSelection::unavailable);
+        if (!selected.station().id().equals(slot.stationId())
+                || selected.station().version() != slot.stationVersion()) throw unavailable();
+        access.requireNetworkFacts();
+        return selected;
+    }
+
+    private static IllegalStateException unavailable() {
+        return new IllegalStateException("PICKUP_OFFER_UNAVAILABLE");
     }
 
     private static boolean sameCode(String booked, String current) {

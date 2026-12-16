@@ -104,6 +104,26 @@ thông tin không phải quyền thực hiện mutation và không thay kiểm t
   với biên nhận đã commit. Hết giờ lấy hay đã bàn giao không làm mất biên nhận.
   Không dùng đường khôi phục để ghi thêm hoặc trả thông tin liên hệ.
 
+<a id="pickup-current-offer"></a>
+#### Nguồn Coverage và khung giờ cho CUS-06, DSP-02 và CUR-05
+
+1. Sau kiểm tra phiên và quyền, Workflow cấp `PickupAccess` cho đúng tuyến
+   và slot từ nguồn đã xác minh. Gọi [withPickupNetwork](../../app/backend/src/main/java/com/elogistic/backend/merchant/api/OperationsCoverageReads.java)
+   trong cùng giao dịch READ_COMMITTED. Lấy khóa Network dùng chung với V45/V56
+   trước khóa request. Khi ghi, lấy CHANGE từ đầu. Không nâng cấp khóa đọc.
+2. Gọi [PickupSlotSelection.current](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupSlotSelection.java)
+   bên trong callback. Merchant khóa slot bằng khóa V88, đọc phiên bản mới nhất
+   rồi mới lọc theo môi trường, tuyến và dịch vụ. Kiểm `resolveBookedService`,
+   giờ PostgreSQL và hiệu lực. Đọc đủ trang Station đang hoạt động trong vùng.
+   Phải có duy nhất một trạm đủ giờ, khớp ID, phiên bản và múi giờ của slot.
+3. Khi dùng cho phân công, so sánh `Decision.matches` với Snapshot hiện hành.
+   Chỉ sau đó Dispatch mới được nhận request, coverage, slot và đúng một Station.
+   `capacity` là giới hạn, không phải số chỗ còn trống hay bằng chứng Courier
+   khả dụng. V88 kiểm sức chứa khi ghi. Không đặt thêm chỗ khi phân công.
+4. Giữ kiểm tra riêng của IAM và Network tới commit. Merchant kiểm lại phiên bản
+   lịch và Coverage trên cùng resource. Callback đã kết thúc không dùng lại được.
+   Không dùng hạn đặt lịch để từ chối nhận về Station sau khi đã thực lấy.
+
 Khi tích hợp Booking, nhánh Pickup gọi `recordFreshPickup` sau ghi biên nhận
 gốc và trước commit. Orders đối chiếu actor, khóa thao tác, Shipment, Quote
 và phiên bản lịch trên dữ liệu đã ghi trong cùng giao dịch. Lưu dấu băm của

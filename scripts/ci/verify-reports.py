@@ -1143,6 +1143,10 @@ REQUIRED[BASE + 'workflow.internal.FreshPickupBookingTests'] = [
     'dispatchChecksStayOnTheIssuingThreadAndPhysicalResource',
 ]
 REQUIRED[BASE + 'workflow.internal.PickupSlotSelectionTests'] = [
+    'lockedOfferBindsFullStationSetAndSlotRevision',
+    'lockedOfferDeniesTruncatedChangedOrAmbiguousPages',
+    'lockedOfferRechecksPublicationTimeAndAccessAfterPagination',
+    'rejectsSlotZoneDifferentFromTheStationZone',
     'choosesOnlyStationCoveringTheWholeSlot',
     'refusesAmbiguousDuplicateOrIncompleteStationSets',
     'requiresExactAreaServiceDatasetAndPublishedRoute',
