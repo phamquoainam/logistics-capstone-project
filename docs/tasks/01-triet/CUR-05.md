@@ -109,6 +109,38 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Nhận hai kiện trên PostgreSQL 18
+
+Triết · SOURCE/TEST LOCAL/TEST · [Kết quả COLLECT](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770323514).
+PR144 `76eedd05`, PR217 `c1f0ad14`, PR218 `68cac06d`. Trên bản ghép
+cô lập của [ca phân công](DSP-02.md#phân-công-trên-postgresql-với-workforce-l010),
+gọi controller trong tiến trình với hai mã AP-P kiểm thử khớp từng Parcel
+của Booking Personal. Hai SCAN trả hai scanId khác nhau, đọc lại khớp từng
+kiện. Sau mỗi lượt quét vẫn có 0 holder. COLLECT với cả hai scanId tạo đúng
+một proof và hai holder Courier v1 cho đúng Shipment và người được phân công.
+Gửi lại và tra theo khóa của từng lệnh đều khớp biên nhận gốc. Inbox rỗng.
+
+Maven 1/1, 0 bỏ qua. Sau thu hồi còn 0 quyền ACTIVE và 0 container/volume
+của ca. Chưa kiểm qua HTTP đầy đủ, camera APK hay Station receipt OPS-10.
+
+### Thiếu lượt quét, Business thất bại và thu hồi quyền
+
+Triết · SOURCE/TEST. Cùng ba SHA trên, mở rộng [fixture đã chuyển cho OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770410856)
+trong PostgreSQL 18 tạm. Personal xác nhận khi chỉ mới quét 1/2 kiện bị
+STATE_CONFLICT, 0 COLLECT và 0 holder. Sau khi đủ lượt quét, kết quả như trên.
+Trong cấu hình test, đổi lịch từ phiên bản 1 có một suất sang phiên bản 2
+có hai suất rồi phân công Business. Thất bại SENDER_ABSENT ghi một FAIL,
+tra khóa và gửi lại khớp. Đổi lý do cùng khóa bị IDEMPOTENCY_CONFLICT.
+Không tự phân công lại, không tạo holder cho Business, inbox đã hết việc.
+
+Hai lượt đầu dừng do kỳ vọng sai về người đọc và phiên. Thu hồi
+PICKUP_CONFIRM vô hiệu phiên Courier cũ, đăng nhập lại vẫn bị từ chối tra
+FAIL. Dispatcher còn quyền vẫn đọc được biên nhận phân công lịch sử.
+Thu hồi PICKUP_ASSIGNMENT_WRITE vô hiệu phiên Dispatcher cũ, đăng nhập lại
+cũng bị chặn tra biên nhận này. Chỉ sửa kỳ vọng và bổ sung đăng nhập lại
+trong fixture. Lượt cuối 1/1, 0 bỏ qua, 0 quyền ACTIVE và 0 container/volume
+tạm còn lại. SHA256 log riêng `2F2DC73A9D67AB82BB4A9B30B29514F2ADF1F6F13DB40FB82A3267874D2A8920`.
+
 ### Quét và ghi nhận kết quả trên Mobile
 
 Triết · 16/12 · SOURCE/TEST. Bật giao diện lệnh bằng

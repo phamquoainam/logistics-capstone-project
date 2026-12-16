@@ -111,6 +111,30 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Phân công trên PostgreSQL với Workforce L010
+
+Triết · SOURCE/TEST LOCAL/TEST · [Kết quả tích hợp](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7770213567).
+PR144 `76eedd05`, PR217 `c1f0ad14`, PR218 `68cac06d`. Mở rộng ca
+`pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory` trên bản ghép
+cô lập, dùng V89 và sáu phần SQL cho V90 theo thứ tự trong OPS-10.
+Giữ giờ máy chủ, tạo Station và khung giờ kiểm thử hiện hành. Hai Booking
+cùng trạm và khung giờ, mỗi đơn hai kiện. Người gửi và xác minh token dùng
+phạm vi test. Đăng nhập thật sau khi mời, kích hoạt và cấp sáu quyền qua Workforce.
+
+Lịch Courier phiên bản 1 có sức chứa một yêu cầu. Personal nhận một ASSIGN
+và đúng hai kiện. Lookup và POST lại qua Workflow trả cùng kết quả. Business
+bị chặn khi hết suất. Không tạo custody khi phân công. Đọc qua controller
+Courier bên trong tiến trình trả một nhiệm vụ đúng Shipment và cả hai kiện.
+Sau thu hồi PICKUP_CONFIRM, kiểm Courier đích từ chối. Đã đối chiếu 0 quyền
+ACTIVE sau thu hồi và 0 tài nguyên Docker tạm còn lại. Ca này chưa qua bộ lọc
+HTTP, Web hoặc thiết bị. Hoàng đã [kiểm bộ lọc bằng MockMvc](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770249413)
+riêng. Nam đã bàn giao [danh sách theo trạm](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770252643)
+ở `a17f8f6e` để ghép tiếp. Lượt [Business và thu hồi quyền](CUR-05.md#thiếu-lượt-quét-business-thất-bại-và-thu-hồi-quyền)
+đã xác minh Dispatcher mất quyền ghi cũng bị chặn khi tra khóa cũ.
+Chỉ Dispatcher còn SITE_READ và PICKUP_ASSIGNMENT_READ tại đúng Station
+được xem địa phương và tỉnh/thành khi yêu cầu còn mở, chưa phân công.
+Không đưa dòng địa chỉ, thông tin liên hệ, dữ liệu vị trí vào log, cache hay event.
+
 ### Phân công lần đầu và tra biên nhận qua Operations
 
 Triết · SOURCE/TEST LOCAL/TEST. [Hợp đồng](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7769978562)
