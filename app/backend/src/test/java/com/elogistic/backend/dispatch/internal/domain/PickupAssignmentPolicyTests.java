@@ -1,5 +1,7 @@
 package com.elogistic.backend.dispatch.internal.domain;
 
+import com.elogistic.backend.dispatch.api.PickupEligibility.Coverage;
+
 import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.PickupRequestReads;

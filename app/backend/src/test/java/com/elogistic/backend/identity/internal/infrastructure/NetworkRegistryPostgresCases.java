@@ -34,6 +34,92 @@ final class NetworkRegistryPostgresCases {
     NetworkRegistryPostgresCases(PostgreSQLContainer container,ReleasedCompletionCohortConsumer completionConsumer){
         this.container=container;this.completionConsumer=Objects.requireNonNull(completionConsumer);
     }
+    /** Only the versioned slot is test configuration. Network and Booking use owning commands. */
+    void pickupBookings() throws Exception {
+        var realm = UUID.randomUUID();
+        var password = PostgresTestcontainersSupport.password();
+        try (var fixture = new AdminOnboardingPostgresFixture(container,realm)) {
+            var db = fixture.database();
+            db.flyway("latest",realm).migrate();
+            fixture.staffOperator();
+            var source = new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+            var jdbc = new JdbcTemplate(source);
+            var operator = fixture.admin(Set.of(AdminReadContext.ENTRY, AdminReadContext.NETWORK,
+                    AdminReadContext.NETWORK_WRITE),password);
+            var policy = new AdminSessionPolicy(source,true,"TEST");
+            var sessions = new IdentitySessions(new JdbcIdentitySessionStore(source,policy),
+                    new ProtectedSessionCredentials(),(op,id,session,present) -> {},Clock.systemUTC());
+            var username = jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,operator);
+            var slot = UUID.randomUUID();
+            try (var login = sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))) {
+                var access = login.access();
+                var request = UUID.randomUUID();
+                var claim = new CurrentSessionAdmission.Context(access.sessionId(),access.accountId(),
+                        access.authVersion(),access.issuedAt(),access.expiresAt());
+                CurrentSessionAdmission admission = (op,id) -> {
+                    if (op!=CurrentSessionAdmission.Operation.CURRENT_SESSION || !request.equals(id))
+                        throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);
+                    return claim;
+                };
+                var authority = new JdbcAdminCommandAdmission(source,admission,policy,Clock.systemUTC(),true);
+                var registry = new JdbcCarrierNetworkCommands(source,authority,true);
+                var from = Instant.now().plusSeconds(5).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+                var station = authority.executeNetwork(request,c -> registry.createSite(c,UUID.randomUUID(),
+                        new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",
+                        site("Pickup Station","SIM-A1","ACTIVE",from,true)),"Pickup origin station"));
+                var hub = authority.executeNetwork(request,c -> registry.createSite(c,UUID.randomUUID(),
+                        new CarrierNetworkCommands.SiteInput("PICKUP-HUB-A2","HUB",
+                        site("Pickup Hub","SIM-A2","ACTIVE",from,false)),"Pickup destination hub"));
+                var link = authority.executeNetwork(request,c -> registry.createLink(c,UUID.randomUUID(),
+                        new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD",
+                                "ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",from.plusSeconds(1),null),
+                        "Pickup coverage link"));
+                var coverage = new JdbcCoverageAdministration(source,authority,true);
+                var active = from.plusSeconds(2);
+                var draft = authority.executeNetwork(request,c -> coverage.create(c,UUID.randomUUID(),
+                        new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1",
+                                "SIM-A2",station.targetId(),hub.targetId(),link.targetId(),active,null),
+                        "Pickup service coverage"));
+                authority.executeNetwork(request,c -> coverage.publish(c,UUID.randomUUID(),draft.targetId(),1,
+                        "Published pickup coverage"));
+                var start = active.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate()
+                        .with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY))
+                        .atTime(9,0).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
+                db.ownerExecute("INSERT INTO merchant.pickup_slot_revision VALUES ('"+slot+"',1,'TEST',"
+                        +"'ARGO-SIM-COVERAGE-1','SIM-A1','ROAD_STANDARD','"+station.targetId()+"',1,"
+                        +"'Asia/Ho_Chi_Minh','"+start+"','"+start.plusSeconds(3600)+"','"+active+"',NULL,2)");
+                db.ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+UUID.randomUUID()+"',1,environment,"
+                        +"dataset_version,area_code,service_code,station_id,station_version,zone_id,"
+                        +"starts_at+interval '1 hour',ends_at+interval '1 hour',effective_from,effective_to,capacity "
+                        +"FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"'");
+                // A superseded offer must disappear even when its replacement moved to a different area.
+                var retired = UUID.randomUUID();
+                db.ownerExecute("INSERT INTO merchant.pickup_slot_revision SELECT '"+retired+"',1,environment,"
+                        +"dataset_version,area_code,service_code,station_id,station_version,zone_id,starts_at,ends_at,"
+                        +"effective_from,effective_to,capacity FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"';"
+                        +"INSERT INTO merchant.pickup_slot_revision SELECT '"+retired+"',2,environment,dataset_version,"
+                        +"'SIM-A2',service_code,station_id,station_version,zone_id,starts_at,ends_at,effective_from,"
+                        +"effective_to,capacity FROM merchant.pickup_slot_revision WHERE slot_id='"+slot+"'");
+                var deadline = System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
+                while (networkTime(jdbc).isBefore(active)) {
+                    assertTrue(System.nanoTime()<deadline,"Coverage not effective");
+                    Thread.sleep(50);
+                }
+            }
+            S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
+            var customer = jdbc.queryForObject("SELECT account_id FROM identity.customer_identifier "
+                    +"WHERE exact_email='customer@example.invalid' AND status='ACTIVE'",UUID.class);
+            var org = UUID.randomUUID();
+            db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"
+                    +UUID.randomUUID()+"','PROVISION','"+org+"','Synthetic Pickup organization','"+customer
+                    +"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote',"
+                    +"'shipment.book','shipment.finance.read'],'Isolated Booking regression');"
+                    +"SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+org
+                    +"','ACTIVATE',0,'Isolated Pickup contract')");
+            com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.verify(source,customer,org,slot);
+        }
+    }
+
     void mutationsAreVersionedAtomicAndReplaySafe()throws Exception{
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var f=new AdminOnboardingPostgresFixture(container,realm)){

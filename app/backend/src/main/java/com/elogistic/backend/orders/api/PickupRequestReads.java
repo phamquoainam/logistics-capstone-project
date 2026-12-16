@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -41,7 +42,7 @@ public interface PickupRequestReads {
 
     /**
      * Request revision also identifies the frozen pickup point inside Orders.
-     * No name, address, contact details, operation key, label or price crosses this port.
+     * No contact details, address, operation key, label or price in this shared snapshot.
      * Coverage and Station are the versioned decision for this revision. A later
      * assignment requires the current Coverage, Site and availability checks again.
      */
@@ -95,7 +96,139 @@ public interface PickupRequestReads {
     }
     enum Unavailable implements Result { SOURCE_UNAVAILABLE, INCOMPLETE, STALE, OUTSIDE_POLICY_SCOPE }
 
-    enum Purpose { ASSIGNMENT, COLLECTION, RECEIVING }
+    /** Issued by Dispatch after admission for SITE_READ and PICKUP_ASSIGNMENT_READ
+     * at this Station. The issuer retains private authority checks until commit. */
+    @FunctionalInterface
+    interface PoolAccess {
+        void requireStation(Object resource, UUID stationId);
+    }
+
+    /** Position in the current Station listing, never a durable event checkpoint. */
+    record PoolCursor(Instant recordedAt, UUID requestId) {
+        public PoolCursor {
+            requireId(requestId);
+            if (recordedAt == null || recordedAt.getNano() % 1000 != 0
+                    || recordedAt.isBefore(Instant.EPOCH) || !recordedAt.isBefore(Instant.parse("+10000-01-01T00:00:00Z")))
+                throw new IllegalArgumentException("PICKUP_CURSOR_INVALID");
+        }
+    }
+
+    record PoolCandidate(Ref request, Ref station, Slot slot, int parcelCount, String originAreaCode,
+                         PoolCursor cursor) {
+        public PoolCandidate {
+            Objects.requireNonNull(station);
+            Objects.requireNonNull(slot);
+            if (!request.id().equals(cursor.requestId()) || parcelCount <= 0
+                    || originAreaCode == null || originAreaCode.isBlank())
+                throw new IllegalArgumentException("PICKUP_CANDIDATE_INVALID");
+        }
+    }
+    record PoolBatch(List<PoolCandidate> items, boolean hasMore) {
+        public PoolBatch { items = List.copyOf(items); }
+    }
+
+    /** Current non-cancelled candidates only, in (recordedAt,requestId) order. Pass
+     * null for the first cursor and 1..25 for limit. Dispatch must verify history,
+     * current eligibility and workload before paging its results. No assignment
+     * authority. Never upgrade these shared locks into an assignment command. */
+    default PoolBatch poolCandidates(PoolAccess access, UUID stationId, PoolCursor after, int limit) {
+        throw new IllegalStateException("PICKUP_POOL_UNAVAILABLE");
+    }
+
+    /** Search one exact request within the authorized Station, independently of page.
+     * A legacy implementation must never substitute the first page for an exact match. */
+    default PoolBatch poolCandidates(PoolAccess access, UUID stationId, PoolCursor after, int limit, UUID requestId) {
+        if (requestId == null) return poolCandidates(access, stationId, after, limit);
+        if (after != null || requestId.equals(new UUID(0, 0)))
+            throw new IllegalArgumentException("PICKUP_POOL_INVALID");
+        throw new IllegalStateException("PICKUP_POOL_UNAVAILABLE");
+    }
+
+    /** Only the immutable slot selected by this exact assigned revision. */
+    record AssignedSlot(Ref request, Slot slot) {
+        public AssignedSlot {
+            Objects.requireNonNull(request);
+            Objects.requireNonNull(slot);
+        }
+    }
+
+    /** Dispatch holds the Courier capacity lock and verifies the ENTIRE committed
+     * assignment set for this Courier and Station, including an empty set.
+     * Retain private IAM and assignment checks until transaction completion. */
+    @FunctionalInterface
+    interface AssignedLoadAccess {
+        void requireComplete(Object resource, UUID courierId, UUID stationId, List<Ref> requests);
+    }
+
+    /** Internal workload input only. No availability, assignment or disclosure authority.
+     * Preserve input order and fail as a unit on missing, stale, duplicate or foreign requests. */
+    default List<AssignedSlot> assignedSlots(AssignedLoadAccess access, UUID courierId, UUID stationId,
+                                             List<Ref> requests) {
+        throw new IllegalStateException("PICKUP_LOAD_UNAVAILABLE");
+    }
+
+    enum Purpose { ASSIGNMENT, COLLECTION, RECEIVING, COURIER_DETAIL }
+
+    /** Dispatcher pool only. No street, contacts, actor or commercial data. */
+    record PoolArea(String locality, String administrativeArea) {
+        public PoolArea {
+            PickupAddress.validate(locality, 160);
+            PickupAddress.validate(administrativeArea, 160);
+        }
+        @Override public String toString() { return "PoolArea[redacted]"; }
+    }
+
+    /**
+     * Dispatch-issued proof for this exact request and Station, under ASSIGNMENT.
+     * Require SITE_READ + PICKUP_ASSIGNMENT_READ, verified BOOK history, open
+     * and never assigned. Retain private IAM and history checks through commit.
+     */
+    interface PoolAreaAccess extends Access {
+        void requireOpenUnassigned(Object resource, Snapshot locked);
+    }
+
+    /** Separate from poolCandidates and Courier detail. No-store, never journal or log. */
+    default PoolArea currentPoolArea(PoolAreaAccess access, Ref request) {
+        throw new IllegalStateException("PICKUP_POOL_AREA_UNAVAILABLE");
+    }
+
+    /** Dedicated detail GET only. Never serialize this in commands, receipts, events or journals. */
+    record PickupAddress(String addressLine, String locality, String administrativeArea) {
+        public PickupAddress {
+            validate(addressLine, 500);
+            validate(locality, 160);
+            validate(administrativeArea, 160);
+        }
+        private static void validate(String value, int limit) {
+            if (value == null || value.isBlank() || !value.equals(value.strip())
+                    || value.codePointCount(0, value.length()) > limit
+                    || value.codePoints().anyMatch(Character::isISOControl))
+                throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
+        }
+        @Override public String toString() { return "PickupAddress[redacted]"; }
+    }
+
+    /**
+     * Dispatch-issued proof for the assigned Courier summary and detail only. Require current Native session, SITE_READ and
+     * PICKUP_TASK_READ at this Station. Lock and verify the exact current assignment,
+     * its Courier, request and full load. Deny after COLLECT or FAIL. The issuer retains
+     * its private assignment and authority checks through transaction completion.
+     */
+    interface CourierDetailAccess extends Access {
+        void requireOpenAssignment(Object resource, Ref assignment, Snapshot locked);
+    }
+
+    /** Same open-assignment proof as detail. Map to list metadata only, never serialize Snapshot. */
+    default <T> T currentForCourierSummary(CourierDetailAccess access, Ref request, Ref assignment,
+                                          Function<Snapshot, T> projection) {
+        throw new IllegalStateException("PICKUP_REQUEST_UNAVAILABLE");
+    }
+
+    /** No address for listing, scans, command recovery, Station or Dispatcher. */
+    default <T> T currentForCourierDetail(CourierDetailAccess access, Ref request, Ref assignment,
+                                         BiFunction<Snapshot, PickupAddress, T> projection) {
+        throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
+    }
 
     /**
      * Issued by the owning workflow for this action, exact request and admitted Station.
@@ -106,7 +239,29 @@ public interface PickupRequestReads {
         void requireCurrent(Object resource, Purpose purpose, Ref request, UUID stationId);
     }
 
+    /** Internal input for current Coverage checks. Never a client route or a scheduling decision. */
+    record BookedRoute(Booking booking, String datasetVersion, String serviceCode,
+                       String originAreaCode, String destinationAreaCode) {
+        public BookedRoute {
+            Objects.requireNonNull(booking);
+            code(datasetVersion, 64);
+            code(serviceCode, 32);
+            code(originAreaCode, 32);
+            code(destinationAreaCode, 32);
+        }
+        private static void code(String value, int limit) {
+            if (value == null || value.length() > limit || !value.matches("[A-Za-z0-9][A-Za-z0-9._-]*"))
+                throw new IllegalStateException("PICKUP_ROUTE_UNAVAILABLE");
+        }
+        @Override public String toString() { return "BookedRoute[redacted]"; }
+    }
+
     interface View {
+        /** Assignment/collection only, inside the locked current request. No receipt replay depends on this. */
+        default BookedRoute bookedRoute(Object resource) {
+            throw new IllegalStateException("PICKUP_ROUTE_UNAVAILABLE");
+        }
+
         Result result();
         void requireCurrent(Object resource);
 

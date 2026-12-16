@@ -3,7 +3,8 @@ import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError } from '../../platform/api/courierNativeApi';
-import { adoptExpoCameraCachePhoto, bookingLabelBarcodeTypes, captureExpoCameraPicture, decodeExpoCameraBookingLabel } from '../../platform/evidence/expoPodPhotoCapture';
+import { bookingLabelBarcodeTypes } from '../../platform/evidence/expoPodPhotoCapture';
+import { readBookingLabels } from '../../platform/evidence/readBookingLabels';
 import type { PendingCourierDeliveryRelease } from '../../platform/secure-storage/courierDeliveryReleaseStorage';
 import type { CourierDeliveryLoad } from './courierDeliveryAssignments';
 import type { CourierReleaseInput, CourierReleaseWorkspace } from './courierDeliveryRelease';
@@ -231,25 +232,11 @@ export function CourierDeliveryReleasePanel({ selected, service, onAssignmentFai
     setError('');
     let detected: string | undefined;
     try {
-      const picture = await captureExpoCameraPicture(view, 1);
-      const photo = adoptExpoCameraCachePhoto(picture.uri);
-      let decodeTimer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        const results = await Promise.race([
-          decodeExpoCameraBookingLabel(photo.uri),
-          new Promise<never>((_, reject) => {
-            decodeTimer = setTimeout(() => reject(new Error('Camera label decoding timed out')), 12_000);
-          }),
-        ]);
-        const codes = [...new Set(results)];
-        if (codes.length === 1) detected = codes[0];
-        else if (live.current) setError(codes.length > 1
-          ? 'Trong ảnh có nhiều mã. Hãy đưa một nhãn vào khung.'
-          : 'Chưa đọc được mã. Hãy đưa trọn mã in vào khung và thử lại.');
-      } finally {
-        clearTimeout(decodeTimer);
-        photo.remove();
-      }
+      const codes = await readBookingLabels(view);
+      if (codes.length === 1) detected = codes[0];
+      else if (live.current) setError(codes.length > 1
+        ? 'Trong ảnh có nhiều mã. Hãy đưa một nhãn vào khung.'
+        : 'Chưa đọc được mã. Hãy đưa trọn mã in vào khung và thử lại.');
     } catch {
       detected = undefined;
       if (live.current) setError('Không đọc được ảnh từ camera. Hãy thử lại hoặc nhập mã trên kiện.');

@@ -32,8 +32,11 @@ public final class ShipmentNoticePersistencePostgresCases {
     }
     private static String facts(AdminDashboardPostgresCases f){
         StringBuilder result=new StringBuilder();
-        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","pricing.pilot_quote","finance.pilot_shipping_obligation"))
-            result.append(f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text,'[]') FROM "+table+" t",String.class));
+        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","pricing.pilot_quote","finance.pilot_shipping_obligation") ) {
+            String row = ReviewedMigrationBaseline.legacyBookingRow(table);
+            result.append(f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(" + row
+                    + " ORDER BY (" + row + ")::text)::text,'[]') FROM " + table + " t",String.class));
+        }
         return result.toString();
     }
     private static void sqlState(String state,org.junit.jupiter.api.function.Executable work){
@@ -67,6 +70,7 @@ public final class ShipmentNoticePersistencePostgresCases {
             String roles=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class);
             String memberships=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class);
             assertEquals(ReviewedMigrationBaseline.pendingAfter("62"),f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
+            assertTrue(f.jdbc.queryForObject("SELECT count(*)>0 AND bool_and(pickup_selection IS NULL AND drop_off_code IS NOT NULL) FROM pricing.pilot_quote",Boolean.class));
             assertEquals(before,facts(f));
             // Every pre-existing object keeps its exact owner/ACL/security config.
             assertTrue(f.jdbc.queryForObject("SELECT (?::jsonb->'tables') <@ (?::jsonb->'tables') AND (?::jsonb->'functions') <@ (?::jsonb->'functions')",Boolean.class,old,snapshot(f),old,snapshot(f)));

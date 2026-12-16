@@ -1,0 +1,213 @@
+"""Offline contract tests only. No Android, credentials or live acceptance."""
+from time import time
+from unittest import TestCase
+from unittest.mock import Mock, patch
+from uuid import UUID
+from xml.etree.ElementTree import Element, SubElement
+
+import pickup_device as device
+
+
+def uid(n):
+    return str(UUID(int=n))
+
+
+def assigned():
+    return dict(station=dict(id=uid(2), version=3), request=dict(id=uid(3), version=1),
+                assignment=dict(id=uid(1), version=2), courier=uid(6), shipment=uid(7),
+                parcels=[uid(4), uid(5)])
+
+
+START = "2026-12-16T03:01:00.000987123Z"
+END = "2026-12-16T03:05:00.112233Z"
+DETAIL = "pickup-reconcile-" + uid(1)
+
+
+def node(key, text=""):
+    return {"resource-id": key, "text": text, "package": "com.elogistic.shipper.dev"}
+
+
+def card(received=False):
+    row = Element("node", node("pickup-handover-row"))
+    for name, text in [
+        ("pickup-reference", "Phân công " + uid(1) + " · v2"),
+        ("pickup-parcel", "Kiện 1 · " + uid(5)),
+        ("pickup-parcel", "Kiện 2 · " + uid(4)),
+        (DETAIL, ""),
+        ("pickup-station", "Mã trạm " + uid(2)),
+        ("pickup-collected", "Lấy hàng " + START),
+    ]:
+        SubElement(row, "node", node(name, text))
+    if received:
+        SubElement(row, "node", node("pickup-receipt", "Biên nhận " + uid(11)))
+        SubElement(row, "node", node("pickup-received", "Trạm nhận " + END))
+    else:
+        SubElement(row, "node", node("pickup-waiting", "Chưa có biên nhận của trạm"))
+    return row
+
+
+class SnapshotContract(TestCase):
+    def setUp(self):
+        self.ui = device.MemorySnapshots()
+        self.ui.guard = Mock()
+        self.ui.pickup_adb = ("adb", "-P", "1234", "-s", "emulator-5554")
+
+    @patch("pickup_device.subprocess.run")
+    def test_terminal_only_and_guarded(self, run):
+        run.return_value = Mock(returncode=0, stdout=(
+            b"<hierarchy><node package='com.elogistic.shipper.dev'/></hierarchy>\r\n"
+            b"UI hierarchy dumped to: /dev/tty"))
+        self.assertEqual(self.ui.dump().tag, "hierarchy")
+        self.assertEqual(self.ui.guard.call_count, 2)
+        self.assertEqual(run.call_args.args[0], [*self.ui.pickup_adb, "shell", "-tt", "uiautomator", "dump", "/dev/tty"])
+
+    @patch("pickup_device.subprocess.run")
+    def test_no_file_fallback_or_leaked_snapshot(self, run):
+        for raw in [b"<hierarchy>private", b"<hierarchy><node package='other.app'/></hierarchy>",
+                    b"<hierarchy>private<node></hierarchy>", b"<!DOCTYPE test><hierarchy></hierarchy>"]:
+            run.return_value = Mock(returncode=0, stdout=raw)
+            with self.assertRaises(device.PickupDeviceError) as result:
+                self.ui.dump()
+            self.assertNotIn("private", str(result.exception))
+        self.assertEqual(run.call_count, 4)
+
+
+class DeviceContract(TestCase):
+    def setUp(self):
+        self.item = assigned()
+        self.end = time() + 300
+        self.ui = Mock(data={"courierId": uid(6), "shipmentId": uid(7)}, until=self.end, memory_only=True)
+        self.ui.find.side_effect = lambda tree, key: tree if key == "Chọn trạm bàn giao" else None
+        self.ui.dump.side_effect = [Element("hierarchy"), card(), card(True)]
+        self.labels, self.actor = Mock(), Mock()
+        self.client = device.PickupDevice(self.ui, self.item, self.end, self.labels, self.actor)
+
+    def collect(self):
+        self.client.collectOnDevice(self.item, self.end)
+
+    def read(self):
+        return self.client.refreshOnDevice(self.item, self.end)
+
+    def test_exact_pair_and_two_distinct_reads(self):
+        self.collect()
+        self.assertEqual([c.args for c in self.labels.call_args_list], [(uid(4), self.end), (uid(5), self.end)])
+        self.actor.assert_called_once_with(self.end)
+        expected = dict(assignmentId=uid(1), assignmentVersion=2, parcelIds=[uid(5), uid(4)],
+                        collectedAt=START, stationId=uid(2), receivedAt=None, receiptId=None)
+        self.assertEqual(self.read(), expected)
+        self.item["parcels"].reverse()
+        self.assertEqual(self.read(), dict(expected, receiptId=uid(11), receivedAt=END))
+        taps = [c.args[0] for c in self.ui.tap.call_args_list]
+        self.assertEqual(taps, ["tab-home", "Lấy hàng", "pickup-task-" + uid(1)]
+                         + ["Quét nhãn lấy hàng", "Chụp để đọc mã", "Tiếp tục đối chiếu kiện"] * 2
+                         + ["pickup-handovers", "pickup-station-" + uid(2), DETAIL, "pickup-open-received", DETAIL])
+        self.assertEqual(self.ui.installed.call_count, 3)
+        self.assertRaises(device.PickupDeviceError, self.read)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+
+    def test_binding_checked_before_first_tap(self):
+        for key in ["assignment", "request", "station", "parcels", "courier", "shipment"]:
+            changed = assigned()
+            if key == "parcels":
+                changed[key] = [uid(4), uid(4)]
+            elif type(changed[key]) is dict:
+                changed[key]["version"] += 1
+            else:
+                changed[key] = uid(12)
+            with self.subTest(key=key):
+                self.assertRaises(device.PickupDeviceError, self.client.collectOnDevice, changed, self.end)
+        self.assertRaises(device.PickupDeviceError, self.client.collectOnDevice, self.item, self.end + 1)
+        self.assertRaises(device.PickupDeviceError, self.read)
+        self.ui.tap.assert_not_called()
+
+    def test_expiry_or_replaced_courier_blocks_first_scan(self):
+        self.assertRaises(device.PickupDeviceError, device.PickupDevice, self.ui, self.item, time() - 2,
+                          self.labels, self.actor)
+        self.ui.data["courierId"] = uid(9)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.labels.assert_not_called()
+
+    def test_never_use_legacy_persistent_snapshot_driver(self):
+        del self.ui.memory_only
+        self.assertRaises(device.PickupDeviceError, device.PickupDevice, self.ui, self.item, self.end,
+                          self.labels, self.actor)
+        self.ui.dump.assert_not_called()
+
+    def test_changed_apk_stops_before_tap(self):
+        self.ui.installed.side_effect = RuntimeError("INSTALLED_APK_CHANGED")
+        self.assertRaisesRegex(RuntimeError, "APK_CHANGED", self.collect)
+        self.ui.tap.assert_not_called()
+
+    def test_revocation_between_label_and_camera(self):
+        def revoke(*_):
+            self.ui.guard.side_effect = RuntimeError("CLOSED")
+        self.labels.side_effect = revoke
+        self.assertRaisesRegex(RuntimeError, "CLOSED", self.collect)
+        self.ui.camera_permission.assert_not_called()
+        self.actor.assert_not_called()
+
+    def test_no_repeat_after_lost_scan_receipt(self):
+        def wait(key, **_):
+            if key == "Đã ghi nhận quét kiện":
+                raise TimeoutError
+        self.ui.wait.side_effect = wait
+        self.assertRaises(TimeoutError, self.collect)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.labels.assert_called_once()
+        self.actor.assert_not_called()
+
+    def test_no_repeat_after_collection_interruption(self):
+        self.actor.side_effect = TimeoutError
+        self.assertRaises(TimeoutError, self.collect)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertRaises(device.PickupDeviceError, self.read)
+        self.actor.assert_called_once()
+
+    def test_reject_cross_card_or_missing_data(self):
+        for key in ["pickup-reference", "pickup-station", "pickup-collected", "pickup-parcel",
+                    "pickup-receipt", "pickup-received"]:
+            row = card(True)
+            misplaced = device.nodes(row, key)[0]
+            row.remove(misplaced)
+            with self.subTest(key=key):
+                self.assertRaises(device.PickupDeviceError, device.read_handover, row, True)
+        self.collect()
+        tree = Element("hierarchy")
+        tree.extend([card(), card()])
+        self.ui.dump.side_effect = [tree, tree]
+        self.assertRaises(device.PickupDeviceError, self.read)
+
+    def test_reject_ambiguous_or_foreign_values(self):
+        for key, attr, value in [
+            ("pickup-reference", "text", "Phân công " + uid(1) + " · v02"),
+            ("pickup-station", "package", "other.app"),
+            ("pickup-parcel", "text", "Kiện 1 · " + uid(4)),
+            ("pickup-receipt", "text", "Biên nhận " + uid(0)),
+            ("pickup-received", "text", "Trạm nhận 2026-12-16T03:01:00.000987122Z"),
+            ("pickup-collected", "text", "Lấy hàng 2026-02-30T03:01:00Z"),
+        ]:
+            row = card(True)
+            device.nodes(row, key)[0].set(attr, value)
+            with self.subTest(value=value):
+                self.assertRaises(device.PickupDeviceError, device.read_handover, row, True)
+        self.assertRaises(device.PickupDeviceError, device.read_handover, card(True), False)
+        self.assertRaises(device.PickupDeviceError, device.read_handover, card(), True)
+
+    def test_stop_on_changed_station_or_parcel(self):
+        for key, value in [("pickup-station", "Mã trạm " + uid(42)), ("pickup-parcel", "Kiện 1 · " + uid(42)),
+                           ("pickup-reference", "Phân công " + uid(1) + " · v3")]:
+            row = card()
+            device.nodes(row, key)[0].set("text", value)
+            self.ui.dump.side_effect = [row, row]
+            client = device.PickupDevice(self.ui, self.item, self.end, self.labels, self.actor)
+            client.collectOnDevice(self.item, self.end)
+            with self.subTest(key=key):
+                self.assertRaises(device.PickupDeviceError, client.refreshOnDevice, self.item, self.end)
+
+    def test_receipt_must_belong_to_original_collection(self):
+        self.collect()
+        row = card(True)
+        device.nodes(row, "pickup-collected")[0].set("text", "Lấy hàng " + START.replace("123Z", "124Z"))
+        self.ui.dump.side_effect = [row, card(), row]
+        self.read()
+        self.assertRaises(device.PickupDeviceError, self.read)

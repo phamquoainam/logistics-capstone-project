@@ -1,6 +1,13 @@
 package com.elogistic.backend.pricing.internal;
 import com.elogistic.backend.pricing.api.PilotQuotes;
 import com.elogistic.backend.pricing.api.BusinessQuotes;
+import com.elogistic.backend.pricing.api.PickupPolicy;
+import com.elogistic.backend.pricing.internal.domain.PickupPricing;
+import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy.PickupFee;
+import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy.PickupRate;
+import java.time.Instant;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.elogistic.backend.pricing.internal.infrastructure.JdbcBusinessQuotes;
 import com.elogistic.backend.pricing.internal.application.PilotQuoteApplication;
 import com.elogistic.backend.pricing.internal.infrastructure.JdbcPilotQuoteStore;
@@ -18,7 +25,42 @@ import tools.jackson.core.StreamReadFeature;
 public class PilotPricingConfiguration {
     @Bean @DependsOnDatabaseInitialization JdbcPilotQuoteStore pilotQuoteStore(DataSource source,Environment env){Map<String,byte[]> keys=new HashMap<>();try{var root=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build().readTree(env.getRequiredProperty("merchant.customer-profile.receipt-keys"));if(!root.isObject()||root.isEmpty()||root.size()>16)throw new IllegalArgumentException();for(var e:root.properties()){if(!e.getValue().isString())throw new IllegalArgumentException();String encoded=e.getValue().asString();byte[] key=Base64.getDecoder().decode(encoded);if(!Base64.getEncoder().encodeToString(key).equals(encoded))throw new IllegalArgumentException();keys.put(e.getKey(),key);}return new JdbcPilotQuoteStore(source,keys,env.getRequiredProperty("merchant.customer-profile.current-receipt-key"));}catch(Exception invalid){throw new IllegalStateException("PILOT_PRICING_CONFIGURATION_INVALID");}finally{keys.values().forEach(k->Arrays.fill(k,(byte)0));}}
     private static boolean enabled(Environment env){return Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));}
-    @Bean PilotQuotes pilotQuotes(JdbcPilotQuoteStore store,Environment env,@Qualifier("identityHttpClock")Clock clock){return new PilotQuoteApplication(store,clock,enabled(env));}
-    @Bean BusinessQuotes businessQuotes(DataSource source,JdbcPilotQuoteStore store,Environment env,@Qualifier("identityHttpClock")Clock clock){return new JdbcBusinessQuotes(source,store,clock,enabled(env));}
+    @Bean
+    @ConditionalOnProperty(name="shipping.pilot.pickup-enabled", havingValue="true")
+    PickupPolicy pickupPolicy(Environment env) {
+        var mode = env.getProperty("shipping.pilot.environment");
+        if (!enabled(env) || !env.acceptsProfiles(Profiles.of("customer & identity"))
+                || !env.getProperty("shipping.pilot.pickup-enabled",Boolean.class,false)
+                || !mode.equals(env.getProperty("identity.admin-dashboard.environment"))
+                || !env.getProperty("shipping.pilot.current-delivery-facts-enabled",Boolean.class,false)
+                || !env.getProperty("shipping.pilot.delivery-restrictions-enabled",Boolean.class,false)
+                || !"M3-OPS09A-LOCAL-20261204".equals(env.getProperty("shipping.pilot.delivery-restrictions-policy-reference"))
+                || !"1".equals(env.getProperty("shipping.pilot.delivery-restrictions-policy-version")))
+            throw new IllegalStateException("PICKUP_POLICY_UNAVAILABLE");
+        var policy = new PickupPolicy(mode, env.getRequiredProperty("shipping.pilot.pickup-policy-version"),
+                "ROAD_STANDARD", env.getRequiredProperty("shipping.pilot.pickup-tariff-version"),
+                env.getRequiredProperty("shipping.pilot.pickup-surcharge-vnd",Long.class),
+                Instant.parse(env.getRequiredProperty("shipping.pilot.pickup-effective-from")),
+                Instant.parse(env.getRequiredProperty("shipping.pilot.pickup-effective-to")));
+        // The V88 LOCAL/TEST contract authorizes only this amount. Never default a missing rate.
+        if (policy.surchargeVnd()!=0) throw new IllegalStateException("PICKUP_RATE_UNAPPROVED");
+        return policy;
+    }
+
+    private static PickupPricing pricing(PickupPolicy policy) {
+        if (policy == null) return PickupPricing.disabled();
+        var rate = new PickupRate(policy.service(),policy.tariffVersion(),
+                new PickupFee(policy.version(),policy.surchargeVnd()),policy.startsAt(),policy.endsAt());
+        return new PickupPricing(policy.environment(), List.of(rate));
+    }
+
+    @Bean PilotQuotes pilotQuotes(JdbcPilotQuoteStore store,Environment env,
+                                   @Qualifier("identityHttpClock") Clock clock, ObjectProvider<PickupPolicy> policy) {
+        return new PilotQuoteApplication(store,clock,enabled(env),pricing(policy.getIfAvailable()));
+    }
+    @Bean BusinessQuotes businessQuotes(DataSource source,JdbcPilotQuoteStore store,Environment env,
+                                       @Qualifier("identityHttpClock") Clock clock, ObjectProvider<PickupPolicy> policy) {
+        return new JdbcBusinessQuotes(source,store,clock,enabled(env),pricing(policy.getIfAvailable()));
+    }
     @Bean com.elogistic.backend.pricing.api.PublicPilotEstimates publicPilotEstimates(JdbcPilotQuoteStore store,Environment env,@Qualifier("identityHttpClock")Clock clock){return new com.elogistic.backend.pricing.internal.application.PilotEstimateApplication(store,clock,enabled(env));}
 }

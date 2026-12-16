@@ -587,7 +587,9 @@ class IdentityMigrationTests {
             "merchant.network_coverage_audit.realm_id->identity.realm.id",
             "merchant.network_coverage_version.destination_site_id->dispatch.carrier_site.id",
             "merchant.network_coverage_version.link_fact_id->dispatch.carrier_site_link.id",
-            "merchant.network_coverage_version.origin_site_id->dispatch.carrier_site.id"
+            "merchant.network_coverage_version.origin_site_id->dispatch.carrier_site.id",
+            "merchant.pickup_slot_revision.station_id->dispatch.carrier_site_version.site_id",
+            "merchant.pickup_slot_revision.station_version->dispatch.carrier_site_version.version"
         ),actual.stream().sorted().toList());
     }
 
@@ -857,7 +859,8 @@ class IdentityMigrationTests {
     // reference has separate backfill assertions and the mandatory dedicated
     // PG case still verifies format, immutable/replay semantics and old ACLs.
     private List<String> historicalBookingSnapshot(Database db,String table,boolean asOwner)throws SQLException {
-        String projection=table.equals("orders.pilot_shipment")?"(to_jsonb(t)-'public_tracking_reference')":asOwner?"to_jsonb(t)":"row_to_json(t)";
+        String projection=table.equals("orders.pilot_shipment")?"(to_jsonb(t)-'public_tracking_reference')":table.equals("pricing.pilot_quote")
+                ?ReviewedMigrationBaseline.legacyBookingRow(table):asOwner?"to_jsonb(t)":"row_to_json(t)";
         try(var c=asOwner?db.migrationConnection():db.runtimeConnection();var q=c.createStatement()){
             if(asOwner)q.execute("SET ROLE "+db.owner());
             try(var r=q.executeQuery("SELECT "+projection+"::text FROM "+table+" t ORDER BY "+(asOwner?"1":"id"))){

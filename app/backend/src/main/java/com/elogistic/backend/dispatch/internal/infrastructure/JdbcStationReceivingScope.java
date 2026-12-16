@@ -252,6 +252,38 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
                 StationReceivingScope.ops(operation, environment, ops, resource, site, station), work);
     }
 
+    /** After roster, slot and capacity checks. An ineligible target is not a failed operator admission. */
+    java.util.Optional<String> pickupCandidate(Object resource, StationReceivingScope dispatcher, PickupDispatcher ops,
+                                                UUID site, long siteVersion, UUID courier) {
+        var original = physical(true);
+        if (resource != original.holder() || courier == null) throw new ScopeChanged();
+        var admitted = AdmissionKey.current(ops);
+        admitted.requireSame(ops, resource);
+        dispatcher.require(Operation.PICKUP_ASSIGNMENT_WRITE, admitted.actor(), site, siteVersion);
+        dispatcher.requireUnchanged(read(admitted.actor(), site));
+        java.util.function.Consumer<Station> target;
+        try {
+            target = dispatcher.pickupAssignee(courier, read(courier, site));
+        } catch (ScopeChanged ineligible) {
+            return java.util.Optional.empty();
+        }
+        var name = ops.pickupCourierDisplayName(resource, courier);
+        same(original);
+        admitted.requireSame(ops, resource);
+        if (name == null) throw new IllegalStateException("PICKUP_CANDIDATES_UNAVAILABLE");
+        if (name.isPresent()) {
+            target.accept(read(courier, site));
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly) throw new ScopeChanged();
+                    same(original);
+                    target.accept(read(courier, site));
+                }
+            });
+        }
+        return name;
+    }
+
     /** Only for a new assignment. Never infer a schedule from these grants or re-authorize a historical receipt. */
     public void requirePickupCourier(Object resource, StationReceivingScope dispatcher, CourierSites.Access access,
                                      UUID site, long siteVersion, UUID courier) {

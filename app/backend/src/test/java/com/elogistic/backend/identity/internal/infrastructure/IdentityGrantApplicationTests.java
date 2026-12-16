@@ -131,6 +131,11 @@ class IdentityGrantApplicationTests {
     @Test void linehaulRoutedReceivingV83UpgradePreservesAllOldFactsAndNoRuntimeAuthority()throws Exception{LinehaulRoutedReceivingSchemaPostgresCases.preflight(POSTGRES);}
     @Test void linehaulUnfinishedFinalV84UpgradeChangesOnlyExistingNetworkGuard()throws Exception{LinehaulUnfinishedFinalSchemaPostgresCases.preflight(POSTGRES);}
     @Test void linehaulRoutedPhysicalFactsV85UpgradePreservesCurrentAuthorityAndHistory()throws Exception{LinehaulRoutedPhysicalSchemaPostgresCases.preflight(POSTGRES);}
+    @Test void pickupRevisionV88PreservesLegacyAclAndRejectsUnboundWrites() throws Exception { PickupRevisionSchemaPostgresCases.verify(POSTGRES); }
+    @Test void pickupStorageV89PreservesIntakeAndRejectsUnboundEvidence() throws Exception { PickupStoragePostgresCases.verify(POSTGRES); }
+    @Test void pickupBookingV88BindsBothOwnersAndRollsBackIncompleteHistory() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).pickupBookings();
+    }
     @Test void linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts()throws Exception{LinehaulIncidentHandlingPostgresCases.verify(POSTGRES);}
     @Test void linehaulIncidentHandlingV75UpgradeAddsOnlyTwoRuntimeExecutesAndPrivatePolicy()throws Exception{new LinehaulIncidentHandlingSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
     @Test void linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulIncidentSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
