@@ -1502,6 +1502,9 @@ REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
 
 
 REQUIRED[BASE + 'workflow.internal.DestinationDeliveryEligibilityWorkflowTests'] = [
+    'codAcrossCursorChecksSameSiteProofWithoutExposingSibling',
+    'missingOrConflictingOffPageSiblingNeverEntersPool',
+    'financeLossCannotFallBackToNonCodRestrictions',
     'onlyCompleteClearPredicatesProduceEligibleWithoutAnotherPhysicalRead',
     'assignmentAndTerminalBlockersAreBothRetained',
     'initialHubDiscrepancyAndEveryOrdersBlockerCannotEnterThePool',
@@ -2039,6 +2042,9 @@ STATION_RELEASE_CONTRACT_REQUIRED = { BASE + 'dispatch.api.StationDeliveryReleas
     'invalidOrOverflowingReferenceAndForeignLocatorsAreRejected',
 ] }
 STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryReleaseCommandsTests': [
+    'releaseRequiresEveryParcelOfCodShipment',
+    'fullCodReleaseRechecksObligationAndTerminalBeforeWrite',
+    'codFinanceAndTerminalFailuresPreventCustodyChange',
     'fullTwoHundredAndOneLoadUsesOriginalPortsAndClosesHeldViewsBeforeMutation',
     'nativeCourierUsesOwnAssignmentReaderWithoutImpersonatingOps',
     'originalInputRecoveryReturnsReceiptWithoutRepeatingSourceWork',
