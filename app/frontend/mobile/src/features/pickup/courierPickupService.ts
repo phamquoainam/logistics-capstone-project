@@ -1,4 +1,5 @@
 import { CourierApiError, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
+import { clearPickup, pendingPickup, pickupIntent, savePickup, type PendingPickup } from '../../platform/secure-storage/courierPickupStorage';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { parsePickupDetail, validPickupSelection, pickupCommand, pickupLookup, parsePickupReceipt,
   type PickupDetail, type PickupSelection, type PickupLookup, type PickupCommand, type PickupReceipt } from './courierPickup';
@@ -12,14 +13,15 @@ function stationScope(snapshot: CourierAuthSnapshot, stationId: string): string 
   return JSON.stringify([snapshot.accountId, snapshot.subject.securityVersion, stationId, sites[0].version]);
 }
 
-/** The caller owns the transient detail. No address cache, command journal or automatic background read. */
+/** Open detail is transient. Only a bounded recovery reference survives a restart. */
 export class CourierPickupService {
   private generation = 0;
   private disposed = false;
-  constructor(private readonly api: Pick<CourierNativeApiClient, 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup'>,
+  private unknown?: PendingPickup;
+  constructor(private readonly api: Pick<CourierNativeApiClient, 'origin' | 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup'>,
     private readonly session: Session) {}
 
-  dismiss(): void { this.generation++; }
+  dismiss(): void { this.generation++; this.unknown = undefined; }
   dispose(): void { this.disposed = true; this.dismiss(); }
 
   async detail(selection: PickupSelection): Promise<PickupDetail> {
@@ -32,9 +34,30 @@ export class CourierPickupService {
     });
   }
 
-  /** Caller retains the original lookup through any unknown outcome. Never generate or rotate a key here. */
-  async submit(selection: PickupSelection, detail: PickupDetail, lookup: PickupLookup,
-    input: PickupCommand): Promise<PickupReceipt> {
+  private owner() {
+    const { accountId, subject, status } = this.session.getSnapshot();
+    if (this.disposed || status !== 'AUTHENTICATED' || !accountId || subject?.accountId !== accountId)
+      throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
+    if (!this.api.origin) throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+    return { accountId, origin: this.api.origin };
+  }
+
+  submit(selection: PickupSelection, detail: PickupDetail, lookup: PickupLookup, input: PickupCommand) {
+    return this.send(selection, detail, lookup, input, false);
+  }
+
+  /** Only an explicit user retry after an unresolved lookup can reuse the original key. */
+  async retry(selection: PickupSelection, detail: PickupDetail, input: PickupCommand) {
+    const pending = this.unknown;
+    this.unknown = undefined;
+    const owner = this.owner();
+    if (!pending || pending.origin !== owner.origin || pending.accountId !== owner.accountId
+      || pending.stationId !== selection.stationId) throw new Error('PICKUP_RECOVERY_REQUIRED');
+    return this.send(selection, detail, pending.lookup, input, true);
+  }
+
+  private async send(selection: PickupSelection, detail: PickupDetail, lookup: PickupLookup,
+    input: PickupCommand, retry: boolean): Promise<PickupReceipt> {
     const write = this.api.commandCourierPickup;
     if (!write) throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
     let ref: PickupLookup, command: PickupCommand;
@@ -53,53 +76,113 @@ export class CourierPickupService {
           throw new Error('INVALID_SCAN_SET');
       }
     } catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
-    return this.receipt(selection, ref, token => write(token, ref, command));
+    if (selection.assignmentId !== ref.assignmentId || selection.assignmentVersion !== ref.assignmentVersion)
+      throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+    const owner = this.owner();
+    let stored: PendingPickup | undefined;
+    return this.scoped(selection, async (token, expected, check) => {
+      if (!stored) {
+        const intent = await pickupIntent(command);
+        check();
+        const pending = { ...owner, stationId: expected.stationId, lookup: ref, intent };
+        await savePickup(pending, retry);
+        stored = pending;
+      } else {
+        // The session manager may refresh once on 401. Do not start a second operation.
+        await savePickup(stored, true);
+      }
+      check();
+      let value: PickupReceipt;
+      try { value = await write(token, ref, command); }
+      catch (error) {
+        check();
+        if (error instanceof CourierApiError && error.fromHttpResponse
+          && ((error.status === 409 && error.code === 'STATE_CONFLICT')
+            || (error.status === 412 && error.code === 'PRECONDITION_STALE'))) await clearPickup(stored);
+        throw error;
+      }
+      check();
+      const result = this.checked(value, ref);
+      await clearPickup(stored);
+      return result;
+    });
+  }
+
+  /** Does not require the original assignment to remain open after COLLECT or FAIL. */
+  async recoverPending(): Promise<PickupReceipt | null> {
+    this.unknown = undefined;
+    const turn = ++this.generation;
+    const owner = this.owner();
+    const pending = await pendingPickup(owner);
+    const current = this.owner();
+    if (turn !== this.generation || current.accountId !== owner.accountId || current.origin !== owner.origin)
+      throw new CourierApiError({ status: 409, code: 'PICKUP_SELECTION_CHANGED' });
+    if (!pending) return null;
+    return this.atStation(turn, pending.stationId, async (token, check) => {
+      let receipt: PickupReceipt;
+      try { receipt = await this.lookup(token, pending.lookup); }
+      catch (error) {
+        check();
+        if (error instanceof CourierApiError && error.status === 404 && error.code === 'PICKUP_OUTCOME_UNKNOWN')
+          this.unknown = pending;
+        throw error;
+      }
+      check();
+      await clearPickup(pending);
+      return receipt;
+    });
   }
 
   async recover(selection: PickupSelection, lookup: PickupLookup): Promise<PickupReceipt> {
-    const read = this.api.recoverCourierPickup;
-    if (!read) throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
     let ref: PickupLookup;
     try { ref = pickupLookup(lookup); }
     catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
-    return this.receipt(selection, ref, async token => {
-      try { return await read(token, ref); }
-      catch (error) {
-        if (error instanceof CourierApiError && error.status === 404)
-          throw new CourierApiError({ status: 404, code: 'PICKUP_OUTCOME_UNKNOWN' });
-        throw error;
-      }
-    });
-  }
-
-  private receipt(selection: PickupSelection, ref: PickupLookup, run: (token: string) => Promise<PickupReceipt>) {
     return this.scoped(selection, async (token, expected) => {
       if (ref.assignmentId !== expected.assignmentId || ref.assignmentVersion !== expected.assignmentVersion)
         throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
-      const value = await run(token);
-      try { return parsePickupReceipt(value, ref); }
-      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+      return this.lookup(token, ref);
     });
   }
 
-  private async scoped<T>(selection: PickupSelection, run: (token: string, expected: PickupSelection) => Promise<T>): Promise<T> {
+  private async lookup(token: string, ref: PickupLookup) {
+    const read = this.api.recoverCourierPickup;
+    if (!read) throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+    try { return this.checked(await read(token, ref), ref); }
+    catch (error) {
+      if (error instanceof CourierApiError && error.status === 404)
+        throw new CourierApiError({ status: 404, code: 'PICKUP_OUTCOME_UNKNOWN' });
+      throw error;
+    }
+  }
+
+  private checked(value: PickupReceipt, ref: PickupLookup) {
+    try { return parsePickupReceipt(value, ref); }
+    catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+  }
+
+  private async scoped<T>(selection: PickupSelection,
+    run: (token: string, expected: PickupSelection, check: () => void) => Promise<T>): Promise<T> {
     const turn = ++this.generation;
     if (!validPickupSelection(selection)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
     const expected = { ...selection, slot: { ...selection.slot } };
-    const original = stationScope(this.session.getSnapshot(), expected.stationId);
+    return this.atStation(turn, expected.stationId, (token, check) => run(token, expected, check));
+  }
+
+  private async atStation<T>(turn: number, stationId: string, run: (token: string, check: () => void) => Promise<T>): Promise<T> {
+    const original = stationScope(this.session.getSnapshot(), stationId);
     if (this.disposed || !original) throw new CourierApiError({ status: 403, code: 'PICKUP_TASK_FORBIDDEN' });
     let revoked = false;
     const unsubscribe = this.session.subscribe(snapshot => {
-      if (original !== stationScope(snapshot, expected.stationId)) revoked = true;
+      if (original !== stationScope(snapshot, stationId)) revoked = true;
     });
     const check = () => {
-      if (revoked || turn !== this.generation || original !== stationScope(this.session.getSnapshot(), expected.stationId))
+      if (revoked || turn !== this.generation || original !== stationScope(this.session.getSnapshot(), stationId))
         throw new CourierApiError({ status: 409, code: 'PICKUP_SELECTION_CHANGED' });
     };
     try {
       const value = await this.session.runAuthenticated(async token => {
         check();
-        try { return await run(token, expected); }
+        try { return await run(token, check); }
         catch (failure) {
           if (failure instanceof CourierApiError && failure.status === 403 && failure.code === 'AUTHORITY_REQUIRED')
             throw new CourierApiError({ status: 403, code: 'PICKUP_TASK_FORBIDDEN' });

@@ -1,7 +1,23 @@
+import * as SecureStore from 'expo-secure-store';
 import { createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import { parsePickupDetail, validPickupSelection, type PickupDetail, type PickupSelection } from '../src/features/pickup/courierPickup';
 import { CourierPickupService } from '../src/features/pickup/courierPickupService';
+
+const mockStorage = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  getItemAsync: jest.fn(async (key: string) => mockStorage.get(key) ?? null),
+  setItemAsync: jest.fn(async (key: string, raw: string) => { mockStorage.set(key, raw); }),
+  deleteItemAsync: jest.fn(async (key: string) => { mockStorage.delete(key); }),
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device',
+}));
+jest.mock('expo-crypto', () => ({
+  CryptoDigestAlgorithm: { SHA256: 'sha256' },
+  digestStringAsync: async (algorithm: string, input: string) =>
+    jest.requireActual('node:crypto').createHash(algorithm).update(input).digest('hex'),
+}));
+beforeEach(() => { mockStorage.clear(); jest.clearAllMocks(); });
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const selected: PickupSelection = {
@@ -134,6 +150,115 @@ describe('CUR-05 command receipts', () => {
   const collect = { ...base, kind: 'COLLECT' } as const;
   const failure = { ...base, kind: 'FAIL', reason: 'INACCESSIBLE' } as const;
 
+  it('persists before POST and resolves a lost reply after restart without loading private detail', async () => {
+    const { api, fetchImpl } = client(scanned);
+    fetchImpl.mockImplementationOnce(async () => {
+      expect(mockStorage.size).toBe(1);
+      throw new TypeError('connection lost');
+    });
+    const first = new CourierPickupService(api, session());
+    await expect(first.submit(selected, response(), scan, scanInput)).rejects.toThrow('connection lost');
+    first.dispose();
+    const [raw] = [...mockStorage.values()];
+    expect(JSON.parse(raw).lookup).toEqual(scan);
+    expect(raw).not.toMatch(/Synthetic|address|barcode|AP-P-|test-access|token|shipmentId/i);
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith(expect.any(String), raw, { keychainAccessible: 'device' });
+    const restart = new CourierPickupService(api, session());
+    await expect(restart.recoverPending()).resolves.toEqual(scanned);
+    await expect(restart.recoverPending()).resolves.toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl).toHaveBeenLastCalledWith(path + '/commands/' + id(11), expect.objectContaining({ method: 'GET' }));
+    expect(mockStorage.size).toBe(0);
+  });
+
+  it('retains unknown keys and only allows an explicit retry of the exact original intent', async () => {
+    const missing = client({ code: 'RESOURCE_NOT_FOUND' }, 'no-store', '"1"', 404);
+    const initial = new CourierPickupService(missing.api, session());
+    await expect(initial.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 404 });
+    const service = new CourierPickupService(missing.api, session());
+    await expect(service.retry(selected, response(), scanInput)).rejects.toThrow('PICKUP_RECOVERY_REQUIRED');
+    await expect(service.submit(selected, response(), { ...scan, operationKey: id(21) }, scanInput))
+      .rejects.toThrow('PICKUP_RECOVERY_REQUIRED');
+    await expect(service.recoverPending()).rejects.toMatchObject({ code: 'PICKUP_OUTCOME_UNKNOWN' });
+    const other = { ...response(), shipmentId: id(21) };
+    await expect(service.retry(selected, other, { kind: 'SCAN', body: { ...scanInput.body, shipmentId: id(21) } }))
+      .rejects.toThrow('PICKUP_PENDING_CHANGED');
+    expect(missing.fetchImpl).toHaveBeenCalledTimes(2);
+    await expect(service.recoverPending()).rejects.toMatchObject({ code: 'PICKUP_OUTCOME_UNKNOWN' });
+    missing.fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+    await expect(service.retry(selected, response(), scanInput)).resolves.toEqual(scanned);
+    expect(missing.fetchImpl).toHaveBeenLastCalledWith(path + '/scans', expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ 'Idempotency-Key': id(11) }),
+    }));
+    expect(mockStorage.size).toBe(0);
+  });
+
+  it('refuses another account or origin and never clears on revoked access or malformed receipt', async () => {
+    const { api, fetchImpl } = client({ ...scanned, operationKey: id(80) });
+    await expect(new CourierPickupService(api, session()).submit(selected, response(), scan, scanInput))
+      .rejects.toMatchObject({ status: 502 });
+    const auth = session(), current = auth.getSnapshot();
+    auth.replace({ ...current, accountId: id(80), subject: { ...current.subject!, accountId: id(80) } });
+    await expect(new CourierPickupService(api, auth).recoverPending()).resolves.toBeNull();
+    await expect(new CourierPickupService({ ...api, origin: 'https://other.example.test' }, session()).recoverPending()).resolves.toBeNull();
+    auth.replace({ ...current, sites: [] });
+    await expect(new CourierPickupService(api, auth).recoverPending()).rejects.toMatchObject({ status: 403 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const denied = client({ code: 'AUTHORITY_REQUIRED' }, 'no-store', '"1"', 403);
+    await expect(new CourierPickupService(denied.api, session()).recoverPending()).rejects.toMatchObject({ status: 403 });
+    await expect(new CourierPickupService(api, session()).recoverPending()).rejects.toMatchObject({ status: 502 });
+    expect(mockStorage.size).toBe(1);
+  });
+
+  it('blocks missing storage, readback failure and corrupt state before any POST', async () => {
+    const { api, fetchImpl } = client(scanned);
+    const service = new CourierPickupService(api, session());
+    jest.mocked(SecureStore.isAvailableAsync).mockResolvedValueOnce(false);
+    await expect(service.submit(selected, response(), scan, scanInput)).rejects.toThrow('PICKUP_STORAGE_UNAVAILABLE');
+    jest.mocked(SecureStore.setItemAsync).mockResolvedValueOnce(undefined);
+    await expect(service.submit(selected, response(), scan, scanInput)).rejects.toThrow('PICKUP_STORAGE_UNAVAILABLE');
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('{"address":"secret"}');
+    await expect(service.submit(selected, response(), scan, scanInput)).rejects.toThrow('PICKUP_PENDING_CORRUPT');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('preserves a request across sign-out during persistence and never POSTs with a stale session', async () => {
+    const auth = session(), original = auth.getSnapshot();
+    const { api, fetchImpl } = client(scanned);
+    jest.mocked(SecureStore.setItemAsync).mockImplementationOnce(async (key, raw) => {
+      mockStorage.set(key, raw);
+      auth.replace({ ...original, status: 'SIGNING_OUT' });
+      auth.replace(original);
+    });
+    const service = new CourierPickupService(api, auth);
+    await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(mockStorage.size).toBe(1);
+    expect(auth.listeners.size).toBe(0);
+  });
+
+  it('only releases a rejected write for explicit stale version or business conflict', async () => {
+    for (const [status, code] of [[412, 'PRECONDITION_STALE'], [409, 'STATE_CONFLICT'], [409, 'IDEMPOTENCY_CONFLICT']] as const) {
+      const { api } = client({ code }, 'no-store', '"1"', status);
+      await expect(new CourierPickupService(api, session()).submit(selected, response(), scan, scanInput))
+        .rejects.toMatchObject({ status, code });
+      expect(mockStorage.size).toBe(code === 'IDEMPOTENCY_CONFLICT' ? 1 : 0);
+    }
+  });
+
+  it('serializes concurrent writers and keeps the original pending operation', async () => {
+    const { api, fetchImpl } = client({ code: 'PICKUP_UNAVAILABLE' }, 'no-store', '"1"', 503);
+    const outcomes = await Promise.allSettled([11,12].map(n => new CourierPickupService(api, session())
+      .submit(selected, response(), { ...scan, operationKey: id(n) }, scanInput)));
+    expect(outcomes.filter(outcome => outcome.status === 'rejected')).toHaveLength(2);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(mockStorage.size).toBe(1);
+    const original = JSON.parse([...mockStorage.values()][0]).lookup.operationKey;
+    expect(fetchImpl).toHaveBeenCalledWith(path + '/scans', expect.objectContaining({
+      headers: expect.objectContaining({ 'Idempotency-Key': original }),
+    }));
+  });
+
   it('sends only the exact scan with a strong version and recovers without resending a barcode', async () => {
     const { api, fetchImpl } = client(scanned);
     const service = new CourierPickupService(api, session());
@@ -198,6 +323,7 @@ describe('CUR-05 command receipts', () => {
       const service = new CourierPickupService(client({ ...scanned, ...change }).api, session());
       await expect(service.recover(selected, scan)).rejects.toMatchObject({ status: 502 });
       await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 502 });
+      await expect(new CourierPickupService(client(scanned).api, session()).recoverPending()).resolves.toEqual(scanned);
     }
     for (const [cache, tag] of [['private', '"1"'], ['no-store', 'W/"1"']]) {
       const { api, json } = client(scanned, cache, tag);
@@ -205,6 +331,7 @@ describe('CUR-05 command receipts', () => {
       await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 502 });
       await expect(service.recover(selected, scan)).rejects.toMatchObject({ status: 502 });
       expect(json).not.toHaveBeenCalled();
+      await expect(new CourierPickupService(client(scanned).api, session()).recoverPending()).resolves.toEqual(scanned);
     }
     const auth = session();
     const service = new CourierPickupService(client(scanned).api, auth);

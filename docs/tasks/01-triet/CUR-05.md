@@ -186,7 +186,7 @@ Lệnh đầu tiên mới có thể tạo mã lần lấy ở máy chủ. Lệnh
 
 Triết · 16/12 · PR144 · SOURCE/TEST. Đường dẫn gốc `/api/v1/courier/pickup-assignments`. [HTTP](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupCommandsHttp.java) dùng phiên Native, cần customer và identity cùng `shipping.pilot.courier-pickup-command-enabled=true` và [CourierPickupCommands](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CourierPickupCommands.java) do Dispatch cung cấp. Mặc định tắt. Chưa đăng ký bean nguồn, chưa kích hoạt hoặc có danh sách. Kiểm SITE_READ và PICKUP_TASK_READ tại Station cho chính Courier. Ghi và phục hồi lệnh cần thêm PICKUP_CONFIRM. Phản hồi dùng Cache-Control no-store, khi thành công trả 200 và ETag mạnh của phân công.
 
-[Mobile](../../../app/frontend/mobile/src/features/pickup/courierPickupService.ts) kiểm lại tập kiện và các lượt quét trước khi xác nhận. Khi phục hồi chỉ cần tham chiếu nhiệm vụ đã chọn, khóa gốc và loại thao tác, kèm mã kiện nếu quét hoặc lý do nếu thất bại. Không cần đọc lại địa chỉ hoặc mở lại nhiệm vụ đã đóng. Không tự gửi POST khi GET trả 404. Bên gọi phải giữ khóa trước khi gửi. Việc lưu khóa qua lần khởi động lại, giao diện và quét trên APK còn chờ nghiệm thu.
+[Mobile](../../../app/frontend/mobile/src/features/pickup/courierPickupService.ts) kiểm lại tập kiện và các lượt quét trước khi xác nhận. Khi phục hồi chỉ cần tham chiếu nhiệm vụ đã chọn, khóa gốc và loại thao tác, kèm mã kiện nếu quét hoặc lý do nếu thất bại. Không cần đọc lại địa chỉ hoặc mở lại nhiệm vụ đã đóng. Không tự gửi POST khi GET trả 404. Xem [khôi phục qua lần mở app tiếp theo](#khôi-phục-khi-mở-lại-app).
 
 [Kiểm thử HTTP](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/web/CourierPickupHttpTests.java) dùng phiên mô phỏng, kiểm 9 ca gồm từ chối sai quyền, khóa, dữ liệu và rollback. PR144 đạt 283/283 ca Java, gồm 9 PostgreSQL 18 và 24 kiến trúc. Kiểm danh mục chọn lọc đạt 8/8. [Mobile](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx) đạt 13 ca Pickup, typecheck và ESLint. Jest lượt đầu 365/367, DEPART quá hạn 5 giây và ARRIVE không thấy nút. Chạy lại không đổi test hoặc timeout đạt 24/24 Handover rồi 367/367 trên cả 18 bộ.
 
@@ -204,6 +204,14 @@ Cây ghép thử với [OPS-10](https://github.com/phamquoainam/logistics-capsto
 POST dùng JSON đóng, đúng một Idempotency-Key dạng UUID và If-Match chứa phiên bản phân công trong ngoặc kép. Biên nhận có operationKey, assignmentId, assignmentVersion, kind, recordedAt và kết quả tương ứng (SCAN có scanId và parcelId, FAIL có reason, COLLECT chỉ xác nhận đã nhận hàng). Không trả ảnh, mã nhãn, dấu băm, proof riêng hoặc thông tin liên hệ. Không nhận actor, thời điểm hay ID lần lấy do app gửi.
 
 Xử lý 400 sai dữ liệu, 401 phiên không còn hợp lệ, 403 mất quyền, 404 tài nguyên ngoài phạm vi hoặc chưa đọc được biên nhận, 409 xung đột trạng thái hoặc khóa, 412 phiên bản cũ, 428 thiếu điều kiện và 503 thiếu nguồn. Khi mất phản hồi, giữ khóa và đối chiếu trước khi thử lại. Không coi 404 là đã thất bại hoặc tự đổi khóa. [Phạm vi địa chỉ được duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7765680510) không cho phép ghi địa chỉ vào log, journal, cache, receipt hay event.
+
+### Khôi phục khi mở lại app
+
+Triết · PR144 · SOURCE/TEST. [Kho khóa gốc](../../../app/frontend/mobile/src/platform/secure-storage/courierPickupStorage.ts) dùng SecureStore theo tài khoản và API origin. Chỉ giữ một lệnh chưa rõ kết quả cho mỗi cặp này. Lưu và đọc lại trước POST. Chỉ giữ Station, tham chiếu tối thiểu, dấu băm nội dung, tài khoản và origin. Không lưu địa chỉ, nhãn, token hoặc phản hồi máy chủ. Kiểm lại phiên và trạm sau khi chờ lưu. Không cho thao tác mới ghi đè lệnh còn chờ.
+
+Khi đăng nhập lại, `recoverPending()` tra khóa gốc dù nhiệm vụ đã đóng. Chỉ trả thành công khi nhận đúng biên nhận. Nếu gặp 404, giữ khóa và chờ Courier chủ động thử lại cùng nội dung. Xung đột khóa, thu hồi quyền, lỗi mạng hoặc phản hồi sai vẫn giữ khóa. Với lỗi nghiệp vụ STATE_CONFLICT hoặc phiên bản PRECONDITION_STALE do máy chủ xác nhận khi gửi, giải phóng lệnh bị từ chối.
+
+Typecheck, ESLint và [20 ca Pickup](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx) trong 374/374 Jest đạt. Đã kiểm bằng kho mô phỏng, gồm đổi tài khoản và origin, hai màn hình cùng gửi, đăng xuất lúc lưu, mất phản hồi và mở lại. Chưa có bằng chứng SecureStore trên APK. Cần nối màn hình với khôi phục sau đăng nhập, trước khi thực hiện nhiệm vụ mới.
 
 ### Ghi và đọc lại lệnh trên PostgreSQL
 
