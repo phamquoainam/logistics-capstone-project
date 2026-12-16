@@ -17,8 +17,12 @@ final class PickupJdbc {
     }
 
     static void lockLoad(JdbcTemplate jdbc, Snapshot selected) {
+        lockParcels(jdbc, selected.parcels().stream().map(p -> p.parcelId()).toList());
+    }
+
+    static void lockParcels(JdbcTemplate jdbc, List<java.util.UUID> parcels) {
         // PostgreSQL and JdbcDeliveryAssignments use unsigned UUID order, unlike UUID.compareTo.
-        for (String id : selected.parcels().stream().map(p -> p.parcelId().toString()).sorted().toList())
+        for (String id : parcels.stream().map(java.util.UUID::toString).sorted().toList())
             lock(jdbc, "dispatch.delivery_assignment_revision/v1:" + id);
     }
 

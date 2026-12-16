@@ -55,7 +55,7 @@ public final class JdbcPickupCourierSchedule {
         }
     }
 
-    private static String courierKey(UUID courier) { return "dispatch.pickup_courier/v1:" + courier; }
+    static String courierKey(UUID courier) { return "dispatch.pickup_courier/v1:" + courier; }
 
     static void lockTransfer(JdbcTemplate jdbc, UUID previous, UUID next) {
         // Same order as the candidate directory. Retain both capacity locks through commit.
@@ -93,6 +93,10 @@ public final class JdbcPickupCourierSchedule {
     }
 
     private List<Work> assigned(UUID courier, UUID station, boolean committed) {
+        return assigned(jdbc, courier, station, committed);
+    }
+
+    static List<Work> assigned(JdbcTemplate jdbc, UUID courier, UUID station, boolean committed) {
         var rows = jdbc.query("""
                 SELECT request_id,request_revision,station_id,station_version,xmin=pg_current_xact_id()::xid
                   FROM dispatch.pickup_assignment a WHERE courier_id=? AND station_id=? AND kind='ASSIGN'

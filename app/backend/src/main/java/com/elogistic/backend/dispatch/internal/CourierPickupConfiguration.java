@@ -6,6 +6,9 @@ import com.elogistic.backend.dispatch.api.CourierPickupReads;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
 import com.elogistic.backend.dispatch.api.PickupEligibility;
+import com.elogistic.backend.dispatch.api.PickupTeamReads;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupTeamReads;
+import com.elogistic.backend.dispatch.internal.infrastructure.PickupTeamAuthority;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupStationCommands;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupTask;
 import com.elogistic.backend.orders.api.PickupRequestReads;
@@ -26,6 +29,7 @@ import org.springframework.core.env.Environment;
 public class CourierPickupConfiguration {
     private static final String READ = "shipping.pilot.courier-pickup-read-enabled";
     private static final String COMMAND = "shipping.pilot.courier-pickup-command-enabled";
+    private static final String TEAM = "shipping.pilot.pickup-team-read-enabled";
 
     private static Supplier<Optional<String>> policy(Environment env, String mode, String flag) {
         String version = env.getProperty("shipping.pilot.pickup-policy-version", "");
@@ -46,6 +50,21 @@ public class CourierPickupConfiguration {
         String mode = env.getProperty("shipping.pilot.environment", "");
         return new JdbcPickupTask(source, mode, orders, policy(env, mode, READ),
                 () -> "true".equals(env.getProperty("shipping.pilot.courier-pickup-handover-enabled")));
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = TEAM, havingValue = "true")
+    PickupTeamReads pickupTeamReads(DataSource source, Environment env, PickupRequestReads orders,
+                                    PickupTeamAuthority authority) {
+        String mode = env.getProperty("shipping.pilot.environment", "");
+        var enabled = policy(env, mode, TEAM);
+        String roster = env.getProperty("shipping.pilot.pickup-team-roster-json");
+        var original = JdbcPickupTeamReads.parse(roster, mode);
+        return new JdbcPickupTeamReads(source, mode, () -> {
+            if (enabled.get().isEmpty() || !roster.equals(env.getProperty("shipping.pilot.pickup-team-roster-json")))
+                throw new IllegalStateException("PICKUP_TEAM_UNAVAILABLE");
+            return original;
+        }, authority, orders);
     }
 
     @Bean

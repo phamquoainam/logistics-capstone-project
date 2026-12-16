@@ -4,6 +4,8 @@ import com.elogistic.backend.dispatch.api.*;
 import com.elogistic.backend.dispatch.internal.CourierPickupConfiguration;
 import com.elogistic.backend.dispatch.internal.PickupAssignmentHistoryConfiguration;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupStationCommands;
+import com.elogistic.backend.dispatch.internal.infrastructure.PickupTeamAuthority;
+import com.elogistic.backend.workflow.internal.web.PickupTeamHttp;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads;
@@ -41,10 +43,16 @@ class CourierPickupConfigurationTests {
     }
 
     private AnnotationConfigApplicationContext start(MockEnvironment env) {
+        return start(env, false);
+    }
+
+    private AnnotationConfigApplicationContext start(MockEnvironment env, boolean hasIssuer) {
         var ctx = new AnnotationConfigApplicationContext();
         ctx.setEnvironment(env);
         ctx.registerBean(DataSource.class, () -> source);
         ctx.registerBean(PickupRequestReads.class, () -> requests);
+        if (hasIssuer) ctx.registerBean(PickupTeamAuthority.class, () -> mock(PickupTeamAuthority.class));
+        ctx.register(PickupTeamHttp.class);
         ctx.registerBean(CarrierNetworkReads.class, () -> mock(CarrierNetworkReads.class));
         ctx.registerBean(OperationsCoverageReads.class, () -> mock(OperationsCoverageReads.class));
         ctx.registerBean(CourierAdmission.class, () -> mock(CourierAdmission.class));
@@ -57,6 +65,8 @@ class CourierPickupConfigurationTests {
 
     private void verifyPorts(MockEnvironment env, int read, int write) {
         try (var ctx = start(env)) {
+            assertTrue(ctx.getBeansOfType(PickupTeamHttp.class).isEmpty());
+            assertTrue(ctx.getBeansOfType(PickupTeamReads.class).isEmpty());
             assertEquals(read, ctx.getBeansOfType(CourierPickupHttp.class).size());
             assertEquals(read, ctx.getBeansOfType(CourierPickupReads.class).size());
             assertEquals(write, ctx.getBeansOfType(CourierPickupCommandsHttp.class).size());
@@ -67,6 +77,23 @@ class CourierPickupConfigurationTests {
             if (write == 1) assertTrue(ctx.getBean(PickupEligibility.class).currentRoster().isEmpty());
         }
         verifyNoInteractions(source, requests);
+    }
+
+    @Test void pickupTeamRequiresSeparateIssuerAndExplicitRosterWithoutCommandAccess() {
+        var env = settings().withProperty("shipping.pilot.pickup-team-read-enabled","true");
+        assertThrows(BeanCreationException.class, () -> start(env,true));
+        env.setProperty("shipping.pilot.pickup-team-roster-json", """
+                {"environment":"TEST","version":1,"shifts":[{"teamCode":"A","station":{"id":"%s","version":1},
+                "leader":"%s","members":["%s"],"start":"2026-12-16T01:00:00Z","end":"2026-12-16T08:00:00Z"}]}
+                """.formatted(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID()));
+        assertThrows(BeanCreationException.class, () -> start(env));
+        try (var ctx = start(env,true)) {
+            assertEquals(1,ctx.getBeansOfType(PickupTeamReads.class).size());
+            assertEquals(1,ctx.getBeansOfType(PickupTeamHttp.class).size());
+            assertTrue(ctx.getBeansOfType(CourierPickupCommands.class).isEmpty());
+            assertTrue(ctx.getBeansOfType(CourierPickupReads.class).isEmpty());
+        }
+        verifyNoInteractions(source,requests);
     }
 
     @Test void pickupEndpointsAndProvidersDefaultOff() {

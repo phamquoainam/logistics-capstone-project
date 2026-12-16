@@ -2217,7 +2217,15 @@ REQUIRED[BASE + 'dispatch.internal.PickupAssignmentHistoryConfigurationTests'] =
     'changedPolicyOrEnvironmentRevokesExistingHistory',
 ]
 
+REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupTeamReadsTests'] = [
+    'rosterRequiresExplicitExactEnvironmentVersionAndFields',
+    'onlyAssignedLeaderAtExactSiteInActiveShiftCanSelect',
+    'rejectOverlappingMembershipLeadershipOrTeamCodeButAllowShiftChange',
+    'projectsOneTaskPerAssignmentAndRetainsZeroWorkMembers',
+    'deniesIncompleteIdentityChangedStationForeignOrCorruptLoad',
+]
 REQUIRED[BASE + 'workflow.internal.CourierPickupConfigurationTests'] = [
+    'pickupTeamRequiresSeparateIssuerAndExplicitRosterWithoutCommandAccess',
     'pickupEndpointsAndProvidersDefaultOff',
     'readerDoesNotPublishCommandsAndCommandDoesNotPublishReader',
     'combinedCourierHasOneOfEachPortAndNoDispatcher',
@@ -2260,6 +2268,8 @@ REQUIRED[BASE + 'workflow.internal.web.PickupAssignmentHttpTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
+    'pickupTeamOnlyProjectsShiftWorkAndCountsAtServerTime',
+    'pickupTeamRejectsClientScopeSpoofingMissingIssuerAndExpiredLeader',
     'handoversUseOriginalCourierAndOnlyExposeVerifiedStationReceipt',
     'handoverRejectsPartialReceiptMixedStationAndNonProgressingPage',
     'listUsesCurrentCourierWithoutAddressOrShipmentAndRechecksLateRollback',

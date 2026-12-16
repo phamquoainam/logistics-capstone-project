@@ -3,6 +3,7 @@ package com.elogistic.backend.workflow.internal.web;
 import com.elogistic.backend.dispatch.api.CourierPickupCommands;
 import com.elogistic.backend.dispatch.api.CourierPickupCommands.*;
 import com.elogistic.backend.dispatch.api.CourierPickupReads;
+import com.elogistic.backend.dispatch.api.PickupTeamReads;
 import com.elogistic.backend.dispatch.api.CourierPickupReads.*;
 import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
@@ -75,6 +76,60 @@ class CourierPickupHttpTests {
                 return response;
             }
         });
+    }
+
+    @Test void pickupTeamOnlyProjectsShiftWorkAndCountsAtServerTime() {
+        var endpoint = new PickupTeamHttp(admission, () -> new StaffRequestContext.Request(context.requestId(), "test"),
+                (actor, station) -> {
+                    actor.requireCurrent(tx);
+                    assertEquals(site,station);
+                    assertEquals(context.actor().accountId(),actor.accountId());
+                    var due = new PickupTeamReads.Task(id, now.minusSeconds(300), now, "UTC", 2);
+                    var later = new PickupTeamReads.Task(UUID.randomUUID(), now, now.plusSeconds(60), "UTC", 1);
+                    return new PickupTeamReads.Workload("DEMO",now,List.of(
+                            new PickupTeamReads.Member("Lan",List.of(due,later)),new PickupTeamReads.Member("Mai",List.of())));
+                });
+        var query = new MockHttpServletRequest();
+        query.addParameter("stationId",site.toString());
+        var result = endpoint.team(query);
+        assertFalse(active);
+        assertEquals(0,actions);
+        assertEquals("no-store",result.getHeaders().getCacheControl());
+        var team = result.getBody();
+        assertEquals(2,team.openCount());
+        assertEquals(1,team.overdueCount());
+        assertEquals(0,team.members().getLast().openCount());
+        var json = JsonMapper.builder().build().valueToTree(team);
+        assertEquals(Set.of("teamCode","members","openCount","overdueCount"),Set.copyOf(json.propertyNames()));
+        var member=json.path("members").get(0);
+        assertEquals(Set.of("displayName","tasks","openCount","overdueCount"),Set.copyOf(member.propertyNames()));
+        assertEquals(Set.of("assignmentId","slot","parcelCount"),Set.copyOf(member.path("tasks").get(0).propertyNames()));
+        assertFalse(json.toString().contains(site.toString()));
+        assertFalse(team.toString().contains("Lan"));
+        lateDenial = true;
+        rejects(503, () -> endpoint.team(query));
+    }
+
+    @Test void pickupTeamRejectsClientScopeSpoofingMissingIssuerAndExpiredLeader() {
+        var endpoint = new PickupTeamHttp(admission, () -> new StaffRequestContext.Request(context.requestId(),"test"),
+                (actor,station) -> { throw new CourierSites.ScopeChanged(); });
+        var query = new MockHttpServletRequest();
+        rejects(400, () -> endpoint.team(query));
+        query.addParameter("stationId",site.toString());
+        rejects(403, () -> endpoint.team(query));
+        var absent = new PickupTeamHttp(admission, () -> new StaffRequestContext.Request(context.requestId(),"test"),
+                (actor,station) -> null);
+        rejects(503, () -> absent.team(query));
+        for (var field : List.of("leader","member","teamCode","stationId","asOf","shift")) {
+            query.addParameter(field,id.toString());
+            rejects(400, () -> endpoint.team(query));
+            query.removeParameter(field);
+            query.setParameter("stationId",site.toString());
+        }
+        query.addHeader("Idempotency-Key",id.toString());
+        rejects(400, () -> endpoint.team(query));
+        denied=true;
+        rejects(401, () -> endpoint.team(query));
     }
 
     @Test void handoversUseOriginalCourierAndOnlyExposeVerifiedStationReceipt() {
