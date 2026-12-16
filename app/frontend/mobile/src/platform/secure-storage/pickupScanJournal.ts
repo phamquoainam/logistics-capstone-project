@@ -1,3 +1,4 @@
+import { fromByteArray, toByteArray } from 'base64-js';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { openDatabaseAsync } from 'expo-sqlite';
@@ -7,6 +8,15 @@ import { courierOrigin } from '../api/courierOrigin';
 import type { PickupOwner } from './courierPickupStorage';
 
 function unavailable(): never { throw new Error('PICKUP_QUEUE_UNAVAILABLE'); }
+
+// SDK 57 Android's fromCombined takes a native ByteArray. Keep the stored
+// base64 envelope unchanged and reject malformed encodings before decryption.
+function sealedBytes(encoded: string) {
+  if (typeof encoded !== 'string' || !encoded || encoded.length % 4 !== 0) unavailable();
+  const bytes = toByteArray(encoded);
+  if (fromByteArray(bytes) !== encoded) unavailable();
+  return bytes;
+}
 
 // SQLite only sees a scope digest and authenticated ciphertext. Take the writer
 // lock before key creation so a concurrent connection cannot replace a key.
@@ -34,7 +44,7 @@ async function change<T>(owner: PickupOwner, work: (rows: ScanEntry[]) => T) {
       }
       const key = await Crypto.AESEncryptionKey.import(secret, 'base64');
       const before = row.sealed === null ? '[]' : new TextDecoder().decode(
-        await Crypto.aesDecryptAsync(Crypto.AESSealedData.fromCombined(row.sealed), key, { additionalData }));
+        await Crypto.aesDecryptAsync(Crypto.AESSealedData.fromCombined(sealedBytes(row.sealed)), key, { additionalData }));
       const rows = JSON.parse(before);
       result = work(rows);
       const after = JSON.stringify(rows);
