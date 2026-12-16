@@ -142,8 +142,10 @@ theo vận đơn. Bước nộp quỹ, xác nhận, đối soát và chi trả c
 phải xác minh lại Courier, đúng trạm, phân công hiện hành, tập kiện, custody sau
 xuất và quyền với vận đơn trên cùng giao dịch. Chỉ chiếu cho ứng dụng số tiền
 bất biến, tiền tệ, phiên bản nghĩa vụ và phương thức được phép sau khi có
-quyết định disclosure. Không cho sửa số COD gốc. Chưa chọn mã quyền, phương
-thức thu, giới hạn số tiền, điều kiện giao nhiều kiện hoặc loại bằng chứng.
+quyết định disclosure. Không cho sửa số COD gốc. [Chính sách hiện hành](../../../specs/017-cod-collection-cashier-remittance/spec.md#thu-hộ-business-bằng-tiền-mặt-mô-phỏng)
+áp dụng cho Business Drop-off mới. Chỉ thu tiền mặt mô phỏng một lần khi cùng
+Courier giao đủ kiện trong cùng lần giao, có POD từng kiện và xác nhận tiền riêng.
+Chưa có quyền kỹ thuật triển khai nguồn ghi, cấp quyền hoặc mở phiên.
 
 | Fixture trước khi triển khai | Kết quả cần kiểm khi có thẩm quyền ghi |
 |---|---|
