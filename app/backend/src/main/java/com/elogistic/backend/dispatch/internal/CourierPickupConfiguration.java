@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -49,8 +50,9 @@ public class CourierPickupConfiguration {
     @Bean
     @ConditionalOnProperty(name = COMMAND, havingValue = "true")
     CourierPickupCommands courierPickupCommands(DataSource source, Environment env, PickupRequestReads orders,
-                                               PickupAssignmentHistory.Change lock, CarrierNetworkReads network,
-                                               PickupEligibility eligibility) {
+                                               @Qualifier("courierPickupLock") PickupAssignmentHistory.Change lock,
+                                               CarrierNetworkReads network,
+                                               @Qualifier("courierPickupEligibility") PickupEligibility eligibility) {
         String mode = env.getProperty("shipping.pilot.environment", "");
         var commands = new JdbcPickupStationCommands(source, mode, policy(env, mode, COMMAND),
                 lock, orders, network, eligibility);

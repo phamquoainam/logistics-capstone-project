@@ -2218,6 +2218,15 @@ REQUIRED[BASE + 'workflow.internal.CourierPickupConfigurationTests'] = [
     'liveFlagAndPolicyLossDenyBeforeReadingTasksOrResolvingKeys',
 ]
 
+REQUIRED[BASE + 'workflow.internal.web.PickupAssignmentHttpTests'] = [
+    'assignAndRecoverUseIdenticalSelectionAndOnlySubmitRecordsAction',
+    'admissionPrecedesInputAndLateRollbackSuppressesReceipt',
+    'rejectsExtraFieldsAndMalformedVersionsBeforeDispatch',
+    'lookupCannotSupplyBodyExtraFlagsOrAmbiguousIdentifiers',
+    'conflictScopeAndUnverifiedSourceRemainDistinct',
+    'bothPickupAudiencesCanStartWithoutSharingEligibilityOrPublishingStationCommands',
+]
+
 REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
     'listUsesCurrentCourierWithoutAddressOrShipmentAndRechecksLateRollback',
     'listRejectsForgedScopeDuplicateParametersAndInvalidCursors',

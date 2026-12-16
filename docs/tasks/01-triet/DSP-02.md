@@ -111,6 +111,31 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Phân công lần đầu và tra biên nhận qua Operations
+
+Triết · SOURCE/TEST LOCAL/TEST. [Hợp đồng](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7769978562)
+và [phân công kiểm soát đường dẫn](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770025614).
+GET và POST dùng phiên Operations hiện hành, SITE_READ, PICKUP_ASSIGNMENT_READ
+và PICKUP_ASSIGNMENT_WRITE cùng Station. Dùng cấu hình Booking và môi trường
+Operations trùng khớp. `shipping.pilot.pickup-assignment-enabled` mặc định tắt.
+Lịch Courier là nguồn riêng, không suy ra từ dữ liệu demo. Không có lịch hợp lệ
+thì chặn lệnh mới. Khôi phục biên nhận đã commit không cần lịch còn mở.
+
+- POST `/api/v1/ops/sites/{siteId}/pickup-requests/{requestId}/assignments`
+  cần CSRF, If-Match là phiên bản request, Idempotency-Key và JSON chỉ chứa
+  stationVersion, courierId.
+- GET thêm `/commands/{operationKey}` vào đường dẫn trên, cùng If-Match và
+  hai tham số stationVersion, courierId. Không nhận body hay Idempotency-Key.
+- Trả biên nhận gốc sau commit với no-store. Sai phiên bản request trả 412,
+  khóa xung đột trả 409, khóa đã xác minh chưa dùng trả 404 khi tra cứu.
+  Nguồn chưa xác minh trả 503. Không thay đổi người giữ kiện.
+
+305/305 Java gồm 6 ca API và cấu hình, 9 PostgreSQL, 24 kiến trúc. 8/8 kiểm
+tra danh mục. Sáu ca mới dùng đầu vào kiểm thử, chưa chứng minh bộ lọc HTTP
+hay ghi phân công thật. [L010](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7769976359)
+đã có bộ thử quyền riêng. [Địa chỉ rút gọn](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7769987296)
+chỉ dành cho danh sách chưa phân công, chưa tích hợp nguồn Orders.
+
 ### Đăng ký lịch sử phân công cho Booking
 
 Triết phụ trách Dispatch V89. `PickupAssignmentHistoryConfiguration` cung cấp một

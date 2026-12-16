@@ -105,6 +105,12 @@ public final class JdbcPickupStationCommands implements CourierPickupReads, Cour
         return stations.operations(ops, station.id(), op, (resource, actor, scope) -> {
             var session = session(ops, resource, actor, scope, op, station, request, Purpose.ASSIGNMENT);
             return orders.currentForAssignment(session, request, view -> {
+                view.requireCurrent(resource);
+                if (view.result() == Unavailable.STALE)
+                    throw new PickupAssignmentCommands.Rejected(PickupAssignmentCommands.Code.PRECONDITION_STALE);
+                if (view.result() instanceof Cancelled)
+                    throw new PickupAssignmentCommands.Rejected(PickupAssignmentCommands.Code.STATE_CONFLICT);
+                if (!(view.result() instanceof Current)) throw new IllegalStateException("PICKUP_ASSIGNMENT_UNAVAILABLE");
                 var load = Load.resolve(view, resource, station, request);
                 var choice = new Choice(actor, station.id(), courier, load.selected.snapshot());
                 var result = work.apply(new Dispatcher(session, load, choice));
