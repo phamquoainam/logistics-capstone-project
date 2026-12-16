@@ -151,7 +151,34 @@ lựa chọn cùng ràng buộc người tạo, tổ chức, kho, bản nháp v�
 toàn bộ kiện và kiểm V69 trước khi gọi V71 và lịch sử phân công Pickup trong
 cùng giao dịch. Không gọi thêm initializer Drop-off. Lỗi ở bất kỳ bước nào
 phải rollback cả Booking. Replay chỉ lấy biên nhận gốc sau khi kiểm quyền.
-Phần này chưa được bật trên đường HTTP hoặc dùng để xét đủ điều kiện giao.
+<a id="pickup-sender-http"></a>
+#### Báo giá và đặt lấy hàng qua Customer Portal
+
+Dùng lại hai controller [Personal](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/PilotShippingHttp.java)
+và [Business](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/BusinessShippingHttp.java).
+POST báo giá giữ nguyên ba trường Drop-off. Để chọn Pickup, gửi thêm đúng
+`pickup: {slotId, slotVersion}` trên chính bản nháp đã xác nhận địa chỉ.
+Thiếu một trường, truyền null, phiên bản không nguyên dương, thêm Station,
+giá hoặc trường lạ đều bị từ chối. Máy chủ lấy tuyến theo vùng gửi và vùng
+nhận đã chọn trong danh mục hiện hành. Quyền theo bản nháp, tổ chức và kho
+được kiểm tra trên giao dịch của người gửi. Chỉ người tạo báo giá Business
+được dùng báo giá đó để đặt đơn.
+
+POST Booking vẫn chỉ nhận `quoteId`, cùng If-Match và khóa thao tác gốc.
+Đọc receipt trước khi xét sức chứa. Đơn mới kiểm lại bản nháp, báo giá, tuyến
+và lịch. Phản hồi báo giá và vận đơn Pickup có thêm nhóm `pickup` gồm
+`startsAt`, `endsAt`, `zoneId`, `surchargeVnd` đã chốt. Không trả khóa nội bộ
+của Station, Coverage hoặc policy. Từ chối hết chỗ với 409
+`PICKUP_SLOT_UNAVAILABLE`. Thiếu nguồn lịch hoặc workflow trả 503
+`PICKUP_UNAVAILABLE`. Booking không xác nhận phân công, nhận hàng hay custody.
+
+Cấu hình SOURCE/TEST mặc định tắt. `shipping.pilot.pickup-enabled` yêu cầu
+customer + identity, LOCAL/TEST SANDBOX cùng môi trường với Network, V69/V71,
+nguồn lịch V88 và đúng một `PickupAssignmentHistory.Factory` của Dispatch V89.
+Dưới `shipping.pilot`, cấu hình tường minh `pickup-policy-version`,
+`pickup-tariff-version`, `pickup-effective-from`, `pickup-effective-to` (UTC)
+và `pickup-surcharge-vnd`. V88 chỉ nhận 0 VND. Không suy ra 0 khi thiếu cấu hình.
+Các cờ cho Courier và Station độc lập. Chưa cấp quyền kích hoạt target chung.
 
 <a id="pickup-assigned-load"></a>
 #### DSP-02 · kiểm tải lịch Courier

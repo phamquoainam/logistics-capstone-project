@@ -1,0 +1,59 @@
+package com.elogistic.backend.workflow.internal.web;
+
+import com.elogistic.backend.pricing.api.PickupSelection;
+import com.elogistic.backend.pricing.api.PilotQuotes;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PickupShippingTests {
+    private final JsonMapper mapper = JsonMapper.builder().build();
+    private final UUID id = UUID.randomUUID();
+
+    private PickupSelection.Choice parse(String addition) {
+        return PickupShipping.choice(mapper.readTree("{\"originCode\":\"A\",\"destinationCode\":\"B\","
+                + "\"ordinaryGoodsConfirmed\":true" + addition + "}"));
+    }
+
+    @Test void exactSlotChoiceDistinguishesPickupFromLegacyDropOff() {
+        assertNull(parse(""));
+        String json = mapper.writeValueAsString(Map.of("slotId", id, "slotVersion", 2));
+        assertEquals(new PickupSelection.Choice(id,2),parse(",\"pickup\":"+json));
+        var catalog = new PilotQuotes.Route("dataset","A","B","INTRA","station");
+        assertNull(PickupShipping.route(catalog).dropOffCode());
+        assertEquals("station",catalog.dropOffCode());
+        assertFalse(PickupShipping.validShape(mapper.readTree("{\"quoteId\":\"id\",\"pickup\":"+json+"}"),
+                Set.of("quoteId")));
+    }
+
+    @Test void invalidOrCallerPricedSelectionsCannotFallBackToDropOff() {
+        for (String extra : new String[]{",\"slotId\":\"bad\"",",\"pickup\":null",",\"pickup\":{}",
+                ",\"pickup\":{\"slotId\":\""+id+"\",\"slotVersion\":1,\"stationId\":\""+id+"\"}",
+                ",\"pickup\":{\"slotId\":\""+id+"\",\"slotVersion\":1,\"surchargeVnd\":0}"})
+            assertEquals(400,assertThrows(CustomerProfileHttp.HttpProblem.class,() -> parse(extra)).status);
+        for (String bad : new String[]{"0","-1","1.0","\"1\"","9007199254740992","null","true"})
+            assertThrows(CustomerProfileHttp.HttpProblem.class,
+                    () -> parse(",\"pickup\":{\"slotId\":\""+id+"\",\"slotVersion\":"+bad+"}"));
+    }
+
+    @Test void quoteResponsesHideRoutingProofAndFailuresDoNotExposeInternalData() {
+        var now=Instant.EPOCH;
+        var quote=Map.of("example","value");
+        assertEquals(Set.of("quote","usable","serverTime"),PickupShipping.quoteView(quote,null,true,now).keySet());
+        var selected = new PickupSelection(id,1,"TEST","A","ROAD_STANDARD","UTC",
+                "2027-01-01T00:00:00.000000Z","2027-01-01T01:00:00.000000Z",UUID.randomUUID(),3,
+                UUID.randomUUID(),7,"policy",0L);
+        assertEquals(Set.of("startsAt","endsAt","zoneId","surchargeVnd"),PickupShipping.summary(selected).keySet());
+        assertEquals(503,assertThrows(CustomerProfileHttp.HttpProblem.class,() -> PickupShipping.require(null)).status);
+        assertEquals(409,assertThrows(CustomerProfileHttp.HttpProblem.class,() ->
+                PickupShipping.execute(() -> { throw new IllegalStateException("PICKUP_SLOT_UNAVAILABLE"); })).status);
+        var error = assertThrows(CustomerProfileHttp.HttpProblem.class,() ->
+                PickupShipping.execute(() -> { throw new IllegalStateException("PICKUP_OFFER_UNAVAILABLE"); }));
+        assertEquals("PICKUP_UNAVAILABLE",error.getMessage());
+        assertThrows(SecurityException.class,() -> PickupShipping.execute(() -> { throw new SecurityException(); }));
+    }
+}

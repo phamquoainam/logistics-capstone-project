@@ -1143,6 +1143,15 @@ REQUIRED[BASE + 'workflow.internal.FreshPickupBookingTests'] = [
     'dispatchCannotKeepTheBookingProofOrUseItForAnotherSnapshot',
     'dispatchChecksStayOnTheIssuingThreadAndPhysicalResource',
 ]
+REQUIRED[BASE + 'pricing.internal.PickupPolicyConfigurationTests'] = [
+    'noImplicitFreeRateOrUnboundedValidity',
+    'missingPrerequisiteOrMixedEnvironmentCannotEnablePickup',
+]
+REQUIRED[BASE + 'workflow.internal.web.PickupShippingTests'] = [
+    'exactSlotChoiceDistinguishesPickupFromLegacyDropOff',
+    'invalidOrCallerPricedSelectionsCannotFallBackToDropOff',
+    'quoteResponsesHideRoutingProofAndFailuresDoNotExposeInternalData',
+]
 REQUIRED[BASE + 'workflow.internal.PickupSlotSelectionTests'] = [
     'pricingUsesTheLockedServerSlotAndRequiresVacancy',
     'lockedOfferBindsFullStationSetAndSlotRevision',

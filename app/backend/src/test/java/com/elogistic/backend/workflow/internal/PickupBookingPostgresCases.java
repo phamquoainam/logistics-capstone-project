@@ -1,6 +1,14 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
+import com.elogistic.backend.identity.api.customer.CustomerAdmission;
+import com.elogistic.backend.identity.api.customer.CustomerRequestContext;
+import com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage;
+import com.elogistic.backend.workflow.internal.web.BusinessPreparationHttp;
+import com.elogistic.backend.workflow.internal.web.BusinessShippingHttp;
+import com.elogistic.backend.workflow.internal.web.PilotShippingHttp;
+import org.springframework.mock.web.MockHttpServletRequest;
+import tools.jackson.databind.json.JsonMapper;
 import com.elogistic.backend.dispatch.internal.infrastructure.*;
 import com.elogistic.backend.finance.internal.infrastructure.*;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.BookedService;
@@ -107,41 +115,24 @@ public final class PickupBookingPostgresCases {
         };
     }
 
-    private class Sender implements PickupBookingWorkflow.Sender {
+    private final class Personal implements ShippingDrafts.Access, BusinessWorkspaces.Access, PilotQuotes.Access {
         final UUID request = randomUUID();
-        public void requireCurrent(Object resource) {
-            assertNotNull(resource);
-            assertSame(TransactionSynchronizationManager.getResource(source),resource);
-        }
-        public void requireNetworkFacts() { assertTrue(TransactionSynchronizationManager.hasResource(source)); }
-        public void requireSlot(Object resource, BookedService current, UUID slot, long version) {
-            requireCurrent(resource);
-            assertEquals(service,current);
-            assertEquals(choice,new PickupSelection.Choice(slot,version));
-        }
-        public BookedService requireRoute(Object resource, Ref draft, PilotQuotes.Route selected) {
-            requireCurrent(resource);
-            assertEquals(route,selected);
-            assertNotNull(draft);
-            return service;
-        }
         public UUID requestId() { return request; }
-        public void requireCurrent() { requireNetworkFacts(); }
+        public void requireCurrent() { assertTrue(TransactionSynchronizationManager.hasResource(source)); }
         public void meaningfulAction() { requireCurrent(); }
-    }
-
-    private final class Personal extends Sender implements PickupBookingWorkflow.Personal, BusinessWorkspaces.Access {
         public UUID accountId() { return customer; }
         public boolean eligibleAccount(UUID account) { return customer.equals(account); }
     }
 
-    private final class Business extends Sender implements PickupBookingWorkflow.Business, BusinessPreparations.Access {
+    private final class Business implements BusinessPreparations.Access, BusinessQuotes.Access {
+        final UUID request = randomUUID();
         final BusinessWorkspaces.Scope scope;
         Business(BusinessWorkspaces.Scope scope) { this.scope = scope; }
+        public UUID requestId() { return request; }
         public BusinessWorkspaces.Scope scope() { return scope; }
         public UUID actorAccountId() { return customer; }
         public UUID organizationId() { return organization; }
-        public BusinessPreparations.Access preparation() { return this; }
+        public void meaningfulAction() { requireCurrent(); }
         public void requireCurrent() { scope.requireCurrent(); }
         public void requirePermission(String permission, UUID facility) {
             requireCurrent();
@@ -157,6 +148,75 @@ public final class PickupBookingPostgresCases {
 
     private record Operation(Ref draft, UUID quote, UUID key) {}
 
+    // Controller integration with an isolated authenticated-subject fixture. Not an HTTPS or IAM acceptance.
+    private final class Admission implements CustomerAdmission {
+        private Context active;
+        public <T> T execute(String ignored, UUID request, Set<UUID> references, Function<Context,T> work) {
+            assertNull(active);
+            assertTrue(Set.of(customer).containsAll(references));
+            return tx.execute(status -> {
+                var subject = new Subject(customer,"Sender","sender@example.invalid",1,true);
+                active = new Context(request,randomUUID(),subject,Map.of(customer,subject));
+                try { return work.apply(active); }
+                finally { active = null; }
+            });
+        }
+        public void requireCurrent(Context context) {
+            assertNotNull(active);
+            assertSame(active,context);
+            assertTrue(TransactionSynchronizationManager.hasResource(source));
+        }
+        public void meaningfulAction(Context context) { requireCurrent(context); }
+    }
+
+    private static <T> T invoke(java.util.concurrent.Callable<T> operation) {
+        try { return operation.call(); }
+        catch (RuntimeException failure) { throw failure; }
+        catch (Exception failure) { throw new AssertionError(failure); }
+    }
+
+    private final JsonMapper mapper = JsonMapper.builder().build();
+
+    private MockHttpServletRequest command(UUID key, Ref draft, Object payload) {
+        var request = new MockHttpServletRequest("POST","/");
+        request.addHeader("Idempotency-Key",key.toString());
+        request.addHeader("If-Match","\"v"+draft.version()+"\"");
+        request.setContentType("application/json");
+        request.setContent(mapper.writeValueAsBytes(payload));
+        return request;
+    }
+
+    private MockHttpServletRequest quoteRequest(UUID key, Ref draft) {
+        return command(key,draft,Map.of("originCode",route.originCode(),"destinationCode",route.destinationCode(),
+                "ordinaryGoodsConfirmed",true,"pickup",choice));
+    }
+
+    private void assertProjection(Map<String,Object> body) {
+        assertEquals(Set.of("startsAt","endsAt","zoneId","surchargeVnd"),((Map<?,?>)body.get("pickup")).keySet());
+        String serialized = mapper.writeValueAsString(body);
+        for (String forbidden : List.of("pickupSelection","slotId","stationId","coverageId","stationVersion","slotVersion"))
+            assertFalse(serialized.contains(forbidden),forbidden);
+    }
+
+    private PilotShippingHttp personalHttp(PilotQuotes quotes) {
+        var user = new Admission();
+        var http = new PilotShippingHttp(user, () -> new CustomerRequestContext.Request(randomUUID(),"fixture"),
+                new ShippingDraftApplication(drafts,new ProtectedShippingDraftFingerprints(keys,"v1"),clock),
+                new JdbcPilotCoverage(source,user,clock),quotes,personal,null,obligations,clock);
+        http.pickup(workflow);
+        return http;
+    }
+
+    private BusinessShippingHttp businessHttp(BusinessQuotes quotes) {
+        var user = new Admission();
+        var admission = new BusinessPreparationHttp(user, () -> new CustomerRequestContext.Request(randomUUID(),"fixture"),
+                workspaces,preparations,null);
+        var http = new BusinessShippingHttp(admission,preparations,quotes,business,commercial,
+                new JdbcPilotCoverage(source,user,clock),clock,null);
+        http.pickup(workflow);
+        return http;
+    }
+
     private Operation preparePersonal() {
         var actor = new Personal();
         var draft = new ShippingDraftApplication(drafts,new ProtectedShippingDraftFingerprints(keys,"v1"),clock)
@@ -165,8 +225,15 @@ public final class PickupBookingPostgresCases {
         var quotes = new PilotQuoteApplication(store,clock,true,policy());
         var request = new PilotQuotes.Request(draft.id(),draft.version(),route,facts,true,choice);
         var key = randomUUID();
-        var access = workflow.pricing(actor,ref);
-        var quote = quotes.create(access,request,key);
+        var access = workflow.pricing(actor,draft,route,choice);
+        var other = new PickupSelection.Choice(randomUUID(),choice.slotVersion());
+        assertEquals(PilotQuoteFailure.Code.RESOURCE_NOT_FOUND,assertThrows(PilotQuoteFailure.class,() ->
+                access.requirePickup(route,other)).code());
+        var http = personalHttp(quotes);
+        var result = invoke(() -> http.quote(draft.id().toString(),quoteRequest(key,ref))).getBody();
+        assertProjection(result);
+        assertEquals(true,result.get("usable"));
+        var quote = (PilotQuotes.Quote)result.get("quote");
         assertEquals(quote,quotes.create(access,request,key));
         assertEquals(PilotQuoteFailure.Code.IDEMPOTENCY_CONFLICT,assertThrows(PilotQuoteFailure.class,() ->
                 quotes.create(access,new PilotQuotes.Request(draft.id(),draft.version(),route,facts,true,
@@ -174,9 +241,12 @@ public final class PickupBookingPostgresCases {
         return new Operation(ref,quote.id(),randomUUID());
     }
 
-    private PilotShipments.Shipment bookPersonal(Operation op) {
-        return tx.execute(s -> workflow.personal(new Personal(),op.draft(),op.quote(),op.key(),
-                new PilotQuoteApplication(store,clock,true,policy()),personal,obligations));
+    private PilotShipments.Shipment bookPersonal(Operation op) throws Exception {
+        var http = personalHttp(new PilotQuoteApplication(store,clock,true,tx.execute(s -> policy())));
+        var response = http.book(op.draft().id().toString(),command(op.key(),op.draft(),Map.of("quoteId",op.quote())));
+        assertEquals(201,response.getStatusCode().value());
+        assertProjection(response.getBody());
+        return (PilotShipments.Shipment) response.getBody().get("shipment");
     }
 
     private <T> T scoped(Function<Business,T> work) {
@@ -189,16 +259,26 @@ public final class PickupBookingPostgresCases {
         var ref = new Ref(draft.id(),draft.version());
         var quotes = new JdbcBusinessQuotes(source,store,clock,true,policy());
         var request = new BusinessQuotes.Request(draft.id(),draft.version(),null,route,facts,true,choice);
-        var access = workflow.pricing(actor,ref);
+        var access = workflow.pricing(actor,draft,route,choice);
+        assertEquals(PilotQuoteFailure.Code.RESOURCE_NOT_FOUND,assertThrows(PilotQuoteFailure.class,() ->
+                access.requirePermission("shipment.quote",randomUUID())).code());
         var key = randomUUID();
-        var quote = quotes.create(access,request,key);
+        var http = businessHttp(quotes);
+        var result = invoke(() -> http.quote(organization.toString(),draft.id().toString(),quoteRequest(key,ref))).getBody();
+        assertProjection(result);
+        assertEquals(true,result.get("usable"));
+        var quote = (BusinessQuotes.Quote)result.get("quote");
         assertEquals(quote,quotes.create(access,request,key));
         return new Operation(ref,quote.id(),randomUUID());
     }
 
-    private BusinessShipments.Shipment bookBusiness(Operation op) {
-        return scoped(actor -> workflow.business(actor,op.draft(),op.quote(),op.key(),
-                new JdbcBusinessQuotes(source,store,clock,true,policy()),business,commercial));
+    private BusinessShipments.Shipment bookBusiness(Operation op) throws Exception {
+        var http = businessHttp(new JdbcBusinessQuotes(source,store,clock,true,tx.execute(s -> policy())));
+        var response = http.book(organization.toString(),op.draft().id().toString(),
+                command(op.key(),op.draft(),Map.of("quoteId",op.quote())));
+        assertEquals(201,response.getStatusCode().value());
+        assertProjection(response.getBody());
+        return (BusinessShipments.Shipment) response.getBody().get("shipment");
     }
 
     private void verifyCount(int count) {
@@ -247,7 +327,7 @@ public final class PickupBookingPostgresCases {
                 ready.countDown();
                 assertTrue(go.await(10,TimeUnit.SECONDS));
                 try { return bookBusiness(op); }
-                catch (IllegalStateException denied) {
+                catch (RuntimeException denied) {
                     assertEquals("PICKUP_SLOT_UNAVAILABLE",denied.getMessage());
                     return null;
                 }
@@ -263,7 +343,7 @@ public final class PickupBookingPostgresCases {
         }
         verifyCount(2);
         assertEquals(first,bookPersonal(personalOp));
-        assertEquals("PICKUP_SLOT_UNAVAILABLE",assertThrows(IllegalStateException.class,
+        assertEquals("PICKUP_SLOT_UNAVAILABLE",assertThrows(RuntimeException.class,
                 () -> tx.execute(s -> preparePersonal())).getMessage());
         verifyCount(2);
     }

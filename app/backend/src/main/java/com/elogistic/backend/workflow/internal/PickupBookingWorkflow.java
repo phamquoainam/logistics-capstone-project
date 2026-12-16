@@ -25,8 +25,12 @@ import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Joins the sender transaction. No automatic registration or independent authority. */
-final class PickupBookingWorkflow {
+/** Only enabled with all owning sources present. Joins the current sender transaction. */
+@org.springframework.stereotype.Component
+@org.springframework.context.annotation.Profile("customer & identity")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+        name="shipping.pilot.pickup-enabled", havingValue="true")
+public final class PickupBookingWorkflow {
     /** The issuer verifies the current sender, service, exact preparation and authorized
      * origin/destination under live Identity and Merchant scope. Retain private checks to commit. */
     interface Sender extends OperationsCoverageReads.PickupAccess, CarrierNetworkReads.Access {
@@ -54,6 +58,37 @@ final class PickupBookingWorkflow {
         this.requests = Objects.requireNonNull(requests);
         this.delivery = Objects.requireNonNull(delivery);
         this.history = Objects.requireNonNull(history);
+    }
+
+    public PilotQuotes.Access pricing(ShippingDrafts.Access actor, ShippingDrafts.Draft draft,
+                                      PilotQuotes.Route route, PickupSelection.Choice choice) {
+        return pricing(new PickupSender.Personal(source, actor, draft, route, choice), new Ref(draft.id(), draft.version()));
+    }
+
+    public BusinessQuotes.Access pricing(BusinessPreparations.Access actor, BusinessPreparations.Draft draft,
+                                         PilotQuotes.Route route, PickupSelection.Choice choice) {
+        return pricing(new PickupSender.Business(source, actor, draft, route, choice, false), new Ref(draft.id(), draft.version()));
+    }
+
+    public PilotShipments.Shipment book(ShippingDrafts.Access actor, ShippingDrafts.Draft draft,
+                                       PilotQuotes.Route route, PilotQuotes.Quote selected, UUID key,
+                                       PilotQuotes quotes, PilotShipments shipments, PilotObligations finance) {
+        if (!draft.id().equals(selected.draftId()) || draft.version() != selected.draftVersion()
+                || !draft.accountId().equals(selected.accountId()) || !route.equals(selected.route())
+                || selected.pickupSelection() == null) throw unavailable();
+        var sender = new PickupSender.Personal(source, actor, draft, route, selected.pickupSelection().choice());
+        return personal(sender, new Ref(draft.id(), draft.version()), selected.id(), key, quotes, shipments, finance);
+    }
+
+    public BusinessShipments.Shipment book(BusinessPreparations.Access actor, BusinessPreparations.Draft draft,
+                                          PilotQuotes.Route route, BusinessQuotes.Quote selected, UUID key,
+                                          BusinessQuotes quotes, BusinessShipments shipments, BusinessObligations finance) {
+        if (!draft.id().equals(selected.preparationId()) || draft.version() != selected.preparationVersion()
+                || !draft.organizationId().equals(selected.organizationId()) || !Objects.equals(draft.facilityId(), selected.facilityId())
+                || !route.equals(selected.route()) || selected.pickupSelection() == null
+                || !actor.actorAccountId().equals(selected.creatorAccountId())) throw unavailable();
+        var sender = new PickupSender.Business(source, actor, draft, route, selected.pickupSelection().choice(), true);
+        return business(sender, new Ref(draft.id(), draft.version()), selected.id(), key, quotes, shipments, finance);
     }
 
     private final class Pricing implements PickupSelection.Access {
