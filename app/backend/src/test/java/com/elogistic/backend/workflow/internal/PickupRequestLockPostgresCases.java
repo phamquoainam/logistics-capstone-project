@@ -2,6 +2,7 @@ package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
 import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
+import com.elogistic.backend.dispatch.api.CourierPickupReads.NotFound;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupStationCommands;
@@ -103,9 +104,9 @@ public final class PickupRequestLockPostgresCases {
                     }));
         }
         transaction.executeWithoutResult(status -> {
-            assertThrows(ScopeChanged.class, () -> commands.detail(caller, assignment.id()));
-            assertThrows(ScopeChanged.class, () -> commands.recover(caller, assignment, key));
-            assertThrows(ScopeChanged.class, () -> commands.submit(caller, assignment, key, new Fail(Reason.INACCESSIBLE)));
+            assertThrows(NotFound.class, () -> commands.detail(caller, assignment.id()));
+            assertThrows(NotFound.class, () -> commands.recover(caller, assignment, key));
+            assertThrows(NotFound.class, () -> commands.submit(caller, assignment, key, new Fail(Reason.INACCESSIBLE)));
             assertTrue(attemptAvailable(actor, key));
             assertTrue(available(request, false));
             policy.set(java.util.Optional.empty());

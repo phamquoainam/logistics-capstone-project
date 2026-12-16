@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
+import com.elogistic.backend.dispatch.api.CourierPickupReads;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Choice;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
@@ -16,7 +17,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** V89 immutable ASSIGN. Address is confined to one live detail response. */
-public final class JdbcPickupTask {
+public final class JdbcPickupTask implements CourierPickupReads {
     private final DataSource source;
     private final String environment;
     private final JdbcStationReceivingScope stations;
@@ -33,16 +34,6 @@ public final class JdbcPickupTask {
         this.policy = policy;
         jdbc = new JdbcTemplate(source);
         jdbc.setQueryTimeout(5);
-    }
-
-    public record Parcel(UUID parcelId, UUID scanId) {}
-    public record Detail(Ref assignment, UUID stationId, UUID shipmentId, Slot slot,
-                         List<Parcel> parcels, PickupAddress pickupAddress) {
-        public Detail {
-            parcels = List.copyOf(parcels);
-            Objects.requireNonNull(pickupAddress);
-        }
-        @Override public String toString() { return "PickupDetail[redacted]"; }
     }
 
     record Locator(UUID courier, UUID dispatcher, Ref assignment, Ref request, Ref station,
@@ -88,11 +79,12 @@ public final class JdbcPickupTask {
                 """, (r,n) -> new Locator(actor, r.getObject(1, UUID.class), new Ref(id, r.getLong(2)),
                         new Ref(r.getObject(3, UUID.class), r.getLong(4)), new Ref(r.getObject(5, UUID.class), r.getLong(6)),
                         r.getObject(7, UUID.class), HexFormat.of().formatHex(r.getBytes(8))), id, actor);
+        if (rows.isEmpty()) throw new NotFound();
         if (rows.size() != 1) throw new ScopeChanged();
         return rows.getFirst();
     }
 
-    Detail detail(CourierAccess access, UUID id) {
+    @Override public Detail detail(CourierAccess access, UUID id) {
         var locator = locate(access, id);
         var op = Operation.PICKUP_TASK_READ;
         return stations.pickupTask(access, locator.station.id(), op, (resource, actor, scope) -> {

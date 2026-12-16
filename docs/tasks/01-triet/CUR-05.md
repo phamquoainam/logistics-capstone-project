@@ -156,6 +156,14 @@ Sau khi mở lại, [Orders](https://github.com/phamquoainam/logistics-capstone-
 
 Đã kiểm trên Java với kho lệnh thử. [Khóa request](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7761300709) đã kiểm riêng trên PostgreSQL 18. Còn tích hợp giao dịch V88, V89 và kiểm đồng thời trên nghiệp vụ thật, API và Android.
 
+### Đọc chi tiết qua HTTP và Mobile
+
+Triết · 16/12 · SOURCE/TEST. [CourierPickupHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierPickupHttp.java) dùng phiên Native hiện hành, trả GET chi tiết sau commit với Cache-Control no-store và ETag mạnh là phiên bản phân công. Cần profile customer và identity, `shipping.pilot.courier-pickup-read-enabled=true` cùng bean CourierPickupReads đã được cấp nguồn. Mặc định tắt. Chưa đăng ký bean hoặc bật cấu hình. Chỉ phản hồi chi tiết nhiệm vụ mở với state OPEN. Mã phân công không thuộc Courier trả 404, thiếu quyền trạm trả 403 và rollback sau khi dựng dữ liệu trả 503.
+
+[CourierPickupService](../../../app/frontend/mobile/src/features/pickup/courierPickupService.ts) đọc lại theo từng lần chọn. Loại bỏ phản hồi đến muộn sau khi đóng, đổi nhiệm vụ, đổi tài khoản, mất quyền tại trạm hoặc đăng xuất, kể cả khi đã khôi phục phạm vi cũ. [Bộ đọc](../../../app/frontend/mobile/src/features/pickup/courierPickup.ts) kiểm quyền riêng tư qua cấu trúc đóng, đối chiếu phiên bản, trạm, khung giờ, số kiện và tính duy nhất của mã quét. Không đưa địa chỉ vào danh sách hay lưu thiết bị.
+
+[4 ca HTTP](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/web/CourierPickupHttpTests.java) trong 217/217 Java, gồm 8 PostgreSQL và 24 kiến trúc. Kiểm danh mục 8/8. Typecheck và ESLint đạt, [8 ca Pickup](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx) trong 362/362 Jest. HTTP và Mobile dùng đầu vào kiểm thử riêng. Còn nguồn Booking, quyền thật, danh sách, các lệnh, UI và APK trên cùng lô với OPS-10.
+
 ### Chi tiết nhiệm vụ đang mở
 
 Triết · 16/12 · PR144 · SOURCE/TEST. [JdbcPickupTask](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupTask.java) lấy Station và yêu cầu từ phân công đã commit của Courier trong phiên hiện hành. Kiểm SITE_READ và PICKUP_TASK_READ trước khi đọc Orders. [Nguồn địa chỉ của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7766228304) chỉ dùng trong chi tiết. Kiểm phiên bản, dấu băm và toàn bộ kiện dưới khóa. Từ chối khi đã COLLECT, FAIL hoặc có người giữ. Kiểm lại trước commit mà không giữ địa chỉ trong đối tượng kiểm tra. HTTP còn phải đặt no-store.

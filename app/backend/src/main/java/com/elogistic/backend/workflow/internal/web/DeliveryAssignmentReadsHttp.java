@@ -48,6 +48,9 @@ public final class DeliveryAssignmentReadsHttp {
         };
     }
     private DeliveryAssignments.CourierAccess access(CourierAdmission.Context context){
+        return courierAccess(courier, context);
+    }
+    static DeliveryAssignments.CourierAccess courierAccess(CourierAdmission courier, CourierAdmission.Context context){
         return new DeliveryAssignments.CourierAccess(){
             public UUID accountId(){courier.requireCurrent(context);return context.actor().accountId();}
             public UUID sessionId(){courier.requireCurrent(context);return context.sessionId();}
@@ -114,14 +117,14 @@ public final class DeliveryAssignmentReadsHttp {
         },failure.code().name());}
         catch(org.springframework.dao.DataAccessException|IllegalStateException failure){throw problem(503,"ASSIGNMENT_UNAVAILABLE");}
     }
-    private static void closed(HttpServletRequest http,Set<String> keys){
+    static void closed(HttpServletRequest http,Set<String> keys){
         try{
             if(!keys.containsAll(http.getParameterMap().keySet())
                 ||http.getParameterMap().values().stream().anyMatch(values->values.length!=1)
                 ||http.getHeader("Transfer-Encoding")!=null||http.getInputStream().read()!=-1)throw problem(400,"VALIDATION_FAILED");
         }catch(IOException failure){throw problem(503,"ASSIGNMENT_UNAVAILABLE");}
     }
-    private static UUID uuid(String value){
+    static UUID uuid(String value){
         try{var id=UUID.fromString(value);if(!id.toString().equals(value)||id.equals(new UUID(0,0)))throw new IllegalArgumentException();return id;}
         catch(IllegalArgumentException failure){throw problem(400,"VALIDATION_FAILED");}
     }

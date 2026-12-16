@@ -23,7 +23,7 @@ import java.util.function.Supplier;
 import javax.sql.DataSource;
 
 /** L010 in the caller's live Identity transaction. Only expose results after commit. */
-public final class JdbcPickupStationCommands {
+public final class JdbcPickupStationCommands implements CourierPickupReads {
     private final String environment;
     private final JdbcStationReceivingScope stations;
     private final PickupAssignmentHistory.Change change;
@@ -57,7 +57,7 @@ public final class JdbcPickupStationCommands {
         task = new JdbcPickupTask(source, environment, stations, orders, policy);
     }
 
-    public JdbcPickupTask.Detail detail(DeliveryAssignments.CourierAccess access, UUID assignmentId) {
+    @Override public Detail detail(DeliveryAssignments.CourierAccess access, UUID assignmentId) {
         return task.detail(access, assignmentId);
     }
 

@@ -2143,6 +2143,12 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupCollectionTests'] = 
     'proofBindsEachLabelToItsOwnParcelAndIgnoresOnlyOrdering',
     'failureBindsOriginalReasonCourierAttemptAndAssignmentWithoutSuccessEvidence',
 ]
+REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
+    'detailUsesLiveNativeIdentityAndOnlyReturnsApprovedFieldsAfterCommit',
+    'detailRejectsBodyQueryAndInvalidLocatorAfterSessionAdmission',
+    'foreignMissingAndRevokedTasksCannotDiscloseAnAddress',
+    'rollbackAfterProjectionCannotReturnPrivateDetail',
+]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupStationCommandsTests'] = [
     'rescheduledActionRetainsFirstBookingButUsesCurrentStationAndSlot',
     'wrongRevisionStationCancellationOrUnavailableNeverReadsTheHistoryAnchor',
