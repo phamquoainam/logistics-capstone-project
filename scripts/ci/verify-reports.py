@@ -953,6 +953,7 @@ REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
     'requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.PickupWorkforceGrantTests'] = [
+    'pickupTargetCannotBeReadWithAConstructedOpsContext',
     'pickupGrantIsOffByDefaultAndIndependentFromFinance',
     'dispatchRejectsDisabledCourierForeignEnvironmentAndUnboundedPickupGrant',
     'pickupReplayMustStillBelongToAnOperationsProfile',
@@ -1994,6 +1995,9 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
     'wrongActorStationOrTransactionCannotReadAndRevocationStopsProjection',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
+    'pickupAssigneeNeedsDispatcherWriteAndAllTargetGrantsAtTheSameStationVersion',
+    'pickupTargetRevocationIsRecheckedAfterDispatcherCallbackCloses',
+    'pickupAssignmentFailsClosedWhenTargetIsMissingOrIdentityDenies',
     'viewingPickupDoesNotAuthorizeScanConfirmationOrCommandRecovery',
     'pickupAssignmentAndCollectionGrantsCannotSubstituteForReceivingOrEachOther',
     'pickupCollectionHasIndependentOptInAndRechecksItAtCommit',

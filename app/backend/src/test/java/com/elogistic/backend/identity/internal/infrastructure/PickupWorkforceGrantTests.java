@@ -2,7 +2,11 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcWorkforceSiteAssignments;
+import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.StaffAdministration;
+import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
+import com.elogistic.backend.identity.internal.application.port.CustomerAccessVerifier;
+import com.elogistic.backend.identity.internal.application.port.CustomerRequestAdmission;
 import com.elogistic.backend.identity.api.WorkforceCommands;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -29,6 +33,20 @@ class PickupWorkforceGrantTests {
     private final UUID account = randomUUID(), site = randomUUID(), key = randomUUID();
     private final Instant start = Instant.parse("2026-12-16T00:00:00Z"), end = start.plusSeconds(60);
     private static final List<String> PICKUP = List.of("PICKUP_RECEIVING_READ", "PICKUP_RECEIVING_CONFIRM");
+
+    @Test void pickupTargetCannotBeReadWithAConstructedOpsContext() {
+        var verifier = mock(CustomerAccessVerifier.class);
+        var requests = mock(CustomerRequestAdmission.class);
+        var actor = new OperationalStaffAdmission.Subject(randomUUID(), "Ops", 1);
+        var invented = new OperationalStaffAdmission.Context(key, randomUUID(), actor);
+        for (var enabled : List.of(false, true)) {
+            var admission = new JdbcOperationalStaffAdmission(source, verifier, requests, java.time.Clock.systemUTC(), () -> enabled);
+            var denial = assertThrows(IdentityCommandFailure.class,
+                    () -> admission.requirePickupCourier(invented, new Object(), account));
+            assertEquals("SESSION_INVALID", denial.code().name());
+        }
+        verifyNoInteractions(source, verifier, requests);
+    }
 
     private WorkforceCommands.ScopeMutation intent(String permission) {
         return new WorkforceCommands.ScopeMutation(account, 1, "GRANT_SITE", site, null, permission,

@@ -6,6 +6,7 @@ import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Change;
+import com.elogistic.backend.dispatch.api.PickupDispatcher;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingInbox;
@@ -246,6 +247,36 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
         if (operation == null || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
         return with(ops, site, operation, (resource, station) ->
                 StationReceivingScope.ops(operation, environment, ops, resource, site, station), work);
+    }
+
+    /** Only for a new assignment. Never infer a schedule from these grants or re-authorize a historical receipt. */
+    public void requirePickupCourier(Object resource, StationReceivingScope dispatcher, CourierSites.Access access,
+                                     UUID site, long siteVersion, UUID courier) {
+        var original = physical(true);
+        try {
+            if (resource != original.holder() || dispatcher == null || courier == null
+                    || !(access instanceof PickupDispatcher ops))
+                throw new ScopeChanged();
+            var admitted = AdmissionKey.current(ops);
+            admitted.requireSame(ops, resource);
+            dispatcher.require(Operation.PICKUP_ASSIGNMENT_WRITE, admitted.actor(), site, siteVersion);
+            dispatcher.requireUnchanged(read(admitted.actor(), site));
+            var target = dispatcher.pickupAssignee(courier, read(courier, site));
+            ops.requirePickupCourier(resource, courier);
+            same(original);
+            admitted.requireSame(ops, resource);
+            target.accept(read(courier, site));
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly) throw new ScopeChanged();
+                    same(original);
+                    target.accept(read(courier, site));
+                }
+            });
+        } catch (RuntimeException | Error failure) {
+            original.holder().setRollbackOnly();
+            throw failure;
+        }
     }
 
     public <T> T pickupTask(DeliveryAssignments.CourierAccess courier, UUID site, Operation operation, Work<T> work) {

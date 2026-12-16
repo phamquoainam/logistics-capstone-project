@@ -72,6 +72,13 @@ public final class StationReceivingScope {
         return new StationReceivingScope(operation, environment, account(access, resource), site, station);
     }
 
+    /** A target is not a logged-in actor. Only an admitted dispatcher may verify the target's task grants. */
+    public java.util.function.Consumer<Station> pickupAssignee(UUID courier, Station station) {
+        if (operation != Operation.PICKUP_ASSIGNMENT_WRITE || actor.equals(courier)
+                || station == null || station.version() != version) throw new ScopeChanged();
+        return new StationReceivingScope(Operation.PICKUP_TASK_CONFIRM, environment, courier, site, station)::requireUnchanged;
+    }
+
     /** Site admission only. CUR-05 must still bind the current assignment to this Courier in the callback. */
     public static StationReceivingScope pickupTask(Operation operation, String environment,
                                                    DeliveryAssignments.CourierAccess access, Object resource,
