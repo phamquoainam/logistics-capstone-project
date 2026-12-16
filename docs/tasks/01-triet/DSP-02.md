@@ -115,7 +115,9 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 Triết · 16/12 · LOCAL/TEST SOURCE/TEST. [Web Dispatcher](../../../app/frontend/web/src/customer/StationPickupDispatch.tsx) chỉ hiển thị bộ lọc mã khi bật cả `VITE_PICKUP_DISPATCH=1` và `VITE_PICKUP_REQUEST_SEARCH=1`. Giữ mặc định tắt đến khi ghép [nguồn Orders của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7774383342). GET danh sách gửi thêm `requestId` là UUID đầy đủ, giữ ngày tại trạm và bỏ mốc phân trang. Không gửi mã sai, không nhận kết quả khác mã hoặc có trang tiếp. Giữ bộ lọc khi quay lại danh sách, xóa mã khi đổi trạm.
 
-TypeScript, ESLint phần thay đổi và 15/15 ca Web đạt. Edge dùng API mô phỏng ở 390 và 1280 px, đạt 21/21 khi bật và 19/19 khi tắt tìm mã. Bản thử Dispatch/API ngoài nhánh đạt 328/328 ca Java với chữ ký Orders tạm, chưa ghép implementation hoặc nghiệm thu truy vấn PostgreSQL. Không lọc cục bộ trên một trang rồi kết luận yêu cầu không tồn tại.
+TypeScript, ESLint phần thay đổi và 15/15 ca Web đạt. Edge dùng API mô phỏng ở 390 và 1280 px, đạt 21/21 khi bật và 19/19 khi tắt tìm mã.
+
+Đã ghép [API và JDBC Orders của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7774865579) vào Dispatch và HTTP. Lọc theo mã đầy đủ tại Station trước phân trang, cấm ghép cursor với mã. Xác minh lại quyền và ngày ngay cả với trang rỗng. Java 328/328, PostgreSQL 18 cô lập 1/1 qua controller và nguồn thật với phiên kiểm thử. Tìm đúng từng yêu cầu Personal và Business khi giới hạn một dòng, bao gồm dòng thứ hai, trả rỗng khi sai ngày hoặc không tồn tại. Hai cuộc đua đổi người với SCAN vẫn đạt. Không còn grant hiệu lực, container hoặc volume riêng. SHA-256 log PostgreSQL `6de4188f365ed8c2aadefdf344ca7685c1b813fe935a45f48be6ce8f30f2ed56`. Còn nghiệm thu Browser qua HTTPS và CI trên bản tích hợp.
 
 ### Đổi người và lượt quét đầu chạy đồng thời
 

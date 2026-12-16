@@ -26,7 +26,7 @@ import static com.elogistic.backend.workflow.internal.web.DeliveryAssignmentRead
 @ConditionalOnProperty(name = "shipping.pilot.pickup-assignment-enabled", havingValue = "true")
 public final class PickupPoolHttp {
     private static final String UNAVAILABLE = "PICKUP_POOL_UNAVAILABLE";
-    private static final Set<String> KEYS = Set.of("stationVersion", "date", "limit", "afterRecordedAt", "afterRequestId");
+    private static final Set<String> KEYS = Set.of("stationVersion", "date", "limit", "afterRecordedAt", "afterRequestId", "requestId");
     private final PickupPoolWorkflow workflow;
     private final StaffRequestContext requests;
 
@@ -113,7 +113,8 @@ public final class PickupPoolHttp {
             var after = time == null ? null : new PoolCursor(Instant.parse(time), uuid(id));
             if (after != null && !time.equals(after.recordedAt().toString())) throw problem(400, "VALIDATION_FAILED");
             return new Query(PickupAssignmentHttp.station(siteId, http.getParameter("stationVersion")),
-                    date == null ? null : LocalDate.parse(date), after, limit(http.getParameter("limit")));
+                    date == null ? null : LocalDate.parse(date), after, limit(http.getParameter("limit")),
+                    optional(http.getParameter("requestId")));
         } catch (IllegalArgumentException | DateTimeException invalid) {
             throw problem(400, "VALIDATION_FAILED");
         }

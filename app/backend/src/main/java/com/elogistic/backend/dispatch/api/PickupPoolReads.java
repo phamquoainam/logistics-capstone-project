@@ -11,11 +11,16 @@ import java.util.UUID;
 
 /** Open work at one admitted Station. A row is never authority to assign a Courier. */
 public interface PickupPoolReads {
-    record Query(Ref station, LocalDate date, PoolCursor after, int limit) {
+    record Query(Ref station, LocalDate date, PoolCursor after, int limit, UUID requestId) {
+        public Query(Ref station, LocalDate date, PoolCursor after, int limit) {
+            this(station, date, after, limit, null);
+        }
         public Query {
             Objects.requireNonNull(station);
-            if (limit < 1 || limit > 25) throw new IllegalArgumentException();
+            if (limit < 1 || limit > 25 || requestId != null && (after != null || requestId.equals(new UUID(0,0))))
+                throw new IllegalArgumentException();
         }
+        @Override public String toString() { return "PickupPoolQuery[redacted]"; }
     }
 
     record Row(Ref request, Slot slot, int parcelCount, PoolArea area) {

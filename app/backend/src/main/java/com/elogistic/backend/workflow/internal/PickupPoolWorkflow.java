@@ -28,7 +28,9 @@ public final class PickupPoolWorkflow {
             var page = pool.list(access, query);
             ops.requireCurrent(context);
             if (page == null || !query.station().equals(page.station()) || page.items().size() > query.limit()
-                    || page.next() != null && page.next().equals(query.after()))
+                    || page.next() != null && page.next().equals(query.after())
+                    || query.requestId() != null && (page.next() != null || page.items().size() > 1
+                        || page.items().stream().anyMatch(row -> !query.requestId().equals(row.request().id()))))
                 throw new IllegalStateException("PICKUP_POOL_UNAVAILABLE");
             return page;
         });

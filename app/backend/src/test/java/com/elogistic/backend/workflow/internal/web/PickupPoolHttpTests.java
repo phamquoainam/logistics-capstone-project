@@ -195,9 +195,36 @@ class PickupPoolHttpTests {
         assertFalse(body.toString().contains("Test locality"));
         assertFalse(page.toString().contains("Test province"));
         assertEquals(2,json.get("parcelCount").asInt());
+        var exact = query();
+        exact.addParameter("requestId",row.request().id().toString());
+        exact.addParameter("date","2026-12-16");
+        reject(503,exact); // A continuation is never valid for an exact match.
+        page = new Page(station,List.of(row),null);
+        assertEquals(1,http.list(site,exact).getBody().items().size());
+        assertEquals(row.request().id(),seen.requestId());
+        assertEquals(LocalDate.of(2026,12,16),seen.date());
+        assertFalse(seen.toString().contains(row.request().id().toString()));
+        var foreign = query();
+        foreign.addParameter("requestId",randomUUID().toString());
+        reject(503,foreign);
+        page = new Page(station,List.of(),null);
+        assertTrue(http.list(site,foreign).getBody().items().isEmpty());
     }
 
     @Test void closedQueryRejectsAmbiguityBeforeReadingAnyCandidate() {
+        for (var id : List.of("", "not-a-uuid", "00000000-0000-0000-0000-000000000000")) {
+            var invalid = query();
+            invalid.addParameter("requestId", id);
+            reject(400,invalid);
+        }
+        var duplicate = query();
+        duplicate.addParameter("requestId",site,site);
+        reject(400,duplicate);
+        var ambiguous = query();
+        ambiguous.addParameter("requestId",site);
+        ambiguous.addParameter("afterRecordedAt",at.toString());
+        ambiguous.addParameter("afterRequestId",after.requestId().toString());
+        reject(400,ambiguous);
         reject(400,new MockHttpServletRequest());
         for (var key : List.of("stationVersion","actorId","courierId","afterRecordedAt","afterRequestId","address")) {
             var input = query();

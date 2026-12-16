@@ -58,10 +58,12 @@ public final class JdbcPickupPool implements PickupPoolReads {
                 scope.require(op, actor, station.id(), station.version());
             };
             authorized.run();
-            var batch = orders.poolCandidates((physical, site) -> {
+            PoolAccess access = (physical, site) -> {
                 if (physical != resource || !station.id().equals(site)) throw new CourierSites.ScopeChanged();
                 authorized.run();
-            }, station.id(), query.after(), 25);
+            };
+            var batch = query.requestId() == null ? orders.poolCandidates(access, station.id(), query.after(), 25)
+                    : orders.poolCandidates(access, station.id(), null, 1, query.requestId());
             authorized.run();
             var page = window(query, batch, item -> inspect(item, resource, authorized));
             authorized.run();
@@ -254,6 +256,9 @@ public final class JdbcPickupPool implements PickupPoolReads {
 
     static Page window(Query query, PoolBatch batch, Function<PoolCandidate,Optional<Row>> projection) {
         if (batch == null || batch.items().size() > 25 || batch.hasMore() && batch.items().isEmpty())
+            throw unavailable();
+        if (query.requestId() != null && (batch.hasMore() || batch.items().size() > 1
+                || batch.items().stream().anyMatch(item -> !query.requestId().equals(item.request().id()))))
             throw unavailable();
         var cursor = query.after();
         var items = new ArrayList<Row>();

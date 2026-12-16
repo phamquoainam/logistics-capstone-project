@@ -130,6 +130,13 @@ class JdbcPickupPoolTests {
         var next = window(new Query(station, null, page.next(), 1), new PoolBatch(List.of(c), false), this::row);
         assertEquals(List.of(row(c).orElseThrow()), next.items());
         assertNull(next.next());
+        var exact = new Query(station, null, null, 1, b.request().id());
+        assertEquals(List.of(row(b).orElseThrow()), window(exact, new PoolBatch(List.of(b),false), this::row).items());
+        assertTrue(window(exact, new PoolBatch(List.of(),false), it -> fail()).items().isEmpty());
+        assertTrue(window(exact, new PoolBatch(List.of(b),false), it -> Optional.empty()).items().isEmpty());
+        assertThrows(IllegalStateException.class, () -> window(exact, new PoolBatch(List.of(b),true), it -> fail()));
+        assertThrows(IllegalStateException.class, () -> window(exact, new PoolBatch(List.of(a),false), it -> fail()));
+        assertThrows(IllegalStateException.class, () -> window(exact, new PoolBatch(List.of(b,a),false), it -> fail()));
     }
 
     @Test void stationDateUsesLocalDayAndEmptyWindowRetainsContinuation() {
