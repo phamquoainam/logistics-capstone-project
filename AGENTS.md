@@ -14,6 +14,13 @@ Dự án đồ án 3 thành viên, phát triển theo SDD và Milestone-first Ta
 
 Đọc [Task Directory](docs/tasks/README.md), [Workflow](docs/tasks/WORKFLOW.md), [UX/UI Standards](docs/tasks/UX-UI-STANDARDS.md), [Runtime Testing](docs/tasks/RUNTIME-TESTING.md), [Contracts](docs/tasks/CONTRACTS.md), [Task Mapping](docs/tasks/TASK-MAPPING.md) và toàn bộ file task tương ứng trước khi triển khai. Khi resume, đối chiếu các thay đổi tài liệu và checkpoint; không audit lại phần không đổi.
 
+Khi làm hoặc tiếp tục task về tài khoản, ủy quyền, UI/API theo vai trò, tuyến, giá
+hoặc dữ liệu demo, Nam, Hoàng và Triết đọc phần liên quan trong [ma trận vai trò và
+vòng đời quyền](docs/portal/role-scenarios.md) và [hướng dẫn demo LOCAL/TEST](docs/runbooks/roles-demo.md).
+Đối chiếu actor, workspace, phạm vi, tài nguyên, trạng thái, ca cho phép, từ chối và thu
+hồi trên UI và API. Mã R và dữ liệu mẫu không cấp quyền. Khi resume chỉ kiểm phần
+thay đổi, giữ evidence hợp lệ và cập nhật task hoặc PR hiện có.
+
 **MASTER UX/UI QUALITY LOCK — bắt buộc cho Nam, Hoàng và Triết:** tuân thủ đầy đủ
 [UX/UI Standards](docs/tasks/UX-UI-STANDARDS.md) cho Customer (Personal/Business),
 Carrier Operations, Carrier Business & Finance, Administration Console và Courier

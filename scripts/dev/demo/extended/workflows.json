@@ -1,0 +1,205 @@
+{
+  "format_version": 2,
+  "namespace": "argopost-network-v2",
+  "mode": "PLAN_ONLY",
+  "additional_flows": [
+    {
+      "id": "application",
+      "tasks": [
+        "MER-01",
+        "MER-02"
+      ],
+      "actor_hint": "bao",
+      "action": "Bảo đăng ký Shop Nắng Mai, dừng ở hàng đợi. Trên hồ sơ thử khác, đối chiếu yêu cầu bổ sung và duyệt. Không tự duyệt."
+    },
+    {
+      "id": "staff",
+      "tasks": [
+        "IAM-01",
+        "IAM-02",
+        "MER-03"
+      ],
+      "actor_hint": "linh",
+      "action": "Mời và đổi phạm vi nhân viên. Dùng người đủ quyền của hãng để làm riêng ca cấp quyền và thu hồi Staff theo tài liệu 08."
+    },
+    {
+      "id": "profile",
+      "tasks": [
+        "CUS-01",
+        "CUS-02"
+      ],
+      "actor_hint": "linh",
+      "action": "Lưu hai địa chỉ thử thuộc vùng SG, đặt địa chỉ mặc định. Chuyển Personal → A → B rồi kiểm tra cô lập."
+    },
+    {
+      "id": "partner",
+      "tasks": [
+        "OPS-12"
+      ],
+      "actor_hint": "agent-vt",
+      "action": "Điểm VT-P xác minh khách gửi tại quầy, tạo đơn bằng giá chính thức rồi bàn giao VT-1. Đối chứng agent-sg."
+    },
+    {
+      "id": "api",
+      "tasks": [
+        "INT-01"
+      ],
+      "actor_hint": "shop-a-client",
+      "action": "Dùng quyền hợp lệ của A để lấy quote, Booking, nhãn và Tracking. Retry cùng khóa. Chỉ gửi webhook đến receiver cục bộ được duyệt."
+    },
+    {
+      "id": "bulk",
+      "tasks": [
+        "MER-04"
+      ],
+      "actor_hint": "operator-a",
+      "action": "Dùng các dòng batch_import trên cùng mẫu Merchant A1. Không nhập lần hai như đơn lẻ. Thử riêng file thiếu cột và một dòng trùng."
+    },
+    {
+      "id": "team",
+      "tasks": [
+        "CUR-08"
+      ],
+      "actor_hint": "leader",
+      "action": "Kiểm tra một Courier trong đội, một ngoài đội. Mất kết nối, thu hồi assignment thử và đồng bộ lại theo policy."
+    },
+    {
+      "id": "ticket",
+      "tasks": [
+        "SUP-01"
+      ],
+      "actor_hint": "support-a",
+      "action": "Tạo ticket “Cần kiểm tra lịch bàn giao kiện” trên đơn của A, chuyển CSKH, chỉ xem nội dung được phép.",
+      "use_on_separate_copy": "NET-0311"
+    },
+    {
+      "id": "claim",
+      "tasks": [
+        "SUP-02"
+      ],
+      "actor_hint": "claims",
+      "action": "Trên đơn có sự cố đủ điều kiện, mở hồ sơ “Đề nghị kiểm tra tình trạng bao bì”, đối chiếu bằng chứng, tách người đề xuất và duyệt nếu bắt buộc.",
+      "use_on_separate_copy": "NET-0411"
+    },
+    {
+      "id": "billing",
+      "tasks": [
+        "FIN-06"
+      ],
+      "actor_hint": "recon",
+      "action": "Tạo bảng kê phí từ nghĩa vụ cước thật, phân biệt chưa thu và đã thu. Kiểm tra điều chỉnh có lý do."
+    },
+    {
+      "id": "admin",
+      "tasks": [
+        "ADM-01"
+      ],
+      "actor_hint": "auditor",
+      "action": "Từ số liệu nguồn mở chi tiết theo scope. IT đọc health, Auditor truy vết, Risk xem vụ việc được phép. Kiểm tra không lộ dữ liệu riêng."
+    },
+    {
+      "id": "change",
+      "tasks": [
+        "CUS-07"
+      ],
+      "actor_hint": "operator-a",
+      "action": "Tạo yêu cầu đổi thông tin trước giới hạn chính sách trên một đơn A. Thử hủy sau giới hạn trên đơn khác.",
+      "use_on_separate_copy": "NET-0309"
+    },
+    {
+      "id": "incident",
+      "tasks": [
+        "CUR-06",
+        "OPS-07",
+        "OPS-08"
+      ],
+      "actor_hint": "driver",
+      "action": "Tạo báo cáo sự cố chuyến, theo dõi ACK và xử lý đúng quyền. Chỉ chuyển tuyến nếu đã có policy, chưa ARRIVE và tuyến thay thế hợp lệ.",
+      "use_on_separate_copy": "NET-0191"
+    },
+    {
+      "id": "partial",
+      "tasks": [
+        "OPS-08"
+      ],
+      "actor_hint": "hub-dn",
+      "action": "Chọn lô có nhiều kiện qua DN-H. Nhận một phần chỉ khi được hỗ trợ. Ghi nhận chênh lệch, không giả nhận đủ.",
+      "use_on_separate_copy": "NET-0281"
+    },
+    {
+      "id": "money",
+      "tasks": [
+        "FIN-02",
+        "FIN-03",
+        "FIN-04",
+        "FIN-05"
+      ],
+      "actor_hint": "cashier",
+      "action": "Khoản thử riêng có chênh lệch khi kiểm đếm. Giữ lịch sử và xử lý theo policy đã duyệt, không tự chuyển sang thanh toán.",
+      "use_on_separate_copy": "NET-0254"
+    },
+    {
+      "id": "preflight",
+      "tasks": [
+        "DEV-01"
+      ],
+      "actor_hint": "existing-authorized-operator",
+      "action": "Kiểm tra profile, môi trường, SHA, quyền và chạy lại cùng batch không nhân đôi. Không cấp mới operator."
+    }
+  ],
+  "batch_import": [
+    "NET-0224",
+    "NET-0293",
+    "NET-0297"
+  ],
+  "partner_walk_in": [
+    {
+      "point": "VT-P",
+      "actor": "agent-vt",
+      "station": "VT-1",
+      "candidate_route": "RT-01",
+      "weight_g": 750,
+      "service": "STD"
+    },
+    {
+      "point": "SG-P",
+      "actor": "agent-sg",
+      "station": "SG-1",
+      "candidate_route": "RT-02",
+      "weight_g": 750,
+      "service": "STD"
+    },
+    {
+      "point": "CT-P",
+      "actor": "agent-ct",
+      "station": "CT-1",
+      "candidate_route": "RT-03",
+      "weight_g": 750,
+      "service": "STD"
+    },
+    {
+      "point": "DN-P",
+      "actor": "agent-dn",
+      "station": "DN-1",
+      "candidate_route": "RT-04",
+      "weight_g": 750,
+      "service": "STD"
+    },
+    {
+      "point": "HN-P",
+      "actor": "agent-hn",
+      "station": "HN-1",
+      "candidate_route": "RT-05",
+      "weight_g": 750,
+      "service": "STD"
+    },
+    {
+      "point": "HP-P",
+      "actor": "agent-hp",
+      "station": "HP-1",
+      "candidate_route": "RT-06",
+      "weight_g": 750,
+      "service": "STD"
+    }
+  ]
+}
