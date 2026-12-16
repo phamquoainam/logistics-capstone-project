@@ -897,6 +897,64 @@ describe('CUR-05 command receipts', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['SCAN', 'FAIL'] as const)('serializes queue admission with an online %s on another screen', async kind => {
+    const { save, open, fetchImpl } = await offline();
+    const online = open();
+    const ref = kind === 'SCAN' ? { ...scan, operationKey: id(31) }
+      : { ...base, operationKey: id(31), kind, reason: 'SENDER_ABSENT' } as const;
+    const input = kind === 'SCAN' ? scanInput : { kind, body: { reason: 'SENDER_ABSENT' } } as const;
+    fetchImpl.mockImplementationOnce(client(rejected('SOURCE_UNAVAILABLE'), 'no-store', '"1"', 503).fetchImpl);
+    const [sent, saved] = await Promise.allSettled([online.submit(selected, response(), ref, input), save()]);
+    const queued = await open().queued();
+    expect(mockStorage.size + queued.length).toBe(1);
+    expect([sent, saved].filter(result => result.status === 'rejected'
+      && result.reason.message === 'PICKUP_RECOVERY_REQUIRED')).toHaveLength(1);
+    if (queued.length) {
+      expect(saved.status).toBe('fulfilled');
+      expect(queued[0].lookup).toEqual(scan);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } else {
+      expect(sent).toMatchObject({ status: 'rejected', reason: { status: 503 } });
+      expect(JSON.parse([...mockStorage.values()][0]).lookup).toEqual(ref);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('keeps admission available during HTTP and blocks an offline scan behind the durable online key', async () => {
+    const { save, open, fetchImpl } = await offline();
+    fetchImpl.mockImplementationOnce(async () => {
+      expect(JSON.parse([...mockStorage.values()][0]).lookup).toEqual(scan);
+      await expect(save()).rejects.toThrow('PICKUP_RECOVERY_REQUIRED');
+      await expect(open().queued()).resolves.toEqual([]);
+      throw new TypeError('reply lost');
+    });
+    await expect(open().submit(selected, response(), scan, scanInput)).rejects.toThrow('reply lost');
+    fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+    await expect(open().recoverPending()).resolves.toEqual(scanned);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(mockStorage.size).toBe(0);
+  });
+
+  it('aborts online admission if authority changes while reading the local queue', async () => {
+    const { store } = journal();
+    const auth = session();
+    const { api, fetchImpl } = client(scanned);
+    const queue = new PickupScanQueue(store);
+    const list = queue.list.bind(queue);
+    jest.spyOn(queue, 'list').mockImplementationOnce(async owner => {
+      const rows = await list(owner);
+      const current = auth.getSnapshot();
+      auth.replace({ ...current, sites: [] });
+      auth.replace(current);
+      return rows;
+    });
+    const online = new CourierPickupService(api, auth, true, queue);
+    await expect(online.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+    expect(mockStorage.size).toBe(0);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await expect(online.submit(selected, response(), scan, scanInput)).resolves.toEqual(scanned);
+  });
+
   function refreshOnce(auth: ReturnType<typeof session>, after401: () => void | Promise<void> = () => {}) {
     auth.runAuthenticated = async <T,>(request: (token: string) => Promise<T>) => {
       try { return await request('expired'); }

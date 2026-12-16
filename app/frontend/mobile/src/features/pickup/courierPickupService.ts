@@ -1,7 +1,8 @@
 import * as Crypto from 'expo-crypto';
 import type { PickupScanQueue } from './pickupScanQueue';
 import { CourierApiError, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
-import { clearPickup, pendingPickup, pickupIntent, savePickup, type PendingPickup } from '../../platform/secure-storage/courierPickupStorage';
+import { clearPickup, pendingPickup, pickupIntent, reserveQueuedScan, savePickup,
+  type PendingPickup } from '../../platform/secure-storage/courierPickupStorage';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { parsePickupDetail, validPickupSelection, pickupCommand, pickupLookup, parsePickupReceipt,
   parsePickupPage, validPickupCursor, type PickupPage, parsePickupTeam,
@@ -105,14 +106,14 @@ export class CourierPickupService {
   async queueScan(task: PickupSelection, input: PickupCommand) {
     const opened = this.opened;
     const owner = this.owner();
-    if (!this.queue || !this.showQueue || !opened || !opened.scope) throw new Error('PICKUP_QUEUE_DISABLED');
+    const queue = this.queue;
+    if (!queue || !this.showQueue || !opened || !opened.scope) throw new Error('PICKUP_QUEUE_DISABLED');
     const check = () => {
       if (opened.turn !== this.generation || opened.scope !== stationScope(this.session.getSnapshot(), task.stationId))
         throw new Error('PICKUP_SELECTION_CHANGED');
     };
     check();
-    if (await pendingPickup(owner)) throw new Error('PICKUP_RECOVERY_REQUIRED');
-    const saved = await this.queue.enqueue(owner, task, opened.detail, input, check);
+    const saved = await reserveQueuedScan(owner, () => queue.enqueue(owner, task, opened.detail, input, check));
     check();
     return saved;
   }
@@ -196,19 +197,23 @@ export class CourierPickupService {
     const owner = this.owner();
     let stored: PendingPickup | undefined;
     return this.scoped(selection, async (token, expected, check) => {
-      if (!stored) {
-        if (this.showQueue && !retry && (await this.queued()).some(row =>
+      const beforeCreate = async () => {
+        check();
+        if (this.showQueue && (await this.queued()).some(row =>
           row.lookup.assignmentId === ref.assignmentId && row.outcome.state !== 'ACK'
           && (ref.kind !== 'SCAN' || row.lookup.parcelId === ref.parcelId)))
           throw new Error('PICKUP_RECOVERY_REQUIRED');
+        check();
+      };
+      if (!stored) {
         const intent = await pickupIntent(command);
         check();
         const pending = { ...owner, stationId: expected.stationId, lookup: ref, intent };
-        await savePickup(pending, retry);
+        await savePickup(pending, retry, beforeCreate);
         stored = pending;
       } else {
         // The session manager may refresh once on 401. Do not start a second operation.
-        await savePickup(stored, true);
+        await savePickup(stored, true, beforeCreate);
       }
       check();
       let value: PickupReceipt;

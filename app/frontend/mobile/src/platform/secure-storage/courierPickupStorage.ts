@@ -58,7 +58,17 @@ export function pendingPickup(owner: PickupOwner) {
   return ordered(async () => read(await location(scope), scope));
 }
 
-export function savePickup(value: PendingPickup, retry: boolean) {
+// Serialize admission across both stores in this JS runtime. Only local journal
+// work belongs in these callbacks. Network requests must run after the lock exits.
+export function reserveQueuedScan<T>(owner: PickupOwner, enqueue: () => Promise<T>) {
+  const scope = { ...owner };
+  return ordered(async () => {
+    if (await read(await location(scope), scope)) throw new Error('PICKUP_RECOVERY_REQUIRED');
+    return enqueue();
+  });
+}
+
+export function savePickup(value: PendingPickup, retry: boolean, beforeCreate: () => Promise<void>) {
   const copy = bounded(value, value);
   const raw = JSON.stringify(copy);
   if (raw.length > 1500) invalid();
@@ -70,6 +80,7 @@ export function savePickup(value: PendingPickup, retry: boolean) {
       return;
     }
     if (existing) throw new Error('PICKUP_RECOVERY_REQUIRED');
+    await beforeCreate();
     await SecureStore.setItemAsync(key, raw, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
     if (JSON.stringify(await read(key, copy)) !== raw) throw new Error('PICKUP_STORAGE_UNAVAILABLE');
   });
