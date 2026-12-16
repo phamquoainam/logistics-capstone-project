@@ -43,6 +43,31 @@ class PickupRequestViewTests {
                 barcode.getBytes(StandardCharsets.UTF_8)));
     }
 
+    @Test void staleOrCancelledRequestsNeverAuthorizeScansOrBypassRevocation() {
+        for (Result result : List.of(new Cancelled(snapshot.request()), Unavailable.STALE)) {
+            revoked = false;
+            PickupRequestView.projectResult(physical, access(Purpose.COLLECTION), Purpose.COLLECTION,
+                    snapshot.request(), snapshot.station().id(), result, this::checkSource, view -> {
+                        assertSame(result, view.result());
+                        assertThrows(IllegalStateException.class,
+                                () -> view.requireCollectionScan(physical, first, code));
+                        return null;
+                    });
+            assertThrows(SecurityException.class, () -> PickupRequestView.projectResult(physical,
+                    access(Purpose.RECEIVING), Purpose.RECEIVING, snapshot.request(), snapshot.station().id(),
+                    result, () -> revoked = true, view -> fail()));
+        }
+    }
+
+    @Test void rejectsMismatchedRequestOrStationBeforeDisclosure() {
+        assertThrows(IllegalStateException.class, () -> PickupRequestView.projectResult(physical,
+                access(Purpose.ASSIGNMENT), Purpose.ASSIGNMENT, snapshot.request(), randomUUID(),
+                current, this::checkSource, view -> fail()));
+        assertThrows(IllegalStateException.class, () -> PickupRequestView.projectResult(physical,
+                access(Purpose.ASSIGNMENT), Purpose.ASSIGNMENT, snapshot.request(), snapshot.station().id(),
+                new Cancelled(ref()), this::checkSource, view -> fail()));
+    }
+
     @Test void recordedScansMatchOnlyExactLabelsAndNeverReplaceRawScans() throws Exception {
         String hash = digest(code);
         String other = digest(PilotLabelRenderer.barcode(second.parcelId()));

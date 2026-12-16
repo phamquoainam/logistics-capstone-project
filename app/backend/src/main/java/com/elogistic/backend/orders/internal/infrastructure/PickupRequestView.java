@@ -7,6 +7,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
@@ -20,26 +21,41 @@ final class PickupRequestView implements View {
     private final Thread thread = Thread.currentThread();
     private final Access access;
     private final Purpose purpose;
-    private final Current current;
+    private final Ref request;
+    private final UUID station;
+    private final Result result;
     private final Runnable recheckSource;
     private boolean open = true;
 
-    private PickupRequestView(Object resource, Access access, Purpose purpose, Current current, Runnable recheckSource) {
+    private PickupRequestView(Object resource, Access access, Purpose purpose, Ref request, UUID station,
+                              Result result, Runnable recheckSource) {
         this.resource = Objects.requireNonNull(resource);
         this.access = Objects.requireNonNull(access);
         this.purpose = Objects.requireNonNull(purpose);
-        this.current = Objects.requireNonNull(current);
+        this.request = Objects.requireNonNull(request);
+        this.station = Objects.requireNonNull(station);
+        this.result = Objects.requireNonNull(result);
+        if (result instanceof Current c && (!request.equals(c.snapshot().request())
+                || !station.equals(c.snapshot().station().id()))
+                || result instanceof Cancelled cancelled && !request.equals(cancelled.request()))
+            throw new IllegalStateException("PICKUP_SCOPE_MISMATCH");
         this.recheckSource = Objects.requireNonNull(recheckSource);
     }
 
     static <T> T project(Object resource, Access access, Purpose purpose, Current current,
                          Runnable recheckSource, Function<View, T> projection) {
-        var view = new PickupRequestView(resource, access, purpose, current, recheckSource);
+        return projectResult(resource, access, purpose, current.snapshot().request(), current.snapshot().station().id(),
+                current, recheckSource, projection);
+    }
+
+    static <T> T projectResult(Object resource, Access access, Purpose purpose, Ref request, UUID station,
+                               Result result, Runnable recheckSource, Function<View, T> projection) {
+        var view = new PickupRequestView(resource, access, purpose, request, station, result, recheckSource);
         try {
             view.requireCurrent(resource);
-            T result = projection.apply(view);
+            T projected = projection.apply(view);
             view.requireCurrent(resource);
-            return result;
+            return projected;
         } finally {
             view.open = false;
         }
@@ -47,15 +63,15 @@ final class PickupRequestView implements View {
 
     @Override public Result result() {
         requireCurrent(resource);
-        return current;
+        return result;
     }
 
     @Override public void requireCurrent(Object physical) {
         if (Thread.currentThread() != thread || !open || physical != resource)
             throw new IllegalStateException("PICKUP_VIEW_EXPIRED");
-        var snapshot = current.snapshot();
-        access.requireCurrent(resource, purpose, snapshot.request(), snapshot.station().id());
+        access.requireCurrent(resource, purpose, request, station);
         recheckSource.run();
+        access.requireCurrent(resource, purpose, request, station);
     }
 
     @Override public void requireCollectionScan(Object physical, Binding expected, String barcode) {
@@ -86,7 +102,7 @@ final class PickupRequestView implements View {
     private void requireScan(Object physical, Purpose required, Binding expected, String supplied,
                              UnaryOperator<String> representation) {
         requireCurrent(physical);
-        if (purpose != required) throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
+        if (purpose != required || !(result instanceof Current current)) throw new IllegalStateException("PICKUP_SCAN_UNAVAILABLE");
         // Never decode a caller-supplied locator or search another request.
         if (expected == null || !current.snapshot().parcels().contains(expected)
                 || !representation.apply(PilotLabelRenderer.barcode(expected.parcelId())).equals(supplied))

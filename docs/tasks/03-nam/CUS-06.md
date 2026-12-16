@@ -154,7 +154,10 @@ Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
   công dù đã thu hồi vẫn chặn thay đổi. Hủy lấy số phiên bản kế tiếp, đổi lịch
   giữ nguyên yêu cầu, Booking và toàn bộ kiện, cập nhật slot, Coverage và phiên
   bản của đúng trạm. Từ chối khi hết miền phiên bản. Kết quả chỉ để Orders
-  chuẩn bị ghi, chưa phải biên nhận. Chưa có khóa hoặc nguồn PostgreSQL thật.
+  chuẩn bị ghi, chưa phải biên nhận. [V88](../../../app/backend/src/main/resources/db/migration/V88__pickup_slot_and_request_revisions.sql)
+  đã có khóa liên kết và [bộ đọc](../../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcPickupRequestReads.java)
+  trong SOURCE/TEST. Dùng PickupRequestLock CHANGE ngay từ đầu cho thao tác ghi.
+  Access phải do Workflow cấp và kiểm tới commit. Chưa bật provider hay nối writer.
 - Với Booking Pickup mới, sau khi đã xử lý replay, khóa độc quyền request
   trước các khóa theo kiện. `FreshDeliveryBaselineWorkflow.initializeFreshPickup`
   chỉ nhận request v1 đã đối chiếu receipt, đủ kiện và đúng quyết định Quote.

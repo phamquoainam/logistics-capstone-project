@@ -1,0 +1,174 @@
+package com.elogistic.backend.orders.internal.infrastructure;
+
+import com.elogistic.backend.orders.api.PickupRequestReads;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.ZoneId;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/**
+ * V88 source only. No Spring registration or implicit policy. Workflow admits the actor
+ * and holds Network and the request lock before reading. The assignment and custody
+ * checks stay with Dispatch. No request state is derived from Dispatch observations.
+ */
+public final class JdbcPickupRequestReads implements PickupRequestReads {
+    private final DataSource source;
+    private final JdbcTemplate jdbc;
+    private final String environment;
+    private final Supplier<Optional<String>> policy;
+
+    public JdbcPickupRequestReads(DataSource source, String environment, Supplier<Optional<String>> policy) {
+        this.source = Objects.requireNonNull(source);
+        this.jdbc = new JdbcTemplate(source);
+        jdbc.setQueryTimeout(5);
+        if (!"LOCAL".equals(environment) && !"TEST".equals(environment)) throw unavailable();
+        this.environment = environment;
+        this.policy = Objects.requireNonNull(policy);
+    }
+
+    @Override public <T> T currentForAssignment(Access access, Ref request, Function<View,T> projection) {
+        return read(access, request, Purpose.ASSIGNMENT, projection);
+    }
+
+    @Override public <T> T currentForCollection(Access access, Ref request, Function<View,T> projection) {
+        return read(access, request, Purpose.COLLECTION, projection);
+    }
+
+    @Override public <T> T currentForReceiving(Access access, Ref request, Function<View,T> projection) {
+        return read(access, request, Purpose.RECEIVING, projection);
+    }
+
+    private record Revision(Ref request, UUID station, boolean cancelled) {}
+
+    private Revision current(UUID id) {
+        var rows = jdbc.query("""
+                SELECT revision,station_id,operation FROM orders.pickup_request_revision
+                WHERE request_id=? ORDER BY revision DESC LIMIT 1
+                """, (r,n) -> new Revision(new Ref(id,r.getLong(1)), r.getObject(2,UUID.class),
+                        "CANCEL".equals(r.getString(3))), id);
+        if (rows.size()!=1) throw unavailable();
+        return rows.getFirst();
+    }
+
+    private String activePolicy() {
+        var active = policy.get();
+        if (active == null) throw unavailable();
+        return active.filter(value -> !value.isBlank()).orElseThrow(JdbcPickupRequestReads::unavailable);
+    }
+
+    private <T> T read(Access access, Ref request, Purpose purpose, Function<View,T> projection) {
+        Objects.requireNonNull(access);
+        Objects.requireNonNull(request);
+        Objects.requireNonNull(projection);
+        var holder = joined();
+        var thread = Thread.currentThread();
+        var connection = holder.getConnection();
+        String version = activePolicy();
+        // Never infer a caller's authority from the locator. Check the scoped actor before
+        // returning a cancellation, stale result, label match or business fact.
+        var observed = current(request.id());
+        access.requireCurrent(holder, purpose, request, observed.station());
+        // A mutation must already hold CHANGE. A read-only consumer
+        // takes shared and cannot upgrade later in this transaction.
+        jdbc.query("""
+                SELECT pg_catalog.pg_advisory_xact_lock_shared(
+                    pg_catalog.hashtextextended('orders.pickup_request_revision/v1:' || ?::uuid::text,0))
+                """, r -> {}, request.id());
+        var locked = current(request.id());
+        if (!observed.station().equals(locked.station())) throw unavailable();
+        access.requireCurrent(holder, purpose, request, locked.station());
+        Runnable check = () -> {
+            if (thread != Thread.currentThread() || joined() != holder || holder.getConnection() != connection
+                    || !version.equals(activePolicy()) || !locked.equals(current(request.id()))) throw unavailable();
+        };
+        check.run();
+        Result result = !request.equals(locked.request()) ? Unavailable.STALE
+                : locked.cancelled() ? new Cancelled(request) : load(request, locked.station(), version);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            // Do not call an expired public Access. The issuer retains its own IAM checks.
+            @Override public void beforeCommit(boolean readOnly) { check.run(); }
+        });
+        return PickupRequestView.projectResult(holder, access, purpose, request, locked.station(), result,
+                check, projection);
+    }
+
+    private ConnectionHolder joined() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()
+                || !(TransactionSynchronizationManager.getResource(source)
+                    instanceof ConnectionHolder holder)
+                || holder.isRollbackOnly()) throw unavailable();
+        try {
+            var connection = holder.getConnection();
+            if (connection.getAutoCommit() || connection.getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)
+                throw unavailable();
+        } catch (SQLException ex) { throw unavailable(); }
+        return holder;
+    }
+
+    // V88 pins the original decision on revision 1. Later revisions retain the same
+    // Shipment and Station, but a changed slot may legitimately have newer versions.
+    private static final String LOAD = """
+            SELECT r.shipment_id, r.quote_id, r.station_version, r.coverage_id, r.coverage_version,
+                   r.slot_id, r.slot_version, slot.starts_at, slot.ends_at, slot.zone_id,
+                   coalesce(s.draft_id,s.organization_preparation_id) AS preparation,
+                   s.draft_version, coalesce(p.draft_id,b.preparation_id) AS receipt_preparation,
+                   coalesce(p.draft_version,b.expected_version) AS receipt_version,
+                   coalesce(p.quote_id,b.quote_id) AS receipt_quote, coalesce(p.shipment_id,b.target_id) AS target,
+                   jsonb_array_length(s.draft_snapshot->'parcels') AS expected
+              FROM orders.pickup_request_revision r
+              JOIN orders.pickup_request_revision initial ON initial.request_id=r.request_id
+                 AND initial.revision=1 AND initial.operation='BOOK' AND initial.shipment_id=r.shipment_id
+                 AND initial.station_id=r.station_id AND initial.actor_id=r.actor_id
+              JOIN merchant.pickup_slot_revision slot ON slot.slot_id=r.slot_id AND slot.revision=r.slot_version
+                 AND slot.station_id=r.station_id AND slot.station_version=r.station_version
+              JOIN orders.pilot_shipment s ON s.id=r.shipment_id AND s.quote_id=r.quote_id
+                 AND s.booking_state='CONFIRMED' AND s.quote_snapshot->'pickupSelection' IS NOT NULL
+              LEFT JOIN orders.pilot_booking_receipt p ON s.owner_type='PERSONAL' AND p.shipment_id=s.id
+                 AND p.owner_id=s.owner_id AND p.operation_key=initial.operation_key AND p.owner_id=r.actor_id
+              LEFT JOIN orders.organization_booking_receipt b ON s.owner_type='BUSINESS' AND b.target_id=s.id
+                 AND b.organization_id=s.organization_id AND b.actor_account_id=r.actor_id
+                 AND b.facility_id IS NOT DISTINCT FROM s.facility_id AND b.operation_key=initial.operation_key
+             WHERE r.request_id=? AND r.revision=? AND r.station_id=? AND slot.environment=?
+               AND s.quote_snapshot->'pickupSelection'->>'policyVersion'=?
+               AND s.quote_snapshot->'pickupSelection'->>'environment'=slot.environment
+               AND coalesce(p.quote_id,b.quote_id)=r.quote_id
+            """;
+
+    private Current load(Ref request, UUID station, String version) {
+        var rows = jdbc.query(LOAD, (r,n) -> {
+            UUID shipment = r.getObject("shipment_id",UUID.class);
+            var booking = new Booking(new Ref(r.getObject("preparation",UUID.class),r.getLong("draft_version")),
+                    r.getObject("quote_id",UUID.class), shipment);
+            var receipt = new Booking(new Ref(r.getObject("receipt_preparation",UUID.class),r.getLong("receipt_version")),
+                    r.getObject("receipt_quote",UUID.class), r.getObject("target",UUID.class));
+            var slot = new Slot(new Ref(r.getObject("slot_id",UUID.class),r.getLong("slot_version")),
+                    r.getTimestamp("starts_at").toInstant(),r.getTimestamp("ends_at").toInstant(),
+                    ZoneId.of(r.getString("zone_id")));
+            var parcels = jdbc.query("""
+                    SELECT id, shipment_id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY parcel_number
+                    """, (row,i) -> new Binding(row.getObject(1,UUID.class),row.getObject(2,UUID.class)), shipment);
+            if (parcels.size() != r.getInt("expected")) throw unavailable();
+            var snapshot = new Snapshot(request, booking, new Ref(r.getObject("coverage_id",UUID.class),
+                    r.getLong("coverage_version")), new Ref(station,r.getLong("station_version")), slot, parcels);
+            // V88 defines the expected load as the entire immutable Shipment, never a scan subset.
+            return new Current(snapshot, receipt, parcels);
+        }, request.id(), request.version(), station, environment, version);
+        if (rows.size()!=1) throw unavailable();
+        return rows.getFirst();
+    }
+
+    private static IllegalStateException unavailable() {
+        return new IllegalStateException("PICKUP_REQUEST_UNAVAILABLE");
+    }
+}

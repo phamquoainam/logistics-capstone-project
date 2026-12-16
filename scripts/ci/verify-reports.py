@@ -1171,6 +1171,8 @@ REQUIRED[BASE + 'orders.api.PickupRequestReadsContractTests'] = [
     'missingSourceCannotMasqueradeAsCancellationOrCurrentRequest',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
+    'staleOrCancelledRequestsNeverAuthorizeScansOrBypassRevocation',
+    'rejectsMismatchedRequestOrStationBeforeDisclosure',
     'recordedScansMatchOnlyExactLabelsAndNeverReplaceRawScans',
     'recordedChecksEnforcePurposePhysicalResourceThreadAndLifetime',
     'recordedChecksRejectChangedAuthorityOrSourceBeforeReturning',

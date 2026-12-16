@@ -27,6 +27,9 @@ final class PickupRevisionSchemaPostgresCases {
                     flyway.migrate().migrationsExecuted);
             assertEquals(0, flyway.migrate().migrationsExecuted);
             if (upgrade) assertEquals(oldGrants, binding(db));
+            com.elogistic.backend.orders.PickupReadPostgresCases.missingSource(
+                    new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                            db.url(), db.runtime(), db.runtimePassword()));
             try (var runtime = db.runtimeConnection()) {
                 verifyPrivileges(runtime, "merchant.pickup_slot_revision", false);
                 verifyPrivileges(runtime, "orders.pickup_request_revision", true);
