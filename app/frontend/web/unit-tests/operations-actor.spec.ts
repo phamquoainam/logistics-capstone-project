@@ -4,6 +4,7 @@ import { assignmentId, assignmentSite, assignmentCourier, assignmentTime } from 
 
 const prefix = 'ops/sites/' + assignmentSite;
 function fixture() {
+  const pickupCalls: { path: string; init?: RequestInit }[] = [];
   const writes: string[] = [];
   const reads: string[] = [];
   let now = Date.parse(assignmentTime);
@@ -15,6 +16,7 @@ function fixture() {
     lock: async work => { const pause = wait; wait = undefined; await pause; return work(); },
     fetch: async (url, init) => {
       const path = String(url);
+      if (path.includes('/pickup-requests/')) pickupCalls.push({ path, init });
       if (path.startsWith('/api/v1/ops/') && init?.method !== 'POST') reads.push(path);
       if (path.endsWith('/labels.pdf')) return new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' } });
       if (path.endsWith('/me') && !profileAvailable) return Response.json({ code: 'PROFILE_UNAVAILABLE' }, { status: 503 });
@@ -27,8 +29,60 @@ function fixture() {
       return Response.json(data);
     },
   }, 'OPERATIONS');
-  return { client, writes, reads, identity, setProfileAvailable: (value: boolean) => { profileAvailable = value; }, expire: () => { now += 900000; }, pauseNext: (gate: Promise<void>) => { wait = gate; } };
+  return { client, pickupCalls, writes, reads, identity, setProfileAvailable: (value: boolean) => { profileAvailable = value; }, expire: () => { now += 900000; }, pauseNext: (gate: Promise<void>) => { wait = gate; } };
 }
+
+const pickup = { stationId: assignmentSite, stationVersion: 3, requestId: assignmentId, requestVersion: 4,
+  courierId: assignmentCourier, operationKey: '77777777-7777-4777-8777-777777777777' };
+const assignments = '/api/v1/' + prefix + '/pickup-requests/' + assignmentId + '/assignments';
+
+test('Pickup assignment submits and recovers the same selection with the original request version', async () => {
+  const f = fixture();
+  await f.client.initialize();
+  await f.client.pickupAssignmentRequest(pickup, v => v, 'POST');
+  await f.client.pickupAssignmentRequest(pickup, v => v, 'GET');
+  const [post, lookup] = f.pickupCalls;
+  expect(f.pickupCalls).toHaveLength(2);
+  expect(post.path).toBe(assignments);
+  expect(JSON.parse(String(post.init?.body))).toEqual({ stationVersion: 3, courierId: assignmentCourier });
+  expect(post.init?.headers).toMatchObject({ 'Idempotency-Key': pickup.operationKey, 'X-CSRF-Token': 'synthetic-operations-csrf',
+    'Content-Type': 'application/json', 'If-Match': '"4"' });
+  expect(new Headers(post.init?.headers).has('Accept')).toBe(false);
+  expect(lookup.path).toBe(assignments + '/commands/' + pickup.operationKey + '?stationVersion=3&courierId=' + assignmentCourier);
+  expect(lookup.init?.method).toBe('GET');
+  expect(lookup.init?.body).toBeUndefined();
+  const headers = new Headers(lookup.init?.headers);
+  expect(headers.get('If-Match')).toBe('"4"');
+  for (const name of ['Accept', 'Content-Type', 'Idempotency-Key', 'X-CSRF-Token']) expect(headers.has(name)).toBe(false);
+});
+
+test('Pickup rejects incomplete selections before HTTP and binds recovery to the original Ops actor', async () => {
+  const f = fixture();
+  await f.client.initialize();
+  for (const delta of [{ stationId: 'bad' }, { requestVersion: 0 }, { stationVersion: 1.5 }, { operationKey: '' },
+    { courierId: 'bad' }, { requestId: 'bad' }, { requestVersion: Number.MAX_SAFE_INTEGER + 1 }]) {
+    await expect(f.client.pickupAssignmentRequest({ ...pickup, ...delta }, v => v, 'GET')).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  }
+  let resume!: () => void;
+  f.pauseNext(new Promise<void>(resolve => { resume = resolve; }));
+  const lookup = f.client.pickupAssignmentRequest(pickup, v => v, 'GET');
+  f.identity.accountId = assignmentSite;
+  await f.client.login('ops@example.invalid', 'synthetic-password');
+  resume();
+  await expect(lookup).rejects.toMatchObject({ code: 'SESSION_INVALID' });
+  expect(f.pickupCalls).toEqual([]);
+});
+
+test('Pickup does not retry an unreadable write receipt or allow a different Staff purpose', async () => {
+  const f = fixture();
+  await f.client.initialize();
+  const invalid = () => { throw new Error('invalid receipt'); };
+  await expect(f.client.pickupAssignmentRequest(pickup, invalid, 'POST')).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+  expect(f.pickupCalls).toHaveLength(1);
+  const other = createStaffClient({ fetch: async () => { throw new Error('unexpected HTTP'); },
+    now: () => Date.parse(assignmentTime), lock: async work => work() }, 'SUPPORT');
+  await expect(other.pickupAssignmentRequest(pickup, v => v, 'GET')).rejects.toMatchObject({ code: 'AUTHORITY_REQUIRED' });
+});
 
 test('Ops writes remain bound to the account selected before the browser lock', async () => {
   const f = fixture();
