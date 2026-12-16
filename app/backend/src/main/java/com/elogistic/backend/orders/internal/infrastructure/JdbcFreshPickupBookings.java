@@ -2,6 +2,7 @@ package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.FreshPickupBookings;
 import com.elogistic.backend.orders.api.PickupRequestReads.Current;
+import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
 import com.elogistic.backend.orders.api.PickupRequestReads.Snapshot;
 import java.util.Objects;
 import java.util.Optional;
@@ -53,6 +54,43 @@ public final class JdbcFreshPickupBookings implements FreshPickupBookings {
         this.restrictions = Objects.requireNonNull(restrictions);
         this.jdbc = new JdbcTemplate(source);
         jdbc.setQueryTimeout(5);
+    }
+
+    @Override public void requireVacancy(Object resource, Ref slot,
+                                         SlotAccess access) {
+        var holder = reads.joined();
+        if (holder != resource || slot == null || access == null
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) throw unavailable();
+        var version = reads.activePolicy();
+        var connection = holder.getConnection();
+        access.requireCurrent(resource, slot);
+        if (reads.joined() != holder || holder.getConnection() != connection) throw unavailable();
+        // The issuer has already taken V88's exclusive slot lock. Require that exact key.
+        // A request moved or cancelled on a later revision no longer occupies its old slot.
+        Boolean free = jdbc.queryForObject("""
+                WITH target AS (
+                    SELECT slot_id, revision, environment, effective_from, ends_at, capacity,
+                           pg_catalog.hashtextextended('merchant.pickup_slot_revision/v1:' || slot_id::text,0) AS key
+                      FROM merchant.pickup_slot_revision WHERE slot_id=? ORDER BY revision DESC LIMIT 1
+                )
+                SELECT EXISTS (
+                    SELECT FROM target t
+                     WHERE t.revision=? AND t.environment=?
+                       AND t.effective_from<=clock_timestamp() AND clock_timestamp()<t.ends_at
+                       AND EXISTS (SELECT FROM pg_catalog.pg_locks l
+                            WHERE l.pid=pg_catalog.pg_backend_pid() AND l.locktype='advisory'
+                              AND l.granted AND l.mode='ExclusiveLock' AND l.objsubid=1
+                              AND l.classid::bigint=((t.key >> 32) & 4294967295)
+                              AND l.objid::bigint=(t.key & 4294967295))
+                       AND t.capacity > (SELECT count(*) FROM orders.pickup_request_revision r
+                            WHERE r.slot_id=t.slot_id AND r.operation<>'CANCEL'
+                              AND NOT EXISTS (SELECT FROM orders.pickup_request_revision newer
+                                    WHERE newer.request_id=r.request_id AND newer.revision>r.revision)))
+                """, Boolean.class, slot.id(), slot.version(), environment);
+        access.requireCurrent(resource, slot);
+        if (reads.joined() != holder || holder.getConnection() != connection
+                || !version.equals(reads.activePolicy()) || !Boolean.TRUE.equals(free))
+            throw new IllegalStateException("PICKUP_SLOT_UNAVAILABLE");
     }
 
     @Override public void initialize(Object resource, UUID operation, Snapshot expected, Admission admission,

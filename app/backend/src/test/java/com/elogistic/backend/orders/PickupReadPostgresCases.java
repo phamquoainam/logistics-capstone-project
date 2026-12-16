@@ -78,6 +78,17 @@ public final class PickupReadPostgresCases {
                 List.of(new Binding(UUID.randomUUID(),shipment)));
         tx.executeWithoutResult(status -> {
             var holder = TransactionSynchronizationManager.getResource(source);
+            var checks = new java.util.concurrent.atomic.AtomicInteger();
+            var missingSlot = assertThrows(IllegalStateException.class, () ->
+                    writer.requireVacancy(holder, slot.ref(), (physical, ref) -> {
+                        assertSame(holder,physical);
+                        assertEquals(slot.ref(),ref);
+                        checks.incrementAndGet();
+                    }));
+            assertEquals("PICKUP_SLOT_UNAVAILABLE", missingSlot.getMessage());
+            assertEquals(2, checks.get());
+            assertThrows(IllegalStateException.class, () -> writer.requireVacancy(
+                    new Object(), slot.ref(), (physical, ref) -> fail("Foreign transaction")));
             var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
             jdbc.query("""
                     SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(

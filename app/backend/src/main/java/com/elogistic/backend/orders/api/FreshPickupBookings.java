@@ -7,6 +7,15 @@ import java.util.function.Consumer;
 
 /** New Pickup Booking transaction only. Replay resolves the existing receipt before this point. */
 public interface FreshPickupBookings {
+    interface SlotAccess {
+        void requireCurrent(Object resource, PickupRequestReads.Ref slot);
+    }
+
+    /** Quote and fresh Booking only. Never reserves a slot or exposes another sender's load. */
+    default void requireVacancy(Object resource, PickupRequestReads.Ref slot, SlotAccess access) {
+        throw new IllegalStateException("PICKUP_SLOT_UNAVAILABLE");
+    }
+
     /** Workflow holds CHANGE before any parcel lock. Recheck sender, request, slot and route. */
     interface Admission {
         void requireFresh(Object resource, UUID operation, Snapshot expected);

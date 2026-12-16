@@ -1,6 +1,8 @@
 package com.elogistic.backend.pricing.internal.domain;
 
 import com.elogistic.backend.pricing.api.PilotQuotes.*;
+import com.elogistic.backend.pricing.api.PickupSelection;
+import com.elogistic.backend.pricing.api.PilotQuoteFailure;
 import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy.PickupFee;
 import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy.PickupRate;
 import java.time.Instant;
@@ -21,6 +23,53 @@ class PickupQuoteSnapshotTests {
     private boolean valid(PickupRate policy, PickupFee fee, long total) {
         return QuoteSnapshotPolicy.validPickup(issued, "INTRA", start, start.plusSeconds(900),
                 parcels, lines, total, issued.taxTreatment(), "ROAD_STANDARD", policy, fee);
+    }
+
+    private final PickupSelection.Choice slot =
+            new PickupSelection.Choice(java.util.UUID.randomUUID(), 1);
+    private final PickupSelection.Offer offer =
+            new PickupSelection.Offer(slot,"ROAD_STANDARD",java.time.ZoneOffset.UTC,
+                    start,start.plusSeconds(120),java.util.UUID.randomUUID(),2,java.util.UUID.randomUUID(),3);
+    private final Route route = new Route("V1","A","B","INTRA",null);
+    private final PickupSelection.Access access = new PickupSelection.Access() {
+        @Override public PickupSelection.Offer requirePickup(Route requested, PickupSelection.Choice choice) {
+            assertEquals(route,requested);
+            assertEquals(slot,choice);
+            return offer;
+        }
+    };
+
+    @Test void currentCoverageAndHistoricalFeeMustBothMatchForConsumption() {
+        var policy = new PickupPricing("TEST",List.of(rate));
+        var issuedSelection = policy.issue(access,route,slot,issued,start);
+        assertEquals(0L,issuedSelection.surchargeVnd());
+        assertTrue(policy.valid(access,route,issuedSelection,issued,start.plusSeconds(1),
+                start,start.plusSeconds(900),parcels,lines,53000,issued.taxTreatment()));
+        var different = new PickupPricing("LOCAL",List.of(rate));
+        assertFalse(different.valid(access,route,issuedSelection,issued,start.plusSeconds(1),
+                start,start.plusSeconds(900),parcels,lines,53000,issued.taxTreatment()));
+        assertThrows(PilotQuoteFailure.class, () -> policy.valid(new PickupSelection.Access(){},route,
+                issuedSelection,issued,start,start,start.plusSeconds(900),parcels,lines,53000,issued.taxTreatment()));
+        assertThrows(PilotQuoteFailure.class, () -> policy.issue(access,route,slot,issued,start.plusSeconds(60)));
+    }
+
+    @Test void missingAmbiguousAndMismatchedPickupNeverFallBackToDropOff() {
+        var off = PickupPricing.disabled();
+        assertThrows(PilotQuoteFailure.class, () -> off.issue(access,route,slot,issued,start));
+        assertThrows(PilotQuoteFailure.class, () -> off.issue(access,route,null,issued,start));
+        var drop = new Route("V1","A","B","INTRA","DROP");
+        assertThrows(PilotQuoteFailure.class, () -> off.issue(access,drop,slot,issued,start));
+        assertNull(off.issue(null,drop,null,issued,start));
+        assertThrows(PilotQuoteFailure.class, () ->
+                new PickupPricing("TEST",List.of(rate,rate)).issue(access,route,slot,issued,start));
+        var changed = new PickupSelection.Access() {
+            @Override public PickupSelection.Offer requirePickup(Route r, PickupSelection.Choice choice) {
+                return new PickupSelection.Offer(new PickupSelection.Choice(slot.slotId(),2),offer.serviceCode(),
+                        offer.zone(),offer.start(),offer.end(),offer.stationId(),2,offer.coverageId(),3);
+            }
+        };
+        assertThrows(PilotQuoteFailure.class, () -> new PickupPricing("TEST",List.of(rate))
+                .issue(changed,route,slot,issued,start));
     }
 
     @Test void explicitZeroUsesTheOriginalTransportTariff() {

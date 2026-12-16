@@ -10,6 +10,9 @@ import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.History;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory.Observation;
 import com.elogistic.backend.workflow.internal.PickupSlotSelection.Offer;
+import com.elogistic.backend.pricing.api.PilotQuotes;
+import com.elogistic.backend.pricing.api.PickupSelection;
+import com.elogistic.backend.orders.api.FreshPickupBookings;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -64,6 +67,47 @@ class PickupSlotSelectionTests {
                 return pages[q.page()];
             }
         };
+    }
+
+    @Test void pricingUsesTheLockedServerSlotAndRequiresVacancy() {
+        var network = sites(new SitePage(List.of(open),1,0,100));
+        var choice = new PickupSelection.Choice(slot.ref().id(), slot.ref().version());
+        var selected = new PilotQuotes.Route("V1","A","B","INTRA",null);
+        class Capacity implements FreshPickupBookings {
+            boolean full;
+            int calls;
+            @Override public void requireVacancy(Object r, Ref requested, SlotAccess access) {
+                assertSame(physical,r);
+                assertEquals(slot.ref(),requested);
+                access.requireCurrent(r, requested);
+                assertThrows(IllegalStateException.class, () -> access.requireCurrent(new Object(),requested));
+                assertThrows(IllegalStateException.class, () -> access.requireCurrent(r,ref()));
+                calls++;
+                if (full) throw new IllegalStateException("FULL");
+            }
+            @Override public void initialize(Object r, UUID key, Snapshot expected, Admission admission,
+                                              java.util.function.Consumer<Current> callback) {
+                fail("A quote cannot book a slot");
+            }
+        }
+        var capacity = new Capacity();
+        var quote = PickupSlotSelection.forPricing(physical, r -> config(station),route,selected,choice,
+                network,() -> {},capacity);
+        assertEquals(slot.start(),quote.start());
+        assertEquals(slot.end(),quote.end());
+        assertEquals(slot.zone(),quote.zone());
+        assertEquals(station.id(),quote.stationId());
+        assertEquals(coverage.id(),quote.coverageId());
+        assertEquals(1,capacity.calls);
+        capacity.full = true;
+        assertThrows(IllegalStateException.class, () -> PickupSlotSelection.forPricing(physical,
+                r -> config(station),route,selected,choice,network,() -> {},capacity));
+        assertEquals(2,capacity.calls);
+        for (var wrong : List.of(new PilotQuotes.Route("V1","A","C","INTRA",null),
+                new PilotQuotes.Route("V1","A","B","INTRA","DROP")))
+            assertThrows(IllegalStateException.class, () -> PickupSlotSelection.forPricing(physical,
+                    r -> fail("Foreign route"),route,wrong,choice,network,() -> {},capacity));
+        assertEquals(2,capacity.calls);
     }
 
     @Test void lockedOfferBindsFullStationSetAndSlotRevision() {

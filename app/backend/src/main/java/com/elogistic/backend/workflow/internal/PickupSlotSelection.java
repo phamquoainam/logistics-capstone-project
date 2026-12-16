@@ -10,7 +10,11 @@ import com.elogistic.backend.merchant.api.OperationsCoverageReads.PublishedServi
 import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
 import com.elogistic.backend.orders.api.PickupRequestReads.Slot;
 import com.elogistic.backend.orders.api.PickupRequestReads.Snapshot;
+import com.elogistic.backend.orders.api.FreshPickupBookings;
+import com.elogistic.backend.pricing.api.PickupSelection;
+import com.elogistic.backend.pricing.api.PilotQuotes;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -112,6 +116,36 @@ final class PickupSlotSelection {
                 || selected.station().version() != slot.stationVersion()) throw unavailable();
         access.requireNetworkFacts();
         return selected;
+    }
+
+    /** Issuance and consumption use the same current sources. Never charge a second slot
+     * for an already booked request during assignment, collection or receipt recovery. */
+    static PickupSelection.Offer forPricing(Object resource, LockedPickupNetwork locked, BookedService service,
+                                            PilotQuotes.Route route, PickupSelection.Choice choice,
+                                            CarrierNetworkReads network, CarrierNetworkReads.Access actor,
+                                            FreshPickupBookings orders) {
+        if (resource == null || locked == null || service == null || route == null || choice == null
+                || actor == null || orders == null || route.dropOffCode() != null
+                || !sameCode(service.datasetVersion(), route.datasetVersion())
+                || !sameCode(service.originAreaCode(), route.originCode())
+                || !sameCode(service.destinationAreaCode(), route.destinationCode())) throw unavailable();
+        actor.requireNetworkFacts();
+        var source = locked.current(resource);
+        if (source == null || source.slot() == null) throw unavailable();
+        var slot = source.slot();
+        var wanted = new Slot(new Ref(choice.slotId(), choice.slotVersion()), slot.startsAt(), slot.endsAt(),
+                ZoneId.of(slot.zone()));
+        var selected = current(resource, locked, service, wanted, network, actor);
+        orders.requireVacancy(resource, wanted.ref(), (physical, ref) -> {
+            if (physical != resource || !wanted.ref().equals(ref)) throw unavailable();
+            actor.requireNetworkFacts();
+            var checked = locked.current(physical);
+            if (checked == null || !slot.equals(checked.slot())
+                    || !source.publication().equals(checked.publication())) throw unavailable();
+        });
+        actor.requireNetworkFacts();
+        return new PickupSelection.Offer(choice, service.serviceCode(), wanted.zone(), wanted.start(), wanted.end(),
+                selected.station().id(), selected.station().version(), selected.coverage().id(), selected.coverage().version());
     }
 
     private static IllegalStateException unavailable() {

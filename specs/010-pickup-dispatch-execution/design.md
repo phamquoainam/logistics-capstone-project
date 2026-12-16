@@ -131,6 +131,19 @@ thông tin không phải quyền thực hiện mutation và không thay kiểm t
    Khi phục hồi biên nhận gốc, chỉ kiểm quyền hiện hành và đối chiếu binding
    như trên. Không gọi `withPickupNetwork` vì giao dịch này bắt buộc kiểm slot còn hiệu lực.
 
+Với báo giá Personal/Business, người gửi chỉ chọn `slotId` và `slotVersion`.
+Drop-off giữ nguyên cấu trúc đầu vào và dấu băm cũ. Thiếu hoặc chọn đồng thời
+hai phương thức đều bị từ chối. Khi cấp báo giá mới và trước khi dùng báo giá
+để đặt đơn, Workflow dùng `PickupSlotSelection.forPricing` trong phạm vi quyền
+của người gửi. Orders kiểm sức chứa dưới khóa slot V88, đếm mỗi yêu cầu còn
+hiệu lực một lần qua mọi phiên bản. Báo giá không giữ chỗ. Khi ghi, V88 vẫn
+kiểm lại suất cuối. Không kiểm chỗ trống để đọc lại biên nhận đã tạo.
+
+Pricing dùng phiên bản biểu phí và chính sách phụ phí do máy chủ cấp. Không
+có phiên bản hợp lệ duy nhất thì chặn. `BookingQuoteSnapshot` lưu riêng
+`pickupSelection` đúng cấu trúc V88, mốc UTC chính xác đến microsecond. JSON
+mặc định của Quote không công bố khóa nội bộ của trạm, Coverage hoặc policy.
+
 Khi tích hợp Booking, nhánh Pickup gọi `recordFreshPickup` sau ghi biên nhận
 gốc và trước commit. Orders đối chiếu actor, khóa thao tác, Shipment, Quote
 và phiên bản lịch trên dữ liệu đã ghi trong cùng giao dịch. Lưu dấu băm của

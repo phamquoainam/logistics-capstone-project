@@ -485,6 +485,7 @@ CUSTOMER_ADMISSION_UNIT_REQUIRED['identity.internal.infrastructure.SmtpCustomerD
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.domain.ShippingPreparationTests'] = ['normalizesIndependentSnapshotsWithoutClaimingServiceEligibility', 'rejectsInvalidIntegersContactsAndParcelCount', 'preparationValidationDoesNotActivateCandidateCommercialLimits']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.domain.RoadTariffCalculationTests'] = ['calculatesApprovedPerParcelFeesFromVersionedRulesWithExactUnits', 'enforcesEveryApprovedBoundaryWithoutImplyingPayment']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.PilotQuoteSnapshotTests'] = [
+    'pickupRechecksStationVersionBeforeConsumingAndPreservesTheOriginalSelection',
     'laterTariffAffectsNewQuotesWhileIssuedQuoteKeepsPriceUntilTtl',
     'ttlRemainsExclusiveAndClockBeforeIssuanceIsDenied',
     'historicalSnapshotDoesNotBypassOwnerRevocationOrDraftVersion',
@@ -1143,6 +1144,7 @@ REQUIRED[BASE + 'workflow.internal.FreshPickupBookingTests'] = [
     'dispatchChecksStayOnTheIssuingThreadAndPhysicalResource',
 ]
 REQUIRED[BASE + 'workflow.internal.PickupSlotSelectionTests'] = [
+    'pricingUsesTheLockedServerSlotAndRequiresVacancy',
     'lockedOfferBindsFullStationSetAndSlotRevision',
     'lockedOfferDeniesTruncatedChangedOrAmbiguousPages',
     'lockedOfferRechecksPublicationTimeAndAccessAfterPagination',
@@ -1162,7 +1164,14 @@ REQUIRED[BASE + 'workflow.internal.PickupSlotSelectionTests'] = [
     'rescheduleRechecksStationServiceCoverageAndTimeWithoutEditingTheBooking',
     'reschedulingCannotRewriteOrDowngradeTheOriginalSlotRevision',
 ]
+REQUIRED[BASE + 'orders.internal.infrastructure.PickupBookingSnapshotTests'] = [
+    'privatePersonalAndBusinessSnapshotsRoundTripWithoutPublicDisclosure',
+    'dropOffJsonStaysClosedAndOnlyExplicitPickupChangesFingerprintInput',
+    'ambiguousMethodSubstitutedOriginAndMissingFeeAreDenied',
+]
 REQUIRED[BASE + 'pricing.internal.domain.PickupQuoteSnapshotTests'] = [
+    'currentCoverageAndHistoricalFeeMustBothMatchForConsumption',
+    'missingAmbiguousAndMismatchedPickupNeverFallBackToDropOff',
     'explicitZeroUsesTheOriginalTransportTariff',
     'missingPolicyOrAmountNeverMeansFree',
     'cannotReplaceTheIssuedVersionEvenAtTheSamePrice',
