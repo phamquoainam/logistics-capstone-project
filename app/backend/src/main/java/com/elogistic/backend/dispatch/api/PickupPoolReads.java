@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.api;
 
 import com.elogistic.backend.orders.api.PickupRequestReads.PoolCursor;
+import com.elogistic.backend.orders.api.PickupRequestReads.PoolArea;
 import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
 import com.elogistic.backend.orders.api.PickupRequestReads.Slot;
 import java.time.LocalDate;
@@ -16,10 +17,11 @@ public interface PickupPoolReads {
         }
     }
 
-    record Row(Ref request, Slot slot, int parcelCount) {
+    record Row(Ref request, Slot slot, int parcelCount, PoolArea area) {
         public Row {
             Objects.requireNonNull(request);
             Objects.requireNonNull(slot);
+            Objects.requireNonNull(area);
             if (parcelCount < 1) throw new IllegalArgumentException();
         }
     }

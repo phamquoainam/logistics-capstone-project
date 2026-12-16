@@ -21,7 +21,43 @@ class JdbcPickupPoolTests {
         return new PoolCandidate(new Ref(id, 1), site, slot, 2, "TEST", new PoolCursor(time, id));
     }
     private Optional<Row> row(PoolCandidate item) {
-        return Optional.of(new Row(item.request(), item.slot(), item.parcelCount()));
+        return Optional.of(new Row(item.request(), item.slot(), item.parcelCount(), new PoolArea("Locality", "Province")));
+    }
+
+    @Test void areaRequiresSameRequestResourceAndStationUntilViewCloses() {
+        var id = randomUUID();
+        var original = new Snapshot(new Ref(randomUUID(), 1), new Booking(station, randomUUID(), id),
+                station, station, slot, List.of(new Binding(randomUUID(), id)));
+        var resource = new Object();
+        var changes = new ArrayList<String>();
+        var access = new AreaAccess(resource, original, () -> changes.add("authority"), () -> changes.add("history"));
+        var denied = com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged.class;
+        assertThrows(denied, () -> access.requireOpenUnassigned(new Object(), original));
+        assertThrows(denied, () -> access.requireOpenUnassigned(resource, new Snapshot(original.request(),
+                original.booking(), station, station, slot, List.of(new Binding(randomUUID(), id)))));
+        assertThrows(denied, () -> access.requireCurrent(resource, Purpose.COLLECTION, original.request(), station.id()));
+        assertThrows(denied, () -> access.requireCurrent(resource, Purpose.ASSIGNMENT, original.request(), randomUUID()));
+        assertThrows(denied, () -> access.requireCurrent(resource, Purpose.ASSIGNMENT, new Ref(original.request().id(), 2), station.id()));
+        assertTrue(changes.isEmpty());
+        access.requireOpenUnassigned(resource, original);
+        assertEquals(List.of("authority","history","authority"), changes);
+        access.active = false;
+        assertThrows(denied, () -> access.requireOpenUnassigned(resource, original));
+    }
+
+    @Test void historyChangeOrRevocationInterruptsAreaDisclosure() {
+        var id = randomUUID();
+        var selected = new Snapshot(new Ref(randomUUID(), 1), new Booking(station, randomUUID(), id),
+                station, station, slot, List.of(new Binding(randomUUID(), id)));
+        var resource = new Object();
+        var valid = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var permission = new AreaAccess(resource, selected, () -> {
+            if (!valid.get()) throw new com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged();
+        }, () -> valid.set(false));
+        assertThrows(com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged.class,
+                () -> permission.requireOpenUnassigned(resource, selected));
+        var history = new AreaAccess(resource, selected, () -> {}, () -> { throw new IllegalStateException(); });
+        assertThrows(IllegalStateException.class, () -> history.requireOpenUnassigned(resource, selected));
     }
 
     @Test void onlyVerifiedOriginalWithZeroAssignmentsIsOpen() {

@@ -160,6 +160,29 @@ public interface PickupRequestReads {
 
     enum Purpose { ASSIGNMENT, COLLECTION, RECEIVING, COURIER_DETAIL }
 
+    /** Dispatcher pool only. No street, contacts, actor or commercial data. */
+    record PoolArea(String locality, String administrativeArea) {
+        public PoolArea {
+            PickupAddress.validate(locality, 160);
+            PickupAddress.validate(administrativeArea, 160);
+        }
+        @Override public String toString() { return "PoolArea[redacted]"; }
+    }
+
+    /**
+     * Dispatch-issued proof for this exact request and Station, under ASSIGNMENT.
+     * Require SITE_READ + PICKUP_ASSIGNMENT_READ, verified BOOK history, open
+     * and never assigned. Retain private IAM and history checks through commit.
+     */
+    interface PoolAreaAccess extends Access {
+        void requireOpenUnassigned(Object resource, Snapshot locked);
+    }
+
+    /** Separate from poolCandidates and Courier detail. No-store, never journal or log. */
+    default PoolArea currentPoolArea(PoolAreaAccess access, Ref request) {
+        throw new IllegalStateException("PICKUP_POOL_AREA_UNAVAILABLE");
+    }
+
     /** Dedicated detail GET only. Never serialize this in commands, receipts, events or journals. */
     record PickupAddress(String addressLine, String locality, String administrativeArea) {
         public PickupAddress {

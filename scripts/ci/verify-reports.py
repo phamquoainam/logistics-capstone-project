@@ -2219,6 +2219,8 @@ REQUIRED[BASE + 'workflow.internal.CourierPickupConfigurationTests'] = [
 ]
 
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupPoolTests'] = [
+    'areaRequiresSameRequestResourceAndStationUntilViewCloses',
+    'historyChangeOrRevocationInterruptsAreaDisclosure',
     'onlyVerifiedOriginalWithZeroAssignmentsIsOpen',
     'filteredPageStopsOnLastExaminedInPostgresUuidOrder',
     'stationDateUsesLocalDayAndEmptyWindowRetainsContinuation',

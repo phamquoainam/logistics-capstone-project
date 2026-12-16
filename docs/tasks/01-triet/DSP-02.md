@@ -111,6 +111,29 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Địa bàn và đối chiếu biên nhận trên Web
+
+Triết · SOURCE/TEST LOCAL/TEST. Đã ghép [hai tệp Orders f5835702](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770252643)
+và [staff-client của Hoàng ac235fab](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770456023).
+Chỉ sau khi xác minh yêu cầu còn mở, Dispatch gọi `currentPoolArea`.
+Kiểm đúng phiên, Station, phiên bản, toàn bộ Booking và lịch sử trước và
+sau khi chiếu hai trường `locality`, `administrativeArea`. Giữ kiểm tra riêng
+tới commit và hủy quyền đọc tạm ngay khi callback kết thúc.
+Không ghi địa bàn vào log, cache, biên nhận hoặc sự kiện.
+
+Web giữ nguyên cursor micro giây, kiểm ngày theo múi giờ trạm, từ chối
+trường thừa, sai phiên bản, trùng yêu cầu và sai tập phản hồi. Tra khóa GET
+và xác nhận POST đối chiếu cùng Station, yêu cầu, phiên bản, Courier, khóa
+và số kiện trước khi trả biên nhận. Chỉ POST gửi CSRF và Idempotency-Key.
+Đã kiểm TypeScript, ESLint theo tệp và 45/45 ca Playwright unit chọn lọc.
+
+Java 315/315 trong 35 bộ, gồm 9 PostgreSQL, 24 kiến trúc và 10 ca Pool.
+Danh mục đạt 8/8. Lượt ghép PostgreSQL 18 riêng 1/1 với cả hai Booking.
+Đã đối chiếu hai trường theo từng yêu cầu khi còn mở với dữ liệu chi tiết
+đúng Courier sau phân công mà không in giá trị. Phiên mất READ không xem
+được danh sách kể cả khi rỗng. 0 quyền thử nghiệm ACTIVE và 0 tài nguyên
+tạm còn lại. Chưa nghiệm thu màn hình Dispatcher hoặc APK.
+
 ### Danh sách chờ lấy tại Station
 
 Triết · SOURCE/TEST LOCAL/TEST · [Orders a17f8f6e](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770252643)
@@ -131,10 +154,9 @@ Chỉ bật theo cấu hình phân công hiện có. Không cấp thêm quyền.
   Coverage và thời hạn slot. Thiếu nguồn trả lỗi, không suy chưa phân công.
   POST và tra khóa cần giao dịch khác với WRITE. Chọn Courier phải kiểm
   lịch và sức chứa lại khi ghi.
-- Phản hồi no-store chỉ có trạm và phiên bản, yêu cầu và phiên bản, cửa sổ,
-  múi giờ, số kiện và vị trí trang tiếp. Không lộ Shipment, giá, liên hệ hay
-  mã vùng nội bộ. Còn thiếu projection hai trường địa bàn từ Orders. Không
-  suy từ mã vùng hay gọi chi tiết của Courier.
+- Phản hồi no-store có trạm và phiên bản, yêu cầu và phiên bản, cửa sổ,
+  múi giờ, số kiện, địa bàn đã duyệt và vị trí trang tiếp. Không lộ Shipment,
+  giá, liên hệ hay mã vùng nội bộ. Không suy từ mã vùng hay gọi chi tiết của Courier.
 
 Ca PostgreSQL 18 cô lập dùng cùng [fixture](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770410856)
 với hai tệp Orders mới. Đọc qua controller trong tiến trình. Hai trang lần

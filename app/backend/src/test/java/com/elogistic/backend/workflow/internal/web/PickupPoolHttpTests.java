@@ -22,7 +22,7 @@ class PickupPoolHttpTests {
     private final Instant at = Instant.parse("2026-12-16T10:01:02.123456Z");
     private final PoolCursor after = new PoolCursor(at, randomUUID());
     private final Slot slot = new Slot(new Ref(randomUUID(),1), at, at.plusSeconds(60), ZoneId.of("Asia/Ho_Chi_Minh"));
-    private final Row row = new Row(new Ref(randomUUID(),2),slot,2);
+    private final Row row = new Row(new Ref(randomUUID(),2),slot,2,new PoolArea("Test locality", "Test province"));
     private final Object resource = new Object();
     private final OperationalStaffAdmission.Context issued = new OperationalStaffAdmission.Context(randomUUID(),randomUUID(),
             new OperationalStaffAdmission.Subject(randomUUID(),"Test",2));
@@ -83,7 +83,12 @@ class PickupPoolHttpTests {
         assertEquals(page.next().recordedAt().toString(),body.next().recordedAt());
         assertEquals(row.request().id(),body.next().requestId());
         var json = JsonMapper.builder().build().valueToTree(body.items().getFirst());
-        assertEquals(Set.of("requestId","requestVersion","start","end","zone","parcelCount"),new HashSet<>(json.propertyNames()));
+        assertEquals(Set.of("requestId","requestVersion","start","end","zone","parcelCount","locality","administrativeArea"),
+                new HashSet<>(json.propertyNames()));
+        assertEquals(row.area().locality(),json.get("locality").asString());
+        assertEquals(row.area().administrativeArea(),json.get("administrativeArea").asString());
+        assertFalse(body.toString().contains("Test locality"));
+        assertFalse(page.toString().contains("Test province"));
         assertEquals(2,json.get("parcelCount").asInt());
     }
 

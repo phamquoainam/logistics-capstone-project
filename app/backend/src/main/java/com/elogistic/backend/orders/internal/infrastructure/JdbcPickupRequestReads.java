@@ -165,6 +165,31 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
                         row.getTimestamp(6).toInstant(),ZoneId.of(row.getString(7)))), ids, stationId, environment, version);
     }
 
+    @Override public PoolArea currentPoolArea(PoolAreaAccess access, Ref request) {
+        var holder = joined();
+        return currentForAssignment(access, request, view -> {
+            if (!(view.result() instanceof Current current)) throw unavailable();
+            var locked = current.snapshot();
+            access.requireOpenUnassigned(holder, locked);
+            var booking = view.bookedRoute(holder).booking();
+            // Select only the two approved fields from the verified immutable Booking.
+            var rows = jdbc.query("""
+                    SELECT draft_snapshot #>> '{sender,address,locality}',
+                           draft_snapshot #>> '{sender,address,administrativeArea}'
+                      FROM orders.pilot_shipment
+                     WHERE id=? AND quote_id=? AND booking_state='CONFIRMED'
+                       AND draft_snapshot #>> '{sender,address,country}'='VN'
+                       AND jsonb_typeof(draft_snapshot #> '{sender,address,locality}')='string'
+                       AND jsonb_typeof(draft_snapshot #> '{sender,address,administrativeArea}')='string'
+                    """, (row, n) -> new PoolArea(row.getString(1), row.getString(2)),
+                    booking.shipmentId(), booking.quoteId());
+            if (rows.size() != 1) throw unavailable();
+            view.requireCurrent(holder);
+            access.requireOpenUnassigned(holder, locked);
+            return rows.getFirst();
+        });
+    }
+
     @Override public <T> T currentForAssignment(Access access, Ref request, Function<View,T> projection) {
         return read(access, request, Purpose.ASSIGNMENT, projection);
     }

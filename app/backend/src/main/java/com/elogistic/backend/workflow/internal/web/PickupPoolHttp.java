@@ -32,7 +32,10 @@ public final class PickupPoolHttp {
         this.requests = requests;
     }
 
-    public record Item(UUID requestId, long requestVersion, String start, String end, String zone, int parcelCount) {}
+    public record Item(UUID requestId, long requestVersion, String start, String end, String zone, int parcelCount,
+                       String locality, String administrativeArea) {
+        @Override public String toString() { return "PickupPoolItem[redacted]"; }
+    }
     public record Next(String recordedAt, UUID requestId) {}
     public record Result(UUID stationId, long stationVersion, List<Item> items, Next next) {}
 
@@ -42,7 +45,7 @@ public final class PickupPoolHttp {
             var page = workflow.list(requests.current(), () -> query(siteId, http));
             var rows = page.items().stream().map(row -> new Item(row.request().id(), row.request().version(),
                     row.slot().start().toString(), row.slot().end().toString(), row.slot().zone().getId(),
-                    row.parcelCount())).toList();
+                    row.parcelCount(), row.area().locality(), row.area().administrativeArea())).toList();
             var next = page.next();
             return ResponseEntity.ok().header("Cache-Control", "no-store")
                     .body(new Result(page.station().id(), page.station().version(), rows,

@@ -1,0 +1,73 @@
+import { expect, test } from '@playwright/test';
+import { createPickupDispatch, parsePickupPage, parsePickupReceipt } from '../src/customer/pickup-dispatch';
+import { assignmentSite, assignmentId, assignmentCourier, assignmentShipment, assignmentTime } from './fixtures/delivery-assignments';
+
+const station = { id: assignmentSite, name: 'Trạm thử', code: 'TEST', version: 3 };
+const query = { station, limit: 1, date: '2026-12-07' };
+const item = { requestId: assignmentShipment, requestVersion: 4, parcelCount: 2,
+  locality: 'Khu vực thử', administrativeArea: 'Tỉnh thử',
+  start: '2026-12-06T18:00:00Z', end: '2026-12-06T19:00:00Z', zone: 'Asia/Ho_Chi_Minh' };
+const next = { recordedAt: '2026-12-06T08:00:00.123456Z', requestId: item.requestId };
+const page = { stationId: station.id, stationVersion: 3, items: [item], next };
+const selection = { stationId: station.id, stationVersion: 3, requestId: item.requestId, requestVersion: 4,
+  courierId: assignmentCourier, operationKey: '77777777-7777-4777-8777-777777777777' };
+const attempt = { selection, parcelCount: 2, end: item.end };
+const receipt = { assignmentId, assignmentVersion: 1, assignedAt: assignmentTime, parcelCount: 2 };
+const result = { ...selection, ...receipt };
+
+test('Station-local day, exact microseconds and filtered empty continuation are preserved', () => {
+  expect(parsePickupPage(page, query)).toEqual({ items: [item], next });
+  const after = { ...next, recordedAt: '2026-12-06T08:00:00.123455Z' };
+  expect(parsePickupPage({ ...page, items: [] }, { ...query, after })).toEqual({ items: [], next });
+  expect(() => parsePickupPage(page, { ...query, after: next })).toThrow();
+  expect(() => parsePickupPage(page, { ...query, date: '2026-12-06' })).toThrow();
+});
+
+test('rejects unapproved fields, duplicate requests, wrong Station, stale revision and invalid page boundary', () => {
+  for (const change of [{ stationVersion: 4 }, { stationId: assignmentId }, { name: 'unexpected' }, { next: undefined },
+    { next: { ...next, requestId: assignmentId } }, { items: [item,item] }]) {
+    expect(() => parsePickupPage({ ...page, ...change }, query)).toThrow();
+  }
+  expect(() => parsePickupPage({ ...page, items: [item,item] }, { ...query, limit: 2 })).toThrow();
+  for (const change of [{ addressLine: 'unexpected' }, { phone: 'unexpected' }, { requestVersion: 0 }, { parcelCount: 0 },
+    { locality: '' }, { locality: 'line\nbreak' }, { administrativeArea: 'x'.repeat(161) }, { administrativeArea: null },
+    { zone: 'unknown' }, { start: item.end }, { end: '2026-02-30T10:00:00Z' }]) {
+    expect(() => parsePickupPage({ ...page, items: [{ ...item, ...change }] }, query)).toThrow();
+  }
+});
+
+test('validates the entire original selection and confirmed load on both verbs', () => {
+  expect(parsePickupReceipt(result, attempt)).toEqual(receipt);
+  for (const key of Object.keys(result)) {
+    expect(() => parsePickupReceipt({ ...result, [key]: undefined }, attempt)).toThrow();
+  }
+  for (const change of [{ courierId: assignmentId }, { operationKey: assignmentId }, { stationId: assignmentId },
+    { requestId: assignmentId }, { requestVersion: 5 }, { stationVersion: 1 }, { parcelCount: 1 },
+    { assignedAt: item.end }, { sender: {} }, { locality: item.locality }, { assignmentVersion: 2 }]) {
+    expect(() => parsePickupReceipt({ ...result, ...change }, attempt)).toThrow();
+  }
+});
+
+test('client uses only the current directory, exact cursor and original-key recovery', async () => {
+  let current = station.id;
+  const calls: string[] = [];
+  const client = createPickupDispatch({
+    operationsRequest: async (path, parse) => { calls.push(path); return parse({ ...page, items: [], next: null }); },
+    pickupAssignmentRequest: async (target, parse, method) => {
+      expect(target).toEqual(selection);
+      calls.push(method);
+      return parse(result);
+    },
+  }, () => current);
+  expect(await client.list({ ...query, after: next })).toEqual({ items: [], next: null });
+  expect(calls[0]).toBe('ops/sites/' + station.id + '/pickup-requests?stationVersion=3&limit=1&date=2026-12-07'
+    + '&afterRecordedAt=2026-12-06T08%3A00%3A00.123456Z&afterRequestId=' + item.requestId);
+  for (const method of ['POST','GET'] as const) expect(await client.assignment(station, attempt, method)).toEqual(receipt);
+  expect(() => client.list({ ...query, date: '2026-02-30' })).toThrow();
+  expect(() => client.list({ ...query, limit: 26 })).toThrow();
+  expect(() => client.assignment({ ...station, version: 4 }, attempt, 'GET')).toThrow();
+  current = assignmentId;
+  expect(() => client.list(query)).toThrow();
+  expect(() => client.assignment(station, attempt, 'POST')).toThrow();
+  expect(calls.slice(1)).toEqual(['POST', 'GET']);
+});

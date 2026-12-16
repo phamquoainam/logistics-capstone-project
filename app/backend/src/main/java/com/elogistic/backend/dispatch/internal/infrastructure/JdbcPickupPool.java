@@ -90,8 +90,61 @@ public final class JdbcPickupPool implements PickupPoolReads {
             if (PickupAssignmentPolicy.coverage(selected, coverage) != PickupAssignmentPolicy.Result.ELIGIBLE)
                 throw unavailable();
             view.requireCurrent(resource);
-            return Optional.of(new Row(selected.request(), selected.slot(), selected.parcels().size()));
+            var area = area(resource, authorized, load.first().snapshot(), selected);
+            view.requireCurrent(resource);
+            return Optional.of(new Row(selected.request(), selected.slot(), selected.parcels().size(), area));
         });
+    }
+
+    /** Keep the Orders capability inside the verified open request view. Only private checks survive it. */
+    private PoolArea area(Object resource, Runnable authorized, Snapshot original, Snapshot selected) {
+        Runnable history = () -> {
+            if (!open(JdbcPickupAssignmentHistory.inspect(jdbc, original), original)
+                    || !now().isBefore(selected.slot().end())) throw unavailable();
+        };
+        var access = new AreaAccess(resource, selected, authorized, history);
+        PoolArea result;
+        try {
+            result = orders.currentPoolArea(access, selected.request());
+            if (result == null || access.checks < 2) throw unavailable();
+        } finally {
+            access.active = false;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) { history.run(); }
+        });
+        return result;
+    }
+
+    static final class AreaAccess implements PoolAreaAccess {
+        private final Object resource;
+        private final Snapshot selected;
+        private final Runnable authorized, history;
+        private final Thread owner = Thread.currentThread();
+        boolean active = true;
+        private int checks;
+
+        AreaAccess(Object resource, Snapshot selected, Runnable authorized, Runnable history) {
+            this.resource = resource;
+            this.selected = selected;
+            this.authorized = authorized;
+            this.history = history;
+        }
+
+        @Override public void requireCurrent(Object physical, Purpose purpose, Ref request, UUID site) {
+            if (!active || owner != Thread.currentThread() || physical != resource || purpose != Purpose.ASSIGNMENT
+                    || !selected.request().equals(request) || !selected.station().id().equals(site))
+                throw new CourierSites.ScopeChanged();
+            authorized.run();
+        }
+
+        @Override public void requireOpenUnassigned(Object physical, Snapshot locked) {
+            if (!selected.equals(locked)) throw new CourierSites.ScopeChanged();
+            requireCurrent(physical, Purpose.ASSIGNMENT, locked.request(), locked.station().id());
+            history.run();
+            authorized.run();
+            checks++;
+        }
     }
 
     static boolean open(Evidence evidence, Snapshot original) {
