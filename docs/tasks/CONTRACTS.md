@@ -12,7 +12,7 @@ Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi tr
 | Custody | OPS-02 | OPS-03/07/08/09/10/11, Courier | holder, exact set, actor, proof, version, idempotency |
 | Sealed Manifest/Transfer | OPS-06/07 | CUR-06, OPS-08 | manifest/version, exact set, route, seal, origin/dest, assignment |
 | Dispatch Ready | OPS-09 | DSP-01, CUR-03 | actual receive, hold, eligible set, scope, version |
-| Pickup Request | CUS-06 | DSP-02, CUR-05, OPS-10 | request, time window, exact set, origin |
+| Pickup Request | CUS-06 | DSP-02, CUR-05, OPS-10 | [M5.1 Pickup LOCAL/TEST](../../specs/010-pickup-dispatch-execution/design.md#m51-pickup-local-test-policy): current request/version, exact Booking/Shipment/Parcel binding, điểm lấy, slot có timezone và Coverage/Station decision refs. |
 | Tracking events | Network/Courier | CUS-05 | event ID, type, source, timestamp, visibility, no fake milestone |
 | Money facts | FIN-01–06 | Customer/Merchant, Ops, Courier | exact obligations, receipt, collection/remittance/reconcile/settlement states |
 
