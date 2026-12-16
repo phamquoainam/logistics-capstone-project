@@ -121,17 +121,34 @@ export function prepareCourierCodSubmission(pending: CourierCodFacts & Pending,
   const { delivered, cashConfirmed, enteredVnd } = input;
   if (delivered !== true) throw new Error('COD_DELIVERY_UNCONFIRMED');
   const intent = checkCourierCash(pending, release, details, actor, shipment, key, enteredVnd, cashConfirmed);
+  return Object.freeze({ intent, request: collectionRequest(intent, Number(enteredVnd), delivered, cashConfirmed) });
+}
+
+function collectionRequest(intent: ReturnType<typeof checkCourierCash>, receivedVnd: number,
+  delivered: boolean, cashConfirmed: boolean) {
   const { assignment, obligation, attempt, parcels } = intent.facts;
   const body = JSON.stringify({
     assignmentVersion: assignment.version, obligationId: obligation.id,
     attemptId: attempt.id, attemptVersion: attempt.version,
-    receivedVnd: Number(enteredVnd), delivered, cashConfirmed,
+    receivedVnd, delivered, cashConfirmed,
     pods: parcels.map(({ parcelId, podId }) => ({ parcelId, podId })),
   });
   // Only canonical UUIDs, positive safe integers, booleans and fixed ASCII keys are serialized.
   if (body.length > 65_536) throw new Error('COD_SUBMISSION_TOO_LARGE');
   const headers = Object.freeze({ 'Idempotency-Key': intent.key, 'If-Match': `"${obligation.version}"` });
-  return Object.freeze({ intent, request: Object.freeze({ assignmentId: assignment.id, shipmentId: shipment, headers, body }) });
+  return Object.freeze({ assignmentId: assignment.id, shipmentId: intent.facts.shipmentId, headers, body });
+}
+
+function matchesOriginal(requested: ReturnType<typeof checkCourierCash>,
+  sent: ReturnType<typeof prepareCourierCodSubmission>) {
+  if (requested.key !== sent.intent.key || !sameFacts(requested.facts, sent.intent.facts)) return false;
+  // A compact receipt omits the key and PODs. Compare the actual transport envelope
+  // to the only successful request shape. This comparison never submits a command.
+  const expected = collectionRequest(requested, requested.facts.expected, true, true);
+  const { request } = sent;
+  return request?.assignmentId === expected.assignmentId && request.shipmentId === expected.shipmentId
+    && request.body === expected.body && request.headers?.['Idempotency-Key'] === expected.headers['Idempotency-Key']
+    && request.headers['If-Match'] === expected.headers['If-Match'] && Object.keys(request.headers).length === 2;
 }
 
 type Original = CourierCodFacts & { key: string; cash: { confirmed: boolean; received: Vnd } };
@@ -230,7 +247,7 @@ export function parseCourierCodReceipt(value: unknown, headers: ResponseHeaders,
   actor: string, station: string) {
   const { facts } = requested;
   requireFact(facts.courierId === actor && facts.siteId === station);
-  if (!submission || requested.key !== submission.intent.key || !sameFacts(facts, submission.intent.facts))
+  if (!submission || !matchesOriginal(requested, submission))
     return { state: 'UNVERIFIED' as const };
   responseFields(value, headers, [...commonFields, 'collectionId', 'collectedAt', 'receivedVnd']);
   const { collectionId, collectedAt } = value;

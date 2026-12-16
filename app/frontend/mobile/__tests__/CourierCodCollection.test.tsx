@@ -268,6 +268,25 @@ it('matches compact receipts only to a correlated original and never invents mis
   expect(match(submit())).toEqual({ state: 'UNVERIFIED' });
 });
 
+it('keeps a compact receipt unverified when the sent request differs from its intent', () => {
+  const { submit, receipt, headers, details } = wire();
+  const { intent, request } = submit();
+  const otherKey = submit(id(56)).request;
+  details[0].acceptedPodId = id(70);
+  const otherProof = submit().request;
+  const body = JSON.parse(request.body);
+  for (const sent of [otherKey, otherProof,
+    { ...request, assignmentId: id(51) }, { ...request, shipmentId: id(52) },
+    { ...request, headers: { ...request.headers, 'If-Match': '"99"' as const } },
+    { ...request, headers: { ...request.headers, 'idempotency-key': id(56) } },
+    { ...request, body: JSON.stringify({ ...body, cashConfirmed: false }) },
+    { ...request, body: JSON.stringify({ ...body, delivered: false }) },
+    { ...request, body: JSON.stringify({ ...body, receivedVnd: 1 }) }]) {
+    expect(parseCourierCodReceipt(receipt, headers, intent, { intent, request: sent }, courierId, siteId))
+      .toEqual({ state: 'UNVERIFIED' });
+  }
+});
+
 it('rejects altered receipts, impossible UTC, private fields and foreign reader context', () => {
   const { submit, receipt, headers } = wire();
   const sent = submit();
