@@ -1988,11 +1988,21 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'ambiguousDuplicateOrUnboundedGrantsCannotProvideAuthority',
     'handbackNeedsItsOwnPermissionsOnBothSidesAndTheAssignedCourier',
     'caughtRevocationAfterStationWorkStillForcesRollback',
+    'readOnlyClerkUsesTheStationQueueWithoutReceivingCommandData',
+    'missingPickupSourceAbortsInsteadOfReturningAnEmptyPage',
     'pickupLocksIdentityBeforeNetworkAndRechecksSessionAfterWaiting',
     'alreadyAbortedTransactionCannotEnterStationWork',
     'replacementSessionForSameClerkCannotFinishOriginalCommand',
     'successfulStationWorkRetainsPrivateCommitCheckOnly',
     'disabledProductionAndMissingPhysicalTransactionDenyBeforeAnyDatabaseOrWork',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingRowsTests'] = [
+    'readInputsAreBoundedAndContainOnlyTheRequestedLocator',
+    'pageUsesPostgresUuidOrderingAndTheLastVisibleProof',
+    'malformedOrOverdisclosedResultsCannotBecomeAnEmptyQueue',
+    'detailBindsTheAdmittedClerkIndependentRevisionsAndObservedParcelSet',
+    'detailRejectsMissingDuplicateAndChronologicallyImpossibleScans',
+    'receiptIsHistoricalAndCannotExposeTheOriginalCommandOrCurrentHolder',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] = [
     'onlyConfirmationCarriesTheOriginalEventIdentity',

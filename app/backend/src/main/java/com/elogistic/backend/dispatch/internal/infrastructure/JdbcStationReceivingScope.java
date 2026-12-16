@@ -7,6 +7,7 @@ import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingInbox;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingCommands;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
@@ -31,7 +32,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Joins an existing Identity transaction. V45 scope and closed L011 functions only.
  * No bean registration, direct custody DML or fallback to a different environment.
  */
-public final class JdbcStationReceivingScope implements PickupReceivingRecovery {
+public final class JdbcStationReceivingScope implements PickupReceivingRecovery, PickupReceivingInbox {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final String environment;
@@ -43,6 +44,37 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
         this.jdbc.setQueryTimeout(3);
         this.environment = environment;
         this.enabled = Objects.requireNonNull(enabled);
+    }
+
+    private enum View { LIST, DETAIL, RECEIPT }
+
+    @Override public Page pendingPickups(LinehaulHandover.OpsAccess ops, UUID site, UUID after, int limit) {
+        var input = PickupReceivingRows.window(after, limit);
+        return operations(ops, site, Operation.PICKUP_READ, (resource, actor, scope) ->
+                PickupReceivingRows.page(view(ops, actor, site, View.LIST, input), actor, site, after, limit));
+    }
+
+    @Override public Detail pickupDetail(LinehaulHandover.OpsAccess ops, UUID site, UUID proofId) {
+        var input = PickupReceivingRows.locator(proofId);
+        return operations(ops, site, Operation.PICKUP_READ, (resource, actor, scope) ->
+                PickupReceivingRows.detail(view(ops, actor, site, View.DETAIL, input), actor, site, proofId));
+    }
+
+    @Override public ReceiptSummary pickupReceipt(LinehaulHandover.OpsAccess ops, UUID site, UUID proofId) {
+        var input = PickupReceivingRows.locator(proofId);
+        return operations(ops, site, Operation.PICKUP_READ, (resource, actor, scope) ->
+                PickupReceivingRows.receipt(view(ops, actor, site, View.RECEIPT, input), proofId));
+    }
+
+    // COMMAND deliberately stays on its separate confirmation-only path.
+    private String view(LinehaulHandover.OpsAccess ops, UUID actor, UUID site, View mode, String input) {
+        try {
+            return jdbc.queryForObject("""
+                    SELECT dispatch.pickup_receiving_read(?,?,?,?,?,?,?::jsonb)::text
+                    """, String.class, actor, ops.sessionId(), ops.securityVersion(), environment, site, mode.name(), input);
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            throw PickupReceivingRows.unavailable();
+        }
     }
 
     /** The target is the original Station scan context, independent of current admission. */

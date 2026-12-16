@@ -133,6 +133,7 @@ class StationReceivingScopeTests {
         private final JdbcStationReceivingScope adapter = new JdbcStationReceivingScope(source, "TEST", () -> true);
         private final java.sql.Statement lock = mock(java.sql.Statement.class);
         private boolean denied;
+        private boolean readOnlyGrants;
         private UUID session = randomUUID();
         private final LinehaulHandover.OpsAccess access = new Clerk() {
             @Override public UUID sessionId() { return session; }
@@ -150,7 +151,7 @@ class StationReceivingScopeTests {
             when(connection.prepareStatement(contains("dispatch.operational_site_assignment"))).thenReturn(prepared);
             when(prepared.executeQuery()).thenAnswer(call -> {
                 var rows = mock(java.sql.ResultSet.class);
-                when(rows.next()).thenReturn(true, true, true, false);
+                when(rows.next()).thenReturn(true, true, !readOnlyGrants, false);
                 when(rows.getLong("site_version")).thenReturn(2L);
                 when(rows.getLong("version")).thenReturn(1L);
                 when(rows.getTimestamp("observed")).thenReturn(java.sql.Timestamp.from(start));
@@ -177,6 +178,47 @@ class StationReceivingScopeTests {
         @Override public void close() {
             TransactionSynchronizationManager.unbindResource(source);
             TransactionSynchronizationManager.clear();
+        }
+    }
+
+    @Test void readOnlyClerkUsesTheStationQueueWithoutReceivingCommandData() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.readOnlyGrants = true;
+            var read = mock(java.sql.PreparedStatement.class);
+            when(tx.connection.prepareStatement(contains("dispatch.pickup_receiving_read"))).thenReturn(read);
+            var result = mock(java.sql.ResultSet.class);
+            when(read.executeQuery()).thenReturn(result);
+            var metadata = mock(java.sql.ResultSetMetaData.class);
+            when(metadata.getColumnCount()).thenReturn(1);
+            when(result.getMetaData()).thenReturn(metadata);
+            when(result.next()).thenReturn(true, false);
+            when(result.getString(1)).thenReturn("{\"items\":[],\"nextAfter\":null}");
+            var page = tx.adapter.pendingPickups(tx.access, site, null, 5);
+            assertTrue(page.items().isEmpty());
+            verify(read).setObject(1, clerk);
+            verify(read).setObject(2, tx.session);
+            verify(read).setString(4, "TEST");
+            verify(read).setObject(5, site);
+            verify(read).setString(6, "LIST");
+            verify(read).setString(7, "{\"after\":null,\"limit\":5}");
+            TransactionSynchronizationManager.getSynchronizations().getFirst().beforeCommit(false);
+            assertFalse(tx.holder.isRollbackOnly());
+            assertThrows(ScopeChanged.class, () -> tx.attempt(() -> fail("entered confirmation")));
+            verify(read, times(1)).executeQuery();
+        }
+    }
+
+    @Test void missingPickupSourceAbortsInsteadOfReturningAnEmptyPage() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.readOnlyGrants = true;
+            var read = mock(java.sql.PreparedStatement.class);
+            when(tx.connection.prepareStatement(contains("dispatch.pickup_receiving_read"))).thenReturn(read);
+            when(read.executeQuery()).thenThrow(new java.sql.SQLException("internal message", "42501"));
+            var error = assertThrows(IllegalStateException.class,
+                    () -> tx.adapter.pendingPickups(tx.access, site, null, 5));
+            assertEquals("PICKUP_READ_UNAVAILABLE", error.getMessage());
+            assertNull(error.getCause());
+            assertTrue(tx.holder.isRollbackOnly());
         }
     }
 
