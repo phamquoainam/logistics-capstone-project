@@ -20,6 +20,7 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
     private final DataSource source;private final JdbcTemplate jdbc;
     private final boolean pickupReceiving;
     private final boolean pickupCollection;
+    private final boolean codCollection;
     private static final Set<String> LEGACY_SITE_PERMISSIONS = Set.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","LINEHAUL_TRIP_READ","TRANSFER_HANDOVER","LINEHAUL_HANDOVER","LINEHAUL_TRANSPORT","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM","LINEHAUL_INCIDENT_REPORT","TRANSFER_INCIDENT_READ","TRANSFER_INCIDENT_HANDLE","TRANSFER_REROUTE");
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -34,6 +35,11 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
         this(source, pickupReceiving, false);
     }
     public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving, boolean pickupCollection) {
+        this(source, pickupReceiving, pickupCollection, false);
+    }
+    public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving, boolean pickupCollection,
+                                        boolean codCollection) {
+        this.codCollection = codCollection;
         this.pickupCollection = pickupCollection;
         this.source = Objects.requireNonNull(source);
         this.pickupReceiving = pickupReceiving;
@@ -49,7 +55,8 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
             case "PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE" ->
                     pickupCollection && "OPERATIONS".equals(access.purpose());
             case "PICKUP_TASK_READ", "PICKUP_CONFIRM" -> pickupCollection && "COURIER".equals(access.purpose());
-            default -> false;
+            default -> codCollection && WorkforceSiteAssignments.codPermission(permission)
+                    && "COURIER".equals(access.purpose());
         };
         if (!allowed) return false;
         String environment = access.environment();
@@ -60,10 +67,70 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
         Object resource=current(access);UUID target=access.accountId();jdbc.query("SELECT pg_advisory_xact_lock_shared(730021,1)",r->{});var rows=rows(target);current(access);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){public void beforeCommit(boolean readOnly){if(TransactionSynchronizationManager.getResource(source)!=resource||!rows.equals(rows(target)))throw new Failure(AUTHORITY_REQUIRED);}});return rows;
     }
+    private void validateGrant(Access access, GrantInput input) {
+        if (input == null || input.siteId() == null || input.permission() == null
+                || !sitePermission(access, input.permission()) || input.effectiveFrom() == null
+                || input.effectiveTo() == null || !input.effectiveTo().isAfter(input.effectiveFrom())
+                || WorkforceSiteAssignments.codPermission(input.permission())
+                && (java.time.Instant.MIN.equals(input.effectiveFrom()) || java.time.Instant.MAX.equals(input.effectiveTo())))
+            throw new Failure(VALIDATION_FAILED);
+    }
     public Grant grant(Access access,GrantInput input){
-        current(access);if(input==null||input.siteId()==null||input.permission()==null||!sitePermission(access, input.permission())||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))throw new Failure(VALIDATION_FAILED);
-        try{jdbc.queryForObject("SELECT dispatch.grant_workforce_site(?,?,?,?,?,?,?,?,?)",Object.class,access.actorId(),access.realmId(),access.operationId(),access.accountId(),access.assignmentId(),input.siteId(),input.permission(),Timestamp.from(input.effectiveFrom()),Timestamp.from(input.effectiveTo()));current(access);return get(access);}
+        current(access);
+        validateGrant(access,input);
+        try{jdbc.queryForObject("SELECT dispatch.grant_workforce_site(?,?,?,?,?,?,?,?,?)",Object.class,access.actorId(),access.realmId(),access.operationId(),access.accountId(),access.assignmentId(),input.siteId(),input.permission(),Timestamp.from(input.effectiveFrom()),Timestamp.from(input.effectiveTo()));
+            Object resource = current(access);
+            if (WorkforceSiteAssignments.codPermission(input.permission())) watchCodStation(access, input, resource);
+            return get(access);
+        }
         catch(DataAccessException failure){throw translate(failure);}
+    }
+    @Override public void verifyCodReplay(Access access, GrantInput input) {
+        Object resource = current(access);
+        validateGrant(access, input);
+        if (!WorkforceSiteAssignments.codPermission(input.permission())) throw new Failure(VALIDATION_FAILED);
+        try {
+            // Identity matched the original key, intent and payload. A replay must not call the V91 writer.
+            jdbc.execute("SELECT pg_advisory_xact_lock_shared(730021,1)");
+            watchCodStation(access, input, resource);
+        } catch (DataAccessException failure) { throw translate(failure); }
+    }
+
+    private void watchCodStation(Access access, GrantInput input, Object resource) {
+        // Access expires as soon as the SYSTEM callback returns. Only retain the bound facts for commit.
+        var assignment = access.assignmentId();
+        var account = access.accountId();
+        var environment = access.environment();
+        long revision = codStationRevision(assignment, account, environment, input);
+        current(access);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                if (TransactionSynchronizationManager.getResource(source) != resource
+                        || revision != codStationRevision(assignment, account, environment, input))
+                    throw new Failure(AUTHORITY_REQUIRED);
+            }
+        });
+    }
+
+    private long codStationRevision(UUID assignment, UUID account, String environment, GrantInput input) {
+        var versions = jdbc.query("""
+                WITH observed AS (SELECT clock_timestamp() AS stamp)
+                SELECT v.version FROM dispatch.operational_site_assignment a
+                JOIN dispatch.carrier_site s ON s.id=a.site_id
+                JOIN dispatch.carrier_site_version v ON v.site_id=s.id CROSS JOIN observed
+                WHERE a.id=? AND a.account_id=? AND a.site_id=? AND a.permission=?
+                  AND isfinite(a.effective_from) AND isfinite(a.effective_to)
+                  AND a.effective_from=? AND a.effective_to=?
+                  AND s.type='STATION' AND v.environment=? AND v.state='ACTIVE'
+                  AND 'SITE_READ'=ANY(v.capabilities) AND 'LINEHAUL_RECEIVING'=ANY(v.capabilities)
+                  AND (v.effective_to IS NULL OR v.effective_to>stamp)
+                  AND v.version=(SELECT max(n.version) FROM dispatch.carrier_site_version n
+                                  WHERE n.site_id=s.id AND n.effective_from<=stamp)
+                """, (rs,n) -> rs.getLong(1), assignment, account, input.siteId(),
+                input.permission(), Timestamp.from(input.effectiveFrom()), Timestamp.from(input.effectiveTo()),
+                environment);
+        if (versions.size() != 1) throw new Failure(AUTHORITY_REQUIRED);
+        return versions.getFirst();
     }
     public Grant revoke(Access access,long expected){
         current(access);if(expected<1)throw new Failure(VALIDATION_FAILED);

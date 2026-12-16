@@ -167,8 +167,84 @@ class PickupWorkforceGrantTests {
             checkReplay(permission, "COURIER");
     }
 
+    @Test void codGrantsAreIndependentOfFinanceAndPickupAndNeedCourierOnReplay() throws SQLException {
+        var defaults = new JdbcWorkforceCommands(source, authority, protection, () -> true, true, true);
+        var cod = new JdbcWorkforceCommands(source, authority, protection, () -> false, false, false, true);
+        for (var permission : List.of("COD_COLLECTION_READ", "COD_COLLECTION_CONFIRM")) {
+            when(context.environment()).thenReturn("TEST");
+            rejectIdentity(defaults, permission);
+            when(context.environment()).thenReturn("PRODUCTION");
+            rejectIdentity(cod, permission);
+            checkReplay(permission, "COURIER", cod);
+        }
+    }
+
+    @Test void dispatchDeniesUnboundedCodAndWrongPurposeBeforeGrantOrReplayReads() {
+        var holder = bind();
+        try {
+            var disabled = new JdbcWorkforceSiteAssignments(source, true, true);
+            var enabled = new JdbcWorkforceSiteAssignments(source, false, false, true);
+            for (var permission : List.of("COD_COLLECTION_READ", "COD_COLLECTION_CONFIRM")) {
+                var valid = new WorkforceSiteAssignments.GrantInput(site, permission, start, end);
+                when(access.environment()).thenReturn("TEST");
+                when(access.purpose()).thenReturn("COURIER");
+                rejectCod(disabled, valid);
+                rejectCod(enabled, new WorkforceSiteAssignments.GrantInput(site, permission, start, null));
+                rejectCod(enabled, new WorkforceSiteAssignments.GrantInput(site, permission, start, start));
+                rejectCod(enabled, new WorkforceSiteAssignments.GrantInput(site, permission, start, Instant.MAX));
+                when(access.environment()).thenReturn("PRODUCTION");
+                rejectCod(enabled, valid);
+                when(access.environment()).thenReturn("LOCAL");
+                when(access.purpose()).thenReturn("OPERATIONS");
+                rejectCod(enabled, valid);
+            }
+            verifyNoInteractions(holder.getConnection());
+        } finally { clear(); }
+    }
+
+    @Test void codReplayRechecksTheStationAtCommitWithoutReusingTheClosedAdmission() throws SQLException {
+        var holder = bind();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            when(access.environment()).thenReturn("TEST");
+            when(access.purpose()).thenReturn("COURIER");
+            var connection = holder.getConnection();
+            var lock = mock(java.sql.Statement.class);
+            when(connection.createStatement()).thenReturn(lock);
+            var statement = mock(PreparedStatement.class);
+            when(connection.prepareStatement(contains("dispatch.carrier_site_version"))).thenReturn(statement);
+            var rows = mock(java.sql.ResultSet.class);
+            when(statement.executeQuery()).thenReturn(rows);
+            when(rows.next()).thenReturn(true, false, true, false);
+            when(rows.getLong(1)).thenReturn(3L, 4L);
+            var assignments = new JdbcWorkforceSiteAssignments(source, false, false, true);
+            assignments.verifyCodReplay(access, new WorkforceSiteAssignments.GrantInput(
+                    site, "COD_COLLECTION_READ", start, end));
+            var checks = TransactionSynchronizationManager.getSynchronizations();
+            assertEquals(1, checks.size());
+            clearInvocations(access);
+            var denied = assertThrows(WorkforceSiteAssignments.Failure.class, () -> checks.getFirst().beforeCommit(false));
+            assertEquals(WorkforceSiteAssignments.Code.AUTHORITY_REQUIRED, denied.code());
+            verifyNoInteractions(access);
+            verify(connection, never()).prepareStatement(contains("dispatch.grant_workforce_site"));
+            verify(statement, times(2)).executeQuery();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            clear();
+        }
+    }
+
+    private void rejectCod(JdbcWorkforceSiteAssignments adapter, WorkforceSiteAssignments.GrantInput input) {
+        rejectSite(adapter, input);
+        var failure = assertThrows(WorkforceSiteAssignments.Failure.class, () -> adapter.verifyCodReplay(access, input));
+        assertEquals(WorkforceSiteAssignments.Code.VALIDATION_FAILED, failure.code());
+    }
+
     private void checkReplay(String permission, String expectedPurpose) throws SQLException {
-        var commands = new JdbcWorkforceCommands(source, authority, protection, () -> false, true, true);
+        checkReplay(permission, expectedPurpose, new JdbcWorkforceCommands(source, authority, protection, () -> false, true, true));
+    }
+
+    private void checkReplay(String permission, String expectedPurpose, JdbcWorkforceCommands commands) throws SQLException {
         var holder = bind();
         try {
             when(context.environment()).thenReturn("TEST");

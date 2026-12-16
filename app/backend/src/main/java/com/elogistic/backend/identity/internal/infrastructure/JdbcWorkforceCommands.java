@@ -23,6 +23,8 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     private final java.util.function.BooleanSupplier financeEnabled;
     private final boolean pickupReceiving;
     private final boolean pickupCollection;
+    private final boolean codCollection;
+    private static final Set<String> COD_COURIER = Set.of("COD_COLLECTION_READ", "COD_COLLECTION_CONFIRM");
     private static final Set<String> PICKUP_DISPATCH = Set.of("PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE");
     private static final Set<String> PICKUP_COURIER = Set.of("PICKUP_TASK_READ", "PICKUP_CONFIRM");
     private static final Set<String> LEGACY_SITE_PERMISSIONS = Set.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","LINEHAUL_TRIP_READ","TRANSFER_HANDOVER","LINEHAUL_HANDOVER","LINEHAUL_TRANSPORT","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM","LINEHAUL_INCIDENT_REPORT","TRANSFER_INCIDENT_READ","TRANSFER_INCIDENT_HANDLE","TRANSFER_REROUTE");
@@ -40,6 +42,12 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     public JdbcWorkforceCommands(DataSource source, StaffAdministration administration, InvitationProtection protection,
                                  java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
                                  boolean pickupCollection) {
+        this(source, administration, protection, financeEnabled, pickupReceiving, pickupCollection, false);
+    }
+    public JdbcWorkforceCommands(DataSource source, StaffAdministration administration, InvitationProtection protection,
+                                 java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
+                                 boolean pickupCollection, boolean codCollection) {
+        this.codCollection = codCollection;
         this.pickupCollection = pickupCollection;
         this.pickupReceiving = pickupReceiving;
         this.source=Objects.requireNonNull(source);this.administration=Objects.requireNonNull(administration);this.protection=Objects.requireNonNull(protection);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(3);
@@ -87,7 +95,8 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     private boolean sitePermission(StaffAdministration.Context context, String permission) {
         if (permission == null) return false;
         if (LEGACY_SITE_PERMISSIONS.contains(permission)) return true;
-        if (!(pickupReceiving && PICKUP_PERMISSIONS.contains(permission))
+        if (!(codCollection && COD_COURIER.contains(permission))
+                && !(pickupReceiving && PICKUP_PERMISSIONS.contains(permission))
                 && !(pickupCollection && (PICKUP_DISPATCH.contains(permission) || PICKUP_COURIER.contains(permission))))
             return false;
         String environment = context.environment();
@@ -100,13 +109,17 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
             ||!Set.of("GRANT_SITE","REVOKE_SITE").contains(Objects.toString(input.operation(),""))
             ||grant&&(input.siteId()==null||input.grantId()!=null||!sitePermission(c, input.permission())||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))
             ||!grant&&(input.grantId()==null||input.siteId()!=null||input.permission()!=null||input.effectiveFrom()!=null||input.effectiveTo()!=null))throw new StaffAdministration.Failure(VALIDATION_FAILED);
+        if (grant && COD_COURIER.contains(input.permission())
+                && (java.time.Instant.MIN.equals(input.effectiveFrom()) || java.time.Instant.MAX.equals(input.effectiveTo())))
+            throw new StaffAdministration.Failure(VALIDATION_FAILED);
         try{
             String result=jdbc.queryForObject("SELECT identity.prepare_workforce_site_change(?,?,?,?,?,?,?::jsonb)::text",String.class,c.actorId(),c.sessionId(),c.securityVersion(),c.realmId(),c.environment(),key,JSON.writeValueAsString(input));
             PreparedScope plan=JSON.readValue(result,PreparedScope.class);current(c);
             // The owner resolves the target profile, including on original-key replay.
             if (grant && ((PICKUP_PERMISSIONS.contains(input.permission()) || PICKUP_DISPATCH.contains(input.permission()))
                     && plan.purpose() != Purpose.OPERATIONS
-                    || PICKUP_COURIER.contains(input.permission()) && plan.purpose() != Purpose.COURIER))
+                    || (PICKUP_COURIER.contains(input.permission()) || COD_COURIER.contains(input.permission()))
+                    && plan.purpose() != Purpose.COURIER))
                 throw new StaffAdministration.Failure(INVALID_ACCOUNT_STATE);
             return new ScopePlan(){
                 public Receipt receipt(){current(c);return plan.receipt();}public UUID assignmentId(){current(c);return plan.assignmentId();}public Purpose purpose(){current(c);return plan.purpose();}
