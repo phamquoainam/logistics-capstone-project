@@ -67,7 +67,15 @@ mẫu V1, không dùng để xác nhận báo giá thật hoặc cài biểu ph�
 | NET-0064 · RT-15 | VT-1 → VT-H → DN-H → DN-2 | STD 21.000 + 14.000 = 35.000 | PICKUP_RECEIVE, kiểm trạm nhận từ Courier |
 | NET-0088 · RT-21 | SG-1 → SG-H → HN-H → HN-2 | STD 21.000 + 22.000 = 43.000 | Chỉ Quote trong compare, không chạy Intake khi dùng chung lô |
 
-VT-1 cần mapping và quyền thực trên target. Alias `pickup-vt` và các điểm O/H/F không thay thế được. Với NET-0064, kiểm Station trên Booking và request, assignment/version, proof đã commit, đúng Courier giữ kiện và `SITE_READ` cùng `PICKUP_RECEIVING_READ` hoặc `PICKUP_RECEIVING_CONFIRM` theo thao tác của OPS-10. Không đi tiếp chỉ vì có tuyến mẫu. Mỗi chặng cần quyền Driver ở hai đầu, Trip, Seal, assignment và custody hiện hành. Đối chứng Partner riêng trong [workflows](../../scripts/dev/demo/extended/workflows.json) dùng `agent-vt` tại VT-P về VT-1 và chặn `agent-sg` ngoài phạm vi.
+VT-1 cần mapping và quyền thực trên target. Alias `pickup-vt` và các điểm O/H/F không thay thế được. Với NET-0064, kiểm Station trên Booking và request, assignment/version, proof đã commit, đúng Courier giữ kiện và [quyền OPS-10](https://github.com/phamquoainam/logistics-capstone-project/blob/997f8d645b6fa10f4b38323296ce4882f62ce319/app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/StationReceivingScope.java) tại cùng Station.
+
+| Thao tác NET-0064 | Quyền hiện hành bắt buộc tại VT-1 |
+|---|---|
+| Xem | `SITE_READ` + `PICKUP_RECEIVING_READ` |
+| Xác nhận | `SITE_READ` + `PICKUP_RECEIVING_READ` + `PICKUP_RECEIVING_CONFIRM` |
+| Đối chứng thiếu READ | Chỉ có `SITE_READ` + `PICKUP_RECEIVING_CONFIRM` phải bị chặn trước khi ghi, không tạo biên nhận hoặc chuyển custody. |
+
+Không đi tiếp chỉ vì có tuyến mẫu. Mỗi chặng cần quyền Driver ở hai đầu, Trip, Seal, assignment và custody hiện hành. Đối chứng Partner riêng trong [workflows](../../scripts/dev/demo/extended/workflows.json) dùng `agent-vt` tại VT-P về VT-1 và chặn `agent-sg` ngoài phạm vi.
 
 Nam đã duyệt SOURCE/TEST cô lập cho [Pickup V88](https://github.com/phamquoainam/logistics-capstone-project/blob/5df339cf63cfb6741429d03c53c67319f53ae3b0/specs/010-pickup-dispatch-execution/design.md#m51-pickup-local-test-policy) và [Business COD FIN-02](https://github.com/phamquoainam/logistics-capstone-project/blob/958bdae61da0405b524dc9df7b4cdef44ef14b52/specs/017-cod-collection-cashier-remittance/design.md). Dùng hai hợp đồng ở nhánh tương ứng khi tích hợp, kiểm lại revision trước khi chạy. Không ghép Pickup với COD. Không suy quyền cấp grant, cài policy, chạy migration hay tạo lô trên target dùng chung từ các ca này.
 
