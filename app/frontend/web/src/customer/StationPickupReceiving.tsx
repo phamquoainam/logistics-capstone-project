@@ -142,16 +142,16 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
       // The scan is committed. Re-read the full set and authority before enabling another action.
       setView(undefined);
       try {
-        const current = await client.pickup.detail(site, batch);
+        const current = await client.pickup.detail(site, { prior: command.detail, scan: result });
         if (!mounted.current) return;
-        if (!current.parcels.some(p => p.parcelId === result.parcel.parcelId && p.scanId === result.scanId
-          && p.observedAt === result.observedAt)) throw new CustomerApiError('RESPONSE_INVALID');
         setView({ detail: current });
         setNotice('Đã ghi nhận kiện ' + short(result.parcel.parcelId) + '.');
         focus.current = 'scan';
       } catch (failure) {
         if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) throw failure;
-        if (mounted.current) setError('Đã ghi nhận lượt quét. Tải lại lô để kiểm tra danh sách kiện trước khi tiếp tục.');
+        if (mounted.current) setError(failure instanceof CustomerApiError && failure.code === 'RESPONSE_INVALID'
+          ? 'Đã ghi nhận lượt quét nhưng dữ liệu lô không khớp. Tải lại danh sách và đối chiếu từng kiện trước khi tiếp tục.'
+          : 'Đã ghi nhận lượt quét. Tải lại lô để kiểm tra danh sách kiện trước khi tiếp tục.');
       }
     }, command);
   }

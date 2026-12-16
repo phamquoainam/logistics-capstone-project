@@ -80,6 +80,28 @@ test('denied, cross-site, partial, duplicate and foreign parcels never submit a 
   expect(calls).toHaveLength(0);
 });
 
+test('after a scan the same proof must preserve every parcel and previous observation, even after recovery', async () => {
+  const { api, respond, calls } = await setup();
+  const complete = detail(2);
+  const [first, second] = complete.parcels;
+  const last = { ...scan, scanId: id(11), parcel: { shipmentId, parcelId: second.parcelId } };
+  const progress = { prior: detail(1), scan: last };
+  for (const changed of [{ ...first, parcelId: id(85) }, { ...first, scanId: id(86) },
+    { ...first, observedAt: new Date(Date.parse(time) + 1000).toISOString() }]) {
+    respond({ ...complete, parcels: [changed, second] });
+    await expect(api.detail('A', progress)).rejects.toThrow('RESPONSE_INVALID');
+  }
+  respond({ ...complete, parcels: [first, { ...second, scanId: id(88) }] });
+  await expect(api.detail('A', progress)).rejects.toThrow('RESPONSE_INVALID');
+  respond(detail(1));
+  await expect(api.detail('A', progress)).rejects.toThrow('RESPONSE_INVALID');
+  const reordered = { ...complete, parcels: [second, first], canConfirm: false };
+  respond(reordered);
+  expect(await api.detail('A', progress)).toEqual(reordered);
+  expect(await api.detail('A', { prior: detail(), scan })).toEqual(reordered);
+  expect(calls.every(c => c.init?.method === 'GET' && c.init.body === undefined)).toBe(true);
+});
+
 test('scan uses shared Staff CSRF and key, recovers only the same parcel without resending the label', async () => {
   const { api, calls, respond } = await setup();
   const command = { key, detail: detail(), parcelId: labels[0].parcelId };

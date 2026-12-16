@@ -55,7 +55,9 @@ function parsePage(value: unknown, site: string, after: string): PickupPage {
   return { items: rows, nextAfter };
 }
 
-function parseDetail(value: unknown, selected: PickupBatch): PickupDetail {
+type AfterScan = { prior: PickupDetail; scan: Scan };
+
+function parseDetail(value: unknown, selected: PickupBatch, progress?: AfterScan): PickupDetail {
   const data = fields(value, ['batch', 'parcels', 'canConfirm']);
   const current = batch(data.batch, selected.selection.station.id);
   const { parcels, canConfirm } = data;
@@ -76,6 +78,18 @@ function parseDetail(value: unknown, selected: PickupBatch): PickupDetail {
     return { parcelId, scanId, observedAt };
   });
   if (scans.size !== current.scanned) return invalid();
+  if (progress) {
+    // Another device may add scans between reads, but the parcel set and committed observations are immutable.
+    const byParcel = new Map(items.map(item => [item.parcelId, item]));
+    const { prior, scan } = progress;
+    const latest = byParcel.get(scan.parcel.parcelId);
+    if (!latest || scan.parcel.shipmentId !== current.shipmentId
+      || latest.scanId !== scan.scanId || latest.observedAt !== scan.observedAt) return invalid();
+    for (const old of prior.parcels) {
+      const next = byParcel.get(old.parcelId);
+      if (!next || (old.scanId !== null && (old.scanId !== next.scanId || old.observedAt !== next.observedAt))) return invalid();
+    }
+  }
   return { batch: current, parcels: items, canConfirm };
 }
 
@@ -126,8 +140,9 @@ export function createPickupClient(request: ReturnType<typeof createStaffClient>
       if (after !== '' && !uuid(after)) return reject();
       return request(root(site) + '?limit=25' + (after ? '&after=' + after : ''), v => parsePage(v, site, after));
     },
-    async detail(code: string, selected: PickupBatch) {
-      return request(path(code, selected), v => parseDetail(v, selected));
+    async detail(code: string, source: PickupBatch | AfterScan) {
+      const selected = 'prior' in source ? source.prior.batch : source;
+      return request(path(code, selected), v => parseDetail(v, selected, 'prior' in source ? source : undefined));
     },
     async receipt(code: string, selected: PickupBatch | string) {
       if (typeof selected === 'string' && !uuid(selected)) return reject();
