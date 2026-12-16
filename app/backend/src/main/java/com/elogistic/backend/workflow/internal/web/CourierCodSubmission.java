@@ -13,7 +13,7 @@ import static com.elogistic.backend.workflow.internal.web.CourierDeliveryComplet
 
 /** Internal request adapter only. No route or runtime registration. All identifiers
  * are preconditions, never proof of admission, custody, delivery or accepted POD. */
-final class CourierCodSubmission {
+final class CourierCodSubmission implements Submission {
     private final UUID key, shipment;
     private final Reference assignment, obligation, attempt;
     private final long receivedVnd;
@@ -59,10 +59,11 @@ final class CourierCodSubmission {
                 integer(input.get("receivedVnd")), bindings);
     }
 
-    /** Called only under the owning workflow locks with current server-issued facts. */
-    Confirmation bind(Pending pending, Evidence accepted) {
-        var terms = pending.terms();
-        var actual = pending.delivery();
+    @Override public UUID key() { return key; }
+    @Override public Reference obligation() { return obligation; }
+
+    /** Match server facts before Finance independently locks and compares the obligation. */
+    @Override public Confirmation bind(Terms terms, Delivery actual, Evidence accepted) {
         if (!shipment.equals(terms.shipmentId()) || !assignment.equals(actual.assignment())
                 || !obligation.equals(terms.obligation()) || !attempt.equals(accepted.attempt()))
             throw problem(412, "PRECONDITION_STALE");

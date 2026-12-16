@@ -1184,6 +1184,18 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'revocationDuringSourceCheckBlocksAmountAndReceipt',
     'failedProjectionCannotLeakALiveView',
 ]
+REQUIRED[BASE + 'workflow.internal.CourierCodConfirmationTests'] = [
+    'financeReadsBackBothOrdersOutcomesAndRecoversWithoutNewDelivery',
+    'financeUnderpaymentStopsBeforeFirstParcelAndRevocationRollsBackBothDomains',
+    'rejectedSecondFinanceAssociationUndoesAllOrdersCompletions',
+    'stablePreviewHasNoEffectsAndGroupsTwoDistinctV74Completions',
+    'missingOrExpiredOrRejectedOrMismatchedProofCannotShrinkLoad',
+    'unboundReadOnlyDisabledOrStaleAttemptIsRejectedBeforeMutation',
+    'verifiesEveryParcelBeforeFirstWrite',
+    'lostAuthorityDuringSecondItemRollsBackEarlierDelivery',
+    'replayedIndividualOperationCannotCreateFreshGroup',
+    'lateFinanceFailureRollsBackCompletedGroupAndParcels',
+]
 REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
     'originalReceiptRequiresConfirmAndExactCompletedLoadWithoutCurrentCustody',
     'originalReceiptDeniesRevocationAndForeignEnvironmentBeforeReturn',

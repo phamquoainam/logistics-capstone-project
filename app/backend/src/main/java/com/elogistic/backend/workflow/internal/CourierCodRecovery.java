@@ -19,11 +19,17 @@ final class CourierCodRecovery {
     }
 
     Result recover(CourierDeliveryCompletionCommands.Access admission, UUID station, UUID key) {
+        return authorized(admission, station, key, scope -> receipts.recover(scope, key));
+    }
+
+    /** Reuse the same exact receipt and current station scope for the post-write readback. */
+    <T extends Result> T authorized(CourierDeliveryCompletionCommands.Access admission, UUID station,
+                                    UUID key, java.util.function.Function<OriginalAccess, T> work) {
         if (invalid(key) || invalid(station)) throw denied();
         return stations.withStation(admission, station, CourierSites.CodOperation.CONFIRM, proof -> {
             var scope = new ReceiptScope(admission, proof, station, key);
             try {
-                Result result = receipts.recover(scope, key);
+                T result = work.apply(scope);
                 if (result instanceof Recorded recorded) scope.requireReceipt(recorded);
                 else if (result != Unavailable.SOURCE_UNAVAILABLE || scope.resource == null) throw denied();
                 scope.requireCurrent(scope.resource);

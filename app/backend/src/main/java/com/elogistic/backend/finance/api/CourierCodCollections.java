@@ -249,6 +249,13 @@ public interface CourierCodCollections {
         BookedLoad requireBooking(Object resource, Delivery delivery);
     }
 
+    /** Parsed client preconditions. Only the locked obligation can authorize its amount and version. */
+    interface Submission {
+        UUID key();
+        Reference obligation();
+        Confirmation bind(Terms expected, Delivery current, Evidence accepted);
+    }
+
     /** Write scope issued only inside the native workflow. Complete the locked V74
      * deliveries and Orders group once on this resource. Retain private permission,
      * policy and outcome checks through commit. Never perform external I/O here. */

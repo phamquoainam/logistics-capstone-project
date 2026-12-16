@@ -38,14 +38,14 @@ class CourierCodSubmissionTests {
     }
 
     private void reject(int status, MockHttpServletRequest request) {
-        var error = assertThrows(CustomerProfileHttp.HttpProblem.class, () -> parse(request).bind(pending, evidence));
+        var error = assertThrows(CustomerProfileHttp.HttpProblem.class, () -> parse(request).bind(pending.terms(), pending.delivery(), evidence));
         assertEquals(status, error.status);
     }
 
     @Test void bindsServerLoadAndAcceptedPodsWithIndependentAttestations() {
         var input = parse(request(json));
         assertEquals("CourierCodSubmission[redacted]", input.toString());
-        var command = input.bind(pending, evidence);
+        var command = input.bind(pending.terms(), pending.delivery(), evidence);
         assertEquals(key, command.key());
         assertSame(terms, command.terms());
         assertSame(pending.delivery(), command.delivery());

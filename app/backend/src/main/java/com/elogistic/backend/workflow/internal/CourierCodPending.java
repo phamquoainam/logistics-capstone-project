@@ -81,24 +81,27 @@ final class CourierCodPending {
                 var found = bookings.findReleased(access, environment, shipment, ids);
                 access.requireDelivery(delivery);
                 if (found.isEmpty()) return Unavailable.INCOMPLETE;
-                var booked = found.get();
-                var terms = booked.selection();
-                if (!shipment.equals(booked.shipment()) || !ids.equals(booked.parcels())
-                        || !environment.equals(terms.environment())) throw denied();
-                var amount = new Money(terms.amountVnd(), terms.currency());
-                access.booking = new BookedLoad(shipment, booked.organization(), booked.quote(), booked.operation(),
-                        environment, terms.policyVersion(), amount, ids);
+                access.booking = booked(found.get(), delivery, environment);
                 Result result = finance.readPending(access, delivery, View::result);
                 access.requireDelivery(delivery);
                 if (result instanceof Unavailable) return result;
                 if (!(result instanceof Pending pending) || !delivery.equals(pending.delivery())
-                        || !amount.equals(pending.terms().expected())
-                        || !terms.policyVersion().equals(pending.terms().policyVersion())) throw denied();
+                        || !access.booking.quoted().equals(pending.terms().expected())
+                        || !access.booking.policyVersion().equals(pending.terms().policyVersion())) throw denied();
                 return pending;
             } finally {
                 access.active = false;
             }
         });
+    }
+
+    static BookedLoad booked(PendingCodBookings.Booking booked, Delivery delivery, String environment) {
+        var selection = booked.selection();
+        var ids = delivery.parcels().stream().map(ReleasedParcel::parcelId).toList();
+        if (!delivery.shipmentId().equals(booked.shipment()) || !ids.equals(booked.parcels())
+                || !environment.equals(selection.environment())) throw denied();
+        return new BookedLoad(delivery.shipmentId(), booked.organization(), booked.quote(), booked.operation(),
+                environment, selection.policyVersion(), new Money(selection.amountVnd(), selection.currency()), ids);
     }
 
     private static SecurityException denied() { return new SecurityException("COD_AUTHORITY_REQUIRED"); }
