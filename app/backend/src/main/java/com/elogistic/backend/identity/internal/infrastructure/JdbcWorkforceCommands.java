@@ -24,6 +24,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     private final boolean pickupReceiving;
     private final boolean pickupCollection;
     private final boolean codCollection;
+    private final boolean pickupTeam;
     private static final Set<String> COD_COURIER = Set.of("COD_COLLECTION_READ", "COD_COLLECTION_CONFIRM");
     private static final Set<String> PICKUP_DISPATCH = Set.of("PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE");
     private static final Set<String> PICKUP_COURIER = Set.of("PICKUP_TASK_READ", "PICKUP_CONFIRM");
@@ -47,6 +48,12 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     public JdbcWorkforceCommands(DataSource source, StaffAdministration administration, InvitationProtection protection,
                                  java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
                                  boolean pickupCollection, boolean codCollection) {
+        this(source, administration, protection, financeEnabled, pickupReceiving, pickupCollection, codCollection, false);
+    }
+    public JdbcWorkforceCommands(DataSource source, StaffAdministration administration, InvitationProtection protection,
+                                 java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving,
+                                 boolean pickupCollection, boolean codCollection, boolean pickupTeam) {
+        this.pickupTeam = pickupTeam;
         this.codCollection = codCollection;
         this.pickupCollection = pickupCollection;
         this.pickupReceiving = pickupReceiving;
@@ -94,6 +101,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     }
     private boolean sitePermission(StaffAdministration.Context context, String permission) {
         if (permission == null) return false;
+        if ("PICKUP_TEAM_READ".equals(permission)) return pickupTeam && "TEST".equals(context.environment());
         if (LEGACY_SITE_PERMISSIONS.contains(permission)) return true;
         if (!(codCollection && COD_COURIER.contains(permission))
                 && !(pickupReceiving && PICKUP_PERMISSIONS.contains(permission))
@@ -109,7 +117,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
             ||!Set.of("GRANT_SITE","REVOKE_SITE").contains(Objects.toString(input.operation(),""))
             ||grant&&(input.siteId()==null||input.grantId()!=null||!sitePermission(c, input.permission())||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))
             ||!grant&&(input.grantId()==null||input.siteId()!=null||input.permission()!=null||input.effectiveFrom()!=null||input.effectiveTo()!=null))throw new StaffAdministration.Failure(VALIDATION_FAILED);
-        if (grant && COD_COURIER.contains(input.permission())
+        if (grant && (COD_COURIER.contains(input.permission()) || "PICKUP_TEAM_READ".equals(input.permission()))
                 && (java.time.Instant.MIN.equals(input.effectiveFrom()) || java.time.Instant.MAX.equals(input.effectiveTo())))
             throw new StaffAdministration.Failure(VALIDATION_FAILED);
         try{
@@ -118,7 +126,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
             // The owner resolves the target profile, including on original-key replay.
             if (grant && ((PICKUP_PERMISSIONS.contains(input.permission()) || PICKUP_DISPATCH.contains(input.permission()))
                     && plan.purpose() != Purpose.OPERATIONS
-                    || (PICKUP_COURIER.contains(input.permission()) || COD_COURIER.contains(input.permission()))
+                    || (PICKUP_COURIER.contains(input.permission()) || COD_COURIER.contains(input.permission()) || "PICKUP_TEAM_READ".equals(input.permission()))
                     && plan.purpose() != Purpose.COURIER))
                 throw new StaffAdministration.Failure(INVALID_ACCOUNT_STATE);
             return new ScopePlan(){

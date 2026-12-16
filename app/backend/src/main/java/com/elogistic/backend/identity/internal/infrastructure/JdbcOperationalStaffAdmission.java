@@ -86,7 +86,7 @@ public final class JdbcOperationalStaffAdmission implements OperationalStaffAdmi
         return checkedCourier(context, resource, courierId, true).map(PickupTarget::name);
     }
 
-    private record PickupTarget(long version, String name) {
+    record PickupTarget(long version, String name) {
         @Override public String toString() { return "PickupTarget[redacted]"; }
     }
 
@@ -117,6 +117,12 @@ public final class JdbcOperationalStaffAdmission implements OperationalStaffAdmi
     }
 
     private Optional<PickupTarget> pickupTarget(ConnectionHolder holder, UUID courierId, boolean showName) {
+        return pickupTarget(source, jdbc, holder, courierId, showName, pickupCollection);
+    }
+
+    static Optional<PickupTarget> pickupTarget(DataSource source, JdbcTemplate jdbc, ConnectionHolder holder,
+                                                UUID courierId, boolean showName,
+                                                java.util.function.BooleanSupplier pickupCollection) {
         if (!pickupCollection.getAsBoolean() || holder.isRollbackOnly()
                 || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()

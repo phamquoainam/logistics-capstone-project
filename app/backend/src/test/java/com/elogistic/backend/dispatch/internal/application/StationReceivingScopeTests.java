@@ -57,6 +57,42 @@ class StationReceivingScopeTests {
         return StationReceivingScope.ops(PICKUP_CONFIRM, "TEST", ops, resource, site, current);
     }
 
+    @Test void teamLeaderAndEachMemberRequireSeparateCurrentReadGrants() {
+        var leaderSite = grant(driver, "SITE_READ");
+        var team = grant(driver, "PICKUP_TEAM_READ");
+        var member = randomUUID();
+        var memberSite = grant(member, "SITE_READ");
+        var task = grant(member, "PICKUP_TASK_READ");
+        var leader = station(leaderSite, team);
+        var scope = StationReceivingScope.pickupLeader("TEST", courier, resource, site, leader);
+        var check = scope.pickupMember(member, station(memberSite, task));
+        scope.requireUnchanged(leader);
+        check.accept(station(memberSite, task));
+        assertThrows(ScopeChanged.class, () -> scope.requireUnchanged(station(leaderSite)));
+        assertThrows(ScopeChanged.class, () -> scope.requireUnchanged(station(team)));
+        assertThrows(ScopeChanged.class, () -> check.accept(station(memberSite)));
+        assertThrows(ScopeChanged.class, () -> check.accept(station(task)));
+        assertThrows(ScopeChanged.class, () -> check.accept(station(memberSite, grant(member, "PICKUP_TASK_READ"))));
+        assertThrows(ScopeChanged.class, () -> check.accept(new Station("TEST", site, 3, start, List.of(memberSite, task))));
+        assertThrows(ScopeChanged.class, () -> check.accept(new Station("TEST", site, 2, end, List.of(memberSite, task))));
+        assertThrows(ScopeChanged.class, () -> scope.pickupMember(driver, station(leaderSite, grant(driver, "PICKUP_TASK_READ"))));
+        assertThrows(ScopeChanged.class, () -> scope.pickupMember(member, station(memberSite, grant(member, "PICKUP_CONFIRM"))));
+    }
+
+    @Test void teamReadCannotBorrowDispatcherOrTaskAuthority() {
+        var grants = station(grant(driver, "SITE_READ"), grant(driver, "PICKUP_TEAM_READ"));
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.pickupLeader("LOCAL", courier, resource, site, grants));
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.pickupLeader("TEST", courier, new Object(), site, grants));
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.pickupTask(PICKUP_TEAM_READ, "TEST", courier, resource, site, grants));
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.ops(PICKUP_TEAM_READ, "TEST", ops, resource, site,
+                station(base, grant(clerk, "PICKUP_TEAM_READ"))));
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.pickupLeader("TEST", courier, resource, site,
+                station(grant(driver, "SITE_READ"), grant(driver, "PICKUP_TASK_READ"), grant(driver, "PICKUP_CONFIRM"))));
+        var scope = StationReceivingScope.pickupLeader("TEST", courier, resource, site, grants);
+        assertThrows(ScopeChanged.class, () -> scope.pickupAssignee(randomUUID(), grants));
+        assertThrows(ScopeChanged.class, () -> scope.require(PICKUP_TASK_CONFIRM, driver, site, 2));
+    }
+
     @Test void codReadAndConfirmRequireTheExactCumulativeCourierGrants() {
         var siteRead = grant(driver, "SITE_READ");
         var assignments = grant(driver, "DELIVERY_ASSIGNMENT_READ");

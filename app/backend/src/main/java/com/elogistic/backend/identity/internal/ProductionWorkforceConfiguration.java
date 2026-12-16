@@ -49,7 +49,9 @@ public class ProductionWorkforceConfiguration {
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
             var authority=new JdbcStaffAdministration(source,requests,clock,current,requests::currentRequestId);
             java.util.function.BooleanSupplier financeEnabled=()->ProductionFinanceChargesConfiguration.enabled(environment);
-            var commands=new JdbcWorkforceCommands(source,authority,protection,financeEnabled,receiving);var queries=new JdbcWorkforceQueries(source,authority);
+            boolean team = "TEST".equals(current) && "TEST".equals(environment.getProperty("shipping.pilot.environment"))
+                    && "true".equals(environment.getProperty("shipping.pilot.pickup-team-read-enabled"));
+            var commands=new JdbcWorkforceCommands(source,authority,protection,financeEnabled,receiving,false,false,team);var queries=new JdbcWorkforceQueries(source,authority);
             var finance=new ProductionFinanceCapabilitiesHttp(authority,new JdbcFinanceChargeCapabilities(source,authority),financeEnabled);
             return new Services(authority,commands,queries,new ProductionWorkforceHttp(authority,commands,queries,limiter,finance));
         }catch(RuntimeException invalid){throw new IllegalStateException("WORKFORCE_RUNTIME_CONFIGURATION_INVALID");}

@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Same Identity locks/session engine; issued-object and physical resource lifetime are mandatory. */
 public final class JdbcCourierAdmission implements CourierAdmission {
     private final DataSource source;
+    private final java.util.function.BooleanSupplier teamRead;
     private final JdbcIdentitySessionStore store;
     private final JdbcTemplate jdbc;
     private final CustomerAccessVerifier verifier;
@@ -29,6 +30,11 @@ public final class JdbcCourierAdmission implements CourierAdmission {
         }
     }
     public JdbcCourierAdmission(DataSource source,CustomerAccessVerifier verifier,CustomerRequestAdmission requests,Clock clock) {
+        this(source, verifier, requests, clock, () -> false);
+    }
+    public JdbcCourierAdmission(DataSource source, CustomerAccessVerifier verifier, CustomerRequestAdmission requests,
+                                Clock clock, java.util.function.BooleanSupplier teamRead) {
+        this.teamRead = Objects.requireNonNull(teamRead);
         this.source=Objects.requireNonNull(source);store=new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER);
         jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(3);this.verifier=Objects.requireNonNull(verifier);this.requests=Objects.requireNonNull(requests);this.clock=Objects.requireNonNull(clock);
     }
@@ -59,6 +65,32 @@ public final class JdbcCourierAdmission implements CourierAdmission {
     @Override public void requireCurrent(Context context,Object physicalTransactionResource) {
         requireCurrent(context);if(physicalTransactionResource==null||physicalTransactionResource!=current.get().resource)throw invalid();
     }
+    @Override public Optional<String> pickupMemberName(Context context, Object resource, UUID member,
+            java.util.function.Supplier<? extends RuntimeException> changed) {
+        requireCurrent(context, resource);
+        if (!(resource instanceof org.springframework.jdbc.datasource.ConnectionHolder holder)
+                || member == null || member.equals(new UUID(0, 0)) || member.equals(context.actor().accountId()))
+            throw invalid();
+        try {
+            var connection = holder.getConnection();
+            var thread = Thread.currentThread();
+            var memberAtRead = JdbcOperationalStaffAdmission.pickupTarget(source, jdbc, holder, member, true, teamRead);
+            if (memberAtRead.isEmpty()) return Optional.empty();
+            TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly || thread != Thread.currentThread() || connection != holder.getConnection()
+                            || !memberAtRead.equals(JdbcOperationalStaffAdmission.pickupTarget(
+                                    source, jdbc, holder, member, true, teamRead)))
+                        throw changed.get();
+                }
+            });
+            return memberAtRead.map(JdbcOperationalStaffAdmission.PickupTarget::name);
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
     private void verify(State s) {
         var context=s.context;if(s.resource==null||!TransactionSynchronizationManager.isActualTransactionActive()
             ||TransactionSynchronizationManager.getResource(source)!=s.resource)throw invalid();

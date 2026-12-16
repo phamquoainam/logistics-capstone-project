@@ -21,6 +21,7 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
     private final boolean pickupReceiving;
     private final boolean pickupCollection;
     private final boolean codCollection;
+    private final boolean pickupTeam;
     private static final Set<String> LEGACY_SITE_PERMISSIONS = Set.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","LINEHAUL_TRIP_READ","TRANSFER_HANDOVER","LINEHAUL_HANDOVER","LINEHAUL_TRANSPORT","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM","LINEHAUL_INCIDENT_REPORT","TRANSFER_INCIDENT_READ","TRANSFER_INCIDENT_HANDLE","TRANSFER_REROUTE");
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -28,7 +29,11 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
                                          ObjectProvider<PickupStationReceiving> receiving) {
         this(source, "true".equals(environment.getProperty("identity.workforce-management.enabled"))
                 && "true".equals(environment.getProperty("identity.workforce-management.pickup-receiving-enabled"))
-                && receiving.getIfUnique() != null);
+                && receiving.getIfUnique() != null, false, false,
+                "true".equals(environment.getProperty("identity.workforce-management.enabled"))
+                        && "true".equals(environment.getProperty("shipping.pilot.pickup-team-read-enabled"))
+                        && "TEST".equals(environment.getProperty("shipping.pilot.environment"))
+                        && "TEST".equals(environment.getProperty("identity.courier-native.environment")));
     }
     public JdbcWorkforceSiteAssignments(DataSource source) { this(source, false); }
     public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving) {
@@ -39,6 +44,11 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
     }
     public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving, boolean pickupCollection,
                                         boolean codCollection) {
+        this(source, pickupReceiving, pickupCollection, codCollection, false);
+    }
+    public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving, boolean pickupCollection,
+                                        boolean codCollection, boolean pickupTeam) {
+        this.pickupTeam = pickupTeam;
         this.codCollection = codCollection;
         this.pickupCollection = pickupCollection;
         this.source = Objects.requireNonNull(source);
@@ -54,6 +64,7 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
                     pickupReceiving && "OPERATIONS".equals(access.purpose());
             case "PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE" ->
                     pickupCollection && "OPERATIONS".equals(access.purpose());
+            case "PICKUP_TEAM_READ" -> pickupTeam && "TEST".equals(access.environment()) && "COURIER".equals(access.purpose());
             case "PICKUP_TASK_READ", "PICKUP_CONFIRM" -> pickupCollection && "COURIER".equals(access.purpose());
             default -> codCollection && WorkforceSiteAssignments.codPermission(permission)
                     && "COURIER".equals(access.purpose());

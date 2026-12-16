@@ -51,7 +51,11 @@ public final class DeliveryAssignmentReadsHttp {
         return courierAccess(courier, context);
     }
     static DeliveryAssignments.CourierAccess courierAccess(CourierAdmission courier, CourierAdmission.Context context){
-        return new DeliveryAssignments.CourierAccess(){
+        return new DeliveryAssignments.PickupLeader(){
+            public java.util.Optional<String> pickupMemberName(Object resource, UUID member) {
+                return courier.pickupMemberName(context, resource, member,
+                        com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged::new);
+            }
             public UUID accountId(){courier.requireCurrent(context);return context.actor().accountId();}
             public UUID sessionId(){courier.requireCurrent(context);return context.sessionId();}
             public long securityVersion(){courier.requireCurrent(context);return context.actor().securityVersion();}

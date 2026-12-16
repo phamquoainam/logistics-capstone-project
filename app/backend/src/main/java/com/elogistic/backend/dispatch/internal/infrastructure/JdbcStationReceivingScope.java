@@ -252,6 +252,48 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
                 StationReceivingScope.ops(operation, environment, ops, resource, site, station), work);
     }
 
+    /** BC-244. The roster owner supplies the complete list. No partial or fallback team. */
+    public PickupTeamAuthority pickupTeamAuthority() {
+        return this::pickupMembers;
+    }
+
+    private java.util.Map<UUID, String> pickupMembers(DeliveryAssignments.CourierAccess access, Object resource,
+                                             PickupRequestReads.Ref station, List<UUID> members) {
+        if (!(access instanceof DeliveryAssignments.PickupLeader leader) || station == null
+                || members == null || members.isEmpty() || members.stream().anyMatch(Objects::isNull))
+            throw new ScopeChanged();
+        var roster = List.copyOf(members);
+        if (java.util.Set.copyOf(roster).size() != roster.size()) throw new ScopeChanged();
+        return with(leader, station.id(), Operation.PICKUP_TEAM_READ,
+                (bound, current) -> StationReceivingScope.pickupLeader(environment, leader, bound, station.id(), current),
+                (bound, actor, scope) -> {
+                    if (bound != resource) throw new ScopeChanged();
+                    scope.require(Operation.PICKUP_TEAM_READ, actor, station.id(), station.version());
+                    var original = physical(true);
+                    var checks = new java.util.LinkedHashMap<UUID, java.util.function.Consumer<Station>>();
+                    for (UUID member : roster)
+                        checks.put(member, scope.pickupMember(member, read(member, station.id(), Operation.PICKUP_TEAM_READ)));
+                    var names = new java.util.LinkedHashMap<UUID, String>();
+                    for (UUID member : roster) {
+                        var name = leader.pickupMemberName(bound, member);
+                        if (name == null) throw new IllegalStateException("PICKUP_TEAM_UNAVAILABLE");
+                        names.put(member, name.orElseThrow(ScopeChanged::new));
+                    }
+                    Runnable verify = () -> {
+                        same(original);
+                        checks.forEach((member, check) -> check.accept(read(member, station.id(), Operation.PICKUP_TEAM_READ)));
+                    };
+                    verify.run();
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override public void beforeCommit(boolean readOnly) {
+                            if (readOnly) throw new ScopeChanged();
+                            verify.run();
+                        }
+                    });
+                    return java.util.Map.copyOf(names);
+                });
+    }
+
     /** Only for a new assignment. Never infer a schedule from these grants or re-authorize a historical receipt. */
     public void requirePickupCourier(Object resource, StationReceivingScope dispatcher, CourierSites.Access access,
                                      UUID site, long siteVersion, UUID courier) {
@@ -314,7 +356,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
                                     || !site.equals(station) || requested != action) throw new ScopeChanged();
                             same(original);
                             key.requireSame(access, resource);
-                            scope.requireUnchanged(read(actor, site, true));
+                            scope.requireUnchanged(read(actor, site, operation));
                             same(original);
                             key.requireSame(access, resource);
                         }
@@ -366,7 +408,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
             jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)", (row, index) -> 0);
             same(original);
             admitted.requireSame(access, original.holder());
-            var station = read(actor, site, operation.cod());
+            var station = read(actor, site, operation);
             var scope = admission.check(original.holder(), station);
             scope.require(operation, actor, site, station.version());
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -374,14 +416,14 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
                     // Public Identity callbacks have expired. Re-read private Station facts on the same connection.
                     if (readOnly) throw new ScopeChanged();
                     same(original);
-                    scope.requireUnchanged(read(actor, site, operation.cod()));
+                    scope.requireUnchanged(read(actor, site, operation));
                 }
             });
             same(original);
             admitted.requireSame(access, original.holder());
             var result = work.apply(original.holder(), actor, scope);
             same(original);
-            scope.requireUnchanged(read(actor, site, operation.cod()));
+            scope.requireUnchanged(read(actor, site, operation));
             admitted.requireSame(access, original.holder());
             return result;
         } catch (RuntimeException | Error failure) {
@@ -436,10 +478,10 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
     }
 
     private Station read(UUID actor, UUID site) {
-        return read(actor, site, false);
+        return read(actor, site, Operation.PICKUP_TASK_READ);
     }
 
-    private Station read(UUID actor, UUID site, boolean cod) {
+    private Station read(UUID actor, UUID site, Operation operation) {
         // One database instant for the complete set, including an effective version change while waiting.
         return jdbc.query("""
             WITH t AS MATERIALIZED (SELECT clock_timestamp() AS observed)
@@ -452,12 +494,13 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
                              WHERE x.site_id=s.id AND x.effective_from<=t.observed)
               AND v.environment=? AND v.state='ACTIVE' AND 'SITE_READ'=ANY(v.capabilities)
               AND (v.effective_to IS NULL OR v.effective_to>t.observed)
+              AND (NOT ? OR (isfinite(a.effective_from) AND isfinite(a.effective_to)))
               AND ((? AND 'LINEHAUL_RECEIVING'=ANY(v.capabilities)
                     AND isfinite(a.effective_from) AND isfinite(a.effective_to)
                     AND a.permission IN ('SITE_READ','DELIVERY_ASSIGNMENT_READ','DELIVERY_CONFIRM',
                                          'COD_COLLECTION_READ','COD_COLLECTION_CONFIRM'))
                    OR (NOT ? AND a.permission IN ('SITE_READ','PICKUP_RECEIVING_READ','PICKUP_RECEIVING_CONFIRM',
-                                  'PICKUP_ASSIGNMENT_READ','PICKUP_ASSIGNMENT_WRITE','PICKUP_TASK_READ','PICKUP_CONFIRM',
+                                  'PICKUP_ASSIGNMENT_READ','PICKUP_ASSIGNMENT_WRITE','PICKUP_TEAM_READ','PICKUP_TASK_READ','PICKUP_CONFIRM',
                                     'STATION_HANDBACK_READ','STATION_HANDBACK_CONFIRM','DELIVERY_HANDBACK_CONFIRM')))
             """, rows -> {
                 if (!rows.next()) throw new ScopeChanged();
@@ -470,6 +513,6 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
                             rows.getTimestamp("effective_to").toInstant(), rows.getLong("version")));
                 } while (rows.next());
                 return new Station(environment, site, version, observed, grants);
-            }, site, actor, environment, cod, cod);
+            }, site, actor, environment, operation == Operation.PICKUP_TEAM_READ, operation.cod(), operation.cod());
     }
 }

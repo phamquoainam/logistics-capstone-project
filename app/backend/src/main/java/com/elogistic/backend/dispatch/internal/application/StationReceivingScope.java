@@ -22,6 +22,7 @@ public final class StationReceivingScope {
     public enum Operation {
         PICKUP_ASSIGNMENT_READ("PICKUP_ASSIGNMENT_READ"),
         PICKUP_ASSIGNMENT_WRITE("PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE"),
+        PICKUP_TEAM_READ("PICKUP_TEAM_READ"),
         PICKUP_TASK_READ("PICKUP_TASK_READ"),
         PICKUP_TASK_CONFIRM("PICKUP_TASK_READ", "PICKUP_CONFIRM"),
         PICKUP_READ("PICKUP_RECEIVING_READ"),
@@ -35,7 +36,7 @@ public final class StationReceivingScope {
         public boolean cod() { return this == COD_READ || this == COD_CONFIRM; }
 
         public boolean courierTask() {
-            return this == PICKUP_TASK_READ || this == PICKUP_TASK_CONFIRM;
+            return this == PICKUP_TEAM_READ || this == PICKUP_TASK_READ || this == PICKUP_TASK_CONFIRM;
         }
 
         public boolean collection() {
@@ -90,11 +91,25 @@ public final class StationReceivingScope {
         return new StationReceivingScope(Operation.PICKUP_TASK_CONFIRM, environment, courier, site, station)::requireUnchanged;
     }
 
+    /** A team roster selects members. It grants neither a member session nor command access. */
+    public static StationReceivingScope pickupLeader(String environment, DeliveryAssignments.CourierAccess access,
+                                                       Object resource, UUID site, Station station) {
+        if (!"TEST".equals(environment) || access == null || !valid(access.sessionId())
+                || !valid(access.requestId()) || access.securityVersion() < 1) throw new ScopeChanged();
+        return new StationReceivingScope(Operation.PICKUP_TEAM_READ, environment, account(access, resource), site, station);
+    }
+
+    public java.util.function.Consumer<Station> pickupMember(UUID member, Station station) {
+        if (operation != Operation.PICKUP_TEAM_READ || actor.equals(member)
+                || station == null || station.version() != version) throw new ScopeChanged();
+        return new StationReceivingScope(Operation.PICKUP_TASK_READ, environment, member, site, station)::requireUnchanged;
+    }
+
     /** Site admission only. CUR-05 must still bind the current assignment to this Courier in the callback. */
     public static StationReceivingScope pickupTask(Operation operation, String environment,
                                                    DeliveryAssignments.CourierAccess access, Object resource,
                                                    UUID site, Station station) {
-        if (operation == null || !operation.courierTask() || access == null || !valid(access.sessionId())
+        if (operation == null || operation == Operation.PICKUP_TEAM_READ || !operation.courierTask() || access == null || !valid(access.sessionId())
                 || !valid(access.requestId()) || access.securityVersion() < 1) throw new ScopeChanged();
         return new StationReceivingScope(operation, environment, account(access, resource), site, station);
     }
