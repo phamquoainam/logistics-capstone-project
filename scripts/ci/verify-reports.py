@@ -1926,6 +1926,24 @@ REQUIRED[BASE + 'dispatch.internal.domain.DeliveryFailureSiteScopeTests'] = [
     'receiptAccessAndReplayRequireCurrentCourierAtTheExactStation',
     'commitCheckRejectsExpiryRevocationReissueOrChangedAssignment',
 ]
+REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
+    'verifiedCollectionMatchesBothOriginalLabelsBeforeCustody',
+    'rejectsForeignShipmentSubstitutionAndNonCanonicalBarcodesUniformly',
+    'assignmentReceivingAndOlderViewsDoNotGrantScanAuthority',
+    'receivingMatchesExactBookingLabelsWithoutUsingCollectionAuthority',
+    'receivingRejectsMismatchedScansWithoutRevealingOtherBookings',
+    'receivingRequiresLiveAuthorityUnchangedSourceAndSameTransaction',
+    'onlyOriginalResourceThreadAndCallbackCanCheckALabel',
+    'lateRevocationAndChangedSourceAbortAndCloseTheView',
+]
+REQUIRED[BASE + 'dispatch.internal.application.PickupAssignmentHistoryTests'] = [
+    'onlyFreshBookingCanEstablishAbsenceOnce',
+    'missingIncompleteOrUnverifiedBaselineNeverOpensSenderChanges',
+    'anyAssignmentIncludingInactiveHistoryStillBlocksRescheduling',
+    'laterSlotCannotChangeBookingStationOrLoad',
+    'deniedAccessCannotReadOrCreateAndRevocationStopsReturn',
+    'losingThePhysicalLockAbortsEvenWithAValidInitialRow',
+]
 REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
     'receivingNeedsACommittedProofAndEveryActualStationScan',
     'newlyObservedProofOrAssignmentCannotReuseTheOpenScanSet',
@@ -1960,6 +1978,9 @@ REQUIRED[BASE + 'orders.api.PickupRequestReadsContractTests'] = [
     'missingSourceCannotMasqueradeAsCancellationOrCurrentRequest',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.PickupReceivingReviewTests'] = [
+    'verifiesRawCodesInTheReceivingViewForBothPartialAndCompleteScans',
+    'neitherSwappedNorMissingNorNormalizedLabelsCanConfirm',
+    'oldProviderAndRevocationDuringScanFailClosedWithoutDisclosingForeignCodes',
     'readsCommittedPickupInsideTheReceivingCallbackAfterSlotEnd',
     'blocksMissingCancelledStaleAndForeignSourcesBeforeReadingDispatch',
     'comparesEntireBookingAndVersionedSelectionEvenWithTheSameShipment',

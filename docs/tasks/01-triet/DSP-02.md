@@ -129,6 +129,12 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
 
 
+### Lịch sử phân công trước khi hủy hoặc đổi lịch
+
+[PickupAssignmentHistory](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/PickupAssignmentHistory.java) dùng sau khi Workflow kiểm người gửi và đọc lại đúng yêu cầu dưới khóa độc quyền. Chỉ Booking mới ở phiên bản 1 được tạo mốc chưa phân công bằng FreshBooking trong cùng giao dịch. [LockedPickupHistory](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/LockedPickupHistory.java) đối chiếu nguồn ban đầu với Booking, Station và toàn bộ kiện. Đổi lịch phải giữ mốc này. Bất kỳ lần phân công nào, kể cả đã thu hồi, đều trả ASSIGNED. Thiếu mốc, dữ liệu không đầy đủ hoặc sai liên kết trả UNAVAILABLE. Đổi phiên giao dịch hoặc mất quyền phải hủy thao tác.
+
+Đã kiểm điều kiện ở mức SOURCE/TEST. [Nam tích hợp phía người gửi](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7758519364). Còn bộ đọc ghi V89, khóa PostgreSQL thật và kiểm song song với hủy, đổi lịch và phân công.
+
 ### Đối chiếu trước khi phân công · LOCAL/TEST · SOURCE/TEST
 
 [PickupAssignmentPolicy](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/domain/PickupAssignmentPolicy.java) áp dụng [chính sách M5.1](https://github.com/phamquoainam/logistics-capstone-project/blob/08e35711f975b0b920f0432f6b07cb4a18a5cfe0/specs/010-pickup-dispatch-execution/design.md#m51-pickup-local-test-policy) với dữ liệu nội bộ do các nguồn có thẩm quyền phát hành.

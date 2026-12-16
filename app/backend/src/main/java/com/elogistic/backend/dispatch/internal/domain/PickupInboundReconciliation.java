@@ -45,7 +45,15 @@ public final class PickupInboundReconciliation {
         public boolean valid() { return present(proofId) && present(stationId) && present(actorId); }
     }
 
-    public record StationScan(UUID id, Receiving receiving, Binding parcel, Instant observedAt) {}
+    /** Keep the original input for the Orders check. Never derive it from the resolved parcel or log it. */
+    public record StationScan(UUID id, Receiving receiving, Binding parcel, Instant observedAt, String barcode) {
+        /** History need not disclose labels. Such a row is never sufficient for live confirmation. */
+        public StationScan(UUID id, Receiving receiving, Binding parcel, Instant observedAt) {
+            this(id, receiving, parcel, observedAt, null);
+        }
+
+        @Override public String toString() { return "StationScan[redacted]"; }
+    }
 
     /**
      * Resolve the selected scan IDs under the current actor before calling. An exact parcel

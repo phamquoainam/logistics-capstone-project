@@ -33,6 +33,14 @@ final class PickupOrdersFixture implements PickupRequestReads, PickupRequestRead
         return projection.apply(new View() {
             private boolean read;
             public Result result() { read = true; return value; }
+            @Override public void requireReceivingScan(Object physical,
+                    com.elogistic.backend.orders.api.StationParcelReads.Binding binding, String code) {
+                assertSame(resource, physical);
+                assertEquals(Purpose.RECEIVING, purpose);
+                assertTrue(read);
+                assertTrue(booked.parcels().contains(binding));
+                assertEquals(booked.parcels().getFirst().equals(binding) ? "scan-A" : "scan-B", code);
+            }
             public void requireCurrent(Object r) {
                 assertSame(resource, r);
                 if (revoke && read) throw new IllegalStateException("STALE_ORDERS");

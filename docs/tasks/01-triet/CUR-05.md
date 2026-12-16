@@ -128,6 +128,8 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 [PickupAssignmentReads.currentForReceiving](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/PickupAssignmentReads.java) đọc trong callback [Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757301099). Đối chiếu phiên bản request, Station, phân công, lần lấy và bằng chứng đã ghi. So khớp toàn bộ Booking tại thời điểm lấy với nguồn hiện hành, kiểm riêng holder từng kiện. [OPS-10](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/domain/PickupInboundReconciliation.java) kiểm từng lượt quét theo nhân viên, Station, bằng chứng và tập kiện. Không giới hạn giờ nhận tại trạm theo khung giờ lấy. Khi phát lại phải kiểm quyền và đọc lại biên nhận gốc, không chuyển custody lần nữa.
 
+Đã ghép [kiểm mã gốc trong callback của Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7758434896). Trạm kiểm mã quét thực tế của từng kiện bằng quyền RECEIVING. Mã thiếu, thay đổi hoặc tráo giữa hai kiện không thể xác nhận. Lúc Courier lấy hàng dùng quyền COLLECTION riêng.
+
 Triết giữ [V89 sau V88 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757716611) cho DSP-02/CUR-05. Hoàng phụ trách nhận về trạm ở V90. Đã kiểm SOURCE/TEST. Còn nguồn giao dịch CUS-06, lưu trữ, IAM hiện hành, API, thao tác Android và biên nhận thật của trạm. Kết quả đối chiếu đủ tập chưa phải biên nhận.
 
 
