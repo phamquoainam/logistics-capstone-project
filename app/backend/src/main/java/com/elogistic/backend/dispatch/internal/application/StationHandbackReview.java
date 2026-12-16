@@ -14,6 +14,7 @@ import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -50,7 +51,8 @@ public final class StationHandbackReview {
         public Designation { evidence = Map.copyOf(evidence); }
     }
 
-    public record Physical(List<Current> held, List<Scan> scans, Map<Binding, Reattempt> retries) {
+    /** Use persisted scan times and the database clock at the locked read, never handset time. */
+    public record Physical(List<Current> held, List<Scan> scans, Map<Binding, Reattempt> retries, Instant observedAt) {
         public Physical {
             held = List.copyOf(held);
             scans = List.copyOf(scans);
@@ -116,7 +118,8 @@ public final class StationHandbackReview {
             }
         }
         if (observed.retries().size() != retries) return Result.DELIVERY_CONFLICT;
-        var comparison = StationHandback.compare(station, clerk, request, confirmation, observed.held(), observed.scans());
+        var comparison = StationHandback.compare(station, clerk, request, confirmation,
+                observed.held(), observed.scans(), observed.observedAt());
         source.requireCurrent(resource, target);
         return comparison;
     }

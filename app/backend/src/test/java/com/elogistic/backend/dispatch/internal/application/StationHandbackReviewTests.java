@@ -41,7 +41,8 @@ class StationHandbackReviewTests {
     private final Revision initialAttempt = new Revision(randomUUID(), 1), secondAttempt = new Revision(randomUUID(), 1);
     private final FailedDeliveryReads.Source history = new FailedDeliveryReads.Source(
             new Revision(randomUUID(), 2), DeliveryReattemptLink.POLICY, 2);
-    private final Scan scan = new Scan(randomUUID(), confirmationId, station, clerk, b);
+    private Instant scannedAt = first.plusSeconds(700);
+    private Instant observedAt = first.plusSeconds(800);
     private final Orders orders = new Orders();
     private boolean revoked;
     private int physicalReads, locks;
@@ -139,13 +140,32 @@ class StationHandbackReviewTests {
                 }, tx, () -> {
                     physicalReads++;
                     revoked = revokeInCallback;
-                    return new Physical(List.of(new Current(facts, driver, movement, held)), List.of(scan), links);
+                    var scan = new Scan(randomUUID(), confirmationId, station, clerk, b, scannedAt);
+                    return new Physical(List.of(new Current(facts, driver, movement, held)), List.of(scan), links, observedAt);
                 });
     }
 
     private StationHandback.Result review() {
         orders.current = refusal(original, 1, initialAttempt, first);
         return check(original, orders.current, Map.of(), true, false);
+    }
+
+    @Test void scansMustFallBetweenCourierConfirmationAndLockedObservation() {
+        var confirmedAt = first.plusSeconds(600);
+        scannedAt = confirmedAt.minusNanos(1);
+        assertEquals(SCAN_MISMATCH, review());
+        scannedAt = observedAt.plusNanos(1);
+        assertEquals(SCAN_MISMATCH, review());
+        scannedAt = null;
+        assertEquals(SCAN_MISMATCH, review());
+        scannedAt = confirmedAt;
+        assertEquals(EXACT_SET, review());
+        scannedAt = observedAt;
+        assertEquals(EXACT_SET, review());
+        observedAt = confirmedAt.minusNanos(1);
+        assertEquals(UNAVAILABLE, review());
+        observedAt = null;
+        assertEquals(UNAVAILABLE, review());
     }
 
     @Test void readOnlyAndStaleStationCannotEvenLockTheReturnRequest() {

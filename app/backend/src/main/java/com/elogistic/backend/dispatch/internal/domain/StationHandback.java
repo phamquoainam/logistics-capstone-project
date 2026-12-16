@@ -61,13 +61,14 @@ public final class StationHandback {
     /** Read each parcel at the current holder, not through a Station-held inventory projection. */
     public record Current(ParcelFact delivery, UUID courierId, UUID movementId, Item held) {}
 
-    public record Scan(UUID id, UUID confirmationId, UUID stationId, UUID clerkId, Binding binding) {}
+    public record Scan(UUID id, UUID confirmationId, UUID stationId, UUID clerkId, Binding binding, Instant scannedAt) {}
 
     /** Reconcile again at Station confirmation. EXACT_SET grants no right to write or release. */
     public static Result compare(UUID stationId, UUID clerkId, Request current, Confirmation confirmation,
-                                 List<Current> observations, List<Scan> scans) {
+                                 List<Current> observations, List<Scan> scans, Instant observedAt) {
         if (!valid(stationId) || !valid(clerkId) || current == null || confirmation == null
                 || !valid(confirmation.id()) || confirmation.confirmedAt() == null
+                || observedAt == null || confirmation.confirmedAt().isAfter(observedAt)
                 || observations == null || scans == null) return Result.UNAVAILABLE;
         if (!stationId.equals(current.stationId())) return Result.WRONG_STATION;
         if (!current.equals(confirmation.request()) || !current.courierId().equals(confirmation.courierId())
@@ -94,6 +95,8 @@ public final class StationHandback {
         var scanIds = new HashSet<UUID>();
         for (var scan : scans) {
             if (scan == null || !valid(scan.id()) || !scanIds.add(scan.id())
+                    || scan.scannedAt() == null || scan.scannedAt().isBefore(confirmation.confirmedAt())
+                    || scan.scannedAt().isAfter(observedAt)
                     || !confirmation.id().equals(scan.confirmationId()) || !stationId.equals(scan.stationId())
                     || !clerkId.equals(scan.clerkId()) || !unscanned.remove(scan.binding()))
                 return Result.SCAN_MISMATCH;

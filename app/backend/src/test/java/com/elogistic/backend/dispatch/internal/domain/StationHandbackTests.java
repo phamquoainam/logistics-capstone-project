@@ -26,7 +26,7 @@ class StationHandbackTests {
     private final Confirmation confirmation = new Confirmation(confirmationId, request, courier, now);
     private final ParcelFact pending = new ParcelFact(b, new Present<>(active), new None<>());
     private final Current held = new Current(pending, courier, movement, failed.released());
-    private final Scan scan = new Scan(randomUUID(), confirmationId, station, clerk, b);
+    private final Scan scan = new Scan(randomUUID(), confirmationId, station, clerk, b, now);
 
     private Request request(List<Expected> items) {
         return new Request(handback, 1, station, shipment, courier, items);
@@ -35,11 +35,11 @@ class StationHandbackTests {
     @Test void onlyTheDesignatedFailedParcelCanComeBackFromAMixedLoad() {
         var delivered = new ParcelFact(a, new Present<>(active), new Present<>(new Delivered(randomUUID(), randomUUID(), now)));
         var sibling = new Current(delivered, courier, movement, new Item(a, 6));
-        assertEquals(EXACT_SET, compare(station, clerk, request, confirmation, List.of(held), List.of(scan)));
-        assertEquals(DELIVERY_CONFLICT, compare(station, clerk, request, confirmation, List.of(sibling, held), List.of(scan)));
+        assertEquals(EXACT_SET, compare(station, clerk, request, confirmation, List.of(held), List.of(scan), now));
+        assertEquals(DELIVERY_CONFLICT, compare(station, clerk, request, confirmation, List.of(sibling, held), List.of(scan), now));
         assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held),
-                List.of(scan, new Scan(randomUUID(), confirmationId, station, clerk, a))));
-        assertEquals(UNAVAILABLE, compare(station, clerk, request, null, List.of(held), List.of(scan)));
+                List.of(scan, new Scan(randomUUID(), confirmationId, station, clerk, a, now)), now));
+        assertEquals(UNAVAILABLE, compare(station, clerk, request, null, List.of(held), List.of(scan), now));
     }
 
     @Test void deniesStaleAttemptChangedRequestAndWrongParticipants() {
@@ -47,23 +47,23 @@ class StationHandbackTests {
         for (var current : List.of(request(List.of(changed)),
                 new Request(handback, 2, station, shipment, courier, request.items()),
                 new Request(randomUUID(), 1, station, shipment, courier, request.items()))) {
-            assertEquals(STALE_CONFIRMATION, compare(station, clerk, current, confirmation, List.of(held), List.of(scan)));
+            assertEquals(STALE_CONFIRMATION, compare(station, clerk, current, confirmation, List.of(held), List.of(scan), now));
         }
-        assertEquals(WRONG_STATION, compare(randomUUID(), clerk, request, confirmation, List.of(held), List.of(scan)));
-        assertEquals(STALE_CONFIRMATION, compare(station, courier, request, confirmation, List.of(held), List.of(scan)));
+        assertEquals(WRONG_STATION, compare(randomUUID(), clerk, request, confirmation, List.of(held), List.of(scan), now));
+        assertEquals(STALE_CONFIRMATION, compare(station, courier, request, confirmation, List.of(held), List.of(scan), now));
         assertEquals(STALE_CONFIRMATION, compare(station, clerk, request,
-                new Confirmation(confirmationId, request, randomUUID(), now), List.of(held), List.of(scan)));
+                new Confirmation(confirmationId, request, randomUUID(), now), List.of(held), List.of(scan), now));
     }
 
     @Test void requiresExplicitActiveAssignmentAndVerifiedTerminalAbsence() {
-        assertEquals(UNAVAILABLE, compare(station, clerk, request, confirmation, List.of(), List.of(scan)));
+        assertEquals(UNAVAILABLE, compare(station, clerk, request, confirmation, List.of(), List.of(scan), now));
         assertEquals(UNAVAILABLE, compare(station, clerk, request, confirmation,
-                List.of(new Current(null, courier, movement, failed.released())), List.of(scan)));
+                List.of(new Current(null, courier, movement, failed.released())), List.of(scan), now));
         for (var fact : List.of(new ParcelFact(b, new None<>(), new None<>()),
                 new ParcelFact(b, new Present<>(new ActiveAssignment(active.id(), courier, station, 4)), new None<>()),
                 new ParcelFact(b, new Present<>(active), new Present<>(new Delivered(randomUUID(), randomUUID(), now))))) {
             assertEquals(DELIVERY_CONFLICT, compare(station, clerk, request, confirmation,
-                    List.of(new Current(fact, courier, movement, failed.released())), List.of(scan)));
+                    List.of(new Current(fact, courier, movement, failed.released())), List.of(scan), now));
         }
     }
 
@@ -72,17 +72,17 @@ class StationHandbackTests {
                 new Current(pending, courier, randomUUID(), failed.released()),
                 new Current(pending, courier, movement, new Item(b, 8)),
                 new Current(pending, courier, movement, new Item(a, 6)))) {
-            assertEquals(CUSTODY_CHANGED, compare(station, clerk, request, confirmation, List.of(changed), List.of(scan)));
+            assertEquals(CUSTODY_CHANGED, compare(station, clerk, request, confirmation, List.of(changed), List.of(scan), now));
         }
     }
 
     @Test void rejectsScansFromAnotherConfirmationClerkOrStationAndMissingOrRepeatedScans() {
-        assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held), List.of()));
-        assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held), List.of(scan, scan)));
-        for (var other : List.of(new Scan(scan.id(), randomUUID(), station, clerk, b),
-                new Scan(scan.id(), confirmationId, randomUUID(), clerk, b),
-                new Scan(scan.id(), confirmationId, station, randomUUID(), b))) {
-            assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held), List.of(other)));
+        assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held), List.of(), now));
+        assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held), List.of(scan, scan), now));
+        for (var other : List.of(new Scan(scan.id(), randomUUID(), station, clerk, b, now),
+                new Scan(scan.id(), confirmationId, randomUUID(), clerk, b, now),
+                new Scan(scan.id(), confirmationId, station, randomUUID(), b, now))) {
+            assertEquals(SCAN_MISMATCH, compare(station, clerk, request, confirmation, List.of(held), List.of(other), now));
         }
     }
 
@@ -91,12 +91,12 @@ class StationHandbackTests {
         var both = request(List.of(failed, other));
         var confirmed = new Confirmation(confirmationId, request(List.of(other, failed)), courier, now);
         var observed = new Current(new ParcelFact(a, new Present<>(active), new None<>()), courier, movement, other.released());
-        var scans = List.of(new Scan(randomUUID(), confirmationId, station, clerk, a), scan);
-        assertEquals(EXACT_SET, compare(station, clerk, both, confirmed, List.of(held, observed), scans));
-        assertEquals(UNAVAILABLE, compare(station, clerk, both, confirmed, List.of(held), scans));
-        assertEquals(DELIVERY_CONFLICT, compare(station, clerk, both, confirmed, List.of(held, held), scans));
+        var scans = List.of(new Scan(randomUUID(), confirmationId, station, clerk, a, now), scan);
+        assertEquals(EXACT_SET, compare(station, clerk, both, confirmed, List.of(held, observed), scans, now));
+        assertEquals(UNAVAILABLE, compare(station, clerk, both, confirmed, List.of(held), scans, now));
+        assertEquals(DELIVERY_CONFLICT, compare(station, clerk, both, confirmed, List.of(held, held), scans, now));
         assertEquals(SCAN_MISMATCH, compare(station, clerk, both, confirmed, List.of(held, observed),
-                List.of(scan, new Scan(scan.id(), confirmationId, station, clerk, a))));
+                List.of(scan, new Scan(scan.id(), confirmationId, station, clerk, a, now)), now));
         assertThrows(IllegalArgumentException.class, () -> request(List.of(failed, failed)));
         assertThrows(IllegalArgumentException.class, () -> new Request(handback, 1, randomUUID(), shipment, courier, List.of(failed)));
     }

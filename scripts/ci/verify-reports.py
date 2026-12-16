@@ -1952,6 +1952,7 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
     'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
+    'scansMustFallBetweenCourierConfirmationAndLockedObservation',
     'readOnlyAndStaleStationCannotEvenLockTheReturnRequest',
     'matchingFailureAndAssignmentNeverReplaceTheDesignationOrCourierConfirmation',
     'evenAConsistentReplacementPairCannotAdoptTheOriginalSelection',
