@@ -1778,6 +1778,7 @@ REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += [
     'pickupRequestLockRequiresExplicitHistoryThroughCommit',
     'pickupAssignmentCommandRequiresSourceAndRetainsActorKey',
     'pickupCollectionCommandRequiresAssignmentAndRollsBackOnCaughtDenial',
+    'pickupScheduleRequiresSlotLockAndSerializesCourierAcrossConnections',
     'pickupStationRequiresCurrentGrantsAndCommittedAssignmentBeforeOrders',
     'pickupRequestLockChecksRollbackAndSavepointLoss',
 ]
@@ -2134,6 +2135,7 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
 ]
 
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupAssignmentsTests'] = [
+    'operatorRosterIsExplicitStrictEnvironmentBoundAndRedactsInvalidInputs',
     'itemOrderIsCanonicalButMissingOrSubstitutedParcelsConflict',
     'commandBindsDispatcherEnvironmentCourierAndEachSelectedRevision',
 ]
@@ -2142,6 +2144,13 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupCollectionTests'] = 
     'inconsistentOrUncommittedAttemptHistoryCannotBecomeANewAttempt',
     'proofBindsEachLabelToItsOwnParcelAndIgnoresOnlyOrdering',
     'failureBindsOriginalReasonCourierAttemptAndAssignmentWithoutSuccessEvidence',
+]
+REQUIRED[BASE + 'dispatch.internal.domain.PickupCourierCapacityTests'] = [
+    'finalPlaceIsAvailableOnlyBeforeTheSecondAssignmentIsRecorded',
+    'refusesMissingAndForeignRosterOrChangedStationSlotOrActor',
+    'onlyAdjacentShiftsOrDifferentCouriersCanShareTheBoundary',
+    'immutablePriorWorkCannotBeHiddenReassignedOrCountedAsAnEmptySchedule',
+    'workOutsideTheIntervalDoesNotConsumeItsCapacity',
 ]
 REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
     'detailUsesLiveNativeIdentityAndOnlyReturnsApprovedFieldsAfterCommit',

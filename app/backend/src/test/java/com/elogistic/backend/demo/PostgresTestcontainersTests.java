@@ -82,6 +82,16 @@ class PostgresTestcontainersTests {
         }
     }
 
+    @Test void pickupScheduleRequiresSlotLockAndSerializesCourierAcrossConnections() throws Exception {
+        var db = PostgresTestcontainersSupport.database(POSTGRES);
+        try {
+            new com.elogistic.backend.workflow.internal.PickupRequestLockPostgresCases(db)
+                    .scheduleLocksBeforeObservingCapacity();
+        } finally {
+            com.elogistic.backend.testsupport.OwnedTestDatabase.release(db);
+        }
+    }
+
     @Test void pickupStationRequiresCurrentGrantsAndCommittedAssignmentBeforeOrders() throws Exception {
         var db = PostgresTestcontainersSupport.database(POSTGRES);
         try {

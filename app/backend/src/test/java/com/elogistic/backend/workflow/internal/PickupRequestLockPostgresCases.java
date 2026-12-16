@@ -1,6 +1,8 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
+import com.elogistic.backend.dispatch.api.PickupCourierSchedule;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupCourierSchedule;
 import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CourierPickupReads.NotFound;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
@@ -64,6 +66,58 @@ public final class PickupRequestLockPostgresCases {
                 Boolean.class, "orders.pickup_request_revision/v1:" + id));
     }
 
+    /** Lock protocol only. Synthetic caller, no business data, IAM rows or actual availability issued. */
+    public void scheduleLocksBeforeObservingCapacity() {
+        var courier = UUID.randomUUID();
+        var shipment = UUID.randomUUID();
+        var station = new Ref(UUID.randomUUID(), 1);
+        var slot = new Slot(new Ref(UUID.randomUUID(), 1), java.time.Instant.EPOCH,
+                java.time.Instant.EPOCH.plusSeconds(60), java.time.ZoneOffset.UTC);
+        var selected = new Snapshot(new Ref(request, 1), new Booking(new Ref(UUID.randomUUID(), 1),
+                UUID.randomUUID(), shipment), new Ref(UUID.randomUUID(), 1), station, slot,
+                java.util.List.of(new Binding(UUID.randomUUID(), shipment)));
+        var choice = new Choice(UUID.randomUUID(), station.id(), courier, selected);
+        var roster = new AtomicReference<java.util.Optional<PickupCourierSchedule.Roster>>(java.util.Optional.empty());
+        var gate = new JdbcPickupCourierSchedule(source, "TEST", new PickupCourierSchedule() {
+            public java.util.Optional<Roster> currentRoster() { return roster.get(); }
+            public void requireEligible(Object tx, UUID dispatcher, UUID actor, Ref site, Slot time) {
+                assertSame(resource(), tx);
+                assertEquals(choice.dispatcher(), dispatcher);
+                assertEquals(courier, actor);
+                assertEquals(station, site);
+                assertEquals(slot, time);
+                assertFalse(courierLockAvailable(courier));
+                throw new ScopeChanged();
+            }
+            public java.util.Map<Work,Slot> assignedSlots(Object tx, UUID actor, UUID site, java.util.Set<Work> work) {
+                return fail("denied Courier must never expose work");
+            }
+        });
+        transaction.executeWithoutResult(status -> {
+            assertThrows(IllegalStateException.class, () -> gate.current(resource(), choice));
+            PickupRequestLock.acquire(source, resource(), request, CHANGE);
+            assertThrows(IllegalStateException.class, () -> gate.current(resource(), choice));
+            assertTrue(courierLockAvailable(courier));
+            sql.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?::text,0))",
+                    row -> {}, "merchant.pickup_slot_revision/v1:" + slot.ref().id());
+            assertThrows(IllegalStateException.class, () -> gate.current(resource(), choice));
+            assertFalse(courierLockAvailable(courier));
+            assertTrue(courierLockAvailable(UUID.randomUUID()));
+            roster.set(java.util.Optional.of(new PickupCourierSchedule.Roster("TEST", 1,
+                    java.util.List.of(new PickupCourierSchedule.Shift(courier, station, slot, 1)))));
+            assertThrows(ScopeChanged.class, () -> gate.current(resource(), choice));
+            status.setRollbackOnly();
+        });
+        assertTrue(courierLockAvailable(courier));
+        assertTrue(available(request, false));
+    }
+
+    private boolean courierLockAvailable(UUID courier) {
+        return Boolean.TRUE.equals(probe.queryForObject(
+                "SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?::text,0))",
+                Boolean.class, "dispatch.pickup_courier/v1:" + courier));
+    }
+
     public void stationDeniesBeforeOrders() {
         var actor = UUID.randomUUID();
         var session = UUID.randomUUID();
@@ -86,7 +140,12 @@ public final class PickupRequestLockPostgresCases {
         var disabled = new JdbcPickupStationCommands.Eligibility() {
             public boolean verifiedNonCodPickup(Object tx, Snapshot s) { return fail("unexpected policy read"); }
             public Coverage currentCoverage(Object tx, Snapshot s) { return fail("unexpected coverage read"); }
-            public Availability currentCourier(Object tx, Choice c) { return fail("unexpected calendar read"); }
+            public void requireEligible(Object tx, UUID actor, UUID courier, Ref station, Slot slot) {
+                fail("unexpected calendar read");
+            }
+            public java.util.Map<Work,Slot> assignedSlots(Object tx, UUID courier, UUID site, java.util.Set<Work> assigned) {
+                return fail("unexpected assigned slots read");
+            }
         };
         var commands = new JdbcPickupStationCommands(source, "TEST", policy::get, PickupRequestLock.change(source),
                 new JdbcPickupRequestReads(source, "TEST", policy::get),

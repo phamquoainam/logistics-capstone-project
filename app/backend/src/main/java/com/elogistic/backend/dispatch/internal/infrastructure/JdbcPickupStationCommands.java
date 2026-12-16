@@ -30,16 +30,16 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
     private final PickupRequestReads orders;
     private final CarrierNetworkReads network;
     private final Eligibility eligibility;
+    private final JdbcPickupCourierSchedule schedule;
     private final JdbcPickupAssignments assignments;
     private final JdbcPickupCollection collection;
     private final JdbcPickupTask task;
 
     /** Required owner sources for new work. Retain private rechecks until commit.
      * A Site grant is neither a coverage decision nor Courier availability. */
-    public interface Eligibility {
+    public interface Eligibility extends PickupCourierSchedule {
         boolean verifiedNonCodPickup(Object resource, Snapshot selected);
         Coverage currentCoverage(Object resource, Snapshot selected);
-        Availability currentCourier(Object resource, Choice choice);
     }
 
     public JdbcPickupStationCommands(DataSource source, String environment, Supplier<Optional<String>> policy,
@@ -50,6 +50,7 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
         this.orders = Objects.requireNonNull(orders);
         this.network = Objects.requireNonNull(network);
         this.eligibility = Objects.requireNonNull(eligibility);
+        schedule = new JdbcPickupCourierSchedule(source, environment, eligibility);
         stations = new JdbcStationReceivingScope(source, environment, () -> false,
                 () -> policy.get().filter(s -> !s.isBlank()).isPresent());
         assignments = new JdbcPickupAssignments(source, environment, policy);
@@ -190,7 +191,7 @@ public final class JdbcPickupStationCommands implements CourierPickupReads {
         }
         public Availability currentCourier(Object resource, Choice target) {
             requireDispatcher(resource, environment, target);
-            return eligibility.currentCourier(resource, choice);
+            return schedule.current(resource, choice);
         }
         public SiteDetail currentStation(Object resource, Choice target) {
             requireDispatcher(resource, environment, target);

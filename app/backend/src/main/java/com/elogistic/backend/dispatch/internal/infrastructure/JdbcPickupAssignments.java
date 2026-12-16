@@ -137,15 +137,18 @@ public final class JdbcPickupAssignments {
 
         @Override public PickupAssignmentPolicy.Current current(Choice target) {
             requireDispatcher(resource, target);
-            // Snapshot canonicalizes UUID order. Never take a parcel lock before the request lock.
-            PickupJdbc.lockLoad(jdbc, selected);
             var state = ledger.completeHistory(selected.request().id());
             if (state == null || state.assignments() != 0) throw unavailable();
-            requireUnheld();
             boolean eligible = admission.verifiedNonCodPickup(resource, target);
             if (!eligible) throw unavailable();
+            // The Coverage issuer locks the booked merchant slot before the Courier schedule.
+            // Taking parcel locks first can invert the order used by Booking and rescheduling.
             var coverage = admission.currentCoverage(resource, target);
+            if (PickupAssignmentPolicy.coverage(selected, coverage) != PickupAssignmentPolicy.Result.ELIGIBLE)
+                throw unavailable();
             var courier = admission.currentCourier(resource, target);
+            PickupJdbc.lockLoad(jdbc, selected);
+            requireUnheld();
             requireDispatcher(resource, target);
             return new PickupAssignmentPolicy.Current(environment, eligible, RequestState.OPEN, AssignmentState.NONE,
                     selected, coverage, courier, jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant());

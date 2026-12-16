@@ -1,6 +1,8 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Choice;
+import com.elogistic.backend.dispatch.api.PickupCourierSchedule.*;
+import org.springframework.mock.env.MockEnvironment;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.time.Instant;
@@ -25,6 +27,33 @@ class JdbcPickupAssignmentsTests {
     private static Ref next(Ref value) { return new Ref(value.id(), value.version() + 1); }
     private byte[] fingerprint(Snapshot value) {
         return JdbcPickupAssignments.fingerprint("TEST", new Choice(actor, value.station().id(), courier, value));
+    }
+
+    @Test void operatorRosterIsExplicitStrictEnvironmentBoundAndRedactsInvalidInputs() {
+        var env = new MockEnvironment();
+        String key = "shipping.pilot.pickup-courier-roster-";
+        var roster = new Roster("TEST", 3, List.of(new Shift(courier, station, slot, 2)));
+        var document = PickupReceivingHistory.JSON.writeValueAsString(roster);
+        env.setActiveProfiles("customer", "identity", "postgres");
+        env.setProperty("customer.rollout", "SANDBOX");
+        env.setProperty("shipping.pilot.environment", "TEST");
+        env.setProperty(key + "json", document);
+        assertTrue(JdbcPickupCourierSchedule.operatorRoster(env).isEmpty());
+        env.setProperty(key + "enabled", "true");
+        assertEquals(roster, JdbcPickupCourierSchedule.operatorRoster(env).orElseThrow());
+        for (var bad : List.of("{}", document + document, "{\"extra\":true," + document.substring(1),
+                "{\"version\":1," + document.substring(1), document.replace("\"capacity\":2", "\"capacity\":1.5"))) {
+            env.setProperty(key + "json", bad);
+            var failure = assertThrows(IllegalStateException.class, () -> JdbcPickupCourierSchedule.operatorRoster(env));
+            assertEquals("PICKUP_SCHEDULE_UNAVAILABLE", failure.getMessage());
+            assertNull(failure.getCause());
+        }
+        env.setProperty(key + "json", document);
+        env.setProperty("shipping.pilot.environment", "LOCAL");
+        assertThrows(IllegalStateException.class, () -> JdbcPickupCourierSchedule.operatorRoster(env));
+        env.setProperty("shipping.pilot.environment", "TEST");
+        env.addActiveProfile("production");
+        assertThrows(IllegalStateException.class, () -> JdbcPickupCourierSchedule.operatorRoster(env));
     }
 
     @Test void itemOrderIsCanonicalButMissingOrSubstitutedParcelsConflict() {
