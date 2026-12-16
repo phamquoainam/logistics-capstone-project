@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://argopost.invalid/contracts/linehaul-transfer/transport-routing-v2",
+  "title": "Courier Transport with effective route and historical milestone routes",
+  "$comment": "Select a named definition for the endpoint. The server checks identity, route and Trip versions, parcel membership and current authority. JSON Schema validates parsed values; the HTTP boundary also rejects duplicate keys and non-integral wire representations.",
+  "$defs": {
+    "RouteReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "routeVersion": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "routeRevisionId": {}
+      },
+      "required": ["routeVersion", "routeRevisionId"],
+      "if": { "properties": { "routeVersion": { "const": 0 } } },
+      "then": { "properties": { "routeRevisionId": { "type": "null" } } },
+      "else": { "properties": { "routeRevisionId": { "$ref": "https://argopost.invalid/contracts/linehaul-transfer/transport-v1#/$defs/Uuid" } } }
+    },
+    "MilestoneRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "routing": { "$ref": "#/$defs/RouteReference" } },
+      "required": ["routing"]
+    },
+    "CourierTripPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "const": "LINEHAUL_TRANSPORT_PAGE_ROUTING_2" },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "trip": { "$ref": "https://argopost.invalid/contracts/linehaul-transfer/transport-v1#/$defs/TripSummary" },
+              "effectiveRoute": { "$ref": "#/$defs/EffectiveRoute" }
+            },
+            "required": ["trip", "effectiveRoute"]
+          }
+        },
+        "total": { "$ref": "https://argopost.invalid/contracts/linehaul-transfer/transport-v1#/$defs/CourierTripPage/properties/total" },
+        "nextAfter": { "$ref": "https://argopost.invalid/contracts/linehaul-transfer/transport-v1#/$defs/CourierTripPage/properties/nextAfter" }
+      },
+      "required": ["schemaVersion", "items", "total", "nextAfter"]
+    },
+    "EffectiveRoute": { "$ref": "https://argopost.invalid/contracts/linehaul-transfer/effective-route-v2#/$defs/EffectiveRoute" },
+    "Workspace": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "https://argopost.invalid/contracts/linehaul-transfer/transport-v1#/$defs/WorkspaceFacts" },
+        {
+          "if": { "properties": { "departure": { "type": "null" } } },
+          "then": { "properties": { "departureRoute": { "type": "null" } } },
+          "else": { "properties": { "departure": { "type": "object", "properties": { "operation": { "const": "DEPART" } } }, "departureRoute": { "$ref": "#/$defs/EffectiveRoute" } } }
+        },
+        {
+          "if": { "properties": { "arrival": { "type": "null" } } },
+          "then": { "properties": { "arrivalRoute": { "type": "null" } } },
+          "else": { "properties": { "arrival": { "type": "object", "properties": { "operation": { "const": "ARRIVE" } } }, "arrivalRoute": { "$ref": "#/$defs/EffectiveRoute" } } }
+        }
+      ],
+      "properties": {
+        "schemaVersion": { "const": "LINEHAUL_TRANSPORT_ROUTING_2" },
+        "effectiveRoute": { "$ref": "#/$defs/EffectiveRoute" },
+        "departureRoute": {},
+        "arrivalRoute": {}
+      },
+      "required": ["schemaVersion", "effectiveRoute", "departureRoute", "arrivalRoute"],
+      "unevaluatedProperties": false
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": { "$ref": "#/$defs/Workspace" },
+        "receipt": { "$ref": "https://argopost.invalid/contracts/linehaul-transfer/transport-v1#/$defs/Receipt" }
+      },
+      "required": ["workspace", "receipt"]
+    }
+  }
+}

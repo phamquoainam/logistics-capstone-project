@@ -2,6 +2,7 @@ package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
+import com.elogistic.backend.orders.api.StationParcelRoutingReads;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -21,7 +22,7 @@ class DeliveryRestrictionReadsTests {
         final DataSource source=mock(DataSource.class);
         final Connection connection=mock(Connection.class);
         final ConnectionHolder holder=new ConnectionHolder(connection);
-        boolean current=true,accessLive=true,storageAvailable=true;
+        boolean current=true,accessLive=true,storageAvailable=true,rowAvailable=true;
         int heldChecks=0,metadataQueries=0;
         final StationParcelReads.Access access=new StationParcelReads.Access(){
             public void requireCurrent(Object r){if(!current||!accessLive||r!=holder)throw new SecurityException("ISSUED_ACCESS_DENIED");}
@@ -84,9 +85,9 @@ class DeliveryRestrictionReadsTests {
     }
     private static void persistedFixture(Scope scope,Map<String,String> codes)throws Exception{
         when(scope.connection.prepareStatement(anyString())).thenAnswer(invocation->{
-            String sql=invocation.getArgument(0);var statement=mock(PreparedStatement.class);
+            String sql=invocation.getArgument(0);if(sql.startsWith("SELECT r.*")&&!scope.storageAvailable)throw new java.sql.SQLException("PRIVATE_SOURCE_CAUSE","42501");var statement=mock(PreparedStatement.class);
             when(statement.executeQuery()).thenAnswer(unused->{
-                var row=mock(ResultSet.class);when(row.next()).thenReturn(true,false);
+                var row=mock(ResultSet.class);when(row.next()).thenReturn(!sql.startsWith("SELECT r.*")||scope.rowAvailable,false);
                 if(sql.startsWith("SELECT r.*")){
                     when(row.getObject("source_reference",UUID.class)).thenReturn(new UUID(7,8));
                     when(row.getObject("quote_id",UUID.class)).thenReturn(new UUID(9,10));
@@ -192,5 +193,94 @@ class DeliveryRestrictionReadsTests {
         assertThrows(IllegalStateException.class,()->legacy.readAvailability(null,v->{throw new AssertionError("UNSUPPORTED_SOURCE_MUST_NOT_PROJECT");}));
         assertThrows(IllegalArgumentException.class,()->new DeliveryRestrictionReads.SourceAvailable("OTHER_SCHEMA",POLICY));
         assertThrows(NullPointerException.class,()->new DeliveryRestrictionReads.SourceAvailable(DeliveryRestrictionReads.SCHEMA,null));
+    }
+
+    private static StationParcelRoutingReads.TripAccess tripProof(Scope scope) {
+        return new StationParcelRoutingReads.TripAccess() {
+            public void requireCurrent(Object resource) {
+                if(!scope.current||!scope.accessLive||resource!=scope.holder)
+                    throw new SecurityException("ISSUED_TRIP_DENIED");
+            }
+            public void requireTripBinding(StationParcelReads.Binding binding) {
+                if(!scope.current||!scope.accessLive||!B.equals(binding))
+                    throw new SecurityException("TRIP_BINDING_DENIED");
+            }
+        };
+    }
+    @Test void tripReadsExistingRevisionWithoutPretendingCurrentSiteHolding()throws Exception{
+        try(var scope=new Scope()){
+            persistedFixture(scope,Map.of());var port=new JdbcDeliveryRestrictionReads(scope.source,true,()->Optional.of(new DeliveryRestrictionReads.Policy("APPROVED-REFERENCE","1")));
+            var captured=assertInstanceOf(DeliveryRestrictionReads.Available.class,port.readForTrip(tripProof(scope),B,v->{v.requireCurrent(scope.connection);return v.result();})).snapshot();
+            assertEquals(B,captured.binding());assertEquals(new UUID(7,8),captured.sourceReference());assertEquals(1,captured.revision());
+            assertEquals(DeliveryRestrictionReads.Disposition.CLEAR,captured.restriction().disposition());assertEquals(0,scope.heldChecks);
+            // A Courier-held Trip proof never changes legacy Site-held admission.
+            var notHeld=new StationParcelReads.Access(){public void requireCurrent(Object r){scope.access.requireCurrent(r);}public void requireHeld(StationParcelReads.Binding b){throw new SecurityException("NOT_SITE_HELD");}};
+            assertThrows(SecurityException.class,()->port.read(notHeld,B,DeliveryRestrictionReads.View::result));
+            verify(scope.connection,never()).commit();verify(scope.connection,never()).rollback();
+        }
+    }
+    @Test void tripRestrictionsPreserveBlockingAndUnavailableSemantics()throws Exception{
+        for(String code:List.of("ACTIVE_HOLD","NOT_APPLICABLE","INVALID"))try(var scope=new Scope()){
+            persistedFixture(scope,Map.of("hold",code));var port=new JdbcDeliveryRestrictionReads(scope.source,true,()->Optional.of(new DeliveryRestrictionReads.Policy("APPROVED-REFERENCE","1")));
+            var result=port.readForTrip(tripProof(scope),B,DeliveryRestrictionReads.View::result);
+            if("ACTIVE_HOLD".equals(code))assertEquals(DeliveryRestrictionReads.Disposition.BLOCKING,assertInstanceOf(DeliveryRestrictionReads.Available.class,result).snapshot().hold().disposition());
+            else assertInstanceOf(DeliveryRestrictionReads.Unavailable.class,result);
+            assertEquals(0,scope.heldChecks);
+        }
+        try(var scope=new Scope()){
+            assertInstanceOf(DeliveryRestrictionReads.Unavailable.class,new JdbcDeliveryRestrictionReads(scope.source,false,Optional::empty).readForTrip(tripProof(scope),B,DeliveryRestrictionReads.View::result));
+            assertInstanceOf(DeliveryRestrictionReads.Unavailable.class,new JdbcDeliveryRestrictionReads(scope.source,true,Optional::empty).readForTrip(tripProof(scope),B,DeliveryRestrictionReads.View::result));
+            verifyNoInteractions(scope.source);
+            persistedFixture(scope,Map.of());java.util.function.Supplier<Optional<DeliveryRestrictionReads.Policy>> active=()->Optional.of(new DeliveryRestrictionReads.Policy("APPROVED-REFERENCE","1"));
+            scope.rowAvailable=false;
+            assertEquals(new DeliveryRestrictionReads.Unavailable(DeliveryRestrictionReads.UnavailableReason.SOURCE_INCOMPLETE),new JdbcDeliveryRestrictionReads(scope.source,true,active).readForTrip(tripProof(scope),B,DeliveryRestrictionReads.View::result));
+            scope.rowAvailable=true;scope.storageAvailable=false;
+            assertEquals(new DeliveryRestrictionReads.Unavailable(DeliveryRestrictionReads.UnavailableReason.SOURCE_UNAVAILABLE),new JdbcDeliveryRestrictionReads(scope.source,true,active).readForTrip(tripProof(scope),B,DeliveryRestrictionReads.View::result));
+        }
+    }
+    @Test void tripRestrictionViewRequiresExactBindingThreadResourceAndLifetime()throws Exception{
+        try(var scope=new Scope()){
+            var port=new JdbcDeliveryRestrictionReads(scope.source,false,Optional::empty);var proof=tripProof(scope);
+            for(var invalid:List.of(new StationParcelReads.Binding(new UUID(0,0),B.shipmentId()),new StationParcelReads.Binding(B.parcelId(),new UUID(0,0))))
+                assertThrows(IllegalStateException.class,()->port.readForTrip(proof,invalid,DeliveryRestrictionReads.View::result));
+            assertThrows(SecurityException.class,()->port.readForTrip(proof,new StationParcelReads.Binding(B.parcelId(),UUID.randomUUID()),DeliveryRestrictionReads.View::result));
+            var escaped=new AtomicReference<DeliveryRestrictionReads.View>();
+            port.readForTrip(proof,B,v->{escaped.set(v);assertThrows(IllegalStateException.class,()->v.requireCurrent(new Object()));
+                var failure=new AtomicReference<Throwable>();Thread other=new Thread(()->{try{v.result();}catch(Throwable e){failure.set(e);}});other.start();try{other.join();}catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}assertInstanceOf(IllegalStateException.class,failure.get());return v.result();});
+            assertThrows(IllegalStateException.class,()->escaped.get().result());assertEquals(0,scope.heldChecks);
+        }
+    }
+    @Test void tripRestrictionsRejectUnjoinedReadOnlyAndSnapshotTransactions()throws Exception{
+        try(var scope=new Scope()){
+            var port=new JdbcDeliveryRestrictionReads(scope.source,false,Optional::empty);var proof=tripProof(scope);
+            when(scope.connection.getAutoCommit()).thenReturn(true);assertThrows(IllegalStateException.class,()->port.readForTrip(proof,B,DeliveryRestrictionReads.View::result));when(scope.connection.getAutoCommit()).thenReturn(false);
+            when(scope.connection.isReadOnly()).thenReturn(true);assertThrows(IllegalStateException.class,()->port.readForTrip(proof,B,DeliveryRestrictionReads.View::result));when(scope.connection.isReadOnly()).thenReturn(false);
+            when(scope.connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_REPEATABLE_READ);assertThrows(IllegalStateException.class,()->port.readForTrip(proof,B,DeliveryRestrictionReads.View::result));when(scope.connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+            TransactionSynchronizationManager.setActualTransactionActive(false);assertThrows(IllegalStateException.class,()->port.readForTrip(proof,B,DeliveryRestrictionReads.View::result));TransactionSynchronizationManager.setActualTransactionActive(true);
+            TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);assertThrows(IllegalStateException.class,()->port.readForTrip(proof,B,DeliveryRestrictionReads.View::result));
+            verifyNoInteractions(scope.source);
+        }
+    }
+    @Test void tripRestrictionsRecheckProofPolicyAndSourceAfterProjection()throws Exception{
+        for(int scenario=0;scenario<3;scenario++)try(var scope=new Scope()){
+            var codes=new HashMap<String,String>();persistedFixture(scope,codes);var policy=new AtomicReference<>(Optional.of(new DeliveryRestrictionReads.Policy("APPROVED-REFERENCE","1")));
+            var port=new JdbcDeliveryRestrictionReads(scope.source,true,policy::get);int selected=scenario;
+            assertThrows(RuntimeException.class,()->port.readForTrip(tripProof(scope),B,v->{var value=v.result();if(selected==0)scope.current=false;else if(selected==1)policy.set(Optional.empty());else codes.put("hold","ACTIVE_HOLD");return value;}));
+        }
+    }
+    @Test void tripRestrictionCommitKeepsPrivateSourceChecksWithoutExpiredTripAccess()throws Exception{
+        for(int scenario=0;scenario<3;scenario++)try(var scope=new Scope()){
+            var codes=new HashMap<String,String>();persistedFixture(scope,codes);var policy=new AtomicReference<>(Optional.of(new DeliveryRestrictionReads.Policy("APPROVED-REFERENCE","1")));
+            var port=new JdbcDeliveryRestrictionReads(scope.source,true,policy::get);
+            assertInstanceOf(DeliveryRestrictionReads.Available.class,port.readForTrip(tripProof(scope),B,DeliveryRestrictionReads.View::result));
+            scope.accessLive=false;var sync=TransactionSynchronizationManager.getSynchronizations();assertEquals(1,sync.size());
+            if(scenario==0)assertDoesNotThrow(()->sync.getFirst().beforeCommit(false));
+            else{if(scenario==1)policy.set(Optional.empty());else codes.put("return","ACTIVE_RETURN");assertThrows(IllegalStateException.class,()->sync.getFirst().beforeCommit(false));}
+            assertEquals(0,scope.heldChecks);
+        }
+    }
+    @Test void legacyRestrictionProviderCannotAdvertiseTripFacts(){
+        var legacy=new DeliveryRestrictionReads(){public <T>T read(StationParcelReads.Access access,StationParcelReads.Binding binding,java.util.function.Function<View,T> projection){throw new AssertionError("NO_HELD_WRAPPER_ALLOWED");}};
+        assertThrows(IllegalStateException.class,()->legacy.readForTrip(null,B,v->{throw new AssertionError("LEGACY_MUST_NOT_PROJECT");}));
     }
 }

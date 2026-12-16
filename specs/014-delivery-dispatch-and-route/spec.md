@@ -120,7 +120,16 @@ Source: BC-222/R09/M06, CORE; [matrix](../../docs/business-references/E_Logistic
 
 ### REQ-V3-BC-223 — Xem tuyến giao, bản đồ và điểm dừng
 
-Source: BC-223/R09/M11, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Chỉ nhiệm vụ được giao; địa chỉ và PII tối thiểu; permission code DECISION_REQUIRED (no runtime allowlist expansion). Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `dispatch`.
+Source: BC-223/R09/M11, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Chỉ nhiệm vụ được giao; địa chỉ và PII tối thiểu. Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `dispatch`.
+
+Quyết định ngày 15/12/2026 chỉ áp dụng cho [GET chi tiết CUR-04](../../contracts/courier-delivery/README.md#cur-04-delivery-address-on-detail-reads)
+của Personal/Business non-COD tại LOCAL/TEST. Chỉ Courier có đồng thời `SITE_READ`,
+`DELIVERY_ASSIGNMENT_READ` và `DELIVERY_CONFIRM` tại đúng Site, còn giữ đúng kiện
+đã Release theo Assignment và phiên bản hiện hành mới được xem `addressLine`,
+`locality` và `administrativeArea` từ Booking của đúng Shipment/Parcel chưa giao.
+Không trả tên hoặc số điện thoại. Không đưa địa chỉ vào danh sách, biên nhận,
+sự kiện, log hoặc cache. Quyền xem tuyến, bản đồ và các điểm dừng ngoài phạm vi
+này vẫn là DECISION_REQUIRED. Giữ nguyên danh mục quyền hiện hành.
 
 - **AC-BC-223-SUCCESS:** Given current subject và resource đúng ASSIGNMENT_STATION_HUB_REGION_CASE; When Xem tuyến giao, bản đồ và điểm dừng; Then outcome lưu/đọc đúng delivery request/assignment/route, giữ guard «Chỉ nhiệm vụ được giao»; reload/API/PG assertion; TEST-V3-BC-223-FLOW.
 - **AC-BC-223-DENY:** Given wrong subject/tenant/assignment, expired/revoked authority hoặc illegal state; When direct API/query/submit/replay; Then no unauthorized effect, no private data/receipt disclosure, safe error và UI không báo success.

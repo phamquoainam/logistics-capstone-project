@@ -81,7 +81,8 @@ public final class ProductionStaffGuard extends OncePerRequestFilter {
     }
     /** Compatibility for existing canonical Personal Support CSKH; Customer self routes are unchanged. */
     public static boolean personalOperation(String method,String path){
-        if(method.equals("GET"))return path.equals("/api/v1/support-operations/queue")||path.matches("/api/v1/support-operations/cases/[0-9a-f-]{36}");
+        if(method.equals("GET"))return path.equals("/api/v1/support-operations/queue")||path.matches("/api/v1/support-operations/cases/[0-9a-f-]{36}")
+            ||path.matches("/api/v1/support-operations/receipts/(ASSIGN|TRANSITION)/[0-9a-f-]{36}");
         return method.equals("POST")&&path.matches("/api/v1/support-operations/cases/[0-9a-f-]{36}/(assignments|transitions)");
     }
     private void accept(HttpServletRequest request,HttpServletResponse response,UUID requestId)throws IOException {

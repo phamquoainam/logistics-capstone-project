@@ -54,7 +54,8 @@ final class AdminCoreBrowserRuntime {
       com.elogistic.backend.pricing.internal.PilotPricingConfiguration.class,com.elogistic.backend.orders.internal.PilotBookingConfiguration.class,
       com.elogistic.backend.finance.internal.PilotFinanceConfiguration.class,com.elogistic.backend.orders.internal.ShippingDraftConfiguration.class,
       com.elogistic.backend.orders.internal.BusinessPreparationConfiguration.class,com.elogistic.backend.dispatch.internal.StationIntakeConfiguration.class,
-      BusinessPreparationHttp.class,BusinessShippingHttp.class,OrganizationShipmentManagementHttp.class,OperationalStationHttp.class})
+      BusinessPreparationHttp.class,BusinessShippingHttp.class,OrganizationShipmentManagementHttp.class,OperationalStationHttp.class,
+      CustomerLinehaulTrackingHttp.class})
     static class ShippingHost {}
     private static String secret(){byte[] b=new byte[32];new SecureRandom().nextBytes(b);return Base64.getEncoder().encodeToString(b);}
     private static String customerJwk()throws Exception{var g=KeyPairGenerator.getInstance("RSA");g.initialize(3072);var pair=g.generateKeyPair();return new com.nimbusds.jose.jwk.JWKSet(new com.nimbusds.jose.jwk.RSAKey.Builder((RSAPublicKey)pair.getPublic()).privateKey((RSAPrivateKey)pair.getPrivate()).keyID("customer-test").algorithm(com.nimbusds.jose.JWSAlgorithm.RS256).keyUse(com.nimbusds.jose.jwk.KeyUse.SIGNATURE).build()).toString(false);}

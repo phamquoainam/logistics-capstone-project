@@ -1,0 +1,416 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:argopost:linehaul-incident-report:1",
+  "title": "Accepted source/test linehaul report wire; not runtime readiness",
+  "$defs": {
+    "Uuid": {
+      "type": "string",
+      "pattern": "^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "Version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "ReportType": {
+      "enum": [
+        "DELAY",
+        "INCIDENT",
+        "ROUTE_CHANGE_REQUEST"
+      ]
+    },
+    "Reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "pattern": "^(?!\\s)(?![\\s\\S]*[\\u0000-\\u001f\\u007f-\\u009f])[\\s\\S]*\\S$"
+    },
+    "CreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assignmentId",
+        "assignmentVersion",
+        "type",
+        "reason"
+      ],
+      "properties": {
+        "assignmentId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "type": {
+          "$ref": "#/$defs/ReportType"
+        },
+        "reason": {
+          "$ref": "#/$defs/Reason"
+        }
+      }
+    },
+    "Evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifestId",
+        "manifestVersion",
+        "sealId",
+        "lifecycleState",
+        "handoverId",
+        "departureEventId",
+        "arrivalEventId"
+      ],
+      "properties": {
+        "manifestId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "sealId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "lifecycleState": {
+          "enum": [
+            "ASSIGNED",
+            "HANDOVER_CONFIRMED",
+            "IN_TRANSIT",
+            "ARRIVED",
+            "RECEIVING",
+            "RECEIVED"
+          ]
+        },
+        "handoverId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "departureEventId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "arrivalEventId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "reportId",
+        "tripId",
+        "tripVersionAtReport",
+        "assignmentId",
+        "assignmentVersion",
+        "reportSequence",
+        "type",
+        "reason",
+        "declarationKind",
+        "reporterAccountId",
+        "reportedAt",
+        "evidence",
+        "handlingPolicyStatus"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_REPORT_1"
+        },
+        "reportId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "tripId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "tripVersionAtReport": {
+          "$ref": "#/$defs/Version"
+        },
+        "assignmentId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "reportSequence": {
+          "$ref": "#/$defs/Version"
+        },
+        "type": {
+          "$ref": "#/$defs/ReportType"
+        },
+        "reason": {
+          "$ref": "#/$defs/Reason"
+        },
+        "declarationKind": {
+          "const": "DRIVER_REPORTED"
+        },
+        "reporterAccountId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "reportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        },
+        "handlingPolicyStatus": {
+          "const": "NOT_CONFIGURED"
+        }
+      }
+    },
+    "Receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operationId",
+        "targetId",
+        "operation",
+        "committedVersion",
+        "outcome",
+        "replayed"
+      ],
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "targetId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "operation": {
+          "const": "LINEHAUL_INCIDENT_REPORT"
+        },
+        "committedVersion": {
+          "const": 1
+        },
+        "outcome": {
+          "const": "COMMITTED"
+        },
+        "replayed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "report",
+        "receipt"
+      ],
+      "properties": {
+        "report": {
+          "$ref": "#/$defs/Report"
+        },
+        "receipt": {
+          "$ref": "#/$defs/Receipt"
+        }
+      }
+    },
+    "History": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "tripId",
+        "items",
+        "total",
+        "nextAfterSequence"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_HISTORY_1"
+        },
+        "tripId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/Report"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfterSequence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Version"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Inbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "siteId",
+        "items",
+        "total",
+        "nextAfter"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_INBOX_1"
+        },
+        "siteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/Report"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "TripContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "tripId",
+        "tripCode",
+        "tripVersion",
+        "lifecycleState",
+        "driverId",
+        "assignmentId",
+        "assignmentVersion",
+        "originSiteId",
+        "destinationSiteId",
+        "manifestId",
+        "manifestVersion",
+        "sealId"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_CONTEXT_1"
+        },
+        "tripId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "tripCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "tripVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "lifecycleState": {
+          "enum": [
+            "ASSIGNED",
+            "HANDOVER_CONFIRMED",
+            "IN_TRANSIT",
+            "ARRIVED",
+            "RECEIVING",
+            "RECEIVED"
+          ]
+        },
+        "driverId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "assignmentId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "originSiteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "destinationSiteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "sealId": {
+          "$ref": "#/$defs/Uuid"
+        }
+      }
+    },
+    "ContextPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "availability",
+        "items",
+        "nextAfter"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_CONTEXT_PAGE_1"
+        },
+        "availability": {
+          "const": "AVAILABLE"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/TripContext"
+          }
+        },
+        "nextAfter": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

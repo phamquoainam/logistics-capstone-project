@@ -21,6 +21,8 @@ public interface SupportTickets {
     Detail create(Access access,Create input,UUID key);
     Detail customerCommand(Access access,UUID id,String operation,String message,long version,UUID key);
     Receipt receipt(Access access,String operation,UUID key);
+    /** Original actor metadata only; implementations must recheck current Staff authority. */
+    default Receipt staffReceipt(Access access,String operation,UUID key){throw new Failure("RESOURCE_NOT_FOUND");}
     Page queue(Access access,int page);
     Detail assigned(Access access,UUID id);
     Summary assign(Access access,UUID id,UUID assignee,long version,UUID key);

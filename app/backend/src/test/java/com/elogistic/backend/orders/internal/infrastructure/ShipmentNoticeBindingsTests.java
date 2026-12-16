@@ -24,6 +24,7 @@ class ShipmentNoticeBindingsTests {
         // Canonical V26: Business has no Personal owner_id; creator is not the initial-Owner authority.
         jdbc.update("INSERT INTO orders.pilot_shipment VALUES(?,'BUSINESS',NULL,?,?,'CONFIRMED','PRIVATE-BUSINESS')",business,org,facility);
         for(UUID p:List.of(p1,p2))jdbc.update("INSERT INTO orders.pilot_parcel VALUES(?,?)",p,personal);jdbc.update("INSERT INTO orders.pilot_parcel VALUES(?,?)",b1,business);
+        jdbc.execute("ALTER TABLE orders.pilot_shipment ADD created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
         tx=new TransactionTemplate(new DataSourceTransactionManager(source));tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);reads=new JdbcShipmentNoticeBindings(source,true);
     }
     private Access proof(UUID shipment,Set<UUID> parcels){return (physical,id,exact)->{
@@ -56,5 +57,54 @@ class ShipmentNoticeBindingsTests {
         jdbc.update("UPDATE orders.pilot_shipment SET owner_id=? WHERE id=?",org,business);
         assertThrows(Unavailable.class,()->tx.execute(s->reads.read(proof(business,Set.of(b1)),business,Set.of(b1))));
         int[] calls={0};Access expired=(physical,id,exact)->{allowed.requireCurrent(physical,id,exact);if(++calls[0]>1)throw new SecurityException("SOURCE_VIEW_EXPIRED");};assertThrows(SecurityException.class,()->tx.execute(s->reads.read(expired,personal,ids)));assertEquals(2,calls[0]);
+    }
+
+    @Test void wholeShipmentMetadataRequiresTheOriginalSourceSubsetAndReturnsAllImmutableParcelsOnly(){
+        jdbc.execute("SET QUERY_STATISTICS TRUE");
+        var subset = Set.of(p1);
+        var proof = proof(personal, subset);
+        var checks = new ArrayList<Long>();
+        var one = tx.execute(s -> reads.whole((physical, shipment, ids) -> {
+            proof.requireCurrent(physical, shipment, ids);
+            checks.add(bindingStatementCount());
+        }, personal, subset));
+        // Source proof brackets each scope read. Only the middle query may expand the subset.
+        assertEquals(List.of(0L, 1L, 2L, 3L), checks);
+        assertEquals(3L, bindingStatementCount());
+        for (int expireAt : List.of(2, 3, 4)) {
+            int[] calls = {0};
+            assertThrows(SecurityException.class, () -> tx.execute(status ->
+                    reads.whole((physical, shipment, ids) -> {
+                        proof.requireCurrent(physical, shipment, ids);
+                        if (++calls[0] == expireAt) throw new SecurityException("SOURCE_VIEW_EXPIRED");
+                    }, personal, subset)));
+            assertEquals(expireAt, calls[0]);
+        }
+        // A confirmed owner change visible at the second read invalidates the result.
+        assertThrows(Unavailable.class, () -> tx.execute(status -> {
+            int[] calls = {0};
+            return reads.whole((physical, shipment, ids) -> {
+                proof.requireCurrent(physical, shipment, ids);
+                if (++calls[0] == 3) jdbc.update("UPDATE orders.pilot_shipment SET owner_id=? WHERE id=?", org, personal);
+            }, personal, subset);
+        }));
+        assertEquals(owner, jdbc.queryForObject("SELECT owner_id FROM orders.pilot_shipment WHERE id=?", UUID.class, personal));
+        assertEquals(new Scope(personal,OwnerKind.PERSONAL,owner,null,null),one.scope());assertEquals(Set.of(p1,p2),one.parcelIds());assertNotNull(one.createdAt());
+        var two=tx.execute(s->reads.whole(proof(business,Set.of(b1)),business,Set.of(b1)));
+        assertEquals(new Scope(business,OwnerKind.BUSINESS,null,org,facility),two.scope());assertEquals(Set.of(b1),two.parcelIds());
+        assertThrows(UnsupportedOperationException.class,()->one.parcelIds().clear());assertFalse(one.toString().contains(owner.toString()));
+        assertThrows(Unavailable.class,()->tx.execute(s->reads.whole(proof(personal,Set.of(b1)),personal,Set.of(b1))));
+        assertThrows(SecurityException.class,()->tx.execute(s->reads.whole(proof(personal,Set.of(p1)),business,Set.of(b1))));
+        jdbc.update("UPDATE orders.pilot_shipment SET created_at=NULL WHERE id=?",personal);
+        assertThrows(Unavailable.class,()->tx.execute(s->reads.whole(proof(personal,Set.of(p1)),personal,Set.of(p1))));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment",Integer.class));assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel",Integer.class));
+    }
+
+    private long bindingStatementCount() {
+        return jdbc.queryForObject("""
+            SELECT COALESCE(SUM(EXECUTION_COUNT), 0) FROM INFORMATION_SCHEMA.QUERY_STATISTICS
+            WHERE UPPER(TRIM(SQL_STATEMENT)) LIKE 'SELECT%FROM ORDERS.PILOT_%'
+              AND UPPER(SQL_STATEMENT) NOT LIKE '%INFORMATION_SCHEMA%'
+            """, Long.class);
     }
 }

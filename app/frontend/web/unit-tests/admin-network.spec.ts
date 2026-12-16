@@ -78,8 +78,17 @@ test('Receiving-capable history preserves the accepted Hub and final Station cat
   }
 });
 
-test('Network history rejects unknown, duplicate and non-string capability shapes', () => {
+test('Network history rejects coerced site fields, incompatible and malformed capabilities', () => {
   const item = { id: target, version: 2, code: 'SYNTHETIC-A', type: 'STATION', provenance: 'SIMULATION', configuration: { name: 'Synthetic Station', locationText: 'Synthetic public address', areaCode: 'SIM-A1', latitude: null, longitude: null, timezone: 'Asia/Ho_Chi_Minh', operatingHours: {}, capabilities: ['SITE_READ'], state: 'ACTIVE', effectiveFrom: new Date(now).toISOString(), effectiveTo: null } };
+  for (const malformed of [
+    { ...item, type: ['STATION'] },
+    { ...item, type: [['HUB']] },
+    { ...item, configuration: { ...item.configuration, state: ['INACTIVE'] } },
+    { ...item, configuration: { ...item.configuration, state: [['ACTIVE']] } },
+    { ...item, type: 'HUB', configuration: { ...item.configuration, capabilities: ['STATION_INTAKE'] } },
+  ]) {
+    expect.soft(() => parseNetworkHistory({ items: [malformed], nextBeforeVersion: null }, 'site', target)).toThrow('RESPONSE_INVALID');
+  }
   for (const capabilities of [null, {}, ['UNKNOWN_CAPABILITY'], ['SITE_READ', 'SITE_READ'], [['SITE_READ']], [true], [12], ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING', 'UNKNOWN_CAPABILITY']]) {
     expect(() => parseNetworkHistory({ items: [{ ...item, configuration: { ...item.configuration, capabilities } }], nextBeforeVersion: null }, 'site', target)).toThrow('RESPONSE_INVALID');
   }

@@ -1394,3 +1394,34 @@ readiness and component/source CI are not PRODUCER_READY or MilestoneDONE, and n
 new activation/authority or lease is implied. Current evidence and exact requests
 remain in the existing shared handoff; Task Directory publication is SYNC_PENDING
 until normal develop integration.
+
+
+### 2026-12-06 current-leg REASSIGN currentness correction
+
+Nam genuine e31 on11982 exposed a pre-command immutable DETAIL check that
+self-invalidates after a legitimate assignment/version update. The existing
+mandatory Planning test now exercises the actual current-leg producer for
+REASSIGN; all old CREATE assertions and runtime history remain retained.
+See the current OPS-07.a Task Directory evidence for scoped RED/GREEN and DoD.
+
+New owning Java source ABI only: LinehaulPlanning.reassignWithSource(OpsAccess,
+UUID site, UUID key, Command, Function<ReassignmentView,CoverageWindow>,
+Function<RecordedView,T>). Default unavailable. The actual JDBC owner issues the
+view only after original-key replay admission and actual current Trip/version/
+route read. Its trip()/requireCurrent(resource) deny another holder, physical
+Connection, thread, changed source or escaped callback. It closes BEFORE mutation.
+Original SQL still locks/validates expected version, sealed set, current native
+Ops/Driver/route/coverage at write/deferred commit; original receipt proof remains
+privately checked on the same physical transaction. No caller-supplied route or
+bindings and no global read-guard removal, schema, EXECUTE or IAM change.
+
+PR121 notification/currentness, PR125 Orders availability and PR126 Network
+Receiving are normal-merged ancestors of develop d7ee7168. Reuse their existing
+outputs/evidence. V71 initial NONE remains read-only, never Delivery/POD.
+Both named physical windows remain CLOSED; this source correction grants no
+target activation, regrant, renewal or runtime acceptance exemption.
+
+
+### Current Reassignment correction exact-head CI qualification
+
+PR119 source1ae0325d now has all six required checks SUCCESS. Newly terminal PGjob146071669039/run47646062720/artifact15989553872 ZIPsha256fc8e444f44ace9d806a3fc8167cab7e7fd147ed034104b4f88616f1400aa3e8e is independently bound to actual source/job and all1867 frozen identities:1862PASS/5allowed Foundation skips/169suites, no missing/duplicate/unexpected outcomes. Existing exact1ae H21195+17,Architecture24,Portable/Mobile/guard qualification retained. Private planning1ae-postgres-ci-qualified-safe.json stores actual verification. The real non-null current-leg producer RED-to-GREEN36 correction and historical106runtime evidence remain. This proves CI, not fresh shared e31 Reassign/Web-Mobile acceptance or parentDONE. Named windows remain closed; no target/schema/scope/flag/renewal action or old-head rerun. Next executable is owning coordinated same-target Reassign verification once compatible readiness and an already-valid approved window exist; no automatic lease or fabricated physical/custody fact.

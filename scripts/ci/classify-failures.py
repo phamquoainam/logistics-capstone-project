@@ -97,10 +97,18 @@ _BROWSER_SOURCES = {
     'Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit': ('CORE', 'admin-core.spec.ts'),
 }
 
+_CUSTOMER_FACILITY = 'merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance'
+# Last entered group only. Never treat the cleanup marker as proof of success.
+_FACILITY_STAGES = frozenset(('SITE_CREATE', 'SITE_FORM', 'SITE_CONTACT', 'SITE_METADATA',
+    'SITE_SAVE', 'SITE_TEAM', 'SITE_BOOKING', 'MERCHANT_TOOLS_QUOTE', 'MERCHANT_TOOLS_LOOKUP',
+    'ORGANIZATION_SUPPORT_HUB', 'MERCHANT_TOOLS_LABELS', 'PREPARATION', 'HANDOVER'))
 _CUSTOMER_STATION_SOURCES = {
     'station staff scans all parcel labels and atomically accepts custody with visible Personal tracking':
         ('CUSTOMER_STATION', 'customer-entry.spec.ts'),
 }
+
+
+_CUSTOMER_SOURCES = {**_CUSTOMER_STATION_SOURCES, _CUSTOMER_FACILITY: ('CUSTOMER_FACILITY', 'customer-entry.spec.ts')}
 
 
 # Only the last entered operation group, never completed-state evidence or DOM.
@@ -139,6 +147,32 @@ _NETWORK_SOURCES = {
 }
 
 
+
+def notice_failure_context(suite, method, text, stack):
+    """Bounded context for the observed storage case; never raw diagnostics.
+
+    An unavailable classification locates the failed observation, not its cause.
+    It cannot change the report verifier's failed result or authorize a retry.
+    """
+    if (suite != 'com.elogistic.backend.demo.PostgresTestcontainersTests' or
+            method != 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'):
+        return {}
+    result = {}
+    if re.search(r'(?<![A-Z_])NOTICE_SOURCE_UNAVAILABLE(?![A-Z_])', text):
+        result['kind'] = 'NOTICE_SOURCE_UNAVAILABLE'
+    allowed = frozenset(('freshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency',
+        'scopedCommands', 'noticeOwnerBindings', 'initialOwnerReadScope', 'retainedConsumerSqlBindings'))
+    pattern = (r'at com\.elogistic\.backend\.workflow\.internal\.web\.'
+        r'ShipmentNoticePersistencePostgresCases\.([A-Za-z]+)'
+        r'\(ShipmentNoticePersistencePostgresCases\.java:([0-9]{1,3})\)')
+    for line in stack.splitlines():
+        match = re.fullmatch(pattern, line.strip())
+        if match is not None and match[1] in allowed and 0 < int(match[2]) <= 450:
+            result['location'] = {'source': 'ShipmentNoticePersistencePostgresCases.java', 'line': int(match[2])}
+            break
+    return result
+
+
 def operations_failure_locations(directory):
     """Read only fixed failure enums and allowlisted owning source locations."""
     result = {'cases': [], 'unavailable': 0}
@@ -168,40 +202,6 @@ def operations_failure_locations(directory):
     except (OSError, ValueError, UnicodeError):
         result['unavailable'] = 1
     return result
-
-
-def _customer_station_fence_lines(lines):
-    """Derive only the unique literal Station test's top-level source boundaries."""
-    if not isinstance(lines, list) or len(lines) > 4096 or len(_CUSTOMER_STATION_SOURCES) != 1:
-        return None
-    name = next(iter(_CUSTOMER_STATION_SOURCES))
-    prefix = "test('" + name + "',"
-    starts = [i for i, line in enumerate(lines) if isinstance(line, str) and line.startswith(prefix)]
-    if len(starts) != 1:
-        return None
-    start = starts[0]
-    for end in range(start + 1, len(lines)):
-        if not isinstance(lines[end], str) or lines[end].startswith('test('):
-            return None
-        if lines[end] == '});':
-            return start + 1, end + 1
-    return None
-
-
-def _customer_station_fence():
-    """Read the fixed trusted checkout source, never a path from a report."""
-    root = Path(__file__).resolve().parents[2]
-    path = root / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
-    try:
-        if path.is_symlink() or not path.resolve().is_relative_to(root) or not path.is_file():
-            return None
-        with path.open('rb') as stream:
-            raw = stream.read(262145)
-        if len(raw) > 262144:
-            return None
-        return _customer_station_fence_lines(raw.decode('utf-8').splitlines())
-    except (OSError, UnicodeError, ValueError, RuntimeError):
-        return None
 
 
 # These labels name only the three already-allowlisted owning Network cases.
@@ -251,14 +251,60 @@ def _network_observation_lines(errors):
                 locations.add(int(line))
     return sorted(locations)
 
+def _customer_station_fence_lines(lines):
+    """Derive only the unique literal Station test's top-level source boundaries."""
+    if not isinstance(lines, list) or len(lines) > 4096 or len(_CUSTOMER_STATION_SOURCES) != 1:
+        return None
+    name = next(iter(_CUSTOMER_STATION_SOURCES))
+    return _customer_case_fence_lines(lines, name)
+
+
+def _customer_case_fence_lines(lines, name):
+    if name not in _CUSTOMER_SOURCES or not isinstance(lines, list) or len(lines) > 4096:
+        return None
+    prefix = "test('" + name + "',"
+    starts = [i for i, line in enumerate(lines) if isinstance(line, str) and line.startswith(prefix)]
+    if len(starts) != 1:
+        return None
+    start = starts[0]
+    for end in range(start + 1, len(lines)):
+        if not isinstance(lines[end], str) or lines[end].startswith('test('):
+            return None
+        if lines[end] == '});':
+            return start + 1, end + 1
+    return None
+
+
+def _customer_station_fence():
+    return _customer_case_fence(next(iter(_CUSTOMER_STATION_SOURCES)))
+
+
+def _customer_case_fence(name):
+    """Read the fixed trusted checkout source, never a path from a report."""
+    root = Path(__file__).resolve().parents[2]
+    path = root / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
+    try:
+        if path.is_symlink() or not path.resolve().is_relative_to(root) or not path.is_file():
+            return None
+        with path.open('rb') as stream:
+            raw = stream.read(262145)
+        if len(raw) > 262144:
+            return None
+        return _customer_case_fence_lines(raw.decode('utf-8').splitlines(), name)
+    except (OSError, UnicodeError, ValueError, RuntimeError):
+        return None
+
 
 def _customer_station_line(errors):
+    return _customer_case_line(errors, _customer_station_fence())
+
+
+def _customer_case_line(errors, fence):
     """Only one in-case TypeScript stack location, never messages or snippets.
 
     A line locates an observation; it is not a culprit or physical-outcome claim.
     Conflicting, foreign or malformed TypeScript frames fail closed to null.
     """
-    fence = _customer_station_fence()
     if fence is None:
         return None
     locations = set()
@@ -320,6 +366,26 @@ def review_diagnostic(value):
     return {key: value[key] for key in ('schema', 'correlation', 'step', 'assertion', 'expected', 'actual', 'cleanup', 'events')}
 
 
+def _business_return(value):
+    # One isolated browser directory per run. Never export raw timing or request data.
+    if (not isinstance(value, dict) or set(value) != {'step', 'requests', 'elapsedMs'}
+            or value['step'] not in ('NAVIGATE', 'UNPAID', 'OPEN_TRACKING', 'STATION_EVENT', 'VERIFIED')
+            or type(value['elapsedMs']) is not int or not 0 <= value['elapsedMs'] <= 210000
+            or not isinstance(value['requests'], list) or len(value['requests']) > 24):
+        raise ValueError('UNAVAILABLE')
+    responses = []
+    previous = 0
+    for event in value['requests']:
+        if (not isinstance(event, dict) or set(event) != {'source', 'status', 'ms'}
+                or event['source'] not in ('SESSION', 'SHIPMENT', 'PREPARATION', 'MANAGEMENT')
+                or type(event['status']) is not int or not 100 <= event['status'] <= 599
+                or type(event['ms']) is not int or not previous <= event['ms'] <= value['elapsedMs']):
+            raise ValueError('UNAVAILABLE')
+        previous = event['ms']
+        responses.append({'source': event['source'], 'status': event['status']})
+    return {'step': value['step'], 'responses': responses}
+
+
 def browser_failures(directory):
     """Reduce private diagnostics to fixed labels, bounded source lines and HTTP codes.
 
@@ -355,7 +421,7 @@ def browser_failures(directory):
             # Playwright can hit the suite deadline before any case records a failure.
             if customer and report.get('status') == 'timedout':
                 result['customerSuiteTimeouts'] = result.get('customerSuiteTimeouts', 0) + 1
-            sources = (_CUSTOMER_STATION_SOURCES if customer else _OPERATIONS_SOURCES if child.name.startswith('operations-browser-')
+            sources = (_CUSTOMER_SOURCES if customer else _OPERATIONS_SOURCES if child.name.startswith('operations-browser-')
                        else _NETWORK_SOURCES if child.name.startswith('network-https-') else _BROWSER_SOURCES)
             failed = [c for c in report['cases'] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name'] in sources and c.get('status') in ('failed', 'timedOut', 'interrupted')]
             if not failed:
@@ -382,7 +448,16 @@ def browser_failures(directory):
                     entry['scenario'] = _NETWORK_SCENARIOS[case['name']]
                     entry['observedLines'] = observations
                     entry['line'] = observations[0] if len(observations) == 1 else None
-                if customer:
+                if source == 'CUSTOMER_FACILITY':
+                    entry['line'] = _customer_case_line(errors, _customer_case_fence(_CUSTOMER_FACILITY))
+                    try:
+                        marker = read(child / 'facility-stage.json', 4096)
+                        if (isinstance(marker, dict) and set(marker) == {'stage'}
+                                and isinstance(marker['stage'], str) and marker['stage'] in _FACILITY_STAGES):
+                            entry['stage'] = marker['stage']
+                    except (OSError, ValueError, RecursionError):
+                        pass
+                elif customer:
                     entry['line'] = _customer_station_line(errors)
                     try:
                         observation = _customer_station_observation(read(child / 'station-page-private.json', 4096))
@@ -397,6 +472,11 @@ def browser_failures(directory):
                         codes[label.lower()] = next(iter(values))
                 if not customer and len(codes) == 2:
                     entry['httpComparison'] = codes
+                if source == 'CORE' and (child / 'safe-business-return.json').exists():
+                    try:
+                        entry['businessReturn'] = _business_return(read(child / 'safe-business-return.json', 4096))
+                    except (OSError, ValueError, TypeError, RecursionError):
+                        result['unavailable'] += 1
                 if source == 'CORE' and (child / 'safe-core-review.json').exists():
                     try:
                         entry['review'] = review_diagnostic(read(child / 'safe-core-review.json', 8192))
@@ -460,6 +540,7 @@ def classify(source, inventory, max_file_bytes=32 * 1024 * 1024):
                 location = network_failure_location(name, method, error.text or '')
                 if location is not None:
                     entry['location'] = location
+                entry.update(notice_failure_context(name, method, text, error.text or ''))
                 result['cases'].append(entry)
         except (OSError, ValueError, ET.ParseError):
             result['unavailable_reports'] += 1

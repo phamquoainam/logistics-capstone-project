@@ -56,4 +56,34 @@ class LinehaulOccurrencesConfigurationTests {
         environment.setActiveProfiles("customer","identity","postgres","production");assertFalse(LinehaulOccurrencesConfiguration.lifecycleEnabled(environment));
     }
 
+
+    private static MockEnvironment routingEnvironment(){
+        var environment=new MockEnvironment();environment.setActiveProfiles("customer","identity","postgres");
+        environment.setProperty("shipping.pilot.environment","TEST");environment.setProperty("identity.admin-dashboard.environment","TEST");
+        environment.setProperty("customer.rollout","SANDBOX");return environment;
+    }
+    @Test void routingRetentionNeedsItsOwnFlagWithoutReenablingPhysicalWriters(){
+        var env=routingEnvironment();assertFalse(LinehaulOccurrencesConfiguration.routingEnabled(env));
+        env.setProperty("shipping.pilot.linehaul-routing-source-enabled","true");assertTrue(LinehaulOccurrencesConfiguration.routingEnabled(env));
+        assertFalse(LinehaulOccurrencesConfiguration.enabled(env));assertFalse(LinehaulOccurrencesConfiguration.lifecycleEnabled(env));
+        for(String key:List.of("shipping.pilot.linehaul-reroute-enabled","shipping.pilot.linehaul-handover-enabled",
+            "shipping.pilot.linehaul-transport-enabled","shipping.pilot.linehaul-receiving-enabled","identity.courier-native.enabled")){
+            env.setProperty(key,"false");assertTrue(LinehaulOccurrencesConfiguration.routingEnabled(env),key);
+        }
+        env.setProperty("shipping.pilot.linehaul-routing-source-enabled","false");assertFalse(LinehaulOccurrencesConfiguration.routingEnabled(env));
+    }
+    @Test void routingRetentionRejectsProductionMismatchedBindingAndMissingPostgres(){
+        var env=routingEnvironment();env.setProperty("shipping.pilot.linehaul-routing-source-enabled","true");
+        for(String mode:List.of("PRODUCTION","STAGING","DISABLED")){
+            env.setProperty("shipping.pilot.environment",mode);env.setProperty("identity.admin-dashboard.environment",mode);
+            assertFalse(LinehaulOccurrencesConfiguration.routingEnabled(env));
+        }
+        env.setProperty("shipping.pilot.environment","TEST");env.setProperty("identity.admin-dashboard.environment","LOCAL");assertFalse(LinehaulOccurrencesConfiguration.routingEnabled(env));
+        env.setProperty("identity.admin-dashboard.environment","TEST");env.setProperty("customer.rollout","LIVE");assertFalse(LinehaulOccurrencesConfiguration.routingEnabled(env));
+        env.setProperty("customer.rollout","SANDBOX");
+        for(String[] profiles:List.of(new String[]{"customer","identity"},new String[]{"customer","identity","postgres","production"},new String[]{"customer","identity","postgres","prod"})){
+            env.setActiveProfiles(profiles);assertFalse(LinehaulOccurrencesConfiguration.routingEnabled(env));
+        }
+    }
+
 }
