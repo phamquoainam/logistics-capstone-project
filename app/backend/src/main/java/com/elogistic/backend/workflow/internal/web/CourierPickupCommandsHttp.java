@@ -69,7 +69,7 @@ public final class CourierPickupCommandsHttp {
                 UUID operation;
                 CommandReceipt result;
                 if (kind == null) {
-                    closed(http, Set.of());
+                    closed(http, Set.of(), "PICKUP_UNAVAILABLE");
                     if (http.getHeader("Idempotency-Key") != null || http.getHeader("If-Match") != null)
                         throw problem(400, "VALIDATION_FAILED");
                     operation = uuid(recoveryKey);

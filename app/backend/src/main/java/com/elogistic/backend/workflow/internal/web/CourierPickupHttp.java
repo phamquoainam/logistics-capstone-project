@@ -49,7 +49,7 @@ public final class CourierPickupHttp {
         try {
             var request = requests.current();
             var detail = courier.execute(request.encodedAccess(), request.requestId(), context -> {
-                closed(http, Set.of());
+                closed(http, Set.of(), "PICKUP_UNAVAILABLE");
                 var id = uuid(assignmentId);
                 var access = courierAccess(courier, context);
                 var task = tasks.detail(access, id);

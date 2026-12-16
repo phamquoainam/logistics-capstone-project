@@ -2210,6 +2210,7 @@ REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
     'nativeScanRecoveryReturnsOnlyCommittedBindingAndNeverSubmits',
     'collectionAndFailureReturnOnlyTheirOwnOutcome',
     'commandInputsRejectForgedFieldsDuplicatesAndMissingPreconditions',
+    'unreadableRequestDoesNotEnterDispatchOrReportADeliveryOutage',
     'unknownDeniedStaleAndUnavailableAreNeverAutomaticRetries',
     'wrongReceiptAndLateRollbackNeverReportSuccess',
 ]

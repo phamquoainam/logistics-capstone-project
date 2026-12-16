@@ -237,6 +237,19 @@ class CourierPickupHttpTests {
         assertEquals(0, writes + lookups);
     }
 
+    @Test void unreadableRequestDoesNotEnterDispatchOrReportADeliveryOutage() throws Exception {
+        var stream = org.mockito.Mockito.mock(jakarta.servlet.http.HttpServletRequest.class);
+        org.mockito.Mockito.when(stream.getInputStream()).thenThrow(new java.io.IOException());
+        var detail = http((access, selected) -> fail("unexpected read"));
+        for (Runnable call : List.<Runnable>of(() -> detail.detail(id.toString(), stream),
+                () -> commands.recover(id.toString(), key.toString(), stream))) {
+            var error = assertThrows(CustomerProfileHttp.HttpProblem.class, call::run);
+            assertEquals(503, error.status);
+            assertEquals("PICKUP_UNAVAILABLE", error.code);
+        }
+        assertEquals(0, writes + lookups);
+    }
+
     @Test void unknownDeniedStaleAndUnavailableAreNeverAutomaticRetries() {
         Runnable read = () -> commands.recover(id.toString(), key.toString(), new MockHttpServletRequest());
         rejection = new NotFound();

@@ -118,18 +118,21 @@ public final class DeliveryAssignmentReadsHttp {
         catch(org.springframework.dao.DataAccessException|IllegalStateException failure){throw problem(503,"ASSIGNMENT_UNAVAILABLE");}
     }
     static void closed(HttpServletRequest http,Set<String> keys){
+        closed(http, keys, "ASSIGNMENT_UNAVAILABLE");
+    }
+    static void closed(HttpServletRequest http, Set<String> keys, String unavailable) {
         try{
             if(!keys.containsAll(http.getParameterMap().keySet())
                 ||http.getParameterMap().values().stream().anyMatch(values->values.length!=1)
                 ||http.getHeader("Transfer-Encoding")!=null||http.getInputStream().read()!=-1)throw problem(400,"VALIDATION_FAILED");
-        }catch(IOException failure){throw problem(503,"ASSIGNMENT_UNAVAILABLE");}
+        }catch(IOException failure){throw problem(503,unavailable);}
     }
     static UUID uuid(String value){
         try{var id=UUID.fromString(value);if(!id.toString().equals(value)||id.equals(new UUID(0,0)))throw new IllegalArgumentException();return id;}
         catch(IllegalArgumentException failure){throw problem(400,"VALIDATION_FAILED");}
     }
-    private static UUID optional(String value){return value==null?null:uuid(value);}
-    private static int limit(String value){
+    static UUID optional(String value){return value==null?null:uuid(value);}
+    static int limit(String value){
         if(value==null)return 25;
         if(!value.matches("[1-9][0-9]?"))throw problem(400,"VALIDATION_FAILED");
         int parsed=Integer.parseInt(value);if(parsed>50)throw problem(400,"VALIDATION_FAILED");return parsed;

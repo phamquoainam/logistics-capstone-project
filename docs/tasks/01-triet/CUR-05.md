@@ -205,6 +205,12 @@ POST dùng JSON đóng, đúng một Idempotency-Key dạng UUID và If-Match ch
 
 Xử lý 400 sai dữ liệu, 401 phiên không còn hợp lệ, 403 mất quyền, 404 tài nguyên ngoài phạm vi hoặc chưa đọc được biên nhận, 409 xung đột trạng thái hoặc khóa, 412 phiên bản cũ, 428 thiếu điều kiện và 503 thiếu nguồn. Khi mất phản hồi, giữ khóa và đối chiếu trước khi thử lại. Không coi 404 là đã thất bại hoặc tự đổi khóa. [Phạm vi địa chỉ được duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7765680510) không cho phép ghi địa chỉ vào log, journal, cache, receipt hay event.
 
+### Tương thích HTTP với OPS-10
+
+Triết · PR144 · SOURCE/TEST. [Cập nhật của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7767360062) đã được thử cùng các tệp Quote và Booking của Nam tại e266df67. Khi ghép, giữ `courierAccess` trong DeliveryAssignmentReadsHttp và `expected` ở phạm vi package trong StationDeliveryReleaseHttp. Các hàm đọc query, JSON và khóa dùng chung với OPS-10. Lỗi đọc request của Pickup trả 503 PICKUP_UNAVAILABLE trước khi vào Dispatch.
+
+PR144 đạt 285/285 Java chọn lọc và 8/8 ca kiểm danh mục. Cây ghép thử đạt 313/313 Java gồm 10 CourierPickupHttp, 7 PickupReceivingHttp, 6 StationDeliveryReleaseHttp và 24 kiến trúc. Không cộng dồn hai bộ. Kết quả ở mức mã nguồn, chưa kiểm HTTPS, PostgreSQL dương hoặc APK. [Đề nghị Orders cung cấp danh sách](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7767856853) không dùng quyền đọc địa chỉ.
+
 ### Khôi phục khi mở lại app
 
 Triết · PR144 · SOURCE/TEST. [Kho khóa gốc](../../../app/frontend/mobile/src/platform/secure-storage/courierPickupStorage.ts) dùng SecureStore theo tài khoản và API origin. Chỉ giữ một lệnh chưa rõ kết quả cho mỗi cặp này. Lưu và đọc lại trước POST. Chỉ giữ Station, tham chiếu tối thiểu, dấu băm nội dung, tài khoản và origin. Không lưu địa chỉ, nhãn, token hoặc phản hồi máy chủ. Kiểm lại phiên và trạm sau khi chờ lưu. Không cho thao tác mới ghi đè lệnh còn chờ.
