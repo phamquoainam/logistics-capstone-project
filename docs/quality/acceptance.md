@@ -1,5 +1,10 @@
 # Project-wide Acceptance Criteria
 
+Đối chiếu [nghĩa vụ theo yêu cầu](traceability.md#academic-v1) với
+[23 ca của v1.0](../tasks/README.md#release-v1). Giữ nguyên toàn bộ AC-01 đến AC-08,
+bao gồm bất biến AC-03 và thực nghiệm, kể cả khi luồng sản phẩm liên quan chuyển v1.1.
+Chưa có chứng cứ hoặc chưa xác định phạm vi học thuật thì không tuyên bố đạt.
+
 **Nguồn:** [REPORT] Chương 2 §2.7.5.
 
 | ID | Định nghĩa |

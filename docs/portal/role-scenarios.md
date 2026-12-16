@@ -1,5 +1,11 @@
 # Vai trò và ca kiểm tra theo ngữ cảnh
 
+Khi báo cáo [v1.0](../tasks/README.md#release-v1), phân biệt vai trò đã mô hình hóa,
+chức năng thực có và hành trình đã kiểm chứng trên runtime. Giữ 33 mã của Pack #222
+và mapping V3. R10 của Pack là Enterprise/API Client (V3 R22), R03 là Recipient
+(V3 R10). Không dùng nhãn làm quyền. Giữ kiểm tra cách ly R10 và R33 ngay cả khi
+luồng dương hoãn. Không tạo account hoặc grant để lấp khoảng trống bằng chứng.
+
 Dùng chung cho Nam, Hoàng và Triết khi làm IAM, màn hình theo vai trò, API, kiểm thử và demo. Cột **Gói** theo `33_role.docx` do Nam cung cấp, cột **V3** đối chiếu theo chức năng trong [business baseline](../reconciliation/v3/business-baseline.md). Hai cột chỉ để tra cứu. Không chuyển đổi số R thành permission, profile, tài khoản hay đối số API. Xác minh quyền hiện hành theo [Contracts](../tasks/CONTRACTS.md), [điều kiện tham gia](../decisions/customer-account-merchant-admission.md) và nguồn sở hữu của task.
 
 Mỗi hàng có một tình huống được phép có điều kiện và một đối chứng. Tra [Task Directory](../tasks/README.md) để xem người phụ trách, API, màn hình, trạng thái và bằng chứng chính thức. Danh bạ, mã ca và ví dụ lô nằm trong [hướng dẫn LOCAL/TEST](../runbooks/roles-demo.md). Không thêm trạng thái task ở đây.
