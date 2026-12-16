@@ -8,7 +8,7 @@ from uuid import UUID
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from pickup_android import PickupAndroidUI
-from pickup_device import PickupDeviceError, _CameraPanelHidden
+from pickup_device import PickupDevice, PickupDeviceError, _CameraPanelHidden
 
 
 APP = "com.elogistic.shipper.dev"
@@ -64,6 +64,46 @@ class BoundAndroid(TestCase):
         else:
             self.fail("Unexpected ADB operation")
         return Mock(returncode=0, stdout=out)
+
+    def start_collection(self):
+        def uid(number):
+            return str(UUID(int=number))
+
+        assigned = dict(courier=PAIR["courier_id"], shipment=PAIR["shipment_id"],
+                        station=dict(id=uid(3), version=1), request=dict(id=uid(4), version=1),
+                        assignment=dict(id=uid(5), version=1), parcels=[uid(6), uid(7)])
+        never = Mock(side_effect=AssertionError("unexpected capture or confirmation"))
+        client = PickupDevice(self.ui, assigned, self.ui.until, never, never)
+        self.assertRaises(PickupDeviceError, client.collectOnDevice, assigned, self.ui.until)
+        never.assert_not_called()
+
+    def test_controller_starts_fresh_driver_and_checks_apk_before_first_navigation(self):
+        # Stop at an ambiguous second control, before entering any assignment.
+        self.frames = [snapshot("tab-home", by_id=True), snapshot("Lấy hàng", duplicate=True)]
+        self.start_collection()
+        self.assertEqual([["tap", "70", "100"]], self.actions)
+        self.assertEqual(["pm", "sha256sum", "-tt", "input", "-tt"],
+                         [call.args[0][6] for call in self.runner.call_args_list])
+
+    def test_controller_cannot_bootstrap_without_ready_or_with_wrong_apk(self):
+        self.live.return_value = False
+        self.start_collection()
+        self.runner.assert_not_called()
+        self.live.return_value = True
+        self.digest = "b" * 64 + "  " + APK
+        self.start_collection()
+        self.assertEqual(["pm", "sha256sum"], [call.args[0][6] for call in self.runner.call_args_list])
+        self.assertEqual([], self.actions)
+
+    def test_controller_rechecks_preverified_apk_and_revocation_before_navigation(self):
+        self.ui.installed()
+        self.runner.reset_mock()
+        self.live.side_effect = lambda: self.runner.call_count < 2
+        self.start_collection()
+        self.assertEqual(["pm", "sha256sum"], [call.args[0][6] for call in self.runner.call_args_list])
+        self.assertEqual([], self.actions)
+        self.live.side_effect = None
+        self.assertRaises(PickupDeviceError, self.ui.dump)
 
     def test_requires_exact_apk_before_first_snapshot_and_after_failed_recheck(self):
         self.assertRaises(PickupDeviceError, self.ui.dump)

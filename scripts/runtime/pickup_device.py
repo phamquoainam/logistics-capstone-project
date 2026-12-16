@@ -210,10 +210,13 @@ class PickupDevice:
         self.phase = "ASSIGNED"
         self.collected = None
 
-    def current(self):
+    def _binding(self):
         require(time() < self.deadline and monotonic() < self.stop)
         require(self.ui.memory_only is True and self.deadline <= self.ui.until)
         require(self.ui.data and self.courier == self.ui.data["courierId"] and self.shipment == self.ui.data["shipmentId"])
+
+    def current(self):
+        self._binding()
         self.ui.guard(True)
         require(time() < self.deadline and monotonic() < self.stop)
 
@@ -246,8 +249,11 @@ class PickupDevice:
         require(self.phase == "ASSIGNED" and self.bound == cohort(assigned) and deadline == self.deadline)
         # Never repeat camera submission or confirmation after interruption.
         self.phase = "COLLECTING"
-        self.current()
+        # A fresh driver verifies READY around each APK probe. Its full guard
+        # requires the digest to have been verified before any UI access.
+        self._binding()
         self.ui.installed()
+        self.current()
         self.tap("tab-home")
         self.tap("Lấy hàng")
         reference = self._open_unscanned()
