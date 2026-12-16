@@ -97,6 +97,23 @@ test('scan uses shared Staff CSRF and key, recovers only the same parcel without
   }
 });
 
+test('after reload a receipt lookup uses only the selected station and an exact proof without issuing any writes', async () => {
+  const { api, calls, respond } = await setup();
+  for (const bad of ['', proofId + '/receipt', '../' + proofId, '00000000-0000-0000-0000-000000000000'])
+    await expect(api.receipt('A', bad)).rejects.toThrow('VALIDATION_FAILED');
+  expect(calls).toHaveLength(0);
+  respond(receipt);
+  expect(await api.receipt('A', proofId)).toEqual(receipt);
+  expect(calls[0].path).toBe('/api/v1/ops/sites/' + site + '/pickup-receiving/' + proofId + '/receipt');
+  for (const change of [{ proofId: id(90) }, { parcelCount: 0 }, { stationVersion: 0 }, { shipmentId: null }, { actor: id(8) }]) {
+    respond({ ...receipt, ...change });
+    await expect(api.receipt('A', proofId)).rejects.toThrow('RESPONSE_INVALID');
+  }
+  respond({ code: 'FORBIDDEN' }, 403);
+  await expect(api.receipt('B', proofId)).rejects.toMatchObject({ status: 403 });
+  expect(calls.every(c => c.init?.method === 'GET' && c.init.body === undefined)).toBe(true);
+});
+
 test('confirmation preserves the full set, receipt scope and explicit access denials', async () => {
   const { api, calls, respond } = await setup();
   const command = { key, detail: detail(2) };

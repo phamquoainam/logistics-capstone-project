@@ -20,7 +20,7 @@ function mismatch(value: string) {
   if (value === 'unexpected') return 'Kiện ngoài lô. Tách riêng và đối chiếu lại với nhân viên lấy hàng.';
 }
 
-type View = { page: PickupPage } | { detail: PickupDetail } | { receipt: PickupReceipt; batch: PickupBatch };
+type View = { page: PickupPage } | { detail: PickupDetail } | { receipt: PickupReceipt; batch?: PickupBatch };
 type Client = Pick<typeof operationsClient, 'listPickupSites' | 'pickup'>;
 
 export default function StationPickupReceiving({ client = operationsClient }: { client?: Client }) {
@@ -30,6 +30,7 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [barcode, setBarcode] = useState('');
+  const [proof, setProof] = useState('');
   const [pending, setPending] = useState<PickupAttempt>();
   const input = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -61,13 +62,14 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
 
   function clear() {
     setView(undefined);
+    setProof('');
     setNotice('');
     setBarcode('');
     setPending(undefined);
   }
 
   // One in-flight operation per mounted account. A failed read cannot leave an actionable old detail.
-  async function run(work: () => Promise<void>, command?: PickupAttempt) {
+  async function run(work: () => Promise<void>, command?: PickupAttempt, receiptRead = false) {
     if (running.current || !mounted.current) return;
     running.current = true;
     setBusy(true);
@@ -94,6 +96,10 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
         return;
       }
       clear();
+      if (receiptRead) {
+        setError('Chưa xác minh được biên nhận. Kiểm tra trạm và mã bằng chứng trước khi tra cứu lại.');
+        return;
+      }
       setError(status === 412 ? 'Thông tin lấy hàng đã thay đổi. Tải lại danh sách trước khi quét.'
         : status === 409 ? 'Dữ liệu quét không còn khớp. Tải lại lô và đối chiếu từng kiện.'
         : 'Chưa thể kiểm chứng dữ liệu nhận hàng. Tải lại danh sách để kiểm tra.');
@@ -168,6 +174,27 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
     {error && <p role="alert">{error}</p>}
     {pending && <button disabled={busy} onClick={() => send('recover')}>Tra cứu yêu cầu gốc</button>}
     {!busy && !sites.length && !error && <p>Chưa có trạm trong phạm vi được cấp.</p>}
+    {site && !pending && !detail && <details key={site} className="sp-lookup">
+      <summary>Tra cứu biên nhận đã lưu</summary>
+      <form className="si-filters" onSubmit={event => {
+        event.preventDefault();
+        if (!assignmentUuid(proof) || locked) return;
+        void run(async () => {
+          const saved = await client.pickup.receipt(site, proof);
+          if (mounted.current) { setView({ receipt: saved }); focus.current = 'title'; }
+        }, undefined, true);
+      }}>
+        <label className="st-scan-value">Mã bằng chứng lấy hàng
+          <input value={proof} disabled={locked} autoComplete="off" spellCheck={false} required
+            onChange={event => setProof(event.target.value)} aria-describedby="pickup-proof-hint"
+            aria-invalid={!!proof && !assignmentUuid(proof)} />
+        </label>
+        <button disabled={locked || !assignmentUuid(proof)}>Xem biên nhận</button>
+        <p id="pickup-proof-hint" className="st-scan-hint">{proof && !assignmentUuid(proof)
+          ? 'Nhập đủ mã 36 ký tự, gồm cả dấu gạch ngang, như trên bằng chứng lấy hàng.'
+          : 'Dùng mã bằng chứng của lô đã nhận tại ' + site + '. Chỉ tra cứu, không tạo lượt nhận mới.'}</p>
+      </form>
+    </details>}
     {page && (page.items.length ? <>
       <div className="si-table st-incoming" role="region" aria-label="Danh sách lô chờ nhận" tabIndex={0}>
         <table role="table"><caption>Lô chờ nhận · Trang {history.length}</caption>
@@ -208,13 +235,18 @@ export default function StationPickupReceiving({ client = operationsClient }: { 
     {view && 'receipt' in view && <section>
       <h2 tabIndex={-1} ref={title}>Trạm {site} đã nhận {view.receipt.parcelCount} kiện</h2>
       <p>Biên nhận <code>{view.receipt.receiptId}</code> · {stamp(view.receipt.confirmedAt)}</p>
-      <PickupContext batch={view.batch} />
+      {view.batch ? <PickupContext batch={view.batch} /> : <dl className="sp-context">
+        <div><dt>Bằng chứng lấy hàng</dt><dd>{view.receipt.proofId}</dd></div>
+        <div><dt>Mã lô hàng</dt><dd>{view.receipt.shipmentId}</dd></div>
+      </dl>}
       <button disabled={locked} onClick={() => void run(async () => {
-        const saved = await client.pickup.receipt(site, view.batch);
-        if (saved.receiptId !== view.receipt.receiptId || saved.confirmedAt !== view.receipt.confirmedAt)
+        const saved = await client.pickup.receipt(site, view.batch ?? view.receipt.proofId);
+        if (saved.receiptId !== view.receipt.receiptId || saved.confirmedAt !== view.receipt.confirmedAt
+          || saved.shipmentId !== view.receipt.shipmentId || saved.stationVersion !== view.receipt.stationVersion
+          || saved.parcelCount !== view.receipt.parcelCount)
           throw new CustomerApiError('RESPONSE_INVALID');
         if (mounted.current) { setView(view); setNotice('Đã đối chiếu biên nhận tại trạm.'); }
-      })}>Kiểm tra lại biên nhận</button>
+      }, undefined, true)}>Kiểm tra lại biên nhận</button>
     </section>}
   </section>;
 }

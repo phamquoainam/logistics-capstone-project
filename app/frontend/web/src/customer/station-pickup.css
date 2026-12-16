@@ -1,3 +1,6 @@
+.sp-lookup { margin-block: 1rem; border-block: 1px solid #dce2e9; }
+.sp-lookup summary { cursor: pointer; padding-block: .75rem; font-weight: 600; }
+.sp-lookup summary:focus-visible { outline: 3px solid #397ab4; outline-offset: 2px; }
 .sp-page .sp-context {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));

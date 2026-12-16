@@ -79,12 +79,15 @@ function parseDetail(value: unknown, selected: PickupBatch): PickupDetail {
   return { batch: current, parcels: items, canConfirm };
 }
 
-function receipt(value: unknown, selected: PickupBatch): PickupReceipt {
+function receipt(value: unknown, selected: PickupBatch | string): PickupReceipt {
   const { receiptId, proofId, shipmentId, stationVersion, confirmedAt, parcelCount } =
     fields(value, ['receiptId', 'proofId', 'shipmentId', 'stationVersion', 'confirmedAt', 'parcelCount']);
-  if (!uuid(receiptId) || !instant(confirmedAt) || proofId !== selected.selection.proofId
-    || shipmentId !== selected.shipmentId || stationVersion !== selected.selection.station.version
-    || parcelCount !== selected.expected) return invalid();
+  if (!uuid(receiptId) || !instant(confirmedAt) || !uuid(proofId) || !uuid(shipmentId)
+    || !positive(stationVersion) || !positive(parcelCount)) return invalid();
+  if (typeof selected === 'string') {
+    if (proofId !== selected) return invalid();
+  } else if (proofId !== selected.selection.proofId || shipmentId !== selected.shipmentId
+    || stationVersion !== selected.selection.station.version || parcelCount !== selected.expected) return invalid();
   return { receiptId, proofId, shipmentId, stationVersion, confirmedAt, parcelCount };
 }
 
@@ -126,8 +129,10 @@ export function createPickupClient(request: ReturnType<typeof createStaffClient>
     async detail(code: string, selected: PickupBatch) {
       return request(path(code, selected), v => parseDetail(v, selected));
     },
-    async receipt(code: string, selected: PickupBatch) {
-      return request(path(code, selected) + '/receipt', v => receipt(v, selected));
+    async receipt(code: string, selected: PickupBatch | string) {
+      if (typeof selected === 'string' && !uuid(selected)) return reject();
+      const target = typeof selected === 'string' ? root(scope(code)) + '/' + selected : path(code, selected);
+      return request(target + '/receipt', v => receipt(v, selected));
     },
     async submit(code: string, command: PickupAttempt, action: 'scan' | 'confirm' | 'recover', barcode?: string) {
       const { key, detail, parcelId } = command;
