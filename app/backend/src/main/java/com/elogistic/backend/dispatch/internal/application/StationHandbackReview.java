@@ -9,6 +9,7 @@ import com.elogistic.backend.dispatch.internal.domain.StationHandback.Expected;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback.Request;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback.Result;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback.Scan;
+import com.elogistic.backend.orders.api.HandbackRequestReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
@@ -35,21 +36,18 @@ public final class StationHandbackReview {
     public record Target(UUID station, long stationVersion, UUID clerk, Revision request, UUID confirmationId) {}
 
     /**
-     * Issued within the Station confirmation transaction. Check the same physical resource, thread,
-     * active actor, Station and operation before disclosing the request. Lock the current designation
-     * and the committed Courier confirmation before Orders. The owner retains its lock and private
-     * checks through commit. Never infer a request from a failure, an assignment or a release.
+     * Lock the independently committed Courier confirmation inside the Orders designation read.
+     * Verify non-COD from authoritative shipment facts, never from the existence of the request.
+     * Retain private rechecks on this operation, resource and thread through commit.
      */
-    public interface DesignationSource {
+    public interface CourierSource {
         void requireCurrent(Object resource, Target target);
-        Designation lockCurrent(Revision request, UUID confirmationId);
+        Committed lockCurrent(Revision request, UUID confirmationId);
     }
 
-    /** Server-only current designation, retained failure evidence and independently committed confirmation. */
-    public record Designation(Request request, boolean verifiedNonCod, Map<Binding, AttemptEvidence> evidence,
-                              Confirmation confirmed) {
-        public Designation { evidence = Map.copyOf(evidence); }
-    }
+    /** The exact Station and failure history revisions the Courier confirmed. */
+    public record Committed(HandbackRequestReads.Designation original, boolean verifiedNonCod,
+                            Confirmation confirmed) {}
 
     /** Use persisted scan times and the database clock at the locked read, never handset time. */
     public record Physical(List<Current> held, List<Scan> scans, Map<Binding, Reattempt> retries, Instant observedAt) {
@@ -60,28 +58,60 @@ public final class StationHandbackReview {
         }
     }
 
-    public static Result check(StationReceivingScope scope, Target target, DesignationSource source,
+    public static Result check(StationReceivingScope scope, Target target, CourierSource source,
+                               HandbackRequestReads requests, HandbackRequestReads.Access admission,
                                FailedDeliveryReads orders, FailedDeliveryReads.Access access,
                                Object resource, Supplier<Physical> physical) {
         if (scope == null || target == null || target.request() == null || source == null
                 || target.confirmationId() == null || target.confirmationId().equals(new UUID(0, 0))
-                || orders == null || access == null || resource == null || physical == null)
+                || requests == null || admission == null || orders == null || access == null || resource == null || physical == null)
             return Result.UNAVAILABLE;
         var station = target.station();
         var clerk = target.clerk();
         scope.require(StationReceivingScope.Operation.HANDBACK_CONFIRM, clerk, station, target.stationVersion());
+        admission.requireCurrent(resource, target.request());
+        var result = requests.read(admission, target.request(), view -> {
+            if (view == null) return Result.UNAVAILABLE;
+            admission.requireCurrent(resource, target.request());
+            view.requireCurrent(resource);
+            var observed = view.result();
+            Result comparison = Result.UNAVAILABLE;
+            if (observed instanceof HandbackRequestReads.Current current) {
+                var designated = current.designation();
+                admission.requireDesignation(resource, designated);
+                if (!target.request().equals(designated.request())) comparison = Result.STALE_CONFIRMATION;
+                else if (!station.equals(designated.station().id())) comparison = Result.WRONG_STATION;
+                else if (target.stationVersion() != designated.station().version()) comparison = Result.STALE_CONFIRMATION;
+                else comparison = compareLocked(target, current, source, orders, access, resource, physical);
+                admission.requireDesignation(resource, designated);
+            }
+            view.requireCurrent(resource);
+            return comparison;
+        });
+        admission.requireCurrent(resource, target.request());
+        return result == null ? Result.UNAVAILABLE : result;
+    }
+
+    private static Result compareLocked(Target target, HandbackRequestReads.Current designated, CourierSource source,
+                                        FailedDeliveryReads orders, FailedDeliveryReads.Access access,
+                                        Object resource, Supplier<Physical> physical) {
+        var station = target.station();
+        var clerk = target.clerk();
         source.requireCurrent(resource, target);
-        var designated = source.lockCurrent(target.request(), target.confirmationId());
+        var committed = source.lockCurrent(target.request(), target.confirmationId());
         source.requireCurrent(resource, target);
-        if (designated == null || !designated.verifiedNonCod() || designated.request() == null
-                || designated.confirmed() == null || designated.confirmed().confirmedAt() == null)
+        if (committed == null || !committed.verifiedNonCod() || committed.confirmed() == null
+                || committed.confirmed().confirmedAt() == null || committed.confirmed().request() == null)
             return Result.UNAVAILABLE;
-        var request = designated.request();
-        var confirmation = designated.confirmed();
+        var selection = designated.designation();
+        if (!selection.equals(committed.original())) return Result.STALE_CONFIRMATION;
+        var confirmation = committed.confirmed();
+        var request = confirmation.request();
         if (!target.request().equals(new Revision(request.id(), request.version()))
                 || !target.confirmationId().equals(confirmation.id())) return Result.STALE_CONFIRMATION;
         if (!request.stationId().equals(station)) return Result.WRONG_STATION;
-        if (!request.equals(confirmation.request()) || !request.courierId().equals(confirmation.courierId())
+        if (!selection.shipmentId().equals(request.shipmentId()) || !selection.courierId().equals(request.courierId())
+                || !request.courierId().equals(confirmation.courierId())
                 || clerk == null || clerk.equals(new UUID(0, 0)) || clerk.equals(request.courierId())) return Result.STALE_CONFIRMATION;
         if (request.items().size() != designated.evidence().size()) return Result.UNAVAILABLE;
 

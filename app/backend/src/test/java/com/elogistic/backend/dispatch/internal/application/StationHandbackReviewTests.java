@@ -15,6 +15,7 @@ import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import com.elogistic.backend.orders.api.HandbackRequestReads;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +50,42 @@ class StationHandbackReviewTests {
     private Operation operation = Operation.HANDBACK_CONFIRM;
     private long stationVersion = 3;
     private boolean superseded;
-    private Function<Designation, Designation> live = Function.identity();
+    private Function<Committed, Committed> live = Function.identity();
+    private Function<HandbackRequestReads.Current, HandbackRequestReads.Result> designation = row -> row;
+    private boolean lostView, denyDesignation, expiredAccess;
+    private int designationReads;
+
+    private final class Requests implements HandbackRequestReads, HandbackRequestReads.Access {
+        final Current saved;
+        boolean inside;
+
+        Requests(Current saved) { this.saved = saved; }
+        public void requireCurrent(Object resource, Revision selected) {
+            assertSame(tx, resource);
+            assertEquals(saved.designation().request(), selected);
+            if (expiredAccess && !inside && designationReads > 0) throw new ScopeChanged();
+        }
+        public void requireDesignation(Object resource, HandbackRequestReads.Designation selected) {
+            assertSame(tx, resource);
+            assertTrue(inside);
+            if (denyDesignation) throw new ScopeChanged();
+        }
+        public <T> T read(Access access, Revision request, Function<View, T> projection) {
+            access.requireCurrent(tx, request);
+            designationReads++;
+            inside = true;
+            try {
+                return projection.apply(new View() {
+                    public Result result() { return designation.apply(saved); }
+                    public void requireCurrent(Object resource) {
+                        assertSame(tx, resource);
+                        assertTrue(inside);
+                        if (lostView && physicalReads > 0) throw new ScopeChanged();
+                    }
+                });
+            } finally { inside = false; }
+        }
+    }
 
     private Grant grant(String permission) {
         return new Grant(randomUUID(), clerk, station, permission, "ACTIVE", first, first.plusSeconds(3600), 1);
@@ -120,20 +156,25 @@ class StationHandbackReviewTests {
         var confirmation = new Confirmation(confirmationId, request, driver, first.plusSeconds(600));
         var facts = new ParcelFact(b, new Present<>(assignment), new None<>());
         var target = new Target(station, stationVersion, clerk, new Revision(request.id(), request.version()), confirmationId);
-        var source = new DesignationSource() {
+        var item = new HandbackRequestReads.Item(designated.failure().release(), fail, history.history());
+        var selected = new HandbackRequestReads.Designation(target.request(), new Revision(station, 3),
+                shipment, driver, List.of(item));
+        var requests = new Requests(new HandbackRequestReads.Current(selected, Map.of(b, designated)));
+        var source = new CourierSource() {
             public void requireCurrent(Object resource, Target selected) {
                 assertSame(tx, resource);
                 assertEquals(target, selected);
                 if (superseded && physicalReads > 0) throw new ScopeChanged();
             }
-            public Designation lockCurrent(Revision selected, UUID confirmed) {
+            public Committed lockCurrent(Revision selected, UUID confirmed) {
+                assertTrue(requests.inside);
                 locks++;
                 assertEquals(target.request(), selected);
                 assertEquals(confirmation.id(), confirmed);
-                return live.apply(new Designation(request, nonCod, Map.of(b, designated), confirmation));
+                return live.apply(new Committed(requests.saved.designation(), nonCod, confirmation));
             }
         };
-        return StationHandbackReview.check(scope(), target, source, orders, (resource, release) -> {
+        return StationHandbackReview.check(scope(), target, source, requests, requests, orders, (resource, release) -> {
                     if (revoked) throw new IllegalStateException("REVOKED");
                     assertSame(tx, resource);
                     assertEquals(designated.failure().release(), release);
@@ -148,6 +189,61 @@ class StationHandbackReviewTests {
     private StationHandback.Result review() {
         orders.current = refusal(original, 1, initialAttempt, first);
         return check(original, orders.current, Map.of(), true, false);
+    }
+
+    @Test void missingOrDeniedDesignationNeverReadsCourierOrPhysicalFacts() {
+        for (var reason : DeliveryRestrictionReads.UnavailableReason.values()) {
+            designation = row -> new HandbackRequestReads.Unavailable(reason);
+            assertEquals(UNAVAILABLE, review());
+        }
+        designation = row -> row;
+        denyDesignation = true;
+        assertThrows(ScopeChanged.class, this::review);
+        assertEquals(0, locks);
+        assertEquals(0, physicalReads);
+    }
+
+    @Test void currentStationAndRequestRevisionsMustMatchBeforeLockingCourier() {
+        for (var site : List.of(new Revision(randomUUID(), 3), new Revision(station, 4))) {
+            designation = row -> {
+                var old = row.designation();
+                return new HandbackRequestReads.Current(new HandbackRequestReads.Designation(
+                        old.request(), site, shipment, driver, old.items()), row.evidence());
+            };
+            assertEquals(station.equals(site.id()) ? STALE_CONFIRMATION : WRONG_STATION, review());
+        }
+        designation = row -> {
+            var old = row.designation();
+            return new HandbackRequestReads.Current(new HandbackRequestReads.Designation(
+                    new Revision(old.request().id(), 2), old.station(), shipment, driver, old.items()), row.evidence());
+        };
+        assertEquals(STALE_CONFIRMATION, review());
+        assertEquals(0, locks);
+        assertEquals(0, physicalReads);
+    }
+
+    @Test void matchingAttemptCannotReplaceTheHistoryConfirmedByTheCourier() {
+        live = row -> {
+            var old = row.original();
+            var item = old.items().getFirst();
+            var changed = new HandbackRequestReads.Item(item.release(), item.attempt(),
+                    new Revision(item.history().id(), item.history().version() + 1));
+            return new Committed(new HandbackRequestReads.Designation(old.request(), old.station(),
+                    shipment, driver, List.of(changed)), true, row.confirmed());
+        };
+        assertEquals(STALE_CONFIRMATION, review());
+        assertEquals(0, orders.checks);
+        assertEquals(0, physicalReads);
+    }
+
+    @Test void lossOfOrdersViewOrAdmissionAfterPhysicalReadInvalidatesTheComparison() {
+        lostView = true;
+        assertThrows(ScopeChanged.class, this::review);
+        lostView = false;
+        designationReads = 0;
+        expiredAccess = true;
+        assertThrows(ScopeChanged.class, this::review);
+        assertEquals(2, physicalReads);
     }
 
     @Test void scansMustFallBetweenCourierConfirmationAndLockedObservation() {
@@ -181,10 +277,10 @@ class StationHandbackReviewTests {
     @Test void matchingFailureAndAssignmentNeverReplaceTheDesignationOrCourierConfirmation() {
         live = row -> null;
         assertEquals(UNAVAILABLE, review());
-        live = row -> new Designation(row.request(), true, row.evidence(), null);
+        live = row -> new Committed(row.original(), true, null);
         assertEquals(UNAVAILABLE, review());
-        live = row -> new Designation(row.request(), true, row.evidence(),
-                new Confirmation(randomUUID(), row.request(), driver, first.plusSeconds(600)));
+        live = row -> new Committed(row.original(), true,
+                new Confirmation(randomUUID(), row.confirmed().request(), driver, first.plusSeconds(600)));
         assertEquals(STALE_CONFIRMATION, review());
         assertEquals(0, orders.checks);
         assertEquals(0, physicalReads);
@@ -192,9 +288,9 @@ class StationHandbackReviewTests {
 
     @Test void evenAConsistentReplacementPairCannotAdoptTheOriginalSelection() {
         live = row -> {
-            var old = row.request();
+            var old = row.confirmed().request();
             var newer = new Request(old.id(), old.version() + 1, station, shipment, driver, old.items());
-            return new Designation(newer, true, row.evidence(),
+            return new Committed(row.original(), true,
                     new Confirmation(confirmationId, newer, driver, first.plusSeconds(600)));
         };
         assertEquals(STALE_CONFIRMATION, review());
@@ -248,7 +344,12 @@ class StationHandbackReviewTests {
     @Test void aPriorApprovalOrFailureAfterTheCourierConfirmationCannotStartAHandback() {
         var approved = retry(key, movement, first.plusSeconds(100)).link().approvalEvidence();
         orders.current = approved;
-        assertEquals(UNAVAILABLE, check(original, approved, Map.of(), true, false));
+        // Orders cannot issue Current with a consumed approval. A previously valid
+        // designation must also fail if the failure read now returns that approval.
+        var invalid = assertThrows(IllegalArgumentException.class,
+                () -> check(original, approved, Map.of(), true, false));
+        assertEquals("MISMATCHED_HANDBACK_EVIDENCE", invalid.getMessage());
+        assertEquals(UNAVAILABLE, check(original, refusal(original, 1, initialAttempt, first), Map.of(), true, false));
         orders.current = refusal(original, 1, initialAttempt, first.plusSeconds(601));
         assertEquals(UNAVAILABLE, check(original, orders.current, Map.of(), true, false));
         assertEquals(0, physicalReads);
