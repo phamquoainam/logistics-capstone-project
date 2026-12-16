@@ -41,12 +41,13 @@ final class PickupNativeHttpsRuntime {
     }
 
     private static final String PILOT = "shipping.pilot.";
-    private static final Set<String> INPUTS = Set.of("policy-version", "tariff-version", "surcharge-vnd",
+    private static final Set<String> INPUTS = Set.of("cohort", "policy-version", "tariff-version", "surcharge-vnd",
             "effective-from", "effective-to", "courier-roster-json");
 
     static Map<String, Object> settings(Map<String, String> supplied, Instant now, Instant deadline) {
         var input = Map.copyOf(supplied);
-        if (!input.keySet().equals(INPUTS) || !"0".equals(input.get("surcharge-vnd"))
+        if (!input.keySet().equals(INPUTS) || !Set.of("PERSONAL", "BUSINESS").contains(input.get("cohort"))
+                || !"0".equals(input.get("surcharge-vnd"))
                 || input.values().stream().anyMatch(value -> value.isBlank() || !value.equals(value.strip())
                     || value.contains("${") || value.contains("\n") || value.contains("\r")))
             throw new IllegalArgumentException("EXPLICIT_PICKUP_INPUTS_REQUIRED");
@@ -63,7 +64,11 @@ final class PickupNativeHttpsRuntime {
             throw new IllegalArgumentException("PICKUP_TEST_ROSTER_REQUIRED");
         }
         var result = new HashMap<String, Object>();
-        input.forEach((key, value) -> result.put(PILOT + "pickup-" + key, value));
+        // PilotBookingConfiguration captures this at startup. Never carry Business intake over to Personal.
+        result.put(PILOT + "business-intake-enabled", "BUSINESS".equals(input.get("cohort")));
+        input.forEach((key, value) -> {
+            if (!"cohort".equals(key)) result.put(PILOT + "pickup-" + key, value);
+        });
         for (String name : List.of("operations", "courier-native")) {
             result.put("identity." + name + ".enabled", true);
             result.put("identity." + name + ".environment", "TEST");

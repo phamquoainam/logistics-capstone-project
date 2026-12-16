@@ -240,12 +240,23 @@ class NativeHttpsPreparationTests {
     @Test void pickupStartupRequiresExplicitTestRosterRateAndOriginalPolicyWindow() {
         var start = Instant.parse("2026-12-16T10:00:00Z");
         var end = start.plusSeconds(1800);
-        var config = new HashMap<>(Map.of("policy-version", "PICKUP-TEST-1", "tariff-version", "ROAD-1",
+        var config = new HashMap<>(Map.of("cohort", "PERSONAL", "policy-version", "PICKUP-TEST-1", "tariff-version", "ROAD-1",
                 "surcharge-vnd", "0", "effective-from", start.toString(), "effective-to", end.toString(),
                 "courier-roster-json", "{\"environment\":\"TEST\",\"version\":1,\"shifts\":[{}]}"));
         var flags = PickupNativeHttpsRuntime.settings(config, start, end);
         assertEquals("TEST", flags.get("identity.courier-native.environment"));
         assertEquals(true, flags.get("shipping.pilot.courier-pickup-handover-enabled"));
+        assertEquals(false, flags.get("shipping.pilot.business-intake-enabled"));
+        assertFalse(flags.containsKey("shipping.pilot.pickup-cohort"));
+        config.put("cohort", "BUSINESS");
+        var business = PickupNativeHttpsRuntime.settings(config, start, end);
+        var expected = new HashMap<>(flags);
+        expected.put("shipping.pilot.business-intake-enabled", true);
+        assertEquals(expected, business);
+        config.put("cohort", "UNSPECIFIED");
+        assertThrows(IllegalArgumentException.class, () -> PickupNativeHttpsRuntime.settings(config, start, end));
+        config.put("cohort", "PERSONAL");
+        assertEquals(flags, PickupNativeHttpsRuntime.settings(config, start, end));
         assertEquals("0", flags.get("shipping.pilot.pickup-surcharge-vnd"));
         assertEquals(true, flags.get("shipping.pilot.pickup-receiving-enabled"));
         assertFalse(flags.containsKey("shipping.pilot.courier-pod-evidence-enabled"));
