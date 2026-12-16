@@ -9,6 +9,7 @@ Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi tr
 | Identity | IAM-01/02 | Mọi module | principal, audience, role, scope, revoke |
 | Coverage/Route | OPS-01 | PRC-01/02, CUS-03, OPS-05 | facility, route, active, policy version |
 | Quote/BookedCargo | PRC-02, CUS-03/04 | FIN-01, OPS-03 | owner, exact Parcel IDs, quote snapshot, station, label, obligation |
+| Chứng từ quầy J3 | Nam · Orders, Pricing, Finance | Hoàng · [OPS-12](02-hoang/OPS-12.md) | [Đối chiếu trong Workflow](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CounterIntakeDocuments.java) cho hàng thường non-COD tại trạm hoặc điểm Partner được giao. |
 | Custody | OPS-02 | OPS-03/07/08/09/10/11, Courier | holder, exact set, actor, proof, version, idempotency |
 | Sealed Manifest/Transfer | OPS-06/07 | CUR-06, OPS-08 | manifest/version, exact set, route, seal, origin/dest, assignment |
 | Dispatch Ready | OPS-09 | DSP-01, CUR-03 | actual receive, hold, eligible set, scope, version |
@@ -41,6 +42,20 @@ Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi tr
 Mỗi increment mở dependency khi output đã có thực (code + contract + relevant tests + tích hợp khi consumer cần), không đòi parent full DONE trước. Nghiệm thu tích hợp downstream ghi vào milestone; nếu output thật chưa có chỉ scoped tests. CUS-05 parent không chặn producer; CUS-07/INT-01/SUP-02 chỉ cần tracking increment tương ứng với chức năng đang thực hiện, full acceptance theo phạm vi thật. Các dependency khác tra metadata, canonical spec và actual source; V2 chỉ là lịch sử tham khảo. Không tự thay đổi Task ID cũ.
 
 ## Ownership và actual source
+
+**[J3 tại quầy](../reconciliation/v3/journeys.md#j3--walk-in) · SOURCE/TEST.**
+Sau khi kiểm tra người thao tác, phiên bản giao dịch, điểm, liên hệ trực tiếp và đồng ý,
+Workflow dùng [Booking](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CounterBookingReads.java)
+để lấy toàn bộ kiện đã đặt. [Pricing](../../app/backend/src/main/java/com/elogistic/backend/pricing/api/CounterQuoteReads.java)
+xác minh báo giá đã dùng cho chính vận đơn và còn hiệu lực lúc đặt.
+[Finance](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CounterFeeReceipts.java)
+tra biên nhận thu đủ cước VND bằng tiền mặt mô phỏng theo khóa gốc. Không ghi lại
+khi chưa rõ kết quả. Không dùng nghĩa vụ UNPAID hoặc chứng từ COD thay biên nhận quầy.
+
+Trong cùng giao dịch, Hoàng nối kết quả với kiểm tra điểm, quyền và tập kiện
+thực nhận của Dispatch qua API công khai của module. Mỗi nguồn giữ khóa và kiểm
+tra riêng đến commit. Bản đối chiếu không cấp quyền Intake. Thiếu nguồn phải dừng.
+Chưa nối nguồn PostgreSQL, HTTP, IAM hay thao tác ghi trên môi trường dùng chung.
 
 Pricing M0: [Owner Nam decision2026-12-01](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01) is effective. R28 draft/publish within current granted scope; R29 proposal only; preserve R25/RBAC/SoD. Published tariff values are immutable and UTC effective-dated. New Quotes use the effective version; an unexpired issued Quote retains its historical snapshot with owner, current entitlement, eligibility, draft/contract and TTL checks. Guest estimates expose public data only, cannot be consumed for Booking, and do not reveal Merchant rates. LOCAL/TEST D1/D3/four routes is pilot scope, not a permanent product restriction.
 
