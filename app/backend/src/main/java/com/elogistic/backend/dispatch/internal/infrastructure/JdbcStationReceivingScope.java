@@ -123,20 +123,15 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
                     throw PickupReceivingHistory.unavailable();
                 }
             };
-            try {
-                Recovered result = switch (command) {
-                    case PickupReceivingCommands.Scan scan ->
-                            PickupReceivingCommands.scan(scan, store, orders, issued, dispatch, resource);
-                    case PickupReceivingCommands.Command confirm ->
-                            PickupReceivingCommands.confirm(confirm, store, orders, issued, dispatch, resource);
-                };
-                var recorded = verifiedHistory(ops, actor, site, key, target, physical, command);
-                if (!result.equals(recorded)) throw PickupReceivingHistory.unavailable();
-                return result;
-            } catch (RuntimeException failure) {
-                physical.holder().setRollbackOnly();
-                throw failure;
-            }
+            Recovered result = switch (command) {
+                case PickupReceivingCommands.Scan scan ->
+                        PickupReceivingCommands.scan(scan, store, orders, issued, dispatch, resource);
+                case PickupReceivingCommands.Command confirm ->
+                        PickupReceivingCommands.confirm(confirm, store, orders, issued, dispatch, resource);
+            };
+            var recorded = verifiedHistory(ops, actor, site, key, target, physical, command);
+            if (!result.equals(recorded)) throw PickupReceivingHistory.unavailable();
+            return result;
         });
     }
 
@@ -215,7 +210,8 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
         if (access == null || site == null || work == null) throw new ScopeChanged();
         var original = physical();
         access.requireCurrent(original.holder());
-        var actor = access.accountId();
+        var admitted = AdmissionKey.current(access);
+        var actor = admitted.actor();
         if (actor == null) throw new ScopeChanged();
         jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)", (row, index) -> 0);
         var station = read(actor, site);
@@ -229,13 +225,37 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
                 scope.requireUnchanged(read(actor, site));
             }
         });
-        same(original);
-        var result = work.apply(original.holder(), actor, scope);
-        same(original);
-        access.requireCurrent(original.holder());
-        if (!actor.equals(access.accountId())) throw new ScopeChanged();
-        scope.requireUnchanged(read(actor, site));
-        return result;
+        try {
+            same(original);
+            admitted.requireSame(access, original.holder());
+            var result = work.apply(original.holder(), actor, scope);
+            same(original);
+            scope.requireUnchanged(read(actor, site));
+            admitted.requireSame(access, original.holder());
+            return result;
+        } catch (RuntimeException | Error failure) {
+            // A caller may handle a denied response inside the outer Identity transaction.
+            // Never let that commit a Station write after admission or grant revalidation failed.
+            original.holder().setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private record AdmissionKey(UUID actor, UUID session, long security, UUID request) {
+        static AdmissionKey current(CourierSites.Access access) {
+            return switch (access) {
+                case LinehaulHandover.OpsAccess ops ->
+                        new AdmissionKey(ops.accountId(), ops.sessionId(), ops.securityVersion(), ops.requestId());
+                case DeliveryAssignments.CourierAccess courier ->
+                        new AdmissionKey(courier.accountId(), courier.sessionId(), courier.securityVersion(), courier.requestId());
+                default -> throw new ScopeChanged();
+            };
+        }
+
+        void requireSame(CourierSites.Access access, Object resource) {
+            access.requireCurrent(resource);
+            if (!equals(current(access))) throw new ScopeChanged();
+        }
     }
 
     private record Physical(ConnectionHolder holder, Connection connection, Thread thread) {}
@@ -245,8 +265,8 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
                 || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
-                || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
-            throw new ScopeChanged();
+                || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
+                || holder.isRollbackOnly()) throw new ScopeChanged();
         try {
             var connection = holder.getConnection();
             if (connection.getAutoCommit() || connection.isReadOnly()

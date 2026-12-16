@@ -12,10 +12,12 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Operation.*;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class StationReceivingScopeTests {
     private final Instant start = Instant.parse("2026-12-16T00:00:00Z"), end = start.plusSeconds(90);
@@ -32,7 +34,7 @@ class StationReceivingScopeTests {
         }
     }
 
-    private final class Clerk extends Session implements LinehaulHandover.OpsAccess {
+    private class Clerk extends Session implements LinehaulHandover.OpsAccess {
         public UUID accountId() { return clerk; }
     }
     private final class Driver extends Session implements DeliveryAssignments.CourierAccess {
@@ -119,6 +121,96 @@ class StationReceivingScopeTests {
         for (var other : List.of(new ActiveAssignment(assignment.id(), randomUUID(), site, 2),
                 new ActiveAssignment(assignment.id(), driver, randomUUID(), 2))) {
             assertThrows(ScopeChanged.class, () -> StationReceivingScope.courier("TEST", courier, resource, other, returned));
+        }
+    }
+
+    // Exercise the real adapter around a simulated V45 result. No database or authority is issued.
+    private final class Boundary implements AutoCloseable {
+        private final javax.sql.DataSource source = mock(javax.sql.DataSource.class);
+        private final java.sql.Connection connection = mock(java.sql.Connection.class);
+        private final org.springframework.jdbc.datasource.ConnectionHolder holder =
+                new org.springframework.jdbc.datasource.ConnectionHolder(connection);
+        private final JdbcStationReceivingScope adapter = new JdbcStationReceivingScope(source, "TEST", () -> true);
+        private boolean denied;
+        private UUID session = randomUUID();
+        private final LinehaulHandover.OpsAccess access = new Clerk() {
+            @Override public UUID sessionId() { return session; }
+            @Override public void requireCurrent(Object actual) {
+                assertSame(holder, actual);
+                if (denied) throw new ScopeChanged();
+            }
+        };
+
+        Boundary() throws java.sql.SQLException {
+            when(connection.getTransactionIsolation()).thenReturn(java.sql.Connection.TRANSACTION_READ_COMMITTED);
+            var lock = mock(java.sql.Statement.class);
+            when(connection.createStatement()).thenReturn(lock);
+            when(lock.executeQuery(contains("pg_advisory_xact_lock_shared"))).thenReturn(mock(java.sql.ResultSet.class));
+            var prepared = mock(java.sql.PreparedStatement.class);
+            when(connection.prepareStatement(contains("dispatch.operational_site_assignment"))).thenReturn(prepared);
+            when(prepared.executeQuery()).thenAnswer(call -> {
+                var rows = mock(java.sql.ResultSet.class);
+                when(rows.next()).thenReturn(true, true, true, false);
+                when(rows.getLong("site_version")).thenReturn(2L);
+                when(rows.getLong("version")).thenReturn(1L);
+                when(rows.getTimestamp("observed")).thenReturn(java.sql.Timestamp.from(start));
+                when(rows.getTimestamp("effective_from")).thenReturn(java.sql.Timestamp.from(start));
+                when(rows.getTimestamp("effective_to")).thenReturn(java.sql.Timestamp.from(end));
+                when(rows.getObject("id", UUID.class)).thenReturn(base.id(), read.id(), write.id());
+                when(rows.getString("permission")).thenReturn(base.permission(), read.permission(), write.permission());
+                return rows;
+            });
+            TransactionSynchronizationManager.bindResource(source, holder);
+            TransactionSynchronizationManager.setActualTransactionActive(true);
+            TransactionSynchronizationManager.initSynchronization();
+        }
+
+        void attempt(Runnable work) {
+            adapter.operations(access, site, PICKUP_CONFIRM, (tx, actor, scope) -> {
+                assertSame(holder, tx);
+                assertEquals(clerk, actor);
+                work.run();
+                return null;
+            });
+        }
+
+        @Override public void close() {
+            TransactionSynchronizationManager.unbindResource(source);
+            TransactionSynchronizationManager.clear();
+        }
+    }
+
+    @Test void caughtRevocationAfterStationWorkStillForcesRollback() throws Exception {
+        try (var tx = new Boundary()) {
+            assertThrows(ScopeChanged.class, () -> tx.attempt(() -> tx.denied = true));
+            assertTrue(tx.denied);
+            assertTrue(tx.holder.isRollbackOnly());
+        }
+    }
+
+    @Test void alreadyAbortedTransactionCannotEnterStationWork() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.holder.setRollbackOnly();
+            assertThrows(ScopeChanged.class, () -> tx.attempt(() -> fail("entered aborted work")));
+            verify(tx.connection, never()).createStatement();
+        }
+    }
+
+    @Test void replacementSessionForSameClerkCannotFinishOriginalCommand() throws Exception {
+        try (var tx = new Boundary()) {
+            assertThrows(ScopeChanged.class, () -> tx.attempt(() -> tx.session = randomUUID()));
+            assertTrue(tx.holder.isRollbackOnly());
+        }
+    }
+
+    @Test void successfulStationWorkRetainsPrivateCommitCheckOnly() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.attempt(() -> {});
+            tx.denied = true; // Public callback ended, private grant recheck is still valid.
+            var checks = TransactionSynchronizationManager.getSynchronizations();
+            assertEquals(1, checks.size());
+            checks.getFirst().beforeCommit(false);
+            assertFalse(tx.holder.isRollbackOnly());
         }
     }
 

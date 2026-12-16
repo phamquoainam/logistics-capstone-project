@@ -1987,6 +1987,10 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'deniesExpiryReplacementRevocationAndChangedStationBeforeCommit',
     'ambiguousDuplicateOrUnboundedGrantsCannotProvideAuthority',
     'handbackNeedsItsOwnPermissionsOnBothSidesAndTheAssignedCourier',
+    'caughtRevocationAfterStationWorkStillForcesRollback',
+    'alreadyAbortedTransactionCannotEnterStationWork',
+    'replacementSessionForSameClerkCannotFinishOriginalCommand',
+    'successfulStationWorkRetainsPrivateCommitCheckOnly',
     'disabledProductionAndMissingPhysicalTransactionDenyBeforeAnyDatabaseOrWork',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] = [
