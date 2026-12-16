@@ -85,6 +85,14 @@ public final class PickupInboundReconciliation {
                 scans.stream().map(StationScan::parcel).toList());
     }
 
+    /** A committed scan is one observation, even if it happens to be the last parcel. */
+    public static boolean matchesRecordedScan(Receiving original, Collected collected, List<Binding> booked,
+                                              StationScan scan) {
+        if (collected == null || scan == null) return false;
+        var result = checkScans(original, collected.handoff(), booked, collected, null, List.of(scan));
+        return result == Result.EXACT_SET || result == Result.MISSING_SCAN;
+    }
+
     public record ReceivedItem(UUID scanId, Binding parcel, long previousVersion, long currentVersion) {}
     public record Receipt(UUID id, UUID movementId, Receiving receiving, Handoff handoff,
                           Instant confirmedAt, List<ReceivedItem> items) {

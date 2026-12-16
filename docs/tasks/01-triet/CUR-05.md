@@ -130,6 +130,12 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 Đã ghép [kiểm mã gốc trong callback của Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7758434896). Trạm kiểm mã quét thực tế của từng kiện bằng quyền RECEIVING. Mã thiếu, thay đổi hoặc tráo giữa hai kiện không thể xác nhận. Lúc Courier lấy hàng dùng quyền COLLECTION riêng.
 
+### Xác nhận thực nhận theo kiện
+
+[PickupCollection](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/PickupCollection.java) kiểm lệnh mới sau khi xử lý biên nhận theo khóa gốc. Trong currentForCollection, chỉ kiểm mã gốc bằng [Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7758079879) cho đúng cặp Shipment và Parcel đã phân công. Dùng giờ máy chủ từ đầu khung giờ đến trước thời điểm kết thúc. Từng lượt quét phải thuộc cùng Courier, trạm, phiên bản yêu cầu, phân công và lần lấy.
+
+Chỉ cho phép ghi nhận thực nhận khi Courier xác nhận, chưa có người giữ, đủ từng kiện đúng một lần và tập ID khớp hoàn toàn. Các lý do thất bại gồm người gửi vắng, hàng chưa đủ, từ chối giao và không tiếp cận được. Không khởi tạo custody hoặc tự phân công lại khi thất bại. Các kết quả kiểm điều kiện chưa phải biên nhận. Còn lưu trữ giao dịch, kiểm idempotency, audit, IAM và xác nhận Android.
+
 Triết giữ [V89 sau V88 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757716611) cho DSP-02/CUR-05. Hoàng phụ trách nhận về trạm ở V90. Đã kiểm SOURCE/TEST. Còn nguồn giao dịch CUS-06, lưu trữ, IAM hiện hành, API, thao tác Android và biên nhận thật của trạm. Kết quả đối chiếu đủ tập chưa phải biên nhận.
 
 

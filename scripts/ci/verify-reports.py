@@ -1944,6 +1944,17 @@ REQUIRED[BASE + 'dispatch.internal.application.PickupAssignmentHistoryTests'] = 
     'deniedAccessCannotReadOrCreateAndRevocationStopsReturn',
     'losingThePhysicalLockAbortsEvenWithAValidInitialRow',
 ]
+REQUIRED[BASE + 'dispatch.internal.application.PickupCollectionTests'] = [
+    'originalScansUseCollectionAuthorityAndNoGlobalLookup',
+    'duplicateAndPartialScansCannotCompleteOrReplaceActualConfirmation',
+    'revokedCourierWrongResourceAndMidScanRevocationAbort',
+    'failureRequiresOneOfFourReasonsAndNeverReturnsCollection',
+    'changedAssignmentAttemptOrSnapshotNeverDisclosesLabelValidity',
+    'cancelOrUnknownSourceStopsBeforeReadingTheAssignment',
+    'requiresPositiveNoCustodyObservationAndAnOpenAttempt',
+    'serverWindowIncludesStartAndExcludesEndForEveryCommand',
+    'forgedOrReusedScanRecordsInvalidateTheWholeLoad',
+]
 REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
     'receivingNeedsACommittedProofAndEveryActualStationScan',
     'newlyObservedProofOrAssignmentCannotReuseTheOpenScanSet',
