@@ -1971,6 +1971,9 @@ REQUIRED[BASE + 'dispatch.internal.domain.StationHandbackTests'] = [
     'rejectsAnotherHolderOrLaterReleaseToTheSameCourier',
     'rejectsScansFromAnotherConfirmationClerkOrStationAndMissingOrRepeatedScans',
     'checksEachFailedItemWithoutDependingOnScanOrder',
+    'recoveryChecksOriginalKeyParticipantsAndConfirmationWithoutRequiringCurrentPossession',
+    'historicalMovementMustBeNewAndIncrementEachReleasedVersionOnce',
+    'equalParcelAndScanSetsCannotHideSwappedBindingsOrDuplicatedRows',
 ]
 STATION_RELEASE_ADAPTER_REQUIRED = {
     'com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfigurationTests': ['defaultOffDeniesReadWriteAndRecoveryBeforeAnyConnectionOrNativeAccess', 'requestedOnRequiresEveryAcceptedPolicyAndNeverProduction', 'livePolicyOrEnvironmentLossCannotReachTheDatabase'],

@@ -12,7 +12,10 @@ import org.junit.jupiter.api.Test;
 import static com.elogistic.backend.dispatch.internal.domain.StationHandback.Result.*;
 import static com.elogistic.backend.dispatch.internal.domain.StationHandback.compare;
 import static java.util.UUID.randomUUID;
+import static com.elogistic.backend.dispatch.internal.domain.StationHandback.matchesReceipt;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class StationHandbackTests {
@@ -99,5 +102,48 @@ class StationHandbackTests {
                 List.of(scan, new Scan(scan.id(), confirmationId, station, clerk, a, now)), now));
         assertThrows(IllegalArgumentException.class, () -> request(List.of(failed, failed)));
         assertThrows(IllegalArgumentException.class, () -> new Request(handback, 1, randomUUID(), shipment, courier, List.of(failed)));
+    }
+
+    private final UUID command = randomUUID(), inbound = randomUUID();
+    private final Received received = new Received(scan.id(), b, 6, 7);
+
+    private Receipt receipt(Confirmation confirmed, UUID movementId, Received... rows) {
+        return new Receipt(randomUUID(), command, movementId, clerk, confirmed, now.plusSeconds(1), List.of(rows));
+    }
+
+    @Test void recoveryChecksOriginalKeyParticipantsAndConfirmationWithoutRequiringCurrentPossession() {
+        var saved = receipt(confirmation, inbound, received);
+        var scans = List.of(scan);
+        assertTrue(matchesReceipt(station, clerk, command, confirmation, scans, saved));
+        assertFalse(matchesReceipt(station, clerk, randomUUID(), confirmation, scans, saved));
+        assertFalse(matchesReceipt(randomUUID(), clerk, command, confirmation, scans, saved));
+        assertFalse(matchesReceipt(station, randomUUID(), command, confirmation, scans, saved));
+        var updated = new Request(handback, 2, station, shipment, courier, request.items());
+        var replacement = new Confirmation(confirmationId, updated, courier, now);
+        assertFalse(matchesReceipt(station, clerk, command, replacement, scans, saved));
+        var late = new Scan(scan.id(), confirmationId, station, clerk, b, saved.confirmedAt().plusNanos(1));
+        assertFalse(matchesReceipt(station, clerk, command, confirmation, List.of(late), saved));
+    }
+
+    @Test void historicalMovementMustBeNewAndIncrementEachReleasedVersionOnce() {
+        for (var invalid : List.of(receipt(confirmation, movement, received),
+                receipt(confirmation, inbound), receipt(confirmation, inbound, received, received),
+                receipt(confirmation, inbound, new Received(scan.id(), b, 5, 6)),
+                receipt(confirmation, inbound, new Received(scan.id(), b, 6, 8)),
+                receipt(confirmation, inbound, new Received(scan.id(), a, 6, 7)))) {
+            assertFalse(matchesReceipt(station, clerk, command, confirmation, List.of(scan), invalid));
+        }
+    }
+
+    @Test void equalParcelAndScanSetsCannotHideSwappedBindingsOrDuplicatedRows() {
+        var other = new Expected(new Item(a, 6), movement, randomUUID(), 1, active);
+        var both = new Confirmation(confirmationId, request(List.of(other, failed)), courier, now);
+        var second = new Scan(randomUUID(), confirmationId, station, clerk, a, now);
+        var scans = List.of(scan, second);
+        var row = new Received(second.id(), a, 6, 7);
+        assertTrue(matchesReceipt(station, clerk, command, both, scans, receipt(both, inbound, row, received)));
+        assertFalse(matchesReceipt(station, clerk, command, both, scans, receipt(both, inbound, row, row)));
+        assertFalse(matchesReceipt(station, clerk, command, both, scans, receipt(both, inbound,
+                new Received(scan.id(), a, 6, 7), new Received(second.id(), b, 6, 7))));
     }
 }

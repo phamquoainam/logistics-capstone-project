@@ -66,13 +66,9 @@ public final class StationHandback {
     /** Reconcile again at Station confirmation. EXACT_SET grants no right to write or release. */
     public static Result compare(UUID stationId, UUID clerkId, Request current, Confirmation confirmation,
                                  List<Current> observations, List<Scan> scans, Instant observedAt) {
-        if (!valid(stationId) || !valid(clerkId) || current == null || confirmation == null
-                || !valid(confirmation.id()) || confirmation.confirmedAt() == null
-                || observedAt == null || confirmation.confirmedAt().isAfter(observedAt)
-                || observations == null || scans == null) return Result.UNAVAILABLE;
-        if (!stationId.equals(current.stationId())) return Result.WRONG_STATION;
-        if (!current.equals(confirmation.request()) || !current.courierId().equals(confirmation.courierId())
-                || clerkId.equals(current.courierId())) return Result.STALE_CONFIRMATION;
+        if (observations == null) return Result.UNAVAILABLE;
+        var mismatch = headerMismatch(stationId, clerkId, current, confirmation, scans, observedAt);
+        if (mismatch != null) return mismatch;
 
         var remaining = new HashMap<Binding, Expected>();
         for (var item : current.items()) remaining.put(item.released().binding(), item);
@@ -90,6 +86,61 @@ public final class StationHandback {
         }
         if (!remaining.isEmpty()) return Result.UNAVAILABLE;
 
+        return compareScans(stationId, clerkId, current, confirmation, scans, observedAt);
+    }
+
+    /** Immutable Station movement, with failure, assignment and original release in the confirmation. */
+    public record Received(UUID scanId, Binding parcel, long before, long after) {}
+    public record Receipt(UUID id, UUID commandKey, UUID movementId, UUID clerkId,
+                          Confirmation confirmation, Instant confirmedAt, List<Received> items) {
+        public Receipt { items = List.copyOf(items); }
+    }
+
+    /**
+     * Compare a historical Station result with the original locked confirmation and persisted scans.
+     * The caller still checks current confirm rights. Never require a current Courier holder here,
+     * or use a successful comparison as authorization for another movement or a sender return.
+     */
+    public static boolean matchesReceipt(UUID station, UUID clerk, UUID key, Confirmation original,
+                                         List<Scan> scans, Receipt receipt) {
+        if (receipt == null || original == null || !valid(key) || !key.equals(receipt.commandKey())
+                || !valid(receipt.id()) || !valid(receipt.movementId()) || !valid(clerk)
+                || !clerk.equals(receipt.clerkId()) || !original.equals(receipt.confirmation())) return false;
+        var request = original.request();
+        var at = receipt.confirmedAt();
+        if (headerMismatch(station, clerk, request, original, scans, at) != null
+                || compareScans(station, clerk, request, original, scans, at) != Result.EXACT_SET
+                || receipt.items().size() != scans.size()) return false;
+
+        var versions = new HashMap<Binding, Long>();
+        for (var item : request.items()) {
+            if (receipt.movementId().equals(item.releaseMovementId())) return false;
+            versions.put(item.released().binding(), item.released().custodyVersion());
+        }
+        var scanned = new HashMap<UUID, Binding>();
+        for (var scan : scans) scanned.put(scan.id(), scan.binding());
+        for (var item : receipt.items()) {
+            if (item.parcel() == null || !item.parcel().equals(scanned.remove(item.scanId()))
+                    || !Long.valueOf(item.before()).equals(versions.remove(item.parcel()))
+                    || item.before() == Long.MAX_VALUE || item.after() != item.before() + 1) return false;
+        }
+        return scanned.isEmpty() && versions.isEmpty();
+    }
+
+    private static Result headerMismatch(UUID stationId, UUID clerkId, Request current, Confirmation confirmation,
+                                   List<Scan> scans, Instant observedAt) {
+        if (!valid(stationId) || !valid(clerkId) || current == null || confirmation == null
+                || !valid(confirmation.id()) || confirmation.confirmedAt() == null
+                || observedAt == null || confirmation.confirmedAt().isAfter(observedAt)
+                || scans == null) return Result.UNAVAILABLE;
+        if (!stationId.equals(current.stationId())) return Result.WRONG_STATION;
+        if (!current.equals(confirmation.request()) || !current.courierId().equals(confirmation.courierId())
+                || clerkId.equals(current.courierId())) return Result.STALE_CONFIRMATION;
+        return null;
+    }
+
+    private static Result compareScans(UUID stationId, UUID clerkId, Request current, Confirmation confirmation,
+                                       List<Scan> scans, Instant observedAt) {
         var unscanned = new HashSet<Binding>();
         for (var item : current.items()) unscanned.add(item.released().binding());
         var scanIds = new HashSet<UUID>();
