@@ -2001,6 +2001,7 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] 
     'missingMalformedOrOverdisclosedResponsesAreNeverEvidenceOfSuccess',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.PickupReceivingReviewTests'] = [
+    'verifiesRawCodesInTheReceivingViewForBothPartialAndCompleteScans',
     'verifiesStoredDigestsInTheReceivingViewForBothPartialAndCompleteScans',
     'neitherSwappedNorMissingNorNormalizedLabelsCanConfirm',
     'oldProviderAndRevocationDuringScanFailClosedWithoutDisclosingForeignCodes',

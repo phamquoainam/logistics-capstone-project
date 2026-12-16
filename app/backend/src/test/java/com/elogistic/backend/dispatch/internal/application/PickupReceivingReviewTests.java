@@ -53,7 +53,7 @@ class PickupReceivingReviewTests {
     private final class Orders implements PickupRequestReads {
         private PickupRequestReads.Result source = new Current(selected, booking, List.of(b, a));
         private boolean inside, valid = true, unavailable, invalidateAfterScan;
-        private int scanned;
+        private int scanned, rawChecks;
 
         public <T> T currentForAssignment(Access a, Ref r, Function<View, T> projection) { throw new AssertionError(); }
         public <T> T currentForCollection(Access a, Ref r, Function<View, T> projection) { throw new AssertionError(); }
@@ -64,6 +64,13 @@ class PickupReceivingReviewTests {
             try {
                 return projection.apply(new View() {
                     public PickupRequestReads.Result result() { return source; }
+                    @Override public void requireReceivingScan(Object resource, Binding parcel, String raw) {
+                        requireCurrent(resource);
+                        rawChecks++;
+                        if (!(parcel.equals(PickupReceivingReviewTests.this.a) && "scan-A".equals(raw)
+                                || parcel.equals(b) && "scan-B".equals(raw)))
+                            throw new IllegalArgumentException("PICKUP_SCAN_MISMATCH");
+                    }
                     @Override public void requireRecordedReceivingScan(Object resource, Binding expected, String digest) {
                         requireCurrent(resource);
                         if (unavailable) View.super.requireRecordedReceivingScan(resource, expected, digest);
@@ -86,6 +93,22 @@ class PickupReceivingReviewTests {
     private PickupInboundReconciliation.Result review(List<StationScan> observed) {
         return PickupReceivingReview.check(orders, access, transaction, request, receiving,
                 () -> new DispatchFacts(selected, handoff, proof, held, observed));
+    }
+
+    @Test void verifiesRawCodesInTheReceivingViewForBothPartialAndCompleteScans() {
+        var target = new PickupAssignmentReads.Target(receiving.actorId(), station, request,
+                new Ref(handoff.assignment().id(), handoff.assignment().version()), ref(), proof.proofId());
+        var observed = new java.util.ArrayList<StationScan>();
+        for (var scan : scans) {
+            var label = scan.parcel().equals(a) ? "scan-A" : "scan-B";
+            var input = new PickupReceivingCommands.Scan(randomUUID(), target, scan.parcel(), label);
+            assertEquals(SCAN_MATCH, PickupReceivingReview.check(orders, access, transaction, request, receiving,
+                    () -> new DispatchFacts(selected, handoff, proof, held, List.of()), input));
+            observed.add(scan);
+            assertEquals(observed.size() == 1 ? MISSING_SCAN : EXACT_SET, review(observed));
+        }
+        assertEquals(2, orders.rawChecks);
+        assertEquals(3, orders.scanned);
     }
 
     @Test void verifiesStoredDigestsInTheReceivingViewForBothPartialAndCompleteScans() {
