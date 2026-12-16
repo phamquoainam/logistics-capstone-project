@@ -7,6 +7,7 @@ import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Operation;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Station;
@@ -26,10 +27,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Joins an existing Identity transaction. Uses V45 SELECT only. No bean registration,
+ * Joins an existing Identity transaction. V45 scope and L011 receipt reads only. No bean registration,
  * grant writer, change of holder, or fallback to a different environment.
  */
-public final class JdbcStationReceivingScope {
+public final class JdbcStationReceivingScope implements PickupReceivingRecovery {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final String environment;
@@ -52,6 +53,46 @@ public final class JdbcStationReceivingScope {
             scope.require(Operation.PICKUP_CONFIRM, target.actorId(), target.station().id(), target.station().version());
             return PickupAssignmentReads.currentForReceiving(orders, issued, dispatch, resource, target, scans);
         });
+    }
+
+    /**
+     * Only the original clerk at this Site with current confirm rights can recover a lost response.
+     * Recheck the immutable result at commit. Do not test for a current Courier holder on this path:
+     * a genuine earlier confirmation may already have moved the parcels to another leg.
+     */
+    @Override public Recovered recoverPickup(LinehaulHandover.OpsAccess ops, UUID site, UUID key,
+                                              PickupAssignmentReads.Target selected) {
+        return operations(ops, site, Operation.PICKUP_CONFIRM, (resource, actor, scope) -> {
+            if (selected == null || selected.station() == null || !actor.equals(selected.actorId())
+                    || !site.equals(selected.station().id())) throw new ScopeChanged();
+            var lookup = PickupReceivingHistory.lookup(key);
+            var session = ops.sessionId();
+            long security = ops.securityVersion();
+            var physical = physical();
+            if (resource != physical.holder()) throw new ScopeChanged();
+            var raw = commandHistory(actor, session, security, site, lookup);
+            same(physical);
+            ops.requireCurrent(resource);
+            var result = PickupReceivingHistory.decode(raw, actor, site, key, selected);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    same(physical);
+                    if (readOnly || !raw.equals(commandHistory(actor, session, security, site, lookup)))
+                        throw new ScopeChanged();
+                }
+            });
+            return result;
+        });
+    }
+
+    private String commandHistory(UUID actor, UUID session, long security, UUID site, String lookup) {
+        try {
+            return jdbc.queryForObject("""
+                    SELECT dispatch.pickup_receiving_read(?,?,?,?,?,'COMMAND',?::jsonb)::text
+                    """, String.class, actor, session, security, environment, site, lookup);
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            throw PickupReceivingHistory.unavailable();
+        }
     }
 
     /** Command recovery, including original-key replay, needs the original confirm permission. */

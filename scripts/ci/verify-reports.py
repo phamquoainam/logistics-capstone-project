@@ -1978,6 +1978,13 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'handbackNeedsItsOwnPermissionsOnBothSidesAndTheAssignedCourier',
     'disabledProductionAndMissingPhysicalTransactionDenyBeforeAnyDatabaseOrWork',
 ]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] = [
+    'recoversOnlyTheOriginalScanOrTheFullCommittedReceipt',
+    'actorSiteCommandAndOriginalTargetAreAllIndependentBindings',
+    'neverTurnsAPartialScanOrADifferentOperationIntoAReceipt',
+    'scanTimingAndCourierVersionMustMatchTheOriginalProof',
+    'missingMalformedOrOverdisclosedResponsesAreNeverEvidenceOfSuccess',
+]
 REQUIRED[BASE + 'dispatch.internal.application.PickupReceivingReviewTests'] = [
     'verifiesRawCodesInTheReceivingViewForBothPartialAndCompleteScans',
     'neitherSwappedNorMissingNorNormalizedLabelsCanConfirm',

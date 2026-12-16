@@ -128,6 +128,7 @@ class StationReceivingScopeTests {
                 new JdbcStationReceivingScope(new DriverManagerDataSource(), "TEST", () -> true))) {
             assertThrows(ScopeChanged.class, () -> adapter.operations(ops, site, PICKUP_CONFIRM,
                     (tx, actor, version) -> fail("reached work")));
+            assertThrows(ScopeChanged.class, () -> adapter.recoverPickup(ops, site, randomUUID(), null));
             assertThrows(ScopeChanged.class, () -> adapter.courier(courier, assignment,
                     (tx, actor, version) -> fail("reached work")));
         }

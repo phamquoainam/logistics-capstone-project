@@ -1,0 +1,109 @@
+package com.elogistic.backend.dispatch.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.internal.application.PickupAssignmentReads.Target;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.*;
+import com.elogistic.backend.dispatch.internal.domain.PickupInboundReconciliation.*;
+import com.elogistic.backend.dispatch.internal.infrastructure.PickupReceivingHistory.*;
+import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PickupReceivingHistoryTests {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String SCAN = "PICKUP_RECEIVING_SCAN", CONFIRM = "PICKUP_RECEIVING_CONFIRM";
+    private final UUID clerk = randomUUID(), site = randomUUID(), key = randomUUID();
+    private final UUID courier = randomUUID(), shipment = randomUUID(), proofId = randomUUID();
+    private final Target target = new Target(clerk, new Ref(site, 3), ref(), ref(), ref(), proofId);
+    private final Handoff handoff = new Handoff(revision(target.request()), revision(target.assignment()),
+            shipment, courier, site);
+    private final Receiving receiving = new Receiving(proofId, site, clerk);
+    private final Instant committed = Instant.parse("2026-12-16T01:23:45.123456Z");
+    private final Binding a = new Binding(randomUUID(), shipment), b = new Binding(randomUUID(), shipment);
+    private final Collected proof = new Collected(proofId, handoff, List.of(new Held(a, courier, 1), new Held(b, courier, 1)));
+    private final RecordedScan first = new RecordedScan(randomUUID(), receiving, a, committed.plusSeconds(1));
+    private final RecordedScan last = new RecordedScan(randomUUID(), receiving, b, committed.plusSeconds(2));
+    private final Receipt receipt = new Receipt(randomUUID(), randomUUID(), receiving, handoff, committed.plusSeconds(3),
+            List.of(new ReceivedItem(first.id(), a, 1, 2), new ReceivedItem(last.id(), b, 1, 2)));
+
+    private static Ref ref() { return new Ref(randomUUID(), 1); }
+    private static Revision revision(Ref ref) { return new Revision(ref.id(), ref.version()); }
+    private String row(String operation, List<RecordedScan> scans, Receipt confirmation) {
+        return JSON.writeValueAsString(new Entry(key, operation, target, committed, proof, List.of(a, b), scans, confirmation));
+    }
+    private Recovered read(String raw) { return PickupReceivingHistory.decode(raw, clerk, site, key, target); }
+    private void reject(String raw) {
+        var error = assertThrows(IllegalStateException.class, () -> read(raw));
+        assertEquals("PICKUP_COMMAND_UNAVAILABLE", error.getMessage());
+        assertNull(error.getCause());
+    }
+
+    @Test void recoversOnlyTheOriginalScanOrTheFullCommittedReceipt() {
+        assertEquals("{\"key\":\"" + key + "\"}", PickupReceivingHistory.lookup(key));
+        assertThrows(IllegalArgumentException.class, () -> PickupReceivingHistory.lookup(new UUID(0, 0)));
+        assertEquals(new Scanned(key, target, first.id(), a, first.observedAt()), read(row(SCAN, List.of(first), null)));
+        var result = row(CONFIRM, List.of(last, first), receipt);
+        assertEquals(new Confirmed(key, target, receipt), read(result));
+        // The stored receipt has no current-holder dependency or raw input label.
+        assertFalse(result.contains("barcode"));
+        assertEquals(new Confirmed(key, target, receipt), read(row(CONFIRM, List.of(first, last), receipt)));
+    }
+
+    @Test void actorSiteCommandAndOriginalTargetAreAllIndependentBindings() {
+        var raw = row(CONFIRM, List.of(first, last), receipt);
+        assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.decode(raw, randomUUID(), site, key, target));
+        assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.decode(raw, clerk, randomUUID(), key, target));
+        assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.decode(raw, clerk, site, randomUUID(), target));
+        for (var id : List.of(target.request().id(), target.assignment().id(), target.attempt().id(), proofId))
+            reject(raw.replace(id.toString(), randomUUID().toString()));
+        // Consistent selection cannot authorize a different handoff embedded in the proof or receipt.
+        for (var ref : List.of(target.request(), target.assignment())) {
+            var revisedTarget = new Target(clerk, target.station(), ref == target.request() ? ref() : target.request(),
+                    ref == target.assignment() ? ref() : target.assignment(), target.attempt(), proofId);
+            var forged = JSON.writeValueAsString(new Entry(key, CONFIRM, revisedTarget, committed, proof, List.of(a, b),
+                    List.of(first, last), receipt));
+            assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.decode(forged, clerk, site, key, revisedTarget));
+        }
+        var revised = new Target(clerk, new Ref(site, 4), target.request(), target.assignment(), target.attempt(), proofId);
+        assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.decode(raw, clerk, site, key, revised));
+    }
+
+    @Test void neverTurnsAPartialScanOrADifferentOperationIntoAReceipt() {
+        reject(row(CONFIRM, List.of(first), receipt));
+        reject(row(CONFIRM, List.of(first, first), receipt));
+        reject(row(CONFIRM, List.of(first, last), null));
+        reject(row(SCAN, List.of(first), receipt));
+        reject(row(SCAN, List.of(first, last), null));
+        reject(row("RECEIVING_CONFIRM", List.of(first, last), receipt));
+        reject(row(SCAN, List.of(new RecordedScan(first.id(), receiving, new Binding(randomUUID(), shipment),
+                first.observedAt())), null));
+    }
+
+    @Test void scanTimingAndCourierVersionMustMatchTheOriginalProof() {
+        var early = new RecordedScan(first.id(), receiving, a, committed.minusNanos(1000));
+        reject(row(SCAN, List.of(early), null));
+        reject(row(CONFIRM, List.of(early, last), receipt));
+        var late = new RecordedScan(last.id(), receiving, b, receipt.confirmedAt().plusSeconds(1));
+        reject(row(CONFIRM, List.of(first, late), receipt));
+        var moved = new Collected(proofId, handoff, List.of(new Held(a, courier, 3), new Held(b, courier, 1)));
+        reject(JSON.writeValueAsString(new Entry(key, SCAN, target, committed, moved, List.of(a, b), List.of(first), null)));
+    }
+
+    @Test void missingMalformedOrOverdisclosedResponsesAreNeverEvidenceOfSuccess() {
+        String raw = row(SCAN, List.of(first), null);
+        reject(null);
+        reject("null");
+        reject("{}");
+        reject(raw + " {}");
+        reject("{\"key\":\"" + key + "\"," + raw.substring(1));
+        reject(raw.replace("\"observedAt\":", "\"barcode\":\"private-label\",\"observedAt\":"));
+        reject(raw.replace("\"version\":3", "\"version\":3.1"));
+        reject(raw.replace("\"version\":3", "\"version\":\"3\""));
+    }
+}
