@@ -1,5 +1,6 @@
 package com.elogistic.backend.dispatch.api;
 
+import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.orders.api.PickupRequestReads.Snapshot;
 import java.util.Objects;
 
@@ -11,6 +12,16 @@ public interface PickupAssignmentHistory {
             Objects.requireNonNull(snapshot);
             Objects.requireNonNull(history);
         }
+    }
+
+    /** Bind a single request using the original verified Orders revision, including after rescheduling. */
+    interface Factory {
+        PickupAssignmentHistory bind(PickupRequestReads.Current original, Exclusive exclusive);
+    }
+
+    /** Workflow retains the actual exclusive lock, transaction and thread through commit. */
+    interface Exclusive {
+        Object requireLocked(java.util.UUID requestId);
     }
 
     /** Issued by Workflow. Check sender, tenant, action and exact locked Orders snapshot. */

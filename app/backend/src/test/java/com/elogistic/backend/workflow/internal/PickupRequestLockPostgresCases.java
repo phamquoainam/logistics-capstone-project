@@ -1,5 +1,9 @@
 package com.elogistic.backend.workflow.internal;
 
+import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupAssignmentHistory;
+import com.elogistic.backend.orders.api.PickupRequestReads.*;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport.Database;
 import java.sql.Connection;
 import java.util.UUID;
@@ -116,6 +120,54 @@ public final class PickupRequestLockPostgresCases {
         transaction.setIsolationLevel(Connection.TRANSACTION_REPEATABLE_READ);
         transaction.executeWithoutResult(status ->
                 assertThrows(IllegalStateException.class, () -> PickupRequestLock.acquire(source, resource(), request, CHANGE)));
+    }
+
+    /** An unbound lookup exercises actual V89 reads. It cannot authorize sender changes or create a baseline. */
+    public void missingHistoryCannotAuthorizeChanges() {
+        var shipment = UUID.randomUUID();
+        var site = new Ref(UUID.randomUUID(), 1);
+        var slot = new Slot(new Ref(UUID.randomUUID(), 1), java.time.Instant.EPOCH,
+                java.time.Instant.EPOCH.plusSeconds(60), java.time.ZoneOffset.UTC);
+        var input = new Snapshot(new Ref(request, 1), new Booking(new Ref(UUID.randomUUID(), 1),
+                UUID.randomUUID(), shipment), new Ref(UUID.randomUUID(), 1), site, slot,
+                java.util.List.of(new Binding(UUID.randomUUID(), shipment)));
+        var locator = new Current(input, input.booking(), input.parcels());
+        var policy = new AtomicReference<>(java.util.Optional.of("isolated"));
+        var factory = new JdbcPickupAssignmentHistory(source, "TEST", policy::get);
+        assertThrows(IllegalStateException.class,
+                () -> new JdbcPickupAssignmentHistory(source, "PRODUCTION", policy::get));
+        assertThrows(IllegalStateException.class, () -> factory.bind(locator, ignored -> resource()));
+        transaction.executeWithoutResult(status -> {
+            var shared = PickupRequestLock.acquire(source, resource(), request, READ);
+            assertThrows(IllegalStateException.class, () -> shared.history(factory, locator));
+        });
+        PickupAssignmentHistory.Access admitted = (physical, current) -> {
+            assertSame(resource(), physical);
+            assertEquals(input, current);
+        };
+        var expired = new AtomicReference<PickupAssignmentHistory>();
+        transaction.executeWithoutResult(status -> {
+            var locked = PickupRequestLock.acquire(source, resource(), request, CHANGE);
+            assertThrows(IllegalStateException.class, () -> locked.history(new JdbcPickupAssignmentHistory(
+                    source, "TEST", java.util.Optional::empty), locator));
+            var history = locked.history(factory, locator);
+            expired.set(history);
+            assertEquals(PickupAssignmentHistory.History.UNAVAILABLE, history.read(admitted, input).history());
+            assertThrows(IllegalStateException.class, () -> history.read((physical, current) -> {
+                throw new IllegalStateException("DENIED");
+            }, input));
+        });
+        transaction.executeWithoutResult(status ->
+                assertThrows(IllegalStateException.class, () -> expired.get().read(admitted, input)));
+        var changed = assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status -> {
+            var locked = PickupRequestLock.acquire(source, resource(), request, CHANGE);
+            var history = locked.history(factory, locator);
+            assertEquals(PickupAssignmentHistory.History.UNAVAILABLE, history.read(admitted, input).history());
+            policy.set(java.util.Optional.empty());
+        }));
+        assertEquals("PICKUP_HISTORY_UNAVAILABLE", changed.getMessage());
+        assertEquals(0, probe.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE request_id=?",
+                Integer.class, request));
     }
 
     public void checksRollbackAndSavepointLoss() {

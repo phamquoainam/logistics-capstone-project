@@ -1775,6 +1775,7 @@ REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += [
     'pickupRequestLockSerializesChangesAndReleasesAfterCommit',
     'pickupRequestLockSharesReadsAndDeniesUpgrades',
     'pickupRequestLockRejectsWrongContextAndIsolation',
+    'pickupRequestLockRequiresExplicitHistoryThroughCommit',
     'pickupRequestLockChecksRollbackAndSavepointLoss',
 ]
 REQUIRED[BASE + 'workflow.internal.web.ShipmentNoticesHttpTests'] = [

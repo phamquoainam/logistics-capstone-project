@@ -49,6 +49,17 @@ class PostgresTestcontainersTests {
         }
     }
 
+    @Test void pickupRequestLockRequiresExplicitHistoryThroughCommit() throws Exception {
+        var db = PostgresTestcontainersSupport.database(POSTGRES);
+        try {
+            db.flyway("89").migrate();
+            new com.elogistic.backend.workflow.internal.PickupRequestLockPostgresCases(db)
+                    .missingHistoryCannotAuthorizeChanges();
+        } finally {
+            com.elogistic.backend.testsupport.OwnedTestDatabase.release(db);
+        }
+    }
+
     @Test void pickupRequestLockChecksRollbackAndSavepointLoss() throws Exception {
         var db = PostgresTestcontainersSupport.database(POSTGRES);
         try {
