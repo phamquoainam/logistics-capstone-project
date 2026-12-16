@@ -180,6 +180,8 @@ Dùng [kiểu kết quả của Dispatch](../../../app/backend/src/main/java/com
 
 Lỗi 400 cho đầu vào sai, 401 cho phiên không hợp lệ, 403 cho thiếu quyền, 409 cho lượt quét hoặc tập kiện không khớp, 412 cho phiên bản Pickup đã cũ và 503 khi chưa thể kiểm chứng nguồn. Không tự tạo khóa mới sau lỗi không rõ kết quả. Khôi phục bằng khóa gốc và bộ chọn ban đầu.
 
+[Bộ xử lý HTTP](https://github.com/phamquoainam/logistics-capstone-project/commit/b204fdaa8bb029d785fd4fbbd0c795686e370ee2) yêu cầu `shipping.pilot.pickup-receiving-enabled` và hai profile customer, identity. Kiểm thử cục bộ đạt 143/143 Java gồm 24 ca kiến trúc và 7 ca HTTP. Spring MVC độc lập đã kiểm đường dẫn danh sách, xác nhận thiếu kiện trả 409 và khôi phục không lộ Tracking. Bản ghép chọn lọc với [Triết](https://github.com/phamquoainam/logistics-capstone-project/commit/30f5ea8515a3d1c57150945cb646f488fedb84f6) và [Nam](https://github.com/phamquoainam/logistics-capstone-project/commit/e266df67fb791ec1c9ca0c92d1e8834ed88ca982) đạt 100/100 ca, gồm kiểm thử dùng chung bộ đọc HTTP. Có ca trùng giữa các bộ. Chưa chạy qua bộ lọc Operations, máy chủ HTTPS, Web hoặc giao dịch nhận hàng thật.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
