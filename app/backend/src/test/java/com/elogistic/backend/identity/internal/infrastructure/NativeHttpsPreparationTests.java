@@ -275,6 +275,105 @@ class NativeHttpsPreparationTests {
         assertThrows(IllegalArgumentException.class, () -> PickupNativeHttpsRuntime.settings(config, start, end));
     }
 
+    @Test void pickupWebOnlyRelaysTheAssignedRequestThenTheVerifiedStationProof() throws Exception {
+        var station = new Ref(UUID.randomUUID(), 3);
+        var request = new Ref(UUID.randomUUID(), 1);
+        var assignment = new Ref(UUID.randomUUID(), 1);
+        var shipment = UUID.randomUUID();
+        var courier = UUID.randomUUID();
+        var parcels = Set.of(UUID.randomUUID(), UUID.randomUUID());
+        var selected = new Selection(station, request, assignment, new Ref(UUID.randomUUID(), 1), UUID.randomUUID());
+        var plan = new PickupNativeHttpsRuntime.Plan(station, request, shipment, courier, parcels);
+        var web = new PickupNativeHttpsRuntime.WebSteps(plan);
+        var assigned = new PickupNativeHttpsRuntime.Assigned(station, request, assignment, shipment, courier, parcels);
+        assertThrows(IllegalStateException.class, () -> plan.requireMatch(new PickupNativeHttpsRuntime.Assigned(
+                station, request, assignment, shipment, UUID.randomUUID(), parcels)));
+        assertThrows(IllegalArgumentException.class, () -> new PickupNativeHttpsRuntime.Plan(
+                station, request, shipment, courier, Set.of(UUID.randomUUID())));
+        var now = Instant.now();
+        var until = now.plusSeconds(60);
+        var batch = new Batch(selected, shipment, courier, now, 2, 0);
+        var detail = new Detail(batch, parcels.stream().map(p -> new Item(p, null, null)).toList(), true);
+        String base = "/api/v1/ops/sites/" + station.id();
+        String assign = base + "/pickup-requests/" + request.id() + "/assignments";
+        String receive = base + "/pickup-receiving/" + selected.proofId();
+        var assets = Files.createDirectories(root.resolve("dist-customer"));
+        Files.writeString(assets.resolve("index.html"), "<main>Pickup</main>");
+        try (var p = prepare();
+             var client = java.net.http.HttpClient.newBuilder().sslContext(p.tls()).build();
+             var host = CourierNativeOpsWebHost.pickup(p, root, until, web)) {
+            var backend = com.sun.net.httpserver.HttpsServer.create(
+                    new java.net.InetSocketAddress("127.0.0.1", p.origin.getPort()), 0);
+            backend.setHttpsConfigurator(new com.sun.net.httpserver.HttpsConfigurator(p.serverTls()));
+            var hits = new CopyOnWriteArrayList<String>();
+            backend.createContext("/", x -> {
+                try (x) {
+                    hits.add(x.getRequestURI().getRawPath());
+                    x.sendResponseHeaders(204, -1);
+                }
+            });
+            backend.start();
+            try {
+                host.start(() -> true);
+                class Browser implements PickupNativeHttpsRuntime.Journey {
+                    void post(String path, int expected) throws Exception {
+                        var req = java.net.http.HttpRequest.newBuilder(host.origin().resolve(path))
+                                .timeout(java.time.Duration.ofSeconds(5))
+                                .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                        assertEquals(expected, client.send(req, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode());
+                    }
+                    public PickupNativeHttpsRuntime.Assigned assign(java.net.URI origin, Instant end) throws Exception {
+                        assertEquals(host.origin(), origin);
+                        post(assign.replace(station.id().toString(), UUID.randomUUID().toString()), 404);
+                        post(assign.replace(request.id().toString(), UUID.randomUUID().toString()), 404);
+                        post(assign + "/reassign", 404);
+                        post(assign + "?other=1", 404);
+                        post(assign.replace("/assignments", "/%61ssignments"), 404);
+                        post(receive + "/confirm", 404);
+                        post(assign, 204);
+                        return assigned;
+                    }
+                    public void collectOnDevice(PickupNativeHttpsRuntime.Assigned a, Instant end) throws Exception {
+                        post(assign, 404);
+                        post(receive + "/scans", 404);
+                    }
+                    public Detail readPending(PickupNativeHttpsRuntime.Assigned a) { return detail; }
+                    public Receipt receiveAtStation(Detail observed) throws Exception {
+                        post(assign, 404);
+                        post(receive.replace(selected.proofId().toString(), UUID.randomUUID().toString()) + "/confirm", 404);
+                        post(receive + "/scans", 204);
+                        post(receive + "/recovery", 204);
+                        post(receive + "/confirm", 204);
+                        throw new IllegalStateException("RESPONSE_LOST");
+                    }
+                    public tools.jackson.databind.JsonNode refreshOnDevice(PickupNativeHttpsRuntime.Assigned a,
+                                                                            Instant end) throws Exception {
+                        post(receive + "/scans", 404);
+                        var row = json.createObjectNode();
+                        row.put("assignmentId", assignment.id().toString());
+                        row.put("assignmentVersion", assignment.version());
+                        row.put("stationId", station.id().toString());
+                        var ids = row.putArray("parcelIds");
+                        parcels.forEach(id -> ids.add(id.toString()));
+                        row.put("collectedAt", now.toString());
+                        row.putNull("receiptId");
+                        row.putNull("receivedAt");
+                        return row;
+                    }
+                }
+                var browser = new Browser();
+                browser.post(assign, 404);
+                var lost = assertThrows(IllegalStateException.class, () ->
+                        PickupNativeHttpsRuntime.exchange(browser, host.origin(), until, () -> {}, web));
+                assertEquals("RESPONSE_LOST", lost.getMessage());
+                browser.post(receive + "/confirm", 404);
+                assertThrows(IllegalStateException.class, () -> web.assign(browser, host.origin(), until));
+                assertThrows(IllegalStateException.class, () -> web.receive(browser, detail));
+                assertEquals(List.of(assign, receive + "/scans", receive + "/recovery", receive + "/confirm"), hits);
+            } finally { backend.stop(0); }
+        }
+    }
+
     @Test void pickupDeviceHandoffStopsBeforeStationOnChangedCohortOrExpiryAndChecksReceipt() throws Exception {
         var origin = java.net.URI.create("https://127.0.0.1:41234");
         var deadline = Instant.now().plusSeconds(60);

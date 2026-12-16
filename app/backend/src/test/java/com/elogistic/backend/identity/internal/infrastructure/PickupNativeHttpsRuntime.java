@@ -31,6 +31,65 @@ final class PickupNativeHttpsRuntime {
         @Override public String toString() { return "Assigned[redacted]"; }
     }
 
+    /** Bound before the first browser write from the existing Booking and roster. */
+    record Plan(Ref station, Ref request, UUID shipment, UUID courier, Set<UUID> parcels) {
+        Plan {
+            Objects.requireNonNull(station);
+            Objects.requireNonNull(request);
+            parcels = Set.copyOf(parcels);
+            if (parcels.size() != 2 || parcels.contains(new UUID(0, 0))
+                    || List.of(shipment, courier).contains(new UUID(0, 0)))
+                throw new IllegalArgumentException("PICKUP_TWO_LABEL_PLAN_REQUIRED");
+        }
+        void requireMatch(Assigned value) {
+            if (!station.equals(value.station()) || !request.equals(value.request())
+                    || !shipment.equals(value.shipment()) || !courier.equals(value.courier())
+                    || !parcels.equals(value.parcels()) || value.assignment().version() != 1)
+                throw new IllegalStateException("PICKUP_ASSIGNMENT_PLAN_MISMATCH");
+        }
+        @Override public String toString() { return "Plan[redacted]"; }
+    }
+
+    /** Exact paths only while the corresponding synchronous Web step is running.
+     * The JAR always enforces the original session, station, key and payload. */
+    static final class WebSteps {
+        private final Plan plan;
+        private volatile Set<String> posts = Set.of();
+        private boolean started;
+        private Assigned assigned;
+
+        WebSteps(Plan plan) { this.plan = Objects.requireNonNull(plan); }
+        boolean permits(URI request) {
+            return request.getRawQuery() == null && request.getRawPath().equals(request.getPath())
+                    && posts.contains(request.getPath());
+        }
+        private String site() { return "/api/v1/ops/sites/" + plan.station().id(); }
+
+        Assigned assign(Journey journey, URI origin, Instant until) throws Exception {
+            if (started) throw new IllegalStateException("PICKUP_ASSIGNMENT_ALREADY_STARTED");
+            started = true;
+            posts = Set.of(site() + "/pickup-requests/" + plan.request().id() + "/assignments");
+            try {
+                var result = journey.assign(origin, until);
+                plan.requireMatch(result);
+                assigned = result;
+                return result;
+            } finally { posts = Set.of(); }
+        }
+
+        Receipt receive(Journey journey, Detail pending) throws Exception {
+            if (assigned == null) throw new IllegalStateException("PICKUP_ASSIGNMENT_REQUIRED");
+            var original = assigned;
+            assigned = null;
+            requirePending(original, pending);
+            String root = site() + "/pickup-receiving/" + pending.batch().selection().proofId();
+            posts = Set.of(root + "/scans", root + "/confirm", root + "/recovery");
+            try {
+                return journey.receiveAtStation(pending);
+            } finally { posts = Set.of(); }
+        }
+    }
+
     interface Journey {
         Assigned assign(URI origin, Instant deadline) throws Exception;
         void collectOnDevice(Assigned assigned, Instant deadline) throws Exception;
@@ -87,8 +146,13 @@ final class PickupNativeHttpsRuntime {
     }
 
     static void exchange(Journey journey, URI origin, Instant deadline, Runnable current) throws Exception {
+        exchange(journey, origin, deadline, current, null);
+    }
+
+    static void exchange(Journey journey, URI origin, Instant deadline, Runnable current, WebSteps web) throws Exception {
         current.run();
-        var assigned = Objects.requireNonNull(journey.assign(origin, deadline));
+        var assigned = Objects.requireNonNull(web == null ? journey.assign(origin, deadline)
+                : web.assign(journey, origin, deadline));
         current.run();
         journey.collectOnDevice(assigned, deadline);
         current.run();
@@ -97,7 +161,7 @@ final class PickupNativeHttpsRuntime {
         current.run();
         requireHandover(journey.refreshOnDevice(assigned, deadline), assigned, pending, null);
         current.run();
-        var receipt = journey.receiveAtStation(pending);
+        var receipt = web == null ? journey.receiveAtStation(pending) : web.receive(journey, pending);
         requireReceipt(assigned, pending, receipt);
         current.run();
         requireHandover(journey.refreshOnDevice(assigned, deadline), assigned, pending, receipt);
@@ -205,8 +269,12 @@ final class PickupNativeHttpsRuntime {
         CourierNativeHttpsPreparation.prepare(Path.of(args[1]), integratedJar());
     }
 
-    static void run(AdminOnboardingPostgresFixture fixture, Path directory, Instant originalUntil,
-                    Map<String, String> inputs, Journey journey) throws Exception {
+    static void run(AdminOnboardingPostgresFixture fixture, Path directory, Path web, Instant originalUntil,
+                    Map<String, String> inputs, Plan plan, Journey journey) throws Exception {
+        var steps = new WebSteps(plan);
+        Objects.requireNonNull(web);
+        if (CourierNativeOpsWebHost.verifyExpectedEntry(web).isEmpty())
+            throw new IllegalStateException("PICKUP_WEB_ENTRY_REQUIRED");
         Objects.requireNonNull(journey);
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 || !Boolean.getBoolean("test.pod.full-application") || directory.toString().isBlank())
@@ -221,15 +289,17 @@ final class PickupNativeHttpsRuntime {
                 throw new IllegalStateException("PICKUP_PREPARED_JAR_CHANGED");
             var deadline = originalUntil.isBefore(prepared.certificate.getNotAfter().toInstant())
                     ? originalUntil : prepared.certificate.getNotAfter().toInstant();
-            try (var inbox = new CustomerSmtpTestInbox(0, false, false, 250, null, 120000)) {
+            try (var inbox = new CustomerSmtpTestInbox(0, false, false, 250, null, 120000);
+                 var frontend = CourierNativeOpsWebHost.pickup(prepared, web, deadline, steps)) {
                 var origin = prepared.origin;
-                var web = Path.of("../frontend/web").toAbsolutePath().normalize();
                 var p = S003CustomerBrowserRuntime.properties(web, prepared.directory, prepared.password,
-                        origin.toString(), origin.getPort(), inbox.port());
+                        frontend.origin().toString(), origin.getPort(), inbox.port());
                 for (String flag : List.of("support.tickets.enabled", "support.tickets.organization-enabled",
                         "business.team.enabled", "business.workspace.enabled")) p.put(flag, false);
                 p.putAll(fixture.runtimeSettings());
                 p.putAll(flags);
+                p.put("identity.security.origin", frontend.origin().toString());
+                p.put("customer.security.origin", frontend.origin().toString());
                 p.put("PG_DB_URL", fixture.database().url());
                 p.put("PG_RUNTIME_USER", fixture.database().runtime());
                 p.put("PG_RUNTIME_PASSWORD", fixture.database().runtimePassword());
@@ -237,6 +307,7 @@ final class PickupNativeHttpsRuntime {
                      var client = HttpClient.newBuilder().sslContext(prepared.tls()).connectTimeout(Duration.ofSeconds(3))
                              .followRedirects(HttpClient.Redirect.NEVER).build()) {
                     requireProtectedRoutes(client, origin);
+                    frontend.start(process::isAlive);
                     prepared.ready(deadline);
                     Runnable current = () -> {
                         prepared.requireCurrent();
@@ -244,7 +315,7 @@ final class PickupNativeHttpsRuntime {
                             throw new IllegalStateException("PICKUP_BACKEND_CLOSED");
                     };
                     var worker = new FutureTask<Void>(() -> {
-                        exchange(journey, origin, deadline, current);
+                        exchange(journey, frontend.origin(), deadline, current, steps);
                         return null;
                     });
                     Thread.startVirtualThread(worker);

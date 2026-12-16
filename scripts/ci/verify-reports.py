@@ -990,6 +990,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.DeliveryNoticeReadProbeTests']
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] = [
     'pickupStartupRequiresExplicitTestRosterRateAndOriginalPolicyWindow',
+    'pickupWebOnlyRelaysTheAssignedRequestThenTheVerifiedStationProof',
     'pickupDeviceHandoffStopsBeforeStationOnChangedCohortOrExpiryAndChecksReceipt',
     'preparedMaterialHasPublicBindingsButNoAuthorityOrBusinessCredentials',
     'readyKeepsOriginalDeadlineAndCannotRenewOrSurviveClose',
