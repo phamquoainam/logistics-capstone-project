@@ -163,6 +163,8 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery 
         same(physical);
         ops.requireCurrent(physical.holder());
         var result = PickupReceivingHistory.decode(raw, actor, site, key, selected, command);
+        if (result instanceof Confirmed confirmed && !environment.equals(confirmed.tracking().environment()))
+            throw PickupReceivingHistory.unavailable();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void beforeCommit(boolean readOnly) {
                 same(physical);

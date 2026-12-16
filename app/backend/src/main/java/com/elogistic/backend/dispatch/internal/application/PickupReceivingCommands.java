@@ -110,7 +110,8 @@ public final class PickupReceivingCommands {
     // Both paths compare against the original scan selection, independent of its ordering.
     public static Confirmed requireExactConfirmation(Command command, Recovered value) {
         if (!(value instanceof Confirmed result) || !command.key().equals(result.key()) || !command.target().equals(result.target())
-                || result.receipt() == null || !command.scanIds().equals(result.receipt().items().stream()
+                || result.tracking() == null || !result.tracking().matches(result.target(), result.receipt())
+                || !command.scanIds().equals(result.receipt().items().stream()
                         .map(PickupInboundReconciliation.ReceivedItem::scanId).sorted().toList())) throw unavailable();
         return result;
     }

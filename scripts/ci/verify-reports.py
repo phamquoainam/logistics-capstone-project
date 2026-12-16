@@ -1994,6 +1994,8 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'disabledProductionAndMissingPhysicalTransactionDenyBeforeAnyDatabaseOrWork',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingHistoryTests'] = [
+    'onlyConfirmationCarriesTheOriginalEventIdentity',
+    'trackingMustBindTheSameShipmentActorAndConfirmationInstant',
     'exactLabelDigestBindsScanReplayAndNeverEscapesThePrivateLookup',
     'scanPayloadCarriesNoClientTimeLocationIdentityOrRawLabel',
     'onlyExplicitAbsenceForTheOriginalKeyCanStartConfirmation',

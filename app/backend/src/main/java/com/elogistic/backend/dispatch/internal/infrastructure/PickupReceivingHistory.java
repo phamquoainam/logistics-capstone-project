@@ -34,7 +34,7 @@ final class PickupReceivingHistory {
         StationScan asScan() { return new StationScan(id, receiving, parcel, observedAt, labelSha256); }
     }
     record Entry(UUID key, String operation, Target target, Instant proofCommittedAt,
-                 Collected proof, List<Binding> booked, List<RecordedScan> scans, Receipt receipt) {}
+                 Collected proof, List<Binding> booked, List<RecordedScan> scans, Receipt receipt, Tracking tracking) {}
 
     static String lookup(UUID key) {
         if (!valid(key)) throw new IllegalArgumentException("PICKUP_COMMAND_KEY_INVALID");
@@ -106,7 +106,7 @@ final class PickupReceivingHistory {
                 if (scan.observedAt().isBefore(row.proofCommittedAt()) || scan.labelSha256() == null
                         || !scan.labelSha256().matches("[a-f0-9]{64}")) throw unavailable();
             }
-            if ("PICKUP_RECEIVING_SCAN".equals(row.operation()) && row.receipt() == null
+            if ("PICKUP_RECEIVING_SCAN".equals(row.operation()) && row.receipt() == null && row.tracking() == null
                     && scans.size() == 1 && PickupInboundReconciliation.matchesRecordedScan(
                             receiving, row.proof(), row.booked(), scans.getFirst())) {
                 var scan = scans.getFirst();
@@ -117,8 +117,9 @@ final class PickupReceivingHistory {
                 return new Scanned(key, target, scan.id(), scan.parcel(), scan.observedAt());
             }
             if (!(input instanceof PickupReceivingCommands.Scan) && "PICKUP_RECEIVING_CONFIRM".equals(row.operation())
+                    && row.tracking() != null && row.tracking().matches(target, row.receipt())
                     && PickupInboundReconciliation.matchesReceipt(row.receipt(), receiving, row.proof(), row.booked(), scans)) {
-                var result = new Confirmed(key, target, row.receipt());
+                var result = new Confirmed(key, target, row.receipt(), row.tracking());
                 return input instanceof PickupReceivingCommands.Command command
                         ? PickupReceivingCommands.requireExactConfirmation(command, result) : result;
             }

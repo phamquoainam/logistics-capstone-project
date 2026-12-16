@@ -35,10 +35,13 @@ class PickupReceivingHistoryTests {
     private final Receipt receipt = new Receipt(randomUUID(), randomUUID(), receiving, handoff, committed.plusSeconds(3),
             List.of(new ReceivedItem(first.id(), a, 1, 2), new ReceivedItem(last.id(), b, 1, 2)));
 
+    private final Tracking tracking = new Tracking(randomUUID(), shipment, "SIM-DROP-A1", clerk, "TEST", receipt.confirmedAt());
+
     private static Ref ref() { return new Ref(randomUUID(), 1); }
     private static Revision revision(Ref ref) { return new Revision(ref.id(), ref.version()); }
     private String row(String operation, List<RecordedScan> scans, Receipt confirmation) {
-        return JSON.writeValueAsString(new Entry(key, operation, target, committed, proof, List.of(a, b), scans, confirmation));
+        return JSON.writeValueAsString(new Entry(key, operation, target, committed, proof, List.of(a, b), scans,
+                confirmation, confirmation == null ? null : tracking));
     }
     private Recovered read(String raw) { return PickupReceivingHistory.decode(raw, clerk, site, key, target); }
     private void reject(String raw) {
@@ -52,10 +55,10 @@ class PickupReceivingHistoryTests {
         assertThrows(IllegalArgumentException.class, () -> PickupReceivingHistory.lookup(new UUID(0, 0)));
         assertEquals(new Scanned(key, target, first.id(), a, first.observedAt()), read(row(SCAN, List.of(first), null)));
         var result = row(CONFIRM, List.of(last, first), receipt);
-        assertEquals(new Confirmed(key, target, receipt), read(result));
+        assertEquals(new Confirmed(key, target, receipt, tracking), read(result));
         // The stored receipt has no current-holder dependency or raw input label.
         assertFalse(result.contains("barcode"));
-        assertEquals(new Confirmed(key, target, receipt), read(row(CONFIRM, List.of(first, last), receipt)));
+        assertEquals(new Confirmed(key, target, receipt, tracking), read(row(CONFIRM, List.of(first, last), receipt)));
     }
 
     @Test void actorSiteCommandAndOriginalTargetAreAllIndependentBindings() {
@@ -70,7 +73,7 @@ class PickupReceivingHistoryTests {
             var revisedTarget = new Target(clerk, target.station(), ref == target.request() ? ref() : target.request(),
                     ref == target.assignment() ? ref() : target.assignment(), target.attempt(), proofId);
             var forged = JSON.writeValueAsString(new Entry(key, CONFIRM, revisedTarget, committed, proof, List.of(a, b),
-                    List.of(first, last), receipt));
+                    List.of(first, last), receipt, tracking));
             assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.decode(forged, clerk, site, key, revisedTarget));
         }
         var revised = new Target(clerk, new Ref(site, 4), target.request(), target.assignment(), target.attempt(), proofId);
@@ -95,7 +98,7 @@ class PickupReceivingHistoryTests {
         var late = new RecordedScan(last.id(), receiving, b, receipt.confirmedAt().plusSeconds(1), RIGHT);
         reject(row(CONFIRM, List.of(first, late), receipt));
         var moved = new Collected(proofId, handoff, List.of(new Held(a, courier, 3), new Held(b, courier, 1)));
-        reject(JSON.writeValueAsString(new Entry(key, SCAN, target, committed, moved, List.of(a, b), List.of(first), null)));
+        reject(JSON.writeValueAsString(new Entry(key, SCAN, target, committed, moved, List.of(a, b), List.of(first), null, null)));
     }
 
     @Test void missingMalformedOrOverdisclosedResponsesAreNeverEvidenceOfSuccess() {
@@ -108,6 +111,31 @@ class PickupReceivingHistoryTests {
         reject(raw.replace("\"observedAt\":", "\"barcode\":\"private-label\",\"observedAt\":"));
         reject(raw.replace("\"version\":3", "\"version\":3.1"));
         reject(raw.replace("\"version\":3", "\"version\":\"3\""));
+    }
+
+    private String withTracking(Tracking value) {
+        return JSON.writeValueAsString(new Entry(key, CONFIRM, target, committed, proof, List.of(a, b),
+                List.of(first, last), receipt, value));
+    }
+
+    @Test void onlyConfirmationCarriesTheOriginalEventIdentity() {
+        reject(JSON.writeValueAsString(new Entry(key, SCAN, target, committed, proof, List.of(a, b),
+                List.of(first), null, tracking)));
+        reject(withTracking(null));
+        for (var id : List.of(new UUID(0, 0), proofId, receipt.id(), receipt.movementId()))
+            reject(withTracking(new Tracking(id, shipment, tracking.stationCode(), clerk, "TEST", receipt.confirmedAt())));
+        assertEquals("Tracking[redacted]", tracking.toString());
+    }
+
+    @Test void trackingMustBindTheSameShipmentActorAndConfirmationInstant() {
+        var id = tracking.eventId();
+        var time = receipt.confirmedAt();
+        var code = tracking.stationCode();
+        reject(withTracking(new Tracking(id, randomUUID(), code, clerk, "TEST", time)));
+        reject(withTracking(new Tracking(id, shipment, code, randomUUID(), "TEST", time)));
+        reject(withTracking(new Tracking(id, shipment, code, clerk, "TEST", time.plusNanos(1000))));
+        reject(withTracking(new Tracking(id, shipment, " ", clerk, "TEST", time)));
+        reject(withTracking(new Tracking(id, shipment, code, clerk, "PRODUCTION", time)));
     }
 
     @Test void exactLabelDigestBindsScanReplayAndNeverEscapesThePrivateLookup() {
@@ -143,7 +171,7 @@ class PickupReceivingHistoryTests {
         var input = new Command(key, target, List.of(first.id(), last.id()));
         var absent = "{\"state\":\"ABSENT\",\"key\":\"" + key + "\"}";
         assertEquals(Absent.VERIFIED, PickupReceivingHistory.prior(absent, clerk, site, input));
-        assertEquals(new Recorded(new Confirmed(key, target, receipt)), PickupReceivingHistory.prior(
+        assertEquals(new Recorded(new Confirmed(key, target, receipt, tracking)), PickupReceivingHistory.prior(
                 row(CONFIRM, List.of(first, last), receipt), clerk, site, input));
         for (var raw : List.of("null", "{}", absent + " {}", absent.replace("ABSENT", "UNAVAILABLE"),
                 absent.replace(key.toString(), randomUUID().toString()), row(SCAN, List.of(first), null),
@@ -160,7 +188,7 @@ class PickupReceivingHistoryTests {
                 reject(raw.replace("\"" + label + "\"", bad));
             }
         }
-        assertEquals(new Confirmed(key, target, receipt), read(raw));
+        assertEquals(new Confirmed(key, target, receipt, tracking), read(raw));
     }
 
     @Test void historicalLookupRejectsAnotherSelectionBeforeReturningARecordedConfirmation() {
@@ -172,7 +200,7 @@ class PickupReceivingHistoryTests {
             assertThrows(IllegalStateException.class, () -> PickupReceivingHistory.decode(raw, clerk, site, key, target, changed));
         }
         var original = new Command(key, target, List.of(last.id(), first.id()));
-        assertEquals(new Recorded(new Confirmed(key, target, receipt)),
+        assertEquals(new Recorded(new Confirmed(key, target, receipt, tracking)),
                 PickupReceivingHistory.prior(raw, clerk, site, original));
     }
 

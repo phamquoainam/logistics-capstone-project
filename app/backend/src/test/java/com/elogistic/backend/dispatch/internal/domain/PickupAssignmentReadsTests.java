@@ -11,6 +11,7 @@ import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingCommands;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingCommands.*;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Confirmed;
+import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Tracking;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Recovered;
 import com.elogistic.backend.dispatch.internal.application.PickupReceivingRecovery.Scanned;
 import java.time.Instant;
@@ -149,7 +150,8 @@ class PickupAssignmentReadsTests {
     private final Command command = new Command(randomUUID(), target, List.of(left.id(), right.id()));
     private final Receipt receipt = new Receipt(randomUUID(), randomUUID(), left.receiving(), active,
             now.plusSeconds(3610), List.of(new ReceivedItem(right.id(), b, 1, 2), new ReceivedItem(left.id(), a, 1, 2)));
-    private final Confirmed saved = new Confirmed(command.key(), target, receipt);
+    private final Tracking tracking = new Tracking(randomUUID(), shipment, "SIM-DROP-A1", actor, "TEST", receipt.confirmedAt());
+    private final Confirmed saved = new Confirmed(command.key(), target, receipt, tracking);
 
     private final class Ledger implements Store {
         final Issued dispatch = new Issued();
@@ -324,14 +326,14 @@ class PickupAssignmentReadsTests {
         var ledger = new Ledger();
         var swapped = new Receipt(receipt.id(), receipt.movementId(), left.receiving(), active, receipt.confirmedAt(),
                 List.of(new ReceivedItem(right.id(), a, 1, 2), new ReceivedItem(left.id(), b, 1, 2)));
-        ledger.response = new Confirmed(command.key(), target, swapped);
+        ledger.response = new Confirmed(command.key(), target, swapped, tracking);
         assertThrows(IllegalStateException.class, () -> ledger.run(command));
         assertEquals(1, ledger.writes);
 
         var jumped = new Receipt(receipt.id(), receipt.movementId(), left.receiving(), active, receipt.confirmedAt(),
                 List.of(new ReceivedItem(right.id(), b, 1, 3), new ReceivedItem(left.id(), a, 1, 2)));
         var another = new Ledger();
-        another.response = new Confirmed(command.key(), target, jumped);
+        another.response = new Confirmed(command.key(), target, jumped, tracking);
         assertThrows(IllegalStateException.class, () -> another.run(command));
         assertEquals(1, another.writes);
     }
