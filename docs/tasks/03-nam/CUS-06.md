@@ -135,6 +135,10 @@ theo [chính sách Pickup](https://github.com/phamquoainam/logistics-capstone-pr
 `PilotShipping` và `BusinessQuotation` vẫn dùng tuyến Drop-off. Không suy ra
 Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
 
+- Nhãn Personal và Business dùng `pickupSelection` trong snapshot Booking.
+  Chỉ hiện phương thức lấy hàng, giữ Code128 của từng kiện và không in
+  mã trạm, giờ hẹn hoặc mã slot. Thiếu cả lựa chọn Pickup và điểm Drop-off
+  hoặc có đồng thời cả hai thì từ chối tạo nhãn.
 - `Booking` dùng ID và phiên bản bản nháp khi xác nhận, quoteId và shipmentId.
   Với Personal lấy draft_id, draft_version và shipment_id từ biên nhận V20.
   Với Business lấy preparation_id, expected_version và target_id từ V26.
