@@ -1954,6 +1954,14 @@ STATION_RELEASE_CONTRACT_REQUIRED[BASE + 'dispatch.api.ReleasedDeliveryAssignmen
     'issuedProofRejectsAnotherThreadAndEscapedCallbackBeforeAnyNewQuery',
 ]
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
+    'viewingPickupDoesNotAuthorizeScanConfirmationOrCommandRecovery',
+    'checksExactActorStationEnvironmentAndNativeTransaction',
+    'deniesExpiryReplacementRevocationAndChangedStationBeforeCommit',
+    'ambiguousDuplicateOrUnboundedGrantsCannotProvideAuthority',
+    'handbackNeedsItsOwnPermissionsOnBothSidesAndTheAssignedCourier',
+    'disabledProductionAndMissingPhysicalTransactionDenyBeforeAnyDatabaseOrWork',
+]
 REQUIRED[BASE + 'dispatch.internal.application.PickupReceivingReviewTests'] = [
     'readsCommittedPickupInsideTheReceivingCallbackAfterSlotEnd',
     'blocksMissingCancelledStaleAndForeignSourcesBeforeReadingDispatch',
