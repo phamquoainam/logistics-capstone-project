@@ -76,6 +76,67 @@ class LinehaulReceivingHttpTests {
         status(403,()->http().receiving(site.toString(),trip.toString(),new MockHttpServletRequest()));
         doThrow(new IllegalStateException("private")).when(flow).incoming(oc,site,null,25);status(503,()->http().incoming(site.toString(),new MockHttpServletRequest()));
     }
+    private MockHttpServletRequest routedRequest(String json){var r=request(json);r.addParameter("view","ROUTING_2");return r;}
+    private MockHttpServletRequest routedRead(){var r=new MockHttpServletRequest();r.addParameter("view","ROUTING_2");return r;}
+    private LinehaulTransport.RoutedResult routedTransport(boolean replayed){var w=transport(replayed).workspace();return new LinehaulTransport.RoutedResult(new LinehaulTransport.RoutedWorkspace("LINEHAUL_TRANSPORT_ROUTING_2",w.trip(),w.handoverId(),w.departure(),w.arrival(),w.courierHeldParcelIds(),w.canDepart(),w.canArrive(),null,null,null),transport(replayed).receipt());}
+    @Test void routedTransportBindsNativeContextCapturedRouteOriginalKeyIfMatchAndReplay(){
+        UUID revision=UUID.randomUUID();var command=new LinehaulTransport.RoutedCommand(trip,2,new LinehaulHandover.RouteReference(1,revision));
+        when(flow.transportRoutedCommand(cc,key,LinehaulTransport.Operation.DEPART,command)).thenReturn(routedTransport(false));
+        String body="{\"routing\":{\"routeVersion\":1,\"routeRevisionId\":\""+revision+"\"}}";
+        var departure=assertDoesNotThrow(()->http().routedDepart(trip.toString(),routedRequest(body)));assertEquals(201,departure.getStatusCode().value());assertEquals("\"i3\"",departure.getHeaders().getETag());
+        when(flow.transportRoutedCommand(cc,key,LinehaulTransport.Operation.ARRIVE,command)).thenReturn(routedTransport(true));assertEquals(200,assertDoesNotThrow(()->http().routedArrive(trip.toString(),routedRequest(body))).getStatusCode().value());
+        when(flow.transportRoutedRecover(cc,key)).thenReturn(routedTransport(true));assertTrue(http().transportRoutedRecovery(key.toString(),routedRead()).receipt().replayed());
+        verify(flow).transportRoutedCommand(cc,key,LinehaulTransport.Operation.DEPART,command);verify(flow).transportRoutedCommand(cc,key,LinehaulTransport.Operation.ARRIVE,command);verify(flow,never()).transportCommand(any(),any(),any(),any());
+    }
+    @Test void routedTransportRejectsMissingAmbiguousCoercedOverflowAndClientAuthorityBeforeFlow(){
+        for(String json:List.of("{}","{\"routing\":null}","{\"routing\":{\"routeVersion\":\"1\",\"routeRevisionId\":null}}", "{\"routing\":{\"routeVersion\":1.0,\"routeRevisionId\":null}}",
+            "{\"routing\":{\"routeVersion\":9007199254740992,\"routeRevisionId\":null}}", "{\"routing\":{\"routeVersion\":-1,\"routeRevisionId\":null}}", "{\"routing\":{\"routeVersion\":1,\"routeRevisionId\":null}}",
+            "{\"routing\":{\"routeVersion\":0,\"routeRevisionId\":\""+trip+"\"}}", "{\"routing\":{\"routeVersion\":0,\"routeRevisionId\":null,\"holderId\":null}}",
+            "{\"routing\":{\"routeVersion\":0,\"routeVersion\":1,\"routeRevisionId\":null}}", "{\"routing\":{\"routeVersion\":0,\"routeRevisionId\":null},\"expectedVersion\":2}", "{\"routing\":{\"routeVersion\":0,\"routeRevisionId\":null},\"actorId\":null}"))status(400,()->http().routedDepart(trip.toString(),routedRequest(json)));
+        String valid="{\"routing\":{\"routeVersion\":0,\"routeRevisionId\":null}}";
+        var duplicate=routedRequest(valid);duplicate.addParameter("view","ROUTING_2");status(400,()->http().routedDepart(trip.toString(),duplicate));
+        status(400,()->http().routedDepart(trip.toString(),request(valid)));var unknown=routedRequest(valid);unknown.addParameter("scope","all");status(400,()->http().routedArrive(trip.toString(),unknown));
+        status(400,()->http().depart(trip.toString(),routedRequest(valid)));verifyNoInteractions(flow);
+    }
+    @Test void routedTransportSelectorsUseActualSpringMappingsWithoutPlanningOrLegacyFallback()throws Exception{
+        when(flow.transportRoutedDetail(cc,trip)).thenReturn(routedTransport(false).workspace());var planning=mock(com.elogistic.backend.workflow.internal.LinehaulPlanningWorkflow.class);
+        var planningHttp=new LinehaulPlanningHttp(ops,()->new StaffRequestContext.Request(oc.requestId(),"ops-test"),courier,()->new StaffRequestContext.Request(cc.requestId(),"courier-test"),planning,flow);
+        when(flow.transportRoutedList(cc,null,25)).thenReturn(new LinehaulPlanning.RoutedPage("LINEHAUL_TRANSPORT_PAGE_ROUTING_2",List.of(),0,null));
+        when(planning.courierRoutedList(cc,null,25)).thenReturn(new LinehaulPlanning.RoutedPage("LINEHAUL_TRIP_PAGE_ROUTING_2",List.of(),0,null));
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(http(),planningHttp).build();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/courier/trips/"+trip+"/transport").param("view","ROUTING_2")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.schemaVersion").value("LINEHAUL_TRANSPORT_ROUTING_2"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/courier/trips").param("view","TRANSPORT_ROUTING_2")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.schemaVersion").value("LINEHAUL_TRANSPORT_PAGE_ROUTING_2"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/courier/trips").param("view","ROUTING_2")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.schemaVersion").value("LINEHAUL_TRIP_PAGE_ROUTING_2"));
+        verify(flow).transportRoutedDetail(cc,trip);verify(flow).transportRoutedList(cc,null,25);verify(flow,never()).transportDetail(any(),any());verify(planning).courierRoutedList(cc,null,25);
+    }
+
+    private LinehaulReceiving.RoutedResult routedReceiving(boolean replayed){var w=receiving(replayed).workspace();return new LinehaulReceiving.RoutedResult(new LinehaulReceiving.RoutedWorkspace("LINEHAUL_RECEIVING_ROUTING_2",w.destinationSiteId(),w.trip(),w.arrival(),w.scans(),w.reconciliation(),w.receivingReceipts(),w.destinationHeldParcelIds(),w.canConfirm(),null,null),receiving(replayed).receipt());}
+    @Test void routedReceivingKeepsOriginalKeyVersionAndExplicitCapturedProof(){
+        UUID revision=UUID.randomUUID();var proof=new LinehaulHandover.RouteReference(1,revision);
+        var input=new LinehaulReceiving.RoutedCommand(trip,2,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,scan.toString()),null,null,proof);
+        when(flow.receivingRoutedCommand(oc,site,key,LinehaulReceiving.Operation.SCAN,input)).thenReturn(routedReceiving(false));
+        String routing="\"routing\":{\"routeVersion\":1,\"routeRevisionId\":\""+revision+"\"}";
+        var result=assertDoesNotThrow(()->http().routedScan(site.toString(),trip.toString(),routedRequest("{\"kind\":\"SEAL\",\"value\":\""+scan+"\","+routing+"}")));
+        assertEquals(201,result.getStatusCode().value());assertEquals("\"i3\"",result.getHeaders().getETag());
+        var confirm=new LinehaulReceiving.RoutedCommand(trip,2,null,List.of(scan),null,proof);when(flow.receivingRoutedCommand(oc,site,key,LinehaulReceiving.Operation.CONFIRM,confirm)).thenReturn(routedReceiving(true));
+        assertEquals(200,assertDoesNotThrow(()->http().routedConfirm(site.toString(),trip.toString(),routedRequest("{\"scanIds\":[\""+scan+"\"],"+routing+"}"))).getStatusCode().value());
+        when(flow.receivingRoutedRecover(oc,site,key)).thenReturn(routedReceiving(true));assertTrue(http().receivingRoutedRecovery(site.toString(),key.toString(),routedRead()).receipt().replayed());
+        verify(flow).receivingRoutedCommand(oc,site,key,LinehaulReceiving.Operation.SCAN,input);verify(flow).receivingRoutedCommand(oc,site,key,LinehaulReceiving.Operation.CONFIRM,confirm);verify(flow,never()).receivingCommand(any(),any(),any(),any(),any());
+    }
+    @Test void routedReceivingDeniesMissingDuplicateForeignAndCoercedProofBeforeFlow(){
+        String valid="{\"scanIds\":[\""+scan+"\"],\"routing\":{\"routeVersion\":0,\"routeRevisionId\":null}}";
+        for(String bad:List.of(valid.replace(",\"routing\":{\"routeVersion\":0,\"routeRevisionId\":null}",""),valid.replace("\"routeVersion\":0","\"routeVersion\":\"0\""),valid.replace("\"routeVersion\":0","\"routeVersion\":0.0"),valid.replace("\"routeVersion\":0","\"routeVersion\":9007199254740992"),valid.replace("\"routeVersion\":0","\"routeVersion\":1"),valid.replace("\"routeVersion\":0","\"routeVersion\":0,\"routeVersion\":0"),valid.replace("{\"scanIds\":","{\"actorId\":null,\"scanIds\":")))status(400,()->http().routedConfirm(site.toString(),trip.toString(),routedRequest(bad)));
+        var duplicate=routedRequest(valid);duplicate.addParameter("view","ROUTING_2");status(400,()->http().routedConfirm(site.toString(),trip.toString(),duplicate));
+        status(400,()->http().routedConfirm(site.toString(),trip.toString(),request(valid)));status(400,()->http().confirm(site.toString(),trip.toString(),routedRequest(valid)));
+        var missing=routedRequest(valid);missing.removeHeader("If-Match");status(428,()->http().routedConfirm(site.toString(),trip.toString(),missing));verifyNoInteractions(flow);
+    }
+    @Test void routedReceivingSpringSelectorsPreserveLegacyAndCurrentSiteSourceSeparation()throws Exception{
+        when(flow.incomingRouted(oc,site,null,25)).thenReturn(new LinehaulReceiving.RoutedPage("LINEHAUL_RECEIVING_PAGE_ROUTING_2",site,List.of(),0,null));
+        when(flow.receivingRoutedDetail(oc,site,trip)).thenReturn(routedReceiving(false).workspace());var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(http()).build();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/ops/sites/"+site+"/incoming-trips").param("view","ROUTING_2")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.schemaVersion").value("LINEHAUL_RECEIVING_PAGE_ROUTING_2"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/ops/sites/"+site+"/transfers/"+trip+"/receiving").param("view","ROUTING_2")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.schemaVersion").value("LINEHAUL_RECEIVING_ROUTING_2"));
+        verify(flow).incomingRouted(oc,site,null,25);verify(flow).receivingRoutedDetail(oc,site,trip);verify(flow,never()).incoming(any(),any(),any(),anyInt());verify(flow,never()).receivingDetail(any(),any(),any());
+    }
     @FunctionalInterface private interface Work{void run()throws Exception;}
     private static void status(int expected,Work work){assertEquals(expected,assertThrows(CustomerProfileHttp.HttpProblem.class,work::run).status);}
 }

@@ -1,0 +1,11 @@
+# Optional LOCAL/TEST storage wiring only; including this file enables no feature.
+# Apply to a shared target only under its separate activation authorization.
+services:
+  backend:
+    environment:
+      ARGOPOST_COURIER_POD_PRIVATE_ROOT: /app/private-courier-pod
+      ARGOPOST_COURIER_POD_EXCLUDED_ROOTS: /app/private-evidence;/app/public-media
+    volumes:
+      - courier_pod_evidence:/app/private-courier-pod
+volumes:
+  courier_pod_evidence: {}

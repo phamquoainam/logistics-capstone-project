@@ -1,0 +1,124 @@
+{
+  "event": {
+    "schemaVersion": "LINEHAUL_ROUTING_OCCURRENCE_1",
+    "id": "00000000-0000-0000-0000-00000000000d",
+    "position": 1,
+    "shipmentId": "00000000-0000-0000-0000-00000000000e",
+    "parcelIds": [
+      "00000000-0000-0000-0000-00000000000f",
+      "00000000-0000-0000-0000-000000000010"
+    ],
+    "type": "LINEHAUL_REROUTE_APPROVED",
+    "occurredAt": "2026-01-01T00:00:00Z",
+    "siteCode": "ORIGIN-A",
+    "tripId": "00000000-0000-0000-0000-000000000008",
+    "rerouteRevisionId": "00000000-0000-0000-0000-000000000009",
+    "routeVersion": 1
+  },
+  "kind": "SERIALIZED_CONTRACT_COMPONENT_FIXTURES_NOT_RUNTIME",
+  "missingProviderDenials": 3,
+  "page": {
+    "items": [
+      {
+        "schemaVersion": "LINEHAUL_ROUTING_OCCURRENCE_1",
+        "id": "00000000-0000-0000-0000-00000000000d",
+        "position": 1,
+        "shipmentId": "00000000-0000-0000-0000-00000000000e",
+        "parcelIds": [
+          "00000000-0000-0000-0000-00000000000f",
+          "00000000-0000-0000-0000-000000000010"
+        ],
+        "type": "LINEHAUL_REROUTE_APPROVED",
+        "occurredAt": "2026-01-01T00:00:00Z",
+        "siteCode": "ORIGIN-A",
+        "tripId": "00000000-0000-0000-0000-000000000008",
+        "rerouteRevisionId": "00000000-0000-0000-0000-000000000009",
+        "routeVersion": 1
+      }
+    ],
+    "nextPosition": null
+  },
+  "original": {
+    "schemaVersion": "LINEHAUL_EFFECTIVE_ROUTE_2",
+    "tripId": "00000000-0000-0000-0000-000000000008",
+    "tripVersion": 1,
+    "assignmentId": "00000000-0000-0000-0000-00000000000a",
+    "assignmentVersion": 1,
+    "manifestId": "00000000-0000-0000-0000-00000000000b",
+    "manifestVersion": 1,
+    "sealId": "00000000-0000-0000-0000-00000000000c",
+    "routeKind": "ORIGINAL",
+    "routeVersion": 0,
+    "routeRevisionId": null,
+    "originalDestinationSiteId": "00000000-0000-0000-0000-000000000002",
+    "effectiveLeg": {
+      "originSiteId": "00000000-0000-0000-0000-000000000001",
+      "originSiteVersion": 1,
+      "destinationSiteId": "00000000-0000-0000-0000-000000000002",
+      "destinationCode": "NEXT-B",
+      "destinationSiteVersion": 1,
+      "linkId": "00000000-0000-0000-0000-000000000005",
+      "linkVersion": 1,
+      "datasetVersion": "DATASET",
+      "serviceCode": "ROAD_STANDARD",
+      "originAreaCode": "AREA-A",
+      "destinationAreaCode": "AREA-B",
+      "effectiveFrom": "2026-01-01T00:00:00Z",
+      "effectiveTo": null
+    },
+    "continuationStatus": "NOT_CAPTURED",
+    "continuations": []
+  },
+  "rerouted": {
+    "schemaVersion": "LINEHAUL_EFFECTIVE_ROUTE_2",
+    "tripId": "00000000-0000-0000-0000-000000000008",
+    "tripVersion": 2,
+    "assignmentId": "00000000-0000-0000-0000-00000000000a",
+    "assignmentVersion": 1,
+    "manifestId": "00000000-0000-0000-0000-00000000000b",
+    "manifestVersion": 1,
+    "sealId": "00000000-0000-0000-0000-00000000000c",
+    "routeKind": "REROUTED",
+    "routeVersion": 1,
+    "routeRevisionId": "00000000-0000-0000-0000-000000000009",
+    "originalDestinationSiteId": "00000000-0000-0000-0000-000000000002",
+    "effectiveLeg": {
+      "originSiteId": "00000000-0000-0000-0000-000000000001",
+      "originSiteVersion": 1,
+      "destinationSiteId": "00000000-0000-0000-0000-000000000003",
+      "destinationCode": "ALT-B",
+      "destinationSiteVersion": 1,
+      "linkId": "00000000-0000-0000-0000-000000000006",
+      "linkVersion": 1,
+      "datasetVersion": "DATASET",
+      "serviceCode": "ROAD_STANDARD",
+      "originAreaCode": "AREA-A",
+      "destinationAreaCode": "AREA-B",
+      "effectiveFrom": "2026-01-01T00:00:00Z",
+      "effectiveTo": null
+    },
+    "continuationStatus": "APPROVED",
+    "continuations": [
+      {
+        "finalSiteId": "00000000-0000-0000-0000-000000000002",
+        "hops": [
+          {
+            "originSiteId": "00000000-0000-0000-0000-000000000003",
+            "originSiteVersion": 1,
+            "destinationSiteId": "00000000-0000-0000-0000-000000000002",
+            "destinationCode": "FINAL-B",
+            "destinationSiteVersion": 1,
+            "linkId": "00000000-0000-0000-0000-000000000007",
+            "linkVersion": 1,
+            "datasetVersion": "DATASET",
+            "serviceCode": "ROAD_STANDARD",
+            "originAreaCode": "AREA-A",
+            "destinationAreaCode": "AREA-B",
+            "effectiveFrom": "2026-01-01T00:00:00Z",
+            "effectiveTo": null
+          }
+        ]
+      }
+    ]
+  }
+}

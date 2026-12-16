@@ -1,3 +1,4 @@
+import { failThenDeny } from './support/ops-read-denial';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -88,4 +89,31 @@ test('current-leg controls fit narrow Operations viewport', async ({ page }) => 
   await expect(detail).toBeInViewport();
   await expect(page.getByLabel('Lý do (bắt buộc)', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('an overlong scan cannot reload sorting for just its prefix', async ({ page }) => {
+  const s = state();
+  await fixture(page, s);
+  const field = page.getByLabel('Quét hoặc nhập mã kiện', { exact: true });
+  await field.pressSequentially(barcode + '1');
+  await field.press('Enter');
+  await expect(field).toHaveValue(barcode + '1');
+  expect(await field.evaluate(input => (input as HTMLInputElement).validity.patternMismatch)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Xác nhận tuyến', exact: true })).toBeEnabled();
+  await field.fill(barcode);
+  await field.press('Enter');
+  await expect(page.getByRole('button', { name: 'Xem kiện', exact: true })).toBeEnabled();
+  expect(s.writes).toEqual([]);
+});
+
+test('a failed list reread cannot mask a later denial of sorting history after confirmation', async ({ page }) => {
+  const s = state();
+  await fixture(page, s);
+  await failThenDeny(page, '/sorting', '/history');
+  await page.getByLabel('Lý do (bắt buộc)', { exact: true }).fill(decision.reason);
+  await page.getByRole('button', { name: 'Xác nhận tuyến', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
+  await expect(page.getByText(/Đã ghi nhận quyết định phiên bản/)).toHaveCount(0);
+  await expect(page.getByText(barcode, { exact: true })).toHaveCount(0);
+  expect(s.writes).toHaveLength(1);
 });

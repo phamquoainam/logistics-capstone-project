@@ -1,5 +1,15 @@
 import type { DraftParcel, PilotCatalog, PilotQuote } from './client';
 
+// Parcel number is positional in a quote. Compare the original measurements,
+// never the chargeable weight or the order in which keys arrived in JSON.
+export function quoteMatchesParcels(quote: Pick<PilotQuote, 'parcels'>, parcels: readonly DraftParcel[]) {
+  return quote.parcels.length === parcels.length && quote.parcels.every((quoted, index) => {
+    const parcel = parcels[index];
+    return quoted.weightGrams === parcel.weightGrams && quoted.lengthMm === parcel.lengthMm
+      && quoted.widthMm === parcel.widthMm && quoted.heightMm === parcel.heightMm;
+  });
+}
+
 /** Explain an already-issued server fee only when the immutable tariff agrees. Never issues a price. */
 export function quotedFeeBreakdown(quote: Pick<PilotQuote, 'tariffVersion' | 'route'>, line: PilotQuote['feeLines'][number], tariff: PilotCatalog['tariff']) {
   if (quote.tariffVersion !== tariff.version || line.chargeableGrams % tariff.stepGrams !== 0) return undefined;

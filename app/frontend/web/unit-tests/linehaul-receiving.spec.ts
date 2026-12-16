@@ -44,6 +44,23 @@ test('damage must partition remaining expected set and cannot be confirmed throu
   expect(() => parseReceivingWorkspace({ ...w, canConfirm: true }, site)).toThrow();
   expect(() => parseReceivingWorkspace({ ...w, reconciliation: { ...w.reconciliation, missingParcelIds: [parcel, second] } }, site)).toThrow();
 });
+test('damage recovery requires the submitted scan and an open case for that same parcel', () => {
+  const w = scannedFixture();
+  const command = { tripId: w.trip.id, expectedVersion: w.trip.version, scan: null, scanIds: [id(21), id(22)], damagedParcelIds: [parcel] };
+  const receipt = { operationId: id(40), targetId: w.trip.id, operation: 'RECEIVING_RECONCILE', committedVersion: w.trip.version, outcome: 'COMMITTED', replayed: true };
+  const read = (scanIds = command.scanIds) => parseReceivingResult({ workspace: w, receipt }, site, id(40), 'RECONCILE', { ...command, scanIds });
+  expect(() => read()).toThrow('RESPONSE_INVALID');
+  w.reconciliation.damagedParcelIds = [parcel];
+  w.reconciliation.validScannedParcelIds = [];
+  w.canConfirm = false;
+  w.reconciliation.discrepancies = [{ id: id(30), kind: 'DAMAGED', parcelId: second, extraLocator: null, state: 'OPEN', recordedAt: stamp }];
+  expect(() => read()).toThrow('RESPONSE_INVALID');
+  w.reconciliation.discrepancies[0].parcelId = parcel;
+  expect(() => read([id(21)])).toThrow('RESPONSE_INVALID');
+  expect(() => read([id(22), id(99)])).toThrow('RESPONSE_INVALID');
+  expect(read().receipt.replayed).toBe(true);
+});
+
 test('original-key receipts bind requested command version refs and fresh201/replay bodies identically', () => {
   const command = { tripId: id(3), expectedVersion: 5, scan: null, scanIds: [id(21), id(22)], damagedParcelIds: null };
   const receipt = { operationId: id(40), targetId: id(3), operation: 'RECEIVING_CONFIRM', committedVersion: 6, outcome: 'COMMITTED', replayed: false };
@@ -54,4 +71,33 @@ test('original-key receipts bind requested command version refs and fresh201/rep
   expect(() => parseReceivingResult(result, site, id(40), 'CONFIRM', { ...command, scanIds: [id(21)] })).toThrow();
   expect(validReceivingCommand('CONFIRM', { ...command, scanIds: [] })).toBe(false);expect(validReceivingCommand('CONFIRM', { ...command, scanIds: [id(21), id(21)] })).toBe(false);
   expect(validReceivingCommand('RECONCILE', { ...command, damagedParcelIds: [parcel] })).toBe(true);expect(validReceivingCommand('CONFIRM', { ...command, damagedParcelIds: [parcel] })).toBe(false);
+});
+
+test('receiving requires matching Seal evidence in the current scan set and preserves earlier parcel receipts', () => {
+  const w = scannedFixture();
+  const [seal, scan] = w.scans;
+  for (const scans of [
+    [scan],
+    [{ ...seal, value: id(99), classification: 'SEAL_MISMATCH' }, scan],
+    [seal, { ...scan, kind: ['PARCEL'] }],
+    [{ ...seal, value: id(99), classification: ['SEAL_MISMATCH'] }, scan],
+  ]) expect(() => parseReceivingWorkspace({ ...w, scans }, site)).toThrow('RESPONSE_INVALID');
+  const historical = partialFixture();
+  historical.scans = historical.scans.filter(s => s.kind === 'PARCEL');
+  historical.reconciliation.sealVerified = false;
+  expect(parseReceivingWorkspace(historical, site).receivingReceipts).toEqual(historical.receivingReceipts);
+  const [missing] = historical.reconciliation.discrepancies;
+  const reconciliation = { ...historical.reconciliation, discrepancies: [{ ...missing, kind: ['MISSING'] }] };
+  expect(() => parseReceivingWorkspace({ ...historical, reconciliation }, site)).toThrow('RESPONSE_INVALID');
+});
+
+test('confirmation binds the submitted Seal and parcel scans to the original receipt, including replay', () => {
+  const workspace = partialFixture();
+  const command = { tripId: workspace.trip.id, expectedVersion: 5, scan: null, damagedParcelIds: null };
+  for (const replayed of [false, true]) {
+    const receipt = { operationId: id(40), targetId: workspace.trip.id, operation: 'RECEIVING_CONFIRM', committedVersion: 6, outcome: 'COMMITTED', replayed };
+    for (const scanIds of [[id(22)], [id(99), id(22)], [id(21), id(22), id(99)]]) {
+      expect(() => parseReceivingResult({ workspace, receipt }, site, id(40), 'CONFIRM', { ...command, scanIds })).toThrow('RESPONSE_INVALID');
+    }
+  }
 });
