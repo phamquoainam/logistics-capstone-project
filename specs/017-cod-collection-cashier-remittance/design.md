@@ -212,6 +212,29 @@ LOCAL/TEST với chính sách `BUSINESS_COD_CASH_V1` đang hiệu lực.
    trên giao diện làm quyền ghi. Một phân công và một lần xuất phải bao gồm
    trọn nhóm. Consumer chịu trách nhiệm kiểm tra và ghi hai thao tác này.
 
+#### Cấu hình nguồn chung trước Release
+
+[CodDispatchConfiguration](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CodDispatchConfiguration.java)
+ghép một `CodDispatchChecks` cho Pool và Release. Assignment nhận cùng hai phương thức
+qua `DeliveryAssignmentGroups`. Không ghép thêm bean ở từng consumer. Orders dùng
+`JdbcDeliveryRestrictionReads` với `codRestrictionPolicy`, Finance cấp duy nhất port
+`BusinessObligations.CodDispatch` từ `JdbcCourierCodPending` cho bước này.
+
+- Mặc định không đăng ký. Chỉ dùng profile `customer` và `identity`, rollout
+  `customer.rollout=SANDBOX`, không kèm `prod` hoặc `production`. Dưới prefix
+  `shipping.pilot.`, cần `environment` LOCAL hoặc TEST, cấu hình V69/V71 đang bật
+  và đúng reference/version. Chỉ bật `cod-dispatch-enabled` trong TEST cô lập đã
+  sẵn sàng, với `cod-policy-reference=BUSINESS_COD_CASH_V1` và hai Instant UTC
+  `cod-policy-from`, `cod-policy-until` trùng snapshot, gồm đầu và loại cuối.
+  Không có thời hạn mặc định. Không đặt giá trị bật trong repo.
+- Nếu yêu cầu bật mà policy sai, dừng khởi tạo. Orders kiểm lại policy cho COD
+  trong giao dịch đến trước commit. Lỗi nguồn hoặc sai tập kiện chặn thao tác.
+  Chỉ kết quả rỗng đã xác minh ở bước tra nhóm mới đi luồng non-COD.
+- Cần schema V91 thử nghiệm theo thứ tự nêu ở trên. Kiểm Spring với DataSource thử
+  chứng minh cách nối và điều kiện bật. Vẫn cần kiểm PG18 với dữ liệu hợp lệ,
+  tranh chấp, rollback và thu hồi. Cấu hình này không bật Quote, Booking, endpoint
+  thu tiền, ghi nhận đã giao hoặc cấp quyền trên môi trường chung.
+
 ### Xác nhận giao cùng biên nhận thu
 
 [CourierCodConfirmation](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodConfirmation.java)

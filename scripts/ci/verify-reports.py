@@ -1185,6 +1185,12 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'revocationDuringSourceCheckBlocksAmountAndReceipt',
     'failedProjectionCannotLeakALiveView',
 ]
+REQUIRED[BASE + 'workflow.internal.CodDispatchConfigurationTests'] = [
+    'defaultOffKeepsLegacyConsumers',
+    'bindsOneProducerToThreeConsumersWithoutOpeningDatabase',
+    'rejectsWrongEnvironmentDisabledSourceAndInvalidPolicy',
+    'ordersRechecksExactPolicyAndRejectsLateDeactivation',
+]
 REQUIRED[BASE + 'workflow.internal.CodDispatchChecksTests'] = [
     'pageAnchorDiscoversInternalSetButNeverAuthorizesOtherParcel',
     'wrongOrDuplicateBookingCannotReachFinance',
@@ -1422,6 +1428,15 @@ DESTINATION_PHYSICAL_UNIT_REQUIRED = {
     ],
 }
 REQUIRED.update(DESTINATION_PHYSICAL_UNIT_REQUIRED)
+REQUIRED[BASE + 'workflow.internal.DeliveryAssignmentGroupsTests'] = [
+    'keepsOrdinaryParcelsInWriterOrderAndChecksEachCodShipmentOnce',
+    'blocksSplitExpandedDuplicateAndForeignGroups',
+    'requiresFreshEvidenceForLookupAndEverySelectedParcel',
+    'rejectsLostAuthorityAndExpiredOrForeignResource',
+    'commitsOnlyAfterRoutingFullSelectionAndV71',
+    'stationMismatchOrTerminalDeliveryPreventsCommand',
+    'disabledChecksKeepRestrictionsAndReplayDoesNotRepeatEffects',
+]
 REQUIRED[BASE + 'workflow.internal.DestinationPhysicalChecksTests'] = [
     'receivedFinalStationMatchesOriginalBookedServiceAcrossHubOrigin',
     'receivedHubInFinalAreaRemainsIntermediate',
@@ -1504,6 +1519,9 @@ REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
 
 
 REQUIRED[BASE + 'workflow.internal.DestinationDeliveryEligibilityWorkflowTests'] = [
+    'codAcrossCursorChecksSameSiteProofWithoutExposingSibling',
+    'missingOrConflictingOffPageSiblingNeverEntersPool',
+    'financeLossCannotFallBackToNonCodRestrictions',
     'onlyCompleteClearPredicatesProduceEligibleWithoutAnotherPhysicalRead',
     'assignmentAndTerminalBlockersAreBothRetained',
     'initialHubDiscrepancyAndEveryOrdersBlockerCannotEnterThePool',
@@ -2041,6 +2059,9 @@ STATION_RELEASE_CONTRACT_REQUIRED = { BASE + 'dispatch.api.StationDeliveryReleas
     'invalidOrOverflowingReferenceAndForeignLocatorsAreRejected',
 ] }
 STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryReleaseCommandsTests': [
+    'releaseRequiresEveryParcelOfCodShipment',
+    'fullCodReleaseRechecksObligationAndTerminalBeforeWrite',
+    'codFinanceAndTerminalFailuresPreventCustodyChange',
     'fullTwoHundredAndOneLoadUsesOriginalPortsAndClosesHeldViewsBeforeMutation',
     'nativeCourierUsesOwnAssignmentReaderWithoutImpersonatingOps',
     'originalInputRecoveryReturnsReceiptWithoutRepeatingSourceWork',

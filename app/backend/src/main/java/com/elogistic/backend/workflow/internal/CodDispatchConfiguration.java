@@ -1,0 +1,81 @@
+package com.elogistic.backend.workflow.internal;
+
+import com.elogistic.backend.finance.api.BusinessObligations;
+import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
+import com.elogistic.backend.orders.api.PendingCodBookings;
+import com.elogistic.backend.pricing.api.BusinessQuotes;
+import com.elogistic.backend.workflow.internal.BusinessCodQuotePolicy.Edition;
+import com.elogistic.backend.workflow.internal.BusinessCodQuotePolicy.Policy;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+
+/** Shared pre-release checks only. Does not enable COD quotation, collection or settlement. */
+@Configuration(proxyBeanMethods = false)
+@Profile("customer & identity")
+@ConditionalOnProperty(name = "shipping.pilot.cod-dispatch-enabled", havingValue = "true")
+class CodDispatchConfiguration {
+    private static final String PREFIX = "shipping.pilot.";
+    private final Environment settings;
+    private final String environment;
+    private final Clock clock;
+    private final Policy policy;
+
+    CodDispatchConfiguration(Environment settings, @Qualifier("identityHttpClock") Clock clock) {
+        this.settings = settings;
+        this.environment = settings.getRequiredProperty(PREFIX + "environment");
+        this.clock = clock;
+        this.policy = currentPolicy();
+    }
+
+    private boolean enabled(String key) {
+        return settings.getProperty(PREFIX + key + "-enabled", Boolean.class, false);
+    }
+
+    private boolean approved(String key, String reference) {
+        return enabled(key) && reference.equals(settings.getProperty(PREFIX + key + "-policy-reference"))
+                && "1".equals(settings.getProperty(PREFIX + key + "-policy-version"));
+    }
+
+    private Policy currentPolicy() {
+        if (!enabled("cod-dispatch") || !Set.of("LOCAL", "TEST").contains(environment)
+                || !environment.equals(settings.getProperty(PREFIX + "environment"))
+                || !"SANDBOX".equals(settings.getProperty("customer.rollout"))
+                || settings.acceptsProfiles(Profiles.of("production", "prod"))
+                || !approved("delivery-restrictions", "M3-OPS09A-LOCAL-20261204")
+                || !approved("current-delivery-facts", "M4-CURRENT-DELIVERY-FACTS-20261206")
+                || !Edition.BUSINESS_COD_CASH_V1.name().equals(settings.getProperty(PREFIX + "cod-policy-reference")))
+            throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
+        var active = new Policy(Edition.BUSINESS_COD_CASH_V1,
+                Instant.parse(settings.getRequiredProperty(PREFIX + "cod-policy-from")),
+                Instant.parse(settings.getRequiredProperty(PREFIX + "cod-policy-until")));
+        if (!active.applies(clock.instant())) throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
+        return active;
+    }
+
+    @Bean
+    Function<BusinessQuotes.CodSelection, Optional<DeliveryRestrictionReads.Policy>> codRestrictionPolicy() {
+        // Orders repeats this check on the pinned transaction, including before commit.
+        return BusinessCodQuotePolicy.restrictions(environment,
+                () -> policy.equals(currentPolicy()) ? policy : null, clock);
+    }
+
+    @Bean
+    CodDispatchChecks codDispatchChecks(PendingCodBookings.BeforeRelease orders, BusinessObligations.CodDispatch finance) {
+        return new CodDispatchChecks(orders, finance, environment);
+    }
+
+    @Bean
+    DeliveryAssignmentGroups deliveryAssignmentGroups(CodDispatchChecks checks) {
+        return new DeliveryAssignmentGroups(checks::requiredGroup, checks::requireComplete);
+    }
+}
