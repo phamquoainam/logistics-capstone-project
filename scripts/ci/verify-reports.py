@@ -1126,6 +1126,17 @@ REQUIRED[BASE + 'dispatch.api.PickupStationHoursTests'] = [
     'distinguishesContinuousHoursFromALunchBreakEvenWhenEndpointsAreOpen',
     'rejectsInactiveWrongTypeOrMissingAndInvalidScheduleFacts',
 ]
+REQUIRED[BASE + 'workflow.internal.FreshPickupBookingTests'] = [
+    'requiresBothBaselinesForTheSameFreshReceiptAndCompleteLoad',
+    'disabledOrDuplicateTerminalCallbackCannotSilentlyCompletePickup',
+    'rejectsAnotherReceiptResourceOrIncompleteBindingBeforeDispatch',
+    'rejectsAChangedStationCoverageSlotOrRescheduledRequest',
+    'propagatesPickupInitializationFailure',
+    'rejectsLateResourceReplacement',
+    'rejectsLateLossOfFreshBookingAuthority',
+    'dispatchCannotKeepTheBookingProofOrUseItForAnotherSnapshot',
+    'dispatchChecksStayOnTheIssuingThreadAndPhysicalResource',
+]
 REQUIRED[BASE + 'workflow.internal.PickupSlotSelectionTests'] = [
     'choosesOnlyStationCoveringTheWholeSlot',
     'refusesAmbiguousDuplicateOrIncompleteStationSets',

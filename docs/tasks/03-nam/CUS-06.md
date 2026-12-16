@@ -152,6 +152,15 @@ Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
   theo yêu cầu đã khóa. Chỉ chấp nhận `NEVER_ASSIGNED` cho đúng snapshot đang xử lý.
   Mốc gốc được tạo một lần ở Booking v1, giữ xuyên các lần đổi lịch. Một lần phân
   công dù đã thu hồi vẫn chặn thay đổi. Chưa có khóa hoặc nguồn PostgreSQL thật.
+- Với Booking Pickup mới, sau khi đã xử lý replay, khóa độc quyền request
+  trước các khóa theo kiện. `FreshDeliveryBaselineWorkflow.initializeFreshPickup`
+  chỉ nhận request v1 đã đối chiếu receipt, đủ kiện và đúng quyết định Quote.
+  Trong callback `TerminalDeliveryFacts.BookingView`, kiểm tra shipment, khóa
+  thao tác và tập kiện. Khởi tạo nguồn giao chặng cuối và lịch sử Pickup của
+  Dispatch trong cùng giao dịch. Thiếu callback, thay resource hay mất quyền
+  phải làm hỏng giao dịch. Chỉ dùng `FreshBooking` của Dispatch trong callback.
+  Nguồn sở hữu giữ các kiểm tra riêng tới commit. Chưa nối controller, chưa
+  mở policy V69/V71 cho Pickup hoặc cài nguồn V88/V89.
 - Khi xác nhận nhận hàng, kiểm proof đã commit, đúng người giữ kiện và tập scan.
   Hạn slot áp dụng khi xét phân công. Kiện đã lấy vẫn cần được nhận về trạm.
   Đọc port không đổi custody và không tạo biên nhận.
