@@ -2024,6 +2024,8 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentReadsTests'] = [
     'wrongActorStationOrTransactionCannotReadAndRevocationStopsProjection',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
+    'codReadAndConfirmRequireTheExactCumulativeCourierGrants',
+    'codProviderWithoutAnAdmittedPhysicalTransactionCannotEnterOrReadGrants',
     'pickupAssigneeNeedsDispatcherWriteAndAllTargetGrantsAtTheSameStationVersion',
     'pickupTargetRevocationIsRecheckedAfterDispatcherCallbackCloses',
     'pickupAssignmentFailsClosedWhenTargetIsMissingOrIdentityDenies',

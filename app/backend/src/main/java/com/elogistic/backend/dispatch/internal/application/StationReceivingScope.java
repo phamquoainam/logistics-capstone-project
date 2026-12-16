@@ -5,6 +5,7 @@ import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
+import com.elogistic.backend.dispatch.api.LinehaulPlanning;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import java.time.Instant;
 import java.util.HashMap;
@@ -27,7 +28,11 @@ public final class StationReceivingScope {
         PICKUP_CONFIRM("PICKUP_RECEIVING_READ", "PICKUP_RECEIVING_CONFIRM"),
         HANDBACK_READ("STATION_HANDBACK_READ"),
         HANDBACK_CONFIRM("STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"),
-        COURIER_HANDBACK("DELIVERY_HANDBACK_CONFIRM");
+        COURIER_HANDBACK("DELIVERY_HANDBACK_CONFIRM"),
+        COD_READ("DELIVERY_ASSIGNMENT_READ", "DELIVERY_CONFIRM", "COD_COLLECTION_READ"),
+        COD_CONFIRM("DELIVERY_ASSIGNMENT_READ", "DELIVERY_CONFIRM", "COD_COLLECTION_READ", "COD_COLLECTION_CONFIRM");
+
+        public boolean cod() { return this == COD_READ || this == COD_CONFIRM; }
 
         public boolean courierTask() {
             return this == PICKUP_TASK_READ || this == PICKUP_TASK_CONFIRM;
@@ -38,8 +43,11 @@ public final class StationReceivingScope {
         }
 
         private final Set<String> permissions;
-        Operation(String read) { permissions = Set.of("SITE_READ", read); }
-        Operation(String read, String confirm) { permissions = Set.of("SITE_READ", read, confirm); }
+        Operation(String... required) {
+            var permissions = new java.util.HashSet<>(Set.of(required));
+            permissions.add("SITE_READ");
+            this.permissions = Set.copyOf(permissions);
+        }
     }
 
     /** Single current active STATION with SITE_READ, resolved under the Network lock. */
@@ -71,7 +79,7 @@ public final class StationReceivingScope {
     public static StationReceivingScope ops(Operation operation, String environment, LinehaulHandover.OpsAccess access,
                                             Object resource, UUID site, Station station) {
         if (access == null || !valid(access.sessionId()) || !valid(access.requestId()) || access.securityVersion() < 1
-                || operation == null || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
+                || operation == null || operation.cod() || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
         return new StationReceivingScope(operation, environment, account(access, resource), site, station);
     }
 
@@ -88,6 +96,14 @@ public final class StationReceivingScope {
                                                    UUID site, Station station) {
         if (operation == null || !operation.courierTask() || access == null || !valid(access.sessionId())
                 || !valid(access.requestId()) || access.securityVersion() < 1) throw new ScopeChanged();
+        return new StationReceivingScope(operation, environment, account(access, resource), site, station);
+    }
+
+    public static StationReceivingScope cod(Operation operation, String environment, LinehaulPlanning.CourierAccess access,
+                                             Object resource, UUID site, Station station) {
+        if (operation == null || !operation.cod() || access == null || access instanceof LinehaulHandover.OpsAccess
+                || !valid(access.sessionId()) || !valid(access.requestId()) || access.securityVersion() < 1)
+            throw new ScopeChanged();
         return new StationReceivingScope(operation, environment, account(access, resource), site, station);
     }
 
@@ -137,7 +153,9 @@ public final class StationReceivingScope {
             if (!actor.equals(row.accountId()) || !site.equals(row.siteId()) || !"ACTIVE".equals(row.state())
                     || row.permission() == null || !operation.permissions.contains(row.permission())) continue;
             if (!valid(row.id()) || row.version() < 1 || row.effectiveFrom() == null || row.effectiveTo() == null
-                    || !row.effectiveFrom().isBefore(row.effectiveTo())) throw new ScopeChanged();
+                    || !row.effectiveFrom().isBefore(row.effectiveTo())
+                    || operation.cod() && (Instant.MIN.equals(row.effectiveFrom()) || Instant.MAX.equals(row.effectiveTo())))
+                throw new ScopeChanged();
             if (station.observedAt().isBefore(row.effectiveFrom())
                     || !station.observedAt().isBefore(row.effectiveTo())) continue;
             if (active.putIfAbsent(row.permission(), row) != null) throw new ScopeChanged();

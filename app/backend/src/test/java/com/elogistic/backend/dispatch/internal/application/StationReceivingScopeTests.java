@@ -57,6 +57,47 @@ class StationReceivingScopeTests {
         return StationReceivingScope.ops(PICKUP_CONFIRM, "TEST", ops, resource, site, current);
     }
 
+    @Test void codReadAndConfirmRequireTheExactCumulativeCourierGrants() {
+        var siteRead = grant(driver, "SITE_READ");
+        var assignments = grant(driver, "DELIVERY_ASSIGNMENT_READ");
+        var delivery = grant(driver, "DELIVERY_CONFIRM");
+        var collect = grant(driver, "COD_COLLECTION_READ");
+        var confirm = grant(driver, "COD_COLLECTION_CONFIRM");
+        var all = station(siteRead, assignments, delivery, collect, confirm);
+        var readOnly = station(siteRead, assignments, delivery, collect);
+        var readScope = StationReceivingScope.cod(COD_READ, "TEST", courier, resource, site, readOnly);
+        readScope.requireUnchanged(all);
+        var full = StationReceivingScope.cod(COD_CONFIRM, "TEST", courier, resource, site, all);
+        full.requireUnchanged(all);
+        for (var missing : all.grants()) {
+            var reduced = new Station("TEST", site, 2, start, all.grants().stream().filter(g -> g != missing).toList());
+            assertThrows(ScopeChanged.class, () -> full.requireUnchanged(reduced));
+            if (missing != confirm) assertThrows(ScopeChanged.class, () -> readScope.requireUnchanged(reduced));
+        }
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.cod(COD_CONFIRM, "TEST", courier, resource, site, readOnly));
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.ops(COD_READ, "TEST", ops, resource, site, all));
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.cod(PICKUP_TASK_READ, "TEST", courier, resource, site, all));
+        assertThrows(ScopeChanged.class, () -> full.requireUnchanged(new Station("TEST", site, 3, start, all.grants())));
+        assertThrows(ScopeChanged.class, () -> full.requireUnchanged(new Station("TEST", site, 2, end, all.grants())));
+        assertThrows(ScopeChanged.class, () -> full.requireUnchanged(station(siteRead, assignments, delivery, collect,
+                new Grant(confirm.id(), driver, site, confirm.permission(), "ACTIVE", start, end, 2))));
+        assertThrows(ScopeChanged.class, () -> full.requireUnchanged(station(siteRead, assignments, delivery, collect,
+                new Grant(confirm.id(), driver, site, confirm.permission(), "ACTIVE", start, Instant.MAX, 1))));
+        revoked = true;
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.cod(COD_READ, "TEST", courier, resource, site, all));
+    }
+
+    @Test void codProviderWithoutAnAdmittedPhysicalTransactionCannotEnterOrReadGrants() {
+        for (var mode : List.of("TEST", "LOCAL", "production")) {
+            var provider = JdbcStationReceivingScope.codStations(new DriverManagerDataSource(), mode, () -> true);
+            for (var action : com.elogistic.backend.dispatch.api.CourierSites.CodOperation.values()) {
+                assertThrows(ScopeChanged.class, () -> provider.withStation(courier, site, action,
+                        proof -> fail("Missing transaction must fail before callback")));
+            }
+        }
+    }
+
+
     @Test void pickupAssignmentAndCollectionGrantsCannotSubstituteForReceivingOrEachOther() {
         var dispatchRead = grant(clerk, "PICKUP_ASSIGNMENT_READ");
         var dispatchWrite = grant(clerk, "PICKUP_ASSIGNMENT_WRITE");
