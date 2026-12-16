@@ -1,4 +1,4 @@
-import { pickupDependencies, workforceGrantStatus, workforceSitePermissions, workforcePermissionsForPurpose } from './workforce-data';
+import { historyOnlyPermission, pickupDependencies, workforceGrantStatus, workforceSitePermissions, workforcePermissionsForPurpose } from './workforce-data';
 import type { WorkforceSitePermission } from './workforce-data';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import FinanceCapabilities from './FinanceCapabilities';
@@ -159,7 +159,7 @@ export default function Workforce({ block }: { block: (value: boolean) => void }
             <th scope="row" id={'permission-' + site.id}>{workforceSitePermissions[site.permission]}</th>
             <td>{dateText(site.effectiveFrom)}<small>đến {dateText(site.effectiveTo)}</small></td>
             <td>{workforceGrantStatus(site, observedAt)} · v{site.version}</td>
-            <td>{site.state === 'ACTIVE' && <button className="ap-secondary" disabled={locked}
+            <td>{historyOnlyPermission(site.permission) ? 'Chỉ xem' : site.state === 'ACTIVE' && <button className="ap-secondary" disabled={locked}
               aria-describedby={'permission-' + site.id + ' station-' + site.id}
               onClick={() => { setRevoking(site);setRevokeReason('');setRevokeConfirmed(false); }}>Thu hồi</button>}</td>
           </tr>)}</tbody>

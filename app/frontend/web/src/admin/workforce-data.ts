@@ -7,17 +7,27 @@ export type WorkforcePage = { items: WorkforceStaff[]; nextCursor: string | null
 export type WorkforceInvitation = { displayName: string; email: string; purpose: WorkforcePurpose; reason: string };
 export type WorkforceReceipt = { operationId: string; targetId: string; operation: 'INVITE' | 'RESEND' | 'CANCEL' | 'DISABLE' | 'REACTIVATE' | 'GRANT_SITE' | 'REVOKE_SITE'; committedVersion: number; outcome: 'COMMITTED'; replayed: boolean };
 const grantableSitePermissions = { SITE_READ: 'Xem địa điểm', STATION_INTAKE: 'Tiếp nhận tại Station', STATION_INVENTORY_READ: 'Xem tồn kho Station', STATION_SORT_WRITE: 'Phân loại tại Station', STATION_MANIFEST_READ: 'Xem Manifest Station', STATION_MANIFEST_WRITE: 'Lập Manifest Draft Station', STATION_MANIFEST_SEAL: 'Niêm phong Manifest Station', TRANSFER_READ: 'Xem chuyến trung chuyển', TRANSFER_PREPARE: 'Lập và phân công chuyến', LINEHAUL_TRIP_READ: 'Đọc chuyến được giao cho Driver', TRANSFER_HANDOVER: 'Xác nhận bàn giao điểm đi', LINEHAUL_HANDOVER: 'Quét và nhận bàn giao chuyến', LINEHAUL_TRANSPORT: 'Ghi nhận khởi hành và đến nơi', RECEIVING_READ: 'Xem nhận hàng điểm đến', RECEIVING_CONFIRM: 'Xác nhận nhận hàng điểm đến', DELIVERY_ELIGIBILITY_READ: 'Xem điều kiện đưa vào Delivery Pool', DELIVERY_ASSIGNMENT_READ: 'Xem phân công giao hàng', DELIVERY_ASSIGNMENT_WRITE: 'Tạo và điều chỉnh phân công giao hàng', DELIVERY_RELEASE: 'Xác nhận bàn giao giao hàng tại Station', DELIVERY_LOAD_CONFIRM: 'Xác nhận Courier nhận tải giao hàng', DELIVERY_CONFIRM: 'Xác nhận hoàn tất giao kiện đã nhận', LINEHAUL_INCIDENT_REPORT: 'Báo trễ hoặc sự cố chuyến', TRANSFER_INCIDENT_READ: 'Xem báo cáo chuyến', TRANSFER_INCIDENT_HANDLE: 'Xử lý sự cố chuyến', TRANSFER_REROUTE: 'Đổi tuyến chuyến trung chuyển' } as const;
-// The history can contain active or revoked grants before this client can issue them.
-export const workforceSitePermissions = {
+const stationSitePermissions = {
   ...grantableSitePermissions,
   PICKUP_RECEIVING_READ: 'Xem hàng lấy về trạm và biên nhận',
   PICKUP_RECEIVING_CONFIRM: 'Quét và xác nhận hàng lấy về trạm',
 } as const;
-export type WorkforceSitePermission = keyof typeof workforceSitePermissions;
+export type WorkforceSitePermission = keyof typeof stationSitePermissions;
+// L010 rows may share a staff history with Station grants. They are display-only here.
+export const workforceSitePermissions = {
+  ...stationSitePermissions,
+  PICKUP_ASSIGNMENT_READ: 'Xem phân công lấy hàng',
+  PICKUP_ASSIGNMENT_WRITE: 'Phân công lấy hàng',
+  PICKUP_TASK_READ: 'Xem nhiệm vụ lấy hàng',
+  PICKUP_CONFIRM: 'Xác nhận đã lấy hàng',
+} as const;
+export function historyOnlyPermission(permission: keyof typeof workforceSitePermissions): boolean {
+  return !Object.hasOwn(stationSitePermissions, permission);
+}
 export function workforcePermissionsForPurpose(purpose: WorkforcePurpose, pickupReceiving = false): [WorkforceSitePermission, string][] {
   if (purpose !== 'OPERATIONS' && purpose !== 'COURIER') return [];
   const courierOnly = new Set(['LINEHAUL_TRIP_READ', 'LINEHAUL_HANDOVER', 'LINEHAUL_TRANSPORT', 'DELIVERY_LOAD_CONFIRM', 'DELIVERY_CONFIRM', 'LINEHAUL_INCIDENT_REPORT']);
-  const options = pickupReceiving && purpose === 'OPERATIONS' ? workforceSitePermissions : grantableSitePermissions;
+  const options = pickupReceiving && purpose === 'OPERATIONS' ? stationSitePermissions : grantableSitePermissions;
   return (Object.entries(options) as [WorkforceSitePermission, string][]).filter(([code]) =>
     purpose === 'COURIER' ? code === 'SITE_READ' || courierOnly.has(code) || code === 'DELIVERY_ASSIGNMENT_READ' : !courierOnly.has(code));
 }

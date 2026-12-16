@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createAdminSession } from '../src/admin/session';
-import { pickupDependencies, parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff, workforceGrantStatus, workforcePermissionsForPurpose } from '../src/admin/workforce-data';
+import { historyOnlyPermission, pickupDependencies, parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff, workforceGrantStatus, workforcePermissionsForPurpose } from '../src/admin/workforce-data';
 import type { WorkforceWrite } from '../src/admin/workforce-data';
 const actor = '10000000-0000-4000-8000-000000000001', target = '10000000-0000-4000-8000-000000000002', realm = '20000000-0000-4000-8000-000000000001', key = '30000000-0000-4000-8000-000000000001', site = '40000000-0000-4000-8000-000000000001';
 const now = Date.parse('2026-12-02T00:00:00Z');
@@ -96,6 +96,24 @@ test('pickup advice binds both dependencies to the same staff, Station and entir
   }
   expect(pickupDependencies('PICKUP_RECEIVING_READ', target, site, now, now + 1, [read])).toEqual([]);
   expect(pickupDependencies('SITE_READ', target, site, now, now + 1, [])).toEqual([]);
+});
+
+test('pickup collection history accepts only L010 permissions without issuing them under either switch', () => {
+  for (const permission of ['PICKUP_ASSIGNMENT_READ', 'PICKUP_ASSIGNMENT_WRITE', 'PICKUP_TASK_READ', 'PICKUP_CONFIRM']) {
+    for (const state of ['ACTIVE', 'REVOKED']) {
+      const items = [siteRead, { ...siteRead, id: actor, permission, state }];
+      const rows = parseWorkforceSites({ items }, target);
+      expect(rows).toEqual(items);
+      expect(rows.map(row => historyOnlyPermission(row.permission))).toEqual([false, true]);
+      expect(() => parseWorkforceSites({ items }, actor)).toThrow();
+    }
+    for (const purpose of ['OPERATIONS', 'COURIER', 'SUPPORT', 'FINANCE'] as const) {
+      for (const receiving of [false, true]) {
+        expect(workforcePermissionsForPurpose(purpose, receiving).map(([code]) => code)).not.toContain(permission);
+      }
+    }
+  }
+  expect(() => parseWorkforceSites({ items: [{ ...siteRead, permission: 'PICKUP_TASK_CONFIRM' }] }, target)).toThrow();
 });
 
 test('pickup history remains visible without adding a grant option by default', () => {
