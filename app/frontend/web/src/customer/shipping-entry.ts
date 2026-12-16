@@ -1,4 +1,11 @@
-import type { DraftParcel, PilotCatalog, PilotQuote } from './client';
+import type { DraftParcel, PilotCatalog, PilotQuote, PilotRoute } from './client';
+
+export function matchesQuotedRoute(quote: Pick<PilotQuote, 'route'>, requested: PilotRoute | undefined) {
+  const route = quote.route;
+  return !!requested && route.originCode === requested.originCode && route.destinationCode === requested.destinationCode
+    && route.dropOffCode === requested.dropOffCode && route.datasetVersion === requested.datasetVersion
+    && route.classification === requested.classification;
+}
 
 // Parcel number is positional in a quote. Compare the original measurements,
 // never the chargeable weight or the order in which keys arrived in JSON.
