@@ -1121,6 +1121,18 @@ ORDERS_RESTRICTION_PG_REQUIRED = [
     'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
+REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
+    'fullCollectionRequiresMatchingServerTerms',
+    'amountAndCurrencyAreExactAndPartialNeverClosesTheObligation',
+    'changedVersionPolicyOrClientReplacingBothAmountsCannotMatch',
+    'wrongCourierStationAssignmentReleaseAndCustodyAreRejected',
+    'foreignShipmentAndDuplicateParcelCannotFormACollection',
+    'deliveryProofAloneCannotStandInForPaymentEvidence',
+    'sameKeyAndBindingReplayThePersistedCollectionEvenWithReorderedItems',
+    'changedProofAttemptOrAmountWithOriginalKeyConflicts',
+    'anotherKeyDoesNotReopenAnAlreadyCollectedObligation',
+    'missingEvidenceAndMissingSourceNeverYieldPayment',
+]
 REQUIRED[BASE + 'orders.api.TerminalDeliveryFactsContractTests'] = [
     'emptyRequestStillRequiresExplicitCurrentSourceAttestation',
     'exactBindingOrderAndImmutableInputArePreserved',
