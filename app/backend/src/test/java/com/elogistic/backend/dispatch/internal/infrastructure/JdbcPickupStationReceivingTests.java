@@ -39,7 +39,7 @@ class JdbcPickupStationReceivingTests {
         var batch = new PickupReceivingInbox.Batch(target, parcel.shipmentId(), randomUUID(), now, 1, 1);
         var item = new PickupReceivingInbox.Parcel(parcel, scanId, now);
         when(station.pendingPickups(clerk, site, null, 1)).thenReturn(new PickupReceivingInbox.Page(List.of(batch), proof));
-        when(station.pickupDetail(clerk, site, proof)).thenReturn(new PickupReceivingInbox.Detail(batch, List.of(item)));
+        when(station.pickupDetail(clerk, site, proof)).thenReturn(new PickupReceivingInbox.Detail(batch, List.of(item), true));
         var id = randomUUID();
         when(station.pickupReceipt(clerk, site, proof)).thenReturn(
                 new PickupReceivingInbox.ReceiptSummary(id, proof, parcel.shipmentId(), 2, now, 1));
@@ -48,6 +48,7 @@ class JdbcPickupStationReceivingTests {
         assertEquals(proof, page.nextAfter());
         assertEquals(selected, page.items().getFirst().selection());
         assertEquals(page.items().getFirst(), detail.batch());
+        assertTrue(detail.canConfirm());
         assertEquals(List.of(new Item(parcel.parcelId(), scanId, now)), detail.parcels());
         assertFalse(detail.toString().contains(actor.toString()));
         assertEquals(new Receipt(id, proof, parcel.shipmentId(), 2, now, 1), port.receipt(clerk, site, proof));

@@ -2008,6 +2008,7 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'pickupAssigneeNeedsDispatcherWriteAndAllTargetGrantsAtTheSameStationVersion',
     'pickupTargetRevocationIsRecheckedAfterDispatcherCallbackCloses',
     'pickupAssignmentFailsClosedWhenTargetIsMissingOrIdentityDenies',
+    'detailHintsRequireCurrentConfirmationGrantsWithoutUpgradingReadAuthority',
     'viewingPickupDoesNotAuthorizeScanConfirmationOrCommandRecovery',
     'pickupAssignmentAndCollectionGrantsCannotSubstituteForReceivingOrEachOther',
     'pickupCollectionHasIndependentOptInAndRechecksItAtCommit',

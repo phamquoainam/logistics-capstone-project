@@ -143,6 +143,21 @@ class StationReceivingScopeTests {
         }
     }
 
+    @Test void detailHintsRequireCurrentConfirmationGrantsWithoutUpgradingReadAuthority() {
+        var readOnly = StationReceivingScope.ops(PICKUP_READ, "TEST", ops, resource, site, station(base, read));
+        assertFalse(readOnly.canConfirmPickup());
+        assertFalse(StationReceivingScope.ops(PICKUP_READ, "TEST", ops, resource, site,
+                station(base, read, write, write)).canConfirmPickup());
+        var full = StationReceivingScope.ops(PICKUP_READ, "TEST", ops, resource, site, original);
+        assertTrue(full.canConfirmPickup());
+        full.requireUnchanged(original);
+        assertThrows(ScopeChanged.class, () -> full.require(PICKUP_CONFIRM, clerk, site, 2));
+        assertThrows(ScopeChanged.class, () -> full.requireUnchanged(station(base, read)));
+        assertThrows(ScopeChanged.class, () -> full.requireUnchanged(station(base, read, grant(clerk, "PICKUP_RECEIVING_CONFIRM"))));
+        var listing = StationReceivingScope.ops(PICKUP_READ, "TEST", ops, resource, site, original);
+        listing.requireUnchanged(station(base, read));
+    }
+
     @Test void viewingPickupDoesNotAuthorizeScanConfirmationOrCommandRecovery() {
         var scope = StationReceivingScope.ops(PICKUP_READ, "TEST", ops, resource, site, station(base, read));
         scope.require(PICKUP_READ, clerk, site, 2);

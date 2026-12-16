@@ -53,6 +53,8 @@ public final class StationReceivingScope {
     private final UUID site;
     private final long version;
     private final Map<String, Grant> grants;
+    private final Map<String, Grant> confirmation;
+    private boolean projected;
 
     private StationReceivingScope(Operation operation, String environment, UUID actor, UUID site, Station station) {
         if (operation == null || !("LOCAL".equals(environment) || "TEST".equals(environment))
@@ -62,7 +64,8 @@ public final class StationReceivingScope {
         this.actor = actor;
         this.site = site;
         this.version = station.version();
-        this.grants = current(station);
+        this.grants = current(station, operation);
+        this.confirmation = operation == Operation.PICKUP_READ ? confirmation(station) : Map.of();
     }
 
     public static StationReceivingScope ops(Operation operation, String environment, LinehaulHandover.OpsAccess access,
@@ -110,10 +113,23 @@ public final class StationReceivingScope {
 
     /** Private transaction recheck. The Identity and assignment owners retain their own checks. */
     public void requireUnchanged(Station station) {
-        if (!grants.equals(current(station))) throw new ScopeChanged();
+        if (!grants.equals(current(station, operation))) throw new ScopeChanged();
+        if (projected && !confirmation.equals(confirmation(station))) throw new ScopeChanged();
     }
 
-    private Map<String, Grant> current(Station station) {
+    /** A display hint on the clerk's own detail. Commands always need a new PICKUP_CONFIRM admission. */
+    public boolean canConfirmPickup() {
+        if (operation != Operation.PICKUP_READ) throw new ScopeChanged();
+        projected = true;
+        return !confirmation.isEmpty();
+    }
+
+    private Map<String, Grant> confirmation(Station station) {
+        try { return current(station, Operation.PICKUP_CONFIRM); }
+        catch (ScopeChanged readOnly) { return Map.of(); }
+    }
+
+    private Map<String, Grant> current(Station station, Operation operation) {
         if (station == null || !environment.equals(station.environment()) || !site.equals(station.id())
                 || version != station.version() || station.observedAt() == null) throw new ScopeChanged();
         var active = new HashMap<String, Grant>();

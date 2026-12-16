@@ -23,7 +23,7 @@ public interface PickupStationReceiving {
         public Page { items = List.copyOf(items); }
     }
     record Item(UUID parcelId, UUID scanId, Instant observedAt) {}
-    record Detail(Batch batch, List<Item> parcels) {
+    record Detail(Batch batch, List<Item> parcels, boolean canConfirm) {
         public Detail { parcels = List.copyOf(parcels); }
     }
 

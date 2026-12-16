@@ -17,7 +17,8 @@ public interface PickupReceivingInbox {
         public Page { items = List.copyOf(items); }
     }
     record Parcel(Binding parcel, UUID scanId, Instant observedAt) {}
-    record Detail(Batch batch, List<Parcel> parcels) {
+    record Detail(Batch batch, List<Parcel> parcels, boolean canConfirm) {
+        public Detail(Batch batch, List<Parcel> parcels) { this(batch, parcels, false); }
         public Detail { parcels = List.copyOf(parcels); }
     }
     /** Station-wide historical evidence. No actor-specific command data or current custody claim. */

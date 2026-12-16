@@ -66,8 +66,10 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
 
     @Override public Detail pickupDetail(LinehaulHandover.OpsAccess ops, UUID site, UUID proofId) {
         var input = PickupReceivingRows.locator(proofId);
-        return operations(ops, site, Operation.PICKUP_READ, (resource, actor, scope) ->
-                PickupReceivingRows.detail(view(ops, actor, site, View.DETAIL, input), actor, site, proofId));
+        return operations(ops, site, Operation.PICKUP_READ, (resource, actor, scope) -> {
+            var rows = PickupReceivingRows.detail(view(ops, actor, site, View.DETAIL, input), actor, site, proofId);
+            return new Detail(rows.batch(), rows.parcels(), scope.canConfirmPickup());
+        });
     }
 
     @Override public ReceiptSummary pickupReceipt(LinehaulHandover.OpsAccess ops, UUID site, UUID proofId) {

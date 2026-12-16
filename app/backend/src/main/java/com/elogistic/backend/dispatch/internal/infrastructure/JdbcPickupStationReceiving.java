@@ -33,7 +33,7 @@ public final class JdbcPickupStationReceiving implements PickupStationReceiving 
     @Override public Detail detail(OpsAccess clerk, UUID site, UUID proofId) {
         var detail = station.pickupDetail(clerk, site, proofId);
         return new Detail(batch(detail.batch()), detail.parcels().stream()
-                .map(p -> new Item(p.parcel().parcelId(), p.scanId(), p.observedAt())).toList());
+                .map(p -> new Item(p.parcel().parcelId(), p.scanId(), p.observedAt())).toList(), detail.canConfirm());
     }
 
     @Override public Receipt receipt(OpsAccess clerk, UUID site, UUID proofId) {
