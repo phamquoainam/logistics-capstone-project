@@ -363,7 +363,17 @@ test('filters apply once and protected financial and technical widgets are absen
   await expect(page.getByText('Cước chưa thanh toán', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Tình trạng API quản trị', { exact: true })).toHaveCount(0);
   expect(calls.some(v => v.includes('/platform'))).toBe(false);
-  await page.getByRole('button', { name: '7 ngày', exact: true }).click();
+  // Both cohorts render the same KPI. Wait for the actual seven-day response.
+  const [response] = await Promise.all([
+    page.waitForResponse(result => {
+      const url = new URL(result.url());
+      const end = url.searchParams.get('to');
+      return url.origin === origin && url.pathname === '/api/v1/admin/dashboard' && end !== null
+        && url.searchParams.get('from') === daysBefore(end, 6);
+    }),
+    page.getByRole('button', { name: '7 ngày', exact: true }).click(),
+  ]);
+  expect(response.ok()).toBe(true);
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
   expect(calls.filter(v => v.startsWith('/api/v1/admin/dashboard?'))).toHaveLength(2);
 });
