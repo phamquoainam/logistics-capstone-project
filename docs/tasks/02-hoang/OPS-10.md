@@ -152,6 +152,26 @@ V89 đứng riêng vẫn kế thừa quyền đọc và ghi cả bảng từ V21
 - Hàm ghi trả `{replayed, entry}`. PostgreSQL quyết định `replayed` khi đang giữ khóa của nhân viên, trạm và mã lệnh. Lịch sử chỉ lưu `entry`. Danh sách kiện, người thao tác và thời điểm lấy từ bằng chứng gốc.
 - Chỉ xác nhận mới qua đối chiếu đủ tập mới gọi `TrackingWriter.append` với giao dịch đang mở, tham chiếu nội bộ `tracking` (mã sự kiện, đơn, trạm, nhân viên, môi trường, thời điểm) và tập kiện bất biến. Orders phải kiểm lại Booking, Request và tập kiện trước khi ghi. Thiếu bộ ghi hoặc lỗi ghi phải hủy giao dịch. Quét, phát lại và khôi phục không tạo sự kiện. Thiếu ràng buộc hai chiều với Tracking phải chặn xác nhận. [Bản ghép PostgreSQL 18](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7765866872) đã kiểm hai khóa ngoại và quyền Runtime. `TrackingWriter.orders` dùng `PilotHandling.acceptPickup` với đúng request và Station của giao dịch gốc. Workflow phải cung cấp `PickupConfirmation` còn hiệu lực và cấu hình Orders có nguồn Pickup. Chưa nghiệm thu chuỗi Booking, COLLECT và CONFIRM thật.
 
+#### Courier đối chiếu bàn giao sau khi lấy hàng
+
+Theo [CUR05-HANDOVER-READ đã chốt](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7774750562), Hoàng phụ trách [nguồn đọc V90](../../../contracts/pickup-receiving/station-read.sql) trong SOURCE/TEST LOCAL/TEST. Triết phụ trách Dispatch consumer, GET và Mobile. Dùng lại `dispatch.pickup_receiving_read(uuid,uuid,bigint,text,uuid,text,jsonb)`. Giữ luồng Courier riêng với các lệnh của nhân viên trạm.
+
+| Chế độ | Điều kiện | Biên nhận |
+|---|---|---|
+| `COURIER_PENDING` | Đã ghi nhận COLLECT của chính Courier, đủ tập kiện thuộc phân công, từng kiện vẫn do Courier giữ ở v1. Trạm quét một phần vẫn thuộc danh sách này. | `receiptId` và `receivedAt` đều null. |
+| `COURIER_RECEIVED` | Biên nhận trạm khớp với lần lấy, trạm, Courier, lần chuyển `PICKUP_STATION_RECEIVING` và đủ tập kiện v1 → v2. | Trả mã và giờ nhận gốc. Kiện chuyển đi sau đó vẫn giữ lịch sử này. |
+
+- Chỉ phiên Courier còn hiệu lực với `SITE_READ` và `PICKUP_TASK_READ` hữu hạn tại đúng Station gốc. Kiểm lại phiên, phiên bản trạm và các quyền sau truy vấn. Consumer kiểm lại quyền trên cùng giao dịch đến khi commit. Không dùng quyền xác nhận của trạm, không cấp thêm EXECUTE hoặc truy cập bảng riêng.
+- Mỗi lần đọc một chế độ tại một trạm. Đầu vào đúng `{after,limit}` với `after` là UUID phân công hoặc null, `limit` từ 1 đến 50. Kết quả `{items,nextAfter}` sắp theo UUID PostgreSQL tăng dần, trang kế tiếp loại trừ chính mốc. Không có trang kế tiếp thì `nextAfter` là null.
+- Mỗi dòng chỉ gồm `assignmentId`, `assignmentVersion`, `stationId`, `parcelIds`, `collectedAt`, `receiptId` và `receivedAt`. Trạng thái do chế độ đọc xác định. Không trả địa chỉ, mã bằng chứng, khóa lệnh, nhân viên hay lịch sử quét. Nếu đối chiếu thất bại, dừng cả trang. Consumer không biến lỗi thành danh sách rỗng hoặc tự xác nhận nhận hàng.
+
+| Tình huống kiểm thử | Kết quả bắt buộc |
+|---|---|
+| Hai kiện đã lấy, Station chưa nhận hoặc mới quét một | PENDING trả đúng hai kiện, RECEIVED rỗng. Phân công đã bị thay và Courier khác không thấy lô này. |
+| Station nhận đủ, phát lại cùng khóa | PENDING rỗng, RECEIVED trả cùng mã biên nhận và thời gian. Không ghi thêm movement hoặc sự kiện. |
+| Đổi quyền Workforce | Phiên trước khi đổi bị từ chối. Đăng nhập lại còn quyền đọc nhưng không có `PICKUP_CONFIRM` vẫn đọc được. Mất `PICKUP_TASK_READ` thì cả hai chế độ bị từ chối. |
+| Sai trạm, sai loại phiên, sai cursor, thêm khóa ngoài hợp đồng | Dừng đọc. Không trả các trường riêng của nhân viên trạm. |
+
 #### Luồng nhận hàng của nhân viên trạm
 
 [Workflow](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupReceivingWorkflow.java) nhận ngữ cảnh do `OperationalStaffAdmission.execute` phát hành. [Cổng nội bộ của Dispatch](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/PickupStationReceiving.java) chỉ trả thông tin để thao tác tại trạm. [Bộ nối JDBC](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupStationReceiving.java) lấy nhân viên từ phiên và tái sử dụng các lệnh, truy vấn và biên nhận đã có.
@@ -238,6 +258,8 @@ Ngày 16/12/2026, 64 kiểm thử Maven và 3 kiểm thử danh mục CI đạt.
 [Tra danh sách theo Station](https://github.com/phamquoainam/logistics-capstone-project/commit/93c5b6584b47c308e4bf7c97a8fd44e783a0892b) bổ sung riêng GET tại đường dẫn gốc của danh sách theo [bàn giao của Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7770323514). Dùng `operationsRequest` để đọc JSON. Triết kiểm tra query và quyền `SITE_READ` cùng `PICKUP_ASSIGNMENT_READ` tại Station, không yêu cầu quyền ghi. Chỉ hiển thị yêu cầu còn mở chưa phân công khi Orders và Dispatch cùng xác nhận. Kiểm thử sau thay đổi này đạt 8/8 Java và 21/21 Web, TypeScript và ESLint đạt. Các bộ kiểm thử có ca trùng. Chưa xác minh controller danh sách hay giao diện trên dữ liệu thật.
 
 #### Nhận hàng lấy tận nơi trên Web Operations
+
+[Khôi phục bằng bàn phím](../../../app/frontend/web/ui-unit-tests/pickup-receiving.spec.ts) giữ tiêu điểm ở nút tra cứu lệnh gốc khi mất phản hồi, kể cả khi rời trang và quay lại. Nếu quét đủ, tiêu điểm chuyển đến tiêu đề tiến độ. Nhấn Enter thêm lần nữa không xác nhận nhận hàng. Người vận hành chủ động chuyển đến nút xác nhận sau khi kiểm đủ kiện.
 
 [Mã nguồn Web](https://github.com/phamquoainam/logistics-capstone-project/commit/fc8e6fe220ea27297132db2fcf4803d52ae3e894) dùng lại phiên Staff, danh sách trạm, bộ quét và điều hướng Operations. Trong bản dựng customer, menu **Nhận hàng lấy tận nơi** và đường dẫn `/ops/pickup-receiving` chỉ xuất hiện khi `VITE_PICKUP_RECEIVING_ENABLED=true`. Mặc định tắt. Cấu hình Web không cấp quyền hoặc bật dịch vụ.
 
