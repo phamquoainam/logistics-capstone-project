@@ -82,20 +82,32 @@ final class PickupRequestView implements View {
         }
     }
 
+    <T> T courierSummary(Ref assignment, Function<Snapshot, T> projection) {
+        return withOpenAssignment(assignment, "PICKUP_REQUEST_UNAVAILABLE",
+                (locked, proof) -> projection.apply(locked));
+    }
+
     <T> T courierDetail(Ref assignment, Function<Snapshot, PickupAddress> source,
                         BiFunction<Snapshot, PickupAddress, T> projection) {
+        return withOpenAssignment(assignment, "PICKUP_ADDRESS_UNAVAILABLE", (locked, proof) -> {
+            var address = source.apply(locked);
+            if (address == null) throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
+            requireCurrent(resource);
+            proof.requireOpenAssignment(resource, assignment, locked);
+            return projection.apply(locked, address);
+        });
+    }
+
+    private <T> T withOpenAssignment(Ref assignment, String unavailable,
+                                    BiFunction<Snapshot, CourierDetailAccess, T> projection) {
         requireCurrent(resource);
         if (purpose != Purpose.COURIER_DETAIL || !(access instanceof CourierDetailAccess detail)
                 || !(result instanceof Current current) || assignment == null)
-            throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
+            throw new IllegalStateException(unavailable);
         Snapshot locked = current.snapshot();
         detail.requireOpenAssignment(resource, assignment, locked);
         requireCurrent(resource);
-        var address = source.apply(locked);
-        if (address == null) throw new IllegalStateException("PICKUP_ADDRESS_UNAVAILABLE");
-        requireCurrent(resource);
-        detail.requireOpenAssignment(resource, assignment, locked);
-        T response = projection.apply(locked, address);
+        T response = projection.apply(locked, detail);
         requireCurrent(resource);
         detail.requireOpenAssignment(resource, assignment, locked);
         return response;

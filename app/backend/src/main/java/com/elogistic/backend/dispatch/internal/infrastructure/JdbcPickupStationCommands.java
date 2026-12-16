@@ -51,6 +51,10 @@ public final class JdbcPickupStationCommands implements CourierPickupReads, Cour
         task = new JdbcPickupTask(source, environment, stations, orders, policy);
     }
 
+    @Override public Page list(DeliveryAssignments.CourierAccess access, UUID after, int limit) {
+        return task.list(access, after, limit);
+    }
+
     @Override public Detail detail(DeliveryAssignments.CourierAccess access, UUID assignmentId) {
         return task.detail(access, assignmentId);
     }

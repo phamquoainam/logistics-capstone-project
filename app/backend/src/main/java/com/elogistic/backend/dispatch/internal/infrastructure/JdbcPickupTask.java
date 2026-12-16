@@ -57,17 +57,130 @@ public final class JdbcPickupTask implements CourierPickupReads {
 
     /** Resolve only a routing locator owned by the current identity. No Orders read or disclosure here. */
     Locator locate(CourierAccess access, UUID id) {
-        version();
-        if (access == null || id == null || !TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.isSynchronizationActive()
-                || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
-                || holder.isRollbackOnly()) throw new ScopeChanged();
-        access.requireCurrent(holder);
+        if (id == null) throw new ScopeChanged();
+        var holder = bound(access);
         var actor = access.accountId();
         var locator = find(actor, id);
         access.requireCurrent(holder);
         locator.require(access.accountId(), locator.assignment(), locator);
         return locator;
+    }
+
+    private ConnectionHolder bound(CourierAccess access) {
+        version();
+        if (access == null || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()
+                || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
+                || holder.isRollbackOnly()) throw new ScopeChanged();
+        access.requireCurrent(holder);
+        return holder;
+    }
+
+    @Override public Page list(CourierAccess access, UUID after, int limit) {
+        if (limit < 1 || limit > 50 || new UUID(0, 0).equals(after)) throw new IllegalArgumentException();
+        var expected = version();
+        var holder = bound(access);
+        var actor = access.accountId();
+        var sites = taskSites(actor);
+        if (sites.isEmpty()) throw new ScopeChanged();
+        // Locate sites only. The Station issuer owns admission, the Network locks and
+        // the private grant check at commit, including when the page has no rows.
+        for (var site : sites) {
+            stations.pickupTask(access, site.id(), Operation.PICKUP_TASK_READ, (resource, account, scope) -> {
+                if (resource != holder || !actor.equals(account)) throw new ScopeChanged();
+                scope.require(Operation.PICKUP_TASK_READ, actor, site.id(), site.version());
+                return null;
+            });
+        }
+        if (!sites.equals(taskSites(actor))) throw new ScopeChanged();
+        var window = candidates(actor, sites, after, limit);
+        var page = project(window, after, limit, row -> summary(access, row));
+        access.requireCurrent(holder);
+        if (!actor.equals(access.accountId())) throw new ScopeChanged();
+        Runnable verify = () -> {
+            if (TransactionSynchronizationManager.getResource(source) != holder || holder.isRollbackOnly()
+                    || !expected.equals(version()) || !sites.equals(taskSites(actor))
+                    || !window.equals(candidates(actor, sites, after, limit))) throw new ScopeChanged();
+        };
+        verify.run();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                if (readOnly) throw new ScopeChanged();
+                verify.run();
+            }
+        });
+        return page;
+    }
+
+    private List<Ref> taskSites(UUID actor) {
+        return jdbc.query("""
+                WITH t AS MATERIALIZED (SELECT clock_timestamp() AS at_time)
+                SELECT s.id, v.version FROM t CROSS JOIN dispatch.carrier_site s
+                  JOIN dispatch.carrier_site_version v ON v.site_id=s.id
+                  JOIN dispatch.operational_site_assignment g ON g.site_id=s.id
+                 WHERE s.type='STATION' AND v.environment=? AND v.state='ACTIVE'
+                   AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x
+                                   WHERE x.site_id=s.id AND x.effective_from<=t.at_time)
+                   AND (v.effective_to IS NULL OR t.at_time<v.effective_to)
+                   AND 'SITE_READ'=ANY(v.capabilities)
+                   AND g.account_id=? AND g.state='ACTIVE' AND g.effective_from<=t.at_time AND t.at_time<g.effective_to
+                   AND g.permission IN ('SITE_READ','PICKUP_TASK_READ')
+                 GROUP BY s.id,v.version HAVING count(DISTINCT g.permission)=2 ORDER BY s.id
+                """, (r,n) -> new Ref(r.getObject(1, UUID.class), r.getLong(2)), environment, actor);
+    }
+
+    record Candidate(Ref assignment, Ref station) {}
+
+    private List<Candidate> candidates(UUID actor, List<Ref> sites, UUID after, int limit) {
+        var allowed = sites.stream().map(s -> s.id().toString()).collect(java.util.stream.Collectors.joining(",", "{", "}"));
+        return jdbc.query("""
+                SELECT a.assignment_id,a.assignment_version,a.station_id,a.station_version
+                  FROM dispatch.pickup_assignment a
+                 WHERE a.kind='ASSIGN' AND a.courier_id=? AND a.station_id=ANY(?::uuid[])
+                   AND a.xmin<>pg_current_xact_id()::xid AND (?::uuid IS NULL OR a.assignment_id>?::uuid)
+                   AND NOT EXISTS (SELECT FROM dispatch.pickup_attempt p WHERE p.assignment_id=a.assignment_id
+                                    AND p.kind IN ('COLLECT','FAIL'))
+                   AND NOT EXISTS (SELECT FROM dispatch.pilot_custody c WHERE c.shipment_id=a.shipment_id)
+                 ORDER BY a.assignment_id LIMIT ?
+                """, (r,n) -> new Candidate(new Ref(r.getObject(1, UUID.class), r.getLong(2)),
+                        new Ref(r.getObject(3, UUID.class), r.getLong(4))), actor, allowed, after, after, limit + 1);
+    }
+
+    static Page project(List<Candidate> window, UUID after, int limit, java.util.function.Function<Candidate,Summary> resolve) {
+        if (limit < 1 || limit > 50 || window.size() > limit + 1) throw new IllegalStateException("PICKUP_PAGE_INVALID");
+        var rows = new ArrayList<Summary>();
+        for (var row : window) {
+            var item = resolve.apply(row);
+            if (item == null || !row.assignment.equals(item.assignment()) || !row.station.id().equals(item.stationId()))
+                throw new ScopeChanged();
+            rows.add(item);
+        }
+        if (rows.size() > limit && rows.get(limit).assignment().id().toString()
+                .compareTo(rows.get(limit - 1).assignment().id().toString()) <= 0)
+            throw new IllegalStateException("PICKUP_PAGE_INVALID");
+        var page = new Page(rows.subList(0, Math.min(limit, rows.size())),
+                rows.size() > limit ? rows.get(limit - 1).assignment().id() : null);
+        page.verify(after, limit);
+        return page;
+    }
+
+    private Summary summary(CourierAccess access, Candidate row) {
+        var locator = locate(access, row.assignment.id());
+        if (!locator.station.equals(row.station) || !locator.assignment.equals(row.assignment)) throw new ScopeChanged();
+        return stations.pickupTask(access, row.station.id(), Operation.PICKUP_TASK_READ, (resource, actor, scope) -> {
+            var gate = new DetailGate(resource, access, actor, scope, locator);
+            gate.check(resource);
+            locator.require(actor, row.assignment, find(actor, row.assignment.id()));
+            var result = orders.currentForCourierSummary(gate, locator.request, locator.assignment, locked -> {
+                gate.check(resource);
+                if (gate.projected || !locked.equals(gate.snapshot)) throw new ScopeChanged();
+                gate.projected = true;
+                return new Summary(row.assignment, row.station.id(), locked.slot(), locked.parcels().size());
+            });
+            gate.check(resource);
+            if (result == null || !gate.projected) throw new ScopeChanged();
+            return result;
+        });
     }
 
     private Locator find(UUID actor, UUID id) {

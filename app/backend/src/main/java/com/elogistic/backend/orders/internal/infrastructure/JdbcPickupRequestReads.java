@@ -116,6 +116,13 @@ public final class JdbcPickupRequestReads implements PickupRequestReads {
         return read(access, request, Purpose.RECEIVING, projection);
     }
 
+    @Override public <T> T currentForCourierSummary(CourierDetailAccess access, Ref request, Ref assignment,
+                                                    Function<Snapshot, T> projection) {
+        Objects.requireNonNull(projection);
+        return read(access, request, Purpose.COURIER_DETAIL,
+                view -> view.courierSummary(assignment, projection));
+    }
+
     @Override public <T> T currentForCourierDetail(CourierDetailAccess access, Ref request, Ref assignment,
                                                    BiFunction<Snapshot, PickupAddress, T> projection) {
         Objects.requireNonNull(projection);

@@ -161,6 +161,8 @@ public final class PickupRequestLockPostgresCases {
                     }));
         }
         transaction.executeWithoutResult(status -> {
+            // No genuine Station grants: never report an authoritative empty inbox.
+            assertThrows(ScopeChanged.class, () -> commands.list(caller, null, 25));
             assertThrows(NotFound.class, () -> commands.detail(caller, assignment.id()));
             assertThrows(NotFound.class, () -> commands.lookup(caller, assignment.id(), key));
             assertThrows(NotFound.class, () -> commands.execute(caller, assignment, key, new Fail(Reason.INACCESSIBLE)));

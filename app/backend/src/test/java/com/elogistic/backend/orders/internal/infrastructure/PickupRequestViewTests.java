@@ -63,6 +63,27 @@ class PickupRequestViewTests {
                 result, this::checkSource, () -> fail("No history lookup"), consumer);
     }
 
+    @Test void courierSummaryRequiresTheSameLiveAssignmentWithoutLoadingAnAddress() {
+        var result = projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierSummary(assignment, s -> {
+                    assertSame(snapshot, s);
+                    return v;
+                }));
+        assertThrows(IllegalStateException.class, () -> result.courierSummary(assignment, s -> fail()));
+        assertThrows(IllegalStateException.class, () -> projectDetail(access(Purpose.COURIER_DETAIL),
+                Purpose.COURIER_DETAIL, current, v -> v.courierSummary(assignment, s -> fail())));
+        assertThrows(IllegalStateException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL,
+                Unavailable.STALE, v -> v.courierSummary(assignment, s -> fail())));
+        for (Ref other : List.of(ref(), new Ref(assignment.id(), assignment.version()+1)))
+            assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                    v -> v.courierSummary(other, s -> fail())));
+        assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierSummary(assignment, s -> { closed = true; return s.slot(); })));
+        closed = false;
+        assertThrows(SecurityException.class, () -> projectDetail(detail, Purpose.COURIER_DETAIL, current,
+                v -> v.courierSummary(assignment, s -> { revoked = true; return s.slot(); })));
+    }
+
     @Test void courierDetailBindsOpenAssignmentAndRechecksBeforeReturning() {
         var result = projectDetail(detail, Purpose.COURIER_DETAIL, current, view ->
                 view.courierDetail(assignment, selected -> {

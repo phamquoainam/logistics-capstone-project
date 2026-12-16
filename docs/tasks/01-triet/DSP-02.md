@@ -111,6 +111,18 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Đăng ký lịch sử phân công cho Booking
+
+Triết phụ trách Dispatch V89. `PickupAssignmentHistoryConfiguration` cung cấp một
+`PickupAssignmentHistory.Factory` cho giao dịch của Booking khi có đủ profile
+`customer`, `identity`, `postgres` và `shipping.pilot.pickup-enabled=true`.
+Mặc định tắt. Cần SANDBOX, `shipping.pilot.environment` trùng
+`identity.admin-dashboard.environment` trong LOCAL/TEST và phiên bản
+`shipping.pilot.pickup-policy-version` tường minh. Pricing của Nam kiểm tra biểu phí.
+Khi cấu hình thay đổi, lịch sử từ chối ghi hoặc hủy giao dịch trước commit.
+Mỗi BOOK gồm đúng các kiện của revision đầu tiên và chưa tạo ASSIGN hay custody.
+Việc bật lệnh Courier và nhận tại Station có điều kiện riêng.
+
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Pickup assignment
 - pickup pool

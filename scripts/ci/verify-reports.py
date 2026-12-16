@@ -1942,6 +1942,7 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
     'loadRejectsIncompleteOrReorderedSourceAndDuplicateRevision',
     'loadChecksCompleteScopeEvenWhenEmptyAndRechecksRevocation',
     'loadCannotMixCourierOrStationOrEscapeChangedPolicy',
+    'courierSummaryRequiresTheSameLiveAssignmentWithoutLoadingAnAddress',
     'courierDetailBindsOpenAssignmentAndRechecksBeforeReturning',
     'courierDetailRejectsMissingProofWrongPurposeAndClosedAssignment',
     'courierDetailDeniesLateClosureAndIncompleteSources',
@@ -2202,6 +2203,13 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupCourierCapacityTests'] = [
     'immutablePriorWorkCannotBeHiddenReassignedOrCountedAsAnEmptySchedule',
     'workOutsideTheIntervalDoesNotConsumeItsCapacity',
 ]
+REQUIRED[BASE + 'dispatch.internal.PickupAssignmentHistoryConfigurationTests'] = [
+    'missingSwitchOrRequiredProfileDoesNotRegisterHistory',
+    'exactlyOneHistoryFactoryWithoutStationOrCourierCommands',
+    'invalidOrAmbiguousDeploymentFailsBeforeDatabaseAccess',
+    'changedPolicyOrEnvironmentRevokesExistingHistory',
+]
+
 REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
     'listUsesCurrentCourierWithoutAddressOrShipmentAndRechecksLateRollback',
     'listRejectsForgedScopeDuplicateParametersAndInvalidCursors',
@@ -2218,6 +2226,8 @@ REQUIRED[BASE + 'workflow.internal.web.CourierPickupHttpTests'] = [
     'wrongReceiptAndLateRollbackNeverReportSuccess',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupStationCommandsTests'] = [
+    'listVerifiesLookaheadButOnlyReturnsAuthorizedPageAndCursor',
+    'listCannotSkipForeignOrInvalidRowsIncludingTheLookahead',
     'rescheduledActionRetainsFirstBookingButUsesCurrentStationAndSlot',
     'wrongRevisionStationCancellationOrUnavailableNeverReadsTheHistoryAnchor',
     'substitutedAnchorOrLateRevocationCannotIssueAnAssignment',

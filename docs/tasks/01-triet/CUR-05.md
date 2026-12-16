@@ -109,6 +109,16 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Danh sách Pickup từ Dispatch
+
+Triết nối `JdbcPickupTask.list` với `currentForCourierSummary` của Nam
+(PR218, `638dff27`). Lọc theo Courier và Station còn quyền trước khi phân trang.
+Loại các nhiệm vụ có COLLECT, FAIL hoặc đã ghi người giữ kiện. Kiểm tra cả dòng
+kế tiếp trước khi cấp con trỏ và đối chiếu lại phạm vi, phiên bản chính sách,
+danh sách ngay trước commit. Danh sách không đọc địa chỉ từ Booking.
+Thiếu quyền không trả danh sách rỗng. Dòng lặp ở ranh giới trang là lỗi dữ liệu.
+Chưa nghiệm thu danh sách có phân công thật trên thiết bị.
+
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Pickup attempt
 - scan

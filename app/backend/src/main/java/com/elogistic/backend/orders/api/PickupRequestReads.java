@@ -138,13 +138,19 @@ public interface PickupRequestReads {
     }
 
     /**
-     * Dispatch-issued detail proof only. Require current Native session, SITE_READ and
+     * Dispatch-issued proof for the assigned Courier summary and detail only. Require current Native session, SITE_READ and
      * PICKUP_TASK_READ at this Station. Lock and verify the exact current assignment,
      * its Courier, request and full load. Deny after COLLECT or FAIL. The issuer retains
      * its private assignment and authority checks through transaction completion.
      */
     interface CourierDetailAccess extends Access {
         void requireOpenAssignment(Object resource, Ref assignment, Snapshot locked);
+    }
+
+    /** Same open-assignment proof as detail. Map to list metadata only, never serialize Snapshot. */
+    default <T> T currentForCourierSummary(CourierDetailAccess access, Ref request, Ref assignment,
+                                          Function<Snapshot, T> projection) {
+        throw new IllegalStateException("PICKUP_REQUEST_UNAVAILABLE");
     }
 
     /** No address for listing, scans, command recovery, Station or Dispatcher. */

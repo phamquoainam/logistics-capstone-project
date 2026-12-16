@@ -5,6 +5,8 @@ import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupStationCommands.Load;
 import com.elogistic.backend.dispatch.api.CourierPickupReads.Detail;
 import com.elogistic.backend.dispatch.api.CourierPickupReads.Parcel;
+import com.elogistic.backend.dispatch.api.CourierPickupReads.Summary;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupTask.Candidate;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupTask.Locator;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
@@ -51,6 +53,37 @@ class JdbcPickupStationCommandsTests {
         public Result result() { return value; }
         public Current originalBooking(Object physical) { requireCurrent(physical); reads++; return anchor; }
         Load resolve() { return Load.resolve(this, resource, site, revision); }
+    }
+
+    @Test void listVerifiesLookaheadButOnlyReturnsAuthorizedPageAndCursor() {
+        var rows = java.util.stream.IntStream.rangeClosed(1, 51)
+                .mapToObj(i -> new Candidate(new Ref(new UUID(0, i), 1), site)).toList();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var page = JdbcPickupTask.project(rows, null, 50, row -> {
+            calls.incrementAndGet();
+            return new Summary(row.assignment(), site.id(), locked.slot(), 2);
+        });
+        assertEquals(51, calls.get());
+        assertEquals(50, page.items().size());
+        assertEquals(rows.get(49).assignment().id(), page.nextAfter());
+        var end = JdbcPickupTask.project(List.of(rows.getLast()), page.nextAfter(), 50,
+                row -> new Summary(row.assignment(), site.id(), locked.slot(), 2));
+        assertNull(end.nextAfter());
+        assertEquals(1, end.items().size());
+        assertTrue(JdbcPickupTask.project(List.of(), null, 1, row -> fail()).items().isEmpty());
+    }
+
+    @Test void listCannotSkipForeignOrInvalidRowsIncludingTheLookahead() {
+        var first = new Candidate(new Ref(new UUID(0, 1), 1), site);
+        var last = new Candidate(new Ref(new UUID(0, 2), 1), site);
+        var rows = List.of(first,last);
+        var valid = new Summary(first.assignment(), site.id(), locked.slot(), 2);
+        assertThrows(ScopeChanged.class, () -> JdbcPickupTask.project(rows, null, 1, row -> valid));
+        assertThrows(ScopeChanged.class, () -> JdbcPickupTask.project(rows, null, 1,
+                row -> row == first ? valid : new Summary(last.assignment(), randomUUID(), locked.slot(), 2)));
+        assertThrows(IllegalStateException.class, () -> JdbcPickupTask.project(List.of(first,first), null, 1, row -> valid));
+        assertThrows(IllegalStateException.class, () -> JdbcPickupTask.project(List.of(first), first.assignment().id(),
+                1, row -> valid));
     }
 
     @Test void rescheduledActionRetainsFirstBookingButUsesCurrentStationAndSlot() {
