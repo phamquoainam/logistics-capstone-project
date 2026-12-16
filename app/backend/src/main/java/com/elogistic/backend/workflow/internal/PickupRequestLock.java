@@ -78,10 +78,15 @@ final class PickupRequestLock {
 
     PickupAssignmentHistory history(PickupAssignmentHistory.Factory factory, PickupRequestReads.Current original) {
         requireCurrent(holder, original.snapshot().request().id(), Mode.CHANGE);
-        return factory.bind(original, id -> {
+        return factory.bind(original, exclusive());
+    }
+
+    PickupAssignmentHistory.Exclusive exclusive() {
+        requireCurrent(holder, request, Mode.CHANGE);
+        return id -> {
             requireCurrent(holder, id, Mode.CHANGE);
             return holder;
-        });
+        };
     }
 
     private boolean held(String expected) {

@@ -1776,6 +1776,7 @@ REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += [
     'pickupRequestLockSharesReadsAndDeniesUpgrades',
     'pickupRequestLockRejectsWrongContextAndIsolation',
     'pickupRequestLockRequiresExplicitHistoryThroughCommit',
+    'pickupAssignmentCommandRequiresSourceAndRetainsActorKey',
     'pickupRequestLockChecksRollbackAndSavepointLoss',
 ]
 REQUIRED[BASE + 'workflow.internal.web.ShipmentNoticesHttpTests'] = [
@@ -2062,6 +2063,10 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
     'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
 ]
 
+REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupAssignmentsTests'] = [
+    'itemOrderIsCanonicalButMissingOrSubstitutedParcelsConflict',
+    'commandBindsDispatcherEnvironmentCourierAndEachSelectedRevision',
+]
 REQUIRED[BASE + 'dispatch.internal.domain.FirstPickupAssignmentTests'] = [
     'lostResponseReturnsTheOriginalAssignmentWithoutReopeningThePool',
     'changedCourierActorOrLoadCannotReuseTheOriginalKey',

@@ -40,6 +40,10 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
     }
 
     @Override public PickupAssignmentHistory bind(Current original, PickupAssignmentHistory.Exclusive exclusive) {
+        return new LockedPickupHistory(open(original, exclusive));
+    }
+
+    Ledger open(Current original, PickupAssignmentHistory.Exclusive exclusive) {
         if (original == null || original.snapshot().request().version() != 1 || exclusive == null
                 || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
@@ -54,10 +58,10 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
                 ledger.requireLocked(id);
             }
         });
-        return new LockedPickupHistory(ledger);
+        return ledger;
     }
 
-    private final class Ledger implements LockedPickupHistory.Ledger {
+    final class Ledger implements LockedPickupHistory.Ledger {
         private final Snapshot initial;
         private final PickupAssignmentHistory.Exclusive exclusive;
         private final ConnectionHolder holder;
@@ -95,6 +99,12 @@ public final class JdbcPickupAssignmentHistory implements PickupAssignmentHistor
                     VALUES (?, 'BOOK', ?, 1, ?, ?, ?)
                     """, entry, requestId, booked.booking().shipmentId(), booked.station().id(), booked.station().version());
             if (inserted != 1) throw unavailable();
+            insertItems(entry, booked);
+        }
+
+        void insertItems(UUID entry, Snapshot booked) {
+            var requestId = booked.request().id();
+            requireLocked(requestId);
             for (var parcel : booked.parcels()) {
                 if (jdbc.update("""
                         INSERT INTO dispatch.pickup_assignment_item(entry_id,parcel_id,shipment_id) VALUES (?,?,?)

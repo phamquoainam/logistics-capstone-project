@@ -129,6 +129,14 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
 
 
+### Ghi và đối soát phân công đầu tiên · 16/12/2026
+
+Triết · LOCAL/TEST · SOURCE/TEST. [JdbcPickupAssignments](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupAssignments.java) dùng khóa CHANGE của Workflow và [lịch sử Booking](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7762913792). Khóa lệnh theo Dispatcher và khóa idempotency trên mọi trạm. Chỉ ghi sau khi kiểm quyền, nguồn non-COD, điều kiện trạm, Courier, khung giờ và từng kiện. Ghi ASSIGN cùng các dòng kiện, đối chiếu biên nhận trước khi trả về và kiểm lại trước commit. Không chuyển custody.
+
+Khi mất phản hồi, đọc lại bằng khóa gốc. Kiểm dấu vân tay của toàn bộ lựa chọn đã chuẩn hóa, bao gồm các phiên bản và tập kiện. Thay đổi thứ tự kiện không đổi nội dung lệnh. Thiếu mốc Booking trả UNAVAILABLE, kể cả khi chưa tìm thấy biên nhận.
+
+PR144 đạt 122/122 ca đã chọn, gồm 6 ca PostgreSQL và 24 ca kiến trúc. Cây ghép [Orders 09c05467](https://github.com/phamquoainam/logistics-capstone-project/commit/09c054672c891498ab8c494d88c0c99e7b0af24c) đạt 121/121, gồm cả kiểm từ chối khi thiếu nguồn từ V88. Hai tập chồng lấp. [Kiểm khóa](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupRequestLockPostgresCases.java) dùng hai kết nối độc lập, kiểm không giữ khóa khi bị từ chối, cùng người và khóa phải đợi, tách người hoặc khóa và giải phóng sau rollback. Chưa có đăng ký runtime, chưa chứng minh INSERT thành công từ Booking thật. Cần ghép nguồn quyền Dispatcher, Coverage, lịch Courier và xác nhận biên nhận qua API khi tranh chấp với hủy hoặc đổi lịch.
+
 ### Lịch sử Pickup trên PostgreSQL · 16/12/2026
 
 Triết · LOCAL/TEST · SOURCE/TEST. [JdbcPickupAssignmentHistory](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupAssignmentHistory.java) ghi mốc BOOK và từng kiện bằng cùng kết nối của Workflow. Dùng PickupRequestLock.history với khóa CHANGE và bản gốc đã xác minh từ Orders ở revision 1. Sau đổi lịch vẫn truyền bản gốc khi mở lịch sử, đối chiếu với yêu cầu hiện hành khi đọc. Thiếu mốc hoặc thiếu bất kỳ kiện nào trả UNAVAILABLE. Không cho phép suy ra chưa phân công từ tập rỗng.

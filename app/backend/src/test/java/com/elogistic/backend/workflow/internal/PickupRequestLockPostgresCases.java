@@ -1,6 +1,12 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
+import com.elogistic.backend.dispatch.api.CarrierNetworkReads.SiteDetail;
+import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Choice;
+import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Missing;
+import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.Availability;
+import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.Coverage;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupAssignments;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupAssignmentHistory;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
@@ -168,6 +174,61 @@ public final class PickupRequestLockPostgresCases {
         assertEquals("PICKUP_HISTORY_UNAVAILABLE", changed.getMessage());
         assertEquals(0, probe.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE request_id=?",
                 Integer.class, request));
+    }
+
+    /** Two independent runtime connections, no manufactured Booking, receipt or assignment. */
+    public void assignmentCommandRequiresSourceAndRetainsActorKey() {
+        var shipment = UUID.randomUUID();
+        var station = new Ref(UUID.randomUUID(), 1);
+        var slot = new Slot(new Ref(UUID.randomUUID(), 1), java.time.Instant.EPOCH,
+                java.time.Instant.EPOCH.plusSeconds(60), java.time.ZoneOffset.UTC);
+        var input = new Snapshot(new Ref(request, 1), new Booking(new Ref(UUID.randomUUID(), 1),
+                UUID.randomUUID(), shipment), new Ref(UUID.randomUUID(), 1), station, slot,
+                java.util.List.of(new Binding(UUID.randomUUID(), shipment)));
+        var locator = new Current(input, input.booking(), input.parcels());
+        var choice = new Choice(UUID.randomUUID(), station.id(), UUID.randomUUID(), input);
+        var key = UUID.randomUUID();
+        var wrong = new Choice(UUID.randomUUID(), station.id(), choice.courier(), input);
+        var writer = new JdbcPickupAssignments(source, "TEST", () -> java.util.Optional.of("isolated"));
+        var access = new JdbcPickupAssignments.Admission() {
+            public void requireDispatcher(Object actual, String environment, Choice target) {
+                assertSame(resource(), actual);
+                assertEquals("TEST", environment);
+                if (!choice.equals(target)) throw new IllegalStateException("DENIED");
+            }
+            public void requireCurrent(Object actual, Purpose purpose, Ref ref, UUID siteId) {
+                assertSame(resource(), actual);
+                assertEquals(Purpose.ASSIGNMENT, purpose);
+                assertEquals(input.request(), ref);
+                assertEquals(station.id(), siteId);
+            }
+            public boolean verifiedNonCodPickup(Object actual, Choice target) { return fail("no source"); }
+            public Coverage currentCoverage(Object actual, Choice target) { return fail("no source"); }
+            public Availability currentCourier(Object actual, Choice target) { return fail("no source"); }
+            public SiteDetail currentStation(Object actual, Choice target) { return fail("no source"); }
+        };
+        transaction.executeWithoutResult(status -> {
+            var exclusive = PickupRequestLock.acquire(source, resource(), request, CHANGE).exclusive();
+            assertEquals("DENIED", assertThrows(IllegalStateException.class,
+                    () -> writer.recover(locator, exclusive, access, key, wrong)).getMessage());
+            assertTrue(commandAvailable(wrong.dispatcher(), key));
+            assertEquals(Missing.UNAVAILABLE, writer.recover(locator, exclusive, access, key, choice));
+            assertFalse(commandAvailable(choice.dispatcher(), key));
+            assertTrue(commandAvailable(choice.dispatcher(), UUID.randomUUID()));
+            assertTrue(commandAvailable(wrong.dispatcher(), key));
+            assertEquals("PICKUP_ASSIGNMENT_UNAVAILABLE", assertThrows(IllegalStateException.class,
+                    () -> writer.submit(null, locator, exclusive, access, key, choice)).getMessage());
+            status.setRollbackOnly();
+        });
+        assertTrue(commandAvailable(choice.dispatcher(), key));
+        assertEquals(0, probe.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE operation_key=?",
+                Integer.class, key));
+    }
+
+    private boolean commandAvailable(UUID dispatcher, UUID key) {
+        return Boolean.TRUE.equals(probe.queryForObject(
+                "SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?::text,0))",
+                Boolean.class, "dispatch.pickup_assignment_command/v1:" + dispatcher + ":" + key));
     }
 
     public void checksRollbackAndSavepointLoss() {
