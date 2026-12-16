@@ -130,6 +130,12 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 Đã ghép [kiểm mã gốc trong callback của Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7758434896). Trạm kiểm mã quét thực tế của từng kiện bằng quyền RECEIVING. Mã thiếu, thay đổi hoặc tráo giữa hai kiện không thể xác nhận. Lúc Courier lấy hàng dùng quyền COLLECTION riêng.
 
+### Nguồn bằng chứng V89 và bàn giao OPS-10
+
+Triết · 16/12 · LOCAL/TEST · SOURCE/TEST. [V89](../../../app/backend/src/main/resources/db/migration/V89__pickup_assignment_and_collection.sql) liên kết từng lượt quét với đúng Parcel, Shipment, phân công, phiên bản và lần lấy. Kiểm mã băm theo nhãn gốc, chặn dùng nhãn của kiện khác. Khi thành công phải có đủ bằng chứng và người giữ Courier v1 trong cùng giao dịch. Không tạo bằng chứng nhận thành công cho lần lấy thất bại.
+
+[Hợp đồng với Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7762156365) giữ trạm gốc và hai tham chiếu Pickup bất biến. Chỉ V90 xử lý nhận vào Station. [NET-0064](https://github.com/phamquoainam/logistics-capstone-project/blob/70b5fd1b14e4bd2188b9e56c62cf1ea6380cc39d/docs/runbooks/roles-demo.md) cần cả quyền xem và xác nhận cùng SITE_READ tại VT-1. Chưa có quyền trên target hoặc bằng chứng thực nhận từ Android.
+
 ### Xác nhận thực nhận theo kiện
 
 [PickupCollection](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/PickupCollection.java) kiểm lệnh mới sau khi xử lý biên nhận theo khóa gốc. Trong currentForCollection, chỉ kiểm mã gốc bằng [Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7758079879) cho đúng cặp Shipment và Parcel đã phân công. Dùng giờ máy chủ từ đầu khung giờ đến trước thời điểm kết thúc. Từng lượt quét phải thuộc cùng Courier, trạm, phiên bản yêu cầu, phân công và lần lấy.
@@ -148,13 +154,13 @@ PickupCollection.submit tra lịch sử theo khóa gốc trước khi xét thao 
 
 Sau khi mở lại, [Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7760818684) đối chiếu từng SHA-256 đã lưu với đúng cặp kiện và Shipment ngay trong callback COLLECTION. Kiểm cả lượt quét dở trước khi nhận mã tiếp theo. Mã bị thay hoặc thiếu provider phải chặn trước khi ghi. Lượt quét mới vẫn dùng mã gốc. Trạm dùng quyền RECEIVING riêng theo [OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7761040704).
 
-Đã kiểm trên Java với kho lệnh thử. [Khóa request](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7761300709) đã kiểm riêng trên PostgreSQL 18. Còn V88, V89 và kiểm đồng thời trên nghiệp vụ thật, API và Android.
+Đã kiểm trên Java với kho lệnh thử. [Khóa request](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7761300709) đã kiểm riêng trên PostgreSQL 18. Còn tích hợp giao dịch V88, V89 và kiểm đồng thời trên nghiệp vụ thật, API và Android.
 
 ### Lô dùng chung với nhóm
 
 Theo [Roles & Demo Data Pack V2](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7761262505), NET-0055 kiểm yêu cầu chờ lấy, NET-0064 kiểm nhận tại trạm. APD-003 là lô Business Pickup hai kiện riêng. Dùng đúng namespace, phiên bản đã đặt, Courier và quyền trạm được cấp trên target. Giữ APD-001 cho Nam. Danh bạ và đầu vào ngoại tuyến không thay thế quyền, lượt quét hoặc chứng cứ.
 
-Triết giữ [V89 sau V88 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757716611) cho DSP-02/CUR-05. Hoàng phụ trách nhận về trạm ở V90. Đã kiểm SOURCE/TEST. Còn nguồn giao dịch CUS-06, lưu trữ, IAM hiện hành, API, thao tác Android và biên nhận thật của trạm. Kết quả đối chiếu đủ tập chưa phải biên nhận.
+Triết giữ [V89 sau V88 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757716611) cho DSP-02/CUR-05. Hoàng phụ trách nhận về trạm ở V90. Đã kiểm SOURCE/TEST. Còn nguồn giao dịch CUS-06, bộ đọc ghi, IAM hiện hành, API, thao tác Android và biên nhận thật của trạm. Kết quả đối chiếu đủ tập chưa phải biên nhận.
 
 
 ## 8. Implementation plan & Docker Compose
