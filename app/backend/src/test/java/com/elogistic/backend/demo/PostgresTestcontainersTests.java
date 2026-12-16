@@ -71,6 +71,17 @@ class PostgresTestcontainersTests {
         }
     }
 
+    @Test void pickupCollectionCommandRequiresAssignmentAndRollsBackOnCaughtDenial() throws Exception {
+        var db = PostgresTestcontainersSupport.database(POSTGRES);
+        try {
+            db.flyway("89").migrate();
+            new com.elogistic.backend.workflow.internal.PickupRequestLockPostgresCases(db)
+                    .collectionCommandRequiresAssignmentAndRollsBackOnCaughtDenial();
+        } finally {
+            com.elogistic.backend.testsupport.OwnedTestDatabase.release(db);
+        }
+    }
+
     @Test void pickupRequestLockChecksRollbackAndSavepointLoss() throws Exception {
         var db = PostgresTestcontainersSupport.database(POSTGRES);
         try {

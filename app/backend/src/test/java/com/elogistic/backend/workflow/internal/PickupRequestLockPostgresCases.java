@@ -6,6 +6,9 @@ import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment
 import com.elogistic.backend.dispatch.internal.application.FirstPickupAssignment.Missing;
 import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.Availability;
 import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.Coverage;
+import com.elogistic.backend.dispatch.internal.application.PickupCollection.*;
+import com.elogistic.backend.dispatch.internal.application.PickupCommandHistory;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupCollection;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupAssignments;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupAssignmentHistory;
 import com.elogistic.backend.orders.api.PickupRequestReads.*;
@@ -223,6 +226,68 @@ public final class PickupRequestLockPostgresCases {
         assertTrue(commandAvailable(choice.dispatcher(), key));
         assertEquals(0, probe.queryForObject("SELECT count(*) FROM dispatch.pickup_assignment WHERE operation_key=?",
                 Integer.class, key));
+    }
+
+    public void collectionCommandRequiresAssignmentAndRollsBackOnCaughtDenial() {
+        var shipment = UUID.randomUUID();
+        var station = new Ref(UUID.randomUUID(), 1);
+        var slot = new Slot(new Ref(UUID.randomUUID(), 1), java.time.Instant.EPOCH,
+                java.time.Instant.EPOCH.plusSeconds(60), java.time.ZoneOffset.UTC);
+        var input = new Snapshot(new Ref(request, 1), new Booking(new Ref(UUID.randomUUID(), 1),
+                UUID.randomUUID(), shipment), new Ref(UUID.randomUUID(), 1), station, slot,
+                java.util.List.of(new Binding(UUID.randomUUID(), shipment)));
+        var locator = new Current(input, input.booking(), input.parcels());
+        var task = new Target(UUID.randomUUID(), station, input.request(),
+                new Ref(UUID.randomUUID(), 1), new Ref(UUID.randomUUID(), 1));
+        var key = UUID.randomUUID();
+        var writer = new JdbcPickupCollection(source, "TEST", () -> java.util.Optional.of("isolated"));
+        var revoked = new java.util.concurrent.atomic.AtomicBoolean();
+        var access = new JdbcPickupCollection.Admission() {
+            public void requireRecovery(Object actual, String environment, Target target) {
+                assertSame(resource(), actual);
+                assertEquals("TEST", environment);
+                assertEquals(task, target);
+                if (revoked.get()) throw new SecurityException("DENIED");
+            }
+            public void requireCurrent(Object actual, Purpose purpose, Ref ref, UUID siteId) {
+                fail("missing source");
+            }
+            public void requireOpen(Object actual, Target target, Snapshot assigned) {
+                fail("missing source");
+            }
+        };
+        transaction.executeWithoutResult(status -> {
+            var lock = PickupRequestLock.acquire(source, resource(), request, CHANGE).exclusive();
+            assertEquals(PickupCommandHistory.Status.UNAVAILABLE,
+                    writer.recover(locator, locator, lock, access, key, task));
+            assertFalse(attemptAvailable(task.courier(), key));
+            assertTrue(attemptAvailable(UUID.randomUUID(), key));
+            assertTrue(attemptAvailable(task.courier(), UUID.randomUUID()));
+            assertTrue(commandAvailable(task.courier(), key));
+            assertThrows(IllegalStateException.class, () -> writer.submit(null, locator, locator, lock, access,
+                    key, task, new Fail(Reason.INACCESSIBLE)));
+            assertTrue(status.isRollbackOnly());
+            status.setRollbackOnly();
+        });
+        assertTrue(attemptAvailable(task.courier(), key));
+        revoked.set(true);
+        assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,
+                () -> transaction.executeWithoutResult(status -> {
+                    var lock = PickupRequestLock.acquire(source, resource(), request, CHANGE).exclusive();
+                    assertThrows(SecurityException.class, () -> writer.submit(null, locator, locator, lock, access,
+                            key, task, new Fail(Reason.SENDER_ABSENT)));
+                    assertTrue(attemptAvailable(task.courier(), key));
+                }));
+        assertEquals(0, probe.queryForObject("SELECT count(*) FROM dispatch.pickup_attempt WHERE operation_key=?",
+                Integer.class, key));
+        assertEquals(0, probe.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",
+                Integer.class, shipment));
+    }
+
+    private boolean attemptAvailable(UUID courier, UUID key) {
+        return Boolean.TRUE.equals(probe.queryForObject(
+                "SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?::text,0))",
+                Boolean.class, "dispatch.pickup_attempt_command/v1:" + courier + ":" + key));
     }
 
     private boolean commandAvailable(UUID dispatcher, UUID key) {

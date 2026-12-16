@@ -140,7 +140,7 @@ Triết · 16/12 · LOCAL/TEST · SOURCE/TEST. [V89](../../../app/backend/src/ma
 
 [PickupCollection](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/PickupCollection.java) kiểm lệnh mới sau khi xử lý biên nhận theo khóa gốc. Trong currentForCollection, chỉ kiểm mã gốc bằng [Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7758079879) cho đúng cặp Shipment và Parcel đã phân công. Dùng giờ máy chủ từ đầu khung giờ đến trước thời điểm kết thúc. Từng lượt quét phải thuộc cùng Courier, trạm, phiên bản yêu cầu, phân công và lần lấy.
 
-Chỉ cho phép ghi nhận thực nhận khi Courier xác nhận, chưa có người giữ, đủ từng kiện đúng một lần và tập ID khớp hoàn toàn. Các lý do thất bại gồm người gửi vắng, hàng chưa đủ, từ chối giao và không tiếp cận được. Không khởi tạo custody hoặc tự phân công lại khi thất bại. Các kết quả kiểm điều kiện chưa phải biên nhận. Còn lưu trữ giao dịch, kiểm idempotency, audit, IAM và xác nhận Android.
+Chỉ cho phép ghi nhận thực nhận khi Courier xác nhận, chưa có người giữ, đủ từng kiện đúng một lần và tập ID khớp hoàn toàn. Các lý do thất bại gồm người gửi vắng, hàng chưa đủ, từ chối giao và không tiếp cận được. Không khởi tạo custody hoặc tự phân công lại khi thất bại. Các kết quả kiểm điều kiện chưa phải biên nhận. Còn kiểm giao dịch thực, audit, IAM và xác nhận Android.
 
 ### Khôi phục sau khi mất phản hồi
 
@@ -156,11 +156,19 @@ Sau khi mở lại, [Orders](https://github.com/phamquoainam/logistics-capstone-
 
 Đã kiểm trên Java với kho lệnh thử. [Khóa request](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7761300709) đã kiểm riêng trên PostgreSQL 18. Còn tích hợp giao dịch V88, V89 và kiểm đồng thời trên nghiệp vụ thật, API và Android.
 
+### Ghi và đọc lại lệnh trên PostgreSQL
+
+Triết · 16/12 · SOURCE/TEST. [JdbcPickupCollection](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupCollection.java) dùng khóa CHANGE sau khi xác minh Courier, Site và phiên. Cần lần BOOK gốc và phiên bản đã phân công từ Orders, cùng [phân công DSP-02](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7764147906) đã commit. Lần lấy do máy chủ xác định. Khóa lệnh theo Courier xuyên các trạm. Lệnh mới kiểm toàn bộ nhãn qua Orders, chỉ lưu mã băm. Khi khôi phục, kiểm quyền và biên nhận gốc dù người giữ đã thay đổi.
+
+[Kiểm tra hai kết nối](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupRequestLockPostgresCases.java) xác nhận không thể lấy lại khóa đang giữ, không ghi khi thiếu nguồn và vẫn rollback khi lớp gọi bắt lỗi thu hồi quyền. Trên PR144 đạt 125/125 Java và 8/8 ca kiểm danh mục. Bản thử ghép riêng bốn tệp SQL của Hoàng với trigger v1 đạt 129/129, gồm nâng cấp, kiểm tra quyền và Intake. Đã cập nhật kỳ vọng quyền theo cột trong ca nâng cấp V43 trên cây thử. Các ca trùng nhau, không cộng dồn.
+
+Giữ [ranh giới với OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7764403537). JDBC không ghi trực tiếp người giữ hoặc đọc hai cột bằng chứng riêng. Thiếu người giữ Courier v1 cho bất kỳ kiện nào thì giao dịch xác nhận phải rollback. Đã tách [trigger v1 và quyền theo cột](../../../contracts/pickup-collection/README.md) cho Hoàng ghép ở V90. Cần tích hợp [bản sửa Inventory](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7764785231), nguồn Booking thật, đăng ký runtime, kiểm thành công và tranh chấp trên cùng lô. Chưa nghiệm thu API, Mobile hoặc Station.
+
 ### Lô dùng chung với nhóm
 
 Theo [Roles & Demo Data Pack V2](https://github.com/phamquoainam/logistics-capstone-project/pull/222#issuecomment-7761262505), NET-0055 kiểm yêu cầu chờ lấy, NET-0064 kiểm nhận tại trạm. APD-003 là lô Business Pickup hai kiện riêng. Dùng đúng namespace, phiên bản đã đặt, Courier và quyền trạm được cấp trên target. Giữ APD-001 cho Nam. Danh bạ và đầu vào ngoại tuyến không thay thế quyền, lượt quét hoặc chứng cứ.
 
-Triết giữ [V89 sau V88 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757716611) cho DSP-02/CUR-05. Hoàng phụ trách nhận về trạm ở V90. Đã kiểm SOURCE/TEST. Còn nguồn giao dịch CUS-06, bộ đọc ghi, IAM hiện hành, API, thao tác Android và biên nhận thật của trạm. Kết quả đối chiếu đủ tập chưa phải biên nhận.
+Triết giữ [V89 sau V88 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7757716611) cho DSP-02/CUR-05. Hoàng phụ trách nhận về trạm ở V90. Đã kiểm SOURCE/TEST. Còn nguồn giao dịch CUS-06, IAM hiện hành, API, thao tác Android và biên nhận thật của trạm. Kết quả đối chiếu đủ tập chưa phải biên nhận.
 
 
 ## 8. Implementation plan & Docker Compose

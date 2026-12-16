@@ -10,9 +10,7 @@ import com.elogistic.backend.dispatch.internal.domain.PickupAssignmentPolicy.*;
 import com.elogistic.backend.orders.api.PickupRequestReads;
 import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
 import com.elogistic.backend.orders.api.PickupRequestReads.Snapshot;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Objects;
@@ -23,11 +21,9 @@ import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.databind.json.JsonMapper;
 
 /** V89 initial assignment. Joins the admitted transaction and never changes Orders or custody. */
 public final class JdbcPickupAssignments {
-    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final JdbcTemplate jdbc;
     private final String environment;
     private final JdbcPickupAssignmentHistory history;
@@ -108,7 +104,7 @@ public final class JdbcPickupAssignments {
             requireDispatcher(physical, target);
             if (commandKey == null) {
                 // Same namespace as the unique constraint, even across Sites and requests.
-                lockKey("dispatch.pickup_assignment_command/v1:" + target.dispatcher() + ":" + key);
+                PickupJdbc.lock(jdbc, "dispatch.pickup_assignment_command/v1:" + target.dispatcher() + ":" + key);
                 commandKey = key;
             } else if (!commandKey.equals(key)) throw unavailable();
             requireDispatcher(physical, target);
@@ -142,7 +138,7 @@ public final class JdbcPickupAssignments {
         @Override public PickupAssignmentPolicy.Current current(Choice target) {
             requireDispatcher(resource, target);
             // Snapshot canonicalizes UUID order. Never take a parcel lock before the request lock.
-            for (var item : selected.parcels()) lockKey("dispatch.delivery_assignment_revision/v1:" + item.parcelId());
+            PickupJdbc.lockLoad(jdbc, selected);
             var state = ledger.completeHistory(selected.request().id());
             if (state == null || state.assignments() != 0) throw unavailable();
             requireUnheld();
@@ -190,10 +186,6 @@ public final class JdbcPickupAssignments {
         }
     }
 
-    private void lockKey(String key) {
-        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))", row -> {}, key);
-    }
-
     private record Saved(Ref assignment, java.time.Instant observed, Ref request, Ref station,
                          UUID shipment, UUID courier, byte[] digest) {}
 
@@ -207,11 +199,7 @@ public final class JdbcPickupAssignments {
                 b.shipmentId(), s.coverage().id(), s.coverage().version(), s.station().version(), t.ref().id(),
                 t.ref().version(), t.start().toString(), t.end().toString(), t.zone().getId(),
                 s.parcels().stream().map(p -> p.parcelId().toString()).toList());
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsString(values).getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException failure) {
-            throw new IllegalStateException("PICKUP_HASH_UNAVAILABLE", failure);
-        }
+        return PickupJdbc.digest(values);
     }
 
     private static IllegalStateException unavailable() {
