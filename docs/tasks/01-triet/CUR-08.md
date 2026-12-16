@@ -154,6 +154,12 @@ Hai lần đối soát cùng mã thao tác có thể chồng nhau khi lần đ�
 
 TypeScript, ESLint, Jest 409/409 và trust 29/29 đạt. [Hai ca quyền và giao diện](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx) đã thất bại trước sửa và đạt sau sửa. [Ca hai phiên bản hàng đợi](../../../app/frontend/mobile/__tests__/PickupScanJournal.test.tsx) trên Node dùng SQLite và AES-GCM, xác minh biên nhận mới giữ nguyên, payload đã xóa và lần đọc chậm không gửi thêm SCAN. SHA-256 log Jest `7f00be49f20e9b7f269ce24f756b64f5b3fbcac74c6cd0c986c99665dfc5bca2`. Chưa nghiệm thu mất mạng hoặc thu hồi trên APK.
 
+### Kiểm tra kết nối trong hàng đợi
+
+Triết · 16/12 · CUR-08.b LOCAL/TEST SOURCE/TEST. **Quét để gửi sau** chỉ cho biết cách lưu trên máy. Tại **Hàng đợi quét nhãn**, **Kiểm tra kết nối** đọc danh sách phân công có xác thực với `limit=1`. Hiển thị giờ thiết bị nhận phản hồi hợp lệ, phân biệt lỗi kết nối, dịch vụ tạm ngừng và mất quyền. Không tự gọi khi mở hàng đợi, không hiển thị dữ liệu trả về, không gửi nhãn hay tăng số lần đối soát. Khi người dùng mở lại hàng đợi sau từ chối, chỉ hiện thứ tự lượt quét, thời gian và trạng thái xử lý. Mã kiện, mã thao tác và trạm được giữ riêng.
+
+[Hai ca kiểm tra](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx) thất bại trước sửa. Sau sửa TypeScript, ESLint và Jest 417/417 đạt. SHA-256 log `fa68ba9ea4e4aea9a6369aaa64904f83c8983cd7af69cb10d2ed7125c2a06147`. HTTP và camera mô phỏng, còn kiểm Android thật.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

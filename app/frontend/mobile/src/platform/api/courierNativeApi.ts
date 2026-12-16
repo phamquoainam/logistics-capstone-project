@@ -528,14 +528,17 @@ export function createCourierNativeApiClient(config: {
     } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
   }
 
-  async function readHandover(path: string, accessToken: string) {
-    let response: Response;
+  async function readWithNetworkStatus(path: string, accessToken: string) {
     try {
-      response = await getWithBearerResponse(path, accessToken);
+      return await getWithBearerResponse(path, accessToken);
     } catch (error) {
       if (error instanceof TypeError) throw new CourierApiError({ status: 0, code: 'NETWORK_ERROR' });
       throw error;
     }
+  }
+
+  async function readHandover(path: string, accessToken: string) {
+    const response = await readWithNetworkStatus(path, accessToken);
     try {
       const value: unknown = await response.json();
       return { response, value };
@@ -838,7 +841,7 @@ export function createCourierNativeApiClient(config: {
       if (!validPickupCursor(after, limit)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
       const query = new URLSearchParams({ limit: String(limit) });
       if (after !== undefined) query.set('after', after);
-      const response = await getWithBearerResponse(`/api/v1/courier/pickup-assignments?${query}`, accessToken);
+      const response = await readWithNetworkStatus(`/api/v1/courier/pickup-assignments?${query}`, accessToken);
       try {
         requirePickupHeaders(response);
         return parsePickupPage(await response.json(), limit, after);

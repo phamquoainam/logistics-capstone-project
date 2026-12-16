@@ -125,7 +125,7 @@ export function PickupActions({ task, retry, send, queue, queued = [] }: {
       {queue && !retry && !camera && task.parcels.some(p => !p.scanId && !queued.includes(p.parcelId)) &&
         <Button disabled={busy} secondary title="Quét để gửi sau" onPress={() => void openCamera(true)} />}
       {camera && <>
-        {offline && <Text style={styles.label}>Ngoại tuyến · Chỉ lưu nhãn trên thiết bị. Chưa xác nhận lấy hàng.</Text>}
+        {offline && <Text style={styles.label}>Chỉ lưu nhãn trên thiết bị. Chưa xác nhận lấy hàng.</Text>}
         <CameraView testID="pickup-camera" ref={cameraRef} facing="back" style={styles.camera}
           onCameraReady={() => setReady(true)}
           onMountError={() => { setCamera(false); setMessage('Camera không khả dụng. Hãy thử mở lại.'); }} />

@@ -172,6 +172,51 @@ describe('CUR-05 actions on the selected assignment', () => {
     return { auth, service, screen, fetchImpl };
   }
 
+  it('does not infer connectivity from local capture or submit a queued label when checking the service', async () => {
+    const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
+    await fireEvent.press(screen.getByText('Quét để gửi sau'));
+    expect(screen.queryByText(/Ngoại tuyến/)).toBeNull();
+    await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+    mockLabels.mockResolvedValueOnce([label(5)]);
+    await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+    await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
+    await screen.findByText(/Chưa kiểm tra kết nối/);
+    const probe = () => fireEvent.press(screen.getByText('Kiểm tra kết nối'));
+    fetchImpl.mockRejectedValueOnce(new TypeError('offline'));
+    await probe();
+    await screen.findByText(/Không kết nối được với máy chủ/);
+    fetchImpl.mockImplementationOnce(client(rejected('SERVICE_UNAVAILABLE'), 'no-store', '"1"', 503).fetchImpl);
+    await probe();
+    await screen.findByText(/Dịch vụ lấy hàng tạm thời chưa sẵn sàng/);
+    await probe();
+    await screen.findByText(/Máy chủ đã phản hồi lúc/);
+    expect(screen.getByText(/Chờ đồng bộ/)).toBeOnTheScreen();
+    expect(screen.getByText('Số lần đối soát 0')).toBeOnTheScreen();
+    expect(screen.queryByText(/Máy chủ đã ghi nhận quét/)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+    for (let i = 3; i <= 5; i++) {
+      expect(fetchImpl).toHaveBeenNthCalledWith(i, 'https://native.example.test/api/v1/courier/pickup-assignments?limit=1',
+        expect.objectContaining({ method: 'GET', credentials: 'omit' }));
+    }
+  });
+
+  it('clears the queue on a denied probe and keeps local entries private when reopened', async () => {
+    const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
+    await fireEvent.press(screen.getByText('Quét để gửi sau'));
+    await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+    mockLabels.mockResolvedValueOnce([label(5)]);
+    await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+    await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
+    fetchImpl.mockImplementationOnce(client(rejected('AUTHORITY_REQUIRED'), 'no-store', '"1"', 403).fetchImpl);
+    await fireEvent.press(await screen.findByText('Kiểm tra kết nối'));
+    await screen.findByText(/chưa có quyền xem/);
+    expect(screen.queryByText(/Chờ đồng bộ/)).toBeNull();
+    await fireEvent.press(screen.getByText('Hàng đợi quét nhãn'));
+    await screen.findByText(/Chờ đồng bộ/);
+    expect(screen.queryAllByText(/Kiện …|Mã thao tác|Station ·|Địa chỉ lấy hàng/)).toHaveLength(0);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps an offline label pending until explicit sync returns its exact receipt', async () => {
     const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
     await fireEvent.press(screen.getByText('Quét để gửi sau'));
