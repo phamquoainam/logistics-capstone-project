@@ -31,8 +31,10 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private final String origin,environment;
     private final BooleanSupplier available;
     private final boolean pickupReceiving;
+    private final BooleanSupplier pickupAssignment;
+    private static final String PICKUP_ASSIGNMENT = SITE_PATH + "/pickup-requests/" + PATH_UUID + "/assignments";
     private static final String PICKUP = SITE_PATH + "/pickup-receiving";
-    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;pickupReceiving=false;available=()->false;}
+    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;pickupReceiving=false;pickupAssignment=()->false;available=()->false;}
     public static ProductionOperationalGuard disabled(){return new ProductionOperationalGuard();}
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
@@ -42,6 +44,13 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
         IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving){
+        this(tokens,requests,staff,authentication,activation,browser,limiter,origin,environment,available,pickupReceiving,()->false);
+    }
+    public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
+        ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
+        IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean pickupReceiving,
+        BooleanSupplier pickupAssignment){
+        this.pickupAssignment=Objects.requireNonNull(pickupAssignment);
         this.pickupReceiving=pickupReceiving;
         this.tokens=Objects.requireNonNull(tokens);this.requests=Objects.requireNonNull(requests);this.staff=Objects.requireNonNull(staff);
         this.authentication=Objects.requireNonNull(authentication);this.activation=Objects.requireNonNull(activation);
@@ -82,6 +91,13 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         }catch(Exception unavailable){deny(response,503,"STAFF_UNAVAILABLE");}
     }
     private boolean operationsOperation(String method,String path){
+        if (path.contains("/pickup-requests/")) {
+            return pickupAssignment.getAsBoolean() && switch (method) {
+                case "POST" -> path.matches(PICKUP_ASSIGNMENT);
+                case "GET" -> path.matches(PICKUP_ASSIGNMENT + "/commands/" + PATH_UUID);
+                default -> false;
+            };
+        }
         if (pickupReceiving && path.contains("/pickup-receiving")) {
             return switch (method) {
                 case "GET" -> path.matches(PICKUP + "(?:/" + PATH_UUID + "(?:/receipt)?)?");

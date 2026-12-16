@@ -833,7 +833,8 @@ REQUIRED[IDENTITY_MIGRATION][0:0] = ['nwsForwardUpgradePreservesV43RowsChecksums
 BASELINE_UNIT_REQUIRED = {
     BASE + 'identity.internal.ProductionOperationsConfigurationTests': [
         'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout',
-        'stationPickupNeedsBothSwitchesAndMatchingSandboxPolicy'],
+        'stationPickupNeedsBothSwitchesAndMatchingSandboxPolicy',
+        'pickupAssignmentNeedsCurrentBookingPolicyAndOperationsIndependentlyOfReceiving'],
     BASE + 'merchant.internal.infrastructure.MerchantViewCursorTests': [
         'cursorBindsCurrentActorRealmAuthorityQuerySourceSizeAndDeadline'],
     BASE + 'merchant.internal.infrastructure.OrganizationCasePolicyTests': [
@@ -1228,6 +1229,7 @@ REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
     'stationPickupOnlyAdmitsTheSixScopedRoutesWithStaffCsrf',
+    'pickupAssignmentOnlyAdmitsFirstAssignmentAndCommandLookup',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [

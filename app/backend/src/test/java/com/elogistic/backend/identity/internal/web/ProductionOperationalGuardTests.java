@@ -27,10 +27,11 @@ final class ProductionOperationalGuardTests {
         final UUID session=UUID.randomUUID();
         final ProductionOperationalGuard guard;
         Fixture(boolean available){ this(available, false); }
-        Fixture(boolean available,boolean receiving){
+        Fixture(boolean available,boolean receiving){ this(available, receiving, () -> false); }
+        Fixture(boolean available,boolean receiving,java.util.function.BooleanSupplier assignment){
             SecurityContextHolder.clearContext();
             var now=Instant.now();when(tokens.verify(TOKEN)).thenReturn(new CurrentSessionAdmission.Context(session,UUID.randomUUID(),1,now,now.plusSeconds(300)));
-            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available,receiving);
+            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available,receiving,assignment);
         }
         MockHttpServletRequest request(String method,String path){
             var r=new MockHttpServletRequest(method,path);r.setSecure(true);r.setScheme("https");r.addHeader("Authorization","Bearer "+TOKEN);
@@ -104,6 +105,42 @@ final class ProductionOperationalGuardTests {
         rejected(new Fixture(true,true),"DELETE",proof);
         var f = new Fixture(true,true);
         var missing = f.request("POST",proof+"/confirm");
+        missing.removeHeader("X-CSRF-Token");
+        var chain = new MockFilterChain();
+        f.guard.doFilter(missing,new MockHttpServletResponse(),chain);
+        assertNull(chain.getRequest());
+        verifyNoInteractions(f.staff);
+    }
+
+    @Test void pickupAssignmentOnlyAdmitsFirstAssignmentAndCommandLookup() throws Exception {
+        String base = BASE + "/pickup-requests/" + TRIP + "/assignments";
+        String lookup = base + "/commands/" + UUID.randomUUID();
+        for (var route : List.of(new String[]{"POST", base}, new String[]{"GET", lookup})) {
+            var active = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var f = new Fixture(true, false, active::get);
+            var chain = new MockFilterChain();
+            var response = new MockHttpServletResponse();
+            f.guard.doFilter(f.request(route[0], route[1]), response, chain);
+            assertNotNull(chain.getRequest());
+            verify(f.staff).execute(eq(TOKEN),any(),any());
+            if ("POST".equals(route[0])) verify(f.browser).verify("synthetic-cookie","synthetic-challenge",f.session,false);
+            else verifyNoInteractions(f.browser);
+            assertEquals("no-store",response.getHeader("Cache-Control"));
+            assertNull(SecurityContextHolder.getContext().getAuthentication());
+            assertThrows(IdentityCommandFailure.class,f.requests::current);
+            active.set(false);
+            clearInvocations(f.staff);
+            rejected(f, route[0], route[1]);
+            rejected(new Fixture(true,true), route[0], route[1]);
+        }
+        for (var path : List.of(base + "/reassign", base + "/revoke", base + "/", lookup, base.replace(TRIP,"invalid"),
+                base.replace(SITE, "invalid"), BASE + "/pickup-receiving/" + TRIP + "/confirm"))
+            rejected(new Fixture(true,false,()->true), "POST", path);
+        for (var path : List.of(base, lookup + "/more", base + "/commands/not-a-key"))
+            rejected(new Fixture(true,false,()->true), "GET", path);
+        rejected(new Fixture(true,false,()->true), "DELETE", base);
+        var f = new Fixture(true,false,()->true);
+        var missing = f.request("POST", base);
         missing.removeHeader("X-CSRF-Token");
         var chain = new MockFilterChain();
         f.guard.doFilter(missing,new MockHttpServletResponse(),chain);
