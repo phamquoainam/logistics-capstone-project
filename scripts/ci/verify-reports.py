@@ -1140,6 +1140,15 @@ REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
     'surplusStaysUnallocatedEvenIfAnotherLineIsShortByTheSameAmount',
     'rejectsSelfCountingWrongReceiptAndAlreadyCreditedCollection',
 ]
+REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
+    'readsOnlyTheCurrentReleasedAmountAndExpiresAfterProjection',
+    'rejectsChangedCustodyVersionForPendingAndRecordedBeforeDisclosure',
+    'afterDeliveryRequiresExactReceiptAuthorityEvenForOriginalCourier',
+    'missingFactsStayUnavailableAndStillRequireDeliveryScope',
+    'foreignConnectionAndThreadCannotUseTheView',
+    'rechecksAccessOnReadAndSourceBeforeReturning',
+    'failedProjectionCannotLeakALiveView',
+]
 REQUIRED[BASE + 'workflow.internal.BusinessCodQuotePolicyTests'] = [
     'oneDongAndTenMillionAreValidIndependentlyOfShippingFee',
     'zeroNegativeExcessAndOverflowSizedAmountsAreRejected',
