@@ -127,6 +127,30 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Có Business preparation; chưa có genuine Personal/Business Pickup Request → Courier → Station hoàn chỉnh.
 
 
+### Hợp đồng đọc cho M5.1
+
+Nam phụ trách [PickupRequestReads](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/PickupRequestReads.java)
+theo [chính sách Pickup](https://github.com/phamquoainam/logistics-capstone-project/pull/193).
+Đây là port Java nội bộ. Chưa đăng ký provider hay HTTP. Giao diện hiện tại
+`PilotShipping` và `BusinessQuotation` vẫn dùng tuyến Drop-off. Không suy ra
+Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
+
+- `Booking` dùng ID và phiên bản bản nháp khi xác nhận, quoteId và shipmentId.
+  Với Personal lấy draft_id, draft_version và shipment_id từ biên nhận V20.
+  Với Business lấy preparation_id, expected_version và target_id từ V26.
+  Kiểm cả chủ thể trong Orders trước khi đối chiếu tập kiện của vận đơn.
+- `currentForAssignment` dành cho DSP-02, `currentForCollection` cho CUR-05,
+  `currentForReceiving` cho OPS-10. Chỉ trả `Current` khi biên nhận khớp và
+  đủ đúng tập kiện. Phiên bản yêu cầu tham chiếu điểm lấy tại Orders. Không
+  đưa địa chỉ, khóa thao tác hoặc dữ liệu giá vào các phép đối chiếu này.
+- Khóa cùng yêu cầu với hủy, đổi lịch và phân công. Kiểm quyền theo thao tác,
+  trạm và phiên bản trong cùng giao dịch đến commit. Từ chối trước khi tiết lộ
+  trạng thái nếu sai quyền. `Cancelled` và `Unavailable` đều chặn xử lý.
+  Thiếu phân công hoặc proof không chứng minh kiện đang sẵn sàng.
+- Khi xác nhận nhận hàng, kiểm proof đã commit, đúng người giữ kiện và tập scan.
+  Hạn slot áp dụng khi xét phân công. Kiện đã lấy vẫn cần được nhận về trạm.
+  Đọc port không đổi custody và không tạo biên nhận.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
