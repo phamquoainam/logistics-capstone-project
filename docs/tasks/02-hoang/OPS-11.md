@@ -113,6 +113,10 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+Trong BC-077, [StationHandbackReview.inspectScan](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/StationHandbackReview.java) kiểm tra yêu cầu hiện hành, xác nhận của Courier, lần giao thất bại và người giữ trước khi đối chiếu nhãn. Chỉ đối chiếu một kiện thuộc tập chỉ định và chưa được quét. Kết quả `SCAN_CANDIDATE` chưa ghi quét, chưa đủ điều kiện cấp biên nhận. Chỉ `confirm` kiểm lại toàn bộ tập quét đã lưu để nhận hàng.
+
+[Chưa có nguồn đối chiếu nhãn từ Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7765750429). Khi thiếu nguồn, giữ chặn. Trạm chưa giữ kiện nên không dùng tra cứu tồn kho để xác minh.
+
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Return lifecycle
 - network holds
