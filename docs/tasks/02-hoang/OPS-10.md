@@ -215,6 +215,21 @@ Với [Courier 8006600a](https://github.com/phamquoainam/logistics-capstone-proj
 
 PostgreSQL 18 cô lập đã xác thực 88 migration đến bản ghép V90. Hai lần cấp sai nhóm bị từ chối. Đã cấp sáu quyền bằng luồng Workforce, kiểm tra gửi lại cùng khóa, chấp nhận đúng Courier rồi từ chối sau khi thu hồi quyền xác nhận. Đã kiểm tra thu hồi và gửi lại cho cả sáu quyền, còn 0 quyền hoạt động tại Station thử nghiệm. Cụm tạm đã dừng. Mã biên dịch của hai fixture trùng với bản kiểm tra, 28/28 ca Java và 3/3 kiểm tra danh mục đạt. Bộ kiểm tra dùng phiên đăng nhập thật với bộ xác minh token trong phạm vi test. Chưa kiểm HTTP, APK, dữ liệu dùng chung hoặc phân công thật.
 
+#### Bộ lọc Operations cho DSP-02
+
+[Phần Identity của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/commit/a5ffaed42c70745c3962d6034410acc3befc6d25) chỉ cho qua hai cặp phương thức và đường dẫn của [đề nghị phân công đầu tiên](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7769978562).
+
+| Phương thức | Đường dẫn sau `/api/v1/ops/sites/{siteId}/pickup-requests/{requestId}` | Mục đích |
+|---|---|---|
+| POST | `/assignments` | Tạo phân công đầu tiên, cần CSRF của phiên Operations |
+| GET | `/assignments/commands/{operationKey}` | Tra cứu theo khóa lệnh đã gửi |
+
+Cờ `shipping.pilot.pickup-assignment-enabled` mặc định tắt. Để khởi tạo cần Operations hợp lệ, Pickup bật, cùng môi trường LOCAL/TEST giữa Operations, Admin và Shipping, phiên bản policy Booking không rỗng, không có khoảng trắng hai đầu và tối đa 64 ký tự. Bộ lọc kiểm lại cấu hình, môi trường và phiên bản gốc. Kiểm tra Courier đích dùng cùng điều kiện tại thời điểm kiểm và trước commit. Cờ nhận tại Station và hai cờ của Courier độc lập.
+
+Bộ lọc không cấp quyền địa điểm. Controller và Workflow của Triết vẫn phải kiểm tra phiên bản, khóa lệnh, đầu vào, tài khoản và quyền trên cùng Station. Chưa nghiệm thu qua HTTP với dữ liệu thật.
+
+Ngày 16/12/2026, 64 kiểm thử Maven và 3 kiểm thử danh mục CI đạt. Ghép mã [DSP-02](https://github.com/phamquoainam/logistics-capstone-project/commit/76eedd05c55ca9402d2052e7a3ffbbf910a47a6c) với [Booking](https://github.com/phamquoainam/logistics-capstone-project/commit/68cac06daf33daa8ec83a645ce89d5c97303539b), 14 kiểm thử liên quan đạt. Một ca MockMvc cô lập đi qua bộ lọc, controller và workflow thật với phiên và cổng lệnh giả lập. POST và GET trả cùng biên nhận, chỉ POST ghi nhận thao tác. Cả hai yêu cầu gửi `If-Match` là phiên bản request trong dấu ngoặc kép. GET truyền đúng `stationVersion` và `courierId` qua query, không gửi `Idempotency-Key`. Chưa nghiệm thu Web, phân công PostgreSQL hay quyền trên target chung.
+
 #### Nhận hàng lấy tận nơi trên Web Operations
 
 [Mã nguồn Web](https://github.com/phamquoainam/logistics-capstone-project/commit/fc8e6fe220ea27297132db2fcf4803d52ae3e894) dùng lại phiên Staff, danh sách trạm, bộ quét và điều hướng Operations. Trong bản dựng customer, menu **Nhận hàng lấy tận nơi** và đường dẫn `/ops/pickup-receiving` chỉ xuất hiện khi `VITE_PICKUP_RECEIVING_ENABLED=true`. Mặc định tắt. Cấu hình Web không cấp quyền hoặc bật dịch vụ.
