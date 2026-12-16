@@ -1,6 +1,11 @@
+import React from 'react';
+import { AppState } from 'react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
+import { HomeScreen } from '../src/features/tasks/HomeScreen';
+import { CourierPickupPanel } from '../src/features/pickup/CourierPickupPanel';
 import * as SecureStore from 'expo-secure-store';
 import { createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
-import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
+import type { CourierAuthSnapshot, CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import { parsePickupDetail, validPickupSelection, type PickupDetail, type PickupSelection } from '../src/features/pickup/courierPickup';
 import { CourierPickupService } from '../src/features/pickup/courierPickupService';
 
@@ -47,6 +52,74 @@ function session() {
     runAuthenticated: <T,>(request: (token: string) => Promise<T>) => request('test-access'),
     replace: (next: CourierAuthSnapshot) => { snapshot = next; listeners.forEach(listener => listener(snapshot)); } };
 }
+
+describe('CUR-05 Home and private task detail', () => {
+  const first = { items: [selected], nextAfter: null };
+  const location = 'Synthetic, Ward, Province';
+
+  it('opens only on demand and removes detail when the authenticated account changes', async () => {
+    const auth = session();
+    const { api, fetchImpl } = client(first);
+    const service = new CourierPickupService(api, auth);
+    const snapshot = auth.getSnapshot();
+    const home = (accountId: string) => <HomeScreen sessionManager={auth as unknown as CourierAuthSessionManager}
+      sites={snapshot.sites} subject={{ ...snapshot.subject!, accountId }} pickup={service} />;
+    const screen = await render(home(id(7)));
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Lấy hàng' }));
+    expect(await screen.findByText('Station · 2 kiện')).toBeOnTheScreen();
+    expect(screen.queryByText(location)).toBeNull();
+    fetchImpl.mockImplementationOnce(client(response()).fetchImpl);
+    await fireEvent.press(screen.getByText('Xem nhiệm vụ'));
+    expect(await screen.findByText(location)).toBeOnTheScreen();
+    expect(screen.getByText('Đã quét 1/2 kiện')).toBeOnTheScreen();
+    expect(screen.getByText('Kiện 2 · Chưa quét')).toBeOnTheScreen();
+    await screen.rerender(home(id(90)));
+    expect(screen.queryByText(location)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses server cursors in both directions and reads detail again after returning', async () => {
+    const page = { items: Array.from({ length: 10 }, (_, i) => ({ ...selected, assignmentId: id(i + 1) })), nextAfter: id(10) };
+    const { api, fetchImpl } = client(page);
+    const auth = session();
+    const screen = await render(<CourierPickupPanel service={new CourierPickupService(api, auth)} sites={auth.getSnapshot().sites} />);
+    fetchImpl.mockImplementationOnce(client({ items: [], nextAfter: null }).fetchImpl);
+    await fireEvent.press(await screen.findByText('Trang sau'));
+    expect(await screen.findByText('Không còn nhiệm vụ ở trang này.')).toBeOnTheScreen();
+    expect(fetchImpl).toHaveBeenLastCalledWith(expect.stringContaining('limit=10&after=' + id(10)), expect.anything());
+    await fireEvent.press(screen.getByText('Trang trước'));
+    fetchImpl.mockImplementationOnce(client(response()).fetchImpl);
+    await fireEvent.press((await screen.findAllByText('Xem nhiệm vụ'))[0]);
+    await fireEvent.press(await screen.findByText('Quay lại danh sách lấy hàng'));
+    expect(screen.queryByText(location)).toBeNull();
+    fetchImpl.mockImplementationOnce(client({}, 'no-store', '"1"', 403).fetchImpl);
+    await fireEvent.press((await screen.findAllByText('Xem nhiệm vụ'))[0]);
+    expect(await screen.findByText(/chưa có quyền xem/)).toBeOnTheScreen();
+    expect(screen.queryByText(location)).toBeNull();
+    expect(screen.queryByText(/chưa có nhiệm vụ/)).toBeNull();
+  });
+
+  it('discards a delayed address on background and requires an explicit refresh', async () => {
+    const listeners = jest.spyOn(AppState, 'addEventListener');
+    try {
+      const auth = session();
+      const { api, fetchImpl } = client(first);
+      const screen = await render(<CourierPickupPanel service={new CourierPickupService(api, auth)} sites={auth.getSnapshot().sites} />);
+      let resolve!: (value: Response) => void;
+      const pending = new Promise<Response>(done => { resolve = done; });
+      fetchImpl.mockImplementationOnce(() => pending);
+      await fireEvent.press(await screen.findByText('Xem nhiệm vụ'));
+      const changed = listeners.mock.calls.find(([name]) => name === 'change')![1];
+      await act(async () => { changed('background'); resolve(await client(response()).fetchImpl()); });
+      expect(screen.queryByText(location)).toBeNull();
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
+      expect(await screen.findByText('Xem nhiệm vụ')).toBeOnTheScreen();
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+    } finally { listeners.mockRestore(); }
+  });
+});
 
 describe('CUR-05 assigned tasks', () => {
   const second = { ...selected, assignmentId: id(10) };

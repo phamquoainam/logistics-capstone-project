@@ -109,6 +109,21 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Lịch lấy hàng trên Trang chủ Courier
+
+Triết · 16/12 · Mobile SOURCE/TEST. `EXPO_PUBLIC_COURIER_PICKUP_READ=1`
+hiển thị lựa chọn Lấy hàng khi phiên hiện hành có Station. Mặc định tắt.
+Cờ giao diện không cấp quyền. Giữ luồng Giao hàng khi vào Trang chủ.
+Chỉ gọi danh sách khi mở Lấy hàng. Dùng con trỏ của server, mỗi trang 10 nhiệm vụ.
+Hiển thị trạm, khung giờ theo múi giờ của slot, số kiện và mã phân công.
+Mỗi lần chọn nhiệm vụ, tải mới địa chỉ và trạng thái quét từ server.
+Xóa chi tiết khi đổi phiên, đổi phạm vi, ra nền hoặc rời màn hình.
+
+TypeScript và ESLint đạt, 381/381 Jest gồm 27 ca Pickup. Ba ca giao diện kiểm
+tra đổi tài khoản, phân trang, từ chối quyền và phản hồi đến sau khi ra nền.
+Dữ liệu HTTP trong các ca Mobile là dữ liệu kiểm thử. Còn thao tác quét,
+xác nhận, báo thất bại và nghiệm thu trên thiết bị với đúng lô được phân công.
+
 ### Đăng ký đọc và ghi Pickup trên Mobile
 
 Triết · 16/12 · SOURCE/TEST. Dùng cấu hình [Booking V89](DSP-02.md#đăng-ký-lịch-sử-phân-công-cho-booking)

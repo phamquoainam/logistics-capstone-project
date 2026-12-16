@@ -10,6 +10,7 @@ import type { CourierLinehaulHandoverService } from '../handover/courierLinehaul
 import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
+import type { CourierPickupService } from '../pickup/courierPickupService';
 import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
 import { CourierTripsScreen } from '../transport/CourierTripsScreen';
 import type { CourierIncidentService } from '../incidents/courierIncidentService';
@@ -22,6 +23,7 @@ interface CourierShellProps {
   snapshot: CourierAuthSnapshot;
   linehaulHandoverService: CourierLinehaulHandoverService;
   deliveryAssignments?: CourierDeliveryAssignmentService;
+  pickup?: CourierPickupService;
   deliveryRelease?: CourierDeliveryReleaseService;
   deliveryCompletion?: CourierDeliveryCompletionService;
   incidents?: CourierIncidentService;
@@ -32,6 +34,7 @@ export function CourierShell({
   snapshot,
   linehaulHandoverService,
   deliveryAssignments,
+  pickup,
   deliveryRelease,
   deliveryCompletion,
   incidents,
@@ -62,6 +65,7 @@ export function CourierShell({
             subject={snapshot.subject}
             sites={snapshot.sites}
             deliveryAssignments={deliveryAssignments}
+            pickup={pickup}
             deliveryRelease={deliveryRelease}
             deliveryCompletion={deliveryCompletion}
           />

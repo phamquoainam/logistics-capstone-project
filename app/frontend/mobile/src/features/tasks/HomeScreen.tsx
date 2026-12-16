@@ -1,6 +1,8 @@
 import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
 import React, { useRef, useState } from 'react';
 import { CourierDeliveryAssignmentsPanel } from '../delivery/CourierDeliveryAssignmentsPanel';
+import { CourierPickupPanel } from '../pickup/CourierPickupPanel';
+import type { CourierPickupService } from '../pickup/courierPickupService';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
 import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
 import {
@@ -22,11 +24,17 @@ interface HomeScreenProps {
   subject: CourierSubject | null;
   sites: CourierSite[];
   deliveryAssignments?: CourierDeliveryAssignmentService;
+  pickup?: CourierPickupService;
   deliveryRelease?: CourierDeliveryReleaseService;
   deliveryCompletion?: CourierDeliveryCompletionService;
 }
 
-export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments, deliveryRelease, deliveryCompletion }: HomeScreenProps) {
+export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments, pickup, deliveryRelease, deliveryCompletion }: HomeScreenProps) {
+  const [pickupScope, setPickupScope] = useState<string | null>(null);
+  const scope = pickup && subject && sites.some(site => site.type === 'STATION')
+    ? JSON.stringify([subject.accountId, subject.securityVersion, sites.map(site => [site.id, site.version]).sort()])
+    : null;
+  const taking = scope !== null && pickupScope === scope;
   const [refreshSequence, setRefreshSequence] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -91,8 +99,22 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
           </View>
         ) : null}
 
-        <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
-          securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} revealPod={revealPod} />
+        {scope && <View style={styles.tasks}>
+          {['Giao hàng', 'Lấy hàng'].map((label, i) => {
+            const selected = taking === (i === 1);
+            return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected }}
+              onPress={() => setPickupScope(i === 1 ? scope : null)}
+              style={[styles.task, selected && styles.selectedTask]}>
+              <Text style={[styles.refreshText, selected && styles.selectedText]}>{label}</Text>
+            </Pressable>;
+          })}
+        </View>}
+        {taking && pickup ? (
+          !refreshing && !errorMessage && <CourierPickupPanel key={scope} service={pickup} sites={sites} />
+        ) : (
+          <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
+            securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} revealPod={revealPod} />
+        )}
 
         <View style={styles.section}>
           <Pressable style={styles.sitesButton} accessibilityRole="button"
@@ -121,6 +143,11 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
 }
 
 const styles = StyleSheet.create({
+  tasks: { flexDirection: 'row', backgroundColor: courierTheme.colors.surface, borderRadius: 10 },
+  task: { flex: 1, minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', alignItems: 'center',
+    padding: 8, borderRadius: 10, borderBottomWidth: 3, borderBottomColor: 'transparent' },
+  selectedTask: { backgroundColor: courierTheme.colors.action, borderBottomColor: courierTheme.colors.brandOrange },
+  selectedText: { color: courierTheme.colors.surface },
   container: {
     padding: 16,
     gap: 14,
