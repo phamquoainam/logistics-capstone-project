@@ -2011,6 +2011,14 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'successfulStationWorkRetainsPrivateCommitCheckOnly',
     'disabledProductionAndMissingPhysicalTransactionDenyBeforeAnyDatabaseOrWork',
 ]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupReceivingSourceTests'] = [
+    'collectedLoadUsesTheCommittedProofAndTheOriginalClerksScanBindings',
+    'aCollectedParcelNeverSynthesizesAnAbsentStationScan',
+    'rejectsChangedHolderLaterLegAndMissingOrCrossShipmentRows',
+    'requestAndStationMustMatchTheLockedRevisionBeforeProofDisclosure',
+    'onlyTheOriginalCommittedScanIdsCanBeUsedAndLateRevocationStopsReuse',
+    'foreignTransactionOrLostChangeLockCannotReachProofOrCommand',
+]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.PickupReceivingRowsTests'] = [
     'readInputsAreBoundedAndContainOnlyTheRequestedLocator',
     'pageUsesPostgresUuidOrderingAndTheLastVisibleProof',

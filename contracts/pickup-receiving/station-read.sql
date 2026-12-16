@@ -97,6 +97,7 @@ BEGIN
             FROM available a JOIN dispatch.pickup_attempt_item i ON i.proof_id=a.proof_id
             LEFT JOIN dispatch.pickup_receiving_scan s ON s.proof_id=a.proof_id AND s.parcel_id=i.parcel_id
                 AND s.actor_id=p_actor AND s.site_id=p_site AND s.site_version=a.station_version
+                AND s.label_sha256=i.label_sha256 AND s.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
             GROUP BY a.proof_id,a.attempt_id,a.attempt_version,a.assignment_id,a.assignment_version,
                      a.request_id,a.request_revision,a.station_version,a.shipment_id,a.courier_id,a.recorded_at
         )

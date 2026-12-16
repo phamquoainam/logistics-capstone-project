@@ -58,7 +58,8 @@ class PickupAssignmentReadsTests {
                     || (revokedDuringRead && reads > 0)) throw new IllegalStateException("DENIED");
             checks++;
         }
-        public Dispatch read(Ref key) {
+        public Dispatch read(Ref key, Snapshot locked) {
+            assertNotNull(locked);
             assertEquals(attempt, key);
             reads++;
             return snapshot;
