@@ -1,5 +1,6 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 
+import com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.StationParcelRoutingReads;
@@ -24,11 +25,17 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final boolean enabled;
+    private final Function<CodSelection,Optional<Policy>> codPolicies;
     private final Supplier<Optional<Policy>> policies;
     public JdbcDeliveryRestrictionReads(DataSource source,boolean enabled,Supplier<Optional<Policy>> policies){
         this(source,enabled,policies,5);
     }
     public JdbcDeliveryRestrictionReads(DataSource source,boolean enabled,Supplier<Optional<Policy>> policies,int queryTimeoutSeconds){
+        this(source,enabled,policies,queryTimeoutSeconds,selection -> Optional.empty());
+    }
+    public JdbcDeliveryRestrictionReads(DataSource source,boolean enabled,Supplier<Optional<Policy>> policies,
+                                        int queryTimeoutSeconds,Function<CodSelection,Optional<Policy>> codPolicies){
+        this.codPolicies=Objects.requireNonNull(codPolicies);
         this.source=Objects.requireNonNull(source);this.jdbc=new JdbcTemplate(source);this.enabled=enabled;this.policies=Objects.requireNonNull(policies);
         if(queryTimeoutSeconds<1||queryTimeoutSeconds>30)throw new IllegalArgumentException("DELIVERY_RESTRICTION_QUERY_BUDGET_INVALID");
         jdbc.setQueryTimeout(queryTimeoutSeconds);
@@ -154,13 +161,38 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
     }
     /** Called only after insertion of the original new Booking receipt, never replay/read. */
     void initializeFresh(UUID shipment,UUID operation){
-        if(!enabled)return;ConnectionHolder holder=joined();Policy active=policy().orElseThrow(JdbcDeliveryRestrictionReads::unavailable);
+        initializeFresh(shipment,operation,null);
+    }
+
+    private Policy initialPolicy(CodSelection cod) {
+        if(cod==null) return policy().orElseThrow(JdbcDeliveryRestrictionReads::unavailable);
+        return codPolicies.apply(cod).filter(p -> "1".equals(p.version()) && p.reference().equals(cod.policyVersion()))
+                .orElseThrow(JdbcDeliveryRestrictionReads::unavailable);
+    }
+
+    void initializeFresh(UUID shipment,UUID operation,CodSelection cod){
+        if(!enabled) {
+            if(cod!=null) throw unavailable();
+            return;
+        }
+        ConnectionHolder holder=joined();
+        Policy active=initialPolicy(cod);
         if(shipment==null||operation==null||operation.equals(new UUID(0,0)))throw unavailable();
         var bookings=jdbc.query("SELECT owner_type,booking_state,carrier_state,quote_id,quote_snapshot::text FROM orders.pilot_shipment WHERE id=?",(r,n)->new String[]{r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5)},shipment);
         if(bookings.size()!=1)throw unavailable();String[] row=bookings.getFirst();
         List<UUID> parcels=jdbc.query("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",(r,n)->r.getObject(1,UUID.class),shipment);
-        if(!"CONFIRMED".equals(row[1])||!"NOT_ACCEPTED".equals(row[2])||!knownBookingFormat(row[0],row[4],shipment,row[3],parcels.size()))throw unavailable();
-        // The new known non-COD Booking format plus active initial-state policy,
+        String base=row[4];
+        if(cod!=null) {
+            if(!"BUSINESS".equals(row[0]) || !(JSON.readTree(base) instanceof tools.jackson.databind.node.ObjectNode snapshot))
+                throw unavailable();
+            var stored=snapshot.remove("codSelection");
+            if(stored==null || !JSON.readTree(JSON.writeValueAsString(cod)).equals(stored)
+                    || snapshot.path("route").path("dropOffCode").asString("").isBlank()) throw unavailable();
+            base=JSON.writeValueAsString(snapshot);
+        }
+        // Do not admit COD snapshots through the non-COD eligibility reader.
+        if(!"CONFIRMED".equals(row[1])||!"NOT_ACCEPTED".equals(row[2])||!knownBookingFormat(row[0],base,shipment,row[3],parcels.size()))throw unavailable();
+        // The validated fresh Booking plus its own active initial-state policy,
         // exact set and SQL-verified fresh receipt establish this baseline.
         // No historical/missing source or arbitrary caller assertion is promoted.
         for(UUID parcel:parcels){
@@ -168,9 +200,9 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
             int inserted=jdbc.update("INSERT INTO orders.delivery_restriction_revision(parcel_id,shipment_id,revision,source_reference,source_kind,booking_operation_key,policy_reference,policy_version,restriction_disposition,hold_disposition,cancellation_disposition,return_disposition) VALUES (?,?,1,?,'BOOKING_BASELINE',?,?,?,'CLEAR','CLEAR','CLEAR','CLEAR')",parcel,shipment,UUID.randomUUID(),operation,active.reference(),active.version());
             if(inserted!=1)throw unavailable();
         }
-        if(joined()!=holder||!policy().equals(Optional.of(active)))throw unavailable();
+        if(joined()!=holder||!active.equals(initialPolicy(cod)))throw unavailable();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
-            @Override public void beforeCommit(boolean readOnly){if(readOnly||joined()!=holder||!policy().equals(Optional.of(active)))throw unavailable();}
+            @Override public void beforeCommit(boolean readOnly){if(readOnly||joined()!=holder||!active.equals(initialPolicy(cod)))throw unavailable();}
         });
     }
 }

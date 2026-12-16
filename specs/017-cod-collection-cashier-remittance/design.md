@@ -85,6 +85,22 @@ và khóa gốc. Không suy ra số đã nộp từ biên nhận thu. SQL không
 quyền qua Identity, phân công, người giữ, policy và xác nhận thực tế của Courier
 trong workflow.
 
+### Báo giá và đặt đơn Business Drop-off
+
+Trên nguồn thử V91, `BusinessQuotes.Request.codAmountVnd` chỉ xuất hiện khi
+người lập đơn chọn COD. Hàm băm yêu cầu giữ dạng cũ với đơn thường và phân
+biệt việc thay số tiền hay bỏ COD. `BusinessCodQuotePolicy.pricing` kiểm tra
+đúng người tạo, tổ chức, Facility, đủ quyền và kỳ hiệu lực trước khi Pricing
+ghi số đã chốt cùng báo giá. Khi phát lại, đọc lại báo giá gốc sau kiểm quyền.
+Khi sử dụng báo giá, đối chiếu lại phiên bản và thời hạn. Thiếu policy thì chặn.
+
+`JdbcBusinessShipments` chỉ đưa `codSelection` vào snapshot riêng của đơn.
+JSON trả về từ Quote và Shipment thông thường không chứa trường này.
+`JdbcDeliveryRestrictionReads` dùng policy COD riêng để khởi tạo V69, kiểm
+lại tới commit. Reader xác định điều kiện giao non-COD vẫn từ chối snapshot
+COD. Hai nhánh dùng chung cước và quy trình tạo Shipment, không chuyển đổi
+đơn thường thành đơn thu hộ. Các constructor hiện hành mặc định tắt COD.
+
 ### Ghi nghĩa vụ và đọc khoản chờ thu
 
 Với Booking COD mới, sau khi kiểm tra replay và ghi cước, gọi

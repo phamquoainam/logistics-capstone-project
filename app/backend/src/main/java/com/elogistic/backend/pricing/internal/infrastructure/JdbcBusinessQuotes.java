@@ -19,15 +19,41 @@ import static com.elogistic.backend.pricing.api.PilotQuoteFailure.Code.*;
 public final class JdbcBusinessQuotes implements BusinessQuotes {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private final DataSource source;private final JdbcTemplate jdbc;private final JdbcPilotQuoteStore protection;private final Clock clock;private final boolean enabled;
-    public JdbcBusinessQuotes(DataSource source,JdbcPilotQuoteStore protection,Clock clock,boolean enabled){this.source=source;this.jdbc=new JdbcTemplate(source);this.protection=protection;this.clock=clock;this.enabled=enabled;}
+    private final CodPolicy cod;
+    public JdbcBusinessQuotes(DataSource source,JdbcPilotQuoteStore protection,Clock clock,boolean enabled) {
+        this(source,protection,clock,enabled,null);
+    }
+    public JdbcBusinessQuotes(DataSource source,JdbcPilotQuoteStore protection,Clock clock,boolean enabled,CodPolicy cod) {
+        this.source=source;this.jdbc=new JdbcTemplate(source);this.protection=protection;
+        this.clock=clock;this.enabled=enabled;this.cod=cod;
+    }
+    private CodPolicy codPolicy() {
+        if (cod==null) throw fail(PILOT_DISABLED);
+        return cod;
+    }
+    private static CodSelection selection(ResultSet row) throws SQLException {
+        // V87–V90 predate COD. A row after V91 must not lose its selection when the policy is off.
+        var columns = row.getMetaData();
+        for (int i=1; i<=columns.getColumnCount(); i++) {
+            if (!"cod_selection".equals(columns.getColumnLabel(i))) continue;
+            var raw=row.getString(i);
+            if (raw==null) return null;
+            var result=JSON.readValue(raw,CodSelection.class);
+            if (result==null) throw fail(PILOT_DISABLED);
+            return result;
+        }
+        return null;
+    }
     private static PilotQuoteFailure fail(PilotQuoteFailure.Code c){return new PilotQuoteFailure(c);}
     private UUID org(Access a){a.requireCurrent();if(!enabled)throw fail(PILOT_DISABLED);if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("BUSINESS_QUOTE_ADMISSION_REQUIRED");return a.organizationId();}
     private void permit(Access a,UUID facility){org(a);a.requirePermission("shipment.draft.read",facility);a.requirePermission("shipment.quote",facility);}
     @Override public Optional<Contract> contract(Access a){return jdbc.query("SELECT id,organization_id,version,tariff_version,state,effective_from,effective_to FROM pricing.organization_pilot_contract WHERE organization_id=? ORDER BY version DESC LIMIT 1",(r,n)->new Contract(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getLong(3),r.getString(4),r.getString(5),r.getTimestamp(6).toInstant(),r.getTimestamp(7)==null?null:r.getTimestamp(7).toInstant()),org(a)).stream().findFirst();}
     private Contract active(Access a){var c=contract(a).orElseThrow(()->fail(PILOT_DISABLED));Instant now=clock.instant();if(!c.state().equals("ACTIVE")||now.isBefore(c.effectiveFrom())||(c.effectiveTo()!=null&&!now.isBefore(c.effectiveTo())))throw fail(PILOT_DISABLED);return c;}
     @Override public PilotQuotes.Rules rules(Access a){var c=active(a);return protection.issuedRules(c.tariffVersion(),clock.instant()).orElseThrow(()->fail(PILOT_DISABLED));}
-    private Quote row(ResultSet r,int ignored)throws SQLException{return new Quote(r.getObject("id",UUID.class),r.getObject("organization_id",UUID.class),r.getObject("facility_id",UUID.class),r.getObject("creator_account_id",UUID.class),r.getObject("organization_preparation_id",UUID.class),r.getLong("organization_preparation_version"),r.getObject("contract_id",UUID.class),r.getLong("contract_version"),r.getString("tariff_version"),new PilotQuotes.Route(r.getString("coverage_version"),r.getString("origin_code"),r.getString("destination_code"),r.getString("classification"),r.getString("drop_off_code")),Arrays.asList(JSON.readValue(r.getString("parcel_facts"),PilotQuotes.Parcel[].class)),Arrays.asList(JSON.readValue(r.getString("fee_lines"),PilotQuotes.Line[].class)),r.getLong("total_vnd"),"SIMULATION_NOT_TAX_INVOICE",r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getObject("consumed_by",UUID.class));}
-    @Override public Quote get(Access a,UUID id){var rows=jdbc.query("SELECT * FROM pricing.pilot_quote WHERE owner_type='BUSINESS' AND organization_id=? AND id=?",this::row,org(a),id);if(rows.size()!=1)throw fail(RESOURCE_NOT_FOUND);Quote q=rows.getFirst();permit(a,q.facilityId());a.requireCurrent();return q;}
+    private Quote row(ResultSet r,int ignored)throws SQLException{return new Quote(r.getObject("id",UUID.class),r.getObject("organization_id",UUID.class),r.getObject("facility_id",UUID.class),r.getObject("creator_account_id",UUID.class),r.getObject("organization_preparation_id",UUID.class),r.getLong("organization_preparation_version"),r.getObject("contract_id",UUID.class),r.getLong("contract_version"),r.getString("tariff_version"),new PilotQuotes.Route(r.getString("coverage_version"),r.getString("origin_code"),r.getString("destination_code"),r.getString("classification"),r.getString("drop_off_code")),Arrays.asList(JSON.readValue(r.getString("parcel_facts"),PilotQuotes.Parcel[].class)),Arrays.asList(JSON.readValue(r.getString("fee_lines"),PilotQuotes.Line[].class)),r.getLong("total_vnd"),"SIMULATION_NOT_TAX_INVOICE",r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getObject("consumed_by",UUID.class),selection(r));}
+    @Override public Quote get(Access a,UUID id){var rows=jdbc.query("SELECT * FROM pricing.pilot_quote WHERE owner_type='BUSINESS' AND organization_id=? AND id=?",this::row,org(a),id);if(rows.size()!=1)throw fail(RESOURCE_NOT_FOUND);Quote q=rows.getFirst();permit(a,q.facilityId());
+        if(q.codSelection()!=null) codPolicy().requireReadable(a,q);
+        a.requireCurrent();return q;}
     private record Receipt(UUID target,UUID facility,long expected,String kid,byte[] hash){}
     private Optional<Receipt> prior(Access a,UUID key){return jdbc.query("SELECT target_id,facility_id,expected_version,fingerprint_key_id,fingerprint FROM pricing.organization_quote_receipt WHERE organization_id=? AND actor_account_id=? AND operation_key=?",(r,n)->new Receipt(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getLong(3),r.getString(4),r.getBytes(5)),org(a),a.actorAccountId(),key).stream().findFirst();}
     private byte[] hash(Access a,String kid,Request request){return protection.fingerprint(kid,a.actorAccountId(),JSON.writeValueAsString(List.of("BUSINESS_QUOTE_V1",org(a),request)));}
@@ -35,22 +61,65 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
     @Override public Quote create(Access a,Request in,UUID key){
         if(in==null||in.preparationId()==null||in.preparationVersion()<1||key==null||in.route()==null)throw fail(VALIDATION_FAILED);permit(a,in.facilityId());
         if(!in.ordinaryGoodsConfirmed())throw fail(ORDINARY_GOODS_REQUIRED);
+        if (in.codAmountVnd()!=null) {
+            codPolicy();
+            a.requirePermission("shipment.draft.write",in.facilityId());
+            a.requirePermission("shipment.book",in.facilityId());
+            a.requirePermission("shipment.finance.read",in.facilityId());
+            a.requireCurrent();
+        }
         var old=prior(a,key);if(old.isPresent()){var r=old.get();permit(a,r.facility());byte[] actual=hash(a,r.kid(),in);try{if(!MessageDigest.isEqual(actual,r.hash()))throw fail(IDEMPOTENCY_CONFLICT);}finally{Arrays.fill(actual,(byte)0);Arrays.fill(r.hash(),(byte)0);}return get(a,r.target());}
         var c=active(a);var rules=rules(a);List<PilotQuotes.Line> lines;
         try{lines=RoadTariffCalculation.calculate(rules,in.route().classification(),in.parcels());}catch(IllegalArgumentException invalid){throw fail(PARCEL_NOT_ELIGIBLE);}
-        long total=0;for(var l:lines)total=Math.addExact(total,l.feeVnd());Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);UUID target=UUID.randomUUID();var route=in.route();String kid=protection.activeKey();byte[] hash=hash(a,kid,in);
+        long total=0;for(var l:lines)total=Math.addExact(total,l.feeVnd());Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);UUID target=UUID.randomUUID();var route=in.route();String kid=protection.activeKey();
+        Instant expires=now.plusSeconds(rules.ttlSeconds());
+        CodSelection selected=null;
+        if(in.codAmountVnd()!=null){
+            var priced=new Quote(target,org(a),in.facilityId(),a.actorAccountId(),in.preparationId(),
+                    in.preparationVersion(),c.id(),c.version(),rules.version(),route,in.parcels(),lines,total,
+                    "SIMULATION_NOT_TAX_INVOICE",now,expires,null);
+            selected=Objects.requireNonNull(codPolicy().issue(a,priced,in.codAmountVnd(),now));
+            if(selected.amountVnd()!=in.codAmountVnd())throw fail(VALIDATION_FAILED);
+        }
+        byte[] hash=hash(a,kid,in);
         try{
-            one(jdbc.update("INSERT INTO pricing.pilot_quote(id,owner_type,organization_id,facility_id,creator_account_id,organization_preparation_id,organization_preparation_version,draft_version,contract_id,contract_version,tariff_version,coverage_version,origin_code,destination_code,classification,drop_off_code,parcel_facts,fee_lines,total_vnd,created_at,expires_at,operation_key,fingerprint_key_id,fingerprint,ordinary_goods_confirmed) VALUES (?,'BUSINESS',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?::jsonb,?,?,?,?,?,?,TRUE)",target,org(a),in.facilityId(),a.actorAccountId(),in.preparationId(),in.preparationVersion(),in.preparationVersion(),c.id(),c.version(),rules.version(),route.datasetVersion(),route.originCode(),route.destinationCode(),route.classification(),route.dropOffCode(),JSON.writeValueAsString(in.parcels()),JSON.writeValueAsString(lines),total,Timestamp.from(now),Timestamp.from(now.plusSeconds(rules.ttlSeconds())),key,kid,hash));
+            var args=new ArrayList<Object>(Arrays.asList(target,org(a),in.facilityId(),a.actorAccountId(),
+                    in.preparationId(),in.preparationVersion(),in.preparationVersion(),c.id(),c.version(),rules.version(),
+                    route.datasetVersion(),route.originCode(),route.destinationCode(),route.classification(),route.dropOffCode(),
+                    JSON.writeValueAsString(in.parcels()),JSON.writeValueAsString(lines),total,Timestamp.from(now),
+                    Timestamp.from(expires),key,kid,hash));
+            if(selected!=null) args.add(JSON.writeValueAsString(selected));
+            one(jdbc.update("""
+                    INSERT INTO pricing.pilot_quote(id,owner_type,organization_id,facility_id,creator_account_id,
+                        organization_preparation_id,organization_preparation_version,draft_version,contract_id,
+                        contract_version,tariff_version,coverage_version,origin_code,destination_code,classification,
+                        drop_off_code,parcel_facts,fee_lines,total_vnd,created_at,expires_at,operation_key,
+                        fingerprint_key_id,fingerprint,ordinary_goods_confirmed
+                    """ + (selected==null ? "" : ",cod_selection")
+                    + ") VALUES (?,'BUSINESS',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?::jsonb,?,?,?,?,?,?,TRUE"
+                    + (selected==null ? ")" : ",?::jsonb)"),args.toArray()));
             one(jdbc.update("INSERT INTO pricing.organization_quote_receipt VALUES(?,?,?,?,?,?,?,?,?)",org(a),a.actorAccountId(),key,in.facilityId(),target,in.preparationVersion(),kid,hash,Timestamp.from(now)));
-        }finally{Arrays.fill(hash,(byte)0);}a.meaningfulAction();return get(a,target);
+        }finally{Arrays.fill(hash,(byte)0);}
+        var issued=get(a,target);
+        if (!Objects.equals(issued.codSelection(),selected)) throw fail(PILOT_DISABLED);
+        if (selected!=null) codPolicy().requireBookable(a,issued,clock.instant());
+        a.meaningfulAction();
+        return issued;
     }
     @Override public UUID receipt(Access a,UUID key){var r=prior(a,key).orElseThrow(()->fail(RESOURCE_NOT_FOUND));permit(a,r.facility());return get(a,r.target()).id();}
-    @Override public boolean usable(Access a,Quote q){permit(a,q.facilityId());var c=contract(a);Instant now=clock.instant();return q.consumedBy()==null&&!now.isBefore(q.createdAt())&&now.isBefore(q.expiresAt())&&c.isPresent()&&c.get().state().equals("ACTIVE")&&c.get().id().equals(q.contractId())&&c.get().version()==q.contractVersion()&&c.get().tariffVersion().equals(q.tariffVersion())&&!now.isBefore(c.get().effectiveFrom())&&(c.get().effectiveTo()==null||now.isBefore(c.get().effectiveTo()));}
+    @Override public boolean usable(Access a,Quote q){permit(a,q.facilityId());var c=contract(a);Instant now=clock.instant();
+        if (q.codSelection()!=null) {
+            if(q.consumedBy()!=null || now.isBefore(q.createdAt()) || !now.isBefore(q.expiresAt()))return false;
+            codPolicy().requireBookable(a,q,now);
+        }
+        return q.consumedBy()==null&&!now.isBefore(q.createdAt())&&now.isBefore(q.expiresAt())&&c.isPresent()&&c.get().state().equals("ACTIVE")&&c.get().id().equals(q.contractId())&&c.get().version()==q.contractVersion()&&c.get().tariffVersion().equals(q.tariffVersion())&&!now.isBefore(c.get().effectiveFrom())&&(c.get().effectiveTo()==null||now.isBefore(c.get().effectiveTo()));}
     @Override public Quote consume(Access a,UUID id,UUID preparation,long version,UUID shipment){
         Quote q=get(a,id);a.requirePermission("shipment.book",q.facilityId());if(!q.creatorAccountId().equals(a.actorAccountId()))throw fail(RESOURCE_NOT_FOUND);
         if(!q.preparationId().equals(preparation)||q.preparationVersion()!=version)throw fail(PRECONDITION_STALE);
         if(q.consumedBy()!=null)throw fail(QUOTE_CONSUMED);if(!usable(a,q)||!protection.issuedRules(q.tariffVersion(),q.createdAt()).filter(r->QuoteSnapshotPolicy.valid(r,q.route().classification(),q.createdAt(),q.expiresAt(),q.parcels(),q.feeLines(),q.totalVnd(),q.taxTreatment())).isPresent())throw fail(QUOTE_EXPIRED);
-        Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);if(jdbc.update("UPDATE pricing.pilot_quote SET consumed_by=?,consumed_at=? WHERE owner_type='BUSINESS' AND organization_id=? AND id=? AND consumed_by IS NULL AND expires_at>?",shipment,Timestamp.from(now),org(a),id,Timestamp.from(now))!=1)throw fail(QUOTE_CONSUMED);
+        Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if(q.codSelection()!=null) codPolicy().requireBookable(a,q,now);
+        if(jdbc.update("UPDATE pricing.pilot_quote SET consumed_by=?,consumed_at=? WHERE owner_type='BUSINESS' AND organization_id=? AND id=? AND consumed_by IS NULL AND expires_at>?",shipment,Timestamp.from(now),org(a),id,Timestamp.from(now))!=1)throw fail(QUOTE_CONSUMED);
         return get(a,id);
     }
 }

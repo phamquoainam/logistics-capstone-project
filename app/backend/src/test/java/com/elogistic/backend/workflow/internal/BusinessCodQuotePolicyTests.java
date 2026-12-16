@@ -10,6 +10,7 @@ import com.elogistic.backend.orders.api.ShippingDrafts;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts.BookingView;
+import com.elogistic.backend.pricing.api.BusinessQuotes;
 import com.elogistic.backend.pricing.api.BusinessQuotes.Quote;
 import com.elogistic.backend.pricing.api.PilotQuotes;
 import java.time.Instant;
@@ -29,7 +30,8 @@ class BusinessCodQuotePolicyTests {
     private final Quote quote = quote(quoteId, merchant, facility, 1, "STATION", null);
     private final Scope access = new Scope();
 
-    private final class Scope implements BusinessObligations.Access {
+    private final class Scope implements BusinessObligations.Access, BusinessQuotes.Access {
+        public void meaningfulAction() { requireCurrent(); }
         String denied;
         boolean revoked;
         UUID target = facility;
@@ -41,6 +43,58 @@ class BusinessCodQuotePolicyTests {
         public void requirePermission(String permission, UUID site) {
             if (permission.equals(denied) || !java.util.Objects.equals(target, site)) throw new SecurityException();
         }
+    }
+
+    private Quote selected(BusinessQuotes.CodSelection value) {
+        return new Quote(quote.id(),merchant,facility,actor,draft,1,quote.contractId(),1,quote.tariffVersion(),
+                quote.route(),quote.parcels(),quote.feeLines(),quote.totalVnd(),quote.taxTreatment(),
+                now,quote.expiresAt(),null,value);
+    }
+
+    @Test void pricingFreezesIssuedAmountAndRefusesStaleOrForeignPolicy() {
+        var active = new java.util.concurrent.atomic.AtomicReference<>(policy);
+        var port = pricing("TEST",active::get);
+        var stored = selected(port.issue(access,quote,10_000_000,now));
+        var initial = restrictions("TEST",active::get,java.time.Clock.fixed(now,java.time.ZoneOffset.UTC));
+        var baseline = initial.apply(stored.codSelection()).orElseThrow();
+        assertEquals("BUSINESS_COD_CASH_V1",baseline.reference());
+        assertEquals("1",baseline.version());
+        assertTrue(restrictions("LOCAL",active::get,java.time.Clock.fixed(now,java.time.ZoneOffset.UTC))
+                .apply(stored.codSelection()).isEmpty());
+        port.requireBookable(access,stored,now);
+        assertEquals(10_000_000,selection(stored,"TEST").amount().minorUnits());
+        assertEquals(30000,stored.totalVnd());
+        assertThrows(IllegalArgumentException.class, () -> port.issue(access,quote,10_000_001,now));
+        assertThrows(IllegalArgumentException.class, () -> pricing("PRODUCTION",active::get));
+        assertThrows(IllegalStateException.class, () -> pricing("LOCAL",active::get).requireReadable(access,stored));
+        assertThrows(IllegalStateException.class, () -> port.requireBookable(access,stored,policy.until()));
+        active.set(new Policy(policy.edition(),now,policy.until().plusSeconds(1)));
+        assertThrows(IllegalStateException.class, () -> port.requireBookable(access,stored,now));
+        assertTrue(initial.apply(stored.codSelection()).isEmpty());
+        active.set(null);
+        assertThrows(IllegalStateException.class, () -> port.requireReadable(access,stored));
+        active.set(policy);
+        access.denied="shipment.finance.read";
+        assertThrows(SecurityException.class, () -> port.requireReadable(access,stored));
+        assertThrows(SecurityException.class, () -> port.issue(access,quote,1,now));
+    }
+
+    @Test void quoteSnapshotsKeepCodInternalAndLegacyFingerprintInputStable() {
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var stored = selected(pricing("TEST",()->policy).issue(access,quote,123456,now));
+        assertFalse(json.writeValueAsString(stored).contains("codSelection"));
+        assertFalse(json.writeValueAsString(stored).contains("123456"));
+        assertFalse(stored.toString().contains("123456"));
+        var issued = stored.codSelection();
+        var encoded = json.writeValueAsString(issued);
+        assertEquals(issued,json.readValue(encoded,BusinessQuotes.CodSelection.class));
+        assertEquals(now.toString(),json.readTree(encoded).get("validFrom").asString());
+        var request = new BusinessQuotes.Request(draft,1,facility,quote.route(),quote.parcels(),true);
+        var legacy = json.readTree(json.writeValueAsString(request));
+        assertFalse(legacy.has("codAmountVnd"));
+        var amount = new BusinessQuotes.Request(draft,1,facility,quote.route(),quote.parcels(),true,123456L);
+        assertEquals(123456L,json.readTree(json.writeValueAsString(amount)).get("codAmountVnd").asLong());
+        assertFalse(amount.toString().contains("123456"));
     }
 
     private Quote quote(UUID id, UUID org, UUID site, long version, String dropOff, UUID used) {
@@ -63,7 +117,9 @@ class BusinessCodQuotePolicyTests {
         var used = new Quote(quoteId, merchant, facility, actor, draft, 1, quote.contractId(), 1,
                 quote.tariffVersion(), quote.route(), List.of(measured, measured),
                 List.of(quote.feeLines().getFirst(), new PilotQuotes.Line(2, 100, 100, 30000)),
-                60000, quote.taxTreatment(), now, quote.expiresAt(), consumedBy);
+                60000, quote.taxTreatment(), now, quote.expiresAt(), consumedBy,
+                consumedBy == null ? null : new BusinessQuotes.CodSelection(
+                        125000,"VND",policy.edition().name(),"TEST",policy.from(),policy.until()));
         var address = new ShippingDrafts.Address("VN", "Area", "Locality", "Street");
         var contact = new ShippingDrafts.Contact("Test", "0901234567", address);
         var input = new ShippingDrafts.Input(null, null, contact, contact, List.of(item, item));
@@ -150,6 +206,11 @@ class BusinessCodQuotePolicyTests {
         var receipt = new Receipt();
         var flow = verifiedBaseline(receipt);
         var shipment = booked(shipmentId, 1, load);
+        var substituted = atQuote(access, booked(null,1,load).quote(), policy, 125001, now);
+        var mismatch = assertThrows(IllegalStateException.class, () -> flow.initializeFreshCod(
+                key,shipment,access,substituted,"TEST",()->policy,
+                java.time.Clock.fixed(now,java.time.ZoneOffset.UTC),proof -> fail("Wrong amount")));
+        assertEquals("COD_FRESH_BOOKING_MISMATCH",mismatch.getMessage());
         var result = flow.initializeFreshCod(key, shipment, access, selection, "TEST", () -> policy,
                 java.time.Clock.fixed(now, java.time.ZoneOffset.UTC), proof -> {
                     var snapshot = proof.requireCurrent(resource, obligation);

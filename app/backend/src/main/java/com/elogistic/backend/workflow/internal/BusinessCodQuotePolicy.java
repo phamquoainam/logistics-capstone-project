@@ -7,6 +7,8 @@ import com.elogistic.backend.finance.api.CourierCodCollections.Terms;
 import com.elogistic.backend.orders.api.BusinessShipments.Shipment;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts.BookingView;
+import com.elogistic.backend.pricing.api.BusinessQuotes;
+import java.util.function.Supplier;
 import com.elogistic.backend.pricing.api.BusinessQuotes.Quote;
 import com.elogistic.backend.pricing.api.PilotQuotes;
 import java.time.Instant;
@@ -55,6 +57,65 @@ final class BusinessCodQuotePolicy {
                 throw new IllegalArgumentException("COD_AMOUNT_INVALID");
         }
         @Override public String toString() { return "BusinessCodSelection[redacted]"; }
+    }
+
+    /** Supplied by server configuration. No default edition, tenant, amount or activation. */
+    static BusinessQuotes.CodPolicy pricing(String environment, Supplier<Policy> policies) {
+        if (!("LOCAL".equals(environment) || "TEST".equals(environment)) || policies == null)
+            throw new IllegalArgumentException("COD_POLICY_INVALID");
+        return new BusinessQuotes.CodPolicy() {
+            private BusinessObligations.Access finance(BusinessQuotes.Access access) {
+                if (!(access instanceof BusinessObligations.Access authorized))
+                    throw new IllegalStateException("COD_SCOPE_INVALID");
+                return authorized;
+            }
+            public BusinessQuotes.CodSelection issue(BusinessQuotes.Access access, Quote priced, long amount, Instant now) {
+                var issued = atQuote(finance(access), priced, policies.get(), amount, now);
+                var policy = issued.policy();
+                return new BusinessQuotes.CodSelection(issued.amount().minorUnits(), issued.amount().currency(),
+                        policy.edition().name(), environment, policy.from(), policy.until());
+            }
+            public void requireReadable(BusinessQuotes.Access access, Quote stored) {
+                var scope = finance(access);
+                requireScope(scope, stored);
+                var terms = stored.codSelection();
+                if (terms == null || !environment.equals(terms.environment()) || policies.get() == null)
+                    throw new IllegalStateException("COD_QUOTE_UNAVAILABLE");
+                selection(stored, environment);
+                scope.requireCurrent();
+            }
+            public void requireBookable(BusinessQuotes.Access access, Quote stored, Instant now) {
+                requireReadable(access, stored);
+                atBooking(finance(access), stored, policies.get(), selection(stored, environment), now);
+            }
+        };
+    }
+
+    /** Resolve only the approved fresh COD baseline. No change to non-COD eligibility. */
+    static java.util.function.Function<BusinessQuotes.CodSelection,
+            java.util.Optional<com.elogistic.backend.orders.api.DeliveryRestrictionReads.Policy>>
+    restrictions(String environment, Supplier<Policy> policies, java.time.Clock clock) {
+        return terms -> {
+            var active = policies.get();
+            if (active == null || !active.applies(clock.instant()) || !terms.environment().equals(environment)
+                    || !terms.policyVersion().equals(active.edition().name())
+                    || !terms.validFrom().equals(active.from()) || !terms.validUntil().equals(active.until())
+                    || terms.amountVnd() > active.edition().maximumVnd) return java.util.Optional.empty();
+            return java.util.Optional.of(new com.elogistic.backend.orders.api.DeliveryRestrictionReads.Policy(
+                    active.edition().name(), "1"));
+        };
+    }
+
+    /** Reconstitute from Pricing's stored row, never from a client echo. */
+    static Selection selection(Quote quote, String environment) {
+        var value = quote.codSelection();
+        if (value == null || !value.environment().equals(environment))
+            throw new IllegalStateException("COD_QUOTE_UNAVAILABLE");
+        var issued = new Policy(Edition.valueOf(value.policyVersion()), value.validFrom(), value.validUntil());
+        if (!issued.applies(quote.createdAt())) throw new IllegalStateException("COD_QUOTE_UNAVAILABLE");
+        return new Selection(quote.organizationId(), quote.facilityId(),
+                new Reference(quote.preparationId(), quote.preparationVersion()), quote.id(),
+                new Money(value.amountVnd(), value.currency()), issued);
     }
 
     /** Merchant input is permitted only when issuing the Quote, never when collecting. */
@@ -133,8 +194,7 @@ final class BusinessCodQuotePolicy {
             throw new IllegalStateException("COD_REQUOTE_REQUIRED");
     }
 
-    private static void requireCurrent(BusinessObligations.Access access, Quote quote, Policy policy,
-                                       Instant now, UUID consumedBy) {
+    private static void requireScope(BusinessObligations.Access access, Quote quote) {
         access.requireCurrent();
         // Match BusinessQuotes.consume before accepting or disclosing an amount.
         if (quote == null || quote.organizationId() == null || !quote.organizationId().equals(access.organizationId())
@@ -146,6 +206,11 @@ final class BusinessCodQuotePolicy {
         access.requirePermission("shipment.quote", facility);
         access.requirePermission("shipment.book", facility);
         access.requirePermission("shipment.finance.read", facility);
+    }
+
+    private static void requireCurrent(BusinessObligations.Access access, Quote quote, Policy policy,
+                                       Instant now, UUID consumedBy) {
+        requireScope(access, quote);
         if (policy == null || !policy.applies(now) || !policy.applies(quote.createdAt())
                 || now.isBefore(quote.createdAt()) || quote.expiresAt() == null || !now.isBefore(quote.expiresAt())
                 || !Objects.equals(quote.consumedBy(), consumedBy) || quote.route() == null

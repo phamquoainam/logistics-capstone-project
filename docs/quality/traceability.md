@@ -1,5 +1,12 @@
 # Traceability Matrix (living document)
 
+## FIN-02 · Báo giá Business và số tiền COD, 16/12/2026
+
+[Quy tắc Booking](../../specs/017-cod-collection-cashier-remittance/design.md#báo-giá-và-đặt-đơn-business-drop-off)
+→ `BusinessCodQuotePolicyTests` → [PR220](https://github.com/phamquoainam/logistics-capstone-project/pull/220).
+Đối chiếu nguồn V69/V71, snapshot, cước và nghĩa vụ V91 bằng PostgreSQL cô lập.
+Chưa bật thu hộ hoặc mở quyền trên môi trường dùng chung.
+
 ## FIN-02 · Khôi phục biên nhận COD, 16/12/2026
 
 [Chính sách thu](../../specs/017-cod-collection-cashier-remittance/spec.md#thu-hộ-business-bằng-tiền-mặt-mô-phỏng)

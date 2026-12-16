@@ -34,6 +34,8 @@ public final class FreshDeliveryBaselineWorkflow {
     Terms initializeFreshCod(UUID operation, Shipment booked, BusinessObligations.Access access,
                              Selection stored, String environment, Supplier<Policy> currentPolicy,
                              Clock clock, BusinessObligations.CodBookings finance) {
+        if (!BusinessCodQuotePolicy.selection(booked.quote(), environment).equals(stored))
+            throw new IllegalStateException("COD_FRESH_BOOKING_MISMATCH");
         var result = new java.util.concurrent.atomic.AtomicReference<Terms>();
         terminal.initializeFresh(booked.id(), operation, receipt -> {
             if (result.get() != null) throw new IllegalStateException("COD_DUPLICATE_INITIALIZATION");

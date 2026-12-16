@@ -1185,6 +1185,8 @@ REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
     'rejectsForeignTransactionAndRevocationDuringLastPodRead',
 ]
 REQUIRED[BASE + 'workflow.internal.BusinessCodQuotePolicyTests'] = [
+    'pricingFreezesIssuedAmountAndRefusesStaleOrForeignPolicy',
+    'quoteSnapshotsKeepCodInternalAndLegacyFingerprintInputStable',
     'freshCodMatchesEveryBookedParcelAndTheFrozenAmountOnly',
     'rejectsDifferentBookingOperationConsumptionAndPostBookingVersion',
     'rejectsDuplicateForeignMissingAndChangedBookingItems',
