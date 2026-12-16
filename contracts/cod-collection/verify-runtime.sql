@@ -1,5 +1,47 @@
 -- Execute as the existing runtime on a disposable test DB after the assembled
 -- migration. Deliberately invalid writes below must fail. No data is committed.
+-- Compare both validated CHECK catalogs and the existing Workforce ABI. No grant is issued here.
+DO $scope$
+DECLARE target record; codes text[]; expected text[];
+BEGIN
+    IF has_schema_privilege('identity_staff_writer','identity','CREATE')
+        OR has_schema_privilege('dispatch_network_writer','dispatch','CREATE')
+        OR has_schema_privilege(current_user,'identity','CREATE')
+        OR has_schema_privilege(current_user,'dispatch','CREATE')
+        OR pg_has_role(current_user,'identity_staff_writer','MEMBER')
+        OR pg_has_role(current_user,'dispatch_network_writer','MEMBER')
+    THEN RAISE EXCEPTION 'unexpected Workforce schema or role authority'; END IF;
+
+    FOR target IN SELECT * FROM (VALUES
+        ('dispatch.operational_site_assignment'::regclass, 'operational_site_assignment_permission_check'),
+        ('dispatch.workforce_assignment_receipt'::regclass, 'workforce_assignment_receipt_permission_check')
+    ) AS checks(tab, constraint_name) LOOP
+        SELECT array_agg(m[1] ORDER BY m[1]) INTO codes FROM pg_constraint c
+        CROSS JOIN LATERAL regexp_matches(pg_get_constraintdef(c.oid),'''([A-Z_]+)''','g') m
+        WHERE c.conrelid=target.tab AND c.conname=target.constraint_name AND c.contype='c' AND c.convalidated;
+        IF cardinality(codes) IS DISTINCT FROM 33 OR (SELECT count(DISTINCT v) FROM unnest(codes) v)<>33
+            OR NOT codes @> ARRAY['COD_COLLECTION_READ','COD_COLLECTION_CONFIRM']
+            OR (expected IS NOT NULL AND codes IS DISTINCT FROM expected)
+        THEN RAISE EXCEPTION 'unexpected Workforce permission catalog on %',target.tab; END IF;
+        expected:=codes;
+    END LOOP;
+    FOR target IN SELECT * FROM (VALUES
+        ('identity.prepare_workforce_site_change(uuid,uuid,bigint,uuid,text,uuid,jsonb)'::regprocedure,
+            'identity_staff_writer',true),
+        ('dispatch.grant_workforce_site(uuid,uuid,uuid,uuid,uuid,uuid,text,timestamptz,timestamptz)'::regprocedure,
+            'dispatch_network_writer',true),
+        ('dispatch.guard_operational_site_assignment()'::regprocedure,'dispatch_network_writer',false)
+    ) AS functions(fn, writer, privileged) LOOP
+        IF NOT EXISTS (SELECT FROM pg_proc p WHERE p.oid=target.fn
+                AND pg_get_userbyid(p.proowner)=target.writer AND p.prosecdef=target.privileged
+                AND p.proconfig @> ARRAY['search_path=pg_catalog']
+                AND NOT EXISTS (SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x
+                    WHERE x.grantee=0 OR (x.grantee<>p.proowner AND x.is_grantable)))
+           OR has_function_privilege(target.fn,'EXECUTE') IS DISTINCT FROM target.privileged
+        THEN RAISE EXCEPTION 'unexpected Workforce function authority %',target.fn; END IF;
+    END LOOP;
+END $scope$;
+
 DO $$
 DECLARE t regclass; fn regprocedure; privilege text;
 BEGIN

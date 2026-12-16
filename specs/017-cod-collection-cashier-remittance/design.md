@@ -34,13 +34,33 @@ mở phiên, thu tiền thật, nộp quỹ, quyết toán hoặc triển khai P
 
 ### FIN-02 · ghép SQL sau V90
 
-[Phần dữ liệu V91](../../contracts/cod-collection/booking-and-receipt.sql) và
-[kiểm tra quyền, biên tiền, rollback](../../contracts/cod-collection/verify-runtime.sql)
-dùng trên PostgreSQL 18 cô lập. Nam giữ phần này ngoài đường dẫn Flyway đến khi
-ghép V90 của Hoàng và phần mã quyền. Không chạy trên target dùng chung.
+Nam phụ trách V91 cho SOURCE/TEST LOCAL/TEST. Ghép theo thứ tự
+[SQL nghĩa vụ và biên nhận](../../contracts/cod-collection/booking-and-receipt.sql)
+rồi [phạm vi Station](../../contracts/cod-collection/station-scope.sql)
+trong **một giao dịch Flyway**. Giữ hai tệp ngoài thư mục migration khi
+chưa tích hợp V88–V90. Không chạy từng lệnh autocommit hoặc áp lên target chung.
+
+Nam đã duyệt [FIN02-V91-OWNER-DDL](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7774393919)
+ngày 16/12/2026 cho thử nghiệm cô lập. Hai owner NOLOGIN chỉ nhận CREATE
+tạm trên schema của mình trong lúc thay thân hàm hiện có. Thu lại ngay sau
+từng nhóm. Nếu có CREATE từ trước hoặc còn quyền sau khi thu lại, hủy giao dịch.
+
+| Owner | Schema | Hàm giữ nguyên ABI, chủ sở hữu, search_path và quyền EXECUTE |
+|---|---|---|
+| `identity_staff_writer` | identity | `prepare_workforce_site_change` |
+| `dispatch_network_writer` | dispatch | `grant_workforce_site`, `guard_operational_site_assignment` |
+
+Giữ 31 mã của V90 và chỉ thêm hai mã COD nêu trên. Kiểm tra mục đích
+COURIER cả lúc cấp và khi đọc lại biên nhận. Phải có intent Workforce, hạn
+hữu hạn và đúng STATION đang hoạt động với SITE_READ và LINEHAUL_RECEIVING.
+Hub có cùng khả năng vẫn bị từ chối. Biên nhận cũ không gia hạn quyền.
+So sánh ACL, membership và owner trước và sau nâng cấp. Thử rollback khi
+từng owner còn giữ CREATE, rồi [kiểm tra bằng runtime](../../contracts/cod-collection/verify-runtime.sql)
+trên PostgreSQL 18 cô lập.
+
 Bản thử ghép V88 và V89, rồi private-storage, station-scope, station-read,
 station-command của #217, initial-holders của #144 và orders-tracking của #218
-trong một V90. Thêm SQL dữ liệu vào migration thử tiếp theo, chạy Flyway cài mới
+trong một V90. Dùng V91 như trên, chạy Flyway cài mới
 và nâng cấp từ V90, validate và migrate lại. Dùng runtime chạy kiểm tra SQL trên
 DB thử có Booking Business và Personal non-COD được tạo bằng luồng ứng dụng.
 Các phép thử Quote hợp lệ hủy trong giao dịch con. Không dùng dữ liệu thử để
