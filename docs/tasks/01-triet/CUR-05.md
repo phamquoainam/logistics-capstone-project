@@ -156,6 +156,31 @@ Sau khi mở lại, [Orders](https://github.com/phamquoainam/logistics-capstone-
 
 Đã kiểm trên Java với kho lệnh thử. [Khóa request](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7761300709) đã kiểm riêng trên PostgreSQL 18. Còn tích hợp giao dịch V88, V89 và kiểm đồng thời trên nghiệp vụ thật, API và Android.
 
+### Lần lấy do máy chủ xác định
+
+Triết · LOCAL/TEST · SOURCE/TEST. [JdbcPickupCollection](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupCollection.java) chỉ nhận tham chiếu phân công có phiên bản. Hàm requireCommand trả về Courier của phiên đã kiểm tại trạm, gồm cả quyền xác nhận cho đường khôi phục. Kiểm lại sau khi chờ khóa và trong cùng giao dịch. So khớp dấu vân tay phân công, Booking, từng kiện và trạm trước khi xét lịch sử lần lấy.
+
+Lệnh đầu tiên mới có thể tạo mã lần lấy ở máy chủ. Lệnh sau dùng lại đúng mã và phiên bản đã commit. Không chấp nhận nhiều lần lấy, thiếu mốc đầu hay lịch sử chưa commit. Khi đọc lại, chỉ trả UNUSED sau khi xác minh phân công và khóa gốc của Courier. Không tạo lần lấy khi tra cứu. Thiếu mốc Booking hoặc không xác minh được phân công trả UNAVAILABLE.
+
+[Kiểm thử lựa chọn lần lấy](../../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupCollectionTests.java) và [đổi Courier trong lúc chờ khóa](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupRequestLockPostgresCases.java) nằm trong 127/127 ca Java đã qua. Kiểm danh mục đạt 8/8. Chưa có bằng chứng thực nhận kiện.
+
+### Hợp đồng Mobile đề xuất trước khi ghép HTTP
+
+Chưa đăng ký endpoint. Dùng lại quy ước của [Station Delivery Release](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/StationDeliveryReleaseHttp.java). Đường dẫn gốc `/api/v1/courier/pickup-assignments`. Xác thực phiên Native, kiểm SITE_READ và PICKUP_TASK_READ tại Station cho chính Courier. Ghi và phục hồi lệnh cần thêm PICKUP_CONFIRM. Mọi phản hồi dùng Cache-Control no-store.
+
+| Phương thức và đường dẫn tương đối | Đầu vào và dữ liệu tối thiểu |
+|---|---|
+| GET tại gốc | after, limit theo quy ước phân trang Delivery. Lọc trước phân trang. Từng mục gồm assignmentId, assignmentVersion, stationId, slot (start, end, zone), parcelCount và state. Không có địa chỉ. |
+| GET /{assignmentId} | Chi tiết thêm shipmentId, parcels gồm parcelId và scanId đã ghi hoặc null. Chỉ trả pickupAddress gồm addressLine, locality và administrativeArea khi nhiệm vụ còn mở và đúng người. Chặn khi thiếu nguồn cần thiết. |
+| POST /{assignmentId}/scans | parcelId, shipmentId, barcode của nhãn gốc. Khi thành công trả mã lượt quét đã ghi và mã kiện. |
+| POST /{assignmentId}/confirm | received phải là true, scanIds khớp toàn bộ lượt quét của lần lấy. Chỉ xác nhận lấy hàng sau commit. |
+| POST /{assignmentId}/failures | reason thuộc SENDER_ABSENT, GOODS_NOT_READY, HANDOVER_REFUSED hoặc INACCESSIBLE. Không tạo người giữ. |
+| GET /{assignmentId}/commands/{key} | Tra lại bằng khóa gốc. Trả biên nhận cùng nội dung thao tác đã commit. Không tự tạo lệnh hoặc suy ra xác nhận của Station. |
+
+POST dùng JSON đóng, đúng một Idempotency-Key dạng UUID và If-Match chứa phiên bản phân công trong ngoặc kép. Biên nhận có operationKey, assignmentId, assignmentVersion, kind, recordedAt và kết quả tương ứng (SCAN có scanId và parcelId, FAIL có reason, COLLECT chỉ xác nhận đã nhận hàng). Không trả ảnh, mã nhãn, dấu băm, proof riêng hoặc thông tin liên hệ. Không nhận actor, thời điểm hay ID lần lấy do app gửi.
+
+Xử lý 400 sai dữ liệu, 401 phiên không còn hợp lệ, 403 mất quyền, 404 tài nguyên ngoài phạm vi hoặc chưa đọc được biên nhận, 409 xung đột trạng thái hoặc khóa, 412 phiên bản cũ, 428 thiếu điều kiện và 503 thiếu nguồn. Khi mất phản hồi, giữ khóa và đối chiếu trước khi thử lại. Không coi 404 là đã thất bại hoặc tự đổi khóa. [Phạm vi địa chỉ được duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7765680510) không cho phép ghi địa chỉ vào log, journal, cache, receipt hay event.
+
 ### Ghi và đọc lại lệnh trên PostgreSQL
 
 Triết · 16/12 · SOURCE/TEST. [JdbcPickupCollection](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcPickupCollection.java) dùng khóa CHANGE sau khi xác minh Courier, Site và phiên. Cần lần BOOK gốc và phiên bản đã phân công từ Orders, cùng [phân công DSP-02](https://github.com/phamquoainam/logistics-capstone-project/pull/218#issuecomment-7764147906) đã commit. Lần lấy do máy chủ xác định. Khóa lệnh theo Courier xuyên các trạm. Lệnh mới kiểm toàn bộ nhãn qua Orders, chỉ lưu mã băm. Khi khôi phục, kiểm quyền và biên nhận gốc dù người giữ đã thay đổi.

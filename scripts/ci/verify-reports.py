@@ -2069,6 +2069,8 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupAssignmentsTests'] =
     'commandBindsDispatcherEnvironmentCourierAndEachSelectedRevision',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcPickupCollectionTests'] = [
+    'onlySubmissionMayIssueTheFirstAttemptAndRecoveryReusesItsExactVersion',
+    'inconsistentOrUncommittedAttemptHistoryCannotBecomeANewAttempt',
     'proofBindsEachLabelToItsOwnParcelAndIgnoresOnlyOrdering',
     'failureBindsOriginalReasonCourierAttemptAndAssignmentWithoutSuccessEvidence',
 ]

@@ -30,11 +30,13 @@ public final class JdbcPickupCollection {
     private final JdbcTemplate jdbc;
     private final String environment;
 
-    /** Issuer supplies the server-selected attempt, original BOOK and verified assigned snapshot.
+    /** Issuer supplies the original BOOK and verified assigned snapshot. Dispatch selects the attempt.
      * Keep private session, Site, task and confirm authorization through commit, including recovery.
      * New work additionally requires current Network, Coverage and non-COD policy through commit. */
     public interface Admission extends PickupRequestReads.Access {
-        void requireRecovery(Object resource, String environment, Target target);
+        /** Check the original Station, task and confirmation grants, including for key recovery.
+         * Return the actor of the same live Identity session. No actor or attempt comes from the client. */
+        UUID requireCommand(Object resource, String environment, Ref station, Ref request, Ref assignment);
         void requireOpen(Object resource, Target target, Snapshot assigned);
     }
 
@@ -46,15 +48,32 @@ public final class JdbcPickupCollection {
     }
 
     public Receipt submit(PickupRequestReads orders, Current original, Current assigned, Exclusive lock,
-                          Admission admission, UUID key, Target target, Command command) {
-        var scope = new Scope(original, assigned, lock, admission, target);
-        return scope.ledger.mutate(() -> PickupCollection.submit(orders, scope, scope.resource, key, target, command));
+                          Admission admission, UUID key, Ref assignment, Command command) {
+        var ledger = history.open(original, lock);
+        return ledger.mutate(() -> {
+            var scope = new Scope(ledger, original, assigned, admission, assignment, key);
+            if (scope.prepare(true).isPresent()) throw unavailable();
+            return PickupCollection.submit(orders, scope, scope.resource, key, scope.target, command);
+        });
     }
 
     public Resolution recover(Current original, Current assigned, Exclusive lock, Admission admission,
-                              UUID key, Target target) {
-        var scope = new Scope(original, assigned, lock, admission, target);
-        return PickupCommandHistory.recover(scope, scope.resource, key, target);
+                              UUID key, Ref assignment) {
+        var scope = new Scope(history.open(original, lock), original, assigned, admission, assignment, key);
+        var early = scope.prepare(false);
+        if (early.isPresent()) return early.get();
+        return PickupCommandHistory.recover(scope, scope.resource, key, scope.target);
+    }
+
+    /** One attempt under V89. Multiple identities, incomplete history and uncommitted scans fail closed. */
+    record Attempt(Ref ref, long starts, boolean committed) {}
+
+    static Optional<Ref> selectAttempt(List<Attempt> rows, boolean submit) {
+        if (rows.isEmpty()) return submit ? Optional.of(new Ref(UUID.randomUUID(), 1)) : Optional.empty();
+        var first = rows.getFirst();
+        if (rows.size() != 1 || first.starts() != 1 || !first.committed() || first.ref() == null)
+            throw unavailable();
+        return Optional.of(first.ref());
     }
 
     private final class Scope implements PickupCollection.Store {
@@ -62,31 +81,76 @@ public final class JdbcPickupCollection {
         private final ConnectionHolder resource;
         private final Admission admission;
         private final Snapshot selected;
-        private final Target target;
+        private final Ref assignment;
+        private final UUID courier;
         private final UUID shipment;
-        private UUID operation;
+        private final UUID operation;
+        private Target target;
         private byte[] assignmentDigest;
         private Open reviewed;
         private Entry written;
 
-        Scope(Current original, Current assigned, Exclusive lock, Admission admission, Target target) {
+        Scope(JdbcPickupAssignmentHistory.Ledger ledger, Current original, Current assigned,
+              Admission admission, Ref assignment, UUID key) {
+            this.ledger = ledger;
             this.admission = Objects.requireNonNull(admission);
-            this.target = Objects.requireNonNull(target);
-            ledger = history.open(original, lock);
+            this.assignment = Objects.requireNonNull(assignment);
             selected = assigned.snapshot();
             shipment = selected.booking().shipmentId();
             var booked = original.snapshot();
-            resource = (ConnectionHolder) ledger.requireLocked(target.request().id());
-            if (!target.request().equals(selected.request()) || !target.station().equals(selected.station())
-                    || !selected.booking().equals(booked.booking()) || !selected.parcels().equals(booked.parcels())
-                    || !selected.station().id().equals(booked.station().id())
+            resource = (ConnectionHolder) ledger.requireLocked(selected.request().id());
+            if (key == null || key.equals(new UUID(0, 0)) || !selected.booking().equals(booked.booking())
+                    || !selected.parcels().equals(booked.parcels()) || !selected.station().id().equals(booked.station().id())
                     || (selected.request().version() == 1 && !selected.equals(booked))) throw unavailable();
+            operation = key;
+            courier = currentCourier();
+            if (courier == null || courier.equals(new UUID(0, 0))) throw unavailable();
+        }
+
+        private UUID currentCourier() {
+            if (ledger.requireLocked(selected.request().id()) != resource) throw unavailable();
+            return admission.requireCommand(resource, environment, selected.station(), selected.request(), assignment);
+        }
+
+        private void requireSameCourier() {
+            if (!courier.equals(currentCourier())) throw unavailable();
+        }
+
+        private Optional<Status> prepare(boolean submit) {
+            PickupJdbc.lock(jdbc, "dispatch.pickup_attempt_command/v1:" + courier + ":" + operation);
+            requireSameCourier();
+            if (!assigned()) {
+                requireSameCourier();
+                return Optional.of(Status.UNAVAILABLE);
+            }
+            // CHANGE serializes even different command keys for this request. Only an authenticated,
+            // exact, committed assignment can issue its first attempt on a new command.
+            var rows = jdbc.query("""
+                    SELECT attempt_id,attempt_version,count(*) FILTER (WHERE first_action),
+                           bool_and(xmin<>pg_current_xact_id()::xid)
+                      FROM dispatch.pickup_attempt
+                     WHERE assignment_id=? AND assignment_version=? AND courier_id=? AND shipment_id=?
+                     GROUP BY attempt_id,attempt_version
+                    """, (r,n) -> new Attempt(new Ref(r.getObject(1, UUID.class), r.getLong(2)),
+                            r.getLong(3), r.getBoolean(4)), assignment.id(), assignment.version(), courier, shipment);
+            var attempt = selectAttempt(rows, submit);
+            if (attempt.isEmpty()) {
+                // Read-only recovery cannot invent an attempt. Check actor-wide key reuse first.
+                var used = jdbc.queryForObject("""
+                        SELECT EXISTS (SELECT FROM dispatch.pickup_attempt WHERE courier_id=? AND operation_key=?)
+                        """, Boolean.class, courier, operation);
+                requireSameCourier();
+                if (used == null) throw unavailable();
+                return Optional.of(used ? Status.CONFLICT : Status.UNUSED);
+            }
+            target = new Target(courier, selected.station(), selected.request(), assignment, attempt.get());
+            requireSameCourier();
+            return Optional.empty();
         }
 
         @Override public void requireRecovery(Object physical, Target expected) {
-            if (physical != resource || !target.equals(expected)
-                    || ledger.requireLocked(target.request().id()) != physical) throw unavailable();
-            admission.requireRecovery(physical, environment, expected);
+            if (physical != resource || target == null || !target.equals(expected)) throw unavailable();
+            requireSameCourier();
         }
 
         @Override public void requireCourier(Object physical, Target expected) {
@@ -103,11 +167,7 @@ public final class JdbcPickupCollection {
 
         @Override public Lookup lockAndRead(Object physical, UUID key, Target expected) {
             requireRecovery(physical, expected);
-            if (operation == null) {
-                PickupJdbc.lock(jdbc, "dispatch.pickup_attempt_command/v1:" + target.courier() + ":" + key);
-                operation = key;
-            } else if (!key.equals(operation)) throw unavailable();
-            requireRecovery(physical, expected);
+            if (!operation.equals(key)) throw unavailable();
             var result = lookup(key);
             if (reviewed != null && result instanceof Entry entry) written = entry;
             return result;
@@ -138,7 +198,7 @@ public final class JdbcPickupCollection {
         }
 
         private boolean assigned() {
-            var evidence = ledger.completeHistory(target.request().id());
+            var evidence = ledger.completeHistory(selected.request().id());
             if (evidence == null || evidence.assignments() != 1) return false;
             var rows = jdbc.query("""
                     SELECT dispatcher_id,fingerprint FROM dispatch.pickup_assignment
@@ -146,12 +206,12 @@ public final class JdbcPickupCollection {
                        AND assignment_id=? AND assignment_version=? AND courier_id=? AND shipment_id=?
                        AND xmin<>pg_current_xact_id()::xid
                     """, (r,n) -> {
-                        var choice = new Choice(r.getObject(1, UUID.class), selected.station().id(), target.courier(), selected);
+                        var choice = new Choice(r.getObject(1, UUID.class), selected.station().id(), courier, selected);
                         byte[] digest = JdbcPickupAssignments.fingerprint(environment, choice);
                         if (!MessageDigest.isEqual(digest, r.getBytes(2))) throw unavailable();
                         return digest;
-                    }, target.request().id(), target.request().version(), target.station().id(), target.station().version(),
-                    target.assignment().id(), target.assignment().version(), target.courier(), shipment);
+                    }, selected.request().id(), selected.request().version(), selected.station().id(), selected.station().version(),
+                    assignment.id(), assignment.version(), courier, shipment);
             if (rows.size() != 1) return false;
             assignmentDigest = rows.getFirst();
             return true;
@@ -203,7 +263,7 @@ public final class JdbcPickupCollection {
 
         @Override public Open lockOpen(Object physical, Target expected) {
             requireCourier(physical, expected);
-            if (operation == null || assignmentDigest == null || reviewed != null) throw unavailable();
+            if (assignmentDigest == null || reviewed != null) throw unavailable();
             PickupJdbc.lockLoad(jdbc, selected);
             if (!assigned() || !Boolean.FALSE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (SELECT FROM dispatch.pickup_attempt WHERE assignment_id=? AND kind<>'SCAN')

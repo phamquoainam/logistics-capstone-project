@@ -267,17 +267,22 @@ public final class PickupRequestLockPostgresCases {
                 UUID.randomUUID(), shipment), new Ref(UUID.randomUUID(), 1), station, slot,
                 java.util.List.of(new Binding(UUID.randomUUID(), shipment)));
         var locator = new Current(input, input.booking(), input.parcels());
-        var task = new Target(UUID.randomUUID(), station, input.request(),
-                new Ref(UUID.randomUUID(), 1), new Ref(UUID.randomUUID(), 1));
+        var courier = UUID.randomUUID();
+        var assignment = new Ref(UUID.randomUUID(), 1);
         var key = UUID.randomUUID();
+        var identity = new AtomicReference<>(courier);
+        var replaceWhileWaiting = new java.util.concurrent.atomic.AtomicBoolean();
         var writer = new JdbcPickupCollection(source, "TEST", () -> java.util.Optional.of("isolated"));
         var revoked = new java.util.concurrent.atomic.AtomicBoolean();
         var access = new JdbcPickupCollection.Admission() {
-            public void requireRecovery(Object actual, String environment, Target target) {
+            public UUID requireCommand(Object actual, String environment, Ref site, Ref ref, Ref selected) {
                 assertSame(resource(), actual);
                 assertEquals("TEST", environment);
-                assertEquals(task, target);
+                assertEquals(station, site);
+                assertEquals(input.request(), ref);
+                assertEquals(assignment, selected);
                 if (revoked.get()) throw new SecurityException("DENIED");
+                return replaceWhileWaiting.getAndSet(false) ? identity.getAndSet(UUID.randomUUID()) : identity.get();
             }
             public void requireCurrent(Object actual, Purpose purpose, Ref ref, UUID siteId) {
                 fail("missing source");
@@ -289,24 +294,35 @@ public final class PickupRequestLockPostgresCases {
         transaction.executeWithoutResult(status -> {
             var lock = PickupRequestLock.acquire(source, resource(), request, CHANGE).exclusive();
             assertEquals(PickupCommandHistory.Status.UNAVAILABLE,
-                    writer.recover(locator, locator, lock, access, key, task));
-            assertFalse(attemptAvailable(task.courier(), key));
+                    writer.recover(locator, locator, lock, access, key, assignment));
+            assertFalse(attemptAvailable(courier, key));
             assertTrue(attemptAvailable(UUID.randomUUID(), key));
-            assertTrue(attemptAvailable(task.courier(), UUID.randomUUID()));
-            assertTrue(commandAvailable(task.courier(), key));
+            assertTrue(attemptAvailable(courier, UUID.randomUUID()));
+            assertTrue(commandAvailable(courier, key));
             assertThrows(IllegalStateException.class, () -> writer.submit(null, locator, locator, lock, access,
-                    key, task, new Fail(Reason.INACCESSIBLE)));
+                    key, assignment, new Fail(Reason.INACCESSIBLE)));
             assertTrue(status.isRollbackOnly());
             status.setRollbackOnly();
         });
-        assertTrue(attemptAvailable(task.courier(), key));
+        assertTrue(attemptAvailable(courier, key));
+        // An actor replacing the original after lock acquisition cannot reuse its authorization.
+        replaceWhileWaiting.set(true);
+        transaction.executeWithoutResult(status -> {
+            var lock = PickupRequestLock.acquire(source, resource(), request, CHANGE).exclusive();
+            assertThrows(IllegalStateException.class, () -> writer.recover(locator, locator, lock, access, key, assignment));
+            assertNotEquals(courier, identity.get());
+            assertFalse(attemptAvailable(courier, key));
+            assertTrue(attemptAvailable(identity.get(), key));
+        });
+        assertTrue(attemptAvailable(courier, key));
+        identity.set(courier);
         revoked.set(true);
         assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,
                 () -> transaction.executeWithoutResult(status -> {
                     var lock = PickupRequestLock.acquire(source, resource(), request, CHANGE).exclusive();
                     assertThrows(SecurityException.class, () -> writer.submit(null, locator, locator, lock, access,
-                            key, task, new Fail(Reason.SENDER_ABSENT)));
-                    assertTrue(attemptAvailable(task.courier(), key));
+                            key, assignment, new Fail(Reason.SENDER_ABSENT)));
+                    assertTrue(attemptAvailable(courier, key));
                 }));
         assertEquals(0, probe.queryForObject("SELECT count(*) FROM dispatch.pickup_attempt WHERE operation_key=?",
                 Integer.class, key));

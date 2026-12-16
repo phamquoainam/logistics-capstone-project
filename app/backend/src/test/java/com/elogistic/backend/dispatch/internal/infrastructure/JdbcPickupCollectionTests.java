@@ -28,6 +28,29 @@ class JdbcPickupCollectionTests {
         return new Recorded(randomUUID(), target, new Binding(randomUUID(), shipment), Instant.EPOCH, digit.repeat(64));
     }
 
+    @Test void onlySubmissionMayIssueTheFirstAttemptAndRecoveryReusesItsExactVersion() {
+        assertTrue(JdbcPickupCollection.selectAttempt(List.of(), false).isEmpty());
+        var first = JdbcPickupCollection.selectAttempt(List.of(), true).orElseThrow();
+        assertEquals(1, first.version());
+        assertNotEquals(new UUID(0, 0), first.id());
+        var stored = new Ref(first.id(), 3);
+        var rows = List.of(new JdbcPickupCollection.Attempt(stored, 1, true));
+        for (boolean submit : List.of(true, false))
+            assertEquals(stored, JdbcPickupCollection.selectAttempt(rows, submit).orElseThrow());
+    }
+
+    @Test void inconsistentOrUncommittedAttemptHistoryCannotBecomeANewAttempt() {
+        var valid = new JdbcPickupCollection.Attempt(ref(), 1, true);
+        for (var rows : List.of(List.of(valid, new JdbcPickupCollection.Attempt(ref(), 1, true)),
+                List.of(new JdbcPickupCollection.Attempt(ref(), 0, true)),
+                List.of(new JdbcPickupCollection.Attempt(ref(), 2, true)),
+                List.of(new JdbcPickupCollection.Attempt(null, 1, true)),
+                List.of(new JdbcPickupCollection.Attempt(ref(), 1, false)))) {
+            for (boolean submit : List.of(true, false))
+                assertThrows(IllegalStateException.class, () -> JdbcPickupCollection.selectAttempt(rows, submit));
+        }
+    }
+
     @Test void proofBindsEachLabelToItsOwnParcelAndIgnoresOnlyOrdering() {
         byte[] saved = digest(assignment, target, key, proof, scans);
         assertEquals(32, saved.length);
