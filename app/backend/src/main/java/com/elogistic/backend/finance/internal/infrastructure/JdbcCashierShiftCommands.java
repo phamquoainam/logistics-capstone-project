@@ -33,6 +33,19 @@ final class JdbcCashierShiftCommands {
         @Override public String toString() { return "ShiftReceipt[redacted]"; }
     }
 
+    // PostgreSQL exposes our own INSERT before commit. A receipt lookup or replay
+    // must never treat that tentative revision as durable evidence.
+    private record Pending(Object resource, Reference revision) implements TransactionSynchronization {
+        @Override public String toString() { return "PendingShift[redacted]"; }
+    }
+
+    private static void committed(CodTransaction tx, Reference revision) {
+        var resource = tx.requireCurrent();
+        for (var sync : TransactionSynchronizationManager.getSynchronizations())
+            if (sync instanceof Pending pending && pending.resource() == resource
+                    && pending.revision().equals(revision)) throw unavailable();
+    }
+
     private record Entry(Receipt receipt, String action, UUID actor, String reason) {
         CashierShift shift() { return receipt.shift(); }
         boolean assignment() { return "ASSIGN".equals(action) || "REASSIGN".equals(action); }
@@ -109,6 +122,7 @@ final class JdbcCashierShiftCommands {
     private Receipt original(CodTransaction tx, CashierShiftAccess proof, Action action,
                              UUID actor, UUID station, UUID cashier, Reference shift, Reference assignment,
                              Instant start, Instant end, String reason, Reference prior, List<Entry> rows) {
+        committed(tx, prior);
         int index = Math.toIntExact(prior.version() - 1);
         if (index < 0 || index >= rows.size() || (index == 0) != (action == Action.ASSIGN)) throw unavailable();
         var original = rows.get(index);
@@ -170,6 +184,7 @@ final class JdbcCashierShiftCommands {
             proof.requireCurrent(tx.requireCurrent(), action, actor, station, cashier);
             tx.requireCurrent();
             var audit = UUID.randomUUID();
+            TransactionSynchronizationManager.registerSynchronization(new Pending(resource, next.shift()));
             var stamp = jdbc.queryForObject("""
                     INSERT INTO finance.cod_cashier_shift_revision
                       (shift_id,revision,environment,station_id,cashier_id,assignment_id,assignment_version,
@@ -195,6 +210,35 @@ final class JdbcCashierShiftCommands {
             resource.setRollbackOnly();
             throw failure;
         }
+    }
+
+    CashierShift openingDesk(CashierShiftAccess proof, UUID cashier, UUID station) {
+        var tx = new CodTransaction(source, false);
+        var resource = tx.requireCurrent();
+        proof.requireCurrent(resource, Action.OPEN, cashier, station, cashier);
+        tx.requireCurrent();
+        var before = JdbcCashierRemittanceReads.candidate(jdbc, environment, cashier, station);
+        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))",
+                (r,n) -> 0, "finance.remittance/v1/shift/" + before.shift().id());
+        committed(tx, before.shift());
+        var rows = history(station, before.shift().id());
+        var desk = rows.getLast().shift();
+        requireBinding(desk, before.shift(), before.assignment());
+        if (!cashier.equals(desk.cashierId()) || desk.state() == State.CLOSED) throw unavailable();
+        proof.requireDistinct(tx.requireCurrent(), Action.OPEN, cashier, station, cashier, managers(rows));
+        tx.requireCurrent();
+        class Current implements TransactionSynchronization {
+            @Override public void beforeCommit(boolean readOnly) { verify(); }
+            void verify() {
+                tx.requireCurrent();
+                if (!before.equals(JdbcCashierRemittanceReads.candidate(jdbc, environment, cashier, station)))
+                    throw unavailable();
+            }
+        }
+        var check = new Current();
+        check.verify();
+        TransactionSynchronizationManager.registerSynchronization(check);
+        return desk;
     }
 
     JdbcRemittanceShifts.OpeningSource openings() {

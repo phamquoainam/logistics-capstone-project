@@ -24,7 +24,8 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     let response: Response;
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
-    if (purpose === 'FINANCE' && (path.endsWith('/remittances/journal') || path.includes('/remittances/count/')) && response.ok
+    if (purpose === 'FINANCE' && (path.endsWith('/remittances/journal') || path.includes('/remittances/count/')
+        || path.includes('/remittances/opening/')) && response.ok
         && !response.headers.get('Cache-Control')?.split(',').some(item => item.trim().toLowerCase() === 'no-store'))
       throw invalid();
     let value: unknown;
@@ -212,7 +213,8 @@ export function cashierSession(station: string, ports: Ports = financePorts) {
   const { request, csrf, session } = staffTransport(ports, 'FINANCE', prefix, () => { access = undefined; });
   let access: ReturnType<typeof session> | undefined;
   const path = 'finance-operations/sites/' + requireId(station) + '/remittances/';
-  function post(action: 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt', body: unknown, key?: string) {
+  function post(action: 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt'
+      | 'opening/current' | 'opening/confirm' | 'opening/receipt', body: unknown, key?: string) {
     const current = access;
     return ports.lock(async () => {
       if (!current || current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
@@ -229,6 +231,9 @@ export function cashierSession(station: string, ports: Ports = financePorts) {
         { 'X-CSRF-Token': await csrf() }));
       return { accountId: access.accountId, expires: access.expires };
     }),
+    assigned: () => post('opening/current', {}),
+    openShift: (key: string, body: unknown) => post('opening/confirm', body, key),
+    openingReceipt: (key: string, body: unknown) => post('opening/receipt', body, key),
     read: (body: unknown) => post('journal', body),
     preview: (body: unknown) => post('count/preview', body),
     confirm: (key: string, body: unknown) => post('count/confirm', body, key),

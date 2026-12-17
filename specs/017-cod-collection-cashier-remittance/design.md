@@ -478,7 +478,8 @@ của sổ ca. Chỉ hiển thị thao tác khi nguồn cấp lệnh cho đúng 
 Adapter phải lưu liên kết khóa gốc trước gửi và chỉ cấp tra cứu khi chưa rõ kết quả.
 Kiểm biên nhận theo khóa, người, trạm, phân công, giờ ghi và phiên bản ca kế tiếp.
 Tải lại sổ qua nguồn hiện hành trước khi hiển thị khoản nộp. Không phát lại lệnh
-khi tra cứu hoặc tải sổ lỗi. Chưa cấp adapter HTTP hoặc lưu khóa trên thiết bị.
+khi tra cứu hoặc tải sổ lỗi. Xem [adapter mở ca](#fin03-cashier-opening-http).
+Không lưu khóa trên thiết bị.
 
 Với lệnh phân công hoặc đổi người bị mất phản hồi, Station Manager dùng
 `recoverAssignment` hoặc `recoverReassignment` qua đúng proof ASSIGN hoặc
@@ -693,7 +694,38 @@ Lỗi đầu vào trả 400, phiên 401, quyền 403, xung đột nội dung đ�
 nguồn không xác minh được 503. Mất phản hồi phải **Tra biên nhận** bằng lệnh
 gốc trong bộ nhớ. Không tự gửi lại hoặc tạo lệnh thay thế. Sau khi tải lại toàn
 trang, đối chiếu sổ và chứng từ có thẩm quyền nếu đã mất lệnh gốc. Không suy ra
-thất bại từ thiếu phản hồi. Không cấp HTTP phân công, mở hoặc đóng ca.
+thất bại từ thiếu phản hồi. Quyền kiểm đếm không cấp quyền phân công, mở hoặc đóng ca.
+
+<a id="fin03-cashier-opening-http"></a>
+### Mở ca được chỉ định trên Finance Web
+
+[FIN03-CASHIER-OPEN-HTTP-1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7816958329)
+chỉ dùng trong SOURCE/TEST cô lập. Dùng cấu hình [sổ ca](#fin03-cashier-journal-http)
+và bật riêng `shipping.pilot.cashier-opening-enabled=true` cùng `VITE_CASHIER_OPENING=TEST`.
+Cả hai mặc định tắt. Ghép một `CashierOpeningWorkflow` với issuer Identity/Station
+và nguồn `CashierShiftPeople`. Không có HTTP phân công hoặc đóng ca trong phạm vi này.
+
+Ba POST JSON cùng origin dưới `/api/v1/finance-operations/sites/{stationId}/remittances/opening`,
+không query, CSRF và phiên FINANCE hiện hành, phản hồi `Cache-Control: no-store`.
+Station phải hoạt động và hỗ trợ `SITE_READ`. Cashier cần membership tại đúng trạm,
+đủ ba quyền trong [Spec017](spec.md) và khác mọi người đã phân ca này.
+Kiểm tra đúng người, khoảng hiệu lực `[start,end)`, phiên bản và quyền đến commit.
+
+- `/current` nhận `{}`, không nhận khóa. Chỉ trả ca hiện hành duy nhất của
+  Cashier với `shift`, `assignment` (mỗi tham chiếu gồm `id`, `version`),
+  `start`, `end` UTC và `open`. Sổ không khả dụng chưa chứng minh ca chưa mở.
+  Chỉ hiện **Mở ca** sau khi xác minh đúng phân công và `open=false`.
+- `/confirm` yêu cầu thao tác xác nhận, một header `Idempotency-Key` UUID và đúng
+  `shiftId`, `shiftVersion`, `shiftAssignmentId`, `shiftAssignmentVersion`,
+  `confirmed=true`. Trả `shift` tăng đúng một phiên bản, `assignment` giữ nguyên
+  và `recordedAt` UTC. Không trả khóa, danh tính người phân ca hoặc khoản nộp.
+- `/receipt` chỉ tra lệnh đã commit bằng đúng khóa và nội dung gốc, trả cùng
+  cấu trúc. Không dùng bản ghi còn trong transaction để xác nhận thành công.
+  Khi mất phản hồi, chỉ tra cứu. Sau đó tải lại sổ. Khóa chỉ ở bộ nhớ phiên
+  trang. Sau tải lại toàn trang, đọc trạng thái hiện hành, không tự gửi lại.
+
+Lỗi 400 khi sai tham số, 401 khi phiên không hợp lệ, 403 khi thiếu quyền,
+503 khi không xác minh được nguồn hoặc phiên bản. Không suy ra kết quả ghi từ lỗi.
 
 <a id="fin03-courier-selection-http"></a>
 

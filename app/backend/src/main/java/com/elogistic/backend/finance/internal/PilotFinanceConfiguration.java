@@ -15,6 +15,16 @@ import org.springframework.core.env.Profiles;
 public class PilotFinanceConfiguration {
     @Bean
     @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = "shipping.pilot.cashier-opening-enabled", havingValue = "true")
+    com.elogistic.backend.finance.api.CashierOpenings cashierOpenings(DataSource source, Environment env) {
+        if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("COD_OPENING_UNAVAILABLE");
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcCashierOpenings(source, "TEST");
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
     @ConditionalOnProperty(name = "shipping.pilot.cashier-count-enabled", havingValue = "true")
     com.elogistic.backend.finance.api.CashierCounts cashierCounts(DataSource source,
             com.elogistic.backend.finance.api.RemittanceDeliveryEvidence orders, Environment env) {

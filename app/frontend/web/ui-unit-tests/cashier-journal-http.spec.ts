@@ -10,10 +10,12 @@ const assets = new Map<string, { body: string | Buffer; contentType: string }>()
 
 // Compile a separate opt-in build. No credentials, TEST flags or Station are installed on the normal Web host.
 const countAssets: typeof assets = new Map();
-async function compile(assets: Map<string, { body: string | Buffer; contentType: string }>, count: boolean) {
+const openingAssets: typeof assets = new Map();
+async function compile(assets: Map<string, { body: string | Buffer; contentType: string }>, count: boolean, opening = false) {
   const result = await build({
     configFile: false, root: process.cwd(), logLevel: 'error', plugins: [react()],
     define: {
+      'import.meta.env.VITE_CASHIER_OPENING': JSON.stringify(opening ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_COUNT': JSON.stringify(count ? 'TEST' : ''),
       'import.meta.env.VITE_PORTAL_MODE': JSON.stringify('customer'),
       'import.meta.env.VITE_CASHIER_JOURNAL': JSON.stringify('TEST'),
@@ -35,6 +37,7 @@ async function compile(assets: Map<string, { body: string | Buffer; contentType:
 test.beforeAll(async () => {
   await compile(assets, false);
   await compile(countAssets, true);
+  await compile(openingAssets, true, true);
 });
 
 test('Cashier chỉ đọc đúng trạm, bỏ sổ khi đổi ca hoặc mất quyền', async ({ page }) => {
@@ -185,3 +188,91 @@ test('Đếm theo phiếu đã xác minh và tra lệnh gốc sau khi mất ph�
   expect([writes, lookups]).toEqual([1, 2]);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
+
+for (const failure of ['lost', 'expired', 'stale', 'closed', 'revoked']) {
+  test('Mở ca theo phân công và tra đúng chứng từ · ' + failure, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const now = Date.now();
+    const assigned = { shift: { id: id(2), version: 1 }, assignment: { id: id(3), version: 1 },
+      start: new Date(now - 60000).toISOString(), end: new Date(now + 600000).toISOString() };
+    const opened = { ...assigned, shift: { id: id(2), version: 2 } };
+    const receipt = { shift: opened.shift, assignment: assigned.assignment, recordedAt: new Date(now).toISOString() };
+    const prefix = path.replace(/journal$/, 'opening/');
+    let writes = 0, lookups = 0, reads = 0, current = 0, original = '', key = '';
+    await page.route(origin + '/**', async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const api = url.pathname;
+      if (!api.startsWith('/api/')) {
+        const asset = openingAssets.get(api === '/finance/cashier' ? '/index.html' : api);
+        return asset ? route.fulfill(asset) : route.abort();
+      }
+      const json = (payload: unknown, status = 200) => route.fulfill({ contentType: 'application/json',
+        status, headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(payload) });
+      if (api.endsWith('/csrf')) return json({ csrfToken: 'synthetic-cashier-challenge' });
+      if (api.endsWith('/refresh')) return json({ accountId: id(6), accessToken: 'f'.repeat(128),
+        expiresAt: new Date(now + 900000).toISOString() });
+      expect(request.method()).toBe('POST');
+      expect(url.search).toBe('');
+      expect(request.headers()['x-csrf-token']).toBe('synthetic-cashier-challenge');
+      expect(request.headers().authorization).toBe('Bearer ' + 'f'.repeat(128));
+      if (api === path) {
+        if (++reads === 1) return json({ code: 'SOURCE_UNAVAILABLE' }, 503);
+        return json({ desk: opened, requests: [], nextAfter: null, totals: {
+          collections: 0, pending: 0, discrepancies: 0, dueVnd: 0, declaredVnd: 0,
+          pendingVnd: 0, countedVnd: 0, acceptedVnd: 0, shortageVnd: 0, excessVnd: 0 } });
+      }
+      if (api === prefix + 'current') {
+        current++;
+        expect(request.headers()['idempotency-key']).toBeUndefined();
+        expect(request.postDataJSON()).toEqual({});
+        if (failure === 'closed') return json({ code: 'SOURCE_UNAVAILABLE' }, 503);
+        if (failure === 'expired') return json({ ...assigned, open: false, end: new Date(now - 1).toISOString() });
+        return json({ ...assigned, open: false });
+      }
+      const k = request.headers()['idempotency-key'];
+      expect(k).toMatch(/^[0-9a-f-]{36}$/);
+      if (api === prefix + 'confirm') {
+        writes++;
+        key = k; original = request.postData()!;
+        expect(request.postDataJSON()).toEqual({ shiftId: id(2), shiftVersion: 1,
+          shiftAssignmentId: id(3), shiftAssignmentVersion: 1, confirmed: true });
+        if (failure === 'revoked') return json({ code: 'AUTHORITY_REQUIRED' }, 403);
+        return route.abort('connectionreset');
+      }
+      expect(api).toBe(prefix + 'receipt');
+      lookups++;
+      expect(k).toBe(key);
+      expect(request.postData()).toBe(original);
+      return json(failure === 'stale' ? { ...receipt, assignment: { id: id(3), version: 2 } } : receipt);
+    });
+    await page.goto(origin + '/finance/cashier');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    if (failure === 'closed' || failure === 'expired') {
+      await expect(button('Kiểm tra lại ca')).toBeVisible();
+      await expect(button('Mở ca')).toHaveCount(0);
+      expect([current, writes, lookups]).toEqual([1, 0, 0]);
+      return;
+    }
+    await expect(button('Mở ca')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await button('Mở ca').click();
+    if (failure === 'revoked') {
+      await expect(button('Kiểm tra lại ca')).toBeVisible();
+      expect([writes, lookups]).toEqual([1, 0]);
+      return;
+    }
+    await button('Tra cứu mở ca').click();
+    await expect.poll(() => lookups).toBe(1);
+    if (failure === 'lost') {
+      await button('Tải sổ ca').click();
+      await expect(page.getByText('Tổng toàn ca')).toBeVisible();
+      expect(reads).toBe(2);
+    } else {
+      await expect(button('Tra cứu mở ca')).toBeEnabled();
+      await expect(button('Tải sổ ca')).toHaveCount(0);
+    }
+    expect([current, writes, lookups]).toEqual([1, 1, 1]);
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  });
+}

@@ -93,6 +93,13 @@ public final class ShiftLifecyclePostgresCases {
                 shifts.recoverAssignment(assign, manager, site, first, key, start, end)));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_cashier_shift_revision WHERE station_id=?",
                 Integer.class, site));
+        // An uncommitted revision is visible to its writer, but is not a recoverable receipt.
+        tx.executeWithoutResult(s -> {
+            shifts.assign(assign, manager, site, first, key, start, end);
+            assertThrows(IllegalStateException.class, () ->
+                    shifts.recoverAssignment(assign, manager, site, first, key, start, end));
+            s.setRollbackOnly();
+        });
         // Simultaneous copies of the same command return one receipt and one shift.
         var barrier = new CyclicBarrier(2);
         java.util.concurrent.Callable<JdbcCashierShiftCommands.Receipt> submit = () -> {
@@ -141,13 +148,43 @@ public final class ShiftLifecyclePostgresCases {
             shifts.open(opener, first, site, randomUUID(), desk.shift(), desk.assignment());
         }));
         assertEquals(desk, preview.execute(s -> queries.assigned(read, first, site)));
+        var openings = new JdbcCashierOpenings(source, "TEST");
+        var waiting = preview.execute(s -> openings.current(opener, first, site));
+        assertFalse(waiting.open());
+        assertEquals(assigned.shift(), waiting.shift());
+        assertEquals(assigned.assignment(), waiting.assignment());
+        var wrongHistory = new Proof(source, Action.OPEN, site, first, first, List.of(randomUUID()), revoked);
+        assertThrows(SecurityException.class, () -> preview.execute(s -> openings.current(wrongHistory, first, site)));
+        assertThrows(SecurityException.class, () -> preview.execute(s -> openings.current(opener, first, randomUUID())));
+        assertThrows(SecurityException.class, () -> preview.execute(s -> openings.current(opener, second, site)));
+        assertThrows(SecurityException.class, () -> preview.executeWithoutResult(s -> {
+            openings.current(opener, first, site);
+            revoked.set(true);
+        }));
+        revoked.set(false);
         var openKey = randomUUID();
         // Unknown response is not permission to submit. Even a writable transaction must not open the shift.
         assertThrows(IllegalStateException.class, () -> tx.execute(s -> shifts.recoverOpening(opener, first, site,
                 openKey, assigned.shift(), assigned.assignment())));
         assertEquals(desk, preview.execute(s -> queries.assigned(read, first, site)));
+        tx.executeWithoutResult(s -> {
+            shifts.open(opener, first, site, openKey, assigned.shift(), assigned.assignment());
+            assertThrows(IllegalStateException.class, () -> shifts.recoverOpening(opener, first, site,
+                    openKey, assigned.shift(), assigned.assignment()));
+            s.setRollbackOnly();
+        });
+        assertEquals(desk, preview.execute(s -> queries.assigned(read, first, site)));
         var opened = tx.execute(s -> shifts.open(opener, first, site, openKey, assigned.shift(), assigned.assignment()));
         assertEquals(State.OPEN, opened.shift().state());
+        var recovered = preview.execute(s -> openings.receipt(opener, first, site, openKey,
+                assigned.shift(), assigned.assignment()));
+        assertEquals(recovered, tx.execute(s -> openings.confirm(opener, first, site, openKey,
+                assigned.shift(), assigned.assignment())));
+        assertEquals(opened.recordedAt(), recovered.recordedAt());
+        var currentDesk = preview.execute(s -> openings.current(opener, first, site));
+        assertTrue(currentDesk.open());
+        assertEquals(recovered.shift(), currentDesk.shift());
+        assertEquals(recovered.assignment(), currentDesk.assignment());
         assertEquals(opened, tx.execute(s -> shifts.open(opener, first, site, openKey,
                 assigned.shift(), assigned.assignment())));
         assertThrows(IllegalStateException.class, () -> preview.execute(s -> queries.assigned(read, first, site)));
@@ -202,9 +239,17 @@ public final class ShiftLifecyclePostgresCases {
         var changeKey = randomUUID();
         assertThrows(IllegalStateException.class, () -> tx.execute(s -> shifts.recoverReassignment(replace, manager,
                 site, second, changeKey, before.shift(), before.assignment(), "STAFF_CHANGE")));
+        tx.executeWithoutResult(s -> {
+            shifts.reassign(replace, manager, site, second, changeKey,
+                    before.shift(), before.assignment(), "STAFF_CHANGE");
+            assertThrows(IllegalStateException.class, () -> shifts.recoverReassignment(replace, manager, site,
+                    second, changeKey, before.shift(), before.assignment(), "STAFF_CHANGE"));
+            s.setRollbackOnly();
+        });
         var changed = tx.execute(s -> shifts.reassign(replace, manager, site, second, changeKey,
                 before.shift(), before.assignment(), "STAFF_CHANGE"));
         var next = changed.shift();
+        assertThrows(IllegalStateException.class, () -> preview.execute(s -> openings.current(opener, first, site)));
         assertTrue(preview.execute(s -> finder.select(submitAccess, courier, site, Optional.empty(), Optional.empty()))
                 .shifts().isEmpty());
         assertThrows(IllegalStateException.class, () -> preview.execute(s ->

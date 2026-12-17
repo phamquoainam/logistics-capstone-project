@@ -94,6 +94,10 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
     }
 
     private Candidate candidate(UUID cashier, UUID station) {
+        return candidate(jdbc, environment, cashier, station);
+    }
+
+    static Candidate candidate(JdbcTemplate jdbc, String environment, UUID cashier, UUID station) {
         var candidates = jdbc.query("""
                 SELECT s.shift_id, s.revision, s.assignment_id, s.assignment_version
                   FROM finance.cod_cashier_shift_revision s
@@ -108,7 +112,7 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
         return candidates.getFirst();
     }
 
-    private record Candidate(Reference shift, Reference assignment) {}
+    record Candidate(Reference shift, Reference assignment) {}
 
     private static Desk desk(CashierShift shift) {
         return new Desk(shift.stationId(), shift.shift(), shift.assignment(), shift.start(), shift.end());
