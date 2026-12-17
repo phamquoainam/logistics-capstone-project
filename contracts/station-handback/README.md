@@ -623,3 +623,101 @@ The time comparison is deliberately conservative. An equal timestamp or
 clock regression makes the prior result unavailable until a later read can
 demonstrate ordering. Never infer that the operation key is unused. These
 tests used the existing isolated token verifier and first failure fixture.
+
+### First failure from the original release
+
+For a new Business non-COD shipment on PostgreSQL 18, the first parcel
+used [Dispatch selection and Courier admission](https://github.com/phamquoainam/logistics-capstone-project/commit/cc76c073e4fd5a717979853b9d06bb0a7696b66a)
+and [Orders initial history](https://github.com/phamquoainam/logistics-capstone-project/commit/31e6367d3477685968c964174837009941e9605a).
+The isolated composition used OPS-11 8a5842ed with Station scope from
+#217 c9def06f and Booking mode verification from #220 3323aca1.
+The ten V95 through V95.9 migration files matched the Station branch.
+
+1. Grant the released Courier the finite failure action through TEST Workforce
+   at the assigned Station. Authenticate again. Resolve the parcel with
+   `failureSelections` in the native transaction. Check the actual Booking mode,
+   Courier, permissions, assignment and custody on this resource.
+2. Use the same `JdbcFailedDelivery` instance for `initial` and the command.
+   Confirm the refusal from v1 to v2, then recover the matching receipt with
+   the same key and observation in a new transaction. Assert one attempt.
+3. Follow the second parcel through the V94 successor and the joint request.
+   This Business run retained a fixture for the second parcel's failure inputs.
+   Revoke the failure action. Confirm the handback as Courier, scan and
+   receive both parcels at the designated Station. Verify one movement.
+4. Read the original Station receipt and Courier confirmation in separate JVMs
+   after transfer. Revoke the two Station grants and the Courier handback grant.
+   New logins could no longer recover the results. PostgreSQL stopped.
+
+Log SHA-256 `83D84FD74180AA32D29222AB8D50C13A03E43937684584891AC36420100D57EA`.
+The test used an isolated token verifier and a private Java composition.
+It did not exercise the subsequent HTTP controller, HTTPS, Web or Android.
+
+### Both parcels and a second attempt on Personal
+
+The next isolated Personal shipment used the same revisions, this time with
+the Courier admission for all three failure commands. Run
+[verifySelection and verifyPendingLookup](https://github.com/phamquoainam/logistics-capstone-project/blob/cc76c073e4fd5a717979853b9d06bb0a7696b66a/app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/DeliveryReattemptPostgresCases.java)
+on the same cohort as the Station commands.
+
+- The first recipient refused. For the second parcel two concurrent submissions
+  of the same absence observation returned one receipt. V94 supplied v3 for
+  the actual successor. The next refusal advanced that history to v4.
+  The final joint request referenced v3 and v5. Changing Courier, Station,
+  shipment, parcel or assignment version failed, as did disabling selection.
+- Before the Courier confirmation committed, both lookup and recovery failed.
+  Each rollback left the original key unused. After explicit confirmation,
+  the Station received both parcels in one movement. Fresh JVM checks for
+  both actors passed after transfer and denied access after revocation.
+- All four temporary failure and handback grants were revoked. The isolated
+  cluster stopped. Log SHA-256
+  `A3D5B01627C34E6DA64324C352CCE0DC6568A1641AC35020733345EBCD2016A7`.
+
+The Station designation still used the joined TEST assignment adapter.
+This verifies the Java and database boundary. Web and Android acceptance
+remain open.
+
+### Controller and Station on Business
+
+The next Business cohort used [CourierFailureHttp and the reporting workflow](https://github.com/phamquoainam/logistics-capstone-project/commit/3e0d3a922865442058bda0834f1d341e1b976bba)
+with Orders 31e6367d and the same V95.9 Station implementation. The TEST
+adapter supplied servlet requests and token verification. The controller
+entered the JDBC Courier transaction itself. For each report the test
+compared the public attempt ID and time with a separate protected recovery
+and required `Cache-Control: no-store`.
+
+Both the refusal and the reattempt receipt matched. Two concurrent absence
+reports with the same key returned one result. After revoking
+`DELIVERY_FAILURE_CONFIRM`, a fresh login failed both receipt lookup and
+replay with `AUTHORITY_REQUIRED`. The attempt count stayed at three.
+The two parcels then completed handback and the same Station and Courier
+recovery and revocation checks. The isolated cluster stopped.
+Log SHA-256 `E3A8C008C3C28E380D9813CF25046D9536E2149A1AE5BF264DD87E31CBA9680B`.
+
+### Mobile payloads through Station on Personal
+
+The next isolated shipment used [the Mobile request builder and receipt parser](https://github.com/phamquoainam/logistics-capstone-project/blob/36049746887167fb07f7902f7e083d83eaed155f/app/frontend/mobile/src/features/delivery/courierFailureReport.ts),
+the same 3e0d3a92 controller and [Orders c85a020d](https://github.com/phamquoainam/logistics-capstone-project/commit/c85a020d001b0bd050993d8b8fede7f2928b0600).
+Use the preceding Business sequence with these changes.
+
+- Transpile the six TypeScript modules from 36049746. Pass only synthetic
+  command data over local pipes. Use the path, two headers and JSON body
+  from `failureEnvelope` for the controller fixture. Validate the serialized
+  response with `failureResult`. Reject an extra history field or a key in
+  place of the attempt ID. Compare the successful response with a fresh
+  authorized receipt lookup.
+- Use the c85a020d `JdbcFailedDelivery` for both writing and reading.
+  Before commit, try recovering the attempt, viewing the reattempt decision
+  and reading the handback request from distinct reader instances in the
+  writer transaction. All three reads failed. Rollback left no corresponding
+  record. Subsequent committed commands and lookups passed.
+- The original refusal, concurrent absence reports and failed second attempt
+  produced three attempts. Revocation blocked both controller actions on a
+  fresh login. Courier and Station rejected provisional lookups, transferred
+  both parcels together and recovered each actor's own committed result in
+  new JVMs. After the four revocations the corresponding denials passed.
+  PostgreSQL stopped. Log SHA-256
+  `774B6CEF0BA22100E7844394D8223CF4EEB3AFB2A58201E22E2E1FF28B0DD327`.
+
+These tests ran the Mobile serialization code in Node with a servlet fixture.
+They leave device login, HTTPS routing, the Station Web flow, service restart
+and shared runtime acceptance open.
