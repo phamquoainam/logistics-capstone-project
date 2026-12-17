@@ -1,3 +1,4 @@
+import { matchesPage, matchesPending, type CashierScope } from '../src/customer/cashier-journal-data';
 import { expect, test } from '@playwright/test';
 import { deskBinding, matchesReadback, measure, totalVnd, usableDesk } from '../src/customer/cashier-count-data';
 import type { CashDesk, CountOrder } from '../src/customer/cashier-count-data';
@@ -63,4 +64,51 @@ test('Recovery rejects omitted, duplicated, swapped or changed counts and denomi
     [{ ...first, notes: [notes[0], notes[1], notes[1]] }, empty],
     [{ ...first, notes: [notes[0], { denominationVnd: 50000, quantity: 3 }] }, empty],
   ]) expect(matches({ counts })).toBe(false);
+});
+
+const scope: CashierScope = {
+  desk: { stationId: desk.stationId, shift: { id: desk.shiftId, version: desk.shiftVersion },
+    assignment: { id: desk.shiftAssignmentId, version: desk.shiftAssignmentVersion },
+    start: '2026-12-17T01:00:00Z', end: '2026-12-17T09:00:00Z' },
+  stationName: desk.stationName, environment: desk.environment, timeZone: 'Asia/Ho_Chi_Minh',
+  sessionVersion: 'first', cashierId: desk.cashierId, canCount: true,
+};
+const row = {
+  requestId: desk.requestId, recordedAt: '2026-12-17T02:10:00.123456Z', courierId: desk.courierId,
+  collections: 2, dueVnd: 300002, declaredVnd: 300000, count: null,
+};
+const query = { filter: 'ALL', courier: null, after: null, limit: 2 } as const;
+const page = { desk: scope.desk, requests: [row], nextAfter: null };
+test('Cashier journal binds current authorization, request and exact amounts', () => {
+  expect(matchesPending(scope, row, desk)).toBe(true);
+  expect(matchesPending({ ...scope, canCount: false }, row, desk)).toBe(false);
+  for (const change of [{ cashierId: id(99) }, { courierId: id(99) }, { requestId: id(99) },
+    { shiftVersion: 2 }, { shiftAssignmentVersion: 8 }, { lines: [second] },
+    { lines: [line, { ...second, declaredVnd: 0 }] }]) {
+    expect(matchesPending(scope, row, { ...desk, ...change })).toBe(false);
+  }
+  expect(matchesPage({ ...scope, timeZone: 'unknown' }, page, query)).toBe(false);
+  expect(matchesPage(scope, page, { ...query, courier: id(99) })).toBe(false);
+  expect(matchesPage(scope, page, { ...query, after: desk.requestId })).toBe(false);
+});
+test('Cashier pagination follows server time at microsecond precision then descending request ID', () => {
+  const older = { ...row, requestId: id(98), recordedAt: '2026-12-17T02:10:00.123455Z' };
+  const full = { ...page, requests: [row, older], nextAfter: older.requestId };
+  expect(matchesPage(scope, full, query)).toBe(true);
+  expect(matchesPage(scope, { ...full, nextAfter: row.requestId }, query)).toBe(false);
+  for (const requests of [[row, row], [older, row], [row, { ...older, recordedAt: row.recordedAt }],
+    [{ ...row, recordedAt: scope.desk.end }]]) {
+    expect(matchesPage(scope, { ...page, requests }, query)).toBe(false);
+  }
+});
+test('Shortage and excess remain separate even when their totals offset', () => {
+  const count = { receiptId: id(45), recordedAt: '2026-12-17T02:12:00Z', discrepancies: 2,
+    acceptedVnd: 295002, countedVnd: 300002, outstandingVnd: 5000, excessVnd: 5000 };
+  const reported = { ...page, requests: [{ ...row, count }] };
+  expect(matchesPage(scope, reported, { ...query, filter: 'DISCREPANCY' })).toBe(true);
+  expect(matchesPage(scope, reported, { ...query, filter: 'MATCHED' })).toBe(false);
+  for (const change of [{ outstandingVnd: 0 }, { excessVnd: 0 }, { acceptedVnd: 300002 },
+    { discrepancies: 0 }, { discrepancies: 3 }, { recordedAt: scope.desk.start }]) {
+    expect(matchesPage(scope, { ...page, requests: [{ ...row, count: { ...count, ...change } }] }, query)).toBe(false);
+  }
 });

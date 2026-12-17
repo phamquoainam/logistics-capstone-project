@@ -381,6 +381,8 @@ Khi tạo nghĩa vụ mới, gọi [BusinessCodQuotePolicy.requireFreshTerms](..
 
 Mỗi đề nghị lấy đủ số dòng gốc. Chưa có biên nhận thì không có số thực đếm. Khi đã đếm, giữ tổng đã nhận, được phân bổ, còn thiếu, thừa và số khoản chênh lệch riêng biệt. Đóng ca làm mất hiệu lực màn hình thao tác. Tra lệnh gốc sau đóng vẫn dùng quyền lịch sử và chứng từ của đúng phiên bản.
 
+[Sổ ca](../../app/frontend/web/src/customer/CashierJournal.tsx) giữ bộ lọc và trang khi thu ngân quay lại từ phiếu. Mỗi lần quay lại phải đọc lại nguồn. Quyền xem cho phép tra danh sách, thiếu quyền đếm thì ẩn thao tác mở phiếu. [Đối chiếu dữ liệu](../../app/frontend/web/src/customer/cashier-journal-data.ts) kiểm tra ca, người nộp, chứng từ, thứ tự trang, tổng tiền và phần thiếu, thừa riêng. Chỉ hiển thị phiếu chờ khi chi tiết mới đọc khớp dòng đã chọn. Không rời phiếu bằng nút về danh sách trong khi đang gửi hoặc chưa xác minh được kết quả.
+
 [Phiếu kiểm đếm](../../app/frontend/web/src/customer/CashierCountSheet.tsx) nhận đề nghị đã được Finance xác minh. [Dữ liệu đối chiếu](../../app/frontend/web/src/customer/cashier-count-data.ts) gắn từng khoản vào ca, phân công, Courier và chứng từ thu. Thu ngân nhập số tờ, phần lẻ hoặc xác nhận rõ số 0. Bảng giữ riêng thiếu và thừa ngay cả khi tổng khớp. Đổi phiên bản ca hoặc thay tập khoản phải nhập lại.
 
 `JdbcRemittancePostings.pendingCount` phục vụ đọc một đề nghị đang chờ. Finance kiểm quyền đọc của Cashier theo Station, người được phân công, phiên bản và thời hạn ca. Khóa chia sẻ trên ca, đọc lại toàn bộ dòng và giữ kiểm tra đến commit. Không trả đề nghị đã đếm. Quyền đọc không cho phép xác nhận hoặc đóng ca. Việc xác nhận phải nạp và đối chiếu lại nguồn trong giao dịch ghi riêng.

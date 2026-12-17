@@ -27,7 +27,7 @@ function difference(count: Observed, due: number, declared: number) {
   return declared === count.countedVnd ? 'Khớp' : 'Lệch số khai';
 }
 
-export default function CashierCountSheet({ view }: { view: CountView }) {
+export default function CashierCountSheet({ view, onExit }: { view: CountView; onExit?: () => void }) {
   switch (view.status) {
     case 'loading': return <p role="status">Đang tải đề nghị nộp tiền…</p>;
     case 'denied': return <p role="alert">Bạn không còn quyền kiểm đếm tại trạm này.</p>;
@@ -36,12 +36,12 @@ export default function CashierCountSheet({ view }: { view: CountView }) {
     case 'unavailable': return <div><p role="alert">Chưa tải được đề nghị nộp tiền.</p>
       <button className="ap-secondary" onClick={view.reload}>Tải lại</button></div>;
     case 'ready': return usableDesk(view.desk)
-      ? <CountSheet key={deskBinding(view.desk)} desk={view.desk} actions={view.actions} />
+      ? <CountSheet key={deskBinding(view.desk)} desk={view.desk} actions={view.actions} onExit={onExit} />
       : <p role="alert">Chưa xác minh được ca hoặc các khoản thu. Hãy kiểm tra lại nguồn.</p>;
   }
 }
 
-function CountSheet({ desk, actions }: { desk: CashDesk; actions: CashierCountActions }) {
+function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: CashierCountActions; onExit?: () => void }) {
   const [selected, select] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, CountDraft>>({});
   const [review, setReview] = useState<Observed[] | null>(null);
@@ -124,6 +124,10 @@ function CountSheet({ desk, actions }: { desk: CashDesk; actions: CashierCountAc
       <details><summary>Thông tin đối chiếu</summary>
         <dl><dt>Đề nghị</dt><dd>{desk.requestId}</dd><dt>Ca</dt><dd>{desk.shiftId} · v{desk.shiftVersion}</dd></dl>
       </details>
+      {onExit && !busy && !unknown && <button className="ap-secondary" onClick={() => {
+        const edited = Object.values(drafts).some(d => d.zero || Object.values(d.quantities).some(Boolean));
+        if (receipt || !edited || window.confirm('Bỏ số liệu kiểm đếm chưa gửi và về danh sách?')) onExit();
+      }}>Về danh sách</button>}
     </header>
     <div className={review ? 'cc-review' : 'cc-workspace'}>
       <div className="cc-journal">

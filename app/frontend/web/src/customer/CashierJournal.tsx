@@ -1,0 +1,133 @@
+import { useEffect, useEffectEvent, useState } from 'react';
+import CashierCountSheet, { type CashierCountActions } from './CashierCountSheet';
+import type { CashDesk } from './cashier-count-data';
+import { matchesPage, matchesPending, scopeKey, usableScope } from './cashier-journal-data';
+import type { CashierScope, JournalFilter, JournalPage, JournalQuery, JournalRequest } from './cashier-journal-data';
+import { financeUuid } from './finance-charges-data';
+import './finance-charges.css';
+
+type Failure = 'denied' | 'expired' | 'unavailable';
+export type CashierJournalSource = Readonly<{
+  list: (query: JournalQuery) => Promise<JournalPage | Failure>;
+  pending: (id: string) => Promise<CashDesk | Failure>;
+  actions: CashierCountActions;
+}>;
+type Props = { scope: CashierScope; source: CashierJournalSource };
+const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
+const labels = { ALL: 'Tất cả', PENDING: 'Chờ kiểm đếm', DISCREPANCY: 'Có chênh lệch', MATCHED: 'Đã khớp' };
+const initial: JournalQuery = { filter: 'ALL', courier: null, after: null, limit: 20 };
+
+export default function CashierJournal({ scope, source }: Props) {
+  if (!usableScope(scope)) return <p role="alert">Chưa xác minh được ca thu ngân.</p>;
+  return <Journal key={scopeKey(scope)} scope={scope} source={source} />;
+}
+
+function Journal({ scope, source }: Props) {
+  const [query, setQuery] = useState(initial);
+  const [pages, setPages] = useState<(string | null)[]>([]);
+  const [courier, setCourier] = useState('');
+  const [filter, setFilter] = useState<JournalFilter>('ALL');
+  const [invalid, setInvalid] = useState(false);
+  const [selected, select] = useState<JournalRequest | null>(null);
+  const [data, setData] = useState<JournalPage | CashDesk | Failure | null>(null);
+  const display = new Intl.DateTimeFormat('vi-VN', {
+    dateStyle: 'short', timeStyle: 'short', timeZone: scope.timeZone,
+  });
+
+  const currentAdapter = useEffectEvent(() => ({ scope, source }));
+  useEffect(() => {
+    const { scope, source } = currentAdapter();
+    let current = true;
+    async function load() {
+      try {
+        if (selected) {
+          const detail = await source.pending(selected.requestId);
+          if (current) setData(typeof detail === 'string' || matchesPending(scope, selected, detail) ? detail : 'unavailable');
+        } else {
+          const page = await source.list(query);
+          if (current) setData(typeof page === 'string' || matchesPage(scope, page, query) ? page : 'unavailable');
+        }
+      } catch {
+        if (current) setData('unavailable');
+      }
+    }
+    void load();
+    return () => { current = false; };
+  }, [query, selected]);
+
+  function show(next: JournalQuery, history: (string | null)[]) {
+    setData(null);
+    select(null);
+    setPages(history);
+    setQuery(next);
+    setFilter(next.filter);
+    setCourier(next.courier ?? '');
+    setInvalid(false);
+  }
+  if (data === 'denied' || data === 'expired') return <CashierCountSheet view={{ status: data }} />;
+  if (typeof data === 'string') return <div>
+    <p role="alert">Không thể xác minh đề nghị trong ca này. Kiểm tra lại danh sách trước khi đếm.</p>
+    <button className="ap-secondary" onClick={() => show({ ...query, after: null }, [])}>Tải lại danh sách</button>
+  </div>;
+  if (data && 'lines' in data) return <CashierCountSheet
+    view={{ status: 'ready', desk: data, actions: source.actions }}
+    onExit={() => show({ ...query }, pages)} />;
+  return <section className="cc-desk" aria-label="Danh sách nộp COD">
+    <header>
+      <div><p className="cc-context">{scope.stationName} · Thu ngân · Tiền mặt mô phỏng</p>
+        <h1>Đề nghị nộp COD</h1></div>
+      <div>Ca hiện tại<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
+    </header>
+    <div className="cc-journal">
+      <form className="fc-filters" onSubmit={event => {
+        event.preventDefault();
+        if (courier.trim() && !financeUuid(courier.trim())) { setInvalid(true); return; }
+        show({ ...initial, courier: courier.trim() || null, filter }, []);
+      }}>
+        <label>Mã người nộp<input placeholder="Tất cả người nộp" value={courier} autoComplete="off"
+          onChange={event => { setCourier(event.target.value); setInvalid(false); }} aria-invalid={invalid} /></label>
+        <label>Trạng thái<select value={filter} onChange={event => setFilter(event.target.value as JournalFilter)}>
+          {Object.entries(labels).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+        </select></label>
+        <button className="ap-secondary" disabled={!data}>Áp dụng</button>
+        <button type="button" className="ap-secondary" disabled={!data} onClick={() => show({ ...initial }, [])}>Xóa lọc</button>
+      </form>
+      {invalid && <p role="alert">Mã người nộp không đúng định dạng. Kiểm tra lại mã trên chứng từ.</p>}
+      {!data ? <p role="status">Đang kiểm tra đề nghị…</p> : <>
+        {!data.requests.length ? <p role="status">{query.filter === 'ALL' && !query.courier
+          ? 'Ca này chưa có đề nghị nộp tiền.' : 'Không có đề nghị phù hợp với bộ lọc.'}</p>
+          : <table aria-label="Đề nghị trong ca"><thead><tr>
+            <th scope="col">Đề nghị</th><th scope="col">Phải nộp</th><th scope="col">Đã khai</th>
+            <th scope="col">Thực đếm</th><th scope="col">Kết quả</th>
+          </tr></thead><tbody>{data.requests.map(row => {
+            const count = row.count;
+            return <tr key={row.requestId}>
+              <th scope="row">{display.format(new Date(row.recordedAt))}
+                <details><summary>{row.collections} khoản · Chứng từ</summary>
+                  <dl><dt>Đề nghị</dt><dd>{row.requestId}</dd><dt>Người nộp</dt><dd>{row.courierId}</dd>
+                    {count && <><dt>Biên nhận</dt><dd>{count.receiptId}</dd>
+                      <dt>Đã phân bổ</dt><dd>{money.format(count.acceptedVnd)}</dd></>}</dl>
+                </details>
+              </th>
+              <td data-label="Phải nộp">{money.format(row.dueVnd)}</td>
+              <td data-label="Đã khai">{money.format(row.declaredVnd)}</td>
+              <td data-label="Thực đếm">{count ? money.format(count.countedVnd) : '—'}</td>
+              <td data-label="Kết quả">{!count
+                ? scope.canCount ? <button className="ap-secondary" onClick={() => { setData(null); select(row); }}>
+                    Kiểm đếm</button> : labels.PENDING
+                : count.discrepancies ? <span className="cc-mismatch">{count.discrepancies} khoản lệch
+                    {count.outstandingVnd > 0 && <><br/>Thiếu {money.format(count.outstandingVnd)}</>}
+                    {count.excessVnd > 0 && <><br/>Thừa {money.format(count.excessVnd)}</>}</span> : labels.MATCHED}</td>
+            </tr>;
+          })}</tbody></table>}
+        <nav className="fc-actions" aria-label="Trang đề nghị">
+          <button className="ap-secondary" disabled={!pages.length}
+            onClick={() => show({ ...query, after: pages.at(-1) ?? null }, pages.slice(0, -1))}>Trang trước</button>
+          <span>Trang {pages.length + 1}</span>
+          <button className="ap-secondary" disabled={!data.nextAfter}
+            onClick={() => show({ ...query, after: data.nextAfter }, [...pages, query.after])}>Trang sau</button>
+        </nav>
+      </>}
+    </div>
+  </section>;
+}

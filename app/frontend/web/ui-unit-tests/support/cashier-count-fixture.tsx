@@ -1,3 +1,5 @@
+import CashierJournal, { type CashierJournalSource } from '../../src/customer/CashierJournal';
+import type { CashierScope, JournalRequest } from '../../src/customer/cashier-journal-data';
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import '../../src/admin/admin.css';
@@ -23,7 +25,7 @@ const actions: CashierCountActions = {
   async confirm(order) {
     document.body.dataset.writes = String(++writes);
     sent = structuredClone(order);
-    if (scenario === 'loss') throw Error('NO_RESPONSE');
+    if (scenario === 'loss' || scenario === 'journal-loss') throw Error('NO_RESPONSE');
     if (scenario === 'denied' || scenario === 'expired') return scenario;
     return { receiptId: id(9), original: order };
   },
@@ -39,13 +41,44 @@ const actions: CashierCountActions = {
     return { receiptId: id(9), original: sent };
   },
 };
+const shift: CashierScope = {
+  desk: { stationId: desk.stationId, shift: { id: desk.shiftId, version: desk.shiftVersion },
+    assignment: { id: desk.shiftAssignmentId, version: desk.shiftAssignmentVersion },
+    start: '2026-12-17T01:00:00Z', end: '2026-12-17T09:00:00Z' },
+  stationName: desk.stationName, environment: 'TEST', timeZone: 'Asia/Ho_Chi_Minh', sessionVersion: 'first',
+  cashierId: desk.cashierId, canCount: scenario !== 'journal-read',
+};
+const pending: JournalRequest = {
+  requestId: desk.requestId, recordedAt: '2026-12-17T02:10:00Z', courierId: desk.courierId,
+  collections: 2, dueVnd: 225001, declaredVnd: 225001, count: null,
+};
+const recorded: JournalRequest = {
+  ...pending, requestId: id(10), recordedAt: '2026-12-17T02:00:00Z',
+  count: { receiptId: id(11), recordedAt: '2026-12-17T02:03:00Z', countedVnd: 225001,
+    acceptedVnd: 216001, outstandingVnd: 9000, excessVnd: 9000, discrepancies: 2 },
+};
+const journal: CashierJournalSource = {
+  actions,
+  async list(query) {
+    if (scenario === 'journal-stale') return { desk: { ...shift.desk, stationId: id(12) }, requests: [pending], nextAfter: null };
+    const requests = [...(sent ? [] : [pending]), recorded].filter(row => query.filter === 'ALL'
+      || query.filter === (row.count ? 'DISCREPANCY' : 'PENDING'));
+    return { desk: shift.desk, requests, nextAfter: null };
+  },
+  async pending(request) {
+    if (scenario === 'journal-revoke') return 'denied';
+    if (request !== desk.requestId) throw Error('WRONG_REQUEST');
+    return scenario === 'journal-wrong' ? { ...desk, shiftAssignmentVersion: 5 } : desk;
+  },
+};
 function Fixture() {
   const [version, change] = useState(2);
   const ready: CountView = { status: 'ready', desk: { ...desk, shiftVersion: version }, actions };
   const [retry, setRetry] = useState(false);
   return <div className="iw-app"><div className="iw-content"><main className="iw-main">
-    <CashierCountSheet view={scenario === 'offline' && !retry
-      ? { status: 'unavailable', reload: () => setRetry(true) } : ready} />
+    {scenario?.startsWith('journal') ? <CashierJournal scope={shift} source={journal} />
+      : <CashierCountSheet view={scenario === 'offline' && !retry
+      ? { status: 'unavailable', reload: () => setRetry(true) } : ready} />}
     {scenario === 'replace' && <button onClick={() => change(3)}>Đổi phiên bản ca</button>}
   </main></div></div>;
 }

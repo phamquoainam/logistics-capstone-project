@@ -124,3 +124,58 @@ test('Tải lại nguồn khi chưa có dữ liệu', async ({ page }) => {
   await page.getByRole('button', { name: 'Tải lại' }).click();
   await expect(page.getByRole('table')).toBeVisible();
 });
+
+for (const width of [1280, 360]) {
+  test('Chọn và quay lại đúng đề nghị theo bộ lọc tại ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openSheet(page, 'journal');
+    await expect(page.getByText(/Thiếu 9\.000/)).toBeVisible();
+    await expect(page.locator('tbody tr')).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByLabel('Trạng thái').selectOption('MATCHED');
+    await page.getByRole('button', { name: 'Áp dụng' }).click();
+    await expect(page.getByRole('status')).toContainText('Không có đề nghị phù hợp');
+    await page.getByLabel('Trạng thái').selectOption('PENDING');
+    await page.getByRole('button', { name: 'Áp dụng' }).click();
+    await page.getByRole('button', { name: 'Kiểm đếm' }).press('Enter');
+    await review(page);
+    await page.getByRole('button', { name: /Xác nhận số thực/ }).click();
+    await expect(page.getByText(/Đã ghi nhận kiểm đếm/)).toBeVisible();
+    await page.getByRole('button', { name: 'Về danh sách' }).click();
+    await expect(page.getByLabel('Trạng thái')).toHaveValue('PENDING');
+    await expect(page.getByRole('status')).toContainText('Không có đề nghị phù hợp');
+    await expect(page.locator('body')).toHaveAttribute('data-writes', '1');
+  });
+}
+test('Đọc không có quyền đếm và thông báo thiếu thừa riêng', async ({ page }) => {
+  await openSheet(page, 'journal-read');
+  await expect(page.getByText('Chờ kiểm đếm', { exact: true }).last()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kiểm đếm' })).toHaveCount(0);
+  await expect(page.locator('.cc-mismatch')).toContainText('Thừa 9.000');
+});
+for (const error of ['journal-stale', 'journal-wrong', 'journal-revoke']) {
+  test('Chặn danh sách hoặc phiếu khi đổi phạm vi ' + error, async ({ page }) => {
+    await openSheet(page, error);
+    if (error !== 'journal-stale') await page.getByRole('button', { name: 'Kiểm đếm' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(page.locator('.cc-notes')).toHaveCount(0);
+    await expect(page.locator('body')).not.toHaveAttribute('data-writes', '1');
+  });
+}
+
+test('Giữ phiếu khi mất phản hồi cho tới khi xác minh biên nhận gốc', async ({ page }) => {
+  await openSheet(page, 'journal-loss');
+  await page.getByRole('button', { name: 'Kiểm đếm' }).click();
+  await review(page);
+  await page.getByRole('button', { name: /Xác nhận số thực/ }).click();
+  const back = page.getByRole('button', { name: 'Về danh sách' });
+  const recover = page.getByRole('button', { name: 'Tra biên nhận' });
+  await expect(recover).toBeVisible();
+  await expect(back).toHaveCount(0);
+  await recover.click();
+  await expect(back).toHaveCount(0);
+  await recover.click();
+  await expect(back).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-writes', '1');
+});
