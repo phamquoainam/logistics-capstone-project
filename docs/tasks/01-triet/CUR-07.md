@@ -375,6 +375,67 @@ Không còn container mới, 43/43 volume. SHA-256 log lọc
 `1DE02A7D5DCF382B7F50FDFC7870F8BABDAC949874740D3F5C93188AB7AA19B7`.
 Chưa chứng minh thu hồi chính quyền báo thất bại trong lúc commit.
 
+### Workforce BC-074 trên phân công đã Release
+
+Triết · 17/12 · [PR144 a54c3bdd](https://github.com/phamquoainam/logistics-capstone-project/commit/a54c3bdd3e1d9e430091ec7158b16c08171986bc) · [ACK tích hợp Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7798677520).
+Lượt này bổ sung nguồn cấp và thu hồi thật trong PostgreSQL cho bằng chứng
+trước đó. Phạm vi LOCAL/TEST, không bật trên target chung.
+
+**Cách ghép lại**
+
+1. Ghép [hai factory của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7798314799)
+   và Orders 712599b4 (provider giữ nguyên ở e6fd9dd9). Trên DB Task C mới,
+   dùng V91 có SHA-256 `7CA32337CA889606A4DE754D2212721B7E6FD62EFB1B95AE4301928DE4A981A0`,
+   bind Staff TEST, thêm đúng biến thể `--task-c` vào thư mục riêng
+   với SHA-256 `5184E2F6B70DBE01359A966F335150CF0FAB5EDBD68AE674E70156AEA01014FD`.
+   Không ghép SQL Team Read. Chạy Flyway với cả hai thư mục qua 91.1 và 92,
+   kiểm chạy lại 0 thay đổi. Giữ cả hai thư mục khi validate sau Receiving.
+   V93 và V94 chỉ dùng trong DB thử riêng.
+2. Dùng hai ca `stationDeliveryReleaseWorkflow…` Personal và Business trong
+   IdentityGrantApplicationTests trên từng lô hai kiện. Cần bundle Web đúng
+   bản và fixture nối các nhánh. Dùng Workforce cấp quyền hữu hạn trước khi
+   đăng nhập Courier. Lấy binding, mã Release, người giữ và movement từ
+   kết quả Release hai phía, đối chiếu V91 không có nghĩa vụ COD.
+3. Gọi `CourierFailureCommands.confirm` rồi `recover` trên lệnh hẹn lại
+   đầu tiên. Với [helper PostgreSQL](../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/DeliveryReattemptPostgresCases.java),
+   chạy `verifyCommand` và `verifySuccessor` với quyết định Orders và
+   phân công mới của cùng một kiện. Dùng chính cổng giao lại mà helper truyền
+   vào để chặn lúc commit. Gọi `verifyFailureRevocation` với lệnh từ chối
+   lần hai đã ghi, phiên cũ, callback thu hồi và đăng nhập mới. Truyền version
+   của grant cho cả prepare và revoke.
+
+**Kết quả**
+
+Personal đạt 1/1 trong 364,3 giây, 0 bỏ qua. Lần đầu thiếu bundle Web, lần hai
+bước validate không thấy thư mục SQL bổ sung. Đã bổ sung đúng bundle và
+đường dẫn cho fixture, yêu cầu 91.1 trong lịch sử. SHA-256 log lọc
+`C8A9FE962DAB41F5098FBDEDF027BC2AFBB6CCEECA7BE13891897D2E808AC85F`.
+
+Business đạt 1/1 trong 339,3 giây, 0 bỏ qua. Lần đầu hết thời gian
+khi Browser chờ đọc lại Shipment tại `operations-entry.spec.ts:138`.
+Chạy lại nguyên ca, giữ timeout và điều kiện nghiệm thu. SHA-256 log lọc
+`85D79C7F8E1A6FD1DFF07986E88935F791729992AC14E2B36C590F3188193C59`.
+Mỗi lô có hai kiện riêng, kiểm hai lần giao trên một kiện trong lô.
+Sau từng lượt còn đủ 43/43 volume ban đầu, không còn container mới.
+
+Chặn 6 trường hợp liên kết sai. Tắt tính năng giao lại trước commit hoàn tác
+lần ghi thứ hai. Khi mở lại, chỉ có một attempt thứ hai, lịch sử v4 và
+cùng biên nhận khi tra lại hoặc gửi lại. Sau khi thu hồi đúng
+DELIVERY_FAILURE_CONFIRM, phiên cũ bị chặn. Phiên mới vẫn đọc được phân công,
+bị từ chối gửi mới, gửi lại và tra biên nhận. Không còn quyền báo thất bại
+ACTIVE tại trạm cho Courier thử. Không ghi giao thành công, giữ nguyên người
+giữ, movement và phiên bản custody của cả hai kiện.
+
+Bộ kiểm báo cáo cục bộ đạt 194/194 trong 1.779,846 giây. SHA-256 log
+`10E349D2C58124F6310ADD3AFB55E363A5D3CCE00BC968A5D9556852A3F677F4`.
+Bài kiểm riêng từ chối đúng 48/48 trường hợp thiếu hoặc bỏ qua
+từng ca trong 12 ca CUR-07 ở hai chế độ. Khôi phục báo cáo đủ thì đạt.
+SHA-256 log `B64F9F474CB9A3F3367B1DF88405B25BD0A95617B31544A0F48984D56C04547A`.
+
+Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixture. Chưa kiểm
+thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
+HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
+
 ### BC-077 Trạm theo phân công hiện hành
 
 Triết · 17/12 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).

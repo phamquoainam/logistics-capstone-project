@@ -4,7 +4,10 @@ import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.DeliveryReattempts;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignments;
+import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
+import com.elogistic.backend.orders.api.FailedDeliveryCommands;
+import com.elogistic.backend.workflow.internal.CourierFailureCommands;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -232,6 +235,72 @@ final class DeliveryReattemptPostgresCases {
         }));
         assertEquals(before, jdbc.queryForList("SELECT id FROM orders.failed_delivery_attempt ORDER BY id"));
         System.out.println("CUR07 missing_failure_permission denied=true attempts_same=true");
+    }
+
+    /**
+     * BC-074, after a committed refusal. The fixture supplies separate old and fresh
+     * admissions, and revokes only the failure grant via Workforce. A successful
+     * assignment read after re-login distinguishes missing action from missing Site.
+     */
+    static void verifyFailureRevocation(DataSource data, UUID site, DeliveryReattempts.Request prior,
+            FailedDeliveryCommands orders, FailedDeliveryCommands.FailureInput input, CourierCall owner,
+            Runnable revoke, CourierCall fresh) {
+        var jdbc = new JdbcTemplate(data);
+        var assignments = new JdbcDeliveryAssignments(data, "TEST", () -> true);
+        var port = assignments.reattempts(() -> true);
+        var effective = input.release();
+        var binding = effective.binding();
+        var decision = new Revision(jdbc.queryForObject("""
+                SELECT decision_id FROM dispatch.delivery_reattempt_link
+                WHERE parcel_id=? AND shipment_id=? AND assignment_id=? AND attempt_id=?
+                """, UUID.class, binding.parcelId(), binding.shipmentId(), effective.assignment().id(),
+                prior.attempt().id()), 3);
+        java.util.function.Function<DeliveryAssignments.CourierAccess, UUID> read = actor -> {
+            port.requireSuccessor(actor, TransactionSynchronizationManager.getResource(data),
+                    site, prior, effective, decision);
+            return effective.assignment().id();
+        };
+        assertEquals(effective.assignment().id(), owner.run(read));
+        var courier = effective.courierId();
+        String active = """
+                SELECT count(*) FROM dispatch.operational_site_assignment
+                WHERE account_id=? AND site_id=? AND permission='DELIVERY_FAILURE_CONFIRM' AND state='ACTIVE'
+                """;
+        assertEquals(1, jdbc.queryForObject(active, Integer.class, courier, site));
+        var workflow = new CourierFailureCommands(orders, assignments.failureAccess(() -> true), port);
+        var denied = new FailedDeliveryCommands.Authority() {
+            public void requireCurrent(Object resource, Release r) { throw new AssertionError("unadmitted current"); }
+            public void requireReceipt(Object resource, Release r, UUID key) { throw new AssertionError("unadmitted receipt"); }
+            public void requireLineage(Object resource, Release original, Release r, Revision d) {
+                throw new AssertionError("unadmitted lineage");
+            }
+        };
+        java.util.function.Function<DeliveryAssignments.CourierAccess, UUID> lookup =
+                actor -> workflow.recover(actor, site, denied, input).id();
+        String held = """
+                SELECT parcel_id, current_courier_id, current_movement_id, custody_version
+                FROM dispatch.pilot_custody WHERE shipment_id=? ORDER BY parcel_id
+                """;
+        var before = jdbc.queryForList(held, binding.shipmentId());
+        assertEquals(2, before.size());
+        revoke.run();
+        assertEquals(0, jdbc.queryForObject(active, Integer.class, courier, site));
+        assertThrows(IdentityCommandFailure.class, () -> owner.run(lookup));
+        assertThrows(IdentityCommandFailure.class, () -> owner.run(read));
+        assertEquals(effective.assignment().id(), fresh.run(read));
+        verifyMissingFailurePermission(data, site, effective, fresh);
+        assertThrows(CourierSites.ScopeChanged.class, () -> fresh.run(lookup));
+        var other = new FailedDeliveryCommands.FailureInput(randomUUID(), effective, input.expectedHistory(),
+                input.completionVersion(), input.reason(), input.contact(), input.site(), input.courierConfirmed());
+        for (var command : List.of(input, other)) {
+            assertThrows(CourierSites.ScopeChanged.class, () -> fresh.run(actor ->
+                    workflow.confirm(actor, site, denied, command, java.util.Optional.of(prior)).id()));
+        }
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt", Integer.class));
+        assertEquals(before, jdbc.queryForList(held, binding.shipmentId()));
+        System.out.println("CUR07 revoked_failure_confirm prior_session_denied=true fresh_receipt_denied=true "
+                + "assignment_read_preserved=true active_grants=0 custody_same=true");
     }
 
     private static byte[] digest(UUID key) {
