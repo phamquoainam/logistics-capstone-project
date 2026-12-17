@@ -1,0 +1,86 @@
+package com.elogistic.backend.identity.internal.web;
+
+import com.elogistic.backend.identity.api.IdentityCommandFailure;
+import com.elogistic.backend.identity.internal.application.port.IdentityBrowserState;
+import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class CashierJournalGuardTests {
+    private static final UUID SITE = UUID.fromString("a753cd6e-63c0-4ea6-8a43-8f7bf217b139");
+    private static final String ORIGIN = "https://127.0.0.1";
+    private static final String ROUTE = "/api/v1/finance-operations/sites/" + SITE + "/remittances/journal";
+
+    @Test void onlyCanonicalStationJournalPostIsRecognized() {
+        assertEquals(SITE, ProductionStaffRequestAdmission.journalStation(request()));
+        for (String method : List.of("GET", "PATCH", "DELETE", "PUT", "HEAD"))
+            assertNull(ProductionStaffRequestAdmission.journalStation(new MockHttpServletRequest(method, ROUTE)));
+        for (String path : List.of(ROUTE + "/", ROUTE + "/count", ROUTE.replace("journal", "close"),
+                ROUTE.replace(SITE.toString(), new UUID(0, 0).toString()),
+                ROUTE.replace(SITE.toString(), SITE.toString().toUpperCase(java.util.Locale.ROOT)),
+                ROUTE.replace(SITE.toString(), "1-2-3-4-5"), ROUTE.replace("/sites/", "/sites//"),
+                ROUTE.replace("journal", "%6aournal"), ROUTE.replace("63c0", "zzzz")))
+            assertNull(ProductionStaffRequestAdmission.journalStation(new MockHttpServletRequest("POST", path)));
+    }
+
+    @Test void rejectsMetadataOutsideReadContractAndNonFinanceContexts() throws Exception {
+        var browser = mock(IdentityBrowserState.class);
+        var finance = ProductionStaffRequestAdmission.finance(browser, ORIGIN);
+        assertThrows(IdentityCommandFailure.class, finance::requestedJournalStation);
+        for (var change : List.<Consumer<MockHttpServletRequest>>of(
+                r -> r.setQueryString(""), r -> r.addParameter("after", "1"),
+                r -> r.addHeader("Idempotency-Key", "unused"), r -> r.addHeader("If-Match", "*"),
+                r -> r.setContentType("text/plain"), r -> r.setContentType(null))) {
+            var http = request();
+            change.accept(http);
+            try (var ignored = finance.enter(UUID.randomUUID(), "access", UUID.randomUUID(), http)) {
+                var failure = assertThrows(IdentityCommandFailure.class, finance::requestedJournalStation);
+                assertEquals(IdentityCommandFailure.Code.VALIDATION_FAILED, failure.code());
+            }
+        }
+        var staff = new ProductionStaffRequestAdmission(browser, ORIGIN);
+        try (var ignored = staff.enter(UUID.randomUUID(), "access", UUID.randomUUID(), request())) {
+            assertThrows(IdentityCommandFailure.class, staff::requestedJournalStation);
+        }
+    }
+
+    @Test void financeRequiresSecureOriginBearerAndSessionBoundCsrf() throws Exception {
+        var browser = mock(IdentityBrowserState.class);
+        var finance = ProductionStaffRequestAdmission.finance(browser, ORIGIN);
+        var id = UUID.randomUUID();
+        var session = UUID.randomUUID();
+        for (var change : List.<Consumer<MockHttpServletRequest>>of(
+                r -> r.setSecure(false), r -> r.removeHeader("Origin"), r -> r.addHeader("Origin", ORIGIN),
+                r -> r.removeHeader("Authorization"), r -> r.addHeader("Authorization", "Bearer other"),
+                r -> r.removeHeader("X-CSRF-Token"), r -> r.addHeader("X-CSRF-Token", "other"))) {
+            var http = request();
+            change.accept(http);
+            try (var ignored = finance.enter(id, "access", session, http)) {
+                assertThrows(IdentityCommandFailure.class, () -> finance.authorizeCashier(id, session));
+            }
+        }
+        verifyNoInteractions(browser);
+        try (var ignored = finance.enter(id, "access", session, request())) {
+            assertEquals(SITE, finance.requestedJournalStation());
+            finance.authorizeCashier(id, session);
+            verify(browser).verify("cookie", "challenge", session, false);
+        }
+        assertThrows(IdentityCommandFailure.class, finance::requestedJournalStation);
+    }
+
+    private MockHttpServletRequest request() {
+        var http = new MockHttpServletRequest("POST", ROUTE);
+        http.setSecure(true);
+        http.setContentType("application/json;charset=UTF-8");
+        http.addHeader("Authorization", "Bearer access");
+        http.addHeader("Origin", ORIGIN);
+        http.addHeader("X-CSRF-Token", "challenge");
+        http.setCookies(new Cookie("__Host-argopost.finance.csrf", "cookie"));
+        return http;
+    }
+}

@@ -127,6 +127,18 @@ public final class RemittanceWorkforceFixture {
     private static void run(DataSource source, StaffAdministration admin, InvitationProtection protection,
                             UUID request, UUID station, RemittanceIssuerFixture.Scenario scenario,
                             boolean race, RemittanceIssuerFixture.ShiftScenario shift) throws Exception {
+        run(source, admin, protection, request, station, scenario, race, shift, false);
+    }
+
+    /** Only a finite Station COD_CASHIER_READ. No charges, COUNT, CLOSE or shift writes. */
+    public static void verifyJournal(DataSource source, StaffAdministration admin, InvitationProtection protection,
+                                     UUID request, UUID station) throws Exception {
+        run(source, admin, protection, request, station, null, false, null, true);
+    }
+
+    private static void run(DataSource source, StaffAdministration admin, InvitationProtection protection,
+                            UUID request, UUID station, RemittanceIssuerFixture.Scenario scenario,
+                            boolean race, RemittanceIssuerFixture.ShiftScenario shift, boolean journal) throws Exception {
         var jdbc = new JdbcTemplate(source);
         requireTaskC(source, admin, request);
         var invitations = new JdbcWorkforceCommands(source, admin, protection, () -> true);
@@ -138,7 +150,7 @@ public final class RemittanceWorkforceFixture {
         String staffEmail = "cashier-" + randomUUID() + "@example.invalid";
         String nativePassword = PostgresTestcontainersSupport.password();
         String staffPassword = PostgresTestcontainersSupport.password();
-        var courier = activate(source, protection, invitations, request, nativeEmail, nativePassword, WorkforceCommands.Purpose.COURIER);
+        var courier = journal ? null : activate(source, protection, invitations, request, nativeEmail, nativePassword, WorkforceCommands.Purpose.COURIER);
         var cashier = activate(source, protection, invitations, request, staffEmail, staffPassword, WorkforceCommands.Purpose.FINANCE);
         String managerEmail = "manager-" + randomUUID() + "@example.invalid";
         String managerPassword = PostgresTestcontainersSupport.password();
@@ -148,12 +160,12 @@ public final class RemittanceWorkforceFixture {
         var start = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var end = start.plusSeconds(300);
         try {
-            for (var actor : manager == null ? List.of(courier, cashier) : List.of(courier, cashier, manager)) {
+            for (var actor : journal ? List.of(cashier) : manager == null ? List.of(courier, cashier) : List.of(courier, cashier, manager)) {
                 long version = 2;
                 var permissions = actor.equals(courier)
                         ? List.of("SITE_READ", "COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT")
                         : actor.equals(manager) ? List.of("SITE_READ", "COD_CASHIER_ASSIGN")
-                        : List.of("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE");
+                        : journal ? List.of("COD_CASHIER_READ") : List.of("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE");
                 for (String permission : permissions) {
                     var input = new WorkforceCommands.ScopeMutation(actor, version, "GRANT_SITE", station,
                             null, permission, start, end, "Isolated FIN-03 verification");
@@ -165,6 +177,11 @@ public final class RemittanceWorkforceFixture {
                     grants.add(grant);
                     version++;
                 }
+            }
+            if (journal) {
+                com.elogistic.backend.identity.internal.web.CashierJournalPostgresCases.verify(
+                        source, protection, station, cashier, staffEmail, staffPassword);
+                return;
             }
             try (var n = login(source, IdentitySessionStorage.COURIER, nativeEmail, nativePassword);
                  var f = login(source, IdentitySessionStorage.FINANCE, staffEmail, staffPassword)) {

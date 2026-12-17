@@ -3,6 +3,7 @@ package com.elogistic.backend.identity.internal;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.identity.api.finance.FinanceChargesAdmission;
+import com.elogistic.backend.identity.api.finance.CashierAdmission;
 import com.elogistic.backend.identity.internal.infrastructure.*;
 import com.elogistic.backend.identity.internal.web.*;
 import java.time.Clock;
@@ -61,10 +62,26 @@ public class ProductionFinanceChargesConfiguration {
             for(byte[] key:verifiers.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            return ProductionFinanceChargesComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available);
+            return ProductionFinanceChargesComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,()->journalEnabled(environment));
         }catch(Exception unavailable){throw new IllegalStateException("FINANCE_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }
+    static boolean journalEnabled(Environment env) {
+        return "true".equals(env.getProperty("shipping.pilot.cashier-journal-enabled"))
+                && Set.of(env.getActiveProfiles()).contains("test")
+                && "TEST".equals(env.getProperty("shipping.pilot.environment"))
+                && "TEST".equals(env.getProperty("identity.finance-charges.environment")) && enabled(env);
+    }
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !demo & !migration")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "shipping.pilot.cashier-journal-enabled", havingValue = "true")
+    CashierAdmission.Journal cashierJournalAdmission(ProductionFinanceChargesComposition.Services services, Environment env) {
+        if (!journalEnabled(env) || services.journal() == null)
+            throw new IllegalStateException("CASHIER_JOURNAL_TEST_CONFIGURATION_REQUIRED");
+        return services.journal();
+    }
+
     @Bean FinanceChargesAdmission financeChargesAdmission(ProductionFinanceChargesComposition.Services services){return services.admission();}
     @Bean @org.springframework.beans.factory.annotation.Qualifier("financeRequests") StaffRequestContext financeRequestContext(ProductionFinanceChargesComposition.Services services){return services.requests();}
     @Bean StaffDeliverySchedule financeDeliverySchedule(ProductionFinanceChargesComposition.Services services){return new StaffDeliverySchedule(services);}

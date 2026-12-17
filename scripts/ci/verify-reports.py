@@ -894,7 +894,18 @@ REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
 NETWORK_PG_REQUIRED = ['networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED)] = NETWORK_PG_REQUIRED
-REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] = ['financeRequiresExplicitIsolatedWorkforceAndSandboxHttps']
+REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] = [
+    'financeRequiresExplicitIsolatedWorkforceAndSandboxHttps',
+    'cashierJournalRequiresIsolatedTestAndIndependentOptIn',
+]
+REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
+    'onlyCanonicalStationJournalPostIsRecognized',
+    'rejectsMetadataOutsideReadContractAndNonFinanceContexts',
+    'financeRequiresSecureOriginBearerAndSessionBoundCsrf',
+]
+REQUIRED[BASE + 'workflow.internal.CashierJournalWorkflowConfigurationTests'] = [
+    'createsExactlyOneWorkflowOnlyOnExplicitSandboxTestProfile',
+]
 FINANCE_CHARGES_PG_REQUIRED = [
     'financeWorkforceSmtpActivationAndPurposeIsolation',
     'financeGenuineHttpsSessionAndSystemScopes',

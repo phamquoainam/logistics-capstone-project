@@ -194,7 +194,7 @@ public final class RemittanceIssuerFixture {
         };
     }
 
-    private static ProductionAccessTokens tokens(String audience) throws Exception {
+    static ProductionAccessTokens tokens(String audience) throws Exception {
         var generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(3072);
         var pair = generator.generateKeyPair();

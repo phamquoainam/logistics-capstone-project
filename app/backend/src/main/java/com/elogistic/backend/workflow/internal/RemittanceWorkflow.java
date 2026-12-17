@@ -40,6 +40,9 @@ public final class RemittanceWorkflow {
     public <T> T cashier(String encoded, UUID request, UUID station, RemittanceAccess.Action action, Work<T> work) {
         if (action != RemittanceAccess.Action.CASHIER_HISTORY && action != RemittanceAccess.Action.COUNT
                 && action != RemittanceAccess.Action.CLOSE) throw denied();
+        if (cashiers instanceof CashierAdmission.Journal journal
+                && (action != RemittanceAccess.Action.CASHIER_HISTORY || !journal.requestedStation().equals(station)))
+            throw denied();
         return cashiers.execute(encoded, request, session -> join(cashierActor(session), station, action, work));
     }
 

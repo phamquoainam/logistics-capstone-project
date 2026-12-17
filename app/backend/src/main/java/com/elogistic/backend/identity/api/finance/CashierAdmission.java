@@ -5,6 +5,11 @@ import java.util.function.Function;
 
 /** Identity session only. No Charges, Station or shift authority is conveyed by this callback. */
 public interface CashierAdmission {
+    /** TEST browser journal. The path identifies a resource, never a grant. */
+    interface Journal extends CashierAdmission {
+        UUID requestedStation();
+    }
+
     interface Session {
         UUID accountId();
         UUID sessionId();

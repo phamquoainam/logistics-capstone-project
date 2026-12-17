@@ -20,6 +20,25 @@ class ProductionFinanceChargesConfigurationTests {
         assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.enabled(valid().withProperty("customer.rollout", "PUBLIC")));
         assertTrue(ProductionFinanceChargesConfiguration.enabled(valid()));
     }
+    @Test void cashierJournalRequiresIsolatedTestAndIndependentOptIn() {
+        String flag = "shipping.pilot.cashier-journal-enabled";
+        var env = valid().withProperty("shipping.pilot.environment", "TEST");
+        assertFalse(ProductionFinanceChargesConfiguration.journalEnabled(env.withProperty(flag, "true")));
+        env.addActiveProfile("test");
+        assertTrue(ProductionFinanceChargesConfiguration.journalEnabled(env));
+        for (var invalid : new String[]{"false", "", "TRUE"})
+            assertFalse(ProductionFinanceChargesConfiguration.journalEnabled(env.withProperty(flag, invalid)));
+        env.withProperty(flag, "true");
+        assertFalse(ProductionFinanceChargesConfiguration.journalEnabled(
+                env.withProperty("shipping.pilot.environment", "LOCAL")));
+        env.withProperty("shipping.pilot.environment", "TEST");
+        assertFalse(ProductionFinanceChargesConfiguration.journalEnabled(
+                env.withProperty("identity.finance-charges.enabled", "false")));
+        env.withProperty("identity.finance-charges.enabled", "true");
+        env.addActiveProfile("prod");
+        assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.journalEnabled(env));
+    }
+
     private MockEnvironment valid() {
         var env = new MockEnvironment().withProperty("identity.workforce-management.enabled", "true")
             .withProperty("identity.admin-dashboard.enabled", "true").withProperty("identity.admin-dashboard.environment", "TEST")

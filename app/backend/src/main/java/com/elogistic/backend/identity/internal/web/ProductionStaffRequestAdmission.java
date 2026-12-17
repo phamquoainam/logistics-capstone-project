@@ -47,6 +47,34 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         } else if (!"POST".equals(http.getMethod())) throw invalid();
     }
 
+    /** Only this exact JSON read can enter the isolated Cashier issuer. */
+    static UUID journalStation(HttpServletRequest http) {
+        if (!"POST".equals(http.getMethod())) return null;
+        String uri = http.getRequestURI().substring(http.getContextPath().length());
+        String prefix = "/api/v1/finance-operations/sites/";
+        String suffix = "/remittances/journal";
+        if (!uri.startsWith(prefix) || !uri.endsWith(suffix)
+                || uri.length() != prefix.length() + 36 + suffix.length()) return null;
+        String raw = uri.substring(prefix.length(), prefix.length() + 36);
+        try {
+            var id = UUID.fromString(raw);
+            return id.toString().equals(raw) && !id.equals(new UUID(0, 0)) ? id : null;
+        } catch (IllegalArgumentException malformed) { return null; }
+    }
+
+    public UUID requestedJournalStation() {
+        var state = current.get();
+        if (state == null || !"__Host-argopost.finance.csrf".equals(csrfCookie)) throw invalid();
+        var http = state.http();
+        var station = journalStation(http);
+        if (station == null || http.getQueryString() != null || !http.getParameterMap().isEmpty()
+                || http.getHeader("Idempotency-Key") != null || http.getHeader("If-Match") != null
+                || http.getContentType() == null
+                || !"application/json".equalsIgnoreCase(http.getContentType().split(";", 2)[0].trim()))
+            throw new IdentityCommandFailure(IdentityCommandFailure.Code.VALIDATION_FAILED);
+        return station;
+    }
+
     @Override public void authorize(UUID request,UUID session) {
         State state=current.get();if(state==null || !state.request().requestId().equals(request) || !state.session().equals(session))throw invalid();
         var http=state.http();boolean mutation=!http.getMethod().equals("GET");
