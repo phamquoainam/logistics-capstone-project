@@ -120,7 +120,7 @@ final class StationReleaseWorkflowPostgresCases {
         assertEquals(released.workspace().completed(), courierRead.run(StationDeliveryRelease.View::workspace).completed());
         assertTrue(ops.run(key, confirm, null).receipt().replayed());
     }
-    static void verify(AdminOnboardingPostgresFixture fixture,List<StationParcelReads.Label> labels,AtomicBoolean enabled,AtomicBoolean terminalEnabled,Call ops,Call courier,Read opsRead,Read courierRead)throws Exception {
+    static void verify(AdminOnboardingPostgresFixture fixture,List<StationParcelReads.Label> labels,AtomicBoolean enabled,AtomicBoolean terminalEnabled,Call ops,Call courier,Read opsRead,Read courierRead,boolean withFailures)throws Exception {
         var initial=opsRead.run(StationDeliveryRelease.View::workspace);var reference=initial.load().reference();
         assertEquals(2,initial.load().items().size());assertNull(initial.completed());assertFalse(initial.canConfirm());
         assertEquals(initial.load(),courierRead.run(StationDeliveryRelease.View::workspace).load());
@@ -138,6 +138,7 @@ final class StationReleaseWorkflowPostgresCases {
         }finally{enabled.set(true);}
         String heldBefore=StationReleaseNativePostgresCases.scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY parcel_id)::text) FROM dispatch.pilot_custody t");
         String before=StationReleaseNativePostgresCases.mutableDigest(fixture);var immutable=StationReleaseNativePostgresCases.immutable(fixture);
+        if (withFailures) assertEquals("EMPTY",immutable.get("commercial:orders.failed_delivery_source"));
         terminalEnabled.set(false);
         try {assertEquals(StationDeliveryRelease.Code.RELEASE_UNAVAILABLE,assertThrows(StationDeliveryRelease.Failure.class,()->ops.run(UUID.randomUUID(),scan(reference,labels.getFirst()),null)).code());}
         finally{terminalEnabled.set(true);}
@@ -161,6 +162,7 @@ final class StationReleaseWorkflowPostgresCases {
         finally{fixture.database().ownerExecute("ALTER TABLE dispatch.station_command_audit DROP CONSTRAINT injected_release_workflow_audit_failure");}
         assertEquals(beforeFinal,StationReleaseNativePostgresCases.mutableDigest(fixture));
         var rolledBack=assertThrows(IllegalStateException.class,()->ops.run(UUID.randomUUID(),confirm,()->{throw new IllegalStateException("WORKFLOW_RELEASE_AFTER_WRITE_ROLLBACK");}));
+        if (withFailures) assertEquals(immutable,StationReleaseNativePostgresCases.immutable(fixture));
         assertEquals("WORKFLOW_RELEASE_AFTER_WRITE_ROLLBACK",rolledBack.getMessage());assertEquals(beforeFinal,StationReleaseNativePostgresCases.mutableDigest(fixture));
         UUID winningKey=null;StationDeliveryRelease.Result released=null;
         try(var executor=Executors.newFixedThreadPool(2)) {
@@ -177,6 +179,15 @@ final class StationReleaseWorkflowPostgresCases {
         assertEquals("2",StationReleaseNativePostgresCases.scalar(fixture,"SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='COURIER' AND custody_version=6 AND current_movement_id='"+opsReload.completed().movementId()+"'"));
         String completed=StationReleaseNativePostgresCases.mutableDigest(fixture);
         assertTrue(ops.run(Objects.requireNonNull(winningKey),confirm,null).receipt().replayed());assertTrue(courier.run(courierKey,confirm,null).receipt().replayed());
-        assertEquals(completed,StationReleaseNativePostgresCases.mutableDigest(fixture));assertEquals(immutable,StationReleaseNativePostgresCases.immutable(fixture));
+        assertEquals(completed,StationReleaseNativePostgresCases.mutableDigest(fixture));
+        if (withFailures) {
+            assertEquals("2",StationReleaseNativePostgresCases.scalar(fixture,
+                    "SELECT count(*) FROM orders.failed_delivery_source WHERE movement_id='"+opsReload.completed().movementId()
+                    +"' AND release_operation_id='"+released.receipt().operationId()+"'"));
+            var after=StationReleaseNativePostgresCases.immutable(fixture);
+            assertNotEquals("EMPTY",after.remove("commercial:orders.failed_delivery_source"));
+            assertEquals("EMPTY",immutable.remove("commercial:orders.failed_delivery_source"));
+            assertEquals(immutable,after);
+        } else assertEquals(immutable,StationReleaseNativePostgresCases.immutable(fixture));
     }
 }

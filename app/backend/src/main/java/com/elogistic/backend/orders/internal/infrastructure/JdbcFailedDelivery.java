@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import static com.elogistic.backend.orders.internal.infrastructure.FailedDeliveryLedger.invalid;
 
 /** V93 explicit SOURCE/TEST composition. No HTTP binding or runtime bean.
- * All authority callbacks are private owning rechecks, never a retained public projection. */
+ * Issuers retain private commit checks. Public admission and designation callbacks never escape. */
 public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedDeliveryReads, HandbackRequestReads {
     private final DataSource data;
     private final BooleanSupplier policyEnabled;
@@ -49,7 +49,7 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
             if (Thread.currentThread()!=thread || !TransactionSynchronizationManager.isActualTransactionActive()
                     || !TransactionSynchronizationManager.isSynchronizationActive()
                     || TransactionSynchronizationManager.getResource(data)!=resource
-                    || connection!=resource.getConnection() || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                    || resource.isRollbackOnly() || connection!=resource.getConnection() || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
                     || !policyEnabled.getAsBoolean()) throw invalid();
             try {
                 if (connection.getAutoCommit() || connection.isReadOnly()
@@ -75,8 +75,22 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
     }
     private State current(Binding binding) { return ledger.state(binding).orElseThrow(FailedDeliveryLedger::invalid); }
 
+    /** A caught proof or persistence failure must still abort the owning transaction. */
+    private <T> T write(Function<Scope,T> work) {
+        var holder=TransactionSynchronizationManager.getResource(data);
+        try {
+            return work.apply(new Scope());
+        } catch (RuntimeException | Error failure) {
+            if (holder instanceof ConnectionHolder bound) bound.setRollbackOnly();
+            throw failure;
+        }
+    }
+
     @Override public void initialize(NewRelease proof) {
-        var tx=new Scope();
+        write(tx->{ initialize(tx,proof); return null; });
+    }
+
+    private void initialize(Scope tx, NewRelease proof) {
         proof.requireCurrent(tx.resource);
         var released=List.copyOf(proof.items());
         UUID operation=Objects.requireNonNull(proof.operationId());
@@ -93,10 +107,13 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         });
     }
 
-    @Override public Receipt confirm(Authority proof, FailureInput input) { return attempt(proof,input,false); }
-    @Override public Receipt recover(Authority proof, FailureInput input) { return attempt(proof,input,true); }
-    private Receipt attempt(Authority proof, FailureInput input, boolean recovery) {
-        var tx=new Scope();
+    @Override public Receipt confirm(Authority proof, FailureInput input) {
+        return write(tx->attempt(tx,proof,input,false));
+    }
+    @Override public Receipt recover(Authority proof, FailureInput input) {
+        return attempt(new Scope(),proof,input,true);
+    }
+    private Receipt attempt(Scope tx,Authority proof, FailureInput input, boolean recovery) {
         var release=input.release();
         Runnable authorized=()->proof.requireReceipt(tx.resource,release,input.originalKey());
         authorized.run();
@@ -104,7 +121,10 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         authorized.run();
         var original=ledger.original(input);
         if (original.isPresent()) {
-            tx.retain(authorized);
+            authorized.run();
+            tx.retain(()->{
+                if (!original.equals(ledger.original(input))) throw invalid();
+            });
             return original.get();
         }
         if (recovery) throw invalid();
@@ -119,8 +139,8 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         check.run();
         ledger.append(input,state);
         var receipt=ledger.original(input).orElseThrow();
+        check.run();
         tx.retain(()->{
-            check.run();
             var after=current(release.binding());
             if (!after.effective().equals(release) || !receipt.history().equals(after.source().history())
                     || !receipt.attempt().equals(after.evidence().failure().attempt())) throw invalid();
@@ -129,7 +149,10 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
     }
 
     @Override public Revision approveReattempt(Dispatcher proof,UUID key,Expected expected) {
-        var tx=new Scope();
+        return write(tx->approveReattempt(tx,proof,key,expected));
+    }
+
+    private Revision approveReattempt(Scope tx,Dispatcher proof,UUID key,Expected expected) {
         var release=expected.release();
         proof.requireCurrent(tx.resource,release);
         ledger.lock(List.of(release.binding()));
@@ -152,15 +175,18 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
             return new Revision(r.getObject("id",UUID.class),r.getLong("revision"));
         },actor,key);
         if (!prior.isEmpty()) {
-            tx.retain(verify);
+            verify.run();
+            tx.retain(()->{
+                if (!state.equals(current(release.binding()))) throw invalid();
+            });
             return prior.getFirst();
         }
         state.require(expected);
         if (state.handback()!=null || FailedDeliveryPolicy.reviewCurrent(state.result(),state.evidence(),
                 state.restrictions(),now())!=FailedDeliveryPolicy.Review.REATTEMPT_REVIEW) throw invalid();
         var decision=appendDecision(expected,actor,key,null);
+        verify.run();
         tx.retain(()->{
-            verify.run();
             var after=current(release.binding());
             if (!after.evidence().failure().disposition().equals(
                     new Decision(decision,expected.attempt(),Kind.REATTEMPT_APPROVED))) throw invalid();
@@ -178,7 +204,10 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
     }
 
     @Override public HandbackRequestReads.Designation request(HandbackDesignationEvidence proof,UUID key,List<Expected> input) {
-        var tx=new Scope();
+        return write(tx->request(tx,proof,key,input));
+    }
+
+    private Designation request(Scope tx,HandbackDesignationEvidence proof,UUID key,List<Expected> input) {
         proof.requireCurrent(tx.resource);
         var items=List.copyOf(input);
         ledger.lock(items.stream().map(i->i.release().binding()).toList());
@@ -187,6 +216,7 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
                 (r,n)->new Revision(r.getObject(1,UUID.class),r.getLong(2)),first.courierId(),key);
         var request=prior.isEmpty()?new Revision(UUID.randomUUID(),1):prior.getFirst();
         var candidates=new HashMap<Binding,FailedDeliveryPolicy.Candidate>();
+        var priorStates=new HashMap<Binding,State>();
         for (var expected:items) {
             var binding=expected.release().binding();
             var state=current(binding);
@@ -198,6 +228,7 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
             } else {
                 state.require(expected);
                 if (state.handback()!=null) throw invalid();
+                priorStates.put(binding,state);
                 candidates.put(binding,new FailedDeliveryPolicy.Candidate(state.evidence().failure(),state.evidence(),
                         state.restrictions()));
             }
@@ -226,18 +257,33 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         // same assignment and site checks. Use the pre-command history supplied by Dispatch.
         if (chosen==null) {
             proof.requireCurrent(tx.resource);
-            for(var item:items) {
+            for(var item:designation.items()) {
                 if (!designation.station().equals(proof.requireAssignedStation(tx.resource,item.release(),item.attempt(),item.history())))
                     throw invalid();
             }
             proof.requireReceivingStation(tx.resource,designation.station());
-        } else if (!designation.station().equals(chosen.station())) throw invalid();
+        } else {
+            if (!designation.station().equals(chosen.station())) throw invalid();
+            for (var item:designation.items()) {
+                var binding=item.release().binding();
+                var before=priorStates.get(binding);
+                var after=current(binding);
+                if (!before.effective().equals(after.effective()) || !before.restrictions().equals(after.restrictions())
+                        || !request.id().equals(after.handback()) || !before.evidence().failure().attempt().equals(item.attempt())
+                        || !next(before.source().history()).equals(item.history())) throw invalid();
+                // Dispatch read the pre-command history inside requireAssignedStation. Only this
+                // exact transition, registered on this transaction, can advance that private check.
+                TransactionSynchronizationManager.registerSynchronization(new Designated(tx.resource,before,after));
+            }
+        }
         proof.requireCurrent(tx.resource);
         tx.retain(()->{
             if (!result.equals(load(request))) throw invalid();
         });
         return designation;
     }
+
+    private record Designated(ConnectionHolder holder,State before,State after) implements TransactionSynchronization {}
 
     private static Revision next(Revision ref) { return new Revision(ref.id(),Math.incrementExact(ref.version())); }
 
@@ -277,8 +323,6 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         var state=load(request);
         Runnable verify=()->{
             tx.check();
-            access.requireCurrent(tx.resource,request);
-            if (state instanceof Current result) access.requireDesignation(tx.resource,result.designation());
             if (!state.equals(load(request))) throw invalid();
         };
         tx.retain(verify);
@@ -293,14 +337,28 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         var state=ledger.state(release.binding()).filter(v->v.effective().equals(release));
         Runnable verify=()->{
             tx.check();
-            access.requireCurrent(tx.resource,release);
             if (!state.equals(ledger.state(release.binding()).filter(v->v.effective().equals(release)))) throw invalid();
         };
-        tx.retain(verify);
+        tx.retain(()->{
+            State expected=state.orElse(null);
+            if (expected!=null) {
+                for (var synchronization:TransactionSynchronizationManager.getSynchronizations()) {
+                    if (synchronization instanceof Designated change && change.holder()==tx.resource
+                            && change.before().equals(expected)) {
+                        expected=change.after();
+                        break;
+                    }
+                }
+            }
+            if (!Optional.ofNullable(expected).equals(ledger.state(release.binding())
+                    .filter(v->v.effective().equals(release)))) throw invalid();
+        });
         class Projection implements FailedDeliveryReads.View {
             boolean live=true;
             public void requireCurrent(Object resource) {
                 if (!live || resource!=tx.resource) throw invalid();
+                tx.check();
+                access.requireCurrent(resource,release);
                 verify.run();
             }
             public FailedDeliveryReads.Result result() {
@@ -319,5 +377,15 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
             view.requireCurrent(tx.resource);
             return value;
         } finally { view.live=false; }
+    }
+
+    /** Called under the terminal lock by the successful POD path. The original Assignment
+     * cannot be reused after failure. A successor requires its own issued lineage proof. */
+    boolean completionOpen(Object resource,Binding binding,UUID assignment,long version,
+                           UUID courier,UUID movement,long custody) {
+        var tx=new Scope();
+        if (tx.resource!=resource) throw invalid();
+        var release=new Release(binding,new Revision(assignment,version),courier,movement,custody);
+        return ledger.canComplete(release);
     }
 }

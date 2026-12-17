@@ -4886,4 +4886,13 @@ class IdentityGrantApplicationTests {
             new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime.consumer(prepared,null)).genuineCourierCompletionFromFreshCleanReceiving(true);
         }
     }
+
+    @Test void failedDeliveryStorageFreshUpgradePreservesPrivilegesAndHistory() throws Exception {
+        FailedDeliveryStoragePostgresCases.verify(POSTGRES, db);
+    }
+
+    @Test void failedDeliveryAndHandbackUseCurrentReleasedParcelProofs() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES,new FailedDeliveryPostgresCases())
+                .genuineStationReleaseWorkflowFromFreshCleanReceiving();
+    }
 }

@@ -157,4 +157,18 @@ final class FailedDeliveryLedger {
                 input.expectedHistory().version()+1,input.completionVersion(),input.reason().name(),
                 input.contact().name(),input.site().name(),input.courierConfirmed());
     }
+
+    boolean canComplete(Release release) {
+        // An accepted POD is expected at the final successful transition. The existing V74
+        // writer separately verifies that exact POD and terminal revision under the same lock.
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT FROM orders.failed_delivery_source s
+                   WHERE s.environment=? AND s.parcel_id=? AND s.shipment_id=? AND s.assignment_id=?
+                     AND s.assignment_version=? AND s.courier_id=? AND s.movement_id=? AND s.custody_version=?
+                     AND s.policy_reference=? AND s.policy_version=?
+                     AND NOT EXISTS (SELECT FROM orders.failed_delivery_attempt a WHERE a.source_id=s.id))
+                """,Boolean.class,environment,release.binding().parcelId(),release.binding().shipmentId(),
+                release.assignment().id(),release.assignment().version(),release.courierId(),release.movementId(),
+                release.custodyVersion(),POLICY.reference(),POLICY.version()));
+    }
 }

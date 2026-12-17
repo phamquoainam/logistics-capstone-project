@@ -15,7 +15,8 @@ public interface FailedDeliveryCommands {
         List<Release> items();
     }
 
-    /** Verify the operation, current Courier, holder, non-COD cohort and active policy through commit.
+    /** The issuer independently retains private checks for the operation, current Courier, holder,
+     * non-COD cohort and active policy through commit. Public callbacks expire on return.
      * Any successor assignment must be independently verified against the approved predecessor. */
     interface Authority extends FailedDeliveryReads.Access {
         void requireLineage(Object resource, Release original, Release effective, Revision previousDecision);
@@ -35,7 +36,7 @@ public interface FailedDeliveryCommands {
             Objects.requireNonNull(release);
             Objects.requireNonNull(expectedHistory);
             Objects.requireNonNull(reason);
-            VerifiedContact.verify(contact,site);
+            VerifiedContact.verify(contact,site).requireReason(reason);
             if (!courierConfirmed || completionVersion != 1 || originalKey.equals(new UUID(0,0)))
                 throw new IllegalArgumentException("INVALID_FAILURE_INPUT");
         }
