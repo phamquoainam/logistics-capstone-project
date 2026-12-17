@@ -283,6 +283,8 @@ public final class RemittancePostingPostgresCases {
         assertEquals(request, waiting.requestId());
         assertEquals(awaiting.submittedAt(), waiting.submittedAt());
         assertEquals(awaiting.lines(), waiting.lines());
+        com.elogistic.backend.workflow.internal.web.CourierRemittanceReceiptPostgresCases.verify(
+                readTx, grants, mobile, courier, station, key, observedCommand, waiting);
         assertThrows(UnsupportedOperationException.class, waiting.lines()::clear);
         assertThrows(IllegalArgumentException.class, () -> new CourierRemittanceHistory.Original(shiftRef,
                 assignmentRef, List.of(observed.getFirst(), observed.getFirst())));
@@ -395,6 +397,8 @@ public final class RemittancePostingPostgresCases {
         assertFalse(historical.toString().contains(request.toString()));
         var countedHistory = readTx.execute(s -> mobile.lookup(grants, courier, station, key, observedCommand));
         assertEquals(historical.lines(), countedHistory.lines());
+        com.elogistic.backend.workflow.internal.web.CourierRemittanceReceiptPostgresCases.verify(
+                readTx, grants, mobile, courier, station, key, observedCommand, countedHistory);
         assertEquals(waiting.submittedAt(), countedHistory.submittedAt());
         assertFalse(countedHistory.toString().contains(request.toString()));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
@@ -659,6 +663,8 @@ public final class RemittancePostingPostgresCases {
         denied.set(false);
         assertEquals(historical, readTx.execute(s -> originals.history(grants, key, selection, amounts)));
         // Both connections must read the committed receipt while the other's shared lock is still held.
+        com.elogistic.backend.workflow.internal.web.CourierRemittanceReceiptPostgresCases.verify(
+                readTx, grants, mobile, courier, station, key, observedCommand, countedHistory);
         assertEquals(request, raceSameKey(readTx, grants, RemittanceAccess.Permission.COD_REMITTANCE_READ,
                 proof -> {
                     var lookup = mobile.lookup(proof, courier, station, key, observedCommand);
