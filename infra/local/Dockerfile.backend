@@ -2,6 +2,8 @@ FROM eclipse-temurin:21-jdk@sha256:98155457fcdbeb0987472e8abf721657b698ede407aad
 # Keep the configured ZIP checksum bound to ZIP even on a minimal JDK image.
 RUN sed -i -e 's|^URIs: http://archive.ubuntu.com/ubuntu/$|URIs: https://archive.ubuntu.com/ubuntu/|' -e 's|^URIs: http://security.ubuntu.com/ubuntu/$|URIs: https://security.ubuntu.com/ubuntu/|' /etc/apt/sources.list.d/ubuntu.sources && apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
+# Match the bounded Resolver retry used by Backend CI in this build stage.
+ENV MAVEN_ARGS="-Daether.transport.http.retryHandler.count=4 -Daether.transport.http.retryHandler.intervalMax=30000"
 COPY app/backend/.mvn .mvn
 COPY app/backend/mvnw app/backend/pom.xml ./
 COPY scripts/ci/maven-settings.xml /build/settings.xml
