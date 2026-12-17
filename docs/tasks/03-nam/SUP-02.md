@@ -19,6 +19,15 @@
 
 > **Task Directory — đặc tả thực thi, không tự phê duyệt business/API/security policy.** Wireframe là bố cục chức năng đề xuất, không phải Figma, ảnh runtime hay yêu cầu pixel-perfect. Đọc [Workflow](../WORKFLOW.md), [UX/UI standards](../UX-UI-STANDARDS.md), [Runtime Testing](../RUNTIME-TESTING.md) và [Contracts](../CONTRACTS.md) trước khi làm.
 
+<a id="release-v1"></a>
+### [Phạm vi v1.0](../README.md#release-v1) · DEFERRED_TO_V1.1
+
+Giữ .a trong v1.0, gồm tiếp nhận Claim, bằng chứng, đọc có phân quyền và liên kết
+SUP-01/Return. Hoãn điều tra nâng cao, duyệt và thực thi bồi thường (.b/.c).
+Không suy ra quyền chi trả từ tiếp nhận hồ sơ.
+
+Các tiêu chí bên dưới giữ đầy đủ backlog. Áp dụng Full DoD cho phần giữ lại.
+
 ## 1. Mục tiêu, phạm vi & actor
 
 Hoàn thiện claims, điều tra và đề xuất bồi thường trong phạm vi Customer / Claims; Finance / Claims Desk; Admin / Claim Decisions. Đầu ra phải hoạt động trên hệ thống dev/test thực, đúng role và resource scope.

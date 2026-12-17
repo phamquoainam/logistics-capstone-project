@@ -1,5 +1,21 @@
 # J-AB-01–10 — cross-Spec product journey register
 
+<a id="release-v1"></a>
+## Phần phải chứng minh cho [v1.0](../tasks/README.md#release-v1)
+
+- J-AB-01, J-AB-02, J-AB-03, J-AB-05, J-AB-06 giữ kiểm chứng thật trong phạm vi
+  tương ứng, bao gồm tích hợp hiện hữu, import và thu hồi quyền.
+- J-AB-04 và J-AB-08 giữ ticket, tiếp nhận, bằng chứng và đọc Claim trong scope.
+  Tách xử lý giao lại/hoàn khỏi điều tra và chi bồi thường.
+- J-AB-07 kiểm statement và settlement thật trong sandbox với cước, lịch sử,
+  điều chỉnh và khấu trừ hợp lệ. Không yêu cầu quản lý công nợ nâng cao.
+- J-AB-09 giữ kiểm tra cô lập tenant, bí mật, từ chối client trái phép và các API
+  nội bộ. Luồng dương credential ngoài và Webhook chuyển v1.1 cùng M6-04.
+  Bằng chứng từ chối không chứng minh luồng dương.
+- J-AB-10 giữ liên tục xuyên sáu portal theo [Spec030](../../specs/030-capstone-e2e-hardening-release/spec.md#release-v1).
+  Kiểm quầy Station, cách ly Partner, lỗi và phục hồi. Không suy ra Partner Workspace
+  đã nghiệm thu. Bảng dưới giữ mục tiêu đầy đủ của cả mười hành trình.
+
 [Machine-readable register](journeys.csv). Mỗi journey có roles, BC, source APIs, data owners và expected evidence; no extra canonical spec. NOT_STARTED; không actual runtime receipt.
 
 | Journey | Specs | Kết quả và negative/failure gate |

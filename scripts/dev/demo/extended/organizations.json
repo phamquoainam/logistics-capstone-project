@@ -1,0 +1,498 @@
+{
+  "format_version": 2,
+  "namespace": "argopost-network-v2",
+  "mode": "PLAN_ONLY",
+  "merchants": [
+    {
+      "id": "M-VT",
+      "shop": "Gió Biển",
+      "owner_alias": "owner-vt"
+    },
+    {
+      "id": "A",
+      "shop": "Mộc Nhiên Studio",
+      "owner_alias": "linh"
+    },
+    {
+      "id": "M-CT",
+      "shop": "Mây Đan",
+      "owner_alias": "owner-ct"
+    },
+    {
+      "id": "M-DN",
+      "shop": "Vải Mộc",
+      "owner_alias": "owner-dn"
+    },
+    {
+      "id": "B",
+      "shop": "Gốm An Lam",
+      "owner_alias": "owner-b"
+    },
+    {
+      "id": "M-HP",
+      "shop": "Lá Giấy",
+      "owner_alias": "owner-hp"
+    }
+  ],
+  "facilities": [
+    {
+      "id": "DEPOT-VT1",
+      "merchant": "M-VT",
+      "station": "VT-1",
+      "operator_alias": "seller-depot-vt1"
+    },
+    {
+      "id": "DEPOT-VT2",
+      "merchant": "M-VT",
+      "station": "VT-2",
+      "operator_alias": "seller-depot-vt2"
+    },
+    {
+      "id": "A1",
+      "merchant": "A",
+      "station": "SG-1",
+      "operator_alias": "operator-a"
+    },
+    {
+      "id": "A2",
+      "merchant": "A",
+      "station": "SG-2",
+      "operator_alias": "operator-a2"
+    },
+    {
+      "id": "DEPOT-CT1",
+      "merchant": "M-CT",
+      "station": "CT-1",
+      "operator_alias": "seller-depot-ct1"
+    },
+    {
+      "id": "DEPOT-CT2",
+      "merchant": "M-CT",
+      "station": "CT-2",
+      "operator_alias": "seller-depot-ct2"
+    },
+    {
+      "id": "DEPOT-DN1",
+      "merchant": "M-DN",
+      "station": "DN-1",
+      "operator_alias": "seller-depot-dn1"
+    },
+    {
+      "id": "DEPOT-DN2",
+      "merchant": "M-DN",
+      "station": "DN-2",
+      "operator_alias": "seller-depot-dn2"
+    },
+    {
+      "id": "B1",
+      "merchant": "B",
+      "station": "HN-1",
+      "operator_alias": "operator-b"
+    },
+    {
+      "id": "DEPOT-HN2",
+      "merchant": "B",
+      "station": "HN-2",
+      "operator_alias": "seller-depot-hn2"
+    },
+    {
+      "id": "DEPOT-HP1",
+      "merchant": "M-HP",
+      "station": "HP-1",
+      "operator_alias": "seller-depot-hp1"
+    },
+    {
+      "id": "DEPOT-HP2",
+      "merchant": "M-HP",
+      "station": "HP-2",
+      "operator_alias": "seller-depot-hp2"
+    }
+  ],
+  "additional_people": [
+    {
+      "alias": "clerk-vt-1",
+      "display_name": "Nguyễn Ánh Mai",
+      "email_hint": "clerk-vt-1@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "VT-1"
+    },
+    {
+      "alias": "clerk-vt-2",
+      "display_name": "Nguyễn Ánh Hà",
+      "email_hint": "clerk-vt-2@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "VT-2"
+    },
+    {
+      "alias": "agent-vt",
+      "display_name": "Nguyễn Ánh Thu",
+      "email_hint": "agent-vt@network.example.test",
+      "role_reference": "R33",
+      "scope_hint": "VT-P"
+    },
+    {
+      "alias": "hub-vt",
+      "display_name": "Nguyễn Ánh An",
+      "email_hint": "hub-vt@network.example.test",
+      "role_reference": "R18",
+      "scope_hint": "VT-H"
+    },
+    {
+      "alias": "sort-vt",
+      "display_name": "Nguyễn Ánh Uyên",
+      "email_hint": "sort-vt@network.example.test",
+      "role_reference": "R17",
+      "scope_hint": "VT-H"
+    },
+    {
+      "alias": "courier-vt",
+      "display_name": "Nguyễn Ánh Tín",
+      "email_hint": "courier-vt@network.example.test",
+      "role_reference": "R12",
+      "scope_hint": "VT-2"
+    },
+    {
+      "alias": "pickup-vt",
+      "display_name": "Nguyễn Ánh Bình",
+      "email_hint": "pickup-vt@network.example.test",
+      "role_reference": "R11",
+      "scope_hint": "VT-1"
+    },
+    {
+      "alias": "owner-vt",
+      "display_name": "Nguyễn Ánh Trang",
+      "email_hint": "owner-vt@network.example.test",
+      "role_reference": "R04",
+      "scope_hint": "M-VT"
+    },
+    {
+      "alias": "seller-depot-vt1",
+      "display_name": "Nguyễn Ánh Hiền",
+      "email_hint": "seller-depot-vt1@network.example.test",
+      "role_reference": "R06",
+      "scope_hint": "DEPOT-VT1"
+    },
+    {
+      "alias": "seller-depot-vt2",
+      "display_name": "Nguyễn Ánh Tâm",
+      "email_hint": "seller-depot-vt2@network.example.test",
+      "role_reference": "R06",
+      "scope_hint": "DEPOT-VT2"
+    },
+    {
+      "alias": "clerk-sg-1",
+      "display_name": "Lâm Khoa Mai",
+      "email_hint": "clerk-sg-1@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "SG-1"
+    },
+    {
+      "alias": "clerk-sg-2",
+      "display_name": "Lâm Khoa Hà",
+      "email_hint": "clerk-sg-2@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "SG-2"
+    },
+    {
+      "alias": "agent-sg",
+      "display_name": "Lâm Khoa Thu",
+      "email_hint": "agent-sg@network.example.test",
+      "role_reference": "R33",
+      "scope_hint": "SG-P"
+    },
+    {
+      "alias": "hub-sg",
+      "display_name": "Lâm Khoa An",
+      "email_hint": "hub-sg@network.example.test",
+      "role_reference": "R18",
+      "scope_hint": "SG-H"
+    },
+    {
+      "alias": "sort-sg",
+      "display_name": "Lâm Khoa Uyên",
+      "email_hint": "sort-sg@network.example.test",
+      "role_reference": "R17",
+      "scope_hint": "SG-H"
+    },
+    {
+      "alias": "courier-sg",
+      "display_name": "Lâm Khoa Tín",
+      "email_hint": "courier-sg@network.example.test",
+      "role_reference": "R12",
+      "scope_hint": "SG-2"
+    },
+    {
+      "alias": "pickup-sg",
+      "display_name": "Lâm Khoa Bình",
+      "email_hint": "pickup-sg@network.example.test",
+      "role_reference": "R11",
+      "scope_hint": "SG-1"
+    },
+    {
+      "alias": "clerk-ct-1",
+      "display_name": "Trần Trúc Mai",
+      "email_hint": "clerk-ct-1@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "CT-1"
+    },
+    {
+      "alias": "clerk-ct-2",
+      "display_name": "Trần Trúc Hà",
+      "email_hint": "clerk-ct-2@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "CT-2"
+    },
+    {
+      "alias": "agent-ct",
+      "display_name": "Trần Trúc Thu",
+      "email_hint": "agent-ct@network.example.test",
+      "role_reference": "R33",
+      "scope_hint": "CT-P"
+    },
+    {
+      "alias": "hub-ct",
+      "display_name": "Trần Trúc An",
+      "email_hint": "hub-ct@network.example.test",
+      "role_reference": "R18",
+      "scope_hint": "CT-H"
+    },
+    {
+      "alias": "sort-ct",
+      "display_name": "Trần Trúc Uyên",
+      "email_hint": "sort-ct@network.example.test",
+      "role_reference": "R17",
+      "scope_hint": "CT-H"
+    },
+    {
+      "alias": "courier-ct",
+      "display_name": "Trần Trúc Tín",
+      "email_hint": "courier-ct@network.example.test",
+      "role_reference": "R12",
+      "scope_hint": "CT-2"
+    },
+    {
+      "alias": "pickup-ct",
+      "display_name": "Trần Trúc Bình",
+      "email_hint": "pickup-ct@network.example.test",
+      "role_reference": "R11",
+      "scope_hint": "CT-1"
+    },
+    {
+      "alias": "owner-ct",
+      "display_name": "Trần Trúc Trang",
+      "email_hint": "owner-ct@network.example.test",
+      "role_reference": "R04",
+      "scope_hint": "M-CT"
+    },
+    {
+      "alias": "seller-depot-ct1",
+      "display_name": "Trần Trúc Hiền",
+      "email_hint": "seller-depot-ct1@network.example.test",
+      "role_reference": "R06",
+      "scope_hint": "DEPOT-CT1"
+    },
+    {
+      "alias": "seller-depot-ct2",
+      "display_name": "Trần Trúc Tâm",
+      "email_hint": "seller-depot-ct2@network.example.test",
+      "role_reference": "R06",
+      "scope_hint": "DEPOT-CT2"
+    },
+    {
+      "alias": "clerk-dn-1",
+      "display_name": "Võ Nhi Mai",
+      "email_hint": "clerk-dn-1@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "DN-1"
+    },
+    {
+      "alias": "clerk-dn-2",
+      "display_name": "Võ Nhi Hà",
+      "email_hint": "clerk-dn-2@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "DN-2"
+    },
+    {
+      "alias": "agent-dn",
+      "display_name": "Võ Nhi Thu",
+      "email_hint": "agent-dn@network.example.test",
+      "role_reference": "R33",
+      "scope_hint": "DN-P"
+    },
+    {
+      "alias": "hub-dn",
+      "display_name": "Võ Nhi An",
+      "email_hint": "hub-dn@network.example.test",
+      "role_reference": "R18",
+      "scope_hint": "DN-H"
+    },
+    {
+      "alias": "sort-dn",
+      "display_name": "Võ Nhi Uyên",
+      "email_hint": "sort-dn@network.example.test",
+      "role_reference": "R17",
+      "scope_hint": "DN-H"
+    },
+    {
+      "alias": "courier-dn",
+      "display_name": "Võ Nhi Tín",
+      "email_hint": "courier-dn@network.example.test",
+      "role_reference": "R12",
+      "scope_hint": "DN-2"
+    },
+    {
+      "alias": "pickup-dn",
+      "display_name": "Võ Nhi Bình",
+      "email_hint": "pickup-dn@network.example.test",
+      "role_reference": "R11",
+      "scope_hint": "DN-1"
+    },
+    {
+      "alias": "owner-dn",
+      "display_name": "Võ Nhi Trang",
+      "email_hint": "owner-dn@network.example.test",
+      "role_reference": "R04",
+      "scope_hint": "M-DN"
+    },
+    {
+      "alias": "seller-depot-dn1",
+      "display_name": "Võ Nhi Hiền",
+      "email_hint": "seller-depot-dn1@network.example.test",
+      "role_reference": "R06",
+      "scope_hint": "DEPOT-DN1"
+    },
+    {
+      "alias": "seller-depot-dn2",
+      "display_name": "Võ Nhi Tâm",
+      "email_hint": "seller-depot-dn2@network.example.test",
+      "role_reference": "R06",
+      "scope_hint": "DEPOT-DN2"
+    },
+    {
+      "alias": "clerk-hn-1",
+      "display_name": "Bùi Lam Mai",
+      "email_hint": "clerk-hn-1@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "HN-1"
+    },
+    {
+      "alias": "clerk-hn-2",
+      "display_name": "Bùi Lam Hà",
+      "email_hint": "clerk-hn-2@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "HN-2"
+    },
+    {
+      "alias": "agent-hn",
+      "display_name": "Bùi Lam Thu",
+      "email_hint": "agent-hn@network.example.test",
+      "role_reference": "R33",
+      "scope_hint": "HN-P"
+    },
+    {
+      "alias": "hub-hn",
+      "display_name": "Bùi Lam An",
+      "email_hint": "hub-hn@network.example.test",
+      "role_reference": "R18",
+      "scope_hint": "HN-H"
+    },
+    {
+      "alias": "sort-hn",
+      "display_name": "Bùi Lam Uyên",
+      "email_hint": "sort-hn@network.example.test",
+      "role_reference": "R17",
+      "scope_hint": "HN-H"
+    },
+    {
+      "alias": "courier-hn",
+      "display_name": "Bùi Lam Tín",
+      "email_hint": "courier-hn@network.example.test",
+      "role_reference": "R12",
+      "scope_hint": "HN-2"
+    },
+    {
+      "alias": "pickup-hn",
+      "display_name": "Bùi Lam Bình",
+      "email_hint": "pickup-hn@network.example.test",
+      "role_reference": "R11",
+      "scope_hint": "HN-1"
+    },
+    {
+      "alias": "seller-depot-hn2",
+      "display_name": "Bùi Lam Tâm",
+      "email_hint": "seller-depot-hn2@network.example.test",
+      "role_reference": "R06",
+      "scope_hint": "DEPOT-HN2"
+    },
+    {
+      "alias": "clerk-hp-1",
+      "display_name": "Đào Khánh Mai",
+      "email_hint": "clerk-hp-1@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "HP-1"
+    },
+    {
+      "alias": "clerk-hp-2",
+      "display_name": "Đào Khánh Hà",
+      "email_hint": "clerk-hp-2@network.example.test",
+      "role_reference": "R16",
+      "scope_hint": "HP-2"
+    },
+    {
+      "alias": "agent-hp",
+      "display_name": "Đào Khánh Thu",
+      "email_hint": "agent-hp@network.example.test",
+      "role_reference": "R33",
+      "scope_hint": "HP-P"
+    },
+    {
+      "alias": "hub-hp",
+      "display_name": "Đào Khánh An",
+      "email_hint": "hub-hp@network.example.test",
+      "role_reference": "R18",
+      "scope_hint": "HP-H"
+    },
+    {
+      "alias": "sort-hp",
+      "display_name": "Đào Khánh Uyên",
+      "email_hint": "sort-hp@network.example.test",
+      "role_reference": "R17",
+      "scope_hint": "HP-H"
+    },
+    {
+      "alias": "courier-hp",
+      "display_name": "Đào Khánh Tín",
+      "email_hint": "courier-hp@network.example.test",
+      "role_reference": "R12",
+      "scope_hint": "HP-2"
+    },
+    {
+      "alias": "pickup-hp",
+      "display_name": "Đào Khánh Bình",
+      "email_hint": "pickup-hp@network.example.test",
+      "role_reference": "R11",
+      "scope_hint": "HP-1"
+    },
+    {
+      "alias": "owner-hp",
+      "display_name": "Đào Khánh Trang",
+      "email_hint": "owner-hp@network.example.test",
+      "role_reference": "R04",
+      "scope_hint": "M-HP"
+    },
+    {
+      "alias": "seller-depot-hp1",
+      "display_name": "Đào Khánh Hiền",
+      "email_hint": "seller-depot-hp1@network.example.test",
+      "role_reference": "R06",
+      "scope_hint": "DEPOT-HP1"
+    },
+    {
+      "alias": "seller-depot-hp2",
+      "display_name": "Đào Khánh Tâm",
+      "email_hint": "seller-depot-hp2@network.example.test",
+      "role_reference": "R06",
+      "scope_hint": "DEPOT-HP2"
+    }
+  ]
+}
