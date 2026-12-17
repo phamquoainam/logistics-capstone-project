@@ -64,4 +64,17 @@ final class CourierCodLoad {
         });
     }
     private static SecurityException denied() {return new SecurityException("COD_AUTHORITY_REQUIRED");}
+
+    void requireReleased(CourierDeliveryCompletionCommands.Access admission, Reference reference, Binding binding) {
+        completions.pending(admission, reference, binding, 1, (pending, proof) -> {
+            proof.requireExact(reference, binding);
+            var detail = pending.detail();
+            if (!reference.equals(detail.reference()) || !binding.equals(detail.binding())
+                    || !admission.accountId().equals(proof.courierId()) || detail.completionVersion() != 1
+                    || detail.state() != com.elogistic.backend.orders.api.TerminalDeliveryFacts.State.NONE)
+                throw denied();
+            proof.requireExact(reference, binding);
+            return Boolean.TRUE;
+        });
+    }
 }

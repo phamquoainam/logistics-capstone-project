@@ -103,7 +103,7 @@ class CodDispatchConfiguration {
             com.elogistic.backend.dispatch.api.DeliveryAssignments assignments,
             com.elogistic.backend.orders.api.ReleasedCodLoads loads,
             CourierDeliveryCompletionCommands completions,
-            PendingCodBookings bookings,
+            PendingCodBookings bookings, PendingCodBookings.Modes modes,
             com.elogistic.backend.orders.api.CodDeliveryAttempts attempts,
             com.elogistic.backend.finance.api.CourierCodCollections.PendingReads pending,
             com.elogistic.backend.finance.api.CourierCodCollections collections,
@@ -119,7 +119,7 @@ class CodDispatchConfiguration {
         var recovery = new CourierCodRecovery(stations, originals, history);
         return new CourierCodOperations(new CourierCodLoad(loads, completions, assignments),
                 new CourierCodPending(stations, bookings, pending, attempts),
-                new CourierCodConfirmation(recovery, bookings, attempts, collections), receipts, current);
+                new CourierCodConfirmation(recovery, bookings, attempts, collections), receipts, current, modes);
     }
 
     private Policy bookingPolicy() {

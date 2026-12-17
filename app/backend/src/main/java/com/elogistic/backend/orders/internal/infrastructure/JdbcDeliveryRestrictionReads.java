@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 
 /** One owning source, no HTTP exposure or Dispatch eligibility decision. */
-public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionReads, PendingCodBookings, PendingCodBookings.BeforeRelease {
+public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionReads, PendingCodBookings, PendingCodBookings.BeforeRelease, PendingCodBookings.Modes {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final String LOCK="pg_catalog.hashtextextended('orders.delivery_restriction_revision/v1:'||?::text,0)";
     private static final Set<String> PERSONAL_QUOTE=Set.of("id","accountId","draftId","draftVersion","tariffVersion","route","parcels","feeLines","totalVnd","taxTreatment","createdAt","expiresAt","consumedBy");
@@ -176,6 +176,12 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
             if (joined() != holder || holder.getConnection() != connection) throw unavailable();
         };
         current.run();
+        var result = bookingGroup(anchor);
+        current.run();
+        return result;
+    }
+
+    private Optional<List<StationParcelReads.Binding>> bookingGroup(StationParcelReads.Binding anchor) {
         var rows = jdbc.query("""
             SELECT s.owner_type, s.quote_snapshot::text AS snapshot, s.quote_id,
                    ARRAY(SELECT p.id FROM orders.pilot_parcel p WHERE p.shipment_id=s.id ORDER BY p.id) AS parcels
@@ -200,7 +206,6 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
                     throw unavailable();
                 return Optional.of(ids.stream().map(p -> new StationParcelReads.Binding(p, anchor.shipmentId())).toList());
             }, anchor.shipmentId(), anchor.parcelId());
-        current.run();
         if (rows.size() != 1) throw unavailable();
         return rows.getFirst();
     }
@@ -361,5 +366,43 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
             @Override public void beforeCommit(boolean readOnly){if(readOnly||joined()!=holder||!active.equals(initialPolicy(cod)))throw unavailable();}
         });
+    }
+
+    @Override public Mode verifyMode(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Access admission,
+                                     StationParcelReads.Binding anchor, Runnable verifyCodLoad,
+                                     Runnable verifyReleasedParcel) {
+        binding(anchor);
+        if (!enabled || admission == null || !Set.of("LOCAL", "TEST").contains(admission.environment()))
+            throw unavailable();
+        var holder = joined();
+        var connection = holder.getConnection();
+        var thread = Thread.currentThread();
+        Runnable current = () -> {
+            if (thread != Thread.currentThread() || joined() != holder || holder.getConnection() != connection)
+                throw unavailable();
+            admission.requireCurrent(holder);
+        };
+        current.run();
+        // Only route on a validated immutable Booking. The callback acquires the
+        // ordered V69/V71 locks before Dispatch, including every member for COD.
+        var group = bookingGroup(anchor);
+        current.run();
+        if (group.isPresent()) {
+            verifyCodLoad.run(); // retainedBooking also rechecks the complete set through commit
+            current.run();
+            if (!group.equals(bookingGroup(anchor))) throw unavailable();
+            return Mode.COD;
+        }
+        verifyReleasedParcel.run();
+        current.run();
+        // The owning completion still holds the single parcel's prefix locks.
+        return readBound(anchor, view -> {
+            if (!(view.result() instanceof Available available)) throw unavailable();
+            var facts = available.snapshot();
+            if (!anchor.equals(facts.binding()) || List.of(facts.restriction(), facts.hold(),
+                    facts.cancellation(), facts.returnDisposition()).stream()
+                    .anyMatch(check -> check.disposition() != Disposition.CLEAR)) throw unavailable();
+            return Mode.NON_COD;
+        }, admission::requireCurrent);
     }
 }

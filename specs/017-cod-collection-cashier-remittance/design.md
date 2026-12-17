@@ -113,6 +113,27 @@ khớp báo giá đã sử dụng với snapshot, khởi tạo cùng biên nhậ
 phiên bản policy đến commit. Lệnh được phục hồi qua biên nhận cũ không tạo
 nguồn hay nghĩa vụ mới.
 
+### Chọn luồng theo Shipment trước POD
+
+Trong LOCAL/TEST, dùng cùng điều kiện kích hoạt với GET COD.
+`GET /api/v1/courier/delivery-assignments/{assignmentId}/shipments/{shipmentId}/collection-mode?assignmentVersion={version}&parcelId={releasedParcelId}`
+chỉ trả 200 với `Cache-Control: no-store` và đúng năm trường
+`assignmentId`, `assignmentVersion`, `shipmentId`, `parcelId`, `mode`.
+Không trả số tiền, chứng từ hay thông tin người nhận.
+
+- Mobile chọn một kiện đã xuất giao và còn do Courier giữ trong từng Shipment.
+  Một phân công có thể chứa nhiều Shipment khác loại. Đối chiếu cả bốn khóa và
+  chỉ chấp nhận đúng hai giá trị bên dưới. Không dùng lại kết quả để cấp quyền ghi.
+- `NON_COD` cần Booking đúng định dạng, nguồn V69 hiện hành và không bị chặn,
+  V71 chưa hoàn tất, cùng xác nhận Release của kiện và quyền giao tại Station.
+  Không yêu cầu quyền đọc tiền cho Shipment này.
+- `COD` cần đủ mọi kiện của Shipment trong cùng phân công và Release, đúng
+  Courier, Station, quyền đọc COD, Booking và khoản chờ thu khớp GET COD.
+  Tiếp tục đọc khoản thu qua GET COD. Chỉ được gửi xác nhận thu sau đủ POD.
+- Lỗi HTTP, kết quả thiếu, không khớp, hết quyền, thiếu nguồn hay giá trị lạ
+  đều chặn luồng. Kiểm tra lại nguồn và quyền trong giao dịch đến commit.
+  Không suy loại từ việc chưa có POD hay yêu cầu thu bị từ chối.
+
 ### Ghi nghĩa vụ và đọc khoản chờ thu
 
 Với Booking COD mới, sau khi kiểm tra replay và ghi cước, gọi

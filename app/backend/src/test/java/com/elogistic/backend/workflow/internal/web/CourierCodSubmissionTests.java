@@ -289,4 +289,47 @@ class CourierCodSubmissionTests {
             assertThrows(CustomerProfileHttp.HttpProblem.class,
                     () -> BusinessShippingHttp.quoteBody(body.apply(",\"codAmountVnd\":" + bad)));
     }
+
+    @Test void modeIsScopedNoStoreAndDeniedOnAmbiguousInputOrLateRevocation() {
+        var context = new CourierAdmission.Context(randomUUID(), randomUUID(),
+                new CourierAdmission.Subject(courier, "Courier", 2));
+        boolean[] revoked = {false};
+        var admission = new CourierAdmission() {
+            public <T> T execute(String credential, UUID id, java.util.function.Function<Context,T> operation) {
+                assertEquals(context.requestId(), id);
+                T result = operation.apply(context);
+                if (revoked[0]) throw new SecurityException();
+                return result;
+            }
+            public void requireCurrent(Context current) { assertSame(context, current); }
+            public void meaningfulAction(Context current) { fail("read only"); }
+        };
+        var ops = mock(com.elogistic.backend.workflow.internal.CourierCodOperations.class);
+        var http = new CourierCodHttp(admission, () -> new StaffRequestContext.Request(
+                context.requestId(), "synthetic"), ops, new MockEnvironment().withProperty("shipping.pilot.environment", "TEST"));
+        var ref = new com.elogistic.backend.orders.api.CourierDeliveryCompletions.Reference(assignment.id(), 3);
+        var anchor = new com.elogistic.backend.orders.api.StationParcelReads.Binding(a, shipment);
+        String path = assignment.id().toString(), id = shipment.toString();
+        var query = new MockHttpServletRequest();
+        query.setParameter("assignmentVersion", "3");
+        assertThrows(CustomerProfileHttp.HttpProblem.class, () -> http.mode(path, id, query));
+        query.setParameter("parcelId", a.toString(), b.toString());
+        assertThrows(CustomerProfileHttp.HttpProblem.class, () -> http.mode(path, id, query));
+        query.setParameter("parcelId", a.toString());
+        query.setParameter("mode", "NON_COD");
+        assertThrows(CustomerProfileHttp.HttpProblem.class, () -> http.mode(path, id, query));
+        query.removeParameter("mode");
+        verifyNoInteractions(ops);
+        assertThrows(CustomerProfileHttp.HttpProblem.class, () -> http.mode(path, id, query));
+        for (var mode : com.elogistic.backend.orders.api.PendingCodBookings.Mode.values()) {
+            when(ops.mode(any(), eq(ref), eq(anchor))).thenReturn(mode);
+            var result = http.mode(path, id, query);
+            assertEquals("no-store", result.getHeaders().getCacheControl());
+            assertEquals(new CourierCodHttp.CollectionMode(assignment.id(), 3, shipment, a, mode), result.getBody());
+            assertEquals(Set.of("assignmentId","assignmentVersion","shipmentId","parcelId","mode"),
+                    JsonMapper.builder().build().valueToTree(result.getBody()).propertyNames());
+        }
+        revoked[0] = true;
+        assertThrows(SecurityException.class, () -> http.mode(path, id, query));
+    }
 }

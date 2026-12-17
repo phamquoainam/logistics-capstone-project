@@ -5,6 +5,9 @@ import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions.Reference;
 import com.elogistic.backend.workflow.internal.CourierCodOperations;
 import jakarta.servlet.http.HttpServletRequest;
+import com.elogistic.backend.orders.api.PendingCodBookings.Mode;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.util.UUID;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -21,8 +24,9 @@ import static com.elogistic.backend.workflow.internal.web.CourierDeliveryComplet
 @ConditionalOnProperty(name = {"shipping.pilot.cod-dispatch-enabled", "shipping.pilot.cod-recovery-enabled",
         "shipping.pilot.cod-collection-enabled"}, havingValue = "true")
 public final class CourierCodHttp {
-    private static final String PATH =
-            "/api/v1/courier/delivery-assignments/{assignmentId}/shipments/{shipmentId}/cod";
+    private static final String SHIPMENT =
+            "/api/v1/courier/delivery-assignments/{assignmentId}/shipments/{shipmentId}";
+    private static final String PATH = SHIPMENT + "/cod";
     private final CourierAdmission admission;
     private final StaffRequestContext requests;
     private final CourierCodOperations operations;
@@ -34,6 +38,28 @@ public final class CourierCodHttp {
         this.requests = requests;
         this.operations = operations;
         this.environment = settings.getRequiredProperty("shipping.pilot.environment");
+    }
+
+    record CollectionMode(UUID assignmentId, long assignmentVersion, UUID shipmentId, UUID parcelId, Mode mode) {
+        CollectionMode { java.util.Objects.requireNonNull(mode); }
+        @Override public String toString() { return "CollectionMode[redacted]"; }
+    }
+
+    @GetMapping(SHIPMENT + "/collection-mode")
+    public ResponseEntity<CollectionMode> mode(@PathVariable String assignmentId,
+            @PathVariable String shipmentId, HttpServletRequest http) {
+        var request = requests.current();
+        noBody(http);
+        if (!http.getParameterMap().keySet().equals(Set.of("assignmentVersion", "parcelId")))
+            throw CustomerProfileHttp.problem(400, "VALIDATION_FAILED");
+        var assignment = new Reference(uuid(assignmentId), number(parameter(http, "assignmentVersion")));
+        var anchor = new Binding(uuid(parameter(http, "parcelId")), uuid(shipmentId));
+        var verified = safe(() -> admission.execute(request.encodedAccess(), request.requestId(), context ->
+                operations.mode(access(admission, context, environment), assignment, anchor)));
+        if (verified == null) throw CustomerProfileHttp.problem(503, "SOURCE_UNAVAILABLE");
+        return ResponseEntity.ok().header("Cache-Control", "no-store")
+                .body(new CollectionMode(assignment.assignmentId(), assignment.assignmentVersion(),
+                        anchor.shipmentId(), anchor.parcelId(), verified));
     }
 
     @GetMapping(PATH)

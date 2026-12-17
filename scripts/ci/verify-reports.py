@@ -1214,6 +1214,7 @@ REQUIRED[BASE + 'workflow.internal.CourierCodConfirmationTests'] = [
 ]
 REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
     'completedLoadCanOnlyRecoverOriginalAndRechecksPolicyBeforeCommit',
+    'mixedAssignmentChecksEachShipmentAndNeverDowngradesDeniedCod',
     'groupedLoadOpensOnlyExactReleasedBookingAndRechecksAdmissionBeforeReturn',
     'originalReceiptRequiresConfirmAndExactCompletedLoadWithoutCurrentCustody',
     'originalReceiptDeniesRevocationAndForeignEnvironmentBeforeReturn',
@@ -1292,6 +1293,7 @@ REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] 
     'tripRestrictionsRecheckProofPolicyAndSourceAfterProjection',
     'tripRestrictionCommitKeepsPrivateSourceChecksWithoutExpiredTripAccess',
     'legacyRestrictionProviderCannotAdvertiseTripFacts',
+    'modeValidatesBookingAndRestrictionsThroughCommitWithoutInferringFromMissingRows',
 ]
 LINEHAUL_RECEIVING_PG_REQUIRED = [
     'linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes',
@@ -2135,6 +2137,7 @@ REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
 
 REQUIRED[BASE + 'workflow.internal.web.CourierCodSubmissionTests'] = [
     'merchantCanProposeOnlyAnIntegralAmountAtQuotation',
+    'modeIsScopedNoStoreAndDeniedOnAmbiguousInputOrLateRevocation',
     'nativeAmountAndCollectionRejectExtraFieldsAndNeverReturnBeforeCommit',
     'nativeLookupRequiresExactOriginalSubmissionAndSuccessfulAdmissionCommit',
     'bindsServerLoadAndAcceptedPodsWithIndependentAttestations',

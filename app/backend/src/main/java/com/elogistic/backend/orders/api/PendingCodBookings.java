@@ -37,4 +37,13 @@ public interface PendingCodBookings {
 
     /** Empty only for a verified proper subset. Unknown, foreign and stale facts fail closed. */
     Optional<Booking> findReleased(Access access, String environment, UUID shipment, List<UUID> released);
+
+    enum Mode { COD, NON_COD }
+
+    /** Internal routing only. The workflow must supply both owning checks. The
+     * candidate is never exposed before the corresponding live check succeeds. */
+    interface Modes {
+        Mode verifyMode(CourierDeliveryCompletions.Access admission, StationParcelReads.Binding anchor,
+                        Runnable verifyCodLoad, Runnable verifyReleasedParcel);
+    }
 }

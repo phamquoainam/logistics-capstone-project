@@ -1,6 +1,8 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
+import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
+import com.elogistic.backend.orders.api.PendingCodBookings;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.StationParcelRoutingReads;
 import java.sql.Connection;
@@ -88,6 +90,14 @@ class DeliveryRestrictionReadsTests {
             String sql=invocation.getArgument(0);if(sql.startsWith("SELECT r.*")&&!scope.storageAvailable)throw new java.sql.SQLException("PRIVATE_SOURCE_CAUSE","42501");var statement=mock(PreparedStatement.class);
             when(statement.executeQuery()).thenAnswer(unused->{
                 var row=mock(ResultSet.class);when(row.next()).thenReturn(!sql.startsWith("SELECT r.*")||scope.rowAvailable,false);
+                if (sql.contains(" AS parcels")) {
+                    var array = mock(java.sql.Array.class);
+                    when(array.getArray()).thenReturn(new UUID[]{B.parcelId()});
+                    when(row.getArray("parcels")).thenReturn(array);
+                    when(row.getString("owner_type")).thenReturn(codes.getOrDefault("owner","PERSONAL"));
+                    when(row.getObject("quote_id", UUID.class)).thenReturn(new UUID(9,10));
+                    when(row.getString("snapshot")).thenReturn(codes.getOrDefault("snapshot", bookedSnapshot()));
+                }
                 if(sql.startsWith("SELECT r.*")){
                     when(row.getObject("source_reference",UUID.class)).thenReturn(new UUID(7,8));
                     when(row.getObject("quote_id",UUID.class)).thenReturn(new UUID(9,10));
@@ -95,7 +105,7 @@ class DeliveryRestrictionReadsTests {
                     when(row.getString("owner_type")).thenReturn("PERSONAL");
                     when(row.getString("policy_reference")).thenReturn("APPROVED-REFERENCE");when(row.getString("policy_version")).thenReturn("1");
                     for(String dimension:List.of("restriction","hold","cancellation","return"))when(row.getString(dimension+"_disposition")).thenReturn(codes.getOrDefault(dimension,"CLEAR"));
-                    when(row.getString("quote_snapshot")).thenReturn("{\"id\":\""+new UUID(9,10)+"\",\"accountId\":null,\"draftId\":null,\"draftVersion\":1,\"tariffVersion\":1,\"route\":{\"datasetVersion\":1,\"originCode\":\"A\",\"destinationCode\":\"B\",\"classification\":\"INTER\",\"dropOffCode\":\"A\"},\"parcels\":[{}],\"feeLines\":[{}],\"totalVnd\":1,\"taxTreatment\":null,\"createdAt\":null,\"expiresAt\":null,\"consumedBy\":\""+B.shipmentId()+"\"}");
+                    when(row.getString("quote_snapshot")).thenReturn(bookedSnapshot());
                 }return row;
             });return statement;
         });
@@ -282,5 +292,44 @@ class DeliveryRestrictionReadsTests {
     @Test void legacyRestrictionProviderCannotAdvertiseTripFacts(){
         var legacy=new DeliveryRestrictionReads(){public <T>T read(StationParcelReads.Access access,StationParcelReads.Binding binding,java.util.function.Function<View,T> projection){throw new AssertionError("NO_HELD_WRAPPER_ALLOWED");}};
         assertThrows(IllegalStateException.class,()->legacy.readForTrip(null,B,v->{throw new AssertionError("LEGACY_MUST_NOT_PROJECT");}));
+    }
+
+    private static String bookedSnapshot() {
+        return "{\"id\":\""+new UUID(9,10)+"\",\"accountId\":null,\"draftId\":null,\"draftVersion\":1,\"tariffVersion\":1,\"route\":{\"datasetVersion\":1,\"originCode\":\"A\",\"destinationCode\":\"B\",\"classification\":\"INTER\",\"dropOffCode\":\"A\"},\"parcels\":[{}],\"feeLines\":[{}],\"totalVnd\":1,\"taxTreatment\":null,\"createdAt\":null,\"expiresAt\":null,\"consumedBy\":\""+B.shipmentId()+"\"}";
+    }
+
+    @Test void modeValidatesBookingAndRestrictionsThroughCommitWithoutInferringFromMissingRows() throws Exception {
+        var policy = new DeliveryRestrictionReads.Policy("APPROVED-REFERENCE", "1");
+        var actor = mock(CourierDeliveryCompletions.Access.class);
+        when(actor.environment()).thenReturn("TEST");
+        try (var scope = new Scope()) {
+            persistedFixture(scope, Map.of());
+            var port = new JdbcDeliveryRestrictionReads(scope.source, true, () -> Optional.of(policy));
+            int[] authorized = {0};
+            assertEquals(PendingCodBookings.Mode.NON_COD, port.verifyMode(actor, B,
+                    () -> fail("not a COD shipment"), () -> authorized[0]++));
+            assertEquals(1, authorized[0]);
+            verify(actor, atLeastOnce()).requireCurrent(scope.holder);
+            var checks = TransactionSynchronizationManager.getSynchronizations();
+            assertFalse(checks.isEmpty());
+            checks.forEach(check -> check.beforeCommit(false));
+            scope.rowAvailable = false;
+            assertThrows(IllegalStateException.class, () -> checks.forEach(check -> check.beforeCommit(false)));
+            assertThrows(IllegalStateException.class, () -> port.verifyMode(actor, B, () -> fail(), () -> {}));
+        }
+        for (var fields : List.of(Map.of("hold","ACTIVE_HOLD"), Map.of("snapshot","{}"),
+                Map.of("snapshot","{\"codSelection\":null}"), Map.of("snapshot","{\"codSelection\":{}}"))) {
+            try (var scope = new Scope()) {
+                persistedFixture(scope, fields);
+                var port = new JdbcDeliveryRestrictionReads(scope.source, true, () -> Optional.of(policy));
+                assertThrows(IllegalStateException.class, () -> port.verifyMode(actor, B, () -> fail(), () -> {}));
+            }
+        }
+        try (var scope = new Scope()) {
+            persistedFixture(scope, Map.of("owner","BUSINESS","snapshot","{\"codSelection\":{}}"));
+            var port = new JdbcDeliveryRestrictionReads(scope.source, true, () -> Optional.of(policy));
+            assertThrows(SecurityException.class, () -> port.verifyMode(actor, B,
+                    () -> { throw new SecurityException("COD_COLLECTION_READ"); }, () -> fail("no fallback")));
+        }
     }
 }
