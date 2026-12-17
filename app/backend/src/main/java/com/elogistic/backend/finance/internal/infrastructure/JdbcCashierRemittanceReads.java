@@ -15,12 +15,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** V96, issuer-owned READ_COMMITTED transaction. No default binding or public endpoint. */
+/** V96, issuer-owned READ_COMMITTED transaction. The optional TEST journal binds only the opening reader. */
 public final class JdbcCashierRemittanceReads implements CashierRemittanceReads {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final String environment;
     private final JdbcRemittanceShifts shifts;
+
+    public static CashierRemittanceReads testJournal(DataSource source) {
+        return new JdbcCashierRemittanceReads(source, "TEST", new JdbcCashierShiftCommands(source, "TEST").openings());
+    }
 
     public JdbcCashierRemittanceReads(DataSource source, String environment) {
         this(source, environment, JdbcRemittanceShifts.MISSING_OPENING);

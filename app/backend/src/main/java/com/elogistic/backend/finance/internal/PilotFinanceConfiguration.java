@@ -14,6 +14,16 @@ import org.springframework.core.env.Profiles;
 @Configuration @Profile("customer")
 public class PilotFinanceConfiguration {
     @Bean
+    @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = "shipping.pilot.cashier-journal-enabled", havingValue = "true")
+    com.elogistic.backend.finance.api.CashierRemittanceReads cashierJournal(DataSource source, Environment env) {
+        if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("CASHIER_JOURNAL_UNAVAILABLE");
+        return com.elogistic.backend.finance.internal.infrastructure.JdbcCashierRemittanceReads.testJournal(source);
+    }
+
+    @Bean
     @Profile("identity")
     @ConditionalOnProperty(name = "shipping.pilot.cod-dispatch-enabled", havingValue = "true")
     JdbcCourierCodPending codDispatchObligations(DataSource source, Environment env) {

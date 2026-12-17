@@ -103,21 +103,28 @@ function matchesTotals({ totals, requests, nextAfter }: JournalPage, query: Jour
     || dueVnd - pendingVnd < collections - pending
     || (pending === collections && (countedVnd || dueVnd !== pendingVnd))
     || (!discrepancies && (shortageVnd || excessVnd || (!pending && dueVnd !== declaredVnd)))) return false;
-  const complete = !query.after && !nextAfter && !query.courier && query.filter === 'ALL';
-  function covers(total: number, get: (row: JournalRequest) => number) {
+  const entireFilter = !query.after && !nextAfter && !query.courier;
+  const visiblePending = totalVnd(requests.map(r => r.count ? 0 : r.collections));
+  const visibleCounted = totalVnd(requests.map(r => r.count ? r.collections : 0));
+  const allDiscrepancies = entireFilter && query.filter === 'DISCREPANCY';
+  if (entireFilter && query.filter === 'PENDING' && visiblePending !== pending) return false;
+  const allPending = visiblePending === pending;
+  const allCounted = visibleCounted === collections - pending;
+  const complete = (entireFilter && query.filter === 'ALL') || (allPending && allCounted);
+  function covers(total: number, get: (row: JournalRequest) => number, exact = complete) {
     const visible = totalVnd(requests.map(get));
-    return visible !== null && (complete ? total === visible : total >= visible);
+    return visible !== null && (exact ? total === visible : total >= visible);
   }
   return covers(collections, r => r.collections)
     && covers(pending, r => r.count ? 0 : r.collections)
     && covers(collections - pending, r => r.count ? r.collections : 0)
-    && covers(discrepancies, r => r.count?.discrepancies ?? 0)
+    && covers(discrepancies, r => r.count?.discrepancies ?? 0, complete || allCounted || allDiscrepancies)
     && covers(dueVnd, r => r.dueVnd) && covers(declaredVnd, r => r.declaredVnd)
-    && covers(pendingVnd, r => r.count ? 0 : r.dueVnd)
-    && covers(countedVnd, r => r.count?.countedVnd ?? 0)
-    && covers(acceptedVnd, r => r.count?.acceptedVnd ?? 0)
-    && covers(shortageVnd, r => r.count?.outstandingVnd ?? 0)
-    && covers(excessVnd, r => r.count?.excessVnd ?? 0);
+    && covers(pendingVnd, r => r.count ? 0 : r.dueVnd, complete || allPending)
+    && covers(countedVnd, r => r.count?.countedVnd ?? 0, complete || allCounted)
+    && covers(acceptedVnd, r => r.count?.acceptedVnd ?? 0, complete || allCounted)
+    && covers(shortageVnd, r => r.count?.outstandingVnd ?? 0, complete || allCounted || allDiscrepancies)
+    && covers(excessVnd, r => r.count?.excessVnd ?? 0, complete || allCounted || allDiscrepancies);
 }
 
 export function matchesPage(scope: CashierScope, page: JournalPage, query: JournalQuery) {

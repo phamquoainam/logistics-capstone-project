@@ -93,6 +93,11 @@ Mobile Remittance có tổng phải nộp, list khoản và nút gửi đề ngh
 
 ## 5. Backend & API
 
+Cashier xem [sổ ca đang mở](../../../specs/017-cod-collection-cashier-remittance/design.md#fin03-cashier-journal-http)
+trong TEST cô lập. Kiểm ca trống, đề nghị chờ và đã đếm, lọc theo người nộp,
+phân trang, tổng toàn ca, thu hồi và thay phân công. Người chỉ có quyền xem
+cước không được đọc sổ. Quyền đọc sổ không cho phép kiểm đếm hoặc đóng ca.
+
 Courier dùng [chọn ca và khoản thu](../../../specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-selection-http),
 [kiểm ca, đề nghị nộp](../../../specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-submission-http)
 và [tra biên nhận](../../../specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-history-http) trong SOURCE/TEST cô lập.

@@ -332,6 +332,9 @@ public final class ShiftLifecyclePostgresCases {
         var counts = List.of(new Observed(collection, 125000, List.of(
                 new NoteCount(100000, 1), new NoteCount(20000, 1), new NoteCount(5000, 1))));
         var key = randomUUID();
+        var journal = new com.elogistic.backend.workflow.internal.web.CashierJournalPostgresCases(
+                source, JdbcCashierRemittanceReads.testJournal(source), cashier, site, request, courier);
+        journal.assertOpen(null);
         var partial = countProof(source, site, cashier, List.of(manager));
         assertThrows(SecurityException.class, () -> tx.execute(s ->
                 writer.count(access, partial, receipt, cashier, site, request, key, counts)));
@@ -345,6 +348,7 @@ public final class ShiftLifecyclePostgresCases {
                 Integer.class, request));
         var count = tx.execute(s -> writer.count(access, authority, receipt, cashier, site, request, key, counts));
         assertNotNull(count);
+        journal.assertOpen(count);
         assertEquals(count, tx.execute(s -> writer.count(access, null, receipt, cashier, site, request, key, counts)));
         assertThrows(IllegalArgumentException.class, () -> tx.execute(s ->
                 shifts.reassign(change, manager, site, replacement, randomUUID(),
@@ -360,6 +364,7 @@ public final class ShiftLifecyclePostgresCases {
         var closure = new JdbcRemittanceClosures(source, "TEST", shifts.openings());
         var closingKey = randomUUID();
         var closed = tx.execute(s -> closure.close(access, null, cashier, closingKey, summary, Map.of()));
+        journal.assertClosed();
         var desk = new CashierRemittanceReads.Desk(site, closed, current.assignment(), current.start(), current.end());
         var historical = new JdbcCashierRemittanceReads(source, "TEST");
         var read = new TransactionTemplate(new DataSourceTransactionManager(source));

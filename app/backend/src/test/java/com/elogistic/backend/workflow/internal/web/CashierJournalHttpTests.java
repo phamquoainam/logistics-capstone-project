@@ -1,0 +1,180 @@
+package com.elogistic.backend.workflow.internal.web;
+
+import com.elogistic.backend.dispatch.api.RemittanceStations;
+import com.elogistic.backend.finance.api.CashierRemittanceReads;
+import com.elogistic.backend.finance.api.CashierRemittanceReads.*;
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.identity.api.finance.CashierAdmission;
+import com.elogistic.backend.identity.api.staff.CourierAdmission;
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
+import com.elogistic.backend.workflow.internal.RemittanceWorkflow;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
+
+class CashierJournalHttpTests {
+    private final UUID station = UUID.randomUUID(), actor = UUID.randomUUID(), courier = UUID.randomUUID(),
+            pending = UUID.randomUUID(), counted = UUID.randomUUID(), receipt = UUID.randomUUID();
+    private final String path = "/api/v1/finance-operations/sites/" + station + "/remittances/journal";
+    private final Instant now = Instant.parse("2026-12-17T04:00:00.123456Z");
+    private final Desk desk = new Desk(station, new Reference(UUID.randomUUID(), 2),
+            new Reference(UUID.randomUUID(), 1), now.minusSeconds(60), now.plusSeconds(60));
+    private final Totals totals = new Totals(2,1,1,50000,50000,20000,29000,29000,1000,0);
+    private final Request first = new Request(pending, now, courier, 1, 20000, 20000, Optional.empty());
+    private final Request last = new Request(counted, now.minusSeconds(1), courier, 1, 30000, 30000,
+            Optional.of(new Count(receipt, now, 29000, 29000, 1000, 0, 1)));
+    private final Object holder = new Object();
+    private boolean revoked, late;
+    private final String origin = "https://test.invalid";
+    private final String input = """
+            {"desk":null,"filter":"ALL","courier":null,"after":null,"limit":1}""";
+    private final MockEnvironment env = new MockEnvironment().withProperty("shipping.pilot.environment", "TEST")
+            .withProperty("customer.rollout", "SANDBOX").withProperty("identity.finance-charges.enabled", "true")
+            .withProperty("identity.finance-charges.environment", "TEST").withProperty("customer.security.origin", origin);
+    private final StaffRequestContext requests = () -> new StaffRequestContext.Request(UUID.randomUUID(), "private");
+    private final CashierRemittanceReads reads = mock(CashierRemittanceReads.class);
+    private final CashierAdmission sessions = new CashierAdmission() {
+        public <T> T execute(String token, UUID id, Function<Session,T> work) {
+            assertEquals("private", token);
+            var value = work.apply(new Session() {
+                public UUID accountId() { return actor; }
+                public UUID requestId() { return id; }
+                public UUID sessionId() { return UUID.randomUUID(); }
+                public long securityVersion() { return 3; }
+                public void requireCurrent(Object resource) { assertSame(holder, resource); }
+            });
+            if (late) throw new SecurityException(input);
+            return value;
+        }
+    };
+    private final RemittanceStations stations = new RemittanceStations() {
+        public <T> T withStation(Actor who, UUID site, Action action, Function<Proof,T> work) {
+            assertTrue(who.cashier());
+            assertEquals(Action.CASHIER_HISTORY, action);
+            who.requireCurrent(holder);
+            if (!station.equals(site)) throw new SecurityException();
+            return work.apply((resource, operation, account, target, permission) -> {
+                assertSame(holder, resource);
+                assertEquals(action, operation);
+                assertEquals(actor, account);
+                assertEquals(station, target);
+                assertEquals("COD_CASHIER_READ", permission);
+                if (revoked) throw new SecurityException();
+            });
+        }
+    };
+    private final RemittanceWorkflow workflow = new RemittanceWorkflow(mock(CourierAdmission.class), sessions, stations);
+
+    CashierJournalHttpTests() {
+        when(reads.current(any(), eq(actor), eq(station))).thenAnswer(call -> {
+            RemittanceAccess.Action.CASHIER_HISTORY.requireScope(holder, call.getArgument(0), actor, station);
+            return desk;
+        });
+        when(reads.list(any(), eq(actor), eq(desk), eq(Optional.empty()), eq(Filter.ALL), eq(Optional.empty()), eq(1)))
+                .thenReturn(new Page(desk, totals, List.of(first), Optional.of(pending)));
+    }
+
+    private MockHttpServletRequestBuilder call(String url, String body) {
+        return post(url).secure(true).header("Origin", origin).header("X-CSRF-Token", "proof")
+                .header("Authorization", "Bearer private").contentType("application/json").content(body);
+    }
+
+    private JsonNode read(MockHttpServletRequestBuilder call, int status) throws Exception {
+        var mvc = standaloneSetup(new CashierJournalHttp(requests, workflow, reads, env)).build();
+        var response = mvc.perform(call).andReturn().getResponse();
+        assertEquals(status, response.getStatus());
+        assertEquals("no-store", response.getHeader("Cache-Control"));
+        var body = response.getContentAsString();
+        for (var secret : List.of("private", actor.toString(), station.toString(), "proof"))
+            assertFalse(body.contains(secret));
+        var json = JsonMapper.builder().build().readTree(body);
+        if (status != 200) assertEquals(Set.of("code"), json.propertyNames());
+        return json;
+    }
+
+    @Test void readsOwnOpenDeskAndPreservesTotalsAcrossPages() throws Exception {
+        var page = read(call(path,input), 200);
+        assertEquals(Set.of("desk","requests","totals","nextAfter"), page.propertyNames());
+        assertEquals(Set.of("shift","assignment","start","end"), page.get("desk").propertyNames());
+        var row = page.get("requests").get(0);
+        assertEquals(Set.of("requestId","courierId","recordedAt","collections","dueVnd","declaredVnd","count"), row.propertyNames());
+        assertTrue(row.get("count").isNull());
+        assertEquals(pending.toString(), page.get("nextAfter").asString());
+        when(reads.list(any(), eq(actor), eq(desk), eq(Optional.empty()), eq(Filter.ALL), eq(Optional.of(pending)), eq(1)))
+                .thenReturn(new Page(desk, totals, List.of(last), Optional.empty()));
+        var next = read(call(path, input.replaceFirst("null", page.get("desk").toString())
+                .replace("\"after\":null", "\"after\":\"" + pending + "\"")), 200);
+        assertEquals(page.get("totals"), next.get("totals"));
+        assertTrue(next.get("nextAfter").isNull());
+        var result = next.get("requests").get(0).get("count");
+        assertEquals(Set.of("receiptId","recordedAt","countedVnd","acceptedVnd","outstandingVnd","excessVnd",
+                "discrepancies"), result.propertyNames());
+        assertEquals(receipt.toString(), result.get("receiptId").asString());
+        assertEquals(1000, result.get("outstandingVnd").intValue());
+    }
+
+    @Test void stationPermissionAndLateRevocationPreventDisclosure() throws Exception {
+        read(call(path.replace(station.toString(), UUID.randomUUID().toString()),input),403);
+        verifyNoInteractions(reads);
+        revoked = true;
+        read(call(path,input),403);
+        revoked = false;
+        late = true;
+        read(call(path,input),403);
+    }
+
+    @Test void rejectsUntrustedParametersAndTransportBeforeFinance() throws Exception {
+        for (var bad : List.of(input.replace(":1}",":26}"),input.replace(":1}",":0}"),
+                input.replace("ALL","ANY"), input.replace("\"after\":null","\"after\":\""+pending+"\""),
+                input.replace("{","{\"cashier\":null,"),input.replace("{","{\"filter\":\"ALL\","),
+                input.replace("null","{}"))) read(call(path,bad),400);
+        read(call(path+"?key=x",input),400);
+        read(call(path,input).header("Idempotency-Key","x"),400);
+        read(call(path,input).secure(false),403);
+        read(call(path,input).header("Origin","https://other.invalid"),403);
+        read(call(path,input).header("X-CSRF-Token","proof"),403);
+        read(post(path).secure(true).contentType("application/json").content(input),403);
+        verifyNoInteractions(reads);
+    }
+
+    @Test void rejectsChangedAssignmentForeignRowsAndUnsafeTotals() throws Exception {
+        var binding = read(call(path,input),200).get("desk").toString();
+        read(call(path,input.replaceFirst("null",binding.replace(desk.assignment().id().toString(),
+                UUID.randomUUID().toString()))),503);
+        var filtered = input.replace("ALL","DISCREPANCY").replace("\"courier\":null","\"courier\":\""+courier+"\"");
+        when(reads.list(any(),eq(actor),eq(desk),eq(Optional.of(courier)),eq(Filter.DISCREPANCY),eq(Optional.empty()),eq(1)))
+                .thenReturn(new Page(desk, totals, List.of(last), Optional.empty()))
+                .thenReturn(new Page(desk, totals, List.of(first), Optional.empty()))
+                .thenReturn(new Page(desk, new Totals(2,1,1,Long.MAX_VALUE,0,0,0,0,0,0),List.of(),Optional.empty()));
+        read(call(path,filtered),200);
+        read(call(path,filtered),503);
+        read(call(path,filtered),503);
+    }
+
+    @Test void journalRequiresSeparateTestOptIn() {
+        for (String profile : List.of("test","production","prod","migration","demo")) {
+            try (var context = new AnnotationConfigApplicationContext()) {
+                context.getEnvironment().setActiveProfiles("identity","postgres","customer","test",profile);
+                if (!profile.equals("test")) context.getEnvironment().getPropertySources().addFirst(
+                        new org.springframework.core.env.MapPropertySource("test", Map.of("shipping.pilot.cashier-journal-enabled","true")));
+                context.register(CashierJournalHttp.class);
+                context.refresh();
+                assertTrue(context.getBeansOfType(CashierJournalHttp.class).isEmpty());
+            }
+        }
+        env.setProperty("identity.finance-charges.environment","LOCAL");
+        assertThrows(IllegalStateException.class, () -> new CashierJournalHttp(requests, workflow, reads, env));
+    }
+}

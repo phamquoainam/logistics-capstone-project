@@ -12,15 +12,17 @@ type Failure = 'denied' | 'expired' | 'unavailable';
 export type CashierJournalSource = Readonly<{
   list: (query: JournalQuery) => Promise<JournalPage | Failure>;
   history?: (query: JournalQuery) => Promise<JournalPage | Failure>;
-  pending: (id: string) => Promise<CashDesk | Failure>;
-  actions: CashierCountActions;
   opening?: Opening;
   closing?: Closing;
-}>;
+} & ({ readOnly: true; first: JournalPage } | {
+  readOnly?: false;
+  pending: (id: string) => Promise<CashDesk | Failure>;
+  actions: CashierCountActions;
+})>;
 type Props = { scope: CashierScope; source: CashierJournalSource };
 const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 const labels = { ALL: 'Tất cả', PENDING: 'Chờ kiểm đếm', DISCREPANCY: 'Có chênh lệch', MATCHED: 'Đã khớp' };
-const initial: JournalQuery = { filter: 'ALL', courier: null, after: null, limit: 20 };
+export const initial: JournalQuery = { filter: 'ALL', courier: null, after: null, limit: 20 };
 
 function ShiftTotals({ totals }: Pick<JournalPage, 'totals'>) {
   const hasCount = totals.collections > totals.pending;
@@ -46,7 +48,7 @@ function ShiftTotals({ totals }: Pick<JournalPage, 'totals'>) {
 }
 
 export default function CashierJournal({ scope, source }: Props) {
-  if (!usableScope(scope)) return <p role="alert">Chưa xác minh được ca thu ngân.</p>;
+  if (!usableScope(scope) || (source.readOnly && (scope.canCount || scope.state !== 'OPEN' || source.closing))) return <p role="alert">Chưa xác minh được ca thu ngân.</p>;
   if (scope.state === 'ASSIGNED') return <CashierOpening
     key={scopeKey(scope)} scope={scope} command={source.opening} />;
   return <Journal key={scopeKey(scope)} scope={scope} source={source} />;
@@ -61,7 +63,9 @@ function Journal({ scope, source }: Props) {
   const [filter, setFilter] = useState<JournalFilter>('ALL');
   const [invalid, setInvalid] = useState(false);
   const [selected, select] = useState<JournalRequest | null>(null);
-  const [data, setData] = useState<JournalPage | CashDesk | Failure | null>(null);
+  const [data, setData] = useState<JournalPage | CashDesk | Failure | null>(() => source.readOnly
+    ? matchesPage(scope, source.first, initial) ? source.first : 'unavailable'
+    : null);
   const display = new Intl.DateTimeFormat('vi-VN', {
     dateStyle: 'short', timeStyle: 'short', timeZone: scope.timeZone,
   });
@@ -69,11 +73,13 @@ function Journal({ scope, source }: Props) {
   const currentAdapter = useEffectEvent(() => ({ scope, source }));
   useEffect(() => {
     if (closing) return;
+    if (query === initial && !selected && currentAdapter().source.readOnly) return;
     const { scope, source } = currentAdapter();
     let current = true;
     async function load() {
       try {
         if (selected) {
+          if (source.readOnly) throw Error('READ_ONLY');
           const detail = await source.pending(selected.requestId);
           if (current) setData(typeof detail === 'string' || matchesPending(scope, selected, detail) ? detail : 'unavailable');
         } else {
@@ -121,14 +127,14 @@ function Journal({ scope, source }: Props) {
       : 'Không thể xác minh đề nghị trong ca này. Kiểm tra lại danh sách trước khi đếm.'}</p>
     <button className="ap-secondary" onClick={() => show({ ...query, after: null }, [])}>Tải lại danh sách</button>
   </div>;
-  if (data && 'lines' in data) return <CashierCountSheet
+  if (data && 'lines' in data) return source.readOnly ? null : <CashierCountSheet
     view={{ status: 'ready', desk: data, actions: source.actions }}
     onExit={() => show({ ...query }, pages)} />;
   return <section className="cc-desk" aria-label="Danh sách nộp COD">
     <header>
       <div><p className="cc-context">{scope.stationName} · Thu ngân · Tiền mặt mô phỏng</p>
         <h1>Đề nghị nộp COD</h1></div>
-      <div>{scope.state === 'CLOSED' ? 'Ca đã đóng · Chỉ xem lịch sử' : 'Ca đang mở'}<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
+      <div>{scope.state === 'CLOSED' ? 'Ca đã đóng · Chỉ xem lịch sử' : source.readOnly ? 'Ca đang mở · Chỉ xem' : 'Ca đang mở'}<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
     </header>
     {data && scope.state === 'OPEN' && admitted(scope, source.closing) && <div className="fc-actions">
       <button className="ap-secondary" type="button" onClick={() => setClosingKey(source.closing?.originalKey)}>
@@ -164,6 +170,7 @@ function Journal({ scope, source }: Props) {
                 <details><summary>{row.collections} khoản · Chứng từ</summary>
                   <dl><dt>Đề nghị</dt><dd>{row.requestId}</dd><dt>Người nộp</dt><dd>{row.courierId}</dd>
                     {count && <><dt>Biên nhận</dt><dd>{count.receiptId}</dd>
+                      <dt>Thời điểm đếm</dt><dd><time dateTime={count.recordedAt}>{display.format(new Date(count.recordedAt))}</time></dd>
                       <dt>Đã phân bổ</dt><dd>{money.format(count.acceptedVnd)}</dd></>}</dl>
                   {query.courier === null && <button type="button" onClick={() =>
                     show({ ...query, courier: row.courierId, after: null }, [])}>Lọc theo người nộp</button>}

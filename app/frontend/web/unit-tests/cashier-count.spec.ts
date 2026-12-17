@@ -83,6 +83,16 @@ const totals = { collections: 2, pending: 2, discrepancies: 0, dueVnd: 300002, d
   pendingVnd: 300002, countedVnd: 0, acceptedVnd: 0, shortageVnd: 0, excessVnd: 0 };
 const page = { desk: scope.desk, requests: [row], nextAfter: null, totals };
 
+test('Sổ đã lọc vẫn phải khớp tổng tiền nếu hiện đủ mọi khoản chờ đếm', () => {
+  const filtered = { ...query, filter: 'PENDING' } as const;
+  const shift = { ...totals, collections: 3, discrepancies: 1, dueVnd: 330002, declaredVnd: 330000,
+    countedVnd: 21000, acceptedVnd: 21000, shortageVnd: 9000 };
+  expect(matchesPage(scope, { ...page, totals: shift }, filtered)).toBe(true);
+  expect(matchesPage(scope, { ...page, totals: { ...shift, pendingVnd: 300102, shortageVnd: 8900 } }, filtered)).toBe(false);
+  expect(matchesPage(scope, { ...page, totals: shift, requests: [] }, filtered)).toBe(false);
+  expect(matchesPage(scope, { ...page, totals: shift, requests: [] }, { ...query, filter: 'DISCREPANCY' })).toBe(false);
+});
+
 test('Ca chưa đếm không báo thiếu và không lấy tổng từ trang đã lọc', () => {
   expect(matchesPage(scope, page, query)).toBe(true);
   const filtered = { ...query, filter: 'MATCHED' } as const;

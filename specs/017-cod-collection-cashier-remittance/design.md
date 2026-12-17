@@ -609,6 +609,46 @@ trên cùng DataSource. Gọi ngoài giao dịch, action cố định `COURIER_H
 Kiểm `SITE_READ` và `COD_REMITTANCE_READ` đúng trạm đến commit. Không lấy
 quyền từ HTTP verb. Cờ lịch sử đứng riêng chỉ cho phép tra cứu.
 
+<a id="fin03-cashier-journal-http"></a>
+
+**[FIN03-CASHIER-JOURNAL-HTTP-1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7814779484) · Sổ ca đang mở**
+
+Chỉ SOURCE/TEST cô lập, mặc định tắt. [POST /api/v1/finance-operations/sites/{stationId}/remittances/journal](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CashierJournalHttp.java)
+đọc JSON qua HTTPS cùng origin. Dùng bearer FINANCE, CSRF và
+`Cache-Control: no-store`. Không query, không `Idempotency-Key`, không ghi nội dung
+tra cứu vào log. Guard Identity xác thực phiên và CSRF. Host cung cấp
+[đúng một RemittanceWorkflow](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7814894598)
+và `financeRequests` trên cùng nguồn dữ liệu. Trong callback `CASHIER_HISTORY`,
+Finance đọc `current` rồi `list` của Cashier được phân công, có `COD_CASHIER_READ`
+hữu hạn tại trạm. Duy trì kiểm tra phiên, quyền, ca OPEN, phân công và kết quả
+đến commit. Quyền cước, kiểm đếm và đóng ca độc lập.
+
+```json
+{"desk":null,"filter":"ALL","courier":null,"after":null,"limit":20}
+```
+
+- Lần đầu không chọn ca. Các lần sau Web gửi lại `desk` từ trang trước để đối chiếu,
+  gồm `shift` và `assignment` dạng `{id,version}`, `start` và `end` UTC. Không tra ca
+  theo ID đầu vào. Dùng `ALL`, `PENDING`, `MATCHED` hoặc `DISCREPANCY`, `courier`
+  UUID hoặc null, 1–25 đề nghị. Trang sau bắt buộc có desk, `after` là UUID từ
+  `nextAfter` trong cùng ca và bộ lọc. Đổi bộ lọc phải bỏ cursor.
+- 200 trả `desk`, `totals` toàn ca theo [mô hình Finance](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CashierRemittanceReads.java),
+  `requests` và `nextAfter` (null nếu hết trang). Mỗi dòng gồm `requestId`,
+  `recordedAt`, `courierId`, `collections`, `dueVnd`, `declaredVnd` và `count`.
+  Chưa đếm trả null. Đã đếm trả `receiptId`, `recordedAt`, `countedVnd`,
+  `acceptedVnd`, `outstandingVnd`, `excessVnd`, `discrepancies`. Giữ thiếu và
+  thừa riêng. Không công bố Cashier ID, Merchant, liên hệ, POD hoặc khóa lệnh.
+- Controller trả 400 với JSON/tham số sai, 401 với phiên không hợp lệ, 403 khi
+  không có quyền, 503 khi không xác minh được nguồn, ca, phiên bản hoặc cursor.
+  Khi mất quyền, đổi ca hoặc dữ liệu lệch, xóa kết quả cũ và kiểm tra lại từ đầu.
+- Cấu hình TEST gồm profile customer, identity, postgres, test, rollout SANDBOX,
+  `shipping.pilot.environment=TEST`, `identity.finance-charges.environment=TEST`,
+  `identity.finance-charges.enabled=true`, `shipping.pilot.cashier-journal-enabled=true`.
+  Chỉ build Web thử riêng với `VITE_CASHIER_JOURNAL=TEST`, `VITE_CASHIER_STATION_ID`,
+  `VITE_CASHIER_STATION_NAME`, `VITE_CASHIER_TIME_ZONE` do host đã xác minh cung cấp.
+  Mở **Finance → Sổ nộp COD** tại `/finance/cashier`. Trạm cấu hình chỉ chọn
+  tài nguyên. Không mở ca, đóng ca, đếm, phân công hay ghi nộp qua sổ này.
+
 <a id="fin03-courier-selection-http"></a>
 
 **[FIN03-COURIER-SELECTION-HTTP-1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7813540283) · tìm lại ca và khoản chưa nộp**
