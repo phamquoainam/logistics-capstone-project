@@ -1,17 +1,19 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess.Action;
 import com.elogistic.backend.finance.api.RemittanceAccess.Audience;
 import com.elogistic.backend.finance.api.RemittanceAccess.Permission;
-import java.util.EnumSet;
-import java.util.Set;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Scope;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.NoteCount;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Due;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Selection;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
@@ -24,6 +26,88 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public final class RemittanceRecoveryPostgresCases {
     private RemittanceRecoveryPostgresCases() {}
+
+    /** Only the permission issuer is substituted. The ledger and transaction are PostgreSQL. */
+    public static void verifyOpen(DataSource source, UUID request, UUID courier, UUID station,
+                                  UUID shift, UUID desk, UUID cashier, UUID id, UUID second) {
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        var store = new JdbcRemittanceShifts(source, "TEST");
+        var selection = new Selection(courier, station, shift, 1, desk, 1, List.of(new Due(id, 4, 100001), new Due(second, 4, 125000)));
+        var ref = new Reference(shift, 1);
+        var assignment = new Reference(desk, 1);
+        var scope = new Scope(new Reference(request, 1), ref, assignment, station, courier);
+        var revoked = new AtomicBoolean();
+        RemittanceAccess issuer = (resource, audience, actor, site, permission) -> {
+            assertSame(resource, TransactionSynchronizationManager.getResource(source));
+            if (!station.equals(site) || revoked.get()) throw new SecurityException();
+            if (audience == Audience.COURIER && !courier.equals(actor)) throw new SecurityException();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (revoked.get()) throw new SecurityException();
+                }
+            });
+        };
+        assertThrows(IllegalStateException.class, () -> store.forSubmission(issuer, courier, selection));
+        assertEquals(cashier, tx.execute(s -> store.forSubmission(issuer, courier, selection)).cashierId());
+        assertEquals(cashier, tx.execute(s -> store.forCount(issuer, cashier, scope)).cashierId());
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, randomUUID(), scope)));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, cashier,
+                new Scope(new Reference(randomUUID(), 1), ref, assignment, station, courier))));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, cashier,
+                new Scope(scope.request(), ref, new Reference(desk, 2), station, courier))));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, cashier,
+                new Scope(scope.request(), ref, assignment, station, randomUUID()))));
+        assertThrows(SecurityException.class, () -> tx.execute(s -> store.forClose(issuer, cashier,
+                randomUUID(), ref, assignment, randomUUID())));
+        assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
+            store.forCount(issuer, cashier, scope);
+            revoked.set(true);
+        }));
+        assertTrue(revoked.get());
+    }
+
+    public static void verifyClosure(DataSource source, UUID station, String open, String emptyClose) {
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+        var store = new JdbcRemittanceShifts(source, "TEST");
+        var revoked = new AtomicBoolean();
+        // Separate empty cash desk. Only the command with this exact key may close it.
+        var emptyId = randomUUID();
+        var otherCashier = randomUUID();
+        var otherDesk = randomUUID();
+        var emptyShift = new Reference(emptyId, 1);
+        var assigned = new Reference(otherDesk, 1);
+        jdbc.update(open, emptyId, station, otherCashier, otherDesk);
+        RemittanceAccess issuer = (resource, channel, actor, site, permission) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source), resource);
+            assertEquals(Audience.FINANCE, channel);
+            assertEquals(station, site);
+            assertEquals(otherCashier, actor);
+            assertTrue(permission == Permission.COD_CASHIER_READ || permission == Permission.COD_CASHIER_CLOSE);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (revoked.get()) throw new SecurityException();
+                }
+            });
+        };
+        var closeKey = randomUUID();
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(s -> {
+            store.forClose(issuer, otherCashier, station, emptyShift, assigned, closeKey);
+            assertEquals(1, jdbc.update(emptyClose, randomUUID(), emptyId));
+        }));
+        assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
+            store.forClose(issuer, otherCashier, station, emptyShift, assigned, closeKey);
+            assertEquals(1, jdbc.update(emptyClose, closeKey, emptyId));
+            revoked.set(true);
+        }));
+        revoked.set(false);
+        tx.executeWithoutResult(s -> {
+            store.forClose(issuer, otherCashier, station, emptyShift, assigned, closeKey);
+            assertEquals(1, jdbc.update(emptyClose, closeKey, emptyId));
+        });
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                store.forClose(issuer, otherCashier, station, emptyShift, assigned, randomUUID())));
+    }
 
     private static void verifyPermissions() {
         var physical = new Object();

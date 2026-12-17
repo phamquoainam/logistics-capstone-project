@@ -119,6 +119,10 @@ final class RemittanceProof {
             write(other,REQUEST,rivalRequest,rivalShift,1,courier,randomUUID(),1);
             write(other,ITEM,rivalRequest,a,100001,100001);
         },"23505");
+        var shiftSource=new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                db.url(),db.runtime(),db.runtimePassword());
+        com.elogistic.backend.finance.internal.infrastructure.RemittanceRecoveryPostgresCases.verifyOpen(
+                shiftSource,request,courier,station,shift,desk,cashier,a,b);
         denied("23505",c->write(c,REQUEST,randomUUID(),shift,1,courier,key,2));
         var duplicate=randomUUID();
         denied("23505",c->{write(c,REQUEST,duplicate,shift,1,courier,randomUUID(),1);
@@ -178,6 +182,11 @@ final class RemittanceProof {
         assertRows("cod_count_receipt",1);
         denied("23514",c->write(c,REQUEST,randomUUID(),shift,1,courier,randomUUID(),1));
         transfer();
+        com.elogistic.backend.finance.internal.infrastructure.RemittanceRecoveryPostgresCases.verifyClosure(
+                shiftSource,station,OPEN,CLOSE.replace("4,2,2,234001,234001,225001,216001","0,0,0,0,0,0,0")
+                     .replace("true,cashier_id,gen_random_uuid()", "true,cashier_id,?"));
+        // Original open/closed + next shift + one independent open/closed.
+        assertRows("cod_cashier_shift_revision",5);
         closeRequiresCurrentShift();
     }
 

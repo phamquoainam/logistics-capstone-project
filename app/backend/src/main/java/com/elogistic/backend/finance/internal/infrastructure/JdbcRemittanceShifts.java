@@ -1,0 +1,137 @@
+package com.elogistic.backend.finance.internal.infrastructure;
+
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.RemittanceAccess.Action;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Scope;
+import com.elogistic.backend.finance.internal.domain.CashierShift;
+import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Selection;
+import java.time.Instant;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** Shift predicate only. No issuer, collection approval, payment posting or HTTP binding. */
+final class JdbcRemittanceShifts {
+    private final DataSource source;
+    private final JdbcTemplate jdbc;
+    private final String environment;
+
+    JdbcRemittanceShifts(DataSource source, String environment) {
+        if (!"TEST".equals(environment) && !"LOCAL".equals(environment)) throw unavailable();
+        this.source = source;
+        this.jdbc = new JdbcTemplate(source);
+        this.jdbc.setQueryTimeout(5);
+        this.environment = environment;
+    }
+
+    CashierShift forSubmission(RemittanceAccess access, UUID courier, Selection selection) {
+        if (selection == null || courier == null || !courier.equals(selection.courierId())) throw unavailable();
+        return lock(access, Action.SUBMIT, courier, selection.stationId(),
+                new Reference(selection.shiftId(), selection.shiftVersion()),
+                new Reference(selection.shiftAssignmentId(), selection.shiftAssignmentVersion()), null, null);
+    }
+
+    /** Request scope must be loaded by Finance from the original request. */
+    CashierShift forCount(RemittanceAccess access, UUID cashier, Scope scope) {
+        if (scope == null || scope.courierId().equals(cashier)) throw unavailable();
+        return lock(access, Action.COUNT, cashier, scope.stationId(), scope.shift(), scope.assignment(), scope, null);
+    }
+
+    CashierShift forClose(RemittanceAccess access, UUID cashier, UUID station, Reference shift,
+                          Reference assignment, UUID closeKey) {
+        if (closeKey == null || closeKey.equals(new UUID(0, 0))) throw unavailable();
+        return lock(access, Action.CLOSE, cashier, station, shift, assignment, null, closeKey);
+    }
+
+    private CashierShift lock(RemittanceAccess access, Action action, UUID actor, UUID station,
+                              Reference shift, Reference assignment, Scope request, UUID closeKey) {
+        var tx = new CodTransaction(source, true);
+        var holder = tx.requireCurrent();
+        try {
+            action.requireScope(holder, access, actor, station);
+            tx.requireCurrent();
+            if (shift == null || assignment == null) throw unavailable();
+            // Derive the advisory key only from a row in the admitted Station.
+            var ids = jdbc.query("""
+                    SELECT shift_id FROM finance.cod_cashier_shift_revision
+                    WHERE environment=? AND station_id=? AND shift_id=? AND revision=?
+                      AND assignment_id=? AND assignment_version=? AND NOT closed
+                    """, (r, n) -> r.getObject(1, UUID.class), environment, station, shift.id(),
+                    shift.version(), assignment.id(), assignment.version());
+            if (ids.size() != 1) throw unavailable();
+            jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
+                    (r, n) -> 0, "finance.remittance/v1/shift/" + ids.getFirst());
+            // New READ_COMMITTED statement after waiting. Never trust the pre-lock snapshot.
+            var current = current(tx, station, shift.id());
+            boolean correctActor = action == Action.SUBMIT
+                    ? !current.cashierId().equals(actor) : current.cashierId().equals(actor);
+            if (!correctActor || !current.open() || !current.shift().equals(shift) || !current.assignment().equals(assignment)) throw unavailable();
+            if (request != null) requirePending(request);
+            action.requireScope(tx.requireCurrent(), access, actor, station);
+            tx.requireCurrent();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    var latest = current(tx, station, shift.id());
+                    if (closeKey == null) {
+                        if (!current.equals(latest)) throw unavailable();
+                    } else {
+                        requireOwnClose(current, latest, closeKey);
+                    }
+                }
+            });
+            return current;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private CashierShift current(CodTransaction tx, UUID station, UUID shift) {
+        tx.requireCurrent();
+        var rows = jdbc.query("""
+                SELECT revision,assignment_id,assignment_version,cashier_id,starts_at,ends_at,closed,
+                       clock_timestamp() AS observed
+                FROM finance.cod_cashier_shift_revision
+                WHERE environment=? AND station_id=? AND shift_id=? ORDER BY revision DESC LIMIT 1
+                """, (r, n) -> {
+            Instant start = r.getTimestamp("starts_at").toInstant();
+            Instant end = r.getTimestamp("ends_at").toInstant();
+            Instant now = r.getTimestamp("observed").toInstant();
+            if (now.isBefore(start) || !now.isBefore(end)) throw unavailable();
+            return new CashierShift(new Reference(shift, r.getLong("revision")),
+                    new Reference(r.getObject("assignment_id", UUID.class), r.getLong("assignment_version")),
+                    station, r.getObject("cashier_id", UUID.class), start, end, !r.getBoolean("closed"));
+        }, environment, station, shift);
+        if (rows.size() != 1) throw unavailable();
+        return rows.getFirst();
+    }
+
+    private void requirePending(Scope scope) {
+        var matched = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM finance.cod_remittance_request r
+                 WHERE r.environment=? AND r.id=? AND r.courier_id=? AND r.shift_id=? AND r.shift_version=?
+                   AND NOT EXISTS (SELECT 1 FROM finance.cod_count_receipt c WHERE c.request_id=r.id))
+                """, Boolean.class, environment, scope.request().id(), scope.courierId(),
+                scope.shift().id(), scope.shift().version());
+        if (!Boolean.TRUE.equals(matched)) throw unavailable();
+    }
+
+    private void requireOwnClose(CashierShift before, CashierShift after, UUID key) {
+        var next = new Reference(before.shift().id(), Math.incrementExact(before.shift().version()));
+        if (!new CashierShift(next, before.assignment(), before.stationId(), before.cashierId(),
+                before.start(), before.end(), false).equals(after)) throw unavailable();
+        var matched = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM finance.cod_cashier_shift_revision
+                 WHERE environment=? AND shift_id=? AND revision=? AND actor_id=? AND original_key=?
+                   AND xmin=pg_catalog.pg_current_xact_id_if_assigned()::xid)
+                """, Boolean.class, environment, next.id(), next.version(), before.cashierId(), key);
+        if (!Boolean.TRUE.equals(matched)) throw unavailable();
+    }
+
+    private static IllegalStateException unavailable() {
+        return new IllegalStateException("COD_SHIFT_UNAVAILABLE");
+    }
+}
