@@ -10,7 +10,7 @@ Workflow: Collected→submitted→Cashier kiểm nhận; shortage giữ nghĩa v
 
 Hard minimum contracts: L011, L018. Consumer/soft: L015. Hard là dependency chức năng tối thiểu đã chứng minh, không buộc cả spec upstream accepted. Soft không cho phép fake missing facts.
 
-Blockers trước first use: DEC-19; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
+Áp dụng [DEC-19 LOCAL/TEST](../019-cod-reconciliation-merchant-settlement/spec.md#dec19-settlement) cho nộp quỹ và chênh lệch. Giữ các điều kiện D-V3-04 còn lại. [Decision register](../../docs/reconciliation/v3/decisions.md).
 
 ### Thu hộ Business bằng tiền mặt mô phỏng
 
