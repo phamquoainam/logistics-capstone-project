@@ -75,7 +75,41 @@ const result = {
 };
 let opened = 0;
 let recovered = 0;
+const closing = { originalKey: id(90), cashierId: shift.cashierId, desk: closedDesk };
 const journal: CashierJournalSource = {
+  closing: scenario?.startsWith('journal-end-') ? {
+    mode: scenario?.startsWith('journal-end-resume') ? 'recover' : 'ready',
+    scope: scenario === 'journal-end-stale' ? { ...shift, sessionVersion: 'old' } : shift,
+    originalKey: closing.originalKey,
+    async review() {
+      if (scenario === 'journal-end-offline') throw Error('OFFLINE');
+      if (scenario === 'journal-end-denied') return 'denied';
+      return {
+        scope: shift, originalKey: closing.originalKey,
+        totals: scenario === 'journal-end-new' ? { ...totals, declaredVnd: 500000 } : totals,
+        pending: [
+          { collectionId: id(7), holder: 'COURIER', dueVnd: 100001 },
+          { collectionId: scenario === 'journal-end-duplicate' ? id(7) : id(8), holder: 'UNKNOWN', dueVnd: 125000 },
+        ],
+        async close() {
+          document.body.dataset.closes = String(++writes);
+          if (scenario === 'journal-end-loss' || scenario === 'journal-end-rotate') throw Error('LOST');
+          if (scenario === 'journal-end-expired') return 'expired';
+          return closing;
+        },
+      };
+    },
+    async recover() {
+      document.body.dataset.recovered = String(++reads);
+      if (reads === 1) return { ...closing, desk: shift.desk };
+      if (reads === 2) return { ...closing, originalKey: id(91) };
+      return closing;
+    },
+    async refresh() {
+      if (scenario === 'journal-end-refresh') throw Error('OFFLINE');
+      document.body.dataset.refreshed = 'yes';
+    },
+  } : undefined,
   opening: scenario?.startsWith('journal-open-') ? {
     mode: scenario === 'journal-open-resume' ? 'recover' : 'ready',
     scope: scenario === 'journal-open-stale' ? { ...shift, sessionVersion: 'old' } : shift,
@@ -126,14 +160,16 @@ function Fixture() {
   const [retry, setRetry] = useState(false);
   return <div className="iw-app"><div className="iw-content"><main className="iw-main">
     {scenario?.startsWith('journal') ? <CashierJournal
-      scope={shift.state === 'CLOSED' || (scenario === 'journal-close' && version === 3)
+      scope={shift.state === 'CLOSED' || scenario === 'journal-end-resume-closed' || (scenario === 'journal-close' && version === 3)
         ? { ...shift, desk: closedDesk, state: 'CLOSED', canCount: version !== 3 } : shift}
-      source={scenario === 'journal-open-rotate' && version === 3 && journal.opening
+      source={scenario === 'journal-end-rotate' && version === 3 && journal.closing
+        ? { ...journal, closing: { ...journal.closing, originalKey: id(91) } }
+        : scenario === 'journal-open-rotate' && version === 3 && journal.opening
         ? { ...journal, opening: { ...journal.opening, originalKey: id(32) } } : journal} />
       : <CashierCountSheet view={scenario === 'offline' && !retry
       ? { status: 'unavailable', reload: () => setRetry(true) } : ready} />}
     {scenario === 'journal-close' && <button onClick={() => change(3)}>Đóng ca từ phiên khác</button>}
-    {scenario === 'journal-open-rotate' && <button onClick={() => change(version === 3 ? 2 : 3)}>Đổi khóa thử</button>}
+    {(scenario === 'journal-open-rotate' || scenario === 'journal-end-rotate') && <button onClick={() => change(version === 3 ? 2 : 3)}>Đổi khóa thử</button>}
     {scenario === 'replace' && <button onClick={() => change(3)}>Đổi phiên bản ca</button>}
   </main></div></div>;
 }

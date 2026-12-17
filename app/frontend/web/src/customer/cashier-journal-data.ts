@@ -57,7 +57,7 @@ export function usableScope(scope: CashierScope) {
   } catch { return false; }
 }
 
-function deskKey(desk: ShiftDesk) {
+export function deskKey(desk: ShiftDesk) {
   return JSON.stringify([desk?.stationId, desk?.shift?.id, desk?.shift?.version, desk?.assignment?.id,
     desk?.assignment?.version, desk?.start, desk?.end]);
 }

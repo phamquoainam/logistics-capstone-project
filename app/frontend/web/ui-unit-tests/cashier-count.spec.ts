@@ -319,3 +319,84 @@ test('Tải sổ lỗi chỉ cho tải lại, không mở ca lần nữa', async
   await expect(page.locator('body')).toHaveAttribute('data-opens', '1');
   await expect(page.getByRole('button', { name: 'Mở ca' })).toHaveCount(0);
 });
+
+const prepareClose = (page: Page) => page.getByRole('button', { name: 'Xem trước khi đóng ca' });
+const confirmClose = (page: Page) => page.getByRole('button', { name: 'Xác nhận đóng ca' });
+const lookupClose = (page: Page) => page.getByRole('button', { name: 'Tra cứu đóng ca' });
+
+test('Đóng ca đối chiếu cả sổ khi đang lọc, phân biệt khoản chờ và chênh lệch', async ({ page }) => {
+  await openSheet(page, 'journal-end-ok');
+  await page.getByRole('combobox').selectOption('MATCHED');
+  await page.getByRole('button', { name: 'Áp dụng' }).click();
+  await expect(page.getByText('Không có đề nghị phù hợp với bộ lọc.')).toBeVisible();
+  await prepareClose(page).click();
+  await expect(page.getByRole('region', { name: 'Tổng toàn ca' })).toContainText('450.002');
+  await expect(page.getByRole('table')).toContainText('Người giao hàng');
+  await expect(page.getByRole('table')).toContainText('Chưa xác định');
+  await expect(page.locator('body')).not.toHaveAttribute('data-closes', '1');
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole('button', { name: 'Quay lại sổ ca' }).click();
+  await expect(page.getByRole('combobox')).toHaveValue('MATCHED');
+  await prepareClose(page).click();
+  await confirmClose(page).click();
+  await expect(page.getByRole('status')).toContainText('Đã đóng ca');
+  await page.getByRole('button', { name: 'Xem lịch sử ca' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-refreshed', 'yes');
+  await expect(page.locator('body')).toHaveAttribute('data-closes', '1');
+  await expect(confirmClose(page)).toHaveCount(0);
+});
+
+test('Mất phản hồi hoặc khôi phục sau tải lại chỉ tra lệnh đóng gốc và đúng phiên bản', async ({ page }) => {
+  for (const mode of ['loss', 'resume', 'resume-closed']) {
+    await openSheet(page, 'journal-end-' + mode);
+    if (mode === 'loss') {
+      await prepareClose(page).click();
+      await confirmClose(page).click();
+    } else await expect(page.locator('body')).not.toHaveAttribute('data-listed', 'yes');
+    for (let i = 1; i <= 3; i++) {
+      await expect(confirmClose(page)).toHaveCount(0);
+      await lookupClose(page).click();
+      await expect(page.locator('body')).toHaveAttribute('data-recovered', String(i));
+    }
+    await expect(page.getByRole('status')).toContainText('Đã đóng ca');
+    expect(await page.locator('body').getAttribute('data-closes')).toBe(mode === 'loss' ? '1' : null);
+  }
+});
+
+test('Thiếu quyền, sai phiên, dữ liệu thay đổi hoặc mất nguồn đều chặn đóng ca', async ({ page }) => {
+  for (const mode of ['stale', 'duplicate', 'new', 'offline', 'denied', 'expired']) {
+    await openSheet(page, 'journal-end-' + mode);
+    if (mode === 'stale') {
+      await expect(page.getByRole('table')).toBeVisible();
+      await expect(prepareClose(page)).toHaveCount(0);
+      continue;
+    }
+    await prepareClose(page).click();
+    if (mode === 'expired') await confirmClose(page).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(confirmClose(page)).toHaveCount(0);
+    if (mode === 'denied' || mode === 'expired') {
+      await expect(page.locator('body')).not.toContainText('Trạm Bình Minh');
+      await expect(page.getByRole('button')).toHaveCount(0);
+    } else await expect(page.locator('body')).not.toHaveAttribute('data-closes', '1');
+  }
+});
+
+test('Không thay khóa khi mất phản hồi hay gửi lại lệnh khi lịch sử chưa tải được', async ({ page }) => {
+  for (const mode of ['rotate', 'refresh']) {
+    await openSheet(page, 'journal-end-' + mode);
+    await prepareClose(page).click();
+    await confirmClose(page).click();
+    if (mode === 'rotate') {
+      await lookupClose(page).waitFor();
+      await page.getByRole('button', { name: 'Đổi khóa thử' }).click();
+      await expect(lookupClose(page)).toHaveCount(0);
+      await page.getByRole('button', { name: 'Đổi khóa thử' }).click();
+      await expect(lookupClose(page)).toBeVisible();
+    } else await page.getByRole('button', { name: 'Xem lịch sử ca' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.locator('body')).toHaveAttribute('data-closes', '1');
+    await expect(confirmClose(page)).toHaveCount(0);
+  }
+});

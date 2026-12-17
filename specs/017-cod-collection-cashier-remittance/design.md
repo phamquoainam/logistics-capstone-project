@@ -441,6 +441,18 @@ phân công trước khi trả và trước commit. Chỉ chấp nhận ASSIGN h
 trên V96.1. Mở thành công phải tải lại qua `current`. Không tái dùng phiên bản
 chờ mở cho sổ ca, nộp hoặc đếm.
 
+[CashierClosing](../../app/frontend/web/src/customer/CashierClosing.tsx) mở từ sổ ca
+khi nguồn cấp thao tác đóng đúng phân công. Trước xác nhận, đối chiếu tổng của
+toàn ca, từng khoản chờ và người giữ tiền với dữ liệu máy chủ. Bỏ qua bộ lọc
+danh sách. Nếu tổng đã thay đổi thì tải lại sổ. Chỉ máy chủ được xác thực và
+lưu kết quả đóng ca. Không gửi số tiền trên giao diện làm căn cứ ghi.
+
+Adapter phải lưu liên kết ca, thu ngân và khóa lệnh trước khi gửi. Khi kết quả
+chưa rõ, kể cả sau khi tải lại, chỉ tra lệnh gốc qua `recoverClosing` theo quyền
+hiện hành. Chỉ nhận đúng phiên bản đóng liền sau phiên bản đã đối chiếu. Lỗi
+tải lịch sử chỉ cho tải lại lịch sử. Đây là giao diện SOURCE/TEST cô lập,
+chưa kích hoạt endpoint hay cấp quyền thao tác.
+
 [CashierOpening](../../app/frontend/web/src/customer/CashierOpening.tsx) dùng nguồn nội bộ
 của sổ ca. Chỉ hiển thị thao tác khi nguồn cấp lệnh cho đúng phiên và phân công.
 Adapter phải lưu liên kết khóa gốc trước gửi và chỉ cấp tra cứu khi chưa rõ kết quả.

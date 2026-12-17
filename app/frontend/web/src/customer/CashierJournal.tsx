@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
+import CashierClosing, { admitted, type Closing } from './CashierClosing';
 import CashierOpening, { type Opening } from './CashierOpening';
 import CashierCountSheet, { type CashierCountActions } from './CashierCountSheet';
 import type { CashDesk } from './cashier-count-data';
@@ -14,6 +15,7 @@ export type CashierJournalSource = Readonly<{
   pending: (id: string) => Promise<CashDesk | Failure>;
   actions: CashierCountActions;
   opening?: Opening;
+  closing?: Closing;
 }>;
 type Props = { scope: CashierScope; source: CashierJournalSource };
 const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
@@ -51,6 +53,8 @@ export default function CashierJournal({ scope, source }: Props) {
 }
 
 function Journal({ scope, source }: Props) {
+  const [closingKey, setClosingKey] = useState(source.closing?.mode === 'recover' ? source.closing.originalKey : undefined);
+  const closing = closingKey !== undefined || source.closing?.mode === 'recover';
   const [query, setQuery] = useState(initial);
   const [pages, setPages] = useState<(string | null)[]>([]);
   const [courier, setCourier] = useState('');
@@ -64,6 +68,7 @@ function Journal({ scope, source }: Props) {
 
   const currentAdapter = useEffectEvent(() => ({ scope, source }));
   useEffect(() => {
+    if (closing) return;
     const { scope, source } = currentAdapter();
     let current = true;
     async function load() {
@@ -83,7 +88,7 @@ function Journal({ scope, source }: Props) {
     }
     void load();
     return () => { current = false; };
-  }, [query, selected]);
+  }, [query, selected, closing]);
 
   function show(next: JournalQuery, history: (string | null)[]) {
     setData(null);
@@ -93,6 +98,21 @@ function Journal({ scope, source }: Props) {
     setFilter(next.filter);
     setCourier(next.courier ?? '');
     setInvalid(false);
+  }
+  if (closing) {
+    const command = source.closing;
+    const valid = command && admitted(scope, command) && command.originalKey === closingKey;
+    const totals = data && typeof data === 'object' && 'totals' in data ? data.totals : undefined;
+    return <CashierClosing command={valid ? command : undefined} totals={totals} back={() => {
+      show({ ...query, after: null }, []);
+      setClosingKey(undefined);
+    }}>
+      <header><div><p className="cc-context">{scope.stationName} · Thu ngân · Tiền mặt mô phỏng</p>
+        <h1>Đối chiếu trước khi đóng ca</h1></div>
+        <strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong>
+      </header>
+      {totals && <ShiftTotals totals={totals} />}
+    </CashierClosing>;
   }
   if (data === 'denied' || data === 'expired') return <CashierCountSheet view={{ status: data }} />;
   if (typeof data === 'string') return <div>
@@ -110,6 +130,11 @@ function Journal({ scope, source }: Props) {
         <h1>Đề nghị nộp COD</h1></div>
       <div>{scope.state === 'CLOSED' ? 'Ca đã đóng · Chỉ xem lịch sử' : 'Ca đang mở'}<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
     </header>
+    {data && scope.state === 'OPEN' && admitted(scope, source.closing) && <div className="fc-actions">
+      <button className="ap-secondary" type="button" onClick={() => setClosingKey(source.closing?.originalKey)}>
+        Xem trước khi đóng ca
+      </button>
+    </div>}
     {data && <ShiftTotals totals={data.totals} />}
     <div className="cc-journal">
       <form className="fc-filters" onSubmit={event => {
