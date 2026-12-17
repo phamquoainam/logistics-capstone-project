@@ -241,6 +241,33 @@ SOURCE/TEST với HTTP mô phỏng. Chưa bật UI thu tiền. Còn cần phân 
 dữ liệu máy chủ, khôi phục sau restart, Android HTTPS và PostgreSQL cùng lô với FIN-03.
 Không thay đổi phạm vi M4 non-COD.
 
+### 7.8. Đối chiếu COD sau khi khởi động lại
+
+Triết · 17/12 · LOCAL/TEST SOURCE/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+với [hợp đồng của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7795627648).
+Chỉ Android debug với `EXPO_PUBLIC_COURIER_COD_RECEIPTS=1` mới truyền
+[kho lệnh gốc](../../../app/frontend/mobile/src/platform/secure-storage/courierCodJournal.ts)
+cho [dịch vụ](../../../app/frontend/mobile/src/features/delivery/courierDeliveryAssignmentService.ts).
+Mặc định tắt. Cờ này không hiển thị nút thu, không cấp quyền và không mở target.
+
+- Trước POST, GET trực tuyến và so khớp nghĩa vụ, phân công, số tiền, từng kiện và POD.
+  Lưu đúng nội dung lệnh, mã phân công, Shipment cùng hai header nghiệp vụ.
+  SQLite chỉ giữ mã phân vùng và bản mã xác thực bằng khóa thiết bị theo origin,
+  Courier và Station. Tách tệp, bảng và khóa khỏi SCAN Pickup. Không lưu token hoặc ảnh.
+- Sau restart, `recoverStoredCod` chỉ gửi tới `/cod/receipt` theo yêu cầu, có kiểm lại phiên.
+  Nếu phân công đã đóng, chỉ tra khi xác định được đúng một lệnh hoặc có mã Shipment
+  cụ thể. Không tự chọn giữa nhiều đơn. Chỉ xóa lệnh khớp. Mất khóa, bản ghi,
+  phản hồi hoặc quyền không cho phép tự thu lại. Không có chế độ thu ngoại tuyến.
+- Jest 471/471 trên 20 bộ, TypeScript và ESLint toàn Mobile đạt. SQLite và AES-GCM
+  chạy trên Node với cầu nối Expo và kho khóa mô phỏng. SHA-256 log
+  `9F5B9CFC4CB73A2063BE0CD7A3204AEFD7075C6539C9D0ED3481B1C435DD5114`. Hermes Android debug
+  `2DD0F663B257DD8E86D1714BC0DB2AAC86048F05A01949B030420BAFC132A247`.
+- Kiểm chéo riêng 10/10 Java gồm lệnh Mobile đi qua parser của Nam, Mobile đọc
+  phản hồi trước và sau POD cùng biên nhận Java. Dùng dữ liệu thử và lớp HTTP
+  trong bộ nhớ. SHA-256 log Java `8713716BBE51AD666A063904EAED53E5D6A18103511110355DB28D6C0E963080`.
+  Còn [phân loại trước POD](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7795791158),
+  giao diện, xác minh keystore sau khi tắt tiến trình, HTTPS và PG18 cùng lô với FIN-03.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

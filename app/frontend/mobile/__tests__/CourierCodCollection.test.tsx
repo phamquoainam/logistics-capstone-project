@@ -1,4 +1,7 @@
+import { mockDb, mockKeys } from '../test-support/encryptedSqlite';
+import { courierCodJournal } from '../src/platform/secure-storage/courierCodJournal';
 import React from 'react';
+import type { CodReceiptStore } from '../src/features/delivery/courierCodReceiptStore';
 import { AppState } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { CourierDeliveryCompletionPanel } from '../src/features/delivery/CourierDeliveryCompletionPanel';
@@ -237,7 +240,11 @@ function wire() {
   return { read, submit, detail, headers, receipt, details, release };
 }
 
-function recovery() {
+function testStore(): CodReceiptStore {
+  return { reserve: jest.fn(async () => {}), clearMatched: jest.fn(async () => {}), find: jest.fn(async () => null) };
+}
+
+function recovery(store = testStore()) {
   const { receipt, submit } = wire();
   const original = submit();
   const origin = 'https://courier.example.test';
@@ -257,7 +264,7 @@ function recovery() {
     getSnapshot: () => snapshot,
     subscribe: listener => { publish = listener; return () => {}; },
     runAuthenticated: async <T,>(request: (token: string) => Promise<T>) => request('native'),
-  });
+  }, store);
   return { lookup, receipt, url, fetchImpl, response, service, snapshot, publish: () => publish(snapshot) };
 }
 
@@ -522,8 +529,8 @@ it('rejects altered receipts, impossible UTC, private fields and foreign reader 
   expect(() => parse(receipt, 'no-store', courierId, id(72))).toThrow();
 });
 
-function mobileCod() {
-  const base = recovery();
+function mobileCod(store = testStore()) {
+  const base = recovery(store);
   const { release, details, detail } = wire();
   const selected = { ...reference, shipmentId, parcelId: details[0].parcelId };
   const query = { origin: base.lookup.origin, selected, release, details };
@@ -560,29 +567,32 @@ it('rejects cross-shipment reads, changed authority, incomplete sets, weak ETags
 });
 
 it('posts the eight-field original without query once and binds the compact receipt', async () => {
-  const { service, fetchImpl, collect, lookup, response, receipt } = mobileCod();
+  const { service, fetchImpl, collect, lookup, response, receipt, query, amount } = mobileCod();
+  fetchImpl.mockResolvedValueOnce(amount());
   fetchImpl.mockResolvedValueOnce({ ...response(), url: collect } as Response);
-  await expect(service.collectCod(lookup)).resolves.toMatchObject({ state: 'MATCHED', collectionId: receipt.collectionId });
+  await expect(service.collectCod(lookup, query)).resolves.toMatchObject({ state: 'MATCHED', collectionId: receipt.collectionId });
   expect(fetchImpl).toHaveBeenCalledWith(collect, { method: 'POST', credentials: 'omit', redirect: 'error',
     headers: { Accept: 'application/json', Authorization: 'Bearer native', 'Cache-Control': 'no-store',
       'Content-Type': 'application/json', ...lookup.original.request.headers }, body: lookup.original.request.body });
-  await expect(service.collectCod(lookup)).rejects.toThrow('COD_RECEIPT_REQUIRED');
-  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  await expect(service.collectCod(lookup, query)).rejects.toThrow('COD_RECEIPT_REQUIRED');
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
 });
 
 it('preserves the original after a lost POST response and allows only receipt recovery', async () => {
-  const { service, fetchImpl, collect, lookup, url } = mobileCod();
+  const { service, fetchImpl, collect, lookup, url, get, query, amount } = mobileCod();
+  fetchImpl.mockResolvedValueOnce(amount());
   fetchImpl.mockRejectedValueOnce(new Error('lost'));
-  await expect(service.collectCod(lookup)).rejects.toThrow('SOURCE_UNAVAILABLE');
+  await expect(service.collectCod(lookup, query)).rejects.toThrow('SOURCE_UNAVAILABLE');
   const other = wire().submit(id(72));
-  await expect(service.collectCod({ ...lookup, requested: other.intent, original: other })).rejects.toThrow('COD_RECEIPT_REQUIRED');
+  await expect(service.collectCod({ ...lookup, requested: other.intent, original: other }, query)).rejects.toThrow('COD_RECEIPT_REQUIRED');
   await expect(service.recoverCodReceipt(lookup)).resolves.toMatchObject({ state: 'MATCHED' });
-  expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([collect, url]);
-  for (const [, init] of fetchImpl.mock.calls) expect(init.body).toBe(lookup.original.request.body);
+  expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([get, collect, url]);
+  for (const [, init] of fetchImpl.mock.calls.slice(1)) expect(init.body).toBe(lookup.original.request.body);
 });
 
 it('does not resubmit after a 401 refresh or overlapping confirmation', async () => {
-  const { lookup, fetchImpl, snapshot, response, collect } = mobileCod();
+  const { lookup, fetchImpl, snapshot, response, collect, query, amount } = mobileCod();
+  fetchImpl.mockResolvedValueOnce(amount());
   const api = createCourierNativeApiClient({ baseUrl: lookup.origin, fetchImpl: fetchImpl as typeof fetch });
   fetchImpl.mockResolvedValueOnce({ ...response(401), url: collect } as Response);
   const session = {
@@ -595,20 +605,160 @@ it('does not resubmit after a 401 refresh or overlapping confirmation', async ()
       }
     },
   };
-  const service = new CourierDeliveryAssignmentService(api, session);
-  const attempts = await Promise.allSettled([service.collectCod(lookup), service.collectCod(lookup)]);
+  const service = new CourierDeliveryAssignmentService(api, session, testStore());
+  const attempts = await Promise.allSettled([service.collectCod(lookup, query), service.collectCod(lookup, query)]);
   for (const result of attempts) expect(result).toMatchObject({ status: 'rejected', reason: { code: 'COD_RECEIPT_REQUIRED' } });
-  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
 });
 
 it('drops a late collection receipt after station revocation and denies the next read', async () => {
-  const { service, lookup, fetchImpl, snapshot, publish, response, collect, query } = mobileCod();
+  const { service, lookup, fetchImpl, snapshot, publish, response, collect, query, amount } = mobileCod();
+  fetchImpl.mockResolvedValueOnce(amount());
   fetchImpl.mockImplementationOnce(async () => {
     snapshot.sites = [];
     publish();
     return { ...response(), url: collect } as Response;
   });
-  await expect(service.collectCod(lookup)).rejects.toThrow('SESSION_CHANGED');
+  await expect(service.collectCod(lookup, query)).rejects.toThrow('SESSION_CHANGED');
   await expect(service.codDetail(query)).rejects.toThrow('COD_CONTEXT_CHANGED');
-  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+describe('online collection with device-bound receipt recovery', () => {
+  const owner = { courierId, siteId, origin: 'https://courier.example.test' };
+  const dump = () => JSON.stringify(mockDb.prepare('SELECT * FROM originals').all());
+  afterEach(() => { mockDb.exec('DROP TABLE IF EXISTS originals'); mockKeys.clear(); });
+  afterAll(() => mockDb.close());
+
+  it('commits the encrypted original before POST, then reads only that receipt after restart', async () => {
+    const before = mobileCod(courierCodJournal);
+    const original = before.lookup.original.request;
+    before.fetchImpl.mockResolvedValueOnce(before.amount()).mockImplementationOnce(async () => {
+      expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(original);
+      throw new Error('lost');
+    });
+    await expect(before.service.collectCod(before.lookup, before.query)).rejects.toThrow('SOURCE_UNAVAILABLE');
+    expect(before.fetchImpl.mock.calls.map(([path]) => path)).toEqual([before.get, before.collect]);
+    for (const text of [key, courierId, siteId, shipmentId, original.body, 'native', '125000', owner.origin])
+      expect(dump()).not.toContain(text);
+    before.service.dispose();
+    const next = mobileCod(courierCodJournal);
+    await expect(next.service.collectCod(next.lookup, next.query)).rejects.toThrow('COD_RECEIPT_REQUIRED');
+    expect(next.fetchImpl).not.toHaveBeenCalled();
+    next.fetchImpl.mockResolvedValueOnce(next.response(404));
+    await expect(next.service.recoverStoredCod(owner, shipmentId)).rejects.toMatchObject({ status: 404 });
+    expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(original);
+    // After restart the released assignment may no longer be listed.
+    await expect(next.service.recoverStoredCod(owner)).resolves.toMatchObject({ state: 'MATCHED' });
+    for (const [path, init] of next.fetchImpl.mock.calls) {
+      expect(path).toBe(next.url);
+      expect(init.body).toBe(original.body);
+      expect(init.headers).toMatchObject(original.headers);
+    }
+    expect(await courierCodJournal.find(owner, shipmentId)).toBeNull();
+  });
+
+  it('does not choose between two unresolved shipments on behalf of the Courier', async () => {
+    const { service, lookup, fetchImpl } = mobileCod(courierCodJournal);
+    await courierCodJournal.reserve(owner, lookup.original.request);
+    await courierCodJournal.reserve(owner, { ...wire().submit(id(71)).request, shipmentId: id(72) });
+    await expect(service.recoverStoredCod(owner)).resolves.toEqual({ state: 'UNVERIFIED' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('keeps a mismatched receipt and rechecks the current Station before any lookup', async () => {
+    const { service, fetchImpl, response, receipt, lookup, snapshot, publish } = mobileCod(courierCodJournal);
+    await courierCodJournal.reserve(owner, lookup.original.request);
+    fetchImpl.mockResolvedValueOnce(response(200, 'no-store', { ...receipt, receivedVnd: 9 }));
+    await expect(service.recoverStoredCod(owner, shipmentId)).rejects.toThrow('INVALID_RESPONSE');
+    snapshot.sites = [];
+    publish();
+    await expect(service.recoverStoredCod(owner, shipmentId)).rejects.toThrow('COD_CONTEXT_CHANGED');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(lookup.original.request);
+  });
+
+  it('isolates partitions and rejects loss of the key or a change to ciphertext', async () => {
+    const original = wire().submit().request;
+    await courierCodJournal.reserve(owner, original);
+    const secret = new Map(mockKeys);
+    for (const changed of [{ courierId: id(33) }, { siteId: id(34) }, { origin: 'https://other.example.test' }])
+      expect(await courierCodJournal.find({ ...owner, ...changed }, shipmentId)).toBeNull();
+    mockKeys.clear();
+    await expect(courierCodJournal.find(owner, shipmentId)).rejects.toThrow('COD_STORAGE_UNAVAILABLE');
+    for (const [k, v] of secret) mockKeys.set(k, v);
+    expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(original);
+    mockDb.exec("UPDATE originals SET sealed=(CASE substr(sealed,1,1) WHEN 'A' THEN 'B' ELSE 'A' END)||substr(sealed,2)");
+    await expect(courierCodJournal.find(owner, shipmentId)).rejects.toThrow('COD_STORAGE_UNAVAILABLE');
+  });
+
+  it('allows one durable reservation per shipment and never clears a different key', async () => {
+    const first = wire().submit().request, second = wire().submit(id(70)).request;
+    const results = await Promise.allSettled([first, second].map(request => courierCodJournal.reserve(owner, request)));
+    expect(results.map(r => r.status)).toEqual(['fulfilled', 'rejected']);
+    await expect(courierCodJournal.clearMatched(owner, second)).rejects.toThrow('COD_RECEIPT_REQUIRED');
+    expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(first);
+  });
+
+  it('does not disclose a match to another session during journal cleanup', async () => {
+    const store = { ...courierCodJournal };
+    const { service, lookup, query, fetchImpl, amount, snapshot, publish, collect, response } = mobileCod(store);
+    store.clearMatched = async (scope, request) => {
+      await courierCodJournal.clearMatched(scope, request);
+      snapshot.sites = [];
+      publish();
+    };
+    fetchImpl.mockResolvedValueOnce(amount()).mockResolvedValueOnce({ ...response(), url: collect } as Response);
+    await expect(service.collectCod(lookup, query)).rejects.toThrow('SESSION_CHANGED');
+    expect(await courierCodJournal.find(owner, shipmentId)).toBeNull();
+  });
+
+  it('denies the wrong origin before touching storage and refuses collection without the store', async () => {
+    const { service, fetchImpl, lookup, query, snapshot } = mobileCod(courierCodJournal);
+    await expect(service.recoverStoredCod({ ...owner, origin: 'https://other.example.test' }, shipmentId))
+      .rejects.toThrow('COD_CONTEXT_CHANGED');
+    const api = createCourierNativeApiClient({ baseUrl: owner.origin, fetchImpl: fetchImpl as typeof fetch });
+    const disabled = new CourierDeliveryAssignmentService(api, {
+      getSnapshot: () => snapshot, subscribe: () => () => {},
+      runAuthenticated: async <T,>(request: (token: string) => Promise<T>) => request('native'),
+    });
+    await expect(disabled.collectCod(lookup, query)).rejects.toThrow('SOURCE_UNAVAILABLE');
+    expect(mockKeys.size).toBe(0);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('does not treat missing SQLite state with a retained device key as an empty partition', async () => {
+    await courierCodJournal.reserve(owner, wire().submit().request);
+    mockDb.exec('DELETE FROM originals');
+    const { service, lookup, query, fetchImpl } = mobileCod(courierCodJournal);
+    await expect(service.collectCod(lookup, query)).rejects.toThrow('COD_STORAGE_UNAVAILABLE');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(dump()).toBe('[]');
+  });
+
+  it('keeps an original if scope changes after the write and before transmission', async () => {
+    const store = { ...courierCodJournal };
+    const { service, lookup, query, fetchImpl, amount, snapshot, publish, get } = mobileCod(store);
+    store.reserve = async (scope, request) => {
+      await courierCodJournal.reserve(scope, request);
+      snapshot.sites = [];
+      publish();
+    };
+    fetchImpl.mockResolvedValueOnce(amount());
+    await expect(service.collectCod(lookup, query)).rejects.toThrow('COD_CONTEXT_CHANGED');
+    expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([get]);
+    expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(lookup.original.request);
+  });
+
+  it('requires a fresh online amount, complete evidence and a successful journal write', async () => {
+    const { lookup, service, query, amount, detail, fetchImpl, get } = mobileCod(courierCodJournal);
+    fetchImpl.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(amount({ ...detail, expectedVnd: 55 }));
+    await expect(service.collectCod(lookup, query)).rejects.toThrow('SOURCE_UNAVAILABLE');
+    await expect(service.collectCod(lookup, query)).rejects.toThrow('COD_CONTEXT_CHANGED');
+    expect(await courierCodJournal.find(owner, shipmentId)).toBeNull();
+    fetchImpl.mockResolvedValueOnce(amount());
+    mockDb.exec("CREATE TRIGGER fail_write BEFORE UPDATE ON originals BEGIN SELECT RAISE(ABORT, 'blocked'); END");
+    await expect(service.collectCod(lookup, query)).rejects.toThrow('COD_STORAGE_UNAVAILABLE');
+    expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([get, get, get]);
+  });
 });

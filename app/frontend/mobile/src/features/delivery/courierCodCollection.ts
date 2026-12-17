@@ -267,13 +267,57 @@ export function parseCourierCodReceipt(value: unknown, headers: ResponseHeaders,
   requireFact(facts.courierId === actor && facts.siteId === station);
   if (!submission || !matchesOriginal(requested, submission))
     return { state: 'UNVERIFIED' as const };
+  return parseOriginalCodReceipt(value, headers, submission.request);
+}
+
+export function matchesCodDetail(saved: CourierCodLookup, detail: ReturnType<typeof parseCourierCodDetail>) {
+  return detail.state === 'POD_BOUND' && sameFacts(saved.requested.facts,
+    withEvidence(loadBinding(detail.pending), detail.pending.evidence));
+}
+
+type OriginalRequest = ReturnType<typeof originalCodRequest>;
+
+// Validate the closed wire format again after decryption. Never construct an assignment,
+// movement, local financial state or new command from a stored receipt lookup.
+export function codWireBinding(request: OriginalRequest) {
+  try {
+    const { assignmentId, shipmentId, headers, body } = request;
+    const key = headers['Idempotency-Key'], version = headers['If-Match'];
+    requireFact(deliveryUuid(assignmentId) && deliveryUuid(shipmentId) && deliveryUuid(key)
+      && typeof version === 'string' && /^"[1-9][0-9]*"$/.test(version)
+      && releaseVersion(Number(version.slice(1, -1))) && typeof body === 'string' && body.length <= 65536);
+    const { assignmentVersion, obligationId, attemptId, attemptVersion, receivedVnd, delivered,
+      cashConfirmed, pods } = JSON.parse(body);
+    requireFact(releaseVersion(assignmentVersion) && deliveryUuid(obligationId)
+      && deliveryUuid(attemptId) && releaseVersion(attemptVersion)
+      && delivered === true && cashConfirmed === true && Array.isArray(pods) && pods.length > 0);
+    amount({ currency: 'VND', minorUnits: receivedVnd });
+    const parcelIds = new Set<string>(), podIds = new Set<string>();
+    const exact = pods.map(({ parcelId, podId }) => {
+      requireFact(deliveryUuid(parcelId) && deliveryUuid(podId) && !parcelIds.has(parcelId) && !podIds.has(podId));
+      parcelIds.add(parcelId);
+      podIds.add(podId);
+      return { parcelId, podId };
+    });
+    requireFact(body === JSON.stringify({ assignmentVersion, obligationId, attemptId, attemptVersion,
+      receivedVnd, delivered, cashConfirmed, pods: exact }));
+    const original = Object.freeze({ assignmentId, shipmentId,
+      headers: Object.freeze({ 'Idempotency-Key': key, 'If-Match': version }), body });
+    return { original, assignmentVersion, obligationId, obligationVersion: Number(version.slice(1, -1)),
+      attemptId, attemptVersion, receivedVnd, podIds, key };
+  } catch { throw new Error('COD_EVIDENCE_INVALID'); }
+}
+
+export function parseOriginalCodReceipt(value: unknown, headers: ResponseHeaders, request: OriginalRequest) {
+  const saved = codWireBinding(request);
   responseFields(value, headers, [...commonFields, 'collectionId', 'collectedAt', 'receivedVnd']);
   const { collectionId, collectedAt } = value;
-  requireFact(value.assignmentId === facts.assignment.id && value.assignmentVersion === facts.assignment.version
-    && value.shipmentId === facts.shipmentId && value.obligationId === facts.obligation.id
-    && value.obligationVersion === facts.obligation.version && value.attemptId === facts.attempt.id
-    && value.attemptVersion === facts.attempt.version && value.receivedVnd === facts.expected
+  requireFact(value.assignmentId === saved.original.assignmentId && value.assignmentVersion === saved.assignmentVersion
+    && value.shipmentId === saved.original.shipmentId && value.obligationId === saved.obligationId
+    && value.obligationVersion === saved.obligationVersion && value.attemptId === saved.attemptId
+    && value.attemptVersion === saved.attemptVersion && value.receivedVnd === saved.receivedVnd
     && value.currency === 'VND' && value.method === 'SIMULATED_CASH'
-    && validCollectionIdentity(collectionId, requested) && completionInstant(collectedAt));
+    && deliveryUuid(collectionId) && collectionId !== saved.key && collectionId !== saved.attemptId
+    && !saved.podIds.has(collectionId) && completionInstant(collectedAt));
   return Object.freeze({ state: 'MATCHED' as const, collectionId, collectedAt });
 }

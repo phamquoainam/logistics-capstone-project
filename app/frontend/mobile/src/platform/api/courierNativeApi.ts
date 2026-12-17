@@ -1,5 +1,6 @@
 import { courierOrigin } from './courierOrigin';
-import { originalCodRequest, parseCourierCodDetail, parseCourierCodReceipt, type CourierCodLookup } from '../../features/delivery/courierCodCollection';
+import { codWireBinding, parseOriginalCodReceipt, originalCodRequest, parseCourierCodDetail, type parseCourierCodReceipt, type CourierCodLookup } from '../../features/delivery/courierCodCollection';
+import type { CodOriginal } from '../../features/delivery/courierCodReceiptStore';
 import { parseCourierIncidentContextPage, type CourierIncidentContextPage } from '../../features/incidents/courierIncidentContexts';
 import { incidentVersion, validIncidentInput, parseCourierIncidentHistory, parseCourierIncidentResult,
   type CourierIncidentInput, type CourierIncidentHistory, type CourierIncidentResult } from '../../features/incidents/courierLinehaulIncidents';
@@ -286,6 +287,8 @@ export type CourierCodQuery = Readonly<{
 }>;
 
 export interface CourierNativeApiClient {
+  recoverStoredCodReceipt?(accessToken: string, origin: string, request: CodOriginal):
+    Promise<ReturnType<typeof parseOriginalCodReceipt>>;
   getCourierCodDetail?(accessToken: string, query: CourierCodQuery, actor: string, station: string):
     Promise<{ body: unknown; headers: { cacheControl: string; etag: string | null }; state: 'AWAITING_POD' | 'POD_BOUND' }>;
   collectCourierCod?(accessToken: string, lookup: CourierCodLookup, actor: string, station: string):
@@ -459,19 +462,24 @@ export function createCourierNativeApiClient(config: {
   }
 
   async function codCommand(accessToken: string, lookup: CourierCodLookup, actor: string, station: string, recover: boolean) {
-    const { origin, requested, original } = lookup;
+    const { origin, requested } = lookup;
     if (origin !== baseUrl || requested.facts.courierId !== actor || requested.facts.siteId !== station)
       throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
     let request: ReturnType<typeof originalCodRequest>;
     try { request = originalCodRequest(lookup); }
     catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+    return sendCod(accessToken, request, recover);
+  }
+
+  async function sendCod(accessToken: string, saved: CodOriginal, recover: boolean) {
+    const { original: request } = codWireBinding(saved);
     const url = `${baseUrl}/api/v1/courier/delivery-assignments/${request.assignmentId}/shipments/${request.shipmentId}/cod${recover ? '/receipt' : ''}`;
     const { body, headers } = await codResponse(url, {
       method: 'POST', body: request.body,
       headers: { Accept: 'application/json', 'Content-Type': 'application/json',
         Authorization: `Bearer ${accessToken}`, 'Cache-Control': 'no-store', ...request.headers },
     });
-    try { return parseCourierCodReceipt(body, headers, requested, original, actor, station); }
+    try { return parseOriginalCodReceipt(body, headers, request); }
     catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
   }
 
@@ -841,6 +849,10 @@ export function createCourierNativeApiClient(config: {
     },
     collectCourierCod: (token, lookup, actor, station) => codCommand(token, lookup, actor, station, false),
     recoverCourierCodReceipt: (token, lookup, actor, station) => codCommand(token, lookup, actor, station, true),
+    recoverStoredCodReceipt: async (token, origin, request) => {
+      if (origin !== baseUrl) throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
+      return sendCod(token, request, true);
+    },
     completeCourierDelivery: async (accessToken, reference, key, completionVersion, input) => {
       if (!validCompletionReference(reference) || !deliveryUuid(key) || completionVersion !== 1 || !input || Object.keys(input).length !== 2
         || !deliveryUuid(input.podId) || input.delivered !== true) throw new CourierApiError({status:400,code:'VALIDATION_FAILED'});

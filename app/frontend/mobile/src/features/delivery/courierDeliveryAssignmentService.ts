@@ -1,7 +1,8 @@
 import { CourierApiError, type CourierCodQuery, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import type { CourierDeliveryLoad, CourierDeliveryPage } from './courierDeliveryAssignments';
-import type { CourierCodLookup } from './courierCodCollection';
+import { matchesCodDetail, originalCodRequest, parseCourierCodDetail, type CourierCodLookup } from './courierCodCollection';
+import type { CodPartition, CodReceiptStore } from './courierCodReceiptStore';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
 
@@ -15,7 +16,8 @@ export class CourierDeliveryAssignmentService {
   private generation = 0;
   private currentScope: string;
   private unsubscribe?: () => void;
-  constructor(private readonly api: CourierNativeApiClient, private readonly session: Session) {
+  constructor(private readonly api: CourierNativeApiClient, private readonly session: Session,
+    private readonly codStore?: CodReceiptStore) {
     this.currentScope = scope(session.getSnapshot());
   }
   private watch(): void {
@@ -57,17 +59,20 @@ export class CourierDeliveryAssignmentService {
   }
   private readonly submittedShipments = new Set<string>();
 
-  private withCodScope<T>(courierId: string, siteId: string, operation: (token: string) => Promise<T>) {
+  private withCodScope<T>(courierId: string, siteId: string, operation: (token: string, current: () => void) => Promise<T>) {
     this.watch();
     const generation = this.generation;
     // A session refresh may re-enter this callback. Recheck scope before every transmission.
-    return this.read(token => {
+    const requireCurrent = () => {
       const current = this.session.getSnapshot();
       if (this.generation !== generation || current.status !== 'AUTHENTICATED'
         || current.accountId !== courierId || current.subject?.accountId !== courierId
         || !current.sites.some(site => site.id === siteId && site.type === 'STATION'))
         throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
-      return operation(token);
+    };
+    return this.read(token => {
+      requireCurrent();
+      return operation(token, requireCurrent);
     }, () => [{ courierId, siteId }]);
   }
 
@@ -81,29 +86,86 @@ export class CourierDeliveryAssignmentService {
     });
   }
 
-  collectCod(lookup: CourierCodLookup) {
+  async collectCod(lookup: CourierCodLookup, query: CourierCodQuery) {
     const saved = Object.freeze({ ...lookup });
     const { courierId, siteId, shipmentId } = saved.requested.facts;
-    return this.withCodScope(courierId, siteId, token => {
-      if (!this.api.collectCourierCod)
-        throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
-      // Never retry cash during token refresh, concurrent taps, or an ambiguous response.
-      // A durable original must be retained by the caller before enabling the UI.
+    const owner = { origin: saved.origin, courierId, siteId };
+    const journal = this.codStore;
+    if (!journal || !this.api.collectCourierCod || !this.api.getCourierCodDetail)
+      throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+    if (this.api.origin !== saved.origin || query.origin !== saved.origin || query.selected.shipmentId !== shipmentId)
+      throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
+    const original = originalCodRequest(saved);
+    const result = await this.withCodScope(courierId, siteId, async (token, current) => {
       if (this.submittedShipments.has(shipmentId))
         throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
       this.submittedShipments.add(shipmentId);
-      return this.api.collectCourierCod(token, saved, courierId, siteId);
+      try {
+        if (await journal.find(owner, shipmentId))
+          throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
+        current();
+        // Online only. A stale screen or a disconnected device cannot queue a collection.
+        const live = await this.api.getCourierCodDetail!(token, query, courierId, siteId);
+        current();
+        const detail = parseCourierCodDetail(live.body, live.headers, query.release, courierId, siteId, shipmentId, query.details);
+        if (!matchesCodDetail(saved, detail))
+          throw new CourierApiError({ status: 409, code: 'COD_CONTEXT_CHANGED' });
+        await journal.reserve(owner, original);
+      } catch (error) {
+        this.submittedShipments.delete(shipmentId);
+        throw error;
+      }
+      // From this point even a lost response or a 401 permits only the read endpoint.
+      current();
+      return this.api.collectCourierCod!(token, saved, courierId, siteId);
     });
+    if (result.state === 'MATCHED') await this.clearCod(journal, owner, original);
+    return result;
   }
 
-  recoverCodReceipt(lookup: CourierCodLookup) {
+  private async clearCod(journal: CodReceiptStore, owner: CodPartition, original: ReturnType<typeof originalCodRequest>) {
+    const generation = this.generation;
+    await journal.clearMatched(owner, original);
+    const current = this.session.getSnapshot();
+    if (generation !== this.generation || current.status !== 'AUTHENTICATED'
+      || current.accountId !== owner.courierId || current.subject?.accountId !== owner.courierId
+      || !current.sites.some(site => site.id === owner.siteId && site.type === 'STATION'))
+      throw new CourierApiError({ status: 401, code: 'SESSION_CHANGED' });
+  }
+
+  // Explicit lookup only. A closed assignment may be absent from the current load list.
+  async recoverStoredCod(owner: CodPartition, shipmentId?: string) {
+    const scope = Object.freeze({ ...owner });
+    const { courierId, siteId, origin } = scope;
+    if (origin !== this.api.origin) throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
+    const journal = this.codStore;
+    if (!journal || !this.api.recoverStoredCodReceipt)
+      throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+    const found = await this.withCodScope(courierId, siteId, async (token, current) => {
+      const original = await journal.find(scope, shipmentId);
+      if (!original || (shipmentId !== undefined && original.shipmentId !== shipmentId)) return null;
+      current();
+      const receipt = await this.api.recoverStoredCodReceipt!(token, origin, original);
+      return { receipt, original };
+    });
+    if (!found) return { state: 'UNVERIFIED' as const };
+    if (found.receipt.state !== 'MATCHED') throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    await this.clearCod(journal, scope, found.original);
+    this.submittedShipments.add(found.original.shipmentId);
+    return found.receipt;
+  }
+
+  async recoverCodReceipt(lookup: CourierCodLookup) {
     const saved = Object.freeze({ ...lookup });
     const { courierId, siteId } = saved.requested.facts;
-    return this.withCodScope(courierId, siteId, token => {
+    const receipt = await this.withCodScope(courierId, siteId, token => {
       if (!this.api.recoverCourierCodReceipt)
         throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
       return this.api.recoverCourierCodReceipt(token, saved, courierId, siteId);
     });
+    if (receipt.state === 'MATCHED' && this.codStore)
+      await this.clearCod(this.codStore, { origin: saved.origin, courierId, siteId }, originalCodRequest(saved));
+    return receipt;
   }
   list(params?: { after?: string; limit?: number }): Promise<CourierDeliveryPage> {
     const operation = this.api.getCourierDeliveryAssignments;
