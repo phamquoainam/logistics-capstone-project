@@ -11,6 +11,7 @@ import type { FailureReview } from './CourierFailureDraft';
 import type { FailureResult } from './courierFailureReport';
 
 interface Props {
+  receiptOnly: boolean;
   assignments: CourierDeliveryAssignmentService;
   service: CourierDeliveryCompletionService;
   load: CourierDeliveryLoad;
@@ -22,13 +23,18 @@ interface Props {
 type Stage = 'detail' | 'posting' | 'checking' | 'unknown' | 'blocked' | FailureResult
   | { entry: FailureObservation; turn: number };
 
-/** Mounted for a verified non-COD selection only. All evidence remains in the active session. */
-export function CourierFailureReview({ assignments, service, load, binding, onClose, revealPod }: Props) {
+/** Only fresh NON_COD selections may enter detail. All evidence remains in the active session. */
+export function CourierFailureReview({ receiptOnly, assignments, service, load, binding, onClose, revealPod }: Props) {
   const selected = useMemo(() => ({ assignmentId: load.assignment.id,
     assignmentVersion: load.assignment.version, ...binding }), [load, binding]);
   const [stage, setStage] = useState<Stage>(() => {
-    try { return assignments.failureStatus(load, selected) ?? 'detail'; }
-    catch { return 'blocked'; }
+    try {
+      const saved = assignments.failureStatus(load, selected);
+      // Scope may have changed while reopening. Never fall through to a new
+      // report, POD or a cached result without the normal parcel preflight.
+      if (receiptOnly) return saved === 'unknown' ? saved : 'blocked';
+      return saved ?? 'detail';
+    } catch { return 'blocked'; }
   });
   const turn = useRef(0);
   const focused = useRef(true);

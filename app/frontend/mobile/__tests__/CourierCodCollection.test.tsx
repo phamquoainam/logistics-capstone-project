@@ -777,6 +777,74 @@ describe('released shipment collection mode', () => {
     expect(mockKeys.size).toBe(0);
   });
 
+  async function leaveUnresolved() {
+    const f = await reviewFailure();
+    f.fetchImpl.mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' })).mockRejectedValueOnce(new Error('lost'));
+    await fireEvent.press(f.confirm);
+    await f.ui.findByText('Tra biên nhận');
+    await f.ui.unmount();
+    return f;
+  }
+
+  it('reopens only the original lookup without depending on collection-mode or repeating a write', async () => {
+    const f = await leaveUnresolved();
+    f.reads.mockClear();
+    const [path, original] = f.fetchImpl.mock.calls[2];
+    const url = path + '/receipt';
+    const ui = await render(f.panel);
+    expect(f.fetchImpl).toHaveBeenCalledTimes(3);
+    for (const code of [403, 404]) {
+      f.fetchImpl.mockResolvedValueOnce({ ...f.response(code), url } as Response);
+      await fireEvent.press(await ui.findByText('Tra biên nhận'));
+      expect(f.assignments.failureStatus(load, selected)).toBe('unknown');
+      expect(ui.queryByText('Không giao được kiện')).toBeNull();
+      expect(ui.queryByText('Đã ghi nhận lần giao thất bại')).toBeNull();
+    }
+    f.fetchImpl.mockResolvedValueOnce({ ...f.response(200, 'no-store', reported), url } as Response);
+    await fireEvent.press(await ui.findByText('Tra biên nhận'));
+    expect(await ui.findByText('Mã lần giao ' + reported.attemptId)).toBeOnTheScreen();
+    expect(f.fetchImpl.mock.calls.slice(3)).toEqual(Array(3).fill([url, original]));
+    expect(f.reads).not.toHaveBeenCalled();
+    expect(mockKeys.size).toBe(0);
+  });
+
+  it('never offers a pending lookup for the second parcel of the same shipment', async () => {
+    const f = await leaveUnresolved();
+    f.fetchImpl.mockRejectedValueOnce(new Error('unavailable'));
+    const ui = await render(<CourierCollectionFlow assignments={f.assignments} service={f.service}
+      load={load} binding={items[1].binding} onClose={jest.fn()} />);
+    expect(f.fetchImpl.mock.calls[3][0]).toContain('parcelId=' + items[1].binding.parcelId);
+    expect(ui.queryByText('Tra biên nhận')).toBeNull();
+    expect(f.assignments.failureStatus(load, selected)).toBe('unknown');
+  });
+
+  it('fails closed if the original disappears between receipt routing and rendering', async () => {
+    const f = await leaveUnresolved();
+    const getStatus = f.assignments.failureStatus.bind(f.assignments);
+    jest.spyOn(f.assignments, 'failureStatus').mockImplementationOnce((current, item) => {
+      const saved = getStatus(current, item);
+      f.assignments.dispose();
+      return saved;
+    });
+    f.reads.mockClear();
+    const ui = await render(f.panel);
+    expect(await ui.findByText(/Không thể xác minh quyền/)).toBeOnTheScreen();
+    expect(ui.queryByText('Tra biên nhận')).toBeNull();
+    expect(f.reads).not.toHaveBeenCalled();
+    expect(f.fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it('blocks an orphaned lookup after scope disposal without opening a fresh failure form', async () => {
+    const f = await leaveUnresolved();
+    const ui = await render(f.panel);
+    const lookup = await ui.findByText('Tra biên nhận');
+    f.assignments.dispose();
+    await fireEvent.press(lookup);
+    expect(await ui.findByText(/Không thể xác minh quyền/)).toBeOnTheScreen();
+    expect(ui.queryByText('Không giao được kiện')).toBeNull();
+    expect(f.fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
   it('never transmits an observation when mode changed to COD after review', async () => {
     const f = await reviewFailure();
     f.fetchImpl.mockResolvedValueOnce(f.status());

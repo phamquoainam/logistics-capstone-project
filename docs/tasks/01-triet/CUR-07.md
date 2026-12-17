@@ -466,6 +466,31 @@ SHA-256 log lọc
 với V95.9 trên lô riêng, trước khi ghép thay đổi Spring này. Cần ghép
 hai POST qua HTTPS, kiểm Android và Web Station trên cùng lô.
 
+### Tra biên nhận khi mở lại kiện
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· LOCAL/TEST · SOURCE_READY. Trước khi sửa, nếu mở lại kiện sau khi mất
+phản hồi, ứng dụng gọi lại `collection-mode`. Khi yêu cầu đó lỗi, Courier
+không thấy nút **Tra biên nhận** dù phiên vẫn giữ lệnh gốc.
+
+Mở lại đúng phân công, phiên bản, trạm và kiện trong cùng phiên. Kiểm tra
+ứng dụng chỉ hiện lựa chọn tra cứu, chờ người dùng bấm và gửi đúng lệnh
+tới `/failures/receipt`. Sau 403 hoặc 404, giữ trạng thái chưa xác minh.
+Chỉ hiện mã lần giao và giờ ghi nhận khi máy chủ xác nhận. Kiện thứ hai
+vẫn phải qua kiểm tra thông thường. Nếu lệnh biến mất khi chuyển màn hình
+hoặc trước khi bấm, chặn thao tác. Không mở biểu mẫu mới, POD hay thu tiền.
+
+Bốn ca trong `CourierCodCollection.test.tsx` kiểm các nhánh trên qua
+client Mobile với phản hồi HTTP giả lập. TypeScript, ESLint và 590/590
+ca Jest trên 22 bộ đã qua. Hai cờ debug trong [hợp đồng](../../../contracts/delivery-assignments/README.md#android-failure-review-in-the-active-session)
+đều có trong bản xuất Android ngoại tuyến. Đã biên dịch gói này bằng
+Hermes. Còn phải kiểm APK với HTTPS, PostgreSQL và Station trên cùng lô.
+
+- Git blob của `CourierCollectionFlow.tsx` là `c33b606226ca367949151013c15b319f712a8100`.
+- Git blob của `CourierFailureReview.tsx` là `4cc20a5855e1d70cb3cba968c148bf1474510946`.
+- SHA-256 log Jest `9348D95B9046829E46ECF386878A117DFF1ABA9C4A7A84A7E0F958FEC0BA7D31`.
+- SHA-256 bytecode Hermes `8112FA3E91F6EDC150A1C314107097282D4A8970DB6390E7C91DF05135B36D2F`.
+
 ### Xác nhận trên Mobile và tra lại trong phiên
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)

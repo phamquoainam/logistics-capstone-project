@@ -26,7 +26,7 @@ interface Props {
 
 type Turn = { id: symbol; sending: boolean; interrupted: boolean; parcel: boolean };
 
-type Stage = { kind: 'loading' | 'nonCod' | 'posting' | 'done' | 'unknown' }
+type Stage = { kind: 'loading' | 'failureReceipt' | 'nonCod' | 'posting' | 'done' | 'unknown' }
   | { kind: 'blocked'; message: string }
   | { kind: 'photos'; due: string; total: number; otherMissing: number; next?: () => void }
   | { kind: 'review'; source: CodReviewSource }
@@ -65,6 +65,13 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       if (!foreground.current || !focused.current) throw new NotInForeground();
       const { id, version, courierId, siteId, items } = load.assignment;
       const selected = { assignmentId: id, assignmentVersion: version, ...binding };
+      // A transmitted non-COD observation can only be reconciled by its original
+      // receipt. Do not make this lookup depend on another collection preflight.
+      if (assignments.routesFailures && assignments.failureStatus(load, selected) === 'unknown') {
+        scope.parcel = true;
+        setStage({ kind: 'failureReceipt' });
+        return;
+      }
       const { origin, mode } = await assignments.collectionMode(load, selected);
       if (!live()) return;
       if (mode === 'NON_COD') { scope.parcel = true; setStage({ kind: 'nonCod' }); return; }
@@ -164,9 +171,9 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     }
   }
 
-  if (stage.kind === 'nonCod' && assignments.routesFailures) {
+  if (stage.kind === 'failureReceipt' || (stage.kind === 'nonCod' && assignments.routesFailures)) {
     return <CourierFailureReview key={[load.assignment.id, load.assignment.version, binding.shipmentId, binding.parcelId].join('/')}
-      assignments={assignments} service={service} load={load} binding={binding} onClose={onClose} revealPod={revealPod} />;
+      receiptOnly={stage.kind === 'failureReceipt'} assignments={assignments} service={service} load={load} binding={binding} onClose={onClose} revealPod={revealPod} />;
   }
   if (stage.kind === 'nonCod' || stage.kind === 'photos') {
     return <CourierDeliveryCompletionPanel service={service} load={load} binding={binding} onClose={onClose}
