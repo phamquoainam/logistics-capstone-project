@@ -2056,9 +2056,6 @@ REQUIRED[BASE + 'orders.api.CourierDeliveryCompletionsContractTests'] = [
 ]
 
 REQUIRED[IDENTITY_GRANTS] += ['courierCompletionThreeTableStoragePreservesAclAndV71InitialHistory']
-REQUIRED[IDENTITY_GRANTS] += ['failedDeliveryStorageFreshUpgradePreservesPrivilegesAndHistory']
-REQUIRED[IDENTITY_GRANTS] += ['failedDeliveryAndHandbackUseCurrentReleasedParcelProofs']
-REQUIRED[IDENTITY_GRANTS] += ['failedDeliveryBusinessRecoversOriginalHandbackWithoutRepeatingDisposition']
 
 REQUIRED[BASE + 'orders.internal.infrastructure.CourierDeliveryCompletionAdmissionTests'] = [
     'inactiveOrUnapprovedEnvironmentCannotReadOrWriteMetadata',
@@ -2070,6 +2067,9 @@ REQUIRED[IDENTITY_GRANTS] += [
     "courierCompletionPersistsFreshBusinessAfterGenuineRelease",
     "courierCompletionNativeHttpsPersonalConsumerUsesOriginalReleasedRecords",
     "courierCompletionNativeHttpsBusinessConsumerUsesOriginalReleasedRecords",
+    "failedDeliveryStorageFreshUpgradePreservesPrivilegesAndHistory",
+    "failedDeliveryAndHandbackUseCurrentReleasedParcelProofs",
+    "failedDeliveryBusinessRecoversOriginalHandbackWithoutRepeatingDisposition",
 ]
 
 REQUIRED[BASE + 'orders.internal.CourierDeliveryCompletionConfigurationTests'] = [
