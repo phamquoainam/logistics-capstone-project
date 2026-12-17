@@ -955,6 +955,10 @@ REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
     'invalidForeignDuplicateAndUnavailablePagesFailClosedWithoutInventingWholeShipmentState',
     'requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor',
 ]
+REQUIRED[BASE + 'identity.internal.infrastructure.CourierCompletionBaselineTests'] = [
+    'keepsCodAndUnrelatedTablesWhenRemovingOnlyNativeDeliveryWrites',
+    'neitherInventsMissingEvidenceNorMasksAPreviousCodWrite',
+]
 REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] = [
     'preparedMaterialHasPublicBindingsButNoAuthorityOrBusinessCredentials',
     'readyKeepsOriginalDeadlineAndCannotRenewOrSurviveClose',

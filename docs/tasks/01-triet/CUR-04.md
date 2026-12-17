@@ -815,6 +815,38 @@ Lượt 61 không lưu SQLSTATE của lệnh lỗi nên chưa kết luận nguy�
 Còn kiểm luồng Business hai kiện trên thiết bị, biên nhận, thu hồi
 quyền và đối chiếu cùng Shipment.
 
+### 7.28. Đối chiếu hai kiện và bộ kiểm tra COD
+
+18/12 · FIN-02 LOCAL/TEST · [Bản ghép TEST](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7817154407) · [Đóng lượt 64](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7817597722).
+
+Bản TEST cục bộ `40b32c0fc3225ce454608cd4140b12bd45a158fb` đạt
+81/81 ca Java. Gradle hoàn thành 346 tác vụ. Đã kiểm 52 lớp hỗ trợ
+và khớp SHA-256 của APK debug x86_64 cài trên Android
+`5b787c865d4f7db240b8142970f5803563447ca9c3dafbfd4fb3310297d9338a`.
+Ứng dụng chạy với Metro. Ba lần đọc màn hình đăng nhập đều đạt.
+
+Đã vượt bước tạo Station và host Customer. Edge HTTPS và PostgreSQL
+18.6 V91 xác nhận Booking Business, Intake hai kiện, nghĩa vụ thu hộ
+7.654.321 VND mô phỏng và chưa có khoản thu. Android khởi động sau
+Web. Kịch bản tạo được phân công và đi qua bước Release trước khi
+gọi bộ kiểm tra COD. Đây là bằng chứng ở tầng thành phần cho Release.
+Chưa nghiệm thu Courier nhận tải bằng camera, POD hoặc thu tiền trên APK.
+
+Bộ kiểm dừng trước đăng nhập Courier ở `COD_FRESH_GROUP_REQUIRED`.
+Đã xác minh thu hồi 34/34 quyền tạm, gồm hai quyền COD. PostgreSQL
+đã xác minh và dừng. Scanner, emulator, ADB và Metro đã đóng.
+Không còn khóa riêng TEST, cổng hoặc tiến trình giữ lại. Giữ đủ 43/43
+volume và AVD gốc.
+
+Đã tái hiện trên schema V91 mới. Bộ lọc theo chuỗi con xóa nhầm
+`commercial:orders.cod_delivery_attempt` cùng với bảng giao thường.
+Bản sửa trong PR144 chỉ loại đúng năm khóa của luồng giao thường và
+POD. Cùng ca kiểm trên PostgreSQL 18 sau sửa đọc được `EMPTY` do
+catalog trả về cho cả ba bảng cần kiểm. Trường hợp thiếu khóa hoặc
+đã có dữ liệu vẫn bị chặn. Đã chạy lại 13/13 ca Java với đường dẫn
+socket riêng cho JVM Surefire. Còn chạy bản sửa trên thiết bị và
+đối chiếu biên nhận với Nam, Hoàng trên cùng Shipment.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

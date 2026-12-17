@@ -99,9 +99,19 @@ final class CourierCompletionWriterPostgresCases {
             return new InspectionInputs(content,bytes,permit->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());return bridge.inspect(permit,new java.io.ByteArrayInputStream(bytes));},()->{context.close();Arrays.fill(bytes,(byte)0);});
         }catch(Exception|Error failure){context.close();Arrays.fill(bytes,(byte)0);throw failure;}
     }
+    // Exact snapshot keys only. A COD attempt must remain observable before and after collection.
+    static Map<String,String> completionBaseline(Map<String,String> releaseSnapshot) {
+        var values = new TreeMap<>(releaseSnapshot);
+        values.keySet().removeAll(Set.of(
+            "commercial:orders.delivery_pod_reservation",
+            "commercial:orders.delivery_pod_evidence",
+            "commercial:orders.delivery_attempt",
+            "commercial:orders.terminal_delivery_revision",
+            "orders.terminal_delivery_revision"));
+        return values;
+    }
     static Map<String,String> unrelated(AdminOnboardingPostgresFixture fixture)throws Exception{
-        var values=new TreeMap<>(StationReleaseNativePostgresCases.immutable(fixture));
-        values.keySet().removeIf(k->k.contains("delivery_pod_reservation")||k.contains("delivery_pod_evidence")||k.contains("delivery_attempt")||k.contains("orders.terminal_delivery_revision"));
+        var values=completionBaseline(StationReleaseNativePostgresCases.immutable(fixture));
         values.put("original-terminal-NONE",StationReleaseNativePostgresCases.scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(r) ORDER BY parcel_id)::text) FROM orders.terminal_delivery_revision r WHERE revision=1"));
         values.put("actual-custody",StationReleaseNativePostgresCases.scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(c) ORDER BY parcel_id)::text) FROM dispatch.pilot_custody c"));
         return values;
