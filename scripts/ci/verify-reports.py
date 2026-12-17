@@ -1213,6 +1213,7 @@ REQUIRED[BASE + 'workflow.internal.CodDispatchConfigurationTests'] = [
     'receiptLookupRequiresPostgresIndependentFlagAndStationAuthority',
     'defaultOffKeepsLegacyConsumers',
     'bindsOneProducerToThreeConsumersWithoutOpeningDatabase',
+    'rejectsUnpersistablePolicyTimesBeforePublishingCodAvailability',
     'rejectsWrongEnvironmentDisabledSourceAndInvalidPolicy',
     'ordersRechecksExactPolicyAndRejectsLateDeactivation',
 ]
