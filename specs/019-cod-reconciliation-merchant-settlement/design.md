@@ -2,6 +2,27 @@
 
 DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
+### Kỳ đối soát COD theo DEC-19
+
+[CodReconciliationDay](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodReconciliationDay.java)
+tính biên ngày theo [múi giờ nghiệp vụ đã cấu hình](spec.md#dec19-settlement).
+Đầu ngày được tính vào kỳ. Đầu ngày kế tiếp thuộc kỳ sau. Cả hai biên đều được
+đổi sang UTC từ lịch địa phương. Không cộng cố định 24 giờ vào đầu kỳ.
+
+Finance phải lấy thời điểm xảy ra và thời điểm ghi nhận từ nguồn có thẩm quyền.
+Mốc muộn hơn xác định ngày sớm nhất có thể thấy một chứng từ. Khoản còn chờ
+vẫn xuất hiện ở báo cáo trước khi có đủ dữ liệu để xét khớp. Khi đã có đủ
+chứng từ, `earliestMatchDay` đối chiếu tập kiện với POD từng kiện và lấy mốc
+muộn nhất giữa các POD, giao thành công, thu, đề nghị nộp và kiểm đếm.
+Thiếu thời gian, thiếu kiện, thừa kiện hoặc tập kiện không hợp lệ đều chặn phép tính.
+
+Ngày tính được chỉ là giới hạn sớm nhất. FIN-04 còn phải xác minh cùng vận đơn,
+nghĩa vụ, số tiền và từng chứng từ gốc, kiểm quyền cùng nguồn đến commit, xử lý
+chênh lệch và tránh phân bổ trùng. Khoản đến muộn chỉ được xét trong kỳ còn mở.
+Không tính lại kỳ đã đóng. FIN-05 kiểm riêng các điều kiện chi theo DEC-19.
+[Bộ kiểm thử lịch](../../app/backend/src/test/java/com/elogistic/backend/finance/internal/domain/CodReconciliationDayTests.java)
+dùng thời điểm tổng hợp, chưa chứng minh nguồn giao hàng hoặc việc đóng kỳ.
+
 ## Construction
 
 BE: Eligibility recheck/unique closed membership/cutoff/dispute/payout evidence.

@@ -898,6 +898,14 @@ REQUIRED[BASE + 'identity.internal.web.ProductionFinanceCapabilitiesHttpTests'] 
     'receiptUsesUnambiguousSiblingRouteAndImmutableTargetVersion',
     'revokeSeparatesTargetAndCapabilityVersionsAndRejectsMalformedCommandsBeforePort',
 ]
+REQUIRED[BASE + 'finance.internal.domain.CodReconciliationDayTests'] = [
+    'includesLocalStartAndExcludesExactMidnightAtYearEnd',
+    'usesConfiguredZoneAndNextLocalMidnightInsteadOfFixedDuration',
+    'lateEvidenceDoesNotBackdateOrRewriteOriginalTimes',
+    'everyRequiredMilestoneCanDelayTheMatchIndependently',
+    'rejectsMissingExtraForeignOrDuplicateParcelBindings',
+    'missingEvidenceOrPolicyCannotYieldABusinessDay',
+]
 REQUIRED[BASE + 'finance.internal.infrastructure.FinanceChargeReadsTests'] = [
     'wrongObligationNamespaceNeverAuthorizesRows',
     'organizationCannotReadPersonalOrForeignOrganizationAndMissingIsIndistinguishable',
