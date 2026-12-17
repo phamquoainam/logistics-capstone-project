@@ -37,6 +37,9 @@ Nam duyệt nghiệp vụ FIN-03, BC-281/284 ngày 17/12/2026 cho LOCAL/TEST. Fi
 
 ### Cashier kiểm tiền theo từng khoản thu
 
+<a id="fin03-simulated-vnd-1"></a>
+**Mệnh giá đã duyệt ngày 17/12/2026.** Trong LOCAL/TEST, máy chủ chọn phiên bản `SIMULATED_VND_1` cho tiền mặt mô phỏng. Mỗi khoản ghi số tờ theo các mệnh giá 1.000, 2.000, 5.000, 10.000, 20.000, 50.000, 100.000, 200.000 và 500.000 VND. Đơn vị mô phỏng 1 VND chỉ biểu diễn phần lẻ từ 0 đến 999 VND của từng khoản. Ví dụ 91.001 VND có thể gồm một tờ 50.000, hai tờ 20.000, một tờ 1.000 và một đơn vị lẻ. Không làm tròn, gộp lẻ giữa các khoản hoặc cho máy khách tự chọn chính sách. Thiếu phiên bản hợp lệ thì chặn xác nhận.
+
 Quyết định của Nam ngày 16/12/2026, Business COD LOCAL/TEST. Courier kê khai nộp. Cashier có thẩm quyền và khác người kê khai xác nhận số thực đếm theo từng khoản đã thu đủ. Trừ phần đã ghi nhận hợp lệ trước đó đúng một lần khi xác định số còn phải nộp.
 
 - Số thực đếm khớp số còn phải nộp là điều kiện về số tiền. Chỉ chuyển REMITTED sau khi xác nhận hợp lệ và đã phân bổ đủ.

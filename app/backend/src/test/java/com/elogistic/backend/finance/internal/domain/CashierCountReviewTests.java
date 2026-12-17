@@ -7,7 +7,6 @@ import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Holder;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Item;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Pending;
 import java.util.Optional;
-import java.util.Set;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Balance;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Due;
@@ -177,12 +176,14 @@ class CashierCountReviewTests {
 
     private static Review compare(CashierShift shift, Instant time, Scope scope, UUID actor,
                                   List<Outstanding> expected, List<Observed> counts) {
-        // Unit fixture only. A one-unit denomination exercises the exact long boundaries.
-        return CashierCountReview.compare(shift, time, scope, actor, expected, counts, Set.of(1L));
+        return CashierCountReview.compare(shift, time, scope, actor, expected, counts, CashierDenominations.require("TEST", "SIMULATED_VND_1"));
     }
 
     private static Observed observed(UUID id, long amount) {
-        return new Observed(id, amount, amount > 0 ? List.of(new NoteCount(1, amount)) : List.of());
+        var notes = new java.util.ArrayList<NoteCount>();
+        if (amount % 1000 > 0) notes.add(new NoteCount(1, amount % 1000));
+        if (amount >= 1000) notes.add(new NoteCount(1000, amount / 1000));
+        return new Observed(id, amount, notes);
     }
 
     @Test void denominationBreakdownIsCanonicalAndMatchesExplicitConfirmation() {
@@ -192,14 +193,12 @@ class CashierCountReviewTests {
         var count = new Observed(x.collectionId(), 100000, notes);
         notes.clear();
         var result = CashierCountReview.compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(count),
-                Set.of(10000L, 50000L));
+                CashierDenominations.require("TEST", "SIMULATED_VND_1"));
         assertEquals(List.of(small, large), result.lines().getFirst().notes());
         assertEquals(100000, result.countedVnd());
         assertEquals(count, new Observed(x.collectionId(), 100000, List.of(small, large)));
         assertThrows(UnsupportedOperationException.class, count.notes()::clear);
         assertFalse(count.notes().toString().contains("50000"));
-        reject(() -> CashierCountReview.compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(count), Set.of(50000L)));
-        reject(() -> CashierCountReview.compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(count), Set.of()));
         reject(() -> CashierCountReview.compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(count), null));
     }
 
@@ -292,6 +291,37 @@ class CashierCountReviewTests {
                 List.of(first, new Outstanding(foreign, b, 0, 125000))));
         reject(() -> matchOriginal(courier, station, key, key, view, declared,
                 List.of(new Outstanding(scope, a, 0, 100000), second)));
+    }
+
+    @Test void simulatedNotesPreserveResidualAndCanonicalStorageOrder() {
+        for (String environment : List.of("TEST", "LOCAL")) {
+            var policy = CashierDenominations.require(environment, "SIMULATED_VND_1");
+            var amounts = List.of(1L, 1000L, 2000L, 5000L, 10000L, 20000L, 50000L, 100000L, 200000L, 500000L);
+            var notes = new java.util.ArrayList<NoteCount>();
+            long total = 0;
+            for (int i = 0; i < amounts.size(); i++) {
+                long quantity = i == 0 ? 999 : i + 1;
+                notes.add(new NoteCount(amounts.get(i), quantity));
+                total += amounts.get(i) * quantity;
+            }
+            var counts = policy.quantities(new Observed(x.collectionId(), total, notes));
+            assertEquals(List.of(999L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L), counts);
+            assertThrows(UnsupportedOperationException.class, counts::clear);
+            assertEquals(java.util.Collections.nCopies(10, 0L), policy.quantities(observed(x.collectionId(), 0)));
+            assertEquals(List.of(0L, 1L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
+                    policy.quantities(observed(x.collectionId(), 1000)));
+        }
+    }
+
+    @Test void unapprovedNotesOrPolicyCannotAuthorizeAValidTotal() {
+        for (var note : List.of(new NoteCount(1, 1000), new NoteCount(1, 1001), new NoteCount(3000, 1))) {
+            var count = new Observed(x.collectionId(), note.denominationVnd() * note.quantity(), List.of(note));
+            reject(() -> compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(count)));
+        }
+        reject(() -> CashierDenominations.require("TEST", "SIMULATED_VND_2"));
+        reject(() -> CashierDenominations.require("LOCAL", null));
+        reject(() -> CashierDenominations.require(null, "SIMULATED_VND_1"));
+        reject(() -> CashierDenominations.require("PRODUCTION", "SIMULATED_VND_1"));
     }
 
     private static void reject(Runnable call) { assertThrows(IllegalArgumentException.class, call::run); }

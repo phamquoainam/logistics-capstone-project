@@ -94,18 +94,16 @@ public final class CashierCountReview {
     /** Never use equal batch totals as a substitute for matching each receipt. */
     public static Review compare(CashierShift shift, java.time.Instant now, Scope current,
                                  UUID cashierId, List<Outstanding> expected, List<Observed> counts,
-                                 Set<Long> currentDenominations) {
+                                 CashierDenominations policy) {
         Objects.requireNonNull(shift).requireCount(current, cashierId, now);
         requireId(cashierId);
         if (cashierId.equals(current.courierId()) || expected == null || counts == null
                 || expected.isEmpty() || expected.size() != counts.size()) throw invalid();
-        // Supplied by the server under current policy. Never derive the allowlist from submitted notes.
-        if (currentDenominations == null || currentDenominations.isEmpty()
-                || currentDenominations.stream().anyMatch(d -> d == null || d <= 0)) throw invalid();
+        if (policy == null) throw invalid();
         var byId = new HashMap<UUID, Observed>();
         for (var item : counts) {
-            if (item == null || item.notes().stream().anyMatch(note -> !currentDenominations.contains(note.denominationVnd()))
-                    || byId.putIfAbsent(item.collectionId(), item) != null) throw invalid();
+            if (item == null || byId.putIfAbsent(item.collectionId(), item) != null) throw invalid();
+            policy.quantities(item);
         }
         var obligations = new HashSet<UUID>();
         var shipments = new HashSet<UUID>();

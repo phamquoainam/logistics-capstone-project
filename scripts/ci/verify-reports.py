@@ -1148,6 +1148,8 @@ REQUIRED[BASE + 'finance.internal.domain.CashierCountReviewTests'] = [
     'missingUnknownOrReusedCollectionsCannotBecomeRemittanceItems',
     'originalSubmissionCanBeMatchedAfterCloseWithoutReopeningTheShift',
     'recoveryDoesNotGuessWhenOriginalRequestOrAllocationHistoryDiffers',
+    'simulatedNotesPreserveResidualAndCanonicalStorageOrder',
+    'unapprovedNotesOrPolicyCannotAuthorizeAValidTotal',
 ]
 
 REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
@@ -2208,6 +2210,7 @@ REQUIRED[BASE + 'orders.api.CourierDeliveryCompletionsContractTests'] = [
 ]
 
 REQUIRED[IDENTITY_GRANTS] += ['courierCompletionThreeTableStoragePreservesAclAndV71InitialHistory']
+REQUIRED[IDENTITY_GRANTS] += ['cashierRemittanceRejectsDuplicateClaimsAndLateCounts']
 
 REQUIRED[BASE + 'orders.internal.infrastructure.CourierDeliveryCompletionAdmissionTests'] = [
     'inactiveOrUnapprovedEnvironmentCannotReadOrWriteMetadata',
