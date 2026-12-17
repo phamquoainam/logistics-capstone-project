@@ -55,6 +55,49 @@ final class JdbcCashierShiftCommands {
         return execute(proof, Action.OPEN, cashier, station, cashier, key, shift, assignment, null, null, null);
     }
 
+    /** Receipt lookup only. An unknown key cannot fall through to OPEN even in a writable transaction. */
+    Receipt recoverOpening(CashierShiftAccess proof, UUID cashier, UUID station, UUID key,
+                           Reference shift, Reference assignment) {
+        var tx = new CodTransaction(source, false);
+        if (proof == null || key == null || key.equals(new UUID(0, 0)) || shift == null || assignment == null)
+            throw unavailable();
+        proof.requireCurrent(tx.requireCurrent(), Action.OPEN, cashier, station, cashier);
+        tx.requireCurrent();
+        var prior = originalKey(cashier, key, station);
+        if (prior.isEmpty() || !prior.getFirst().id().equals(shift.id())) throw unavailable();
+        lock("shift", shift.id());
+        return original(tx, proof, Action.OPEN, cashier, station, cashier, shift, assignment, null, null, null,
+                prior.getFirst(), history(station, shift.id()));
+    }
+
+    private List<Reference> originalKey(UUID actor, UUID key, UUID station) {
+        lock("shift-key", actor + "/" + key);
+        var prior = jdbc.query("""
+                SELECT shift_id,revision FROM finance.cod_cashier_shift_revision
+                WHERE environment=? AND actor_id=? AND original_key=? AND station_id=?
+                """, (r,n) -> new Reference(r.getObject(1, UUID.class), r.getLong(2)),
+                environment, actor, key, station);
+        if (prior.size() > 1) throw unavailable();
+        return prior;
+    }
+
+    private Receipt original(CodTransaction tx, CashierShiftAccess proof, Action action,
+                             UUID actor, UUID station, UUID cashier, Reference shift, Reference assignment,
+                             Instant start, Instant end, String reason, Reference prior, List<Entry> rows) {
+        int index = Math.toIntExact(prior.version() - 1);
+        if (index < 0 || index >= rows.size() || (index == 0) != (action == Action.ASSIGN)) throw unavailable();
+        var original = rows.get(index);
+        if (!action.name().equals(original.action()) || !cashier.equals(original.shift().cashierId())
+                || !Objects.equals(reason, original.reason())) throw unavailable();
+        if (action == Action.ASSIGN) {
+            if (!start.equals(original.shift().start()) || !end.equals(original.shift().end())) throw unavailable();
+        } else requireBinding(rows.get(index - 1).shift(), shift, assignment);
+        proof.requireDistinct(tx.requireCurrent(), action, actor, station, cashier,
+                managers(rows.subList(0, index)));
+        tx.requireCurrent();
+        return original.receipt(); // Only the immutable original, never authority over the live shift.
+    }
+
     private Receipt execute(CashierShiftAccess proof, Action action, UUID actor, UUID station, UUID cashier, UUID key,
                             Reference shift, Reference assignment, Instant start, Instant end, String reason) {
         var tx = new CodTransaction(source, true);
@@ -68,12 +111,7 @@ final class JdbcCashierShiftCommands {
                     && (reason == null || !reason.matches("[A-Z][A-Z0-9_]*")))) throw unavailable();
             proof.requireCurrent(resource, action, actor, station, cashier);
             tx.requireCurrent();
-            lock("shift-key", actor + "/" + key);
-            var prior = jdbc.query("""
-                    SELECT shift_id,revision FROM finance.cod_cashier_shift_revision
-                    WHERE environment=? AND actor_id=? AND original_key=? AND station_id=?
-                    """, (r,n) -> new Reference(r.getObject(1, UUID.class), r.getLong(2)),
-                    environment, actor, key, station);
+            var prior = originalKey(actor, key, station);
             UUID id;
             if (!prior.isEmpty()) id = prior.getFirst().id();
             else if (action == Action.ASSIGN) id = UUID.randomUUID();
@@ -89,19 +127,8 @@ final class JdbcCashierShiftCommands {
             }
             lock("shift", id);
             var rows = history(station, id);
-            if (!prior.isEmpty()) {
-                int index = Math.toIntExact(prior.getFirst().version() - 1);
-                var original = rows.get(index);
-                if (!action.name().equals(original.action()) || !cashier.equals(original.shift().cashierId())
-                        || !Objects.equals(reason, original.reason())) throw unavailable();
-                if (action == Action.ASSIGN) {
-                    if (!start.equals(original.shift().start()) || !end.equals(original.shift().end())) throw unavailable();
-                } else requireBinding(rows.get(index - 1).shift(), shift, assignment);
-                proof.requireDistinct(tx.requireCurrent(), action, actor, station, cashier,
-                        managers(rows.subList(0, index)));
-                tx.requireCurrent();
-                return original.receipt(); // Only the immutable original, never authority over the live shift.
-            }
+            if (!prior.isEmpty()) return original(tx, proof, action, actor, station, cashier, shift, assignment,
+                    start, end, reason, prior.getFirst(), rows);
             var actors = managers(rows);
             if (action == Action.ASSIGN) {
                 if (!rows.isEmpty()) throw unavailable();

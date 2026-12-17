@@ -435,6 +435,13 @@ Kiểm biên nhận theo khóa, người, trạm, phân công, giờ ghi và phi
 Tải lại sổ qua nguồn hiện hành trước khi hiển thị khoản nộp. Không phát lại lệnh
 khi tra cứu hoặc tải sổ lỗi. Chưa cấp adapter HTTP hoặc lưu khóa trên thiết bị.
 
+Khi mất phản hồi, gọi `JdbcCashierShiftCommands.recoverOpening` trong cùng
+giao dịch READ_COMMITTED với proof OPEN hiện hành. Tra bằng Cashier, trạm,
+khóa gốc và hai phiên bản trước khi mở. Kiểm lại danh sách người đã phân ca
+tới lần mở đó. Thiếu khóa hoặc sai liên kết thì dừng xác minh, kể cả trong
+giao dịch cho phép ghi. Biên nhận cũ sau đổi người chỉ có giá trị lịch sử.
+Muốn đọc sổ phải kiểm lại quyền và phân công hiện hành.
+
 **FIN03-PG-ISOLATED-1** · [V96](../../app/backend/src/test/resources/cod-remittance-migration/V96__cod_cashier_remittance.sql) chỉ chạy trong PostgreSQL thử riêng sau nguồn thu V91. [Phạm vi đã duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7797558577) cho phép ứng dụng đọc và thêm trên đúng sáu bảng Finance. Không cài vào đường dẫn Flyway mặc định, không bật API, cấp IAM hay dùng dữ liệu thật.
 
 - `cod_cashier_shift_revision` lưu ca, phân công và tổng khi đóng. `cod_shift_close_item` cố định từng dòng theo bằng chứng tại thời điểm đóng.

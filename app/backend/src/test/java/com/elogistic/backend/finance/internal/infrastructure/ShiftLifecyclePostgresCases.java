@@ -121,11 +121,30 @@ public final class ShiftLifecyclePostgresCases {
         }));
         assertEquals(desk, preview.execute(s -> queries.assigned(read, first, site)));
         var openKey = randomUUID();
+        // Unknown response is not permission to submit. Even a writable transaction must not open the shift.
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> shifts.recoverOpening(opener, first, site,
+                openKey, assigned.shift(), assigned.assignment())));
+        assertEquals(desk, preview.execute(s -> queries.assigned(read, first, site)));
         var opened = tx.execute(s -> shifts.open(opener, first, site, openKey, assigned.shift(), assigned.assignment()));
         assertEquals(State.OPEN, opened.shift().state());
         assertEquals(opened, tx.execute(s -> shifts.open(opener, first, site, openKey,
                 assigned.shift(), assigned.assignment())));
         assertThrows(IllegalStateException.class, () -> preview.execute(s -> queries.assigned(read, first, site)));
+        assertEquals(opened, preview.execute(s -> shifts.recoverOpening(opener, first, site, openKey,
+                assigned.shift(), assigned.assignment())));
+        assertThrows(IllegalStateException.class, () -> preview.execute(s -> shifts.recoverOpening(opener, first, site,
+                randomUUID(), assigned.shift(), assigned.assignment())));
+        assertThrows(IllegalStateException.class, () -> preview.execute(s -> shifts.recoverOpening(opener, first, site,
+                openKey, opened.shift().shift(), assigned.assignment())));
+        assertThrows(SecurityException.class, () -> preview.execute(s -> shifts.recoverOpening(opener, second, site,
+                openKey, assigned.shift(), assigned.assignment())));
+        assertThrows(SecurityException.class, () -> preview.execute(s -> shifts.recoverOpening(opener, first, randomUUID(),
+                openKey, assigned.shift(), assigned.assignment())));
+        assertThrows(SecurityException.class, () -> preview.executeWithoutResult(s -> {
+            shifts.recoverOpening(opener, first, site, openKey, assigned.shift(), assigned.assignment());
+            revoked.set(true);
+        }));
+        revoked.set(false);
         var before = opened.shift();
         var replace = new Proof(source, Action.REASSIGN, site, manager, second, List.of(manager), revoked);
         assertThrows(IllegalStateException.class, () -> tx.execute(s -> shifts.reassign(replace, manager, site, second,
@@ -135,6 +154,11 @@ public final class ShiftLifecyclePostgresCases {
                 before.shift(), before.assignment(), "STAFF_CHANGE")).shift();
         assertEquals(State.ASSIGNED, next.state());
         assertEquals(2, next.assignment().version());
+        assertThrows(IllegalStateException.class, () -> preview.execute(s -> shifts.recoverOpening(opener, first, site,
+                openKey, assigned.shift(), next.assignment())));
+        // Old receipt remains recoverable by its authorized actor. It never grants access to the new desk.
+        assertEquals(opened, preview.execute(s -> shifts.recoverOpening(opener, first, site, openKey,
+                assigned.shift(), assigned.assignment())));
         assertThrows(IllegalStateException.class, () -> preview.execute(s -> queries.assigned(read, first, site)));
         assertEquals(next.assignment(), preview.execute(s -> queries.assigned(read, second, site)).assignment());
         assertThrows(IllegalStateException.class, () -> tx.execute(s -> shifts.reassign(replace, manager, site, second,
