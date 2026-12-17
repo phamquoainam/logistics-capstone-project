@@ -2180,6 +2180,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
 ]
 
 REQUIRED[BASE + 'dispatch.internal.application.CourierHandbackTests'] = [
+    'missingOrMismatchedUndeliveredProofStopsBeforePossessionAndAppend',
+    'secondFailureUsesTheCurrentViewAndApprovalButRecoveryNeverRechecksPossession',
     'onlyDesignatedFailureReachesStationAndStillRequiresStationScans',
     'originalKeyReadsAfterCustodyChangeButNeverWithChangedHistoryActorOrKey',
     'lockedHistoryRequiresRecordedStateAndNeverCreatesAConfirmation',

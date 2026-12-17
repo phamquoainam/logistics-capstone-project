@@ -145,21 +145,88 @@ public final class CourierHandback {
         @Override public String toString() { return "LockedHandback[redacted]"; }
     }
 
-    public interface Store extends History {
-        /** Lock the Courier key and the unique confirmation of this request revision until commit.
-         * VERIFIED_UNUSED requires both to be unused. Never treat a missing read as permission. */
+    public interface Writer extends History {
+        /** Lock the actor key and unique request together. Missing evidence is never VERIFIED_UNUSED. */
         KeyState lock(Command command);
-        /** Exact Orders observations under the same locks. Terminal NONE alone does not exclude accepted POD. */
+        UUID record(Command command, StationHandback.Request request, Instant observedAt);
+    }
+
+    public interface Store extends Writer {
         Map<Binding, CourierDeliveryCompletions.Detail> lockCompletions(Command command);
         Locked lockPhysical(Command command);
-        /** Persist only the Courier confirmation. Allocate the ID at the owning source. */
-        UUID record(Command command, StationHandback.Request request, Instant observedAt);
+    }
+
+    /** Scoped issuer for the V95 owner proof. Verify the same Station, active assignment,
+     * exact holder, original movement and non-COD Booking through commit. For a second
+     * attempt the Station owner must also check the original load, receipt and audit. */
+    public interface Issued extends Writer {
+        Instant observedAt();
+        void requireHeld(Object resource, Item item, AttemptEvidence current,
+                         java.util.Optional<AttemptEvidence> approval);
+    }
+
+    @FunctionalInterface
+    private interface Observation {
+        Instant verify(HandbackRequestReads.View view, HandbackRequestReads.Current current);
+    }
+
+    public static Committed confirmIssued(StationReceivingScope scope, Command command, Issued store,
+                                          HandbackRequestReads requests, HandbackRequestReads.Access access,
+                                          FailedDeliveryReads failures, FailedDeliveryReads.Access failureAccess,
+                                          Object resource) {
+        return confirm(scope, command, store, requests, access, failures, failureAccess, resource, (view, current) -> {
+            var observed = store.observedAt();
+            require(observed != null);
+            for (var item : command.original().items()) {
+                view.requireCurrent(resource);
+                var proof = view.requireUndelivered(resource, item);
+                var retained = current.evidence().get(item.release().binding());
+                require(proof != null && retained.equals(proof.current()) && !retained.failedAt().isAfter(observed)
+                        && proof.approval().isPresent() == (retained.failure().confirmedAttempts() == 2));
+                store.requireHeld(resource, item, retained, proof.approval());
+                view.requireCurrent(resource);
+            }
+            return observed;
+        });
     }
 
     public static Committed confirm(StationReceivingScope scope, Command command, Store store,
                                     HandbackRequestReads requests, HandbackRequestReads.Access access,
                                     FailedDeliveryReads failures, FailedDeliveryReads.Access failureAccess,
                                     Object resource) {
+        return confirm(scope, command, store, requests, access, failures, failureAccess, resource, (view, current) -> {
+            var designation = command.original();
+            var details = store.lockCompletions(command);
+            require(details != null && details.keySet().equals(current.evidence().keySet()));
+            for (var item : designation.items()) {
+                var release = item.release();
+                var detail = details.get(release.binding());
+                require(detail != null && release.binding().equals(detail.binding())
+                        && release.assignment().id().equals(detail.reference().assignmentId())
+                        && release.assignment().version() == detail.reference().assignmentVersion()
+                        && detail.state() == TerminalDeliveryFacts.State.NONE && detail.acceptedPodId() == null);
+            }
+            check(scope, command, store, resource);
+            var physical = store.lockPhysical(command);
+            require(physical != null && physical.verifiedNonCod() && physical.observedAt() != null
+                    && physical.held().keySet().equals(current.evidence().keySet()));
+            int retries = 0;
+            for (var item : designation.items()) {
+                var binding = item.release().binding();
+                var evidence = current.evidence().get(binding);
+                failureAccess.requireCurrent(resource, item.release());
+                verifyHeld(designation, item, physical, evidence);
+                if (evidence.failure().confirmedAttempts() == 2) retries++;
+            }
+            require(retries == physical.retries().size());
+            return physical.observedAt();
+        });
+    }
+
+    private static Committed confirm(StationReceivingScope scope, Command command, Writer store,
+                                     HandbackRequestReads requests, HandbackRequestReads.Access access,
+                                     FailedDeliveryReads failures, FailedDeliveryReads.Access failureAccess,
+                                     Object resource, Observation observation) {
         check(scope, command, store, resource);
         var state = store.lock(command);
         check(scope, command, store, resource);
@@ -190,41 +257,19 @@ public final class CourierHandback {
                 require(Boolean.TRUE.equals(verified));
             }
             check(scope, command, store, resource);
-            var details = store.lockCompletions(command);
-            require(details != null && details.keySet().equals(current.evidence().keySet()));
-            for (var item : designation.items()) {
-                var release = item.release();
-                var detail = details.get(release.binding());
-                require(detail != null && release.binding().equals(detail.binding())
-                        && release.assignment().id().equals(detail.reference().assignmentId())
-                        && release.assignment().version() == detail.reference().assignmentVersion()
-                        && detail.state() == TerminalDeliveryFacts.State.NONE && detail.acceptedPodId() == null);
-            }
-            check(scope, command, store, resource);
-            var physical = store.lockPhysical(command);
-            require(physical != null && physical.verifiedNonCod() && physical.observedAt() != null
-                    && physical.held().keySet().equals(current.evidence().keySet()));
-            int retries = 0;
-            for (var item : designation.items()) {
-                var binding = item.release().binding();
-                var evidence = current.evidence().get(binding);
-                failureAccess.requireCurrent(resource, item.release());
-                verifyHeld(designation, item, physical, evidence);
-                if (evidence.failure().confirmedAttempts() == 2) retries++;
-            }
-            require(retries == physical.retries().size());
+            var observed = observation.verify(view, current);
             var request = request(designation);
             view.requireCurrent(resource);
             access.requireDesignation(resource, designation);
             requireFailureAccess(failureAccess, resource, designation);
             check(scope, command, store, resource);
-            var id = store.record(command, request, physical.observedAt());
+            var id = store.record(command, request, observed);
             require(valid(id));
             check(scope, command, store, resource);
             view.requireCurrent(resource);
             access.requireDesignation(resource, designation);
             requireFailureAccess(failureAccess, resource, designation);
-            return new StationHandback.Confirmation(id, request, designation.courierId(), physical.observedAt());
+            return new StationHandback.Confirmation(id, request, designation.courierId(), observed);
         });
         require(saved != null);
         access.requireCurrent(resource, designation.request());

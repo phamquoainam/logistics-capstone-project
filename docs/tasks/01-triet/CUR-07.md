@@ -436,6 +436,40 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Xác minh chưa giao
+
+BC-077 · SOURCE/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).
+Ghép [Orders d3f7c165](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7803994956)
+và [Station 52e38596](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7804173435)
+với [Dispatch 17cfe8dd](https://github.com/phamquoainam/logistics-capstone-project/commit/17cfe8ddac9fdf1242e50740fd2c1580e9cfbabe).
+Giữ nguyên HandbackRequestReads của Nam và JdbcCourierHandbackEvidence của Hoàng.
+Dùng cả ba tệp triển khai Orders cùng SHA và nạp V95.5–95.7 của Station
+theo thứ tự sau V95.4 trong TEST cô lập. Giữ V91.1, V92, V93 và V94 như
+mục dưới. Không thêm ACL, cấu hình target hoặc đăng ký bean.
+
+Trong giao dịch Native READ_COMMITTED, dùng
+[JdbcCourierHandbackConfirmation](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcCourierHandbackConfirmation.java)
+với JdbcFailedDelivery và `requests::requireNonCod` nối Booking thật.
+Chỉ định gốc phải từ máy chủ. Với VERIFIED_UNUSED, kiểm toàn tập, từng
+lần giao và `view.requireUndelivered(resource, item)` trong callback Orders.
+Lịch sử v5 cần approval v3, V94 và `locked::requireOriginalRelease`.
+Kiểm lại view và quyền đến commit. Khi mất phản hồi chỉ tra
+JdbcCourierHandbackRecovery. RECORDED không kiểm lại quyền giữ hàng
+hiện tại. Bộ thử RecordedLock sẽ thất bại nếu gọi nhầm requireOriginalRelease.
+
+- Tầng đọc riêng trên Business PG18 đạt 1/1, 371,9 giây. V95.4 khóa chưa
+  dùng, Orders d3f7c165 trả v3 không có approval, v5 có đúng lần đầu.
+  V94 khớp khóa xuất gốc. Chặn dùng view đã hết hạn. Phần Station trong
+  bước này dùng callback thử. Thu hồi bốn quyền, giữ 43/43 volume.
+  SHA-256 log `6D67DE1E854C5A76E220A0FA657D0735854845B7C2535811DA5A1BFEF57A1571`.
+- Ghép Java V95.7 đạt 143/143 gồm 24 ca CourierHandbackTests.
+  Kiểm guard báo cáo H2 và PostgreSQL chặn 8 trường hợp thiếu hoặc bỏ
+  qua hai ca mới. SHA-256 log Java
+  `7963EEC1BD12F6A443629247307B9ED1D3205CD0BFC285EB478868492CC518BF`.
+  Còn kiểm đường ghi vừa ghép trên PG18, HTTP, Android và bàn giao
+  Station xuyên luồng. Lượt JDBC của Hoàng được ghi riêng tại
+  [PR219](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7804569165).
+
 ### Bằng chứng giao lại
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · BC-077 · 17/12 ·

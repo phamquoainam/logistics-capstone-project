@@ -132,6 +132,7 @@ class CourierHandbackTests {
     private final class Requests implements HandbackRequestReads, HandbackRequestReads.Access {
         boolean inside;
         int stationChecks;
+        HandbackRequestReads.Undelivered undelivered;
         public void requireCurrent(Object resource, Revision ref) {
             identity.requireCurrent(resource);
             assertEquals(request, ref);
@@ -153,6 +154,12 @@ class CourierHandbackTests {
                 access.requireDesignation(tx, selected);
                 return projection.apply(new View() {
                     public Result result() { return new Current(selected, retained()); }
+                    public Undelivered requireUndelivered(Object actual, Item item) {
+                        requireCurrent(actual);
+                        assertTrue(selected.items().contains(item));
+                        if (undelivered == null) throw new IllegalStateException("HANDBACK_PROOF_UNAVAILABLE");
+                        return undelivered;
+                    }
                     public void requireCurrent(Object resource) { access.requireDesignation(resource, selected); }
                     public void requireRecordedStationScan(Object resource, Binding expected, String digest) {
                         access.requireStationScan(resource, selected);
@@ -184,7 +191,18 @@ class CourierHandbackTests {
         }
     }
 
-    private final class Memory implements Store, CourierSource {
+    private final class Memory implements Store, CourierHandback.Issued, CourierSource {
+        int heldChecks;
+        public Instant observedAt() { return now; }
+        public void requireHeld(Object actual, Item item, AttemptEvidence current, Optional<AttemptEvidence> approval) {
+            assertSame(tx, actual);
+            assertTrue(requests.inside);
+            assertEquals(selected.items().getFirst(), item);
+            assertEquals(requests.undelivered.current(), current);
+            assertEquals(requests.undelivered.approval(), approval);
+            heldChecks++;
+            afterLock.run();
+        }
         KeyState state = KeyState.VERIFIED_UNUSED;
         int writes;
         Saved saved;
@@ -216,6 +234,50 @@ class CourierHandbackTests {
             assertEquals(confirmation, id);
             return saved.courier();
         }
+    }
+
+    private Committed issued() {
+        return CourierHandback.confirmIssued(courier, command(), store, requests, requests, orders, orders, tx);
+    }
+
+    @Test void missingOrMismatchedUndeliveredProofStopsBeforePossessionAndAppend() {
+        assertThrows(IllegalStateException.class, this::issued);
+        requests.undelivered = new HandbackRequestReads.Undelivered(failed(next, 1), Optional.empty());
+        assertThrows(IllegalStateException.class, this::issued);
+        assertEquals(0, store.heldChecks);
+        assertEquals(0, store.writes);
+    }
+
+    @Test void secondFailureUsesTheCurrentViewAndApprovalButRecoveryNeverRechecksPossession() {
+        var firstAttempt = revision();
+        var source = new FailedDeliveryReads.Source(new Revision(history.id(), 3), DeliveryReattemptLink.POLICY, 2);
+        var decision = new FailedDeliveryReads.Decision(new Revision(randomUUID(), 3), firstAttempt,
+                FailedDeliveryReads.Kind.REATTEMPT_APPROVED);
+        var first = new FailedDeliveryReads.Failed(release(initial), source, 1, firstAttempt, decision);
+        var approval = new AttemptEvidence(first, FailedDeliveryReads.Reason.RECIPIENT_RESCHEDULED,
+                FailedDeliveryReads.VerifiedContact.verify(RECIPIENT_REQUESTED_RESCHEDULE, NOT_VERIFIED), true,
+                now.minusSeconds(180));
+        var latest = new Revision(history.id(), 5);
+        var second = new FailedDeliveryReads.Failed(release(next),
+                new FailedDeliveryReads.Source(latest, DeliveryReattemptLink.POLICY, 2), 2, attempt,
+                new FailedDeliveryReads.NoDecision());
+        evidence = new AttemptEvidence(second, FailedDeliveryReads.Reason.REFUSED,
+                FailedDeliveryReads.VerifiedContact.verify(RECIPIENT_REFUSED, NOT_VERIFIED), true, now.minusSeconds(5));
+        selected = designation(evidence, latest);
+        requests.undelivered = new HandbackRequestReads.Undelivered(evidence, Optional.of(approval));
+        store.afterLock = () -> { throw new ScopeChanged(); };
+        assertThrows(ScopeChanged.class, this::issued);
+        assertEquals(0, store.writes);
+        store.afterLock = () -> {};
+        var saved = issued();
+        assertEquals(confirmation, saved.confirmed().id());
+        assertEquals(next, saved.confirmed().request().items().getFirst().assignment());
+        assertEquals(2, store.heldChecks);
+        requests.undelivered = null;
+        store.afterLock = () -> fail("Cannot require current possession on receipt recovery");
+        assertEquals(saved, issued());
+        assertEquals(1, store.writes);
+        assertEquals(2, store.heldChecks);
     }
 
     private Committed confirm() {
@@ -267,6 +329,9 @@ class CourierHandbackTests {
         boolean stale;
         public KeyState state() { return state; }
         public Instant observedAt() { return fail("no write clock"); }
+        public void requireOriginalRelease(Object resource, DeliveryReattemptLink link, AttemptEvidence second) {
+            fail("receipt recovery must not depend on a new release check");
+        }
         public UUID record(StationHandback.Request checked, Instant at) { return fail("receipt only"); }
         public JdbcCourierHandbackEvidence.Stored stored() {
             return new JdbcCourierHandbackEvidence.Stored(confirmation, request, shipment, driver, station,

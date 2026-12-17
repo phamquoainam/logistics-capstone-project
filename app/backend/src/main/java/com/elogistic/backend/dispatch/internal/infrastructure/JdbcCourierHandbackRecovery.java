@@ -33,6 +33,16 @@ public final class JdbcCourierHandbackRecovery {
     }
 
     public Committed recover(CourierAccess actor, Command command) {
+        return withScope(actor, command, (scope, resource, locked) ->
+                recoverLocked(scope, resource, command, locked, orders));
+    }
+
+    @FunctionalInterface
+    interface Action {
+        Committed apply(StationReceivingScope scope, Object resource, JdbcCourierHandbackEvidence.Locked locked);
+    }
+
+    Committed withScope(CourierAccess actor, Command command, Action action) {
         var original = command.original();
         // The assignment at failure supplies the actor and Station for admission
         // only. V93 independently proves every original assignment and revision.
@@ -44,7 +54,7 @@ public final class JdbcCourierHandbackRecovery {
         try {
             return evidence.withKey(actor, command.key(), original, command.confirmed(), locked ->
                     stations.courier(actor, assignment, (resource, who, scope) ->
-                            recoverLocked(scope, resource, command, locked, orders)));
+                            action.apply(scope, resource, locked)));
         } catch (DataAccessException failure) {
             if (failure.getMostSpecificCause() instanceof SQLException sql && "42501".equals(sql.getSQLState()))
                 throw new ScopeChanged();

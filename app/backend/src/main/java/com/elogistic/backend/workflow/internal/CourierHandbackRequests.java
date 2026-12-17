@@ -34,6 +34,12 @@ public final class CourierHandbackRequests {
         this.booking = Objects.requireNonNull(booking);
     }
 
+    /** Reuse the Booking mode guard inside the native confirmation transaction.
+     * Dispatch supplies the current scope and checks possession inside verify. */
+    public void requireNonCod(CourierAccess actor, Object resource, Release release, Runnable current, Runnable verify) {
+        CourierFailureAdmission.verifyNonCod(booking, "TEST", actor, resource, release, current, verify);
+    }
+
     public Designation request(CourierAccess actor, Object resource, HandbackStations.Assignments assignments,
                                UUID originalKey, List<Expected> original) {
         if (actor == null || resource == null || assignments == null || originalKey == null
