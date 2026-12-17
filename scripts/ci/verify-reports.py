@@ -2083,6 +2083,11 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
     'courierAndSlotMustStillMatchAtServerTime',
     'onlyVerifiedLocalOrTestPickupCanEnterThePool',
 ]
+REQUIRED[BASE + 'dispatch.internal.CodStationConfigurationTests'] = [
+    'pickupAndPreReleaseFlagsCannotActivateRecovery',
+    'changedPolicyOrAdmissionCannotKeepTheOriginalBindingAlive',
+    'originalPolicyWindowCannotBeExtendedOrUsedAtExpiry',
+]
 REQUIRED[BASE + 'dispatch.internal.PickupReceivingConfigurationTests'] = [
     'stationBeanDefaultsOffAndNeedsTheOrdersSource',
     'policyOrEnvironmentDriftDisablesTheOriginalScope',
