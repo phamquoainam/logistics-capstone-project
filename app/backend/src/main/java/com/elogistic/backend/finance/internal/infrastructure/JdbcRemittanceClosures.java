@@ -3,6 +3,7 @@ package com.elogistic.backend.finance.internal.infrastructure;
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.api.CashierRemittanceReads.Desk;
+import com.elogistic.backend.finance.api.CashierRemittanceReads.Totals;
 import com.elogistic.backend.finance.api.RemittanceDeliveryEvidence;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Outstanding;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Scope;
@@ -82,6 +83,48 @@ final class JdbcRemittanceClosures {
     }
 
     private record Posted(Entry entry, long deliveryVersion) {}
+
+    // PostgreSQL reads its own writes. A lookup in the writer's transaction cannot establish
+    // that this revision survived commit. Scope the marker to this physical transaction only.
+    private record Closing(Object resource, Reference version) implements TransactionSynchronization {}
+
+    static void requireCommitted(Object resource, Reference version) {
+        for (var pending : TransactionSynchronizationManager.getSynchronizations()) {
+            if (pending instanceof Closing closing && closing.resource() == resource
+                    && closing.version().equals(version)) throw unavailable();
+        }
+    }
+
+    record WaitingCash(UUID collectionId, Holder holder, long dueVnd) {
+        @Override public String toString() { return "WaitingCash[redacted]"; }
+    }
+
+    record Preview(Desk desk, Totals totals, List<WaitingCash> pending) {
+        Preview { pending = List.copyOf(pending); }
+        @Override public String toString() { return "CashierClosePreview[redacted]"; }
+    }
+
+    /** Only project an authorized review. The server keeps the Summary and proof IDs for close.
+     * Neither the journal page nor this projection is an input to the closing command. */
+    static Preview preview(Summary summary) {
+        var shift = summary.shift();
+        var desk = new Desk(shift.stationId(), shift.shift(), shift.assignment(), shift.start(), shift.end());
+        var pending = new ArrayList<WaitingCash>();
+        long waiting = 0;
+        int discrepancies = 0;
+        for (var line : summary.lines()) {
+            if (line.item().evidence() instanceof Pending held) {
+                pending.add(new WaitingCash(line.item().collectionId(), held.holder(), line.dueVnd()));
+                waiting = Math.addExact(waiting, line.dueVnd());
+            } else if (line.needsReview()) {
+                discrepancies++;
+            }
+        }
+        var totals = new Totals(summary.lines().size(), pending.size(), discrepancies, summary.dueVnd(),
+                summary.declaredVnd(), waiting, summary.confirmedCountedVnd(), summary.acceptedVnd(),
+                Math.subtractExact(summary.outstandingVnd(), waiting), summary.unallocatedVnd());
+        return new Preview(desk, totals, pending);
+    }
 
     /** Separate read transaction. No authority to close or to infer possession from a pending request. */
     Summary reviewVerified(RemittanceAccess access, RemittanceDeliveryEvidence orders, UUID cashier, Desk desk,
@@ -243,6 +286,7 @@ final class JdbcRemittanceClosures {
             var proofs = Map.copyOf(pendingProofs);
             var entries = reviewed(summary, proofs);
             var version = new Reference(shift.shift().id(), Math.incrementExact(shift.shift().version()));
+            if (!allowClose) requireCommitted(holder, version);
             if (!recorded(shift, key)) {
                 if (!allowClose) throw unavailable();
                 var current = shifts.forClose(access, cashier, shift.stationId(), shift.shift(), shift.assignment(), key);
@@ -256,6 +300,7 @@ final class JdbcRemittanceClosures {
                 }
                 Action.CLOSE.requireScope(tx.requireCurrent(), access, cashier, shift.stationId());
                 tx.requireCurrent();
+                TransactionSynchronizationManager.registerSynchronization(new Closing(holder, version));
                 persist(summary, version, entries, key);
             }
             verify(shift, entries, true);

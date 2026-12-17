@@ -183,6 +183,12 @@ public final class RemittancePostingPostgresCases {
         denied.set(false);
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_remittance_request WHERE shift_id=?",
                 Integer.class, shift));
+        tx.executeWithoutResult(status -> {
+            assertNotNull(writes.submit(grants, issued, courier, key, selection, amounts));
+            status.setRollbackOnly();
+            assertThrows(IllegalStateException.class, () ->
+                    new JdbcRemittanceRequests(source, "TEST").recover(grants, key, selection, amounts));
+        });
         var request = raceSameKey(tx, grants, RemittanceAccess.Permission.COD_REMITTANCE_SUBMIT,
                 issuer -> writes.submit(issuer, issued, courier, key, selection, amounts));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_remittance_request WHERE shift_id=?",
@@ -329,6 +335,16 @@ public final class RemittancePostingPostgresCases {
         }));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
                 Integer.class, request));
+        for (boolean courierHistory : List.of(true, false)) {
+            tx.executeWithoutResult(status -> {
+                assertNotNull(writes.count(grants, authority, issued, cashier, station, request, countKey, counted));
+                status.setRollbackOnly();
+                if (courierHistory) assertThrows(IllegalStateException.class, () ->
+                        originals.history(grants, key, selection, amounts));
+                else assertThrows(IllegalStateException.class, () ->
+                        originals.recoverCount(grants, cashier, countKey, request, selection, "SIMULATED_VND_1", counted));
+            });
+        }
         var receipt = raceSameKey(tx, grants, RemittanceAccess.Permission.COD_CASHIER_COUNT,
                 issuer -> writes.count(issuer, authority, issued, cashier, station, request, countKey, counted));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
@@ -444,6 +460,15 @@ public final class RemittancePostingPostgresCases {
         assertEquals(230001, prepared.dueVnd());
         assertEquals(225001, prepared.confirmedCountedVnd());
         assertEquals(216001, prepared.acceptedVnd());
+        var screen = JdbcRemittanceClosures.preview(prepared);
+        assertEquals(currentDesk, screen.desk());
+        assertEquals(readTx.execute(s -> queries.list(grants, cashier, currentDesk,
+                Optional.of(randomUUID()), all, noId, 1).totals()), screen.totals());
+        assertEquals(List.of(new JdbcRemittanceClosures.WaitingCash(z, Holder.COURIER, 5000)), screen.pending());
+        assertThrows(UnsupportedOperationException.class, () -> screen.pending().clear());
+        assertFalse(screen.toString().contains(z.toString()));
+        assertFalse(screen.pending().getFirst().toString().contains(z.toString()));
+        assertTrue(JdbcRemittanceClosures.preview(beforePending).pending().isEmpty());
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 close.review(grants, issued, cashier, currentDesk, witnessed, Map.of(), proofs)));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
@@ -470,6 +495,10 @@ public final class RemittancePostingPostgresCases {
                     assertNull(proof);
                 }, Map.of(z, new Pending(Holder.UNKNOWN)), Map.of()));
         assertEquals(prepared.acceptedVnd(), unresolved.acceptedVnd());
+        var uncertain = JdbcRemittanceClosures.preview(unresolved);
+        assertEquals(screen.totals(), uncertain.totals());
+        assertEquals(Holder.UNKNOWN, uncertain.pending().getFirst().holder());
+        assertNotEquals(screen, uncertain);
         assertEquals(1, unresolved.lines().stream().filter(line -> line.item().evidence() instanceof Pending).count());
         readOnly.set(true);
         assertThrows(SecurityException.class, () -> readTx.execute(s ->
@@ -506,6 +535,25 @@ public final class RemittancePostingPostgresCases {
         active.set(true);
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 queries.recoverClosing(grants, cashier, currentDesk, closeKey)));
+        // Lookup must not turn an uncommitted close into a historical receipt, even via a new reader.
+        for (var path : List.of("lookup", "history", "recovery")) {
+            tx.executeWithoutResult(status -> {
+                var writing = close.close(grants, witnessed, cashier, closeKey, prepared, proofs);
+                var sameTx = new CashierRemittanceReads.Desk(station, writing, currentDesk.assignment(),
+                        currentDesk.start(), currentDesk.end());
+                status.setRollbackOnly();
+                assertThrows(IllegalStateException.class, () -> {
+                    switch (path) {
+                        case "lookup" -> queries.recoverClosing(grants, cashier, currentDesk, closeKey);
+                        case "history" -> queries.history(grants, cashier, sameTx, noId, all, noId, 10);
+                        case "recovery" -> legacyClose.recover(grants, cashier, closeKey, prepared, proofs);
+                        default -> fail("unexpected lookup");
+                    }
+                }, path);
+            });
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_shift_close_item WHERE shift_id=?",
+                    Integer.class, shift));
+        }
         var closed = tx.execute(s -> close.close(grants, witnessed, cashier, closeKey, prepared, proofs));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 close.review(grants, issued, cashier, currentDesk, witnessed, holders, proofs)));

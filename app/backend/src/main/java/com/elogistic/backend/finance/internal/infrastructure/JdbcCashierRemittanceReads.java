@@ -155,6 +155,7 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
         Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, closed.stationId());
         tx.requireCurrent();
         if (closed.shift() == null || closed.assignment() == null) throw unavailable();
+        JdbcRemittanceClosures.requireCommitted(tx.requireCurrent(), closed.shift());
         var revisions = jdbc.query("""
                 SELECT s.revision,c.starts_at,c.ends_at
                   FROM finance.cod_cashier_shift_revision c

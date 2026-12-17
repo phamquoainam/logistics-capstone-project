@@ -441,6 +441,18 @@ phân công trước khi trả và trước commit. Chỉ chấp nhận ASSIGN h
 trên V96.1. Mở thành công phải tải lại qua `current`. Không tái dùng phiên bản
 chờ mở cho sổ ca, nộp hoặc đếm.
 
+Trong giao dịch ghi, PostgreSQL có thể đọc ngay dòng vừa thêm. Finance đánh
+dấu đề nghị, biên nhận đếm và phiên bản đóng ca đang ghi trên tài nguyên giao
+dịch gốc. Writer chỉ tự đối chiếu đúng bản ghi của mình. Đường tra cứu của
+Courier và Cashier không được dùng kết quả tạm làm bằng chứng phục hồi.
+Chỉ trả kết quả cho người dùng khi giao dịch thành công. Nếu mất phản hồi,
+tra lại trong giao dịch mới với quyền hiện hành và nội dung gốc.
+
+`JdbcRemittanceClosures.preview` chỉ chiếu bản đã đối chiếu sang thông tin
+ca, tổng toàn sổ và các khoản chờ gồm mã khoản thu, người giữ theo loại và
+số phải nộp. Tách số chờ khỏi số thiếu và không bù trừ số thừa. Không đưa
+mã bằng chứng giữ tiền, lịch sử kiểm đếm riêng hoặc POD vào bản xem trước.
+
 [CashierClosing](../../app/frontend/web/src/customer/CashierClosing.tsx) mở từ sổ ca
 khi nguồn cấp thao tác đóng đúng phân công. Trước xác nhận, đối chiếu tổng của
 toàn ca, từng khoản chờ và người giữ tiền với dữ liệu máy chủ. Bỏ qua bộ lọc

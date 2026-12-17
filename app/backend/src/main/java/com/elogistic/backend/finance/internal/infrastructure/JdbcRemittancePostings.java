@@ -177,6 +177,7 @@ final class JdbcRemittancePostings {
             var balances = lockCollections(tx, proof, reviewed, null);
             var lines = CourierRemittanceReview.recheck(reviewed, shift, courier, now(), balances, submitted);
             var request = UUID.randomUUID();
+            JdbcRemittanceRequests.stage(holder, request, null);
             Action.SUBMIT.requireScope(tx.requireCurrent(), access, courier, shift.stationId());
             tx.requireCurrent();
             one(jdbc.update("""
@@ -193,7 +194,7 @@ final class JdbcRemittancePostings {
                         VALUES (?,?,?,?,?)
                         """, request, due.collectionId(), due.assignmentVersion(), due.dueVnd(), line.declaredVnd()));
             }
-            if (!request.equals(originals.recover(access, key, reviewed, submitted))) throw unavailable();
+            if (!request.equals(originals.verifySubmission(access, key, reviewed, submitted, request))) throw unavailable();
             return request;
         } catch (RuntimeException | Error failure) {
             holder.setRollbackOnly();
@@ -264,6 +265,7 @@ final class JdbcRemittancePostings {
             }
             var review = CashierCountReview.compare(shift, now(), scope, cashier, expected, observed, denominations);
             var receipt = UUID.randomUUID();
+            JdbcRemittanceRequests.stage(holder, request, receipt);
             Action.COUNT.requireScope(tx.requireCurrent(), access, cashier, station);
             tx.requireCurrent();
             one(jdbc.update("""
@@ -283,7 +285,7 @@ final class JdbcRemittancePostings {
                         comparison.countedVnd(), line.allocatableVnd(), comparison.outstandingVnd(),
                         difference ? UUID.randomUUID() : null));
             }
-            if (!receipt.equals(originals.recoverCount(access, cashier, key, request, selection, policy, observed)))
+            if (!receipt.equals(originals.verifyCount(access, cashier, key, request, selection, policy, observed, receipt)))
                 throw unavailable();
             return receipt;
         } catch (RuntimeException | Error failure) {

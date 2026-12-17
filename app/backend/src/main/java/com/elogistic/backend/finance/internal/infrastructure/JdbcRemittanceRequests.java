@@ -21,6 +21,23 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** Internal V96 lookup only. No bean, HTTP route, authorization issuer or submission fallback. */
 final class JdbcRemittanceRequests {
+    // Mark the exact write before executing it. Writer readback is private to this transaction.
+    // A recovery or history read must not expose these temporary receipts.
+    private record Posting(Object resource, UUID request, UUID count) implements TransactionSynchronization {
+        @Override public String toString() { return "RemittancePosting[redacted]"; }
+    }
+
+    static void stage(Object resource, UUID request, UUID count) {
+        TransactionSynchronizationManager.registerSynchronization(new Posting(resource, request, count));
+    }
+
+    private static void committed(Object resource, UUID request, boolean includeCount) {
+        for (var pending : TransactionSynchronizationManager.getSynchronizations()) {
+            if (pending instanceof Posting write && write.resource() == resource && write.request().equals(request)
+                    && (includeCount || write.count() == null)) throw unavailable();
+        }
+    }
+
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final String environment;
@@ -51,6 +68,11 @@ final class JdbcRemittanceRequests {
     }
 
     UUID recover(RemittanceAccess access, UUID originalKey, Selection reviewed, List<Declaration> submitted) {
+        return verifySubmission(access, originalKey, reviewed, submitted, null);
+    }
+
+    UUID verifySubmission(RemittanceAccess access, UUID originalKey, Selection reviewed, List<Declaration> submitted,
+                          UUID inserted) {
         var tx = new CodTransaction(source, false);
         var holder = tx.requireCurrent();
         try {
@@ -65,6 +87,8 @@ final class JdbcRemittanceRequests {
             var rows = original(courier, station, originalKey);
             if (rows.isEmpty() || rows.getFirst().size() != rows.size()) throw unavailable();
             var header = rows.getFirst();
+            if (inserted == null) committed(holder, header.request(), false);
+            else requireStaged(holder, header.request(), null, inserted);
             var stored = new Selection(courier, station, header.shift(), header.version(), header.assignment(),
                     header.assignmentVersion(), rows.stream().map(Row::due).toList());
             CourierRemittanceReview.requireOriginalLines(reviewed, submitted, stored, rows.stream()
@@ -109,6 +133,7 @@ final class JdbcRemittanceRequests {
             jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))",
                     (r, n) -> 0, "finance.remittance/v1/shift/" + reviewed.shiftId());
             Action.COURIER_HISTORY.requireScope(tx.requireCurrent(), access, reviewed.courierId(), reviewed.stationId());
+            committed(holder, request, true);
             var result = readReceipt(request, reviewed);
             Action.COURIER_HISTORY.requireScope(tx.requireCurrent(), access, reviewed.courierId(), reviewed.stationId());
             tx.requireCurrent();
@@ -209,6 +234,11 @@ final class JdbcRemittanceRequests {
     /** Returns only the matching receipt id. Never restarts a count or changes the closed shift. */
     UUID recoverCount(RemittanceAccess access, UUID cashier, UUID key, UUID request, Selection scope,
                       String policyVersion, List<Observed> submitted) {
+        return verifyCount(access, cashier, key, request, scope, policyVersion, submitted, null);
+    }
+
+    UUID verifyCount(RemittanceAccess access, UUID cashier, UUID key, UUID request, Selection scope,
+                     String policyVersion, List<Observed> submitted, UUID inserted) {
         var tx = new CodTransaction(source, false);
         var holder = tx.requireCurrent();
         try {
@@ -220,6 +250,8 @@ final class JdbcRemittanceRequests {
             tx.requireCurrent();
             var rows = counted(cashier, key, request, scope, policyVersion);
             if (rows.isEmpty() || rows.size() != rows.getFirst().size()) throw unavailable();
+            if (inserted == null) committed(holder, request, true);
+            else requireStaged(holder, request, rows.getFirst().receipt(), inserted);
             if (!scope.items().equals(rows.stream().map(CountLine::original)
                     .sorted(java.util.Comparator.comparing(Due::collectionId)).toList())) throw conflict();
             var counts = new HashMap<UUID, Observed>();
@@ -245,6 +277,12 @@ final class JdbcRemittanceRequests {
             holder.setRollbackOnly();
             throw failure;
         }
+    }
+
+    private static void requireStaged(Object resource, UUID request, UUID receipt, UUID inserted) {
+        if (!inserted.equals(receipt == null ? request : receipt)
+                || !TransactionSynchronizationManager.getSynchronizations().contains(new Posting(resource, request, receipt)))
+            throw unavailable();
     }
 
     private static IllegalArgumentException conflict() {
