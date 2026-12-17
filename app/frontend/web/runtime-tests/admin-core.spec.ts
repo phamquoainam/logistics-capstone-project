@@ -169,8 +169,22 @@ test('Customer submission through independent review activates real Organization
     // The existing Admin acceptance keeps all its assertions. BIA reuses only
     // the canonical approval journey; it does not rerun unrelated Portal UX.
     if (!fixture.businessIntake) {
-    await navigateAdmin(decider, '/admin');await decider.getByRole('tab', { name: 'Merchant Queue', exact: true }).click();await expect(decider.getByRole('region', { name: 'Dashboard v2' })).toBeVisible();await expect(decider.locator('.ap-v2-kpi').filter({ hasText: 'Đã duyệt' }).locator('strong')).toHaveText('1');await expect(decider.locator('.ap-v2 > section.ap-panel tbody')).toContainText(application);
-    await decider.locator('.ap-v2-kpi').filter({ hasText: 'Đã duyệt' }).click();await expect(decider.locator('.ap-v2 > section.ap-panel tbody tr')).toHaveCount(1);await expect(decider.locator('.ap-v2 > section.ap-panel tbody')).not.toContainText('business-contact@example.invalid');
+    await navigateAdmin(decider, '/admin');
+    await decider.getByRole('tab', { name: 'Merchant Queue', exact: true }).click();
+    const dashboard = decider.getByRole('region', { name: 'Dashboard v2' });
+    await expect(dashboard).toBeVisible();
+    const merchantPanel = dashboard.getByRole('tabpanel', { name: 'Merchant Queue', exact: true });
+    const applications = merchantPanel.getByRole('table').filter({
+      has: decider.getByRole('columnheader', { name: 'Hồ sơ', exact: true }),
+    }).locator('tbody');
+    const approvedMetric = merchantPanel.locator('.ap-v2-kpi').filter({ hasText: 'Đã duyệt' });
+    await expect(approvedMetric.locator('strong')).toHaveText('1');
+    await expect(applications).toContainText(application);
+    await approvedMetric.click();
+    await expect(applications.getByRole('row')).toHaveCount(1);
+    await expect(applications).toContainText(application);
+    await expect(applications).not.toContainText('business-contact@example.invalid');
+
     await navigateAdmin(decider, '/admin/account');await expect(decider.getByText('Không có công việc có thể thực hiện trong phạm vi hiện tại.', { exact: true })).toBeVisible();
     await mark('AUDIT_AND_NOTICES');
     const auditRead = decider.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/admin/audit');
