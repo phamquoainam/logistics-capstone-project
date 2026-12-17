@@ -109,9 +109,11 @@ class CashierCountReviewTests {
 
     @Test void closingSeparatesUnconfirmedPossessionFromAcceptedMoney() {
         var paid = new Item(scope, x.collectionId(), new Counted(ref(), cashier, 100000, 100000, Optional.empty()));
+        var otherRequest = new Scope(ref(), shift, assignmentRef, station, courier);
+        var waiting = new Outstanding(otherRequest, b, 0, 125000);
         for (var holder : Holder.values()) {
-            var pending = new Item(scope, y.collectionId(), new Pending(holder));
-            var summary = CashierShiftSummary.prepare(active, List.of(first, second), List.of(pending, paid));
+            var pending = new Item(otherRequest, y.collectionId(), new Pending(holder));
+            var summary = CashierShiftSummary.prepare(active, List.of(first, waiting), List.of(pending, paid));
             assertEquals(225000, summary.dueVnd());
             assertEquals(225000, summary.declaredVnd());
             assertEquals(100000, summary.confirmedCountedVnd());
@@ -172,6 +174,19 @@ class CashierCountReviewTests {
         reject(() -> CashierShiftSummary.prepare(active, List.of(first, second), List.of(one, two)));
         reject(() -> CashierShiftSummary.prepare(active, List.of(new Outstanding(scope, a, 25000, 0)), List.of(one)));
         reject(() -> new Counted(ref, cashier, 1, 2, Optional.of(ref())));
+        var both = List.of(first, second);
+        var paid = new Item(scope, y.collectionId(), new Counted(ref, cashier, 125000, 125000, Optional.empty()));
+        assertEquals(225000, CashierShiftSummary.prepare(active, both, List.of(paid, one)).acceptedVnd());
+        var anotherReceipt = new Item(scope, y.collectionId(), new Counted(ref(), cashier, 125000, 125000, Optional.empty()));
+        var pending = new Item(scope, y.collectionId(), new Pending(Holder.CASHIER));
+        for (var invalid : List.of(anotherReceipt, pending)) {
+            reject(() -> CashierShiftSummary.prepare(active, both, List.of(one, invalid)));
+            reject(() -> CashierShiftSummary.prepare(active, both, List.of(invalid, one)));
+        }
+        var discrepancy = ref();
+        var shortage = new Item(scope, x.collectionId(), new Counted(ref, cashier, 90000, 90000, Optional.of(discrepancy)));
+        var excess = new Item(scope, y.collectionId(), new Counted(ref, cashier, 135000, 125000, Optional.of(discrepancy)));
+        reject(() -> CashierShiftSummary.prepare(active, both, List.of(shortage, excess)));
     }
 
     private static Review compare(CashierShift shift, Instant time, Scope scope, UUID actor,

@@ -82,7 +82,8 @@ public final class CashierShiftSummary {
         var byCollection = new HashMap<UUID, Item>();
         var requests = new HashMap<UUID, Scope>();
         var receipts = new HashMap<UUID, Scope>();
-        var receiptVersions = new HashMap<UUID, Reference>();
+        var countsByRequest = new HashMap<UUID, Optional<Reference>>();
+        var discrepancies = new HashSet<UUID>();
         var shipments = new HashSet<UUID>();
         var obligations = new HashSet<UUID>();
         for (var entry : journal) {
@@ -93,6 +94,12 @@ public final class CashierShiftSummary {
                 throw invalid();
             var previous = requests.put(scope.request().id(), scope);
             if (previous != null && !scope.equals(previous)) throw invalid();
+            // V96 confirms the entire request atomically. Pending items can have different holders,
+            // but no single request can be both pending and counted, or have multiple receipts.
+            var evidence = entry.evidence() instanceof Counted count
+                    ? Optional.of(count.receipt()) : Optional.<Reference>empty();
+            var originalCount = countsByRequest.putIfAbsent(scope.request().id(), evidence);
+            if (originalCount != null && !originalCount.equals(evidence)) throw invalid();
         }
         var lines = new ArrayList<Line>();
         for (var row : original) {
@@ -106,8 +113,8 @@ public final class CashierShiftSummary {
             if (entry.evidence() instanceof Counted count) {
                 var previous = receipts.put(count.receipt().id(), entry.scope());
                 if (previous != null && !previous.equals(entry.scope())) throw invalid();
-                var version = receiptVersions.put(count.receipt().id(), count.receipt());
-                if (version != null && !version.equals(count.receipt())) throw invalid();
+                if (count.discrepancy().isPresent() && !discrepancies.add(count.discrepancy().get().id()))
+                    throw invalid();
                 if (!count.cashierId().equals(shift.cashierId()) || count.acceptedVnd() > due) throw invalid();
                 if ((count.countedVnd() != due || count.acceptedVnd() != due
                         || count.countedVnd() != row.declaredVnd()) && count.discrepancy().isEmpty()) throw invalid();
