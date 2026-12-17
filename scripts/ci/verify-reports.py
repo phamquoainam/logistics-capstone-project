@@ -2189,10 +2189,16 @@ REQUIRED[BASE + 'dispatch.internal.application.CourierHandbackTests'] = [
     'revokedScopeBetweenPhysicalReadAndAppendStopsTheCommand',
     'changedAuthorityAfterAppendMustAbortTheTransaction',
     'corruptConfirmationIdOnReadbackCannotReachStation',
+    'bothFailuresNeedIndependentEvidenceAndTwoStationScansForOneConfirmation',
+    'losingOneFailureAtPhysicalLockBlocksTheWholeSetBeforeAppend',
+    'revokingOnlyOneFailureAfterAppendMustPreventReturningAConfirmation',
     'secondAttemptRequiresOriginalReleaseButNotPossessionOfDeliveredSibling',
 ]
 
 REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
+    'designationUsesTheEffectiveSiteAndRechecksBothIssuersBeforeReturning',
+    'designationRejectsStaleAttemptHistoryHolderAssignmentAndAcceptedPod',
+    'designationAfterRetryRequiresTheIndependentOriginalOpsReceiptAndNoLiveSibling',
     'secondAssignmentUsesOriginalMovementOnlyForTheExactUnfinishedParcel',
     'receiptMustMatchTheEntireArchivedLoadAndBothConfirmations',
     'changedHolderMovementOrVersionInvalidatesOnlyCurrentUse',

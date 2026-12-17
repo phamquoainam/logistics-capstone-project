@@ -69,6 +69,22 @@ public record DeliveryReattemptLink(CurrentDeliveryFacts.ActiveAssignment next,
                         && item.custodyVersion() == release.custodyVersion() - 1);
     }
 
+    /** After the second failure, compare retained approval history, never authorize another command. */
+    public boolean matchesHandback(CurrentDeliveryFacts.ActiveAssignment effective,
+            FailedDeliveryReads.AttemptEvidence evidence, StationDeliveryRelease.Load load,
+            StationDeliveryRelease.Result receipt) {
+        if (evidence == null || !next.equals(effective) || assignedAt.isAfter(evidence.failedAt())) return false;
+        var first = approvalEvidence.failure();
+        var failed = evidence.failure();
+        var release = failed.release();
+        return failed.confirmedAttempts() == MAX_ATTEMPTS && !first.attempt().id().equals(failed.attempt().id())
+                && next.id().equals(release.assignment().id()) && next.version() == release.assignment().version()
+                && next.courierId().equals(release.courierId()) && first.release().binding().equals(release.binding())
+                && first.release().movementId().equals(release.movementId())
+                && first.release().custodyVersion() == release.custodyVersion()
+                && matchesHistory(load, receipt);
+    }
+
     /** Physical source for just this parcel, separate from the archived release of the load. */
     public record Possession(StationParcelReads.Binding binding, UUID courierId, UUID movementId, long custodyVersion) {}
 

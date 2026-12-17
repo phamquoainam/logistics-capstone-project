@@ -204,14 +204,7 @@ public final class CourierHandback {
         if (evidence.failure().confirmedAttempts() == 2) {
             var retry = locked.retries().get(release.binding());
             require(retry != null && retry.link() != null);
-            var link = retry.link();
-            var first = link.approvalEvidence().failure();
-            require(expected.equals(link.next()) && !link.assignedAt().isAfter(evidence.failedAt())
-                    && !first.attempt().id().equals(item.attempt().id())
-                    && first.release().binding().equals(release.binding())
-                    && first.release().movementId().equals(release.movementId())
-                    && first.release().custodyVersion() == release.custodyVersion()
-                    && link.matchesHistory(retry.load(), retry.receipt()));
+            require(retry.link().matchesHandback(expected, evidence, retry.load(), retry.receipt()));
         }
     }
 

@@ -5,6 +5,8 @@ import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ParcelFact;
 import com.elogistic.backend.dispatch.api.DeliveryReattemptLink.Possession;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease.*;
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
+import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
+import com.elogistic.backend.orders.api.TerminalDeliveryFacts.State;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.time.Instant;
@@ -35,6 +37,128 @@ class DeliveryReattemptLinkTests {
     private final Object transaction = new Object();
 
     private static UUID id() { return UUID.randomUUID(); }
+
+    private final class Designation implements HandbackAssignment.Source {
+        final Revision station = new Revision(site, 42);
+        final Issued orders = new Issued();
+        final Release release;
+        final Revision failed = new Revision(id(), 1);
+        final Revision history = new Revision(id(), 8);
+        Revision resolved = station;
+        ParcelFact delivery = current;
+        Possession possession = holder;
+        Optional<HandbackAssignment.Retry> retry = Optional.empty();
+        UUID pod;
+        int checks;
+        boolean revoked;
+        Runnable commit;
+        final HandbackStations.Assignments assignments = new HandbackAssignment(transaction, this, new FailedDeliveryReads() {
+            public <T> T read(Access access, Release expected, java.util.function.Function<View, T> projection) {
+                assertSame(Designation.this, access);
+                assertEquals(release, expected);
+                return projection.apply(orders);
+            }
+        });
+
+        Designation(int count) {
+            release = new Release(retryB, new Revision(active.id(), active.version()), courier, movement, 5);
+            var latest = new Failed(release, new Source(history, source.policy(), 2), count, failed, new NoDecision());
+            orders.value = new AttemptEvidence(latest, Reason.REFUSED, VerifiedContact.verify(
+                    ContactOutcome.RECIPIENT_REFUSED, SiteVerification.NOT_VERIFIED), true, first.plusSeconds(180));
+            orders.currentResult = latest;
+            if (count == 2) retry = Optional.of(new HandbackAssignment.Retry(link, load, receipt));
+        }
+        public void requireCurrent(Object resource) { assertSame(transaction, resource); }
+        public void beforeCommit(Object resource, Runnable check) {
+            assertSame(transaction, resource);
+            commit = check;
+        }
+        public void requireCurrent(Object resource, Release expected) {
+            assertSame(transaction, resource);
+            assertEquals(release, expected);
+            if (++checks == 2 && revoked) throw new IllegalStateException("REVOKED");
+        }
+        public HandbackAssignment.Locked lock(Object resource, Release expected) {
+            assertSame(transaction, resource);
+            assertEquals(release, expected);
+            var ref = new CourierDeliveryCompletions.Reference(active.id(), active.version());
+            return new HandbackAssignment.Locked(delivery, possession,
+                    new CourierDeliveryCompletions.Detail(ref, retryB, 1, State.NONE, pod, null), retry);
+        }
+        public Revision currentStation(Object resource, UUID assignedId) {
+            assertSame(transaction, resource);
+            assertEquals(site, assignedId);
+            return resolved;
+        }
+        Revision resolve() {
+            return assignments.requireAssignedStation(transaction, release, failed, history);
+        }
+    }
+
+    @Test void designationUsesTheEffectiveSiteAndRechecksBothIssuersBeforeReturning() {
+        var firstFailure = new Designation(1);
+        assertEquals(firstFailure.station, firstFailure.resolve());
+        assertEquals(2, firstFailure.checks);
+        assertEquals(2, firstFailure.orders.checks);
+        firstFailure.orders.value = null;
+        firstFailure.commit.run();
+        assertEquals(2, firstFailure.orders.checks);
+        assertThrows(IllegalStateException.class, () -> firstFailure.assignments.requireCurrent(new Object()));
+        var stale = new Designation(1);
+        stale.orders.stale = true;
+        assertThrows(IllegalStateException.class, stale::resolve);
+        var revoked = new Designation(1);
+        revoked.revoked = true;
+        assertThrows(IllegalStateException.class, revoked::resolve);
+        var foreign = new Designation(1);
+        foreign.resolved = new Revision(id(), 42);
+        assertThrows(IllegalStateException.class, foreign::resolve);
+        foreign.resolved = null;
+        assertThrows(IllegalStateException.class, foreign::resolve);
+    }
+
+    @Test void designationRejectsStaleAttemptHistoryHolderAssignmentAndAcceptedPod() {
+        var candidate = new Designation(1);
+        assertThrows(IllegalStateException.class, () -> candidate.assignments.requireAssignedStation(
+                transaction, candidate.release, attempt, candidate.history));
+        assertThrows(IllegalStateException.class, () -> candidate.assignments.requireAssignedStation(
+                transaction, candidate.release, candidate.failed, source.history()));
+        for (var invalid : List.of(new Possession(deliveredA, courier, movement, 5),
+                new Possession(retryB, id(), movement, 5), new Possession(retryB, courier, id(), 5),
+                new Possession(retryB, courier, movement, 6))) {
+            candidate.possession = invalid;
+            assertThrows(IllegalStateException.class, candidate::resolve);
+        }
+        candidate.possession = holder;
+        candidate.delivery = new ParcelFact(retryB, new CurrentDeliveryFacts.Present<>(
+                new ActiveAssignment(active.id(), courier, site, 2)), new CurrentDeliveryFacts.None<>());
+        assertThrows(IllegalStateException.class, candidate::resolve);
+        candidate.delivery = current;
+        candidate.pod = id();
+        assertThrows(IllegalStateException.class, candidate::resolve);
+    }
+
+    @Test void designationAfterRetryRequiresTheIndependentOriginalOpsReceiptAndNoLiveSibling() {
+        var second = new Designation(2);
+        assertEquals(second.station, second.resolve());
+        second.commit.run();
+        second.resolved = new Revision(site, 43);
+        assertThrows(IllegalStateException.class, second.commit::run);
+        second.resolved = second.station;
+        second.pod = id();
+        assertThrows(IllegalStateException.class, second.commit::run);
+        second.pod = null;
+        var firstFailure = new Designation(1);
+        firstFailure.retry = second.retry;
+        assertThrows(IllegalStateException.class, firstFailure::resolve);
+        second.retry = Optional.empty();
+        assertThrows(IllegalStateException.class, second.commit::run);
+        assertThrows(IllegalStateException.class, second::resolve);
+        second.retry = Optional.of(new HandbackAssignment.Retry(link, load, receipt(load, id(), movement)));
+        assertThrows(IllegalStateException.class, second::resolve);
+        second.retry = Optional.of(new HandbackAssignment.Retry(link, load, receipt(load, opsKey, id())));
+        assertThrows(IllegalStateException.class, second::resolve);
+    }
 
     private AttemptEvidence evidence(Revision failed, Revision decision, Source history) {
         var disposition = new Decision(decision, failed, Kind.REATTEMPT_APPROVED);

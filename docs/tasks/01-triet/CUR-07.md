@@ -196,6 +196,26 @@ Xác nhận của Courier chưa chuyển custody. Trạm phải xác minh độc
 dùng nguồn thử trong tiến trình. Chưa đăng ký adapter lưu trữ, API, IAM hoặc mở quyền.
 Cần chỉ định bền vững của Orders, kiểm tra độc lập đến commit, giao dịch PostgreSQL và luồng Mobile cùng trạm trước nghiệm thu.
 
+### BC-077 Trạm theo phân công hiện hành
+
+Triết · 17/12 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).
+[HandbackAssignment](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/HandbackAssignment.java)
+triển khai [Assignments của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7794947216).
+Trong giao dịch đã kiểm quyền, khởi tạo với resource, nguồn Dispatch và FailedDeliveryReads.
+Gọi `HandbackStations.with` trước khóa holder, chuyển bằng chứng cho
+[policy của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7794756610).
+Dispatch kiểm lần giao, lịch sử, phân công hiện hành, đúng người giữ kiện, movement,
+phiên bản custody và trạng thái POD. Lần hai phải đối chiếu cả biên nhận xuất ban đầu.
+Nguồn riêng phải kiểm lại trên cùng giao dịch đến commit. Network kiểm trạm nhận độc lập.
+
+SOURCE/TEST đạt 51/51 Java gồm kiến trúc, 2/2 kiểm danh mục. Bản ghép cô lập
+với policy 0ed48055 và hai interface gốc đạt 48/48 Java, có kiểm mốc 24 giờ,
+đổi phiên bản trạm trước commit và thu hồi muộn. Hai bộ có ca trùng.
+SHA-256 log ghép `1CC611D33E0E2CF5CD154B1D9D3C81346B799BDFE51626B9BBC17BE53E99E44A`.
+Nguồn khóa dữ kiện và kiểm tra quyền dùng fixture. Còn thiếu provider V93,
+adapter giao dịch thật, biên nhận vật lý và nghiệm thu Mobile cùng Station.
+Chưa thay đổi quyền, schema hoặc custody.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
