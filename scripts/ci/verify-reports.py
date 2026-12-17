@@ -2179,6 +2179,11 @@ REQUIRED[BASE + 'workflow.internal.web.CourierRemittanceReceiptHttpTests'] = [
     'stationGrantsSessionAndLateRevocationProtectEveryResponse',
     'rejectsQueryDuplicateKeysAndUntrustedFieldsBeforeLookup',
     'endpointRequiresIsolatedExplicitOptIn',
+    'reviewsExactSelectionAndSubmitsOriginalOnlyAfterCommit',
+    'rejectsAmbiguousCommandsAndUntrustedApprovalBeforeFinance',
+    'submitAdmissionProtectsPreviewAndReplayEvenWithOriginalKey',
+    'incompleteForeignOrUnsafePreviewIsNeverDisclosed',
+    'submissionRequiresBothFlagsAndIsolatedNativeProfile',
 ]
 REQUIRED[BASE + 'workflow.internal.web.CourierCodSubmissionTests'] = [
     'merchantCanProposeOnlyAnIntegralAmountAtQuotation',

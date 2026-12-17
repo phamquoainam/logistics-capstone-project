@@ -41,6 +41,17 @@ public class CourierDeliveryCompletionConfiguration {
     private static BooleanSupplier live(Environment env,String captured,boolean writer){
         return ()->{try{return active(env,captured,writer);}catch(IllegalStateException invalid){return false;}};
     }
+    @Bean
+    @Profile("postgres & test & !production & !prod & !migration & !demo")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = {"shipping.pilot.courier-remittance-history-enabled",
+                    "shipping.pilot.courier-remittance-submission-enabled"}, havingValue = "true")
+    com.elogistic.backend.orders.api.OriginalCodDeliveryReads.Remittance remittanceDeliveryReads(
+            DataSource source, Environment env) {
+        if (!active(env, "TEST", false)) throw new IllegalStateException("REMITTANCE_DELIVERY_UNAVAILABLE");
+        return JdbcOriginalCodDeliveryReads.forRemittance(source, "TEST", live(env, "TEST", false));
+    }
+
     @Bean JdbcCourierPodExpiryReads courierPodExpiryReads(DataSource source,Environment env){
         String environment=env.getProperty("shipping.pilot.environment","DISABLED");
         String flag="shipping.pilot.courier-pod-retention-source-enabled";activated(env,environment,flag,false);

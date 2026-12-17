@@ -116,14 +116,22 @@ public final class JdbcRemittanceRequests implements CourierRemittanceHistory {
     }
 
     /** Only the issuing workflow supplies actor and Station. Do not return the internal selection. */
+    static Selection selection(UUID courier, UUID station, Original original) {
+        var shift = original.shift();
+        var desk = original.shiftAssignment();
+        return new Selection(courier, station, shift.id(), shift.version(), desk.id(), desk.version(),
+                original.items().stream().map(i -> new Due(i.collectionId(), i.assignmentVersion(), i.dueVnd())).toList());
+    }
+
+    static List<Declaration> declarations(Original original) {
+        return original.items().stream().map(i -> new Declaration(i.collectionId(), i.declaredVnd())).toList();
+    }
+
     @Override public Receipt lookup(RemittanceAccess access, UUID courier, UUID station, UUID originalKey,
                                     Original original) {
         if (original == null) throw unavailable();
-        var shift = original.shift();
-        var desk = original.shiftAssignment();
-        var reviewed = new Selection(courier, station, shift.id(), shift.version(), desk.id(), desk.version(),
-                original.items().stream().map(i -> new Due(i.collectionId(), i.assignmentVersion(), i.dueVnd())).toList());
-        var declared = original.items().stream().map(i -> new Declaration(i.collectionId(), i.declaredVnd())).toList();
+        var reviewed = selection(courier, station, original);
+        var declared = declarations(original);
         var result = history(access, originalKey, reviewed, declared);
         return new Receipt(result.requestId(), result.submittedAt(), result.lines());
     }

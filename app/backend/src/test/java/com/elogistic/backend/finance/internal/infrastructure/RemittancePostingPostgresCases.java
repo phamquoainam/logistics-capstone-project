@@ -279,6 +279,25 @@ public final class RemittancePostingPostgresCases {
                 due.collectionId(), due.assignmentVersion(), due.dueVnd(), amounts.stream()
                         .filter(a -> a.collectionId().equals(due.collectionId())).findFirst().orElseThrow().declaredVnd())).toList();
         var observedCommand = new CourierRemittanceHistory.Original(shiftRef, assignmentRef, observed);
+        // Internal receipt lookup remains legal with READ alone. The HTTP command port must
+        // require SUBMIT even when it recognizes the exact original and takes the replay path.
+        var commandPort = new JdbcCourierRemittanceSubmissions(source,
+                (proof, owner, shipment, attempt, obligation) -> fail("Replay cannot re-collect"),
+                "TEST", "SIMULATED_VND_1");
+        assertTrue(readOnly.get());
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                commandPort.submit(grants, courier, station, key, observedCommand)));
+        readOnly.set(false);
+        assertEquals(request, tx.execute(s -> commandPort.submit(grants, courier, station, key, observedCommand)));
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(s ->
+                commandPort.submit(grants, courier, station, key, new CourierRemittanceHistory.Original(
+                        shiftRef, assignmentRef, List.of(observed.getFirst())))));
+        assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
+            assertEquals(request, commandPort.submit(grants, courier, station, key, observedCommand));
+            denied.set(true);
+        }));
+        denied.set(false);
+        readOnly.set(true);
         var waiting = readTx.execute(s -> mobile.lookup(grants, courier, station, key, observedCommand));
         assertEquals(request, waiting.requestId());
         assertEquals(awaiting.submittedAt(), waiting.submittedAt());

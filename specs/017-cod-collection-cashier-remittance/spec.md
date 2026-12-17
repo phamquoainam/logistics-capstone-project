@@ -75,7 +75,7 @@ Nam duyệt [FIN03-WORKFORCE-ISOLATED-1](https://github.com/phamquoainam/logisti
 | Thao tác | Điều kiện bắt buộc |
 |---|---|
 | Courier xem khoản của mình, tra đề nghị gốc | Phiên COURIER, `SITE_READ` và `COD_REMITTANCE_READ` |
-| Courier nộp mới | Toàn bộ điều kiện đọc, thêm `COD_REMITTANCE_SUBMIT` và ca mở |
+| Courier [kiểm tra và nộp mới](design.md#fin03-courier-submission-http) | Toàn bộ điều kiện đọc, thêm `COD_REMITTANCE_SUBMIT` và ca mở. Gửi trùng qua POST nộp vẫn cần quyền nộp. Tra lịch sử riêng chỉ cần quyền đọc. |
 | Cashier xem ca hoặc tra chứng từ được giao | Phiên FINANCE và CSRF theo V57, đúng phân công và phiên bản, `COD_CASHIER_READ` |
 | Station Manager chỉ định hoặc thay Cashier | Phiên OPS, `SITE_READ` và `COD_CASHIER_ASSIGN` hữu hạn tại đúng Station, kiểm điều kiện của người nhận ca |
 | Cashier mở ca | Phiên FINANCE, đúng ca và trạm, đồng thời có `COD_CASHIER_READ`, `COD_CASHIER_COUNT` và `COD_CASHIER_CLOSE` |

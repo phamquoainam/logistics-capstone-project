@@ -607,7 +607,58 @@ và `shipping.pilot.courier-remittance-history-enabled=true`. Host phải ghép
 với issuer Identity và Station [của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7808574564)
 trên cùng DataSource. Gọi ngoài giao dịch, action cố định `COURIER_HISTORY`.
 Kiểm `SITE_READ` và `COD_REMITTANCE_READ` đúng trạm đến commit. Không lấy
-quyền từ HTTP verb. Không đăng ký đường ghi hoặc bật trên môi trường chung.
+quyền từ HTTP verb. Cờ lịch sử đứng riêng chỉ cho phép tra cứu.
+
+<a id="fin03-courier-submission-http"></a>
+
+**[FIN03-COURIER-SUBMISSION-HTTP-1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7813151320) · kiểm tra ca và đề nghị nộp v1**
+
+Hai POST dưới `/api/v1/courier/sites/{stationId}/remittances` dùng cùng điều kiện
+Native HTTPS, JSON, giới hạn, bảo mật, `no-store` và bảng lỗi của
+[tra cứu](#fin03-courier-history-http). Mỗi lần kiểm tra và mỗi lệnh nộp dùng
+giao dịch mới qua `RemittanceWorkflow.courier` với `SUBMIT`. Giữ cả ba quyền
+`SITE_READ`, `COD_REMITTANCE_READ`, `COD_REMITTANCE_SUBMIT` tại đúng Station
+đến commit, kể cả khi gửi trùng. Không liệt kê ca hoặc khoản thu. Nếu thiếu
+đầu vào gốc đã xác minh thì dừng để đối chiếu.
+
+1. POST `/review` chỉ đọc, không gửi `Idempotency-Key`. Ví dụ yêu cầu và kết quả 200
+   cho ca đã mở khi có đủ quyền và nguồn. Ghép các khoản theo ID, không theo thứ tự.
+
+```json
+{
+  "shiftId":"10000000-0000-4000-8000-000000000001","shiftVersion":2,
+  "shiftAssignmentId":"10000000-0000-4000-8000-000000000002","shiftAssignmentVersion":1,
+  "collectionIds":["10000000-0000-4000-8000-000000000003"]
+}
+```
+
+```json
+{
+  "shiftId":"10000000-0000-4000-8000-000000000001","shiftVersion":2,
+  "shiftAssignmentId":"10000000-0000-4000-8000-000000000002","shiftAssignmentVersion":1,
+  "cashierOpened":true,"submitAuthorized":true,
+  "items":[{"collectionId":"10000000-0000-4000-8000-000000000003","assignmentVersion":9,"dueVnd":50000}]
+}
+```
+
+2. Courier khai số tiền từng dòng và xác nhận. POST đường dẫn gốc dùng chính xác
+   [body của /receipt](#fin03-courier-history-http) cùng một `Idempotency-Key`.
+   Loại hai cờ trước khi gửi. Máy chủ đọc lại ca, phân công, nguồn thu V91 và
+   chứng cứ giao, đối chiếu số dư từng khoản dưới khóa. Chỉ ghi đề nghị và dòng
+   đề nghị V96. Thành công sau commit chỉ trả HTTP 200
+   `{"requestId":"10000000-0000-4000-8000-000000000004"}`. Trùng khóa và cùng
+   nội dung trả mã gốc. Đổi nội dung không ghi và trả lỗi nguồn chung. Khi chưa rõ
+   kết quả, tra `/receipt` trước bằng cùng khóa và nội dung. Không tự gửi lại,
+   tạo khóa khác, xác nhận tiền đã nhận hoặc coi là hoàn tất đối soát.
+
+[Controller](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierRemittanceSubmissionHttp.java)
+và [Finance](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CourierRemittanceSubmissions.java)
+chỉ đăng ký khi bổ sung `shipping.pilot.courier-remittance-submission-enabled=true`
+vào cấu hình tra cứu TEST cô lập. Host cung cấp cùng issuer, policy
+`shipping.pilot.cashier-denomination-policy=SIMULATED_VND_1`, nguồn COD Dispatch
+`BUSINESS_COD_CASH_V1` có hiệu lực, nguồn Delivery hoàn tất đúng chính sách POD,
+V91, V96 và V96.1. Thiếu nguồn phải chặn. Không mở API Cashier, cấp quyền,
+lưu lệnh trên thiết bị hoặc bật trên môi trường chung.
 
 <a id="fin03-courier-receipt"></a>
 
@@ -659,8 +710,9 @@ kể cả khi V96 có dòng chưa đóng, chặn xem khoản để nộp, nộp 
 và kiểm đếm. Đọc sổ hiện tại và đóng ca cũng phải qua cùng kiểm tra. Khi ghi, kiểm lại độc lập ở máy chủ. Khi mất phản hồi, tra khóa gốc
 với quyền đọc hiện hành, kể cả khi ca đã đóng. Không phát lại lệnh mới.
 
-Bằng chứng mở ca trong kiểm thử là fixture. Vẫn cần nguồn OPEN và Identity
-đã xác minh trước khi tích hợp thật. Không bật endpoint, bean hoặc quyền mới.
+Fixture mở ca chỉ kiểm chứng phạm vi riêng. Đối với hai POST đã duyệt, dùng
+`JdbcCashierShiftCommands.openings()` để đọc chứng từ mở ca V96.1. Vẫn cần
+xác minh issuer, người phân ca và Cashier thực tế trước nghiệm thu tích hợp.
 
 **Courier kiểm tra các khoản đã chọn trước khi nộp.** Trong TEST cô lập, workflow
 gọi `JdbcRemittancePostings.previewVerified` với quyền đọc của Courier tại trạm

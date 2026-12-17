@@ -42,14 +42,18 @@ public final class CourierRemittanceReceiptHttp {
 
     public CourierRemittanceReceiptHttp(@Qualifier("courierRequests") StaffRequestContext requests,
             RemittanceWorkflow workflow, CourierRemittanceHistory history, Environment environment) {
+        requireTest(environment);
+        this.requests = requests;
+        this.workflow = workflow;
+        this.history = history;
+    }
+
+    static void requireTest(Environment environment) {
         if (!"TEST".equals(environment.getProperty("shipping.pilot.environment"))
                 || !"TEST".equals(environment.getProperty("identity.courier-native.environment"))
                 || !"true".equals(environment.getProperty("identity.courier-native.enabled"))
                 || !"SANDBOX".equals(environment.getProperty("customer.rollout")))
             throw new IllegalStateException("REMITTANCE_HISTORY_UNAVAILABLE");
-        this.requests = requests;
-        this.workflow = workflow;
-        this.history = history;
     }
 
     record Count(UUID receiptId, String countedAt, long countedVnd, long acceptedVnd, long outstandingVnd,
@@ -97,12 +101,12 @@ public final class CourierRemittanceReceiptHttp {
     }
 
     // The native contract uses JSON numbers. A PostgreSQL bigint can exceed Number.MAX_SAFE_INTEGER.
-    private static long mobileAmount(long value) {
+    static long mobileAmount(long value) {
         if (value < 0 || value > 9_007_199_254_740_991L) throw problem(503, "SOURCE_UNAVAILABLE");
         return value;
     }
 
-    private static Original parse(HttpServletRequest http) {
+    static Original parse(HttpServletRequest http) {
         var input = body(http, ORIGINAL);
         var items = input.get("items");
         if (!items.isArray()) throw problem(400, "VALIDATION_FAILED");

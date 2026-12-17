@@ -70,6 +70,15 @@ class CodDispatchConfiguration {
     }
 
     @Bean
+    @Profile("postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = {PREFIX + "courier-remittance-history-enabled",
+            PREFIX + "courier-remittance-submission-enabled"}, havingValue = "true")
+    com.elogistic.backend.finance.api.RemittanceDeliveryEvidence remittanceDeliveryEvidence(
+            com.elogistic.backend.orders.api.OriginalCodDeliveryReads.Remittance history) {
+        return CourierCodDelivery.remittance(history);
+    }
+
+    @Bean
     CodDispatchChecks codDispatchChecks(PendingCodBookings.BeforeRelease orders, BusinessObligations.CodDispatch finance) {
         return new CodDispatchChecks(orders, finance, environment);
     }

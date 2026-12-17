@@ -93,6 +93,10 @@ Mobile Remittance có tổng phải nộp, list khoản và nút gửi đề ngh
 
 ## 5. Backend & API
 
+Courier dùng [kiểm ca, đề nghị nộp](../../../specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-submission-http)
+và [tra biên nhận](../../../specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-history-http) trong SOURCE/TEST cô lập.
+Xác minh riêng quyền nộp khi gửi trùng và quyền đọc khi khôi phục sau đóng ca.
+
 **Logical use cases (không phải endpoint đã xác minh):** GET outstanding obligations; POST remittance request; POST cashier confirm counted amount; kiểm actor separation theo policy, scope, collection availability, lock/idempotency; ghi difference không sửa khoản gốc.
 
 | Nội dung | Yêu cầu triển khai |

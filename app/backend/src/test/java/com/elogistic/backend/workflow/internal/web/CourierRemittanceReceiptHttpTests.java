@@ -5,6 +5,9 @@ import com.elogistic.backend.dispatch.api.RemittanceStations;
 import com.elogistic.backend.finance.api.CourierRemittanceHistory;
 import com.elogistic.backend.finance.api.CourierRemittanceHistory.*;
 import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.CourierRemittanceSubmissions;
+import com.elogistic.backend.finance.api.CourierRemittanceSubmissions.Amount;
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.finance.CashierAdmission;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
@@ -61,7 +64,7 @@ class CourierRemittanceReceiptHttpTests {
     };
     private final RemittanceStations stations = new RemittanceStations() {
         public <T> T withStation(Actor who, UUID station, Action action, Function<Proof,T> work) {
-            assertEquals(Action.COURIER_HISTORY, action);
+            assertEquals(expectedAction, action);
             who.requireCurrent(resource);
             if (!site.equals(station)) throw new CourierSites.ScopeChanged();
             return work.apply((held, operation, account, target, permission) -> {
@@ -100,7 +103,11 @@ class CourierRemittanceReceiptHttpTests {
         assertEquals(status, result.getStatus());
         assertEquals("no-store", result.getHeader("Cache-Control"));
         var value = result.getContentAsString();
-        for (var secret : List.of(key.toString(), "private", actor.toString(), shift.toString(), desk.toString()))
+        if (status != 200 || !url.equals(root + "/review")) {
+            assertFalse(value.contains(shift.toString()));
+            assertFalse(value.contains(desk.toString()));
+        }
+        for (var secret : List.of(key.toString(), "private", actor.toString()))
             assertFalse(value.contains(secret));
         return value;
     }
@@ -190,6 +197,135 @@ class CourierRemittanceReceiptHttpTests {
                 "{\"shiftVersion\":2,"+body.substring(1), "{\"courierId\":1,"+body.substring(1)))
             send(mvc, path, invalid, 400, k);
         assertEquals(0, lookups);
+    }
+
+    private RemittanceStations.Action expectedAction = RemittanceStations.Action.COURIER_HISTORY;
+    private final String root = path.substring(0, path.lastIndexOf('/'));
+    private final String preview = body.replace("\"items\":[" + row + "]", "\"collectionIds\":[\"" + item + "\"]");
+    private List<Amount> reviewed = List.of(new Amount(item, 9, 50000));
+    private int calls;
+    private final CourierRemittanceSubmissions port = new CourierRemittanceSubmissions() {
+        public List<Amount> review(RemittanceAccess access, UUID who, UUID target, Reference actual,
+                                   Reference assigned, List<UUID> ids) {
+            RemittanceAccess.Action.SUBMIT.requireScope(resource, access, who, target);
+            calls++;
+            if (!actor.equals(who) || !actual.equals(new Reference(shift, 2))
+                    || !assigned.equals(new Reference(desk, 1)) || !ids.equals(List.of(item)))
+                throw new IllegalStateException(body);
+            return reviewed;
+        }
+
+        public UUID submit(RemittanceAccess access, UUID who, UUID target, UUID k, Original original) {
+            RemittanceAccess.Action.SUBMIT.requireScope(resource, access, who, target);
+            calls++;
+            if (!actor.equals(who) || !key.equals(k) || !original.equals(new Original(new Reference(shift, 2),
+                    new Reference(desk, 1), List.of(new Item(item, 9, 50000, 50000)))))
+                throw new IllegalStateException(body);
+            return request;
+        }
+    };
+
+    private MockMvc commands() {
+        expectedAction = RemittanceStations.Action.SUBMIT;
+        return standaloneSetup(new CourierRemittanceSubmissionHttp(requests, workflow, port, env)).build();
+    }
+
+    @Test void reviewsExactSelectionAndSubmitsOriginalOnlyAfterCommit() throws Exception {
+        var mvc = commands();
+        var json = JsonMapper.builder().build();
+        var result = json.readTree(send(mvc, root + "/review", preview, 200));
+        assertEquals(json.readTree(body.replace(",\"declaredVnd\":50000", "")
+                .replace("\"items\"", "\"cashierOpened\":true,\"submitAuthorized\":true,\"items\"")), result);
+        assertEquals(Set.of("SITE_READ", "COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT"), required);
+        required.clear();
+        var first = send(mvc, root, body, 200, key.toString());
+        assertEquals("{\"requestId\":\"" + request + "\"}", first);
+        assertEquals(first, send(mvc, root, body, 200, key.toString()));
+        assertEquals(Set.of("SITE_READ", "COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT"), required);
+        assertEquals(0, lookups);
+        assertEquals(3, calls);
+        late = true;
+        send(mvc, root, body, 403, key.toString());
+        send(mvc, root + "/review", preview, 403);
+    }
+
+    @Test void rejectsAmbiguousCommandsAndUntrustedApprovalBeforeFinance() throws Exception {
+        var mvc = commands();
+        var k = key.toString();
+        var review = root + "/review";
+        send(mvc, root, body, 400);
+        send(mvc, root, body, 400, k, k);
+        send(mvc, root + "?actor=x", body, 400, k);
+        send(mvc, review + "?actor=x", preview, 400);
+        send(mvc, review, preview, 400, k);
+        send(mvc, review, body, 400);
+        send(mvc, root, preview, 400, k);
+        for (var bad : List.of(preview + preview, preview.replace("\"" + item + "\"", ""),
+                preview.replace(item.toString(), item + "\",\"" + item), preview.replace(item.toString(), "123"),
+                preview.replace(":2,", ":0,"), preview.replace("[\"", "[null,\""),
+                "{\"cashierOpened\":true," + preview.substring(1)))
+            send(mvc, review, bad, 400);
+        for (var bad : List.of(body + body, body.replace(row, row + "," + row), body.replace("50000","-1"),
+                body.replace("50000","9007199254740992"), "{\"submitAuthorized\":true," + body.substring(1)))
+            send(mvc, root, bad, 400, k);
+        assertEquals(0, calls);
+    }
+
+    @Test void submitAdmissionProtectsPreviewAndReplayEvenWithOriginalKey() throws Exception {
+        var mvc = commands();
+        var k = key.toString();
+        for (var permission : List.of("SITE_READ", "COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT")) {
+            denied = permission;
+            send(mvc, root, body, 403, k);
+            send(mvc, root + "/review", preview, 403);
+        }
+        denied = null;
+        var foreign = root.replace(site.toString(), UUID.randomUUID().toString());
+        send(mvc, foreign, body, 403, k);
+        send(mvc, foreign + "/review", preview, 403);
+        expired = true;
+        send(mvc, root, body, 401, k);
+        send(mvc, root + "/review", preview, 401);
+        assertEquals(0, calls);
+        expired = false;
+        var opaque = send(mvc, root, body.replace("50000","49000"), 503, k);
+        assertEquals(opaque, send(mvc, root + "/review", preview.replace(":2,", ":3,"), 503));
+        current = UUID.randomUUID();
+        assertEquals(opaque, send(mvc, root, body, 503, k));
+        assertEquals(opaque, send(mvc, root + "/review", preview, 503));
+    }
+
+    @Test void incompleteForeignOrUnsafePreviewIsNeverDisclosed() throws Exception {
+        var mvc = commands();
+        var valid = reviewed.getFirst();
+        for (var rows : List.of(List.<Amount>of(), List.of(valid, valid), List.of(new Amount(UUID.randomUUID(),9,50000)),
+                List.of(new Amount(item,0,50000)), List.of(new Amount(item,9,0)),
+                List.of(new Amount(item,9,Long.MAX_VALUE)), List.of(new Amount(item,Long.MAX_VALUE,50000)))) {
+            reviewed = rows;
+            assertEquals("{\"code\":\"SOURCE_UNAVAILABLE\"}", send(mvc, root + "/review", preview, 503));
+        }
+    }
+
+    @Test void submissionRequiresBothFlagsAndIsolatedNativeProfile() {
+        for (String mode : List.of("off","history","submit","both","prod","local")) {
+            try (var ctx = new AnnotationConfigApplicationContext()) {
+                env.setActiveProfiles("customer","identity","postgres", mode.equals("local") ? "local" : "test");
+                if (mode.equals("prod")) env.addActiveProfile("prod");
+                env.withProperty("shipping.pilot.courier-remittance-history-enabled",
+                        String.valueOf(!Set.of("off","submit").contains(mode)));
+                env.withProperty("shipping.pilot.courier-remittance-submission-enabled",
+                        String.valueOf(!Set.of("off","history").contains(mode)));
+                ctx.setEnvironment(env);
+                ctx.registerBean("courierRequests", StaffRequestContext.class, () -> requests);
+                ctx.registerBean(RemittanceWorkflow.class, () -> workflow);
+                ctx.registerBean(CourierRemittanceSubmissions.class, () -> port);
+                ctx.register(CourierRemittanceSubmissionHttp.class);
+                ctx.refresh();
+                assertEquals(mode.equals("both") ? 1 : 0, ctx.getBeansOfType(CourierRemittanceSubmissionHttp.class).size());
+            }
+        }
+        env.withProperty("identity.courier-native.environment", "LOCAL");
+        assertThrows(IllegalStateException.class, this::commands);
     }
 
     @Test void endpointRequiresIsolatedExplicitOptIn() {
