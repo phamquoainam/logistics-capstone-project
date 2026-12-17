@@ -763,3 +763,62 @@ removes it, closes detail and preserves receipt recovery.
   The Business run predates the typed adapter. Multi-page and second-clerk
   integration, the HTTP endpoints, Web, Android and shared target acceptance
   remain open. No activation or change to T14.
+
+## Station queue HTTP reads
+
+[854b5d97](https://github.com/phamquoainam/logistics-capstone-project/commit/854b5d97d6ec2acf90cb333cff10519a2fd7dd30)
+adds two GET routes under `/api/v1/ops/sites/{siteId}/handbacks`.
+These reads require the Ops guard, a current session, the three permissions
+above and an active receiving Station. The feature stays off by default.
+
+- The root returns `stationVersion`, `items` and a nullable `next`. The optional
+  `limit` defaults to 20 and must be between 1 and 20. When `next` exists,
+  pass both `after` and `stationVersion` from that object. Restart at the first
+  page on a changed Station. Each summary carries `confirmation`, `shipment`,
+  `count` and `confirmedAt`.
+- Append `/{confirmationId}` without a query to read `stationVersion`,
+  `summary` and `parcels`. A parcel has its ID in `parcel`, with `scan` and
+  `scannedAt` both null until the current clerk's scan commits.
+- Both routes reject bodies, unknown parameters, duplicate parameters and
+  command keys. Responses use `Cache-Control: no-store`. On 401 clear session
+  state. On 403 clear the selection. On 404 refresh the list. On 503 discard
+  the previous data and offer a fresh read. None of these failures means the
+  clerk has received a parcel.
+
+### Isolated host composition
+
+Use the `customer`, `identity`, `postgres` and `test` profiles, SANDBOX rollout,
+TEST for both Operations and shipping, and the existing Operations configuration.
+The only additional switch is `shipping.pilot.station-handback-enabled`.
+The isolated host must supply the Orders `HandbackRequestReads` implementation
+and one `JdbcStationHandbackQueue.Admission`. Bind the latter to the same
+Station issuer used for Pickup. In its `receive` callback use
+`network.operations(actor, station, Operation.HANDBACK_CONFIRM, (tx, who, scope) -> work.apply(tx, scope))`.
+Use one DataSource. The standalone branch does not supply the joined host.
+Missing owners prevent startup with the feature enabled. No new DB access
+or HTTP command routes are included.
+
+### Verification on 18 December 2026
+
+Twelve JUnit tests passed across the guard, HTTP and two configuration suites.
+The isolated PostgreSQL 18 Business run used the preceding cohort with the
+actual Ops transaction, Station issuer and Orders adapter. The test supplied
+the admitted request context and bound the reader directly through MockMvc.
+The guard and Spring bean registration were tested separately.
+
+Before receipt, GET with limit 1 found the expected shipment and confirmation.
+Detail showed two parcels. Limit 21, a partial cursor and a clerk parameter
+returned 400. Wrong Station returned 403, unknown confirmation 404 and loss
+of the feature flag 503. After receipt the page was empty and detail returned
+404. Both actors recovered the original results in new JVMs. Subsequent
+revocations denied access. The private cluster stopped. Log SHA-256
+`4C25E90A2CDE4FA230A224D43EF6EF0FDD8D54A612CF881BA6C7FAB656ED3431`.
+
+Still open are the combined host, browser transport, POST scans, confirmation
+and read-only recovery using server-resolved evidence, second-clerk and
+multi-page tests, Android and integrated acceptance.
+
+Triết's [compatibility check](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7814552932)
+matches the backend tree of 944d18f0 to 2e8fcbfe and the four failure
+modules to 36049746. Mobile service and client changes need their own
+integration checks.
