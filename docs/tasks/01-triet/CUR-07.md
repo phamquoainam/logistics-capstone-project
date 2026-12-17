@@ -436,6 +436,43 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Duyệt giao lại từ phiên Dispatcher
+
+CUR-07 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Cách ghép Dispatch với Orders](../../../contracts/delivery-assignments/README.md#cur-07-reattempt-storage-for-isolated-tests).
+
+Trong phiên Operations, [DispatcherReattemptCommands](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/DispatcherReattemptCommands.java)
+kiểm lại phiên, trạm, khóa lệnh và lần thất bại đầu trên cùng giao dịch.
+Chỉ sau khi Dispatch kiểm quyền đọc và ghi tại trạm mới gọi Orders để xét
+giao lại. Phần xác nhận của Orders hết hiệu lực ngay khi trả kết quả.
+Khi mất phản hồi, tra cứu đúng lệnh ban đầu. Nhánh khôi phục không có
+phương thức phê duyệt. Không đổi Release, custody hoặc quyền truy cập.
+
+Ngày 17/12/2026, chạy riêng Business trên PostgreSQL 18 với
+`stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts`,
+Orders `d3f7c165`, V94 và Station `52e38596` đến V95.7. Đạt 1/1 trong
+323,7 giây. Tắt cờ sau khi thấy cả quyết định và liên kết trong giao dịch
+khiến cả hai bị hủy. Lệnh hợp lệ chỉ phân công lại một kiện. Tra cứu và gửi
+trùng trả cùng biên nhận, chặn dùng khóa cho CREATE thường. Lượt thử đi
+tiếp đến xác nhận trả trạm của Courier cho cả hai kiện v3/v5. Không đổi
+người giữ. Thu hồi đủ bốn quyền TEST, giữ nguyên 43/43 volume.
+SHA-256 log đã lọc
+`D42DB1942461852A068950BDA5821A52CB4DDF4CBEC0546F5992D754F78519F6`.
+
+Bộ Java trên nhánh đạt 150/150, gồm 7 ca mới. Bộ kiểm báo cáo từ chối
+28/28 trường hợp thiếu hoặc bỏ qua từng ca mới ở H2 và PostgreSQL trên
+cả nhánh lẫn cây ghép. Đây là kiểm định báo cáo bằng dữ liệu thử.
+
+[Hoàng đã kiểm lô Business riêng](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7805290411)
+với Courier `8c026620` và Station V95.7. Hai kiện được nhận và chuyển
+giữ nguyên tử. Tra được cả hai biên nhận sau chuyển. Phần ghi của Station
+vẫn dùng fixture. Chưa kiểm khởi động lại, HTTP, Web và Android.
+
+[Cần nguồn đọc của Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7805471352)
+để phiên Dispatcher mới lấy lại lần thất bại đầu và mã lệnh xuất gốc.
+Bộ thử đang lấy dữ liệu này từ V93 và biên nhận trước đó. Không nhận
+bằng chứng từ trình duyệt. Chưa đăng ký bean hay bật target.
+
 ### Ghi xác nhận Courier
 
 BC-077 · [PR144, 8c026620](https://github.com/phamquoainam/logistics-capstone-project/commit/8c026620d63c6ac221bd401011ea0f85fbd5eada)

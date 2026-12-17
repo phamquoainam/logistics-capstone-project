@@ -103,11 +103,21 @@ without invoking approval. A repeated submit with the same binding takes
 this same read path. The digest distinguishes ordinary CREATE from a
 reattempt. Propagate errors and roll back both owners' changes together.
 
+Inside `OperationalStaffAdmission.execute`, use the issued context with
+[DispatcherReattemptCommands](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/DispatcherReattemptCommands.java).
+Construct it explicitly for LOCAL or TEST with the same admission, the
+Dispatch port above and the Orders commands on the same data source.
+Let failures escape the transaction. Publish the result only after commit.
+The Orders approval proof expires as soon as Orders returns. The recovery
+path exposes only read access to the original command. Neither proof
+can be reused in another thread, transaction or command.
+
 For a fresh two-parcel fixture, replace the storage probe above with
-`DeliveryReattemptPostgresCases.verifyCommand(data, issuer, site, request, callback)`.
-Obtain the release operation ID from the matching V93 source in the test.
-Keep the same Orders callback. This probe uses the Dispatch writer
-and a test receipt check. Exercise the actual proof issuer separately.
+`DeliveryReattemptPostgresCases.verifyCommand(data, issuer, site, request, failures)`.
+Use the matching V93 release operation ID and the actual JdbcFailedDelivery
+provider as `failures`. The probe verifies both rows before withdrawing the
+feature switch, then checks rollback, recovery, replay and unchanged custody.
+The lower-level storage probes still use their original callback.
 
 ### BC-074 Courier failure admission and successor verification
 

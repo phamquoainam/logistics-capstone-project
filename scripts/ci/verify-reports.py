@@ -2372,6 +2372,15 @@ REQUIRED[BASE + 'workflow.internal.CourierHandbackRequestsTests'] = [
     'stationChangeOrLostAuthorityOnSecondParcelAbortsTheEntireRequest',
     'codOrAnUnverifiedReleaseCannotBecomeARequest',
 ]
+REQUIRED[BASE + 'workflow.internal.DispatcherReattemptCommandsTests'] = [
+    'authorizesOnlyOneExactDecisionAndExpiresBothProofs',
+    'recoveryAndKnownKeyNeverIssueAnOrdersDecision',
+    'rejectsChangedStationKeyReleaseOperationResourceOrThread',
+    'missingOrdersVerificationExpiresProofsAndAborts',
+    'revokedIdentityAfterVerificationCannotPublishReceipt',
+    'missingReceiptCheckWrongKeyAndFreshWriteOnRecoveryAreDenied',
+    'unissuedContextAndProductionCannotStartWork',
+]
 REQUIRED[BASE + 'workflow.internal.CourierFailureCommandsTests'] = [
     'bookingRequiresExplicitNonCodAndAnAuthorizedRelease',
     'bookingScopeExpiresAndCannotSwitchParcelThreadOrTransaction',

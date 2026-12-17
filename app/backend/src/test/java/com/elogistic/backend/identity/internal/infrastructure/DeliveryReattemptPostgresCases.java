@@ -8,6 +8,7 @@ import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
 import com.elogistic.backend.orders.api.FailedDeliveryCommands;
 import com.elogistic.backend.workflow.internal.CourierFailureCommands;
+import com.elogistic.backend.workflow.internal.DispatcherReattemptCommands;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -53,15 +54,13 @@ final class DeliveryReattemptPostgresCases {
 
     private enum Case { OTHER, FAKE, MOVEMENT, KEY, MISSING, ROLLBACK, VALID, NO_FINANCE }
 
-    /** Exercises the actual Dispatch writer; the caller supplies Orders' approval and retained checks. */
+    /** Exercises the Dispatch writer with native authorization and Orders approval. */
     static void verifyCommand(DataSource data, OperationalStaffAdmission ops, UUID site,
-                              DeliveryReattempts.Request request, Approval orders) {
+                              DeliveryReattempts.Request request, FailedDeliveryCommands orders) {
         var jdbc = new JdbcTemplate(data);
         var enabled = new AtomicBoolean(true);
-        var approvals = new AtomicInteger();
-        var receipts = new AtomicInteger();
         var assignments = new JdbcDeliveryAssignments(data, "TEST", () -> true);
-        var port = assignments.reattempts(enabled::get);
+        var port = new DispatcherReattemptCommands("TEST", ops, assignments.reattempts(enabled::get), orders);
         var key = randomUUID();
         var original = request.release();
         var binding = original.binding();
@@ -70,7 +69,7 @@ final class DeliveryReattemptPostgresCases {
             WHERE shipment_id=? ORDER BY parcel_id
             """, binding.shipmentId());
         assertEquals(2, before.size());
-        class Native implements DeliveryReattempts.Approval {
+        class Native implements DeliveryAssignments.OpsAccess {
             final OperationalStaffAdmission.Context actor;
             Native(OperationalStaffAdmission.Context actor) { this.actor = actor; }
             public UUID accountId() { ops.requireCurrent(actor); return actor.actor().accountId(); }
@@ -78,39 +77,25 @@ final class DeliveryReattemptPostgresCases {
             public long securityVersion() { ops.requireCurrent(actor); return actor.actor().securityVersion(); }
             public UUID requestId() { ops.requireCurrent(actor); return actor.requestId(); }
             public void requireCurrent(Object resource) { ops.requireCurrent(actor, resource); }
-            public void requireReceipt(Object resource, UUID station, UUID command, DeliveryReattempts.Request input) {
-                requireCurrent(resource);
-                assertEquals(site, station);
-                assertEquals(key, command);
-                assertEquals(request, input);
-                receipts.incrementAndGet();
-            }
-            public Revision approve(Object resource, UUID station, UUID command, DeliveryReattempts.Request input) {
-                requireCurrent(resource);
-                assertEquals(site, station);
-                assertEquals(key, command);
-                assertEquals(request, input);
-                approvals.incrementAndGet();
-                return orders.approve(actor, command);
-            }
         }
         String token = "scoped-issued-ops";
         assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND, assertThrows(DeliveryAssignments.Failure.class,
-                () -> ops.execute(token, randomUUID(), c -> port.recover(new Native(c), site, key, request))).code());
+                () -> ops.execute(token, randomUUID(), c -> port.recover(c, site, key, request))).code());
         assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED, assertThrows(DeliveryAssignments.Failure.class,
-                () -> ops.execute(token, randomUUID(), c -> port.submit(new Native(c), randomUUID(), key, request))).code());
-        assertEquals(0, approvals.get());
+                () -> ops.execute(token, randomUUID(), c -> port.submit(c, randomUUID(), key, request))).code());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
         assertEquals(DeliveryAssignments.Code.ASSIGNMENT_UNAVAILABLE, assertThrows(DeliveryAssignments.Failure.class,
                 () -> ops.execute(token, randomUUID(), c -> {
-                    var result = port.submit(new Native(c), site, key, request);
+                    var result = port.submit(c, site, key, request);
+                    assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
+                    assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
                     enabled.set(false);
                     return result;
                 })).code());
-        assertEquals(1, approvals.get());
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
         enabled.set(true);
-        var result = ops.execute(token, randomUUID(), c -> port.submit(new Native(c), site, key, request));
+        var result = ops.execute(token, randomUUID(), c -> port.submit(c, site, key, request));
         assertFalse(result.receipt().replayed());
         assertEquals(key, result.receipt().operationKey());
         var next = result.assignment();
@@ -119,19 +104,17 @@ final class DeliveryReattemptPostgresCases {
         assertEquals(original.courierId(), next.courierId());
         assertEquals(1L, next.version());
         assertEquals(List.of(new DeliveryAssignments.Item(binding, original.custodyVersion())), next.items());
-        var recovered = ops.execute(token, randomUUID(), c -> port.recover(new Native(c), site, key, request));
+        var recovered = ops.execute(token, randomUUID(), c -> port.recover(c, site, key, request));
         assertTrue(recovered.receipt().replayed());
         assertEquals(result.receipt().id(), recovered.receipt().id());
         assertEquals(next, recovered.assignment());
-        assertEquals(recovered, ops.execute(token, randomUUID(), c -> port.submit(new Native(c), site, key, request)));
+        assertEquals(recovered, ops.execute(token, randomUUID(), c -> port.submit(c, site, key, request)));
         var changed = new DeliveryReattempts.Request(original, randomUUID(), request.attempt(), request.history());
         assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT, assertThrows(DeliveryAssignments.Failure.class,
-                () -> ops.execute(token, randomUUID(), c -> port.recover(new Native(c), site, key, changed))).code());
+                () -> ops.execute(token, randomUUID(), c -> port.recover(c, site, key, changed))).code());
         assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT, assertThrows(DeliveryAssignments.Failure.class,
                 () -> ops.execute(token, randomUUID(), c -> assignments.command(new Native(c), site, key,
                         new DeliveryAssignments.Create(next.courierId(), next.items()), DeliveryAssignments.Pending::replay))).code());
-        assertEquals(2, approvals.get());
-        assertEquals(2, receipts.get());
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt", Integer.class));
@@ -147,7 +130,7 @@ final class DeliveryReattemptPostgresCases {
             SELECT assignment_id FROM dispatch.delivery_assignment_revision
             WHERE shipment_id=? AND parcel_id<>? ORDER BY revision DESC LIMIT 1
             """, UUID.class, binding.shipmentId(), binding.parcelId()));
-        System.out.println("CUR07 command rollback=true replay=true cross_command_denied=true custody_same=true");
+        System.out.println("CUR07 native Dispatcher command rollback=true replay=true cross_command_denied=true custody_same=true");
     }
 
 
