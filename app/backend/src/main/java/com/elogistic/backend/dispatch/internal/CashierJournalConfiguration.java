@@ -5,7 +5,10 @@ import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivi
 import java.util.Locale;
 import java.util.Set;
 import javax.sql.DataSource;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -13,8 +16,19 @@ import org.springframework.core.env.Environment;
 
 @Configuration(proxyBeanMethods = false)
 @Profile("customer & identity & postgres & test & !production & !prod & !demo & !migration")
-@ConditionalOnProperty(name = "shipping.pilot.cashier-journal-enabled", havingValue = "true")
+@Conditional(CashierJournalConfiguration.Enabled.class)
 public class CashierJournalConfiguration {
+    /** One Station issuer, even when both isolated Cashier features are enabled. */
+    static class Enabled implements Condition {
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            return selected(context.getEnvironment());
+        }
+    }
+    private static boolean selected(Environment env) {
+        return "true".equals(env.getProperty("shipping.pilot.cashier-journal-enabled"))
+                || "true".equals(env.getProperty("shipping.pilot.cashier-count-enabled"));
+    }
+
     @Bean
     RemittanceStations remittanceStations(DataSource source, Environment env) {
         return JdbcStationReceivingScope.remittanceStations(source, () -> {
@@ -26,7 +40,7 @@ public class CashierJournalConfiguration {
                     && "TEST".equals(env.getProperty("shipping.pilot.environment"))
                     && "TEST".equals(env.getProperty("identity.finance-charges.environment"))
                     && "true".equals(env.getProperty("identity.finance-charges.enabled"))
-                    && "true".equals(env.getProperty("shipping.pilot.cashier-journal-enabled"));
+                    && selected(env);
         });
     }
 }

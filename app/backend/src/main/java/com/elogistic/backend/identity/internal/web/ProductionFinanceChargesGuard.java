@@ -30,7 +30,8 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
     private final String origin,environment;
     private final BooleanSupplier available, journalEnabled;
     private final CashierAdmission.Journal journal;
-    private ProductionFinanceChargesGuard(){tokens=null;requests=null;staff=null;authenticator=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;journal=null;available=journalEnabled=()->false;}
+    private final CashierAdmission.Count count;
+    private ProductionFinanceChargesGuard(){tokens=null;requests=null;staff=null;authenticator=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;count=null;journal=null;available=journalEnabled=()->false;}
     public static ProductionFinanceChargesGuard disabled(){return new ProductionFinanceChargesGuard();}
     public ProductionFinanceChargesGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,FinanceChargesAdmission staff,FinanceRequestAuthentication authenticator,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
@@ -43,6 +44,15 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
             StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
             String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
             CashierAdmission.Journal journal) {
+        this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter,
+                origin, environment, available, journalEnabled, journal, null);
+    }
+    public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
+            FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
+            StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
+            String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
+            CashierAdmission.Journal journal, CashierAdmission.Count count) {
+        this.count = count;
         this.journalEnabled = Objects.requireNonNull(journalEnabled);
         this.journal = journal;
         this.tokens=Objects.requireNonNull(tokens);this.requests=Objects.requireNonNull(requests);this.staff=Objects.requireNonNull(staff);
@@ -81,6 +91,9 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
                     requests.requestedJournalStation();
                     // A live FINANCE session only. The workflow performs Station admission in the Finance read.
                     journal.execute(encoded, requestId, CashierAdmission.Session::accountId);
+                } else if ("TEST".equals(environment) && count != null
+                        && ProductionStaffRequestAdmission.countOperation(request) != null) {
+                    count.bind(requests.requestedCount()).execute(encoded, requestId, CashierAdmission.Session::accountId);
                 } else {
                     if(!chargesOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
                     if(bodyPresent(request)){deny(response,400,"VALIDATION_FAILED");return;}

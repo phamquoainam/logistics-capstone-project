@@ -10,6 +10,22 @@ public interface CashierAdmission {
         UUID requestedStation();
     }
 
+    enum Operation { PREVIEW, CONFIRM, RECEIPT }
+
+    record CountRequest(Operation operation, UUID station, UUID key) {
+        public CountRequest {
+            if (operation == null || station == null || station.equals(new UUID(0, 0))
+                    || (operation == Operation.PREVIEW) != (key == null) || new UUID(0, 0).equals(key))
+                throw new IllegalArgumentException("CASHIER_COUNT_REQUEST_INVALID");
+        }
+        @Override public String toString() { return "CountRequest[redacted]"; }
+    }
+
+    /** The caller must bind the server-selected operation to the exact FINANCE request. */
+    interface Count {
+        CashierAdmission bind(CountRequest expected);
+    }
+
     interface Session {
         UUID accountId();
         UUID sessionId();

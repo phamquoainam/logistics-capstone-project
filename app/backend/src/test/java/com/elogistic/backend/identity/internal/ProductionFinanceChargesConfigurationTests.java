@@ -39,6 +39,24 @@ class ProductionFinanceChargesConfigurationTests {
         assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.journalEnabled(env));
     }
 
+    @Test void cashierCountIsIndependentAndConfinedToTest() {
+        var env = valid().withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("shipping.pilot.cashier-journal-enabled", "true");
+        env.addActiveProfile("test");
+        var flag = "shipping.pilot.cashier-count-enabled";
+        assertFalse(ProductionFinanceChargesConfiguration.countEnabled(env));
+        env.withProperty("shipping.pilot.cashier-journal-enabled", "false");
+        assertTrue(ProductionFinanceChargesConfiguration.countEnabled(env.withProperty(flag, "true")));
+        assertFalse(ProductionFinanceChargesConfiguration.journalEnabled(env));
+        for (var invalid : new String[]{"false", "", "TRUE"})
+            assertFalse(ProductionFinanceChargesConfiguration.countEnabled(env.withProperty(flag, invalid)));
+        env.withProperty(flag, "true");
+        assertFalse(ProductionFinanceChargesConfiguration.countEnabled(env.withProperty("shipping.pilot.environment", "LOCAL")));
+        env.withProperty("shipping.pilot.environment", "TEST");
+        env.addActiveProfile("production");
+        assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.countEnabled(env));
+    }
+
     private MockEnvironment valid() {
         var env = new MockEnvironment().withProperty("identity.workforce-management.enabled", "true")
             .withProperty("identity.admin-dashboard.enabled", "true").withProperty("identity.admin-dashboard.environment", "TEST")

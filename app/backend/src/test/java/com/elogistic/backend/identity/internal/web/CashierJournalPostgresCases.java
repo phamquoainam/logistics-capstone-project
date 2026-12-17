@@ -6,6 +6,11 @@ import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition;
 import com.elogistic.backend.identity.internal.infrastructure.*;
 import com.elogistic.backend.workflow.internal.RemittanceWorkflow;
+import com.elogistic.backend.workflow.internal.CashierCountWorkflow;
+import com.elogistic.backend.workflow.internal.CashierCountConfiguration;
+import com.elogistic.backend.finance.api.CashierShiftAccess;
+import com.elogistic.backend.identity.api.finance.FinanceChargesAdmission;
+import java.time.Instant;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.Cookie;
 import java.security.SecureRandom;
@@ -34,20 +39,20 @@ public final class CashierJournalPostgresCases {
     private final DataSource source;
     private String access;
 
-    private CashierJournalPostgresCases(DataSource source, InvitationProtection protection) throws Exception {
+    private CashierJournalPostgresCases(DataSource source, InvitationProtection protection, boolean count) throws Exception {
         this.source = source;
         byte[] secret = new byte[32];
         new SecureRandom().nextBytes(secret);
         services = ProductionFinanceChargesComposition.create(source, RemittanceIssuerFixture.tokens("FINANCE"),
                 protection, new JdbcIdentityRateLimiter(source, secret), mock(SmtpCustomerDelivery.class),
-                ORIGIN, "TEST", Clock.systemUTC(), () -> true, enabled::get);
-        workflow = new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
+                ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && enabled.get(), () -> count && enabled.get());
+        workflow = count ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
                 JdbcStationReceivingScope.remittanceStations(source, enabled::get));
     }
 
     public static void verify(DataSource source, InvitationProtection protection, UUID station, UUID cashier,
                               String email, String password) throws Exception {
-        var session = new CashierJournalPostgresCases(source, protection);
+        var session = new CashierJournalPostgresCases(source, protection, false);
         session.signIn("login", JSON.writeValueAsBytes(Map.of("email", email, "password", password)), cashier);
         try {
             session.read(station, cashier, false);
@@ -58,6 +63,90 @@ public final class CashierJournalPostgresCases {
             session.enabled.set(true);
             session.exchange(session.post(AUTH + "logout"), STOP, 204);
         }
+    }
+
+    public static void verifyCount(DataSource source, InvitationProtection protection, UUID station, UUID cashier,
+                                   UUID manager, String email, String password, Instant from, Instant until) throws Exception {
+        var session = new CashierJournalPostgresCases(source, protection, true);
+        assertNull(session.services.journal());
+        var people = new IsolatedCashierShiftPeople(source);
+        var person = UUID.randomUUID();
+        var member = UUID.randomUUID();
+        people.append(person, new IsolatedCashierShiftPeople.Membership(member, 1, cashier, station,
+                IsolatedCashierShiftPeople.Role.R23, from, until, false));
+        people.append(UUID.randomUUID(), new IsolatedCashierShiftPeople.Membership(UUID.randomUUID(), 1,
+                manager, station, IsolatedCashierShiftPeople.Role.R19, from, until, false));
+        var count = new CashierCountConfiguration().cashierCountWorkflow(session.services.count(),
+                JdbcStationReceivingScope.remittanceStations(source, session.enabled::get),
+                people, mock(CourierAdmission.class));
+        session.signIn("login", JSON.writeValueAsBytes(Map.of("email", email, "password", password)), cashier);
+        try {
+            session.countRoute(count, station, cashier, manager, "preview", null);
+            session.signIn("refresh", null, cashier);
+            session.countRoute(count, station, cashier, manager, "confirm", null);
+            session.countRoute(count, station, cashier, manager, "confirm", () ->
+                    people.append(person, new IsolatedCashierShiftPeople.Membership(member, 2, cashier,
+                            station, IsolatedCashierShiftPeople.Role.R23, from, until, true)));
+            session.countRoute(count, station, cashier, manager, "receipt", null);
+        } finally {
+            session.exchange(session.post(AUTH + "logout"), STOP, 204);
+        }
+    }
+
+    private void countRoute(CashierCountWorkflow count, UUID station, UUID cashier, UUID manager, String route,
+                            Runnable withdraw) throws Exception {
+        var http = post("/api/v1/finance-operations/sites/" + station + "/remittances/count/" + route);
+        http.addHeader("Authorization", "Bearer " + access);
+        http.setContent(JSON.writeValueAsBytes(Map.of()));
+        UUID key = UUID.randomUUID();
+        if (!route.equals("preview")) http.addHeader("Idempotency-Key", key.toString());
+        var entered = new AtomicBoolean();
+        var rolledBack = new AtomicBoolean();
+        exchange(http, (q, r) -> {
+            var request = services.requests().current();
+            String token = request.encodedAccess();
+            UUID id = request.requestId();
+            CashierCountWorkflow.CountWork<Void> verify = (actor, access, staff) -> {
+                assertEquals(cashier, actor);
+                var tx = TransactionSynchronizationManager.getResource(source);
+                Action.COUNT.requireScope(tx, access, actor, station);
+                staff.requireDistinct(tx, CashierShiftAccess.Action.COUNT, actor, station, actor, List.of(manager));
+                entered.set(true);
+                if (withdraw != null) TransactionSynchronizationManager.registerSynchronization(
+                        new TransactionSynchronization() {
+                            @Override public int getOrder() { return Integer.MIN_VALUE; }
+                            @Override public void beforeCommit(boolean readOnly) { withdraw.run(); }
+                            @Override public void afterCompletion(int status) {
+                                rolledBack.set(status == STATUS_ROLLED_BACK);
+                            }
+                        });
+                return null;
+            };
+            assertThrows(FinanceChargesAdmission.Failure.class, () ->
+                    count.confirm(token, id, station, UUID.randomUUID(), verify));
+            assertThrows(FinanceChargesAdmission.Failure.class, () ->
+                    count.preview(token, id, UUID.randomUUID(), verify));
+            assertFalse(entered.get());
+            if (route.equals("receipt")) {
+                assertThrows(FinanceChargesAdmission.Failure.class, () ->
+                        count.confirm(token, id, station, key, verify));
+                count.receipt(token, id, station, key, (actor, grant) -> {
+                    assertEquals(cashier, actor);
+                    Action.CASHIER_HISTORY.requireScope(TransactionSynchronizationManager.getResource(source),
+                            grant, actor, station);
+                    entered.set(true);
+                    return null;
+                });
+            } else if (route.equals("preview")) {
+                count.preview(token, id, station, verify);
+            } else {
+                assertThrows(FinanceChargesAdmission.Failure.class, () ->
+                        count.receipt(token, id, station, key, (a, p) -> fail("Wrong operation")));
+                count.confirm(token, id, station, key, verify);
+            }
+        }, withdraw == null ? 200 : 503);
+        assertTrue(entered.get());
+        assertEquals(withdraw != null, rolledBack.get());
     }
 
     private void signIn(String endpoint, byte[] body, UUID actor) throws Exception {

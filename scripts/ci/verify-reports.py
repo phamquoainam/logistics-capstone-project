@@ -897,14 +897,17 @@ REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_R
 REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] = [
     'financeRequiresExplicitIsolatedWorkforceAndSandboxHttps',
     'cashierJournalRequiresIsolatedTestAndIndependentOptIn',
+    'cashierCountIsIndependentAndConfinedToTest',
 ]
 REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
     'onlyCanonicalStationJournalPostIsRecognized',
     'rejectsMetadataOutsideReadContractAndNonFinanceContexts',
     'financeRequiresSecureOriginBearerAndSessionBoundCsrf',
+    'countRequiresCanonicalPostStationOperationAndExactKey',
 ]
 REQUIRED[BASE + 'workflow.internal.CashierJournalWorkflowConfigurationTests'] = [
     'createsExactlyOneWorkflowOnlyOnExplicitSandboxTestProfile',
+    'countAndJournalShareOnlyTheStationIssuer',
 ]
 FINANCE_CHARGES_PG_REQUIRED = [
     'financeWorkforceSmtpActivationAndPurposeIsolation',

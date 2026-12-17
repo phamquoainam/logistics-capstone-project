@@ -27,16 +27,35 @@ class CashierJournalWorkflowConfigurationTests {
         verifyBeans(env, 0);
     }
 
+    @Test void countAndJournalShareOnlyTheStationIssuer() {
+        var env = new MockEnvironment().withProperty("shipping.pilot.cashier-count-enabled", "true");
+        env.setActiveProfiles("customer", "identity", "postgres", "test");
+        verifyBeans(env, 0, 1);
+        env.withProperty("shipping.pilot.cashier-journal-enabled", "true");
+        verifyBeans(env, 1, 1);
+        env.addActiveProfile("prod");
+        verifyBeans(env, 0, 0);
+    }
+
     private static void verifyBeans(MockEnvironment env, int expected) {
+        verifyBeans(env, expected, 0);
+    }
+
+    private static void verifyBeans(MockEnvironment env, int expected, int count) {
         try (var ctx = new AnnotationConfigApplicationContext()) {
             ctx.setEnvironment(env);
             var source = mock(DataSource.class);
             ctx.registerBean(DataSource.class, () -> source);
             ctx.registerBean(CourierAdmission.class, () -> mock(CourierAdmission.class));
             ctx.registerBean(CashierAdmission.Journal.class, () -> mock(CashierAdmission.Journal.class));
-            ctx.register(CashierJournalConfiguration.class, CashierJournalWorkflowConfiguration.class);
+            ctx.registerBean(CashierAdmission.Count.class, () -> mock(CashierAdmission.Count.class));
+            var people = com.elogistic.backend.identity.api.finance.CashierShiftPeople.class;
+            ctx.registerBean(people, () -> mock(people));
+            ctx.register(CashierJournalConfiguration.class, CashierJournalWorkflowConfiguration.class,
+                    CashierCountConfiguration.class);
             ctx.refresh();
-            assertEquals(expected, ctx.getBeansOfType(RemittanceStations.class).size());
+            assertEquals(Math.max(expected, count), ctx.getBeansOfType(RemittanceStations.class).size());
+            assertEquals(count, ctx.getBeansOfType(CashierCountWorkflow.class).size());
             assertEquals(expected, ctx.getBeansOfType(RemittanceWorkflow.class).size());
             verifyNoInteractions(source);
         }

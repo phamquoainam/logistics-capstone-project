@@ -66,6 +66,11 @@ public final class CashierShiftWorkflow {
     }
 
     public <T> T withCount(String encoded, UUID request, UUID station, CountWork<T> work) {
+        return withCount(remittance, people, encoded, request, station, work);
+    }
+
+    static <T> T withCount(RemittanceWorkflow remittance, CashierShiftPeople people, String encoded,
+                           UUID request, UUID station, CountWork<T> work) {
         return remittance.cashier(encoded, request, station, RemittanceAccess.Action.COUNT, (cashier, access) ->
                 people.cashier(cashier, station, proof -> issue(Action.COUNT, cashier, station, cashier,
                         resource -> RemittanceAccess.Action.COUNT.requireScope(resource, access, cashier, station),

@@ -4,6 +4,8 @@ import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.identity.internal.application.port.*;
 import jakarta.servlet.http.HttpServletRequest;
+import com.elogistic.backend.identity.api.finance.CashierAdmission.CountRequest;
+import com.elogistic.backend.identity.api.finance.CashierAdmission.Operation;
 import java.util.Collections;
 import java.util.Objects;
 import java.util.UUID;
@@ -49,10 +51,13 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
 
     /** Only this exact JSON read can enter the isolated Cashier issuer. */
     static UUID journalStation(HttpServletRequest http) {
+        return station(http, "/remittances/journal");
+    }
+
+    private static UUID station(HttpServletRequest http, String suffix) {
         if (!"POST".equals(http.getMethod())) return null;
         String uri = http.getRequestURI().substring(http.getContextPath().length());
         String prefix = "/api/v1/finance-operations/sites/";
-        String suffix = "/remittances/journal";
         if (!uri.startsWith(prefix) || !uri.endsWith(suffix)
                 || uri.length() != prefix.length() + 36 + suffix.length()) return null;
         String raw = uri.substring(prefix.length(), prefix.length() + 36);
@@ -60,6 +65,36 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
             var id = UUID.fromString(raw);
             return id.toString().equals(raw) && !id.equals(new UUID(0, 0)) ? id : null;
         } catch (IllegalArgumentException malformed) { return null; }
+    }
+
+    static Operation countOperation(HttpServletRequest http) {
+        if (station(http, "/remittances/count/preview") != null) return Operation.PREVIEW;
+        if (station(http, "/remittances/count/confirm") != null) return Operation.CONFIRM;
+        if (station(http, "/remittances/count/receipt") != null) return Operation.RECEIPT;
+        return null;
+    }
+
+    public CountRequest requestedCount() {
+        var state = current.get();
+        if (state == null || !"__Host-argopost.finance.csrf".equals(csrfCookie)) throw invalid();
+        var http = state.http();
+        var op = countOperation(http);
+        var keys = Collections.list(http.getHeaders("Idempotency-Key"));
+        if (op == null || http.getQueryString() != null || !http.getParameterMap().isEmpty()
+                || http.getHeader("If-Match") != null || http.getContentType() == null
+                || Collections.list(http.getHeaders("Content-Type")).size() != 1
+                || !"application/json".equalsIgnoreCase(http.getContentType().split(";", 2)[0].trim())
+                || keys.size() != (op == Operation.PREVIEW ? 0 : 1)) throw invalidCount();
+        var site = station(http, "/remittances/count/" + op.name().toLowerCase(java.util.Locale.ROOT));
+        try {
+            UUID key = keys.isEmpty() ? null : UUID.fromString(keys.getFirst());
+            if (key != null && !key.toString().equals(keys.getFirst())) throw invalidCount();
+            return new CountRequest(op, site, key);
+        } catch (IllegalArgumentException malformed) { throw invalidCount(); }
+    }
+
+    private static IdentityCommandFailure invalidCount() {
+        return new IdentityCommandFailure(IdentityCommandFailure.Code.VALIDATION_FAILED);
     }
 
     public UUID requestedJournalStation() {

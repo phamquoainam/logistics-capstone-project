@@ -73,6 +73,61 @@ class CashierJournalGuardTests {
         assertThrows(IdentityCommandFailure.class, finance::requestedJournalStation);
     }
 
+    @Test void countRequiresCanonicalPostStationOperationAndExactKey() throws Exception {
+        var finance = ProductionStaffRequestAdmission.finance(mock(IdentityBrowserState.class), ORIGIN);
+        var key = UUID.randomUUID();
+        for (var op : List.of("preview", "confirm", "receipt")) {
+            String path = ROUTE.replace("journal", "count/" + op);
+            for (String method : List.of("GET", "PATCH", "DELETE", "PUT", "HEAD"))
+                assertNull(ProductionStaffRequestAdmission.countOperation(new MockHttpServletRequest(method, path)));
+            for (String other : List.of(path + "/", path.replace(op, "close"), path.replace(op, "journal"),
+                    path.replace(SITE.toString(), new UUID(0,0).toString()), path.replace("/sites/", "/sites//")))
+                assertNull(ProductionStaffRequestAdmission.countOperation(new MockHttpServletRequest("POST", other)));
+            var http = request();
+            http.setRequestURI(path);
+            assertNull(ProductionStaffRequestAdmission.journalStation(http));
+            boolean preview = op.equals("preview");
+            try (var ignored = finance.enter(UUID.randomUUID(), "access", UUID.randomUUID(), http)) {
+                if (!preview) {
+                    assertThrows(IdentityCommandFailure.class, finance::requestedCount);
+                    http.addHeader("Idempotency-Key", key.toString());
+                }
+                var bound = finance.requestedCount();
+                assertEquals(SITE, bound.station());
+                assertEquals(op, bound.operation().name().toLowerCase(java.util.Locale.ROOT));
+                assertEquals(preview ? null : key, bound.key());
+                assertFalse(bound.toString().contains(key.toString()));
+                http.addHeader("Idempotency-Key", key.toString());
+                assertThrows(IdentityCommandFailure.class, finance::requestedCount);
+            }
+            var duplicate = request();
+            duplicate.setRequestURI(path);
+            if (!preview) duplicate.addHeader("Idempotency-Key", key.toString());
+            // MockHttpServletRequest replaces Content-Type on addHeader, so supply both values explicitly.
+            var headers = new jakarta.servlet.http.HttpServletRequestWrapper(duplicate) {
+                @Override public java.util.Enumeration<String> getHeaders(String name) {
+                    return "Content-Type".equalsIgnoreCase(name)
+                            ? java.util.Collections.enumeration(List.of("application/json", "text/plain"))
+                            : super.getHeaders(name);
+                }
+            };
+            try (var ignored = finance.enter(UUID.randomUUID(), "access", UUID.randomUUID(), headers)) {
+                assertThrows(IdentityCommandFailure.class, finance::requestedCount);
+            }
+            for (var change : List.<Consumer<MockHttpServletRequest>>of(r -> r.setQueryString(""),
+                    r -> r.addParameter("action", "COUNT"), r -> r.addHeader("If-Match", "*"),
+                    r -> r.setContentType("text/plain"), r -> r.setContentType(null))) {
+                var invalid = request();
+                invalid.setRequestURI(path);
+                if (!preview) invalid.addHeader("Idempotency-Key", key.toString());
+                change.accept(invalid);
+                try (var ignored = finance.enter(UUID.randomUUID(), "access", UUID.randomUUID(), invalid)) {
+                    assertThrows(IdentityCommandFailure.class, finance::requestedCount);
+                }
+            }
+        }
+    }
+
     private MockHttpServletRequest request() {
         var http = new MockHttpServletRequest("POST", ROUTE);
         http.setSecure(true);

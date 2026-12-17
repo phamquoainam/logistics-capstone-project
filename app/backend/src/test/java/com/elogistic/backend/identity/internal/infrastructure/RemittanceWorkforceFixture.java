@@ -127,18 +127,26 @@ public final class RemittanceWorkforceFixture {
     private static void run(DataSource source, StaffAdministration admin, InvitationProtection protection,
                             UUID request, UUID station, RemittanceIssuerFixture.Scenario scenario,
                             boolean race, RemittanceIssuerFixture.ShiftScenario shift) throws Exception {
-        run(source, admin, protection, request, station, scenario, race, shift, false);
+        run(source, admin, protection, request, station, scenario, race, shift, Browser.NONE);
     }
 
     /** Only a finite Station COD_CASHIER_READ. No charges, COUNT, CLOSE or shift writes. */
     public static void verifyJournal(DataSource source, StaffAdministration admin, InvitationProtection protection,
                                      UUID request, UUID station) throws Exception {
-        run(source, admin, protection, request, station, null, false, null, true);
+        run(source, admin, protection, request, station, null, false, null, Browser.JOURNAL);
+    }
+
+    private enum Browser { NONE, JOURNAL, COUNT }
+
+    public static void verifyCount(DataSource source, StaffAdministration admin, InvitationProtection protection,
+                                   UUID request, UUID station) throws Exception {
+        run(source, admin, protection, request, station, null, false, null, Browser.COUNT);
     }
 
     private static void run(DataSource source, StaffAdministration admin, InvitationProtection protection,
                             UUID request, UUID station, RemittanceIssuerFixture.Scenario scenario,
-                            boolean race, RemittanceIssuerFixture.ShiftScenario shift, boolean journal) throws Exception {
+                            boolean race, RemittanceIssuerFixture.ShiftScenario shift, Browser browser) throws Exception {
+        boolean browserOnly = browser != Browser.NONE;
         var jdbc = new JdbcTemplate(source);
         requireTaskC(source, admin, request);
         var invitations = new JdbcWorkforceCommands(source, admin, protection, () -> true);
@@ -150,22 +158,23 @@ public final class RemittanceWorkforceFixture {
         String staffEmail = "cashier-" + randomUUID() + "@example.invalid";
         String nativePassword = PostgresTestcontainersSupport.password();
         String staffPassword = PostgresTestcontainersSupport.password();
-        var courier = journal ? null : activate(source, protection, invitations, request, nativeEmail, nativePassword, WorkforceCommands.Purpose.COURIER);
+        var courier = browserOnly ? null : activate(source, protection, invitations, request, nativeEmail, nativePassword, WorkforceCommands.Purpose.COURIER);
         var cashier = activate(source, protection, invitations, request, staffEmail, staffPassword, WorkforceCommands.Purpose.FINANCE);
         String managerEmail = "manager-" + randomUUID() + "@example.invalid";
         String managerPassword = PostgresTestcontainersSupport.password();
-        var manager = shift == null ? null : activate(source, protection, invitations, request, managerEmail,
+        var manager = shift == null && browser != Browser.COUNT ? null : activate(source, protection, invitations, request, managerEmail,
                 managerPassword, WorkforceCommands.Purpose.OPERATIONS);
         var grants = new ArrayList<Grant>();
         var start = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var end = start.plusSeconds(300);
         try {
-            for (var actor : journal ? List.of(cashier) : manager == null ? List.of(courier, cashier) : List.of(courier, cashier, manager)) {
+            for (var actor : browserOnly ? List.of(cashier) : manager == null ? List.of(courier, cashier) : List.of(courier, cashier, manager)) {
                 long version = 2;
                 var permissions = actor.equals(courier)
                         ? List.of("SITE_READ", "COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT")
                         : actor.equals(manager) ? List.of("SITE_READ", "COD_CASHIER_ASSIGN")
-                        : journal ? List.of("COD_CASHIER_READ") : List.of("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE");
+                        : browser == Browser.COUNT ? List.of("COD_CASHIER_READ", "COD_CASHIER_COUNT")
+                        : browser == Browser.JOURNAL ? List.of("COD_CASHIER_READ") : List.of("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE");
                 for (String permission : permissions) {
                     var input = new WorkforceCommands.ScopeMutation(actor, version, "GRANT_SITE", station,
                             null, permission, start, end, "Isolated FIN-03 verification");
@@ -178,7 +187,12 @@ public final class RemittanceWorkforceFixture {
                     version++;
                 }
             }
-            if (journal) {
+            if (browser == Browser.COUNT) {
+                com.elogistic.backend.identity.internal.web.CashierJournalPostgresCases.verifyCount(
+                        source, protection, station, cashier, manager, staffEmail, staffPassword, start, end);
+                return;
+            }
+            if (browser == Browser.JOURNAL) {
                 com.elogistic.backend.identity.internal.web.CashierJournalPostgresCases.verify(
                         source, protection, station, cashier, staffEmail, staffPassword);
                 return;
