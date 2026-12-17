@@ -82,7 +82,10 @@ def build(*, task_c=False, handback=False, remittance=False):
     if sql.count(pair) != 13:
         raise ValueError("Unexpected Workforce permission lists")
     body = sql[sql.index("DO $owners$"):]
-    body = body.replace(pair, pair + ",'DELIVERY_FAILURE_CONFIRM'")
+    if remittance and handback:
+        raise ValueError("Remittance and handback require separate isolated databases")
+    if not remittance:
+        body = body.replace(pair, pair + ",'DELIVERY_FAILURE_CONFIRM'")
     if handback:
         # Both Station permissions follow the same site and lifetime checks,
         # but never the Courier-only purpose lists (intent, grant and replay).

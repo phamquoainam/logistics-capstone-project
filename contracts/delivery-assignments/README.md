@@ -264,7 +264,7 @@ Finance qua đường mời này. Dùng quy trình mời và kích hoạt Staff 
 
 Trên DB Task C TEST mới, sau V91 dùng duy nhất một V91.1 được tạo bằng
 `python contracts/delivery-assignments/failure-workforce.py --task-c --remittance <output>`.
-SHA256 `0EE4681DB95EF8C785F95787F5AB8C8D55AED9CC2E507F4833EB6D06E384EA10`.
+SHA256 `4BFD2A3EE83C06DE1D4D20A7CD26EE6E5B529D82613930D991C232A5F50448B9`.
 Sau đó dùng V96 từ 78391414 trong test location. Không thay thế migration đã áp dụng.
 Không thêm ACL. Các quyết định cấp quyền vẫn đi qua SYSTEM, intent, receipt và audit.
 V57 giữ nguyên kiểm tra Finance. V91.1 chỉ cho phép FINANCE nhận ba quyền Cashier.
@@ -274,7 +274,7 @@ V57 giữ nguyên kiểm tra Finance. V91.1 chỉ cho phép FINANCE nhận ba qu
 | COURIER | SITE_READ + COD_REMITTANCE_READ | COD_REMITTANCE_SUBMIT |
 | FINANCE | COD_CASHIER_READ | COD_CASHIER_COUNT hoặc COD_CASHIER_CLOSE |
 
-27 kiểm thử Java và hai ca kiểm kê CI đạt. PG18 thử V91, V91.1, V96 và áp lại
+Trước khi tách profile, 27 kiểm thử Java và hai ca kiểm kê CI đạt. PG18 thử V91, V91.1, V96 và áp lại
 V96 không phát sinh thay đổi. Đã kiểm sai purpose, Hub, trạm thiếu khả năng nhận,
 sáu grant hữu hạn, replay nguyên bản và xung đột, chặn replay cả năm quyền khi
 trạm mất khả năng nhận, thu hồi và replay thu hồi. Còn 0 grant ACTIVE, đã dừng PG.
@@ -302,7 +302,7 @@ fixture SOURCE/TEST, không thêm bean tự bật hay endpoint.
 3. Finance vẫn phải kiểm ca, phân công, version, người, khoản thu và khóa gốc
    đến commit. Chỉ công bố kết quả sau khi giao dịch ngoài trả về thành công.
 
-Đã kiểm 51 ca Station, Workforce, COD và 3 ca Finance, hai ca kiểm kê CI.
+Trên bản trước khi tách profile, đã kiểm 51 ca Station, Workforce, COD và 3 ca Finance, hai ca kiểm kê CI.
 PG18 V96 thử hai phiên thật với tài khoản tổng hợp, token tách audience và
 CSRF có bản ghi, servlet request mô phỏng. Cả năm Action đạt tới requireScope.
 Đã chặn nhầm audience, actor, trạm, resource, tái dùng proof và dùng COUNT
@@ -310,3 +310,18 @@ thay CLOSE hoặc ngược lại. Mất CSRF hay tắt cờ trước commit đ�
 Trạm mất khả năng nhận chặn cả năm Action. Thu hồi xong còn 0 ACTIVE và đã
 dừng PG. SHA256 log `5B8B6E06EE2B6AA266BACA2BB1670E3F1D678CD990CD2B5A88A6ED42CFB8DF21`.
 Chưa chạy ghi sổ Finance, xác nhận ca, Android, HTTP thật hoặc M5.3-02.
+
+#### Tách danh sách quyền SQL theo phản hồi của Nam
+
+[Phát hiện của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7800040770)
+trên fb231e80 và 4667d048. Bản V91.1 cũ có thêm DELIVERY_FAILURE_CONFIRM
+trong danh sách SQL mặc dù Java chặn. Không dùng digest 0ee4681d cho FIN-03.
+Không đổi lịch sử trên DB đã chạy. Chỉ tạo profile đã sửa trên DB Task C TEST mới.
+
+Kiểm bằng `python contracts/delivery-assignments/test_failure_workforce.py`.
+Hai CHECK chỉ thêm đúng năm quyền vào V91. Không còn BC-074 và BC-077 trong
+intent hoặc replay của remittance. Không ghép với --handback. Ba biến thể cũ
+giữ nguyên digest. PG18 đã kiểm trực tiếp cả bốn mã ngoài phạm vi qua SYSTEM,
+đều bị từ chối 23514 trước khi tạo grant. Đã chạy lại đủ năm Action, tách
+COUNT và CLOSE, chặn sai resource, mất cờ và CSRF trước commit, đổi capability,
+revoke và replay. 0 ACTIVE, cụm thử đã dừng. SHA256 log `5593CF2C2060BF9C06F571213B5DE84EF8D08BC2237C0B8E9711E2D48982A409`.

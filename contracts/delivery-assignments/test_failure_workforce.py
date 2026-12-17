@@ -1,0 +1,47 @@
+"""Offline regression for the opt-in V91.1 profiles. Never connects to a database."""
+import hashlib
+from pathlib import Path
+import re
+import runpy
+import unittest
+
+module = runpy.run_path(str(Path(__file__).with_name("failure-workforce.py")))
+build = module["build"]
+
+
+class WorkforceProfiles(unittest.TestCase):
+    def test_approved_profiles_are_byte_stable(self):
+        for options, expected in [
+            ({}, "9884c433ae830fd222aa88a990446e92b796e4151a60bbf626b26d0f4ae36e61"),
+            ({"task_c": True}, "5184e2f6b70dbe01359a966f335150cf0fab5edbd68ae674e70156aea01014fd"),
+            ({"task_c": True, "handback": True}, "c8c92b5a855f59723a37b81939c33163ae32a9ed840516b7e56dd40785cbea3b"),
+        ]:
+            self.assertEqual(expected, hashlib.sha256(build(**options).encode()).hexdigest())
+
+    def test_remittance_extends_only_the_five_station_permissions(self):
+        source = module["BASE"].read_text(encoding="utf-8")
+        profile = build(task_c=True, remittance=True)
+        expected = {"COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT",
+                    "COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE"}
+        checks = r"ADD CONSTRAINT \w+_permission_check CHECK\(permission IN\(([^)]+)\)"
+        def permissions(sql):
+            return [set(re.findall(r"'([A-Z_]+)'", group)) for group in re.findall(checks, sql)]
+        original = permissions(source)
+        self.assertEqual(2, len(original))
+        self.assertEqual([row | expected for row in original], permissions(profile))
+        # The preflight mentions BC-074 only as a negative condition on the existing schema.
+        body = profile[profile.index("DO $owners$"):]
+        for forbidden in ("DELIVERY_FAILURE_CONFIRM", "DELIVERY_HANDBACK_CONFIRM",
+                          "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"):
+            self.assertNotIn(forbidden, body)
+        self.assertEqual("4bfd2a3ee83c06de1d4d20a7cd26ee6e5b529d82613930d991c232a5f50448b9",
+                         hashlib.sha256(profile.encode()).hexdigest())
+
+    def test_no_combined_or_non_task_c_remittance_profile(self):
+        for options in ({}, {"handback": True}, {"task_c": True, "handback": True}):
+            with self.assertRaises(ValueError):
+                build(remittance=True, **options)
+
+
+if __name__ == "__main__":
+    unittest.main()
