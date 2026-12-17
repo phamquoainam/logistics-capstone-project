@@ -3,6 +3,8 @@ import InternalShell from '../internal/InternalShell';
 import { CustomerApiError } from './client';
 import CashierJournal, { initial } from './CashierJournal';
 import { matchesPage, scopeKey, type CashierScope, type JournalPage, type JournalQuery, type ShiftDesk } from './cashier-journal-data';
+import { countBody, countPreview, countReadback } from './cashier-count-http';
+import type { CountOrder } from './cashier-count-data';
 import { cashierSession } from './staff-client';
 import type { JournalTarget } from './cashier-target';
 
@@ -29,8 +31,13 @@ function page(value: unknown, stationId: string): JournalPage {
   return { ...value, desk: { ...value.desk, stationId } } as JournalPage;
 }
 
-async function open(session: Session, target: JournalTarget, credentials?: Login): Promise<Admission> {
+async function open(session: Session, target: JournalTarget, credentials?: Login, unresolved?: CountOrder | null): Promise<Admission> {
   const auth = await session.start(credentials);
+  // After a visibility change resolve the original command before allowing a fresh sheet.
+  if (unresolved && auth.accountId !== unresolved.desk.cashierId) throw new CustomerApiError('AUTHORITY_REQUIRED', 403);
+  if (unresolved) {
+    countReadback(unresolved, await session.receipt(unresolved.key, countBody(unresolved)));
+  }
   const first = page(await session.read({ desk: null, ...initial }), target.stationId);
   const scope: CashierScope = { ...target, desk: first.desk, cashierId: auth.accountId, state: 'OPEN',
     canCount: false, environment: 'TEST', sessionVersion: crypto.randomUUID() };
@@ -58,6 +65,7 @@ export default function CashierDeskPage({ target, loginForm }: {
   const generation = useRef(0);
   const invalidate = useCallback(() => { generation.current++; }, []);
   const hidden = useRef(0);
+  const pending = useRef<CountOrder | null>(null);
   const boot = useRef<Promise<Admission> | null>(null);
 
   useEffect(() => {
@@ -99,7 +107,9 @@ export default function CashierDeskPage({ target, loginForm }: {
     const visibleAt = hidden.current;
     if (!credentials) setState('loading');
     try {
-      const result = await open(session, target, credentials);
+      const result = await open(session, target, credentials, pending.current);
+      if (id === generation.current && pending.current?.desk.cashierId === result.scope.cashierId)
+        pending.current = null;
       if (id === generation.current) setState(visibleAt === hidden.current && !document.hidden ? result : 'expired');
     } catch (error) {
       if (id !== generation.current) return;
@@ -124,10 +134,52 @@ export default function CashierDeskPage({ target, loginForm }: {
     }
   }
 
+  function countSource(current: Admission) {
+    if (import.meta.env.VITE_CASHIER_COUNT !== 'TEST') return undefined;
+    const scope = current.scope, desk = scope.desk;
+    const id = generation.current, visibleAt = hidden.current;
+    const active = () => id === generation.current && visibleAt === hidden.current
+      && !document.hidden && Date.now() < current.expires;
+    async function preview(requestId: string) {
+      if (!active() || pending.current) throw new CustomerApiError('SESSION_INVALID');
+      const result = await session.preview({ requestId, shiftId: desk.shift.id, shiftVersion: desk.shift.version,
+        shiftAssignmentId: desk.assignment.id, shiftAssignmentVersion: desk.assignment.version }).catch(error => {
+          if (active() && error instanceof CustomerApiError && error.status === 401) setState('guest');
+          if (error instanceof CustomerApiError && error.status === 403) return 'denied' as const;
+          throw error;
+        });
+      if (result === 'denied') return 'denied' as const;
+      if (!active()) throw new CustomerApiError('SESSION_INVALID');
+      return countPreview(scope, requestId, result);
+    }
+    async function send(order: CountOrder, recover: boolean) {
+      if (!active() || order.desk.cashierId !== scope.cashierId || order.desk.stationId !== desk.stationId)
+        return 'expired' as const;
+      if (!recover && !pending.current) pending.current = structuredClone(order);
+      else if (!recover || pending.current?.key !== order.key) return 'unknown' as const;
+      const original = pending.current;
+      if (!original) return 'unknown' as const;
+      const response = await (recover ? session.receipt : session.confirm)(original.key, countBody(original))
+        .catch(error => {
+          if (active() && error instanceof CustomerApiError && (error.status === 401 || error.status === 403))
+            setState(reason(error));
+          throw error;
+        });
+      const verified = countReadback(original, response);
+      if (!active()) return 'unknown' as const;
+      pending.current = null;
+      return verified;
+    }
+    return { preview, actions: {
+      confirm: (order: CountOrder) => send(order, false),
+      recover: (order: CountOrder) => send(order, true),
+    } };
+  }
+
   async function logout() {
     generation.current++;
     setState('loading');
-    try { await session.logout(); setState('guest'); }
+    try { await session.logout(); pending.current = null; setState('guest'); }
     catch { setState('logoutUnknown'); }
   }
 
@@ -136,7 +188,7 @@ export default function CashierDeskPage({ target, loginForm }: {
     environment={admission?.scope.environment} authenticated={!!admission} logoutLabel="Đăng xuất Finance"
     logout={canLogout ? () => void logout() : undefined}>
     {admission ? <CashierJournal key={scopeKey(admission.scope)} scope={admission.scope}
-      source={{ readOnly: true, list, first: admission.first }} />
+      source={{ readOnly: true, list, first: admission.first, reviewCount: countSource(admission) }} />
       : state === 'loading' ? <p role="status">Đang xác minh ca thu ngân…</p>
       : state === 'guest' ? loginForm((email, password) => start({ email, password }))
       : <section className="staff-auth-card">

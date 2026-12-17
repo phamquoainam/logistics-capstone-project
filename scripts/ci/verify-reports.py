@@ -2174,6 +2174,13 @@ REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
     'falseAttestationAndUnavailableOwningSourceNeverInventNoneOrTerminalFacts',
 ]
 
+REQUIRED[BASE + 'workflow.internal.web.CashierCountHttpTests'] = [
+    'countPreviewAndConfirmationUseIssuedProofs',
+    'recoverOriginalWithoutRepeatingConfirmation',
+    'countRejectsAmbiguousProofTransportAndAmounts',
+    'countConflictAndRevocationNeverDiscloseReceipts',
+    'countRequiresIsolatedFinanceConfiguration',
+]
 REQUIRED[BASE + 'workflow.internal.web.CashierJournalHttpTests'] = [
     'readsOwnOpenDeskAndPreservesTotalsAcrossPages',
     'stationPermissionAndLateRevocationPreventDisclosure',

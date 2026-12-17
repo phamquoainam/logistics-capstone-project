@@ -165,7 +165,7 @@ public final class JdbcRemittanceRequests implements CourierRemittanceHistory {
 
     private record Entry(Instant submittedAt, ReceiptLine line) {}
 
-    private CourierReceipt readReceipt(UUID request, Selection reviewed) {
+    CourierReceipt readReceipt(UUID request, Selection reviewed) {
         var rows = jdbc.query("""
                 SELECT r.recorded_at submitted,i.collection_id,i.due_vnd,i.declared_vnd,
                        c.id receipt,c.recorded_at counted,c.environment=cash.environment AND

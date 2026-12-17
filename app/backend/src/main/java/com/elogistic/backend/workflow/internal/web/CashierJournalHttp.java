@@ -33,13 +33,7 @@ public final class CashierJournalHttp {
 
     public CashierJournalHttp(@Qualifier("financeRequests") StaffRequestContext requests,
             RemittanceWorkflow workflow, CashierRemittanceReads reads, Environment env) {
-        if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
-                || !"TEST".equals(env.getProperty("identity.finance-charges.environment"))
-                || !"true".equals(env.getProperty("identity.finance-charges.enabled"))
-                || !"SANDBOX".equals(env.getProperty("customer.rollout")))
-            throw new IllegalStateException("CASHIER_JOURNAL_UNAVAILABLE");
-        origin = env.getRequiredProperty("customer.security.origin");
-        if (!origin.startsWith("https://")) throw new IllegalStateException("CASHIER_JOURNAL_UNAVAILABLE");
+        this.origin = financeOrigin(env);
         this.requests = requests;
         this.workflow = workflow;
         this.reads = reads;
@@ -64,12 +58,8 @@ public final class CashierJournalHttp {
 
     @PostMapping(value = "/api/v1/finance-operations/sites/{stationId}/remittances/journal", consumes = "application/json")
     public ResponseEntity<Journal> journal(@PathVariable String stationId, HttpServletRequest http) {
-        if (!http.isSecure() || !origin.equals(single(http, "Origin"))
-                || single(http, "X-CSRF-Token").isBlank()) throw new SecurityException();
-        if (http.getQueryString() != null || http.getHeader("Idempotency-Key") != null)
-            throw problem(400, "VALIDATION_FAILED");
-        var session = requests.current();
-        if (!single(http, "Authorization").equals("Bearer " + session.encodedAccess())) throw new SecurityException();
+        var session = admit(requests, origin, http);
+        if (http.getHeader("Idempotency-Key") != null) throw problem(400, "VALIDATION_FAILED");
         var station = uuid(stationId);
         var input = body(http, Set.of("desk", "courier", "filter", "after", "limit"));
         var limit = integer(input.get("limit"));
@@ -93,6 +83,27 @@ public final class CashierJournalHttp {
                     return project(actor, page, actual, courier, filter, after, (int) limit);
                 });
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(journal);
+    }
+
+    static String financeOrigin(Environment env) {
+        if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                || !"TEST".equals(env.getProperty("identity.finance-charges.environment"))
+                || !"true".equals(env.getProperty("identity.finance-charges.enabled"))
+                || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("CASHIER_JOURNAL_UNAVAILABLE");
+        var origin = env.getRequiredProperty("customer.security.origin");
+        if (!origin.startsWith("https://")) throw new IllegalStateException("CASHIER_JOURNAL_UNAVAILABLE");
+        return origin;
+    }
+
+    static StaffRequestContext.Request admit(StaffRequestContext requests, String origin, HttpServletRequest http) {
+        if (!http.isSecure() || !origin.equals(single(http, "Origin"))
+                || single(http, "X-CSRF-Token").isBlank()) throw new SecurityException();
+        if (http.getQueryString() != null)
+            throw problem(400, "VALIDATION_FAILED");
+        var session = requests.current();
+        if (!single(http, "Authorization").equals("Bearer " + session.encodedAccess())) throw new SecurityException();
+        return session;
     }
 
     private static String single(HttpServletRequest request, String name) {

@@ -24,7 +24,7 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     let response: Response;
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
-    if (purpose === 'FINANCE' && path.endsWith('/remittances/journal') && response.ok
+    if (purpose === 'FINANCE' && (path.endsWith('/remittances/journal') || path.includes('/remittances/count/')) && response.ok
         && !response.headers.get('Cache-Control')?.split(',').some(item => item.trim().toLowerCase() === 'no-store'))
       throw invalid();
     let value: unknown;
@@ -211,7 +211,17 @@ export function cashierSession(station: string, ports: Ports = financePorts) {
   const prefix = 'finance-auth';
   const { request, csrf, session } = staffTransport(ports, 'FINANCE', prefix, () => { access = undefined; });
   let access: ReturnType<typeof session> | undefined;
-  const path = 'finance-operations/sites/' + requireId(station) + '/remittances/journal';
+  const path = 'finance-operations/sites/' + requireId(station) + '/remittances/';
+  function post(action: 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt', body: unknown, key?: string) {
+    const current = access;
+    return ports.lock(async () => {
+      if (!current || current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      const result = await request(path + action, 'POST', body, { Authorization: 'Bearer ' + current.token,
+        'X-CSRF-Token': await csrf(), ...(key ? { 'Idempotency-Key': requireId(key) } : {}) });
+      if (access !== current || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      return result;
+    });
+  }
   return {
     start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
       access = undefined;
@@ -219,15 +229,10 @@ export function cashierSession(station: string, ports: Ports = financePorts) {
         { 'X-CSRF-Token': await csrf() }));
       return { accountId: access.accountId, expires: access.expires };
     }),
-    read: (body: unknown) => {
-      const current = access;
-      return ports.lock(async () => {
-        if (!current || current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
-        const result = await request(path, 'POST', body, { Authorization: 'Bearer ' + current.token, 'X-CSRF-Token': await csrf() });
-        if (access !== current || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
-        return result;
-      });
-    },
+    read: (body: unknown) => post('journal', body),
+    preview: (body: unknown) => post('count/preview', body),
+    confirm: (key: string, body: unknown) => post('count/confirm', body, key),
+    receipt: (key: string, body: unknown) => post('count/receipt', body, key),
     logout: () => ports.lock(async () => {
       access = undefined;
       await request(prefix + '/logout', 'POST', undefined, { 'X-CSRF-Token': await csrf() });

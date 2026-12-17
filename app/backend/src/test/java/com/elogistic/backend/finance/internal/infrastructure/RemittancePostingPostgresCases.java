@@ -13,6 +13,9 @@ import com.elogistic.backend.finance.api.CourierCodCollections.Terms;
 import com.elogistic.backend.finance.api.CashierRemittanceReads;
 import com.elogistic.backend.finance.api.CourierRemittanceHistory;
 import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.CashierCounts.Command;
+import com.elogistic.backend.finance.api.CashierCounts.Note;
+import com.elogistic.backend.finance.api.CashierCounts.Observation;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.NoteCount;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
@@ -354,6 +357,28 @@ public final class RemittancePostingPostgresCases {
             denied.set(true);
         }));
         denied.set(false);
+        var counter = new JdbcCashierCounts(source, (a, b, c, d, e) -> {
+            throw new AssertionError("Read or replay must never create a new count");
+        }, "TEST", "SIMULATED_VND_1", openings);
+        assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                counter.preview(grants, authority, cashier, station, request, shiftRef, assignmentRef)));
+        readOnly.set(false);
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                counter.preview(grants, authority, cashier, station, request, shiftRef, new Reference(desk, 2))));
+        var form = readTx.execute(s ->
+                counter.preview(grants, authority, cashier, station, request, shiftRef, assignmentRef));
+        assertEquals(request, form.requestId());
+        assertEquals(courier, form.courierId());
+        var observations = counted.stream().map(c -> new Observation(c.collectionId(), false, c.notes().stream()
+                .map(n -> new Note(n.denominationVnd(), n.quantity())).toList())).toList();
+        var command = new Command(form, observations);
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(s -> counter.confirm(grants, authority,
+                cashier, station, countKey, new Command(form, List.of(observations.getFirst())))));
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(s -> counter.confirm(grants, authority,
+                cashier, station, countKey, new Command(form, List.of(new Observation(x, false, List.of()), observations.getLast())))));
+        readOnly.set(true);
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                counter.receipt(grants, cashier, station, countKey, command)));
         var preview = readTx.execute(s -> writes.pendingCount(grants, cashier, station, request));
         assertNotNull(preview);
         assertEquals(request, preview.requestId());
@@ -418,6 +443,20 @@ public final class RemittancePostingPostgresCases {
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
                 Integer.class, request));
         assertNotNull(receipt);
+        readOnly.set(true);
+        var confirmed = readTx.execute(s -> counter.receipt(grants, cashier, station, countKey, command));
+        assertEquals(2, confirmed.lines().size());
+        for (var line : confirmed.lines()) {
+            assertEquals(receipt, line.count().orElseThrow().receiptId());
+            assertTrue(line.count().orElseThrow().discrepancy());
+        }
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                counter.confirm(grants, authority, cashier, station, countKey, command)));
+        assertThrows(IllegalArgumentException.class, () -> readTx.execute(s -> counter.receipt(grants, cashier,
+                station, countKey, new Command(form, List.of(observations.getFirst(),
+                        new Observation(y, false, List.of(new Note(1000, 134))))))));
+        readOnly.set(false);
+        assertEquals(confirmed, tx.execute(s -> counter.confirm(grants, authority, cashier, station, countKey, command)));
         readOnly.set(true);
         var historical = readTx.execute(s -> originals.history(grants, key, selection, amounts));
         assertEquals(awaiting.submittedAt(), historical.submittedAt());

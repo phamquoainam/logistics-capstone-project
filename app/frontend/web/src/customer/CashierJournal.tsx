@@ -10,6 +10,7 @@ import './finance-charges.css';
 
 type Failure = 'denied' | 'expired' | 'unavailable';
 export type CashierJournalSource = Readonly<{
+  reviewCount?: { preview: (id: string) => Promise<CashDesk | Failure>; actions: CashierCountActions };
   list: (query: JournalQuery) => Promise<JournalPage | Failure>;
   history?: (query: JournalQuery) => Promise<JournalPage | Failure>;
   opening?: Opening;
@@ -79,9 +80,12 @@ function Journal({ scope, source }: Props) {
     async function load() {
       try {
         if (selected) {
-          if (source.readOnly) throw Error('READ_ONLY');
-          const detail = await source.pending(selected.requestId);
-          if (current) setData(typeof detail === 'string' || matchesPending(scope, selected, detail) ? detail : 'unavailable');
+          const pending = source.readOnly ? source.reviewCount?.preview : source.pending;
+          if (!pending) throw Error('READ_ONLY');
+          const detail = await pending(selected.requestId);
+          // Only the separately admitted preview can open a counting sheet from the read-only journal.
+          const verified = source.readOnly && typeof detail !== 'string' ? { ...scope, canCount: true } : scope;
+          if (current) setData(typeof detail === 'string' || matchesPending(verified, selected, detail) ? detail : 'unavailable');
         } else {
           const page = scope.state === 'CLOSED'
             ? await source.history?.(query) ?? 'unavailable'
@@ -120,21 +124,27 @@ function Journal({ scope, source }: Props) {
       {totals && <ShiftTotals totals={totals} />}
     </CashierClosing>;
   }
-  if (data === 'denied' || data === 'expired') return <CashierCountSheet view={{ status: data }} />;
+  if (data === 'denied' || data === 'expired') return <>
+    <CashierCountSheet view={{ status: data }} />
+    {source.readOnly && <button className="ap-secondary" onClick={() => show({ ...query }, pages)}>Về danh sách</button>}
+  </>;
   if (typeof data === 'string') return <div>
     <p role="alert">{scope.state === 'CLOSED'
       ? 'Chưa xác minh được lịch sử ca đã đóng. Hãy tải lại để đối chiếu biên nhận.'
       : 'Không thể xác minh đề nghị trong ca này. Kiểm tra lại danh sách trước khi đếm.'}</p>
     <button className="ap-secondary" onClick={() => show({ ...query, after: null }, [])}>Tải lại danh sách</button>
   </div>;
-  if (data && 'lines' in data) return source.readOnly ? null : <CashierCountSheet
-    view={{ status: 'ready', desk: data, actions: source.actions }}
-    onExit={() => show({ ...query }, pages)} />;
+  if (data && 'lines' in data) {
+    const actions = source.readOnly ? source.reviewCount?.actions : source.actions;
+    if (!actions) return <p role="alert">Chưa xác minh được quyền kiểm đếm.</p>;
+    return <CashierCountSheet view={{ status: 'ready', desk: data, actions }}
+      onExit={() => show({ ...query }, pages)} />;
+  }
   return <section className="cc-desk" aria-label="Danh sách nộp COD">
     <header>
       <div><p className="cc-context">{scope.stationName} · Thu ngân · Tiền mặt mô phỏng</p>
         <h1>Đề nghị nộp COD</h1></div>
-      <div>{scope.state === 'CLOSED' ? 'Ca đã đóng · Chỉ xem lịch sử' : source.readOnly ? 'Ca đang mở · Chỉ xem' : 'Ca đang mở'}<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
+      <div>{scope.state === 'CLOSED' ? 'Ca đã đóng · Chỉ xem lịch sử' : source.readOnly && !source.reviewCount ? 'Ca đang mở · Chỉ xem' : 'Ca đang mở'}<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
     </header>
     {data && scope.state === 'OPEN' && admitted(scope, source.closing) && <div className="fc-actions">
       <button className="ap-secondary" type="button" onClick={() => setClosingKey(source.closing?.originalKey)}>
@@ -180,8 +190,9 @@ function Journal({ scope, source }: Props) {
               <td data-label="Đã khai">{money.format(row.declaredVnd)}</td>
               <td data-label="Thực đếm">{count ? money.format(count.countedVnd) : '—'}</td>
               <td data-label="Kết quả">{!count
-                ? scope.state === 'OPEN' && scope.canCount ? <button className="ap-secondary" onClick={() => { setData(null); select(row); }}>
-                    Kiểm đếm</button> : labels.PENDING
+                ? scope.state === 'OPEN' && (scope.canCount || source.reviewCount)
+                  ? <button className="ap-secondary" onClick={() => { setData(null); select(row); }}>
+                    {source.readOnly ? 'Xem phiếu đếm' : 'Kiểm đếm'}</button> : labels.PENDING
                 : count.discrepancies ? <span className="cc-mismatch">{count.discrepancies} khoản lệch
                     {count.outstandingVnd > 0 && <><br/>Thiếu {money.format(count.outstandingVnd)}</>}
                     {count.excessVnd > 0 && <><br/>Thừa {money.format(count.excessVnd)}</>}</span> : labels.MATCHED}</td>

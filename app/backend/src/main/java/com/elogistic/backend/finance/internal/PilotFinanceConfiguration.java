@@ -15,6 +15,18 @@ import org.springframework.core.env.Profiles;
 public class PilotFinanceConfiguration {
     @Bean
     @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = "shipping.pilot.cashier-count-enabled", havingValue = "true")
+    com.elogistic.backend.finance.api.CashierCounts cashierCounts(DataSource source,
+            com.elogistic.backend.finance.api.RemittanceDeliveryEvidence orders, Environment env) {
+        if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("COD_COUNT_UNAVAILABLE");
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcCashierCounts(
+                source, orders, "TEST", env.getRequiredProperty("shipping.pilot.cashier-denomination-policy"));
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
     @ConditionalOnProperty(name = "shipping.pilot.cashier-journal-enabled", havingValue = "true")
     com.elogistic.backend.finance.api.CashierRemittanceReads cashierJournal(DataSource source, Environment env) {
         if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))

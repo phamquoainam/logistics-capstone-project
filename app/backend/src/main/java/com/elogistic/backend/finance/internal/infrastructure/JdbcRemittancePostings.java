@@ -210,6 +210,10 @@ final class JdbcRemittancePostings {
     }
 
     PendingCount pendingCount(RemittanceAccess access, UUID cashier, UUID station, UUID request) {
+        return pendingCount(access, cashier, station, request, null);
+    }
+
+    PendingCount pendingCount(RemittanceAccess access, UUID cashier, UUID station, UUID request, CashierShiftAccess staff) {
         var tx = new CodTransaction(source, false);
         var holder = tx.requireCurrent();
         try {
@@ -217,18 +221,30 @@ final class JdbcRemittancePostings {
             tx.requireCurrent();
             var lines = requestLines(cashier, station, request);
             var scope = lines.getFirst().scope();
-            shifts.forPreview(access, cashier, scope);
+            shifts.forPreview(access, cashier, scope, staff);
             // Re-read after waiting for the shift. Original amounts come only from Finance.
             if (!lines.equals(requestLines(cashier, station, request))) throw unavailable();
-            var selection = selection(scope, lines);
-            var declared = lines.stream().map(line -> new Declaration(line.due().collectionId(), line.declared())).toList();
             Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, station);
             tx.requireCurrent();
-            return new PendingCount(request, cashier, selection, declared, policy);
+            return originalForm(cashier, request, lines);
         } catch (RuntimeException | Error failure) {
             holder.setRollbackOnly();
             throw failure;
         }
+    }
+
+    // Immutable original request only, including after close. Never establishes current shift eligibility.
+    PendingCount originalCount(RemittanceAccess access, UUID cashier, UUID station, UUID request) {
+        var tx = new CodTransaction(source, false);
+        Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, station);
+        var lines = requestLines(cashier, station, request);
+        if (cashier.equals(lines.getFirst().scope().courierId())) throw unavailable();
+        return originalForm(cashier, request, lines);
+    }
+
+    private PendingCount originalForm(UUID cashier, UUID request, List<Item> lines) {
+        var declared = lines.stream().map(line -> new Declaration(line.due().collectionId(), line.declared())).toList();
+        return new PendingCount(request, cashier, selection(lines.getFirst().scope(), lines), declared, policy);
     }
 
     private static Selection selection(Scope scope, List<Item> lines) {

@@ -107,7 +107,11 @@ public final class CourierRemittanceReceiptHttp {
     }
 
     static Original parse(HttpServletRequest http) {
-        var input = body(http, ORIGINAL);
+        return parseOriginal(body(http, ORIGINAL));
+    }
+
+    static Original parseOriginal(tools.jackson.databind.JsonNode input) {
+        if (!input.isObject() || !input.propertyNames().equals(ORIGINAL)) throw problem(400, "VALIDATION_FAILED");
         var items = input.get("items");
         if (!items.isArray()) throw problem(400, "VALIDATION_FAILED");
         var rows = new ArrayList<Item>();

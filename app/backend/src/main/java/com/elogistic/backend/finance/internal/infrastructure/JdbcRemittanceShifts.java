@@ -79,10 +79,10 @@ final class JdbcRemittanceShifts {
         return lock(access, Action.CASHIER_HISTORY, cashier, station, shift, assignment, null, null, null);
     }
 
-    CashierShift forPreview(RemittanceAccess access, UUID cashier, Scope scope) {
+    CashierShift forPreview(RemittanceAccess access, UUID cashier, Scope scope, CashierShiftAccess staff) {
         if (scope == null || scope.courierId().equals(cashier)) throw unavailable();
         return lock(access, Action.CASHIER_HISTORY, cashier, scope.stationId(),
-                scope.shift(), scope.assignment(), scope, null, null);
+                scope.shift(), scope.assignment(), scope, null, staff);
     }
 
     CashierShift forClose(RemittanceAccess access, UUID cashier, UUID station, Reference shift,
