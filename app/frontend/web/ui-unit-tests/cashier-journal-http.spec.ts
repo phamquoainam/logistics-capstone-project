@@ -66,6 +66,8 @@ test('Cashier chỉ đọc đúng trạm, bỏ sổ khi đổi ca hoặc mất q
     const filtered = calls === 2 || calls === 3;
     expect(request.postDataJSON()).toEqual({ desk: filtered ? desk : null, filter: filtered ? 'PENDING' : 'ALL',
       courier: null, after: null, limit: 20 });
+    // A delayed refresh must not restore financial data after leaving the page.
+    if (calls === 7) await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
     if (calls === 4) return json({ code: 'AUTHORITY_REQUIRED' }, 403);
     if (calls === 5) return route.fulfill({ contentType: 'application/json',
       body: JSON.stringify({ desk, requests: [row], totals, nextAfter: null }) });
@@ -99,6 +101,10 @@ test('Cashier chỉ đọc đúng trạm, bỏ sổ khi đổi ca hoặc mất q
     await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
     await expect(table).toHaveCount(0);
   }
+  await page.getByRole('button', { name: 'Kiểm tra lại ca' }).click();
+  await expect.poll(() => calls).toBe(7);
+  await expect(page.getByRole('alert')).toContainText('Cần kiểm tra lại phiên');
+  await expect(table).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('button', { name: 'Đăng xuất Finance' }).click();
   await expect(page.getByRole('button', { name: 'Đăng nhập' })).toBeVisible();

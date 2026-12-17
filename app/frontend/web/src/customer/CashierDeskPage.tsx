@@ -57,41 +57,50 @@ export default function CashierDeskPage({ target, loginForm }: {
   const admission = typeof state === 'string' ? null : state;
   const generation = useRef(0);
   const invalidate = useCallback(() => { generation.current++; }, []);
+  const hidden = useRef(0);
   const boot = useRef<Promise<Admission> | null>(null);
 
   useEffect(() => {
     let live = true;
+    const visibleAt = hidden.current;
     boot.current ??= open(session, target);
-    void boot.current.then(result => { if (live) setState(result); }, error => { if (live) setState(reason(error)); })
+    void boot.current.then(result => {
+      if (live) setState(visibleAt === hidden.current && !document.hidden ? result : 'expired');
+    }, error => { if (live) setState(reason(error)); })
       .finally(() => { boot.current = null; });
     return () => { live = false; invalidate(); };
   }, [session, target, invalidate]);
 
   useEffect(() => {
-    if (!admission) return;
+    // A refresh, login or retry can be in flight before the desk is mounted.
     function clear() {
-      generation.current++;
-      setState('expired');
+      hidden.current++;
+      setState(previous => typeof previous === 'string' ? previous : 'expired');
     }
     function check() {
       if (document.hidden) clear();
     }
-    const timeout = window.setTimeout(clear, Math.max(0, admission.expires - Date.now()));
     document.addEventListener('visibilitychange', check);
     window.addEventListener('pagehide', clear);
     return () => {
-      clearTimeout(timeout);
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('pagehide', clear);
     };
+  }, []);
+
+  useEffect(() => {
+    if (!admission) return;
+    const timeout = window.setTimeout(() => setState('expired'), Math.max(0, admission.expires - Date.now()));
+    return () => clearTimeout(timeout);
   }, [admission]);
 
   async function start(credentials?: Login) {
     const id = ++generation.current;
+    const visibleAt = hidden.current;
     if (!credentials) setState('loading');
     try {
       const result = await open(session, target, credentials);
-      if (id === generation.current) setState(result);
+      if (id === generation.current) setState(visibleAt === hidden.current && !document.hidden ? result : 'expired');
     } catch (error) {
       if (id !== generation.current) return;
       setState(reason(error));
@@ -102,13 +111,15 @@ export default function CashierDeskPage({ target, loginForm }: {
   async function list(query: JournalQuery) {
     if (!admission) throw new CustomerApiError('SESSION_INVALID');
     const id = generation.current;
+    const visibleAt = hidden.current;
     try {
       const result = page(await session.read({ ...query, desk: binding(admission.scope.desk) }), target.stationId);
-      if (id !== generation.current || Date.now() >= admission.expires || !matchesPage(admission.scope, result, query))
+      if (id !== generation.current || hidden.current !== visibleAt || document.hidden
+          || Date.now() >= admission.expires || !matchesPage(admission.scope, result, query))
         throw new CustomerApiError('RESPONSE_INVALID');
       return result;
     } catch (error) {
-      if (id === generation.current) setState(reason(error));
+      if (id === generation.current && hidden.current === visibleAt) setState(reason(error));
       throw error;
     }
   }
