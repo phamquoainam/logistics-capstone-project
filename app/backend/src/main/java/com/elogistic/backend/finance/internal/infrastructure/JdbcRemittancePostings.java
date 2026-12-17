@@ -21,6 +21,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Internal V96 operations only. No HTTP exposure, implicit retry, reconciliation or payout. */
@@ -51,6 +53,44 @@ final class JdbcRemittancePostings {
         this.jdbc.setQueryTimeout(5);
         this.shifts = new JdbcRemittanceShifts(source, environment);
         this.originals = new JdbcRemittanceRequests(source, environment);
+    }
+
+    /** Caller selects IDs only. Finance derives every amount and version from the locked sources. */
+    Selection previewVerified(RemittanceAccess access, RemittanceDeliveryEvidence orders, UUID courier,
+                              UUID station, Reference shift, Reference assignment, List<UUID> collections) {
+        return preview(access, (resource, owner, collection) -> {
+            if (!courier.equals(owner)) throw unavailable();
+            return new JdbcOriginalCodReceipts(source, environment).remittance(resource, owner, collection,
+                    () -> Action.COURIER_HISTORY.requireScope(resource, access, courier, station), orders);
+        }, courier, station, shift, assignment, collections);
+    }
+
+    Selection preview(RemittanceAccess access, CollectionProof proof, UUID courier, UUID station,
+                      Reference shift, Reference assignment, List<UUID> collections) {
+        var tx = new CodTransaction(source, false);
+        var holder = tx.requireCurrent();
+        try {
+            var current = shifts.forCourierReview(access, courier, station, shift, assignment);
+            var ids = lockIds(tx, courier, List.copyOf(collections), true);
+            var balances = balances(tx, proof, courier, ids, null);
+            var selected = CourierRemittanceReview.select(current, courier, now(), balances);
+            Action.COURIER_HISTORY.requireScope(tx.requireCurrent(), access, courier, station);
+            tx.requireCurrent();
+            // A write in this same transaction can bypass its own shared locks.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    tx.requireCurrent();
+                    if (!Boolean.FALSE.equals(jdbc.queryForObject("""
+                            SELECT EXISTS (SELECT 1 FROM finance.cod_remittance_item
+                                            WHERE collection_id=ANY(?::uuid[]))
+                            """, Boolean.class, (Object) ids.toArray(UUID[]::new)))) throw unavailable();
+                }
+            });
+            return selected;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
     }
 
     // The scope and Station are rechecked under the shift lock before consuming any delivery facts.
@@ -225,11 +265,24 @@ final class JdbcRemittancePostings {
         return items;
     }
 
-    /** Only confirmed V91 receipts in this environment can supply a lock key. */
     private List<Balance> lockCollections(CodTransaction tx, CollectionProof proof, Selection selection, UUID request) {
-        var ids = selection.items().stream().map(Due::collectionId).distinct().sorted().toList();
-        if (ids.isEmpty() || ids.size() != selection.items().size()) throw unavailable();
-        var courier = selection.courierId();
+        var ids = lockIds(tx, selection.courierId(), selection.items().stream().map(Due::collectionId).toList(), false);
+        var balances = balances(tx, proof, selection.courierId(), ids, request);
+        for (int i = 0; i < ids.size(); i++) {
+            var due = selection.items().get(i);
+            var original = balances.get(i).collection();
+            if (!due.collectionId().equals(original.collectionId())
+                    || due.assignmentVersion() != original.original().delivery().assignment().version()
+                    || due.dueVnd() != original.original().terms().expected().minorUnits()) throw unavailable();
+        }
+        return balances;
+    }
+
+    /** Only confirmed V91 receipts in this environment can supply a lock key. */
+    private List<UUID> lockIds(CodTransaction tx, UUID courier, List<UUID> selected, boolean shared) {
+        tx.requireCurrent();
+        var ids = selected.stream().distinct().sorted().toList();
+        if (ids.isEmpty() || ids.size() != selected.size()) throw unavailable();
         var actual = jdbc.query("""
                 SELECT id FROM finance.cod_collection
                 WHERE environment=? AND courier_id=? AND cash_confirmed AND method='SIMULATED_CASH'
@@ -238,18 +291,24 @@ final class JdbcRemittancePostings {
         actual.sort(Comparator.naturalOrder());
         if (!ids.equals(actual)) throw unavailable();
         for (var id : actual) {
-            jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
+            jdbc.query(shared
+                    ? "SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))"
+                    : "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
                     (r, n) -> 0, "finance.remittance/v1/collection/" + id);
         }
 
+        tx.requireCurrent();
+        return ids;
+    }
+
+    private List<Balance> balances(CodTransaction tx, CollectionProof proof, UUID courier, List<UUID> ids, UUID request) {
         var result = new ArrayList<Balance>();
-        for (var due : selection.items()) {
-            var original = proof.requireOriginal(tx.requireCurrent(), courier, due.collectionId());
+        for (var id : ids) {
+            var original = proof.requireOriginal(tx.requireCurrent(), courier, id);
             tx.requireCurrent();
-            if (original == null || !due.collectionId().equals(original.collectionId())) throw unavailable();
+            if (original == null || !id.equals(original.collectionId())) throw unavailable();
             var confirmation = original.original();
             if (!courier.equals(confirmation.delivery().courierId())
-                    || due.assignmentVersion() != confirmation.delivery().assignment().version()
                     || !"BUSINESS_COD_CASH_V1".equals(confirmation.terms().policyVersion())) throw unavailable();
             // The first claim requires an unused collection. A counted request must own its exact line.
             // A transferred pending amount has no prior count. No implicit new claim for a shortage.
@@ -271,9 +330,8 @@ final class JdbcRemittancePostings {
                     """, Boolean.class, original.collectionId(), environment, courier, confirmation.key(),
                     confirmation.terms().obligation().id(), confirmation.evidence().attempt().id(),
                     confirmation.terms().expected().minorUnits(), java.sql.Timestamp.from(original.collectedAt()),
-                    request, request, due.assignmentVersion(), due.dueVnd());
-            if (!Boolean.TRUE.equals(matched) || due.dueVnd() != confirmation.terms().expected().minorUnits())
-                throw unavailable();
+                    request, request, confirmation.delivery().assignment().version(), confirmation.terms().expected().minorUnits());
+            if (!Boolean.TRUE.equals(matched)) throw unavailable();
             result.add(new Balance(original, 0));
         }
         return List.copyOf(result);

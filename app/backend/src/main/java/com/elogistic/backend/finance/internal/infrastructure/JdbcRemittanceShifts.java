@@ -27,6 +27,11 @@ final class JdbcRemittanceShifts {
         this.environment = environment;
     }
 
+    CashierShift forCourierReview(RemittanceAccess access, UUID courier, UUID station,
+                                  Reference shift, Reference assignment) {
+        return lock(access, Action.COURIER_HISTORY, courier, station, shift, assignment, null, null);
+    }
+
     CashierShift forSubmission(RemittanceAccess access, UUID courier, Selection selection) {
         if (selection == null || courier == null || !courier.equals(selection.courierId())) throw unavailable();
         return lock(access, Action.SUBMIT, courier, selection.stationId(),
@@ -62,7 +67,7 @@ final class JdbcRemittanceShifts {
 
     private CashierShift lock(RemittanceAccess access, Action action, UUID actor, UUID station,
                               Reference shift, Reference assignment, Scope request, UUID operationKey) {
-        boolean preview = action == Action.CASHIER_HISTORY;
+        boolean preview = action == Action.CASHIER_HISTORY || action == Action.COURIER_HISTORY;
         var tx = new CodTransaction(source, !preview);
         var holder = tx.requireCurrent();
         try {
@@ -83,7 +88,7 @@ final class JdbcRemittanceShifts {
                     (r, n) -> 0, "finance.remittance/v1/shift/" + ids.getFirst());
             // New READ_COMMITTED statement after waiting. Never trust the pre-lock snapshot.
             var current = current(tx, station, shift.id());
-            boolean correctActor = action == Action.SUBMIT
+            boolean correctActor = action == Action.SUBMIT || action == Action.COURIER_HISTORY
                     ? !current.cashierId().equals(actor) : current.cashierId().equals(actor);
             if (!correctActor || !current.open() || !current.shift().equals(shift) || !current.assignment().equals(assignment)) throw unavailable();
             if (request != null) requirePendingOrSameKey(request, operationKey);

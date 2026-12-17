@@ -418,6 +418,23 @@ Theo [quyền tại trạm](spec.md#fin03-workforce), workflow chọn thao tác 
 
 Tra biên nhận kiểm đếm qua `recoverCount` đòi hỏi quyền tra lịch sử của đúng Cashier, khóa xác nhận riêng, đề nghị nộp gốc, phiên bản ca và phân công, Station, Courier và tập khoản Finance đã chốt. Đối chiếu từng khoản theo phiên bản chính sách, số đếm và số tờ. Đổi cơ cấu mệnh giá dù cùng tổng, thiếu hoặc trùng dòng đều bị từ chối. Đảo thứ tự các dòng không thay đổi nội dung. Kết quả nội bộ chỉ là định danh biên nhận đã tồn tại. Khi chưa xác minh được, giữ trạng thái cần đối chiếu và không ghi lại giao dịch.
 
+<a id="fin03-courier-preview"></a>
+**Courier kiểm tra các khoản đã chọn trước khi nộp.** Trong TEST cô lập, workflow
+gọi `JdbcRemittancePostings.previewVerified` với quyền đọc của Courier tại trạm
+nộp. Truyền định danh Courier từ phiên, trạm, tham chiếu ca và phân công ca có
+phiên bản cùng danh sách mã biên nhận đã chọn. Các mã chỉ dùng để tìm kiếm.
+Không truyền số dư, POD hoặc phiên bản phân công giao hàng từ thiết bị.
+
+Finance kiểm quyền, lấy khóa chia sẻ trên ca và các khoản thu đúng chủ thể theo
+thứ tự ID. Đối chiếu từng biên nhận với Orders theo [nguồn giao hàng gốc](#fin03-v91-receipt).
+Chỉ trả `Selection` khi xác minh được **toàn bộ** tập đã chọn. Thiếu hoặc trùng
+một mã, ca hết hạn, đổi phân công, nhầm Courier hay đã có yêu cầu nộp đều chặn.
+Nếu đã gửi nhưng mất phản hồi, tra khóa gốc. Không nộp lại khi chưa rõ kết quả.
+Giữ kiểm tra riêng tới commit, kể cả trường hợp trong cùng giao dịch vừa xem
+vừa tạo yêu cầu nộp. Bước đọc không giữ chỗ sau commit. Khi thực sự nộp,
+`submitVerified` vẫn phải kiểm cả quyền ghi và số tiền hiện hành dưới khóa ghi.
+Không đổi hợp đồng Mobile, không thêm cột, quyền hay endpoint.
+
 [CourierRemittanceReview](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CourierRemittanceReview.java) chuẩn hóa đầu vào cho [Mobile](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7797334093). Từ các khoản còn đủ điều kiện đã kiểm tra dưới khóa, Finance cấp ca và phân công ca riêng với phiên bản phân công giao ban đầu trên từng khoản. Tính số phải nộp từ khoản đã thu trừ phần đã được chấp nhận. Thiếu lịch sử hoặc chưa rõ kết quả lệnh cũ thì chặn tại nguồn. Courier chỉ khai từng dòng. Trước khi ghi và đến commit phải đọc lại đúng tập, phiên bản, người nộp, số dư và quyền. Đối chiếu này không cấp quyền ghi. Khôi phục sau đóng ca phải tra chứng từ lệnh gốc theo quyền hiện hành thay vì gọi lại luồng nộp mới. Sau khi nguồn tra đúng môi trường, nghiệp vụ, người nộp và khóa, `matchOriginal` đối chiếu tập dòng gốc, số dư trước lệnh và từng số khai. Chỉ trả tham chiếu đề nghị gốc. Thiếu khóa hoặc chưa rõ kết quả thì chờ xác minh. Kiểm tra quyền đọc lịch sử đến commit độc lập với ca hiện còn mở hay đã đóng.
 
 [CashierShiftSummary](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CashierShiftSummary.java) đối chiếu tập khoản gốc của ca với đầy đủ dòng chứng từ dưới cùng khóa. Khoản chờ giữ riêng căn cứ về người cầm tiền, kể cả khi chưa rõ. Tổng thực đếm đã xác nhận chỉ gồm dòng có biên nhận. Số còn phải nộp tính theo số thực sự được chấp nhận trên từng khoản. Bản tổng hợp không đóng ca, chuyển nợ hay xác nhận lại.

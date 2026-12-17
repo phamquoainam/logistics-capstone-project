@@ -120,6 +120,9 @@ class JdbcOriginalCodReceiptsTests {
         });
         assertEquals(3, checks.get());
         assertEquals(expected, saved);
+        var read = new org.springframework.transaction.support.TransactionTemplate(transaction.getTransactionManager());
+        read.setReadOnly(true);
+        assertEquals(expected, read.execute(tx -> verifyRemittance(() -> {}, history)));
         assertThrows(SecurityException.class, () -> transaction.execute(tx -> verifyRemittance(() -> {
             if (checks.incrementAndGet() == 6) throw new SecurityException();
         }, history)));

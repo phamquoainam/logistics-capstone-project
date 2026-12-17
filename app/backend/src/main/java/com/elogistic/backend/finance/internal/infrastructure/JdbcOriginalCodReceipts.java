@@ -103,10 +103,12 @@ public final class JdbcOriginalCodReceipts implements OriginalReceipts {
         return new Recorded(h.collection(), confirmation, h.collected());
     }
 
-    /** Only inside the locked submission/count path. The original collection key stays in Finance. */
+    /** Only inside the locked review, submission or count path. The original collection key stays in Finance. */
     Recorded remittance(Object resource, UUID courier, UUID collection, Runnable authorized,
                          RemittanceDeliveryEvidence history) {
-        var tx = new CodTransaction(source, true);
+        // Reading an immutable receipt also serves a read-only Courier review.
+        // Posting entry points independently require a writable physical transaction.
+        var tx = new CodTransaction(source, false);
         if (resource != tx.requireCurrent() || !"TEST".equals(environment) || history == null) throw unavailable();
         authorized.run();
         tx.requireCurrent();

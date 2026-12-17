@@ -84,6 +84,37 @@ public final class RemittancePostingPostgresCases {
         var selection = new Selection(courier, station, shift, 1, desk, 1,
                 List.of(new Due(x, 4, 100001), new Due(y, 4, 125000)));
         var amounts = List.of(new Declaration(x, 100001), new Declaration(y, 125000));
+        var previewTx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        previewTx.setReadOnly(true);
+        var shiftRef = new Reference(shift, 1);
+        var assignmentRef = new Reference(desk, 1);
+        readOnly.set(true);
+        assertEquals(selection, previewTx.execute(s ->
+                writes.preview(grants, issued, courier, station, shiftRef, assignmentRef, List.of(y, x))));
+        assertThrows(SecurityException.class, () -> previewTx.execute(s ->
+                writes.preview(grants, issued, randomUUID(), station, shiftRef, assignmentRef, List.of(x))));
+        assertThrows(SecurityException.class, () -> previewTx.execute(s ->
+                writes.preview(grants, issued, courier, randomUUID(), shiftRef, assignmentRef, List.of(x))));
+        assertThrows(IllegalStateException.class, () -> previewTx.execute(s ->
+                writes.preview(grants, issued, courier, station, shiftRef, new Reference(desk, 2), List.of(x))));
+        for (var ids : List.of(List.<UUID>of(), List.of(x, x), List.of(x, randomUUID())))
+            assertThrows(IllegalStateException.class, () -> previewTx.execute(s ->
+                    writes.preview(grants, issued, courier, station, shiftRef, assignmentRef, ids)));
+        assertThrows(IllegalStateException.class, () -> previewTx.execute(s ->
+                writes.preview(grants, (resource, actor, id) -> records.get(x), courier, station,
+                        shiftRef, assignmentRef, List.of(y))));
+        assertThrows(SecurityException.class, () -> previewTx.executeWithoutResult(s -> {
+            assertEquals(selection, writes.preview(grants, issued, courier, station, shiftRef, assignmentRef, List.of(x, y)));
+            denied.set(true);
+        }));
+        denied.set(false);
+        readOnly.set(false);
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(s -> {
+            var reviewed = writes.preview(grants, issued, courier, station, shiftRef, assignmentRef, List.of(x, y));
+            assertNotNull(writes.submit(grants, issued, courier, key, reviewed, amounts));
+        }));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_remittance_request WHERE shift_id=?",
+                Integer.class, shift));
         assertThrows(IllegalStateException.class, () -> writes.submit(grants, issued, courier, key, selection, amounts));
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
                 writes.submit(grants, (resource, actor, id) -> records.get(x), courier, key, selection, amounts)));
@@ -99,6 +130,11 @@ public final class RemittancePostingPostgresCases {
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_remittance_request WHERE shift_id=?",
                 Integer.class, shift));
         assertNotNull(request);
+        // An earlier submission with an unknown response must be recovered, never offered again.
+        assertThrows(IllegalStateException.class, () -> previewTx.execute(s ->
+                writes.preview(grants, issued, courier, station, shiftRef, assignmentRef, List.of(z, x))));
+        assertEquals(List.of(new Due(z, 4, 5000)), previewTx.execute(s ->
+                writes.preview(grants, issued, courier, station, shiftRef, assignmentRef, List.of(z))).items());
         readOnly.set(true);
         assertEquals(request, tx.execute(s -> writes.submit(grants, issued, courier, key, selection, amounts.reversed())));
         assertThrows(IllegalArgumentException.class, () -> tx.execute(s ->
