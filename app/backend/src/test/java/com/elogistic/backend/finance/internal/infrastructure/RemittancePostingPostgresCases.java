@@ -10,6 +10,7 @@ import com.elogistic.backend.finance.api.CourierCodCollections.Recorded;
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
 import com.elogistic.backend.finance.api.CourierCodCollections.ReleasedParcel;
 import com.elogistic.backend.finance.api.CourierCodCollections.Terms;
+import com.elogistic.backend.finance.api.CashierRemittanceReads;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.NoteCount;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
@@ -117,6 +118,43 @@ public final class RemittancePostingPostgresCases {
         var readTx = new TransactionTemplate(new DataSourceTransactionManager(source));
         readTx.setReadOnly(true);
         readOnly.set(true);
+        var queries = new JdbcCashierRemittanceReads(source, "TEST");
+        var currentDesk = readTx.execute(s -> queries.current(grants, cashier, station));
+        assertNotNull(currentDesk);
+        assertEquals(new Reference(shift, 1), currentDesk.shift());
+        assertEquals(new Reference(desk, 1), currentDesk.assignment());
+        var all = CashierRemittanceReads.Filter.ALL;
+        var pendingOnly = CashierRemittanceReads.Filter.PENDING;
+        var discrepancies = CashierRemittanceReads.Filter.DISCREPANCY;
+        var noId = Optional.<UUID>empty();
+        var beforeCount = readTx.execute(s -> queries.list(grants, cashier, currentDesk,
+                Optional.of(courier), pendingOnly, noId, 10));
+        assertNotNull(beforeCount);
+        assertEquals(1, beforeCount.requests().size());
+        var pendingLine = beforeCount.requests().getFirst();
+        assertEquals(request, pendingLine.requestId());
+        assertEquals(2, pendingLine.collections());
+        assertEquals(225001, pendingLine.declaredVnd());
+        assertEquals(225001, pendingLine.dueVnd());
+        assertTrue(pendingLine.count().isEmpty());
+        assertTrue(beforeCount.nextAfter().isEmpty());
+        assertThrows(UnsupportedOperationException.class, beforeCount.requests()::clear);
+        assertThrows(SecurityException.class, () -> readTx.execute(s -> queries.current(grants, cashier, randomUUID())));
+        assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                queries.list(grants, courier, currentDesk, noId, all, noId, 10)));
+        var altered = new CashierRemittanceReads.Desk(station, currentDesk.shift(), new Reference(desk, 2),
+                currentDesk.start(), currentDesk.end());
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                queries.list(grants, cashier, altered, noId, all, noId, 10)));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                queries.list(grants, cashier, currentDesk, noId, all, noId, 0)));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                queries.list(grants, cashier, currentDesk, noId, all, Optional.of(randomUUID()), 10)));
+        assertThrows(SecurityException.class, () -> readTx.executeWithoutResult(s -> {
+            assertEquals(beforeCount, queries.list(grants, cashier, currentDesk, noId, all, noId, 10));
+            denied.set(true);
+        }));
+        denied.set(false);
         var preview = readTx.execute(s -> writes.pendingCount(grants, cashier, station, request));
         assertNotNull(preview);
         assertEquals(request, preview.requestId());
@@ -201,6 +239,30 @@ public final class RemittancePostingPostgresCases {
         var pending = new Selection(courier, station, shift, 1, desk, 1, List.of(new Due(z, 4, 5000)));
         var next = tx.execute(s -> writes.submit(grants, issued, courier, randomUUID(), pending,
                 List.of(new Declaration(z, 5000))));
+        readTx.executeWithoutResult(s -> {
+            var firstPage = queries.list(grants, cashier, currentDesk, noId, all, noId, 1);
+            assertEquals(List.of(next), firstPage.requests().stream().map(CashierRemittanceReads.Request::requestId).toList());
+            assertEquals(Optional.of(next), firstPage.nextAfter());
+            var secondPage = queries.list(grants, cashier, currentDesk, noId, all, firstPage.nextAfter(), 1);
+            assertEquals(1, secondPage.requests().size());
+            assertTrue(secondPage.nextAfter().isEmpty());
+            assertEquals(request, secondPage.requests().getFirst().requestId());
+            var totals = secondPage.requests().getFirst().count().orElseThrow();
+            assertEquals(receipt, totals.receiptId());
+            assertEquals(225001, totals.countedVnd());
+            assertEquals(216001, totals.acceptedVnd());
+            assertEquals(9000, totals.excessVnd());
+            assertEquals(9000, totals.outstandingVnd());
+            assertEquals(2, totals.discrepancies());
+            assertEquals(secondPage, queries.list(grants, cashier, currentDesk, Optional.of(courier), discrepancies, noId, 10));
+            assertTrue(queries.list(grants, cashier, currentDesk, noId, CashierRemittanceReads.Filter.MATCHED, noId, 10)
+                    .requests().isEmpty());
+            assertTrue(queries.list(grants, cashier, currentDesk, Optional.of(randomUUID()), all, noId, 10)
+                    .requests().isEmpty());
+            assertEquals(firstPage.requests(), queries.list(grants, cashier, currentDesk, noId, pendingOnly, noId, 10).requests());
+        });
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                queries.list(grants, cashier, currentDesk, noId, pendingOnly, Optional.of(request), 10)));
         var nextScope = new Scope(new Reference(next, 1), originalShift, assigned, station, courier);
         original.add(new Outstanding(nextScope, records.get(z), 0, 5000));
         journal.add(new Item(nextScope, z, new Pending(Holder.COURIER)));
@@ -227,6 +289,9 @@ public final class RemittancePostingPostgresCases {
                 Integer.class, shift));
         var closed = tx.execute(s -> close.close(grants, witnessed, cashier, closeKey, summary, proofs));
         assertEquals(new Reference(shift, 2), closed);
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s -> queries.current(grants, cashier, station)));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                queries.list(grants, cashier, currentDesk, noId, all, noId, 10)));
         assertEquals(1, jdbc.queryForObject("""
                 SELECT count(*) FROM finance.cod_cashier_shift_revision
                 WHERE shift_id=? AND closed AND item_count=3 AND pending_count=1 AND discrepancy_count=2

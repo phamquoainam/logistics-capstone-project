@@ -377,6 +377,10 @@ Khi tạo nghĩa vụ mới, gọi [BusinessCodQuotePolicy.requireFreshTerms](..
 
 ### FIN-03 · Kiểm đếm theo từng khoản
 
+[CashierRemittanceReads](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CashierRemittanceReads.java) đọc danh sách đề nghị theo ca. [JdbcCashierRemittanceReads](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcCashierRemittanceReads.java) nhận actor và quyền `CASHIER_HISTORY` từ bên cấp quyền, tìm đúng một ca còn hiệu lực ở Station. Thiếu ca khác với một ca hợp lệ chưa có đề nghị. Kiểm lại phiên bản ca và phân công dưới khóa chia sẻ, giới hạn trang 1–100 dòng. Lọc theo Courier và theo khoản chờ, khớp hoặc chênh lệch. Đổi bộ lọc thì bắt đầu từ trang đầu. Con trỏ phải thuộc tập đang được phép xem. Trang được đọc lại trước commit, không dùng thay sổ đóng ca.
+
+Mỗi đề nghị lấy đủ số dòng gốc. Chưa có biên nhận thì không có số thực đếm. Khi đã đếm, giữ tổng đã nhận, được phân bổ, còn thiếu, thừa và số khoản chênh lệch riêng biệt. Đóng ca làm mất hiệu lực màn hình thao tác. Tra lệnh gốc sau đóng vẫn dùng quyền lịch sử và chứng từ của đúng phiên bản.
+
 [Phiếu kiểm đếm](../../app/frontend/web/src/customer/CashierCountSheet.tsx) nhận đề nghị đã được Finance xác minh. [Dữ liệu đối chiếu](../../app/frontend/web/src/customer/cashier-count-data.ts) gắn từng khoản vào ca, phân công, Courier và chứng từ thu. Thu ngân nhập số tờ, phần lẻ hoặc xác nhận rõ số 0. Bảng giữ riêng thiếu và thừa ngay cả khi tổng khớp. Đổi phiên bản ca hoặc thay tập khoản phải nhập lại.
 
 `JdbcRemittancePostings.pendingCount` phục vụ đọc một đề nghị đang chờ. Finance kiểm quyền đọc của Cashier theo Station, người được phân công, phiên bản và thời hạn ca. Khóa chia sẻ trên ca, đọc lại toàn bộ dòng và giữ kiểm tra đến commit. Không trả đề nghị đã đếm. Quyền đọc không cho phép xác nhận hoặc đóng ca. Việc xác nhận phải nạp và đối chiếu lại nguồn trong giao dịch ghi riêng.

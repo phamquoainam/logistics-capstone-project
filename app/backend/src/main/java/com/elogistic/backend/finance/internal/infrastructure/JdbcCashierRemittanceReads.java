@@ -1,0 +1,152 @@
+package com.elogistic.backend.finance.internal.infrastructure;
+
+import com.elogistic.backend.finance.api.CashierRemittanceReads;
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.RemittanceAccess.Action;
+import com.elogistic.backend.finance.internal.domain.CashierShift;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** V96, issuer-owned READ_COMMITTED transaction. No default binding or public endpoint. */
+public final class JdbcCashierRemittanceReads implements CashierRemittanceReads {
+    private final DataSource source;
+    private final JdbcTemplate jdbc;
+    private final String environment;
+    private final JdbcRemittanceShifts shifts;
+
+    public JdbcCashierRemittanceReads(DataSource source, String environment) {
+        this.source = Objects.requireNonNull(source);
+        this.shifts = new JdbcRemittanceShifts(source, environment);
+        this.jdbc = new JdbcTemplate(source);
+        this.jdbc.setQueryTimeout(5);
+        this.environment = environment;
+    }
+
+    @Override public Desk current(RemittanceAccess access, UUID cashier, UUID station) {
+        var tx = new CodTransaction(source, false);
+        var holder = tx.requireCurrent();
+        try {
+            Action.CASHIER_HISTORY.requireScope(holder, access, cashier, station);
+            tx.requireCurrent();
+            var candidates = jdbc.query("""
+                    SELECT s.shift_id, s.revision, s.assignment_id, s.assignment_version
+                      FROM finance.cod_cashier_shift_revision s
+                     WHERE s.environment=? AND s.station_id=? AND s.cashier_id=? AND NOT s.closed
+                       AND s.starts_at<=statement_timestamp() AND s.ends_at>statement_timestamp()
+                       AND NOT EXISTS (SELECT FROM finance.cod_cashier_shift_revision n
+                                        WHERE n.shift_id=s.shift_id AND n.revision>s.revision)
+                     LIMIT 2
+                    """, (r, n) -> new Candidate(new Reference(r.getObject(1, UUID.class), r.getLong(2)),
+                            new Reference(r.getObject(3, UUID.class), r.getLong(4))), environment, station, cashier);
+            if (candidates.size() != 1) throw unavailable();
+            var current = candidates.getFirst();
+            return desk(shifts.forJournal(access, cashier, station, current.shift(), current.assignment()));
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private record Candidate(Reference shift, Reference assignment) {}
+
+    private static Desk desk(CashierShift shift) {
+        return new Desk(shift.stationId(), shift.shift(), shift.assignment(), shift.start(), shift.end());
+    }
+
+    @Override public Page list(RemittanceAccess access, UUID cashier, Desk desk, Optional<UUID> courier,
+                               Filter filter, Optional<UUID> after, int limit) {
+        var tx = new CodTransaction(source, false);
+        var holder = tx.requireCurrent();
+        try {
+            if (desk == null || courier == null || after == null || filter == null || limit < 1 || limit > 100
+                    || courier.filter(new UUID(0, 0)::equals).isPresent()) throw unavailable();
+            var actual = shifts.forJournal(access, cashier, desk.stationId(), desk.shift(), desk.assignment());
+            if (!desk(actual).equals(desk)) throw unavailable();
+            var result = rows(desk, courier.orElse(null), filter, after.orElse(null), limit);
+            Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, desk.stationId());
+            tx.requireCurrent();
+            // The shared shift lock blocks other transactions. Also reject our own later writes.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    tx.requireCurrent();
+                    if (!result.equals(rows(desk, courier.orElse(null), filter, after.orElse(null), limit)))
+                        throw unavailable();
+                }
+            });
+            return result;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private Page rows(Desk desk, UUID courier, Filter filter, UUID after, int limit) {
+        // Include the cursor itself to prove it still belongs to this desk and result set.
+        var rows = jdbc.query("""
+                WITH selected AS (
+                  SELECT r.id, r.recorded_at, r.courier_id, r.item_count, c.id receipt, c.recorded_at counted_at
+                    FROM finance.cod_remittance_request r
+                    LEFT JOIN finance.cod_count_receipt c ON c.request_id=r.id
+                   WHERE r.environment=? AND r.shift_id=? AND r.shift_version=?
+                     AND (?::uuid IS NULL OR r.courier_id=?)
+                     AND (?::uuid IS NULL OR (r.recorded_at,r.id) <=
+                         (SELECT p.recorded_at,p.id FROM finance.cod_remittance_request p
+                           WHERE p.id=? AND p.environment=r.environment AND p.shift_id=r.shift_id
+                             AND p.shift_version=r.shift_version))
+                     AND CASE ?::text
+                       WHEN 'ALL' THEN true
+                       WHEN 'PENDING' THEN c.id IS NULL
+                       ELSE c.id IS NOT NULL AND (?::text='DISCREPANCY') = EXISTS (
+                           SELECT FROM finance.cod_count_item k WHERE k.request_id=r.id AND k.discrepancy_id IS NOT NULL)
+                     END
+                   ORDER BY r.recorded_at DESC, r.id DESC LIMIT ?
+                )
+                SELECT s.id,s.recorded_at,s.courier_id,s.item_count,s.receipt,s.counted_at,
+                       count(i.collection_id) items, sum(i.due_vnd) due, sum(i.declared_vnd) declared,
+                       count(k.collection_id) counts, sum(k.counted_vnd) counted, sum(k.accepted_vnd) accepted,
+                       sum(k.outstanding_vnd) outstanding,sum(k.excess_vnd) excess,count(k.discrepancy_id) discrepancies
+                  FROM selected s LEFT JOIN finance.cod_remittance_item i ON i.request_id=s.id
+                  LEFT JOIN finance.cod_count_item k ON (k.request_id,k.collection_id)=(i.request_id,i.collection_id)
+                 GROUP BY s.id,s.recorded_at,s.courier_id,s.item_count,s.receipt,s.counted_at
+                 ORDER BY s.recorded_at DESC,s.id DESC
+                """, (rs, n) -> request(rs), environment, desk.shift().id(), desk.shift().version(),
+                courier, courier, after, after, filter.name(), filter.name(), limit + (after == null ? 1 : 2));
+        if (after != null) {
+            if (rows.isEmpty() || !rows.getFirst().requestId().equals(after)) throw unavailable();
+            rows.removeFirst();
+        }
+        if (rows.size() <= limit) return new Page(desk, rows, Optional.empty());
+        return new Page(desk, rows.subList(0, limit), Optional.of(rows.get(limit - 1).requestId()));
+    }
+
+    private static Request request(ResultSet rs) throws SQLException {
+        int size = rs.getInt("item_count");
+        var receipt = rs.getObject("receipt", UUID.class);
+        if (size < 1 || rs.getInt("items") != size || rs.getInt("counts") != (receipt == null ? 0 : size))
+            throw unavailable();
+        long due = rs.getBigDecimal("due").longValueExact();
+        Optional<Count> count = Optional.empty();
+        if (receipt != null) {
+            var observed = new Count(receipt, rs.getTimestamp("counted_at").toInstant(),
+                    rs.getBigDecimal("counted").longValueExact(), rs.getBigDecimal("accepted").longValueExact(),
+                    rs.getBigDecimal("outstanding").longValueExact(), rs.getBigDecimal("excess").longValueExact(),
+                    rs.getInt("discrepancies"));
+            if (Math.addExact(observed.acceptedVnd(), observed.outstandingVnd()) != due
+                    || Math.addExact(observed.acceptedVnd(), observed.excessVnd()) != observed.countedVnd())
+                throw unavailable();
+            count = Optional.of(observed);
+        }
+        return new Request(rs.getObject("id", UUID.class), rs.getTimestamp("recorded_at").toInstant(),
+                rs.getObject("courier_id", UUID.class), size, due, rs.getBigDecimal("declared").longValueExact(), count);
+    }
+
+    private static IllegalStateException unavailable() { return new IllegalStateException("COD_CASHIER_JOURNAL_UNAVAILABLE"); }
+}

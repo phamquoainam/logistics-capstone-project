@@ -1,0 +1,39 @@
+package com.elogistic.backend.finance.api;
+
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Internal read model for one currently assigned desk. Never a close summary or a write permit. */
+public interface CashierRemittanceReads {
+    enum Filter { ALL, PENDING, MATCHED, DISCREPANCY }
+
+    record Desk(UUID stationId, Reference shift, Reference assignment, Instant start, Instant end) {
+        @Override public String toString() { return "CashierDesk[redacted]"; }
+    }
+
+    /** No count receipt means no observed amount. Shortage and excess are never offset. */
+    record Count(UUID receiptId, Instant recordedAt, long countedVnd, long acceptedVnd,
+                 long outstandingVnd, long excessVnd, int discrepancies) {
+        @Override public String toString() { return "CashierCount[redacted]"; }
+    }
+
+    record Request(UUID requestId, Instant recordedAt, UUID courierId, int collections,
+                   long dueVnd, long declaredVnd, Optional<Count> count) {
+        @Override public String toString() { return "CashierRequest[redacted]"; }
+    }
+
+    record Page(Desk desk, List<Request> requests, Optional<UUID> nextAfter) {
+        public Page { requests = List.copyOf(requests); }
+        @Override public String toString() { return "CashierPage[redacted]"; }
+    }
+
+    /** Resolve from the authorized actor and Station. A missing or ambiguous open shift is unavailable. */
+    Desk current(RemittanceAccess access, UUID cashier, UUID station);
+
+    /** Start with an empty cursor. A changed shift, assignment or invalid cursor requires a fresh read. */
+    Page list(RemittanceAccess access, UUID cashier, Desk desk, Optional<UUID> courier,
+              Filter filter, Optional<UUID> after, int limit);
+}

@@ -44,6 +44,10 @@ final class JdbcRemittanceShifts {
         return lock(access, Action.COUNT, cashier, scope.stationId(), scope.shift(), scope.assignment(), scope, countKey);
     }
 
+    CashierShift forJournal(RemittanceAccess access, UUID cashier, UUID station, Reference shift, Reference assignment) {
+        return lock(access, Action.CASHIER_HISTORY, cashier, station, shift, assignment, null, null);
+    }
+
     CashierShift forPreview(RemittanceAccess access, UUID cashier, Scope scope) {
         if (scope == null || scope.courierId().equals(cashier)) throw unavailable();
         return lock(access, Action.CASHIER_HISTORY, cashier, scope.stationId(),
@@ -90,7 +94,7 @@ final class JdbcRemittanceShifts {
                     var latest = current(tx, station, shift.id());
                     if (action != Action.CLOSE) {
                         if (!current.equals(latest)) throw unavailable();
-                        if (preview) requirePendingOrSameKey(request, null);
+                        if (preview && request != null) requirePendingOrSameKey(request, null);
                     } else {
                         requireOwnClose(current, latest, operationKey);
                     }
