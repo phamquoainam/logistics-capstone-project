@@ -79,7 +79,21 @@ const row = {
   collections: 2, dueVnd: 300002, declaredVnd: 300000, count: null,
 };
 const query = { filter: 'ALL', courier: null, after: null, limit: 2 } as const;
-const page = { desk: scope.desk, requests: [row], nextAfter: null };
+const totals = { collections: 2, pending: 2, discrepancies: 0, dueVnd: 300002, declaredVnd: 300000,
+  pendingVnd: 300002, countedVnd: 0, acceptedVnd: 0, shortageVnd: 0, excessVnd: 0 };
+const page = { desk: scope.desk, requests: [row], nextAfter: null, totals };
+
+test('Ca chưa đếm không báo thiếu và không lấy tổng từ trang đã lọc', () => {
+  expect(matchesPage(scope, page, query)).toBe(true);
+  const filtered = { ...query, filter: 'MATCHED' } as const;
+  expect(matchesPage(scope, { ...page, requests: [] }, filtered)).toBe(true);
+  expect(matchesPage(scope, { ...page, requests: [] }, query)).toBe(false);
+  for (const delta of [{ pending: 0 }, { pendingVnd: 0 }, { pending: 1 }, { dueVnd: -1 },
+    { declaredVnd: Number.MAX_SAFE_INTEGER + 1 }, { pendingVnd: 1, shortageVnd: 300001 },
+    { discrepancies: 1 }, { excessVnd: 1 }, { countedVnd: 1 }]) {
+    expect(matchesPage(scope, { ...page, totals: { ...totals, ...delta } }, query)).toBe(false);
+  }
+});
 
 test('Ca cần trạng thái tường minh, quyền đếm không thay cho mở ca', () => {
   const assigned = { ...scope, state: 'ASSIGNED' } as const;
@@ -104,7 +118,8 @@ test('Cashier journal binds current authorization, request and exact amounts', (
 });
 test('Cashier pagination follows server time at microsecond precision then descending request ID', () => {
   const older = { ...row, requestId: id(98), recordedAt: '2026-12-17T02:10:00.123455Z' };
-  const full = { ...page, requests: [row, older], nextAfter: older.requestId };
+  const full = { ...page, requests: [row, older], nextAfter: older.requestId,
+    totals: { ...totals, collections: 6, pending: 6, dueVnd: 900006, pendingVnd: 900006, declaredVnd: 900000 } };
   expect(matchesPage(scope, full, query)).toBe(true);
   expect(matchesPage(scope, { ...full, nextAfter: row.requestId }, query)).toBe(false);
   for (const requests of [[row, row], [older, row], [row, { ...older, recordedAt: row.recordedAt }],
@@ -115,11 +130,15 @@ test('Cashier pagination follows server time at microsecond precision then desce
 test('Shortage and excess remain separate even when their totals offset', () => {
   const count = { receiptId: id(45), recordedAt: '2026-12-17T02:12:00Z', discrepancies: 2,
     acceptedVnd: 295002, countedVnd: 300002, outstandingVnd: 5000, excessVnd: 5000 };
-  const reported = { ...page, requests: [{ ...row, count }] };
+  const reported = { ...page, requests: [{ ...row, count }], totals: { ...totals, pending: 0,
+    pendingVnd: 0, discrepancies: 2, countedVnd: 300002, acceptedVnd: 295002, shortageVnd: 5000, excessVnd: 5000 } };
+  expect(matchesPage(scope, reported, query)).toBe(true);
+  expect(matchesPage(scope, { ...reported, totals: { ...reported.totals,
+    shortageVnd: 0, excessVnd: 0, acceptedVnd: 300002 } }, query)).toBe(false);
   expect(matchesPage(scope, reported, { ...query, filter: 'DISCREPANCY' })).toBe(true);
   expect(matchesPage(scope, reported, { ...query, filter: 'MATCHED' })).toBe(false);
   for (const change of [{ outstandingVnd: 0 }, { excessVnd: 0 }, { acceptedVnd: 300002 },
     { discrepancies: 0 }, { discrepancies: 3 }, { recordedAt: scope.desk.start }]) {
-    expect(matchesPage(scope, { ...page, requests: [{ ...row, count: { ...count, ...change } }] }, query)).toBe(false);
+    expect(matchesPage(scope, { ...reported, requests: [{ ...row, count: { ...count, ...change } }] }, query)).toBe(false);
   }
 });

@@ -20,6 +20,29 @@ const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND
 const labels = { ALL: 'Tất cả', PENDING: 'Chờ kiểm đếm', DISCREPANCY: 'Có chênh lệch', MATCHED: 'Đã khớp' };
 const initial: JournalQuery = { filter: 'ALL', courier: null, after: null, limit: 20 };
 
+function ShiftTotals({ totals }: Pick<JournalPage, 'totals'>) {
+  const hasCount = totals.collections > totals.pending;
+  return <section className="cc-balance" aria-label="Tổng toàn ca">
+    <div>
+      <h2>Tổng toàn ca</h2>
+      <span>{totals.collections} khoản · {totals.pending} chờ đếm · {totals.discrepancies} chênh lệch</span>
+    </div>
+    <dl>
+      <div><dt>Phải nộp</dt><dd>{money.format(totals.dueVnd)}</dd></div>
+      <div><dt>Đã khai</dt><dd>{money.format(totals.declaredVnd)}</dd></div>
+      <div><dt>Thực đếm</dt><dd>{hasCount ? money.format(totals.countedVnd) : '—'}</dd></div>
+      <div><dt>Đã phân bổ</dt><dd>{hasCount ? money.format(totals.acceptedVnd) : '—'}</dd></div>
+    </dl>
+    {(totals.pending > 0 || totals.discrepancies > 0) && <dl className="cc-differences">
+      {totals.pending > 0 && <div><dt>Chờ đếm</dt><dd>{money.format(totals.pendingVnd)}</dd></div>}
+      {totals.shortageVnd > 0 && <div><dt>Thiếu</dt><dd>{money.format(totals.shortageVnd)}</dd></div>}
+      {totals.excessVnd > 0 && <div><dt>Thừa</dt><dd>{money.format(totals.excessVnd)}</dd></div>}
+      {totals.discrepancies > 0 && !totals.shortageVnd && !totals.excessVnd
+        && <div><dt>Khai báo lệch</dt><dd>{totals.discrepancies} khoản</dd></div>}
+    </dl>}
+  </section>;
+}
+
 export default function CashierJournal({ scope, source }: Props) {
   if (!usableScope(scope)) return <p role="alert">Chưa xác minh được ca thu ngân.</p>;
   if (scope.state === 'ASSIGNED') return <CashierOpening
@@ -87,6 +110,7 @@ function Journal({ scope, source }: Props) {
         <h1>Đề nghị nộp COD</h1></div>
       <div>{scope.state === 'CLOSED' ? 'Ca đã đóng · Chỉ xem lịch sử' : 'Ca đang mở'}<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
     </header>
+    {data && <ShiftTotals totals={data.totals} />}
     <div className="cc-journal">
       <form className="fc-filters" onSubmit={event => {
         event.preventDefault();
@@ -116,6 +140,8 @@ function Journal({ scope, source }: Props) {
                   <dl><dt>Đề nghị</dt><dd>{row.requestId}</dd><dt>Người nộp</dt><dd>{row.courierId}</dd>
                     {count && <><dt>Biên nhận</dt><dd>{count.receiptId}</dd>
                       <dt>Đã phân bổ</dt><dd>{money.format(count.acceptedVnd)}</dd></>}</dl>
+                  {query.courier === null && <button type="button" onClick={() =>
+                    show({ ...query, courier: row.courierId, after: null }, [])}>Lọc theo người nộp</button>}
                 </details>
               </th>
               <td data-label="Phải nộp">{money.format(row.dueVnd)}</td>

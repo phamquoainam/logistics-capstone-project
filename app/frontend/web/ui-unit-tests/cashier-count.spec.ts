@@ -46,6 +46,23 @@ async function review(page: Page) {
   await expect(page.getByRole('heading', { name: /Đối chiếu/ })).toBeFocused();
 }
 
+test('Không giành lại ô nhập khi thu ngân chọn mệnh giá ngay sau khi kiểm tra', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-17T02:00:00Z') });
+  await openSheet(page, 'count');
+  const reviewButton = page.getByRole('button', { name: /Kiểm tra trước/ });
+  await expect(reviewButton).toBeVisible();
+  await page.clock.pauseAt(new Date('2026-12-17T02:01:00Z'));
+  await reviewButton.dispatchEvent('click');
+  await expect(page.getByRole('alert')).toContainText('Nhập số tờ');
+  const loose = page.getByLabel(/Lẻ/);
+  await loose.focus();
+  await page.clock.runFor(40);
+  await page.keyboard.type('1000');
+  await expect(loose).toHaveValue('1000');
+  await expect(page.getByLabel(/^500\.000/)).toHaveValue('');
+  await expect(page.getByRole('alert')).toContainText('999');
+});
+
 for (const width of [1280, 360]) {
   test('Kiểm đếm từng khoản, không bù trừ tại ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -130,11 +147,20 @@ for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await openSheet(page, 'journal');
     await expect(page.getByText(/Thiếu 9\.000/)).toBeVisible();
+    const totals = page.getByRole('region', { name: 'Tổng toàn ca' });
+    await expect(totals).toContainText('4 khoản · 2 chờ đếm · 2 chênh lệch');
+    await expect(totals).toContainText('450.002');
+    await page.locator('tbody summary').first().click();
+    await page.getByRole('button', { name: 'Lọc theo người nộp' }).first().click();
+    await expect(page.getByLabel('Mã người nộp')).toHaveValue(/000000000005$/);
+    await expect(page.getByRole('button', { name: 'Kiểm đếm' })).toBeVisible();
+    await expect(totals.locator('.cc-differences dd')).toHaveText([/225\.001/, /9\.000/, /9\.000/]);
     await expect(page.locator('tbody tr')).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.getByLabel('Trạng thái').selectOption('MATCHED');
     await page.getByRole('button', { name: 'Áp dụng' }).click();
     await expect(page.getByRole('status')).toContainText('Không có đề nghị phù hợp');
+    await expect(totals).toContainText('450.002');
     await page.getByLabel('Trạng thái').selectOption('PENDING');
     await page.getByRole('button', { name: 'Áp dụng' }).click();
     await page.getByRole('button', { name: 'Kiểm đếm' }).press('Enter');
@@ -143,10 +169,22 @@ for (const width of [1280, 360]) {
     await expect(page.getByText(/Đã ghi nhận kiểm đếm/)).toBeVisible();
     await page.getByRole('button', { name: 'Về danh sách' }).click();
     await expect(page.getByLabel('Trạng thái')).toHaveValue('PENDING');
+    await expect(totals).toContainText('4 khoản · 0 chờ đếm · 3 chênh lệch');
     await expect(page.getByRole('status')).toContainText('Không có đề nghị phù hợp');
+    await page.getByRole('button', { name: 'Xóa lọc' }).click();
+    await expect(page.locator('tbody tr')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Kiểm đếm' })).toHaveCount(0);
+    await expect(totals.locator('.cc-differences dd')).toHaveText([/134\.000/, /9\.000/]);
     await expect(page.locator('body')).toHaveAttribute('data-writes', '1');
   });
 }
+test('Không hiển thị sổ khi số thiếu và thừa đã bị bù trừ', async ({ page }) => {
+  await openSheet(page, 'journal-netted');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Tổng toàn ca' })).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
+});
+
 test('Đọc không có quyền đếm và thông báo thiếu thừa riêng', async ({ page }) => {
   await openSheet(page, 'journal-read');
   await expect(page.getByText('Chờ kiểm đếm', { exact: true }).last()).toBeVisible();

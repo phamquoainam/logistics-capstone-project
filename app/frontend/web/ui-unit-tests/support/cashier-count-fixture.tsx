@@ -1,5 +1,5 @@
 import CashierJournal, { type CashierJournalSource } from '../../src/customer/CashierJournal';
-import type { CashierScope, JournalRequest } from '../../src/customer/cashier-journal-data';
+import type { CashierScope, JournalRequest, JournalQuery } from '../../src/customer/cashier-journal-data';
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import '../../src/admin/admin.css';
@@ -59,6 +59,16 @@ const recorded: JournalRequest = {
   count: { receiptId: id(11), recordedAt: '2026-12-17T02:03:00Z', countedVnd: 225001,
     acceptedVnd: 216001, outstandingVnd: 9000, excessVnd: 9000, discrepancies: 2 },
 };
+const totals = { collections: 4, pending: 2, discrepancies: 2, dueVnd: 450002, declaredVnd: 450002,
+  pendingVnd: 225001, countedVnd: 225001, acceptedVnd: 216001, shortageVnd: 9000, excessVnd: 9000 };
+function visible(query: JournalQuery, confirmed?: CountOrder) {
+  const latest = confirmed ? { ...pending, count: {
+    receiptId: id(9), recordedAt: '2026-12-17T02:15:00Z', countedVnd: 100001, acceptedVnd: 100001,
+    outstandingVnd: 125000, excessVnd: 0, discrepancies: 1,
+  } } : pending;
+  return [latest, recorded].filter(row => (!query.courier || row.courierId === query.courier)
+    && (query.filter === 'ALL' || query.filter === (row.count ? 'DISCREPANCY' : 'PENDING')));
+}
 const result = {
   originalKey: id(30), cashierId: shift.cashierId, recordedAt: '2026-12-17T01:25:00Z',
   desk: { ...shift.desk, shift: { ...shift.desk.shift, version: shift.desk.shift.version + 1 } },
@@ -92,15 +102,17 @@ const journal: CashierJournalSource = {
   history: scenario === 'journal-closed-missing' ? undefined : async query => {
     document.body.dataset.history = 'yes';
     if (scenario === 'journal-closed-offline') throw Error('OFFLINE');
-    return { desk: scenario === 'journal-closed-stale' ? shift.desk : closedDesk,
-      requests: query.filter === 'PENDING' ? [pending] : [pending, recorded], nextAfter: null };
+    return { totals, desk: scenario === 'journal-closed-stale' ? shift.desk : closedDesk,
+      requests: visible(query), nextAfter: null };
   },
   async list(query) {
     document.body.dataset.listed = 'yes';
-    if (scenario === 'journal-stale') return { desk: { ...shift.desk, stationId: id(12) }, requests: [pending], nextAfter: null };
-    const requests = [...(sent ? [] : [pending]), recorded].filter(row => query.filter === 'ALL'
-      || query.filter === (row.count ? 'DISCREPANCY' : 'PENDING'));
-    return { desk: shift.desk, requests, nextAfter: null };
+    if (scenario === 'journal-stale') return { totals, desk: { ...shift.desk, stationId: id(12) }, requests: [pending], nextAfter: null };
+    const requests = visible(query, sent);
+    const current = sent ? { ...totals, pending: 0, pendingVnd: 0, discrepancies: 3,
+      countedVnd: 325002, acceptedVnd: 316002, shortageVnd: 134000 } : totals;
+    return { desk: shift.desk, requests, nextAfter: null,
+      totals: scenario === 'journal-netted' ? { ...current, shortageVnd: 0, excessVnd: 0 } : current };
   },
   async pending(request) {
     if (scenario === 'journal-revoke') return 'denied';

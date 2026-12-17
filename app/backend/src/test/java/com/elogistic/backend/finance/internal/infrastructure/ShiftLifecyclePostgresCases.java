@@ -313,6 +313,8 @@ public final class ShiftLifecyclePostgresCases {
         var result = read.execute(s -> historical.history(reader, cashier, desk, Optional.empty(),
                 CashierRemittanceReads.Filter.MATCHED, Optional.empty(), 10));
         assertEquals(desk, result.desk());
+        assertEquals(new CashierRemittanceReads.Totals(1, 0, 0, 125000, 125000, 0, 125000, 125000, 0, 0),
+                result.totals());
         assertEquals(count, result.requests().getFirst().count().orElseThrow().receiptId());
         assertThrows(IllegalStateException.class, () -> read.execute(s -> historical.history(reader, manager, desk,
                 Optional.empty(), CashierRemittanceReads.Filter.ALL, Optional.empty(), 10)));

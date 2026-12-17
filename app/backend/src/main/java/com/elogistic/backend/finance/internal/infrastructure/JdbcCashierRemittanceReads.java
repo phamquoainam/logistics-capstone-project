@@ -178,6 +178,42 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
         }
     }
 
+    // Read the entire locked shift, independently of the request cursor. The predecessor of
+    // an immutable closure must still reconcile to the receipt. Never count pending cash as lost.
+    private Totals totals(Desk desk, long version) {
+        return jdbc.queryForObject("""
+                WITH requests AS (
+                    SELECT id,item_count FROM finance.cod_remittance_request
+                    WHERE environment=? AND shift_id=? AND shift_version=?
+                ), amounts AS (
+                    SELECT count(i.collection_id) items,
+                           count(*) FILTER (WHERE c.id IS NULL) pending,
+                           count(k.discrepancy_id) discrepancies,
+                           coalesce(sum(i.due_vnd),0) due, coalesce(sum(i.declared_vnd),0) declared,
+                           coalesce(sum(i.due_vnd) FILTER (WHERE c.id IS NULL),0) waiting,
+                           coalesce(sum(k.counted_vnd),0) counted, coalesce(sum(k.accepted_vnd),0) accepted,
+                           coalesce(sum(k.outstanding_vnd),0) shortage, coalesce(sum(k.excess_vnd),0) excess,
+                           count(c.id) receipts, count(k.collection_id) counts
+                      FROM requests r JOIN finance.cod_remittance_item i ON i.request_id=r.id
+                      LEFT JOIN finance.cod_count_receipt c ON c.request_id=r.id
+                      LEFT JOIN finance.cod_count_item k ON (k.request_id,k.collection_id)=(i.request_id,i.collection_id)
+                )
+                SELECT a.* FROM amounts a JOIN finance.cod_cashier_shift_revision s
+                  ON s.environment=? AND s.shift_id=? AND s.revision=?
+                 WHERE a.items=(SELECT coalesce(sum(item_count),0) FROM requests)
+                   AND a.receipts=a.counts AND a.due=a.waiting+a.accepted+a.shortage
+                   AND a.counted=a.accepted+a.excess
+                   AND (NOT s.closed OR
+                      (s.item_count,s.pending_count,s.discrepancy_count,s.due_vnd,s.declared_vnd,s.counted_vnd,s.accepted_vnd)
+                      = (a.items,a.pending,a.discrepancies,a.due,a.declared,a.counted,a.accepted))
+                """, (rs, n) -> new Totals(rs.getInt("items"), rs.getInt("pending"), rs.getInt("discrepancies"),
+                rs.getBigDecimal("due").longValueExact(), rs.getBigDecimal("declared").longValueExact(),
+                rs.getBigDecimal("waiting").longValueExact(), rs.getBigDecimal("counted").longValueExact(),
+                rs.getBigDecimal("accepted").longValueExact(), rs.getBigDecimal("shortage").longValueExact(),
+                rs.getBigDecimal("excess").longValueExact()),
+                environment, desk.shift().id(), version, environment, desk.shift().id(), desk.shift().version());
+    }
+
     private Page rows(Desk desk, long version, UUID courier, Filter filter, UUID after, int limit) {
         // Include the cursor itself to prove it still belongs to this desk and result set.
         var rows = jdbc.query("""
@@ -213,8 +249,9 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
             if (rows.isEmpty() || !rows.getFirst().requestId().equals(after)) throw unavailable();
             rows.removeFirst();
         }
-        if (rows.size() <= limit) return new Page(desk, rows, Optional.empty());
-        return new Page(desk, rows.subList(0, limit), Optional.of(rows.get(limit - 1).requestId()));
+        var totals = totals(desk, version);
+        if (rows.size() <= limit) return new Page(desk, totals, rows, Optional.empty());
+        return new Page(desk, totals, rows.subList(0, limit), Optional.of(rows.get(limit - 1).requestId()));
     }
 
     private static Request request(ResultSet rs) throws SQLException {

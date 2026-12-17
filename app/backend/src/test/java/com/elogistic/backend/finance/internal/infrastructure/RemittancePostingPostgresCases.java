@@ -122,6 +122,13 @@ public final class RemittancePostingPostgresCases {
         var review = previewTx.execute(s ->
                 writes.review(grants, issued, courier, station, shiftRef, assignmentRef, List.of(y, x)));
         assertEquals(selection, review.selection());
+        previewTx.executeWithoutResult(s -> {
+            var empty = new JdbcCashierRemittanceReads(source, "TEST", openings);
+            var opened = empty.current(grants, cashier, station);
+            assertEquals(new CashierRemittanceReads.Totals(0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+                    empty.list(grants, cashier, opened, Optional.empty(), CashierRemittanceReads.Filter.ALL,
+                            Optional.empty(), 10).totals());
+        });
         assertEquals(new JdbcRemittancePostings.SubmissionAdmission(courier, station, shift, 1, desk, 1,
                 true, true), review.admission());
         assertFalse(review.toString().contains(courier.toString()));
@@ -226,6 +233,8 @@ public final class RemittancePostingPostgresCases {
         var beforeCount = readTx.execute(s -> queries.list(grants, cashier, currentDesk,
                 Optional.of(courier), pendingOnly, noId, 10));
         assertNotNull(beforeCount);
+        assertEquals(new CashierRemittanceReads.Totals(2, 2, 0, 225001, 225001, 225001, 0, 0, 0, 0),
+                beforeCount.totals());
         assertEquals(1, beforeCount.requests().size());
         var pendingLine = beforeCount.requests().getFirst();
         assertEquals(request, pendingLine.requestId());
@@ -306,6 +315,13 @@ public final class RemittancePostingPostgresCases {
         denied.set(false);
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
                 Integer.class, request));
+        // A count outside the visible filter also invalidates the totals, even when the page stays empty.
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(s -> {
+            var filtered = queries.list(grants, cashier, currentDesk, Optional.of(randomUUID()), all, noId, 10);
+            assertTrue(filtered.requests().isEmpty());
+            assertEquals(beforeCount.totals(), filtered.totals());
+            assertNotNull(writes.count(grants, authority, issued, cashier, station, request, countKey, counted));
+        }));
         // Reading a pending receipt then counting it in this very transaction must invalidate the read.
         assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(s -> {
             assertEquals(awaiting, originals.history(grants, key, selection, amounts));
@@ -382,7 +398,12 @@ public final class RemittancePostingPostgresCases {
             var firstPage = queries.list(grants, cashier, currentDesk, noId, all, noId, 1);
             assertEquals(List.of(next), firstPage.requests().stream().map(CashierRemittanceReads.Request::requestId).toList());
             assertEquals(Optional.of(next), firstPage.nextAfter());
+            var wholeShift = new CashierRemittanceReads.Totals(3, 1, 2, 230001, 230001, 5000, 225001, 216001, 9000, 9000);
+            assertEquals(wholeShift, firstPage.totals());
+            assertEquals(wholeShift, queries.list(grants, cashier, currentDesk, Optional.of(randomUUID()),
+                    all, noId, 10).totals());
             var secondPage = queries.list(grants, cashier, currentDesk, noId, all, firstPage.nextAfter(), 1);
+            assertEquals(wholeShift, secondPage.totals());
             assertEquals(1, secondPage.requests().size());
             assertTrue(secondPage.nextAfter().isEmpty());
             assertEquals(request, secondPage.requests().getFirst().requestId());
@@ -456,6 +477,8 @@ public final class RemittancePostingPostgresCases {
         readTx.executeWithoutResult(s -> {
             var prior = history.history(grants, cashier, closedDesk, noId, all, noId, 1);
             assertEquals(closedDesk, prior.desk());
+            assertEquals(new CashierRemittanceReads.Totals(3, 1, 2, 230001, 230001, 5000, 225001, 216001, 9000, 9000),
+                    prior.totals());
             assertEquals(next, prior.requests().getFirst().requestId());
             assertTrue(prior.requests().getFirst().count().isEmpty());
             var older = history.history(grants, cashier, closedDesk, noId, all, prior.nextAfter(), 1);

@@ -25,7 +25,13 @@ public interface CashierRemittanceReads {
         @Override public String toString() { return "CashierRequest[redacted]"; }
     }
 
-    record Page(Desk desk, List<Request> requests, Optional<UUID> nextAfter) {
+    /** Across all requests on the desk, independent of filters. Pending cash is not a counted shortage. */
+    record Totals(int collections, int pending, int discrepancies, long dueVnd, long declaredVnd,
+                  long pendingVnd, long countedVnd, long acceptedVnd, long shortageVnd, long excessVnd) {
+        @Override public String toString() { return "CashierTotals[redacted]"; }
+    }
+
+    record Page(Desk desk, Totals totals, List<Request> requests, Optional<UUID> nextAfter) {
         public Page { requests = List.copyOf(requests); }
         @Override public String toString() { return "CashierPage[redacted]"; }
     }

@@ -21,7 +21,12 @@ export type JournalRequest = Readonly<{
   requestId: string; courierId: string; recordedAt: string; collections: number;
   dueVnd: number; declaredVnd: number; count: JournalCount | null;
 }>;
+export type JournalTotals = Readonly<{
+  collections: number; pending: number; discrepancies: number; dueVnd: number; declaredVnd: number;
+  pendingVnd: number; countedVnd: number; acceptedVnd: number; shortageVnd: number; excessVnd: number;
+}>;
 export type JournalPage = Readonly<{
+  totals: JournalTotals;
   desk: ShiftDesk; requests: readonly JournalRequest[]; nextAfter: string | null;
 }>;
 export type JournalFilter = 'ALL' | 'PENDING' | 'DISCREPANCY' | 'MATCHED';
@@ -85,10 +90,40 @@ function matchesRow(scope: CashierScope, row: JournalRequest, query: JournalQuer
   return query.filter === 'ALL' || query.filter === (count.discrepancies ? 'DISCREPANCY' : 'MATCHED');
 }
 
+// A page can disprove the server totals, but cannot supply them when a filter hides requests.
+function matchesTotals({ totals, requests, nextAfter }: JournalPage, query: JournalQuery) {
+  if (!totals) return false;
+  const { collections, pending, discrepancies, dueVnd, declaredVnd, pendingVnd,
+    countedVnd, acceptedVnd, shortageVnd, excessVnd } = totals;
+  if (![collections, pending, discrepancies, dueVnd, declaredVnd, pendingVnd, countedVnd, acceptedVnd,
+    shortageVnd, excessVnd].every(natural) || pending + discrepancies > collections
+    || totalVnd([acceptedVnd, shortageVnd, pendingVnd]) !== dueVnd
+    || totalVnd([acceptedVnd, excessVnd]) !== countedVnd
+    || (pending === 0) !== (pendingVnd === 0) || pendingVnd < pending
+    || dueVnd - pendingVnd < collections - pending
+    || (pending === collections && (countedVnd || dueVnd !== pendingVnd))
+    || (!discrepancies && (shortageVnd || excessVnd || (!pending && dueVnd !== declaredVnd)))) return false;
+  const complete = !query.after && !nextAfter && !query.courier && query.filter === 'ALL';
+  function covers(total: number, get: (row: JournalRequest) => number) {
+    const visible = totalVnd(requests.map(get));
+    return visible !== null && (complete ? total === visible : total >= visible);
+  }
+  return covers(collections, r => r.collections)
+    && covers(pending, r => r.count ? 0 : r.collections)
+    && covers(collections - pending, r => r.count ? r.collections : 0)
+    && covers(discrepancies, r => r.count?.discrepancies ?? 0)
+    && covers(dueVnd, r => r.dueVnd) && covers(declaredVnd, r => r.declaredVnd)
+    && covers(pendingVnd, r => r.count ? 0 : r.dueVnd)
+    && covers(countedVnd, r => r.count?.countedVnd ?? 0)
+    && covers(acceptedVnd, r => r.count?.acceptedVnd ?? 0)
+    && covers(shortageVnd, r => r.count?.outstandingVnd ?? 0)
+    && covers(excessVnd, r => r.count?.excessVnd ?? 0);
+}
+
 export function matchesPage(scope: CashierScope, page: JournalPage, query: JournalQuery) {
   if (!usableScope(scope) || scope.state === 'ASSIGNED' || !page || deskKey(page.desk) !== deskKey(scope.desk)
       || !Array.isArray(page.requests) || page.requests.length > query.limit
-      || !page.requests.every(row => matchesRow(scope, row, query))) return false;
+      || !page.requests.every(row => matchesRow(scope, row, query)) || !matchesTotals(page, query)) return false;
   for (let i = 1; i < page.requests.length; i++) {
     const before = page.requests[i - 1], row = page.requests[i];
     const previous = orderedTime(before.recordedAt), current = orderedTime(row.recordedAt);

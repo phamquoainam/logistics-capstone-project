@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { deskBinding, denominations, matchesReadback, measure, totalVnd, usableDesk } from './cashier-count-data';
 import type { CashDesk, CountDraft, CountOrder, CountReadback, Observed } from './cashier-count-data';
 import './cashier-count.css';
@@ -69,11 +69,28 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
   const differences = results.filter((r, i) => 'observed' in r &&
     (r.observed.countedVnd !== desk.lines[i].dueVnd || r.observed.countedVnd !== desk.lines[i].declaredVnd)).length;
 
+  const requestedFocus = useRef<'editor' | 'review' | null>(null);
+  function focusEditor() {
+    const field = editor.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')
+      ?? editor.current?.querySelector<HTMLInputElement>('input:not(:disabled)');
+    field?.focus();
+  }
+  // Complete navigation with the DOM update, before the next user keystroke.
+  useLayoutEffect(() => {
+    if (requestedFocus.current === 'editor') focusEditor();
+    if (requestedFocus.current === 'review') summary.current?.focus();
+    requestedFocus.current = null;
+  }, [selected, review]);
+
   function edit(index: number) {
     if (original.current) return;
+    if (selected === index && !review) {
+      focusEditor();
+      return;
+    }
+    requestedFocus.current = 'editor';
     select(index);
     setReview(null);
-    requestAnimationFrame(() => (editor.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]') ?? editor.current?.querySelector<HTMLInputElement>('input:not(:disabled)'))?.focus());
   }
   function change(next: CountDraft) {
     setDrafts(prior => ({ ...prior, [active.collectionId]: next }));
@@ -82,8 +99,8 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
     setValidate(true);
     if (invalid !== -1) { edit(invalid); return; }
     if (counted === null) return;
+    requestedFocus.current = 'review';
     setReview(results.flatMap(result => 'observed' in result ? [result.observed] : []));
-    requestAnimationFrame(() => summary.current?.focus());
   }
   async function execute(recover: boolean) {
     if (!review || inFlight.current || receipt || revoked || recover !== !!original.current) return;
