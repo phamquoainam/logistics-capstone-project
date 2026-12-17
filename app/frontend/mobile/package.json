@@ -5,6 +5,7 @@
   "dependencies": {
     "@elogistics/api-client": "file:../../../packages/api-client",
     "@expo/metro-runtime": "~57.0.16",
+    "base64-js": "1.5.1",
     "expo": "~57.0.27",
     "expo-asset": "~57.0.19",
     "expo-camera": "~57.0.6",

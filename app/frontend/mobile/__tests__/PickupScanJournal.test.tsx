@@ -41,7 +41,11 @@ jest.mock('expo-crypto', () => {
       generate: async (bits: number) => ({ encoded: async () => crypto.randomBytes(bits / 8).toString('base64') }),
       import: async (encoded: string) => Buffer.from(encoded, 'base64'),
     },
-    AESSealedData: { fromCombined: (value: string) => Buffer.from(value, 'base64') },
+    // expo-crypto 57 Android passes this argument to a Kotlin ByteArray.
+    AESSealedData: { fromCombined: (value: Uint8Array) => {
+      if (!(value instanceof Uint8Array)) throw new TypeError('Android requires Uint8Array');
+      return Buffer.from(value);
+    } },
     aesEncryptAsync: async (value: Uint8Array, key: Buffer, options: { additionalData: Uint8Array }) => {
       const nonce = crypto.randomBytes(12);
       const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
@@ -138,4 +142,12 @@ it('rolls back a failed update and never replaces an inaccessible or tampered jo
   const damaged = dump();
   await expect(save()).rejects.toThrow();
   expect(dump()).toBe(damaged);
+});
+
+it('refuses a noncanonical encoding without rewriting the stored envelope', async () => {
+  await save();
+  mockDb.exec("UPDATE scans SET sealed=sealed || '===='");
+  const malformed = dump();
+  await expect(new PickupScanQueue(pickupScanJournal).list(owner)).rejects.toThrow('PICKUP_QUEUE_UNAVAILABLE');
+  expect(dump()).toBe(malformed);
 });

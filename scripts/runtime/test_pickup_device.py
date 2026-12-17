@@ -149,7 +149,7 @@ class DeviceContract(TestCase):
 
     def queue(self, recorded=False):
         tree = Element("hierarchy")
-        for label in ["Lượt quét 1", "Số lần đối soát " + ("1" if recorded else "0"),
+        for label in ["Lượt quét 1/1", "Số lần đối soát " + ("1" if recorded else "0"),
                       "Máy chủ đã ghi nhận quét lúc 12:00:00" if recorded else "Máy chủ đã phản hồi lúc 11:59:59 theo giờ thiết bị."]:
             SubElement(tree, "node", node("", label))
         if not recorded:
@@ -187,6 +187,21 @@ class DeviceContract(TestCase):
         self.ui.tap.side_effect = interrupt
         self.assertRaises(TimeoutError, self.collect)
         self.assertEqual(["disconnected", "restored"], self.transitions)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.actor.assert_not_called()
+
+    def test_offscreen_operation_blocks_first_sync(self):
+        pending = self.queue()
+        pending[0].set("text", "Lượt quét 1/2")
+        self.reconnect(pending)
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertNotIn("Kiểm tra và đồng bộ", [c.args[0] for c in self.ui.tap.call_args_list])
+        self.actor.assert_not_called()
+
+    def test_ack_with_an_offscreen_operation_cannot_reach_collection(self):
+        ack = self.queue(True)
+        ack[0].set("text", "Lượt quét 1/2")
+        self.reconnect(self.queue(), ack)
         self.assertRaises(device.PickupDeviceError, self.collect)
         self.actor.assert_not_called()
 

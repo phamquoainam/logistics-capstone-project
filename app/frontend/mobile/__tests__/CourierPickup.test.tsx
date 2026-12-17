@@ -172,6 +172,30 @@ describe('CUR-05 actions on the selected assignment', () => {
     return { auth, service, screen, fetchImpl };
   }
 
+  it('hides a loaded address and closes the camera on transient station revocation', async () => {
+    const { store, data } = journal();
+    const { screen, auth, service, fetchImpl } = await mount(response(), new PickupScanQueue(store));
+    await fireEvent.press(screen.getByText('Quét để gửi sau'));
+    await screen.findByTestId('pickup-camera');
+    const current = auth.getSnapshot();
+    await act(async () => { auth.replace({ ...current, sites: [...current.sites] }); });
+    expect(screen.getByTestId('pickup-camera')).toBeOnTheScreen();
+    await act(async () => {
+      auth.replace({ ...current, sites: [] });
+      auth.replace(current);
+    });
+    expect(screen.queryByText('Synthetic, Ward, Province')).toBeNull();
+    expect(screen.queryByTestId('pickup-camera')).toBeNull();
+    expect(screen.getByText('Tải lại danh sách lấy hàng')).toBeOnTheScreen();
+    await expect(service.queueScan(selected, { kind: 'SCAN', body: {
+      shipmentId: id(3), parcelId: id(5), barcode: label(5),
+    } })).rejects.toThrow();
+    expect([...data.values()]).toEqual(['[]']);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await screen.unmount();
+    expect(auth.listeners.size).toBe(0);
+  });
+
   it('does not infer connectivity from local capture or submit a queued label when checking the service', async () => {
     const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
     await fireEvent.press(screen.getByText('Quét để gửi sau'));
@@ -217,6 +241,24 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
+  it('counts even off-screen scans and never marks one of two as a single sync target', async () => {
+    const fresh = { ...response(), parcels: [4, 5].map(n => ({ parcelId: id(n), scanId: null })) };
+    const { screen, fetchImpl } = await mount(fresh, new PickupScanQueue(journal().store));
+    for (const n of [4, 5]) {
+      await fireEvent.press(await screen.findByText('Quét để gửi sau'));
+      await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+      mockKey.mockReturnValueOnce(id(10 + n));
+      mockLabels.mockResolvedValueOnce([label(n)]);
+      await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+    }
+    await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
+    expect(await screen.findByText('Lượt quét 1/2')).toBeOnTheScreen();
+    expect(screen.getByText('Lượt quét 2/2')).toBeOnTheScreen();
+    expect(screen.getAllByText('Kiểm tra và đồng bộ')).toHaveLength(2);
+    expect(screen.queryByTestId('pickup-sync-single')).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps an offline label pending until explicit sync returns its exact receipt', async () => {
     const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
     await fireEvent.press(screen.getByText('Quét để gửi sau'));
@@ -228,12 +270,15 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(screen.queryByText('Xác nhận đã lấy')).toBeNull();
     await fireEvent.press(screen.getByText('Hàng đợi quét nhãn'));
     await screen.findByText(/Chờ đồng bộ/);
+    expect(screen.getByText('Lượt quét 1/1')).toBeOnTheScreen();
+    expect(screen.getByTestId('pickup-sync-single')).toBeOnTheScreen();
     expect(screen.queryByText('Địa chỉ lấy hàng')).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     fetchImpl.mockImplementationOnce(client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404).fetchImpl)
       .mockImplementationOnce(client(response()).fetchImpl).mockImplementationOnce(client(scanned).fetchImpl);
     await fireEvent.press(screen.getByText('Kiểm tra và đồng bộ'));
     expect(await screen.findByText(/Máy chủ đã ghi nhận quét/)).toBeOnTheScreen();
+    expect(screen.queryByTestId('pickup-sync-single')).toBeNull();
     expect(screen.queryByText('Kiểm tra và đồng bộ')).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(5);
   });
@@ -767,6 +812,64 @@ describe('CUR-05 command receipts', () => {
     auth.replace({ ...auth.getSnapshot(), sites: [] });
     await expect(open().queued()).rejects.toThrow();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['SCAN', 'FAIL'] as const)('serializes queue admission with an online %s on another screen', async kind => {
+    const { save, open, fetchImpl } = await offline();
+    const online = open();
+    const ref = kind === 'SCAN' ? { ...scan, operationKey: id(31) }
+      : { ...base, operationKey: id(31), kind, reason: 'SENDER_ABSENT' } as const;
+    const input = kind === 'SCAN' ? scanInput : { kind, body: { reason: 'SENDER_ABSENT' } } as const;
+    fetchImpl.mockImplementationOnce(client(rejected('SOURCE_UNAVAILABLE'), 'no-store', '"1"', 503).fetchImpl);
+    const [sent, saved] = await Promise.allSettled([online.submit(selected, response(), ref, input), save()]);
+    const queued = await open().queued();
+    expect(mockStorage.size + queued.length).toBe(1);
+    expect([sent, saved].filter(result => result.status === 'rejected'
+      && result.reason.message === 'PICKUP_RECOVERY_REQUIRED')).toHaveLength(1);
+    if (queued.length) {
+      expect(saved.status).toBe('fulfilled');
+      expect(queued[0].lookup).toEqual(scan);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } else {
+      expect(sent).toMatchObject({ status: 'rejected', reason: { status: 503 } });
+      expect(JSON.parse([...mockStorage.values()][0]).lookup).toEqual(ref);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('keeps admission available during HTTP and blocks an offline scan behind the durable online key', async () => {
+    const { save, open, fetchImpl } = await offline();
+    fetchImpl.mockImplementationOnce(async () => {
+      expect(JSON.parse([...mockStorage.values()][0]).lookup).toEqual(scan);
+      await expect(save()).rejects.toThrow('PICKUP_RECOVERY_REQUIRED');
+      await expect(open().queued()).resolves.toEqual([]);
+      throw new TypeError('reply lost');
+    });
+    await expect(open().submit(selected, response(), scan, scanInput)).rejects.toThrow('reply lost');
+    fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+    await expect(open().recoverPending()).resolves.toEqual(scanned);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(mockStorage.size).toBe(0);
+  });
+
+  it('aborts online admission if authority changes while reading the local queue', async () => {
+    const { store } = journal();
+    const auth = session();
+    const { api, fetchImpl } = client(scanned);
+    const queue = new PickupScanQueue(store);
+    const list = queue.list.bind(queue);
+    jest.spyOn(queue, 'list').mockImplementationOnce(async owner => {
+      const rows = await list(owner);
+      const current = auth.getSnapshot();
+      auth.replace({ ...current, sites: [] });
+      auth.replace(current);
+      return rows;
+    });
+    const online = new CourierPickupService(api, auth, true, queue);
+    await expect(online.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+    expect(mockStorage.size).toBe(0);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await expect(online.submit(selected, response(), scan, scanInput)).resolves.toEqual(scanned);
   });
 
   function refreshOnce(auth: ReturnType<typeof session>, after401: () => void | Promise<void> = () => {}) {
