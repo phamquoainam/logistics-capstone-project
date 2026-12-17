@@ -102,9 +102,15 @@ public final class CourierRemittanceReview {
             declarations.add(new Declaration(row.receipt().collectionId(), row.declaredVnd()));
         }
         var prior = selection(scope.courierId(), scope.stationId(), scope.shift(), scope.assignment(), balances);
-        if (!prior.equals(reviewed) || !bind(prior, declarations).equals(bind(prior, submitted)))
-            throw invalid();
+        requireOriginalLines(reviewed, submitted, prior, declarations);
         return scope.request();
+    }
+
+    /** Only compare against the entire original selection read under verified receipt scope. */
+    public static void requireOriginalLines(Selection reviewed, List<Declaration> submitted,
+                                            Selection prior, List<Declaration> declarations) {
+        if (prior == null || prior.items().isEmpty() || !prior.equals(reviewed)
+                || !bind(prior, declarations).equals(bind(prior, submitted))) throw invalid();
     }
 
     private static List<Line> bind(Selection fresh, List<Declaration> submitted) {
