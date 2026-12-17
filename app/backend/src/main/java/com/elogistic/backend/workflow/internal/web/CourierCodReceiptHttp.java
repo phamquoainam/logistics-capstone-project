@@ -51,6 +51,10 @@ public final class CourierCodReceiptHttp {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String, String>> denied(Exception failure) {
+        return error(failure);
+    }
+
+    static ResponseEntity<Map<String, String>> error(Exception failure) {
         if (failure instanceof CustomerProfileHttp.HttpProblem problem) return reject(problem.status, problem.code);
         if (failure instanceof IdentityCommandFailure) return reject(401, "SESSION_INVALID");
         if (failure instanceof SecurityException || failure instanceof CourierSites.ScopeChanged)

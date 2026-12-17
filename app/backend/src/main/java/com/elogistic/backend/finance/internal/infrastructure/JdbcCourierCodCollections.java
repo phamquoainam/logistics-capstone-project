@@ -9,7 +9,7 @@ import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Unregistered. One native command per owning READ COMMITTED transaction. */
+/** Default off. One native command per owning READ COMMITTED transaction. */
 public final class JdbcCourierCodCollections implements CourierCodCollections {
     private final DataSource source;
     private final String environment;

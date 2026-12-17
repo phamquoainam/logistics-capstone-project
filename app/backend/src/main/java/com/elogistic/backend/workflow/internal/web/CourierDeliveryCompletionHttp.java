@@ -108,7 +108,7 @@ public final class CourierDeliveryCompletionHttp {
     private static <T>ResponseEntity<T> response(T value,java.util.function.ToLongFunction<T> version){
         return ResponseEntity.ok().header("Cache-Control","no-store").eTag("\""+version.applyAsLong(value)+"\"").body(value);
     }
-    private static <T>T safe(Supplier<T> work){
+    static <T>T safe(Supplier<T> work){
         try{return work.get();}
         catch(IdentityCommandFailure failure){throw problem(401,"SESSION_INVALID");}
         catch(CourierDeliveryCompletions.Failure failure){throw problem(switch(failure.code()){
@@ -126,9 +126,9 @@ public final class CourierDeliveryCompletionHttp {
     }
     private static CourierDeliveryCompletions.Reference reference(String assignment,JsonNode body){return new CourierDeliveryCompletions.Reference(uuid(assignment),integer(body.get("assignmentVersion")));}
     private static StationParcelReads.Binding binding(String parcel,JsonNode body){return new StationParcelReads.Binding(uuid(parcel),uuid(text(body.get("shipmentId"))));}
-    private static String parameter(HttpServletRequest http,String name){var values=http.getParameterValues(name);if(values==null||values.length!=1)throw problem(400,"VALIDATION_FAILED");return values[0];}
+    static String parameter(HttpServletRequest http,String name){var values=http.getParameterValues(name);if(values==null||values.length!=1)throw problem(400,"VALIDATION_FAILED");return values[0];}
     private static void noQuery(HttpServletRequest http){if(!http.getParameterMap().isEmpty())throw problem(400,"VALIDATION_FAILED");}
-    private static void noBody(HttpServletRequest http){try{if(http.getHeader("Transfer-Encoding")!=null||http.getInputStream().read()!=-1)throw problem(400,"VALIDATION_FAILED");}catch(IOException e){throw problem(503,"SOURCE_UNAVAILABLE");}}
+    static void noBody(HttpServletRequest http){try{if(http.getHeader("Transfer-Encoding")!=null||http.getInputStream().read()!=-1)throw problem(400,"VALIDATION_FAILED");}catch(IOException e){throw problem(503,"SOURCE_UNAVAILABLE");}}
     static JsonNode body(HttpServletRequest http,Set<String> fields){
         noQuery(http);byte[] bytes;
         try{bytes=http.getInputStream().readNBytes(65537);}catch(IOException e){throw problem(503,"SOURCE_UNAVAILABLE");}
@@ -138,7 +138,7 @@ public final class CourierDeliveryCompletionHttp {
     }
     static String text(JsonNode node){if(node==null||!node.isString())throw problem(400,"VALIDATION_FAILED");return node.asString();}
     static long integer(JsonNode node){if(node==null||!node.isIntegralNumber()||!node.canConvertToLong()||node.longValue()<1||node.longValue()>9007199254740991L)throw problem(400,"VALIDATION_FAILED");return node.longValue();}
-    private static long number(String value){
+    static long number(String value){
         if(value==null||!value.matches("[1-9][0-9]{0,15}"))throw problem(400,"VALIDATION_FAILED");
         long result=Long.parseLong(value);if(result>9007199254740991L)throw problem(400,"VALIDATION_FAILED");return result;
     }

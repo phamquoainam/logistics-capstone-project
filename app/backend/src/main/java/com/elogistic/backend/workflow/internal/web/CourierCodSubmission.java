@@ -11,7 +11,7 @@ import java.util.UUID;
 import static com.elogistic.backend.workflow.internal.web.CustomerProfileHttp.problem;
 import static com.elogistic.backend.workflow.internal.web.CourierDeliveryCompletionHttp.*;
 
-/** Internal request adapter only. No route or runtime registration. All identifiers
+/** Shared closed request for collection and original-key recovery. All identifiers
  * are preconditions, never proof of admission, custody, delivery or accepted POD. */
 final class CourierCodSubmission implements Submission {
     private final UUID key, shipment;
@@ -59,6 +59,7 @@ final class CourierCodSubmission implements Submission {
                 integer(input.get("receivedVnd")), bindings);
     }
 
+    long assignmentVersion() { return assignment.version(); }
     @Override public UUID key() { return key; }
     @Override public Reference obligation() { return obligation; }
 

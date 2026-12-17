@@ -217,4 +217,60 @@ class CourierCodSubmissionTests {
         verify(lookup, times(3)).find(any(), eq(assignment.id()), eq(shipment), eq(key));
         verifyNoMoreInteractions(lookup);
     }
+
+    @Test void nativeAmountAndCollectionRejectExtraFieldsAndNeverReturnBeforeCommit() {
+        var context = new CourierAdmission.Context(randomUUID(), randomUUID(),
+                new CourierAdmission.Subject(courier, "Courier", 2));
+        int[] actions = {0};
+        boolean[] revoked = {false};
+        var admission = new CourierAdmission() {
+            public <T> T execute(String credential, UUID id, java.util.function.Function<Context,T> operation) {
+                assertEquals(context.requestId(), id);
+                T result = operation.apply(context);
+                if (revoked[0]) throw new SecurityException("private");
+                return result;
+            }
+            public void requireCurrent(Context current) { assertSame(context, current); }
+            public void meaningfulAction(Context current) { requireCurrent(current); actions[0]++; }
+        };
+        var ops = mock(com.elogistic.backend.workflow.internal.CourierCodOperations.class);
+        var http = new CourierCodHttp(admission, () -> new StaffRequestContext.Request(
+                context.requestId(), "synthetic"), ops, new MockEnvironment().withProperty("shipping.pilot.environment", "TEST"));
+        var ref = new com.elogistic.backend.orders.api.CourierDeliveryCompletions.Reference(assignment.id(), 3);
+        var recorded = new Recorded(randomUUID(), parse(request(json)).bind(terms, pending.delivery(), evidence),
+                java.time.Instant.now());
+        when(ops.read(any(), eq(ref), eq(shipment))).thenReturn(new CourierCodPending.Detail(pending, Optional.of(attempt)));
+        when(ops.confirm(any(), eq(ref), eq(shipment), any())).thenReturn(recorded);
+        String path = assignment.id().toString(), id = shipment.toString();
+        var get = new MockHttpServletRequest();
+        get.setParameter("assignmentVersion", "3");
+        var detail = http.detail(path, id, get);
+        assertEquals("no-store", detail.getHeaders().getCacheControl());
+        assertEquals(350000L, detail.getBody().expectedVnd());
+        assertEquals(attempt.id(), detail.getBody().attemptId());
+        assertEquals(0, actions[0]);
+        get.addParameter("assignmentVersion", "3");
+        assertThrows(CustomerProfileHttp.HttpProblem.class, () -> http.detail(path, id, get));
+        get.setParameter("assignmentVersion", "3");
+        get.addParameter("site", "other");
+        assertThrows(CustomerProfileHttp.HttpProblem.class, () -> http.detail(path, id, get));
+        get.removeParameter("site");
+        get.setContent(new byte[]{1});
+        assertThrows(CustomerProfileHttp.HttpProblem.class, () -> http.detail(path, id, get));
+        var post = request(json);
+        post.setQueryString("amount=1");
+        assertThrows(CustomerProfileHttp.HttpProblem.class, () -> http.collect(path, id, post));
+        assertEquals(recorded.collectionId(), http.collect(path, id, request(json)).getBody().collectionId());
+        assertEquals(1, actions[0]);
+        var mismatch = assertThrows(CustomerProfileHttp.HttpProblem.class,
+                () -> http.collect(path, id, request(json.replace("350000", "350001"))));
+        assertEquals(409, http.denied(mismatch).getStatusCode().value());
+        assertEquals(1, actions[0]);
+        revoked[0] = true;
+        var late = assertThrows(SecurityException.class, () -> http.collect(path, id, request(json)));
+        assertEquals(403, http.denied(late).getStatusCode().value());
+        verify(ops).read(any(), eq(ref), eq(shipment));
+        verify(ops, times(3)).confirm(any(), eq(ref), eq(shipment), any());
+        verifyNoMoreInteractions(ops);
+    }
 }

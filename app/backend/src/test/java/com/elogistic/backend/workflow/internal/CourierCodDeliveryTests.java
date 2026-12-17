@@ -14,6 +14,7 @@ import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts.State;
 import com.elogistic.backend.workflow.internal.CourierCodDelivery.Parcel;
 import java.time.Instant;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -418,5 +419,109 @@ class CourierCodDeliveryTests {
         later.onRead = () -> earlier.active = false;
         assertThrows(IllegalStateException.class, this::verify);
         assertFalse(earlier.active);
+    }
+
+    @Test void groupedLoadOpensOnlyExactReleasedBookingAndRechecksAdmissionBeforeReturn() {
+        var admission=new Admission();
+        var active=new Load();
+        var orders=org.mockito.Mockito.mock(CourierDeliveryCompletions.class);
+        var held=org.mockito.Mockito.mock(com.elogistic.backend.dispatch.api.ReleasedDeliveryAssignments.class);
+        var assignments=org.mockito.Mockito.mock(DeliveryAssignments.class);
+        var members=new java.util.ArrayList<>(List.of(first.binding,second.binding));
+        var loads=new com.elogistic.backend.orders.api.ReleasedCodLoads() {
+            public <T> T withLoad(CourierDeliveryCompletions.Access access,CourierDeliveryCompletions.Reference requested,
+                                  UUID shipmentId,java.util.function.BiFunction<Object,List<Binding>,T> work,
+                                  java.util.function.Supplier<T> recoverOriginal) {
+                assertSame(admission,access);
+                assertEquals(shipment,shipmentId);
+                return work.apply(tx,List.copyOf(members));
+            }
+        };
+        org.mockito.Mockito.doAnswer(call->{
+            CourierDeliveryCompletions.Access access=call.getArgument(0);
+            access.requireCurrent(tx);
+            Binding selected=call.getArgument(2);
+            var pending=org.mockito.Mockito.mock(CourierDeliveryCompletions.Pending.class);
+            org.mockito.Mockito.when(pending.detail()).thenReturn(scope.get(selected).orders().detail());
+            java.util.function.Function<CourierDeliveryCompletions.Pending,Object> work=call.getArgument(4);
+            return work.apply(pending);
+        }).when(orders).withPending(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq(1L),org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.doAnswer(call->{
+            Binding selected=call.getArgument(2);
+            var view=org.mockito.Mockito.mock(com.elogistic.backend.dispatch.api.ReleasedDeliveryAssignments.View.class);
+            var snapshot=new com.elogistic.backend.dispatch.api.ReleasedDeliveryAssignments.Snapshot(
+                    call.getArgument(1),site,courier,movement,Instant.now(),
+                    List.of(new DeliveryAssignments.Item(first.binding,2),new DeliveryAssignments.Item(second.binding,4)));
+            org.mockito.Mockito.when(view.snapshot()).thenReturn(snapshot);
+            org.mockito.Mockito.when(view.binding()).thenReturn(selected);
+            java.util.function.Function<com.elogistic.backend.dispatch.api.ReleasedDeliveryAssignments.View,Object> work=call.getArgument(3);
+            return work.apply(view);
+        }).when(held).withCurrent(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.doAnswer(call->{
+            java.util.function.Function<DeliveryAssignments.View,Object> work=call.getArgument(2);
+            return work.apply(active);
+        }).when(assignments).courierDetail(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
+        var load=new CourierCodLoad(loads,new CourierDeliveryCompletionCommands(orders,held),assignments);
+        var escaped=new java.util.concurrent.atomic.AtomicReference<Parcel>();
+        assertEquals(command.delivery(),load.withCurrent(admission,ref,shipment,(resource,view,items)->{
+            assertEquals(scope.keySet(),items.keySet());
+            escaped.set(items.get(first.binding));
+            return CourierCodDelivery.released(resource,shipment,view,items);
+        }));
+        assertThrows(CourierDeliveryCompletions.Failure.class,()->escaped.get().requireCurrent(tx));
+        members.removeLast();
+        assertThrows(SecurityException.class,()->load.withCurrent(admission,ref,shipment,(r,v,i)->fail()));
+        members.add(first.binding);
+        assertThrows(SecurityException.class,()->load.withCurrent(admission,ref,shipment,(r,v,i)->fail()));
+        members.set(1,second.binding);
+        assertThrows(IllegalStateException.class,()->load.withCurrent(admission,ref,shipment,(r,v,i)->{
+            active.active=false;
+            return command.delivery();
+        }));
+    }
+
+    @Test void completedLoadCanOnlyRecoverOriginalAndRechecksPolicyBeforeCommit() {
+        var admission = new Admission();
+        var submission = org.mockito.Mockito.mock(Submission.class);
+        org.mockito.Mockito.when(submission.key()).thenReturn(command.key());
+        var recorded = new Recorded(randomUUID(), command, Instant.now());
+        var receipts = org.mockito.Mockito.mock(CourierCodReceiptLookup.class);
+        org.mockito.Mockito.when(receipts.find(admission, assignment.id(), shipment, command.key())).thenReturn(recorded);
+        var loads = new com.elogistic.backend.orders.api.ReleasedCodLoads() {
+            public <T> T withLoad(CourierDeliveryCompletions.Access access, CourierDeliveryCompletions.Reference selected,
+                                   UUID id, java.util.function.BiFunction<Object,List<Binding>,T> work,
+                                   java.util.function.Supplier<T> recovery) {
+                assertSame(admission, access);
+                assertEquals(shipment, id);
+                assertEquals(ref, selected);
+                return recovery.get();
+            }
+        };
+        var completions = org.mockito.Mockito.mock(CourierDeliveryCompletionCommands.class);
+        var assignments = org.mockito.Mockito.mock(DeliveryAssignments.class);
+        var pending = org.mockito.Mockito.mock(CourierCodPending.class);
+        var confirm = org.mockito.Mockito.mock(CourierCodConfirmation.class);
+        boolean[] active = {true};
+        var ops = new CourierCodOperations(new CourierCodLoad(loads, completions, assignments), pending, confirm,
+                receipts, () -> { if (!active[0]) throw new IllegalStateException(); });
+        assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+        assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertSame(recorded, ops.confirm(admission, ref, shipment, submission));
+            var guards = TransactionSynchronizationManager.getSynchronizations();
+            assertEquals(1, guards.size());
+            active[0] = false;
+            assertThrows(IllegalStateException.class, () -> guards.getFirst().beforeCommit(false));
+            org.mockito.Mockito.verify(receipts).find(admission, assignment.id(), shipment, command.key());
+            org.mockito.Mockito.verifyNoInteractions(assignments, completions, pending, confirm);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
     }
 }

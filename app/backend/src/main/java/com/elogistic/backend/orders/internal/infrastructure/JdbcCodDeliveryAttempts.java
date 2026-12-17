@@ -17,7 +17,7 @@ import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Unregistered. The Finance receipt, V74 writes and V91 group must commit together. */
+/** Default off. The Finance receipt, V74 writes and V91 group must commit together. */
 public final class JdbcCodDeliveryAttempts implements CodDeliveryAttempts {
     private final JdbcCompletedDeliveryOccurrences completions;
     private final JdbcTemplate jdbc;

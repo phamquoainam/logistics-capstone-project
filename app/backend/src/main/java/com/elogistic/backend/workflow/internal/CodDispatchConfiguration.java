@@ -19,7 +19,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
-/** Shared pre-release checks only. Does not enable COD quotation, collection or settlement. */
+/** Shared COD policy. Recovery and collection each require explicit additional opt-in. */
 @Configuration(proxyBeanMethods = false)
 @Profile("customer & identity")
 @ConditionalOnProperty(name = "shipping.pilot.cod-dispatch-enabled", havingValue = "true")
@@ -92,5 +92,33 @@ class CodDispatchConfiguration {
         };
         current.run();
         return new CourierCodReceiptLookup(history, new CourierCodRecovery(stations, receipts, history), current);
+    }
+
+    @Bean
+    @Profile("postgres & !prod & !production & !migration & !demo")
+    @ConditionalOnProperty(name = {PREFIX + "cod-recovery-enabled", PREFIX + "cod-collection-enabled"},
+            havingValue = "true")
+    CourierCodOperations courierCodOperations(
+            com.elogistic.backend.dispatch.api.CourierSites.CodStations stations,
+            com.elogistic.backend.dispatch.api.DeliveryAssignments assignments,
+            com.elogistic.backend.orders.api.ReleasedCodLoads loads,
+            CourierDeliveryCompletionCommands completions,
+            PendingCodBookings bookings,
+            com.elogistic.backend.orders.api.CodDeliveryAttempts attempts,
+            com.elogistic.backend.finance.api.CourierCodCollections.PendingReads pending,
+            com.elogistic.backend.finance.api.CourierCodCollections collections,
+            com.elogistic.backend.finance.api.CourierCodCollections.OriginalReceipts originals,
+            com.elogistic.backend.orders.api.OriginalCodDeliveryReads history,
+            CourierCodReceiptLookup receipts) {
+        Runnable current = () -> {
+            if (!enabled("cod-collection") || !enabled("cod-recovery") || !policy.equals(currentPolicy())
+                    || !enabled("courier-delivery-completions") || !enabled("delivery-completed-source"))
+                throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
+        };
+        current.run();
+        var recovery = new CourierCodRecovery(stations, originals, history);
+        return new CourierCodOperations(new CourierCodLoad(loads, completions, assignments),
+                new CourierCodPending(stations, bookings, pending, attempts),
+                new CourierCodConfirmation(recovery, bookings, attempts, collections), receipts, current);
     }
 }

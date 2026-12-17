@@ -16,7 +16,7 @@ public class PilotFinanceConfiguration {
     @Bean
     @Profile("identity")
     @ConditionalOnProperty(name = "shipping.pilot.cod-dispatch-enabled", havingValue = "true")
-    BusinessObligations.CodDispatch codDispatchObligations(DataSource source, Environment env) {
+    JdbcCourierCodPending codDispatchObligations(DataSource source, Environment env) {
         String environment = env.getRequiredProperty("shipping.pilot.environment");
         if (!Set.of("LOCAL", "TEST").contains(environment) || !"SANDBOX".equals(env.getProperty("customer.rollout"))
                 || env.acceptsProfiles(Profiles.of("production", "prod"))) {
@@ -38,5 +38,16 @@ public class PilotFinanceConfiguration {
         if (!Set.of("LOCAL", "TEST").contains(environment) || !"SANDBOX".equals(env.getProperty("customer.rollout")))
             throw new IllegalStateException("COD_RECEIPT_UNAVAILABLE");
         return new com.elogistic.backend.finance.internal.infrastructure.JdbcOriginalCodReceipts(source, environment);
+    }
+
+    @Bean
+    @Profile("identity & postgres & !prod & !production & !migration & !demo")
+    @ConditionalOnProperty(name = {"shipping.pilot.cod-dispatch-enabled", "shipping.pilot.cod-recovery-enabled",
+            "shipping.pilot.cod-collection-enabled"}, havingValue = "true")
+    com.elogistic.backend.finance.api.CourierCodCollections courierCodCollections(DataSource source, Environment env) {
+        String environment = env.getRequiredProperty("shipping.pilot.environment");
+        if (!Set.of("LOCAL", "TEST").contains(environment) || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcCourierCodCollections(source, environment);
     }
 }

@@ -158,4 +158,34 @@ class CodDispatchConfigurationTests {
             verifyNoInteractions(db);
         }
     }
+
+    @Test void collectionRequiresIndependentOptInCurrentPolicyAndAllIssuers() {
+        for (int state = 0; state < 3; state++) try (var ctx = setup()) {
+            enable();
+            env.addActiveProfile("postgres");
+            env.withProperty(PREFIX + "cod-recovery-enabled", "true")
+                    .withProperty(PREFIX + "courier-delivery-completions-enabled", "true")
+                    .withProperty(PREFIX + "delivery-completed-source-enabled", "true");
+            ctx.registerBean(CourierSites.CodStations.class, () -> mock(CourierSites.CodStations.class));
+            ctx.registerBean(OriginalCodDeliveryReads.class, () -> mock(OriginalCodDeliveryReads.class));
+            if (state > 0) env.withProperty(PREFIX + "cod-collection-enabled", "true");
+            if (state == 1) {
+                assertThrows(BeansException.class, () -> start(ctx));
+                continue;
+            }
+            ctx.registerBean(ReleasedCodLoads.class, () -> mock(ReleasedCodLoads.class));
+            ctx.registerBean(CourierDeliveryCompletionCommands.class, () -> mock(CourierDeliveryCompletionCommands.class));
+            ctx.registerBean(CodDeliveryAttempts.class, () -> mock(CodDeliveryAttempts.class));
+            start(ctx);
+            assertEquals(state == 0 ? 0 : 1, ctx.getBeansOfType(CourierCodOperations.class).size());
+            if (state == 2) {
+                var ops = ctx.getBean(CourierCodOperations.class);
+                assertThrows(IllegalStateException.class, () -> ops.read(null, null, null));
+                env.withProperty(PREFIX + "cod-recovery-enabled", "false");
+                var disabled = assertThrows(IllegalStateException.class, () -> ops.confirm(null, null, null, null));
+                assertEquals("COD_POLICY_UNAVAILABLE", disabled.getMessage());
+            }
+        }
+        verifyNoInteractions(db);
+    }
 }

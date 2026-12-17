@@ -1186,6 +1186,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'failedProjectionCannotLeakALiveView',
 ]
 REQUIRED[BASE + 'workflow.internal.CodDispatchConfigurationTests'] = [
+    'collectionRequiresIndependentOptInCurrentPolicyAndAllIssuers',
     'receiptLookupRequiresPostgresIndependentFlagAndStationAuthority',
     'defaultOffKeepsLegacyConsumers',
     'bindsOneProducerToThreeConsumersWithoutOpeningDatabase',
@@ -1212,6 +1213,8 @@ REQUIRED[BASE + 'workflow.internal.CourierCodConfirmationTests'] = [
     'lateFinanceFailureRollsBackCompletedGroupAndParcels',
 ]
 REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
+    'completedLoadCanOnlyRecoverOriginalAndRechecksPolicyBeforeCommit',
+    'groupedLoadOpensOnlyExactReleasedBookingAndRechecksAdmissionBeforeReturn',
     'originalReceiptRequiresConfirmAndExactCompletedLoadWithoutCurrentCustody',
     'originalReceiptDeniesRevocationAndForeignEnvironmentBeforeReturn',
     'receiptProofRejectsForeignScopeWriteAndEscapedThread',
@@ -2130,6 +2133,7 @@ REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.web.CourierCodSubmissionTests'] = [
+    'nativeAmountAndCollectionRejectExtraFieldsAndNeverReturnBeforeCommit',
     'nativeLookupRequiresExactOriginalSubmissionAndSuccessfulAdmissionCommit',
     'bindsServerLoadAndAcceptedPodsWithIndependentAttestations',
     'refusesDuplicateFieldsExtraAuthorityAndAmbiguousHeaders',

@@ -161,12 +161,44 @@ khi trả bản gốc. Nguồn dữ liệu và kiểm tra quyền riêng của b
 có hiệu lực đến commit. Nếu phát lại lệnh với nội dung khác, trả xung đột
 theo `CodCollectionCheck`. Biên nhận không xác nhận đã nộp quỹ.
 
+#### Đọc và xác nhận thu COD trên Courier Mobile
+
+[CourierCodHttp](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierCodHttp.java)
+dùng đường dẫn `/api/v1/courier/delivery-assignments/{assignmentId}/shipments/{shipmentId}/cod`
+cho Business Drop-off LOCAL/TEST. Hai thao tác đều cần phiên Courier hiện hành,
+đúng phân công, đúng trạm và đúng phạm vi. Kết quả thành công trả 200 và
+`Cache-Control: no-store`. Không đưa mã POD, số tiền hoặc khóa gốc vào URL.
+
+- GET chỉ nhận `?assignmentVersion={version}`, không body. Trả
+  [Amount](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierCodResponse.java)
+  và ETag là phiên bản nghĩa vụ trong dấu nháy kép. App kiểm tập parcelIds,
+  VND và SIMULATED_CASH. Trước khi đủ POD, cặp attemptId và attemptVersion
+  chưa có giá trị. Chưa cho xác nhận. Đọc lại sau khi đủ bằng chứng từng kiện.
+- POST không query. Gửi đúng tám trường và hai header theo mục dữ liệu xác nhận.
+  Trả cùng kiểu Receipt với đường tra lệnh gốc. Khi mất phản hồi, dùng POST
+  `/cod/receipt` với lệnh gốc. Không đổi khóa hoặc tạo lần thu khác để khôi phục.
+  Nếu cả nhóm đã giao, đường xác nhận chỉ được tra lại biên nhận. So khớp toàn bộ
+  nội dung và quyền CONFIRM trước khi trả. Nhóm chỉ hoàn tất một phần bị chặn.
+
+[CourierCodOperations](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodOperations.java)
+dùng một giao dịch READ COMMITTED. Orders khóa theo thứ tự toàn bộ kiện của
+Booking, kiểm lại từng bằng chứng Release và cùng movement. Dispatch xác minh
+Courier và tập kiện trong Assignment. Finance lấy số tiền từ nghĩa vụ, kiểm
+Booking, khóa lệnh và nghĩa vụ, ghi cả nhóm giao V91 cùng POD từng kiện V74
+và biên nhận độc lập. Kiểm lại policy đến commit. Không chuyển sang đã nộp quỹ.
+
+SOURCE/TEST mặc định tắt. Ngoài cấu hình tra lệnh gốc, yêu cầu
+`shipping.pilot.cod-collection-enabled`, nguồn Delivery và quyền ghi giao hàng
+theo policy hiện hữu. Ghép đúng một CodStations với CodDispatchConfiguration.
+Không tự bật các cờ trên target chung. Cần kiểm PostgreSQL, HTTPS và Native
+trên cùng lô trước khi nghiệm thu.
+
 #### Tra lệnh gốc từ Courier Mobile
 
 `POST /api/v1/courier/delivery-assignments/{assignmentId}/shipments/{shipmentId}/cod/receipt`
 chỉ tra biên nhận. Gửi lại **đúng** JSON, If-Match và Idempotency-Key của lệnh gốc
 theo mục dưới qua HTTPS Native. Không query. Giữ khóa và POD ngoài URL và log.
-Không dùng endpoint này để gửi lệnh thu. Chưa bật đường thu mới hoặc đọc số chờ thu.
+Không dùng endpoint này để gửi lệnh thu. Cờ tra biên nhận riêng không bật đường đọc khoản chờ thu hoặc ghi thu.
 
 [Workflow](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodReceiptLookup.java)
 lấy trạm từ nhóm giao gốc V91 theo Courier đã đăng nhập, môi trường,
