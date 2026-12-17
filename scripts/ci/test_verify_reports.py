@@ -394,9 +394,9 @@ class ReportGuardTests(unittest.TestCase):
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
-        # DEC-16, CUR-07 and handback add twenty-three mandatory policy cases to H2 and PostgreSQL.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1525, 17),
-                                      ('postgres', 2224, 5), ('foundation', 5, 0)]:
+        # Keep 23 policy, 3 Station handback and 3 T14 cases mandatory in both databases.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1528, 17),
+                                      ('postgres', 2227, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

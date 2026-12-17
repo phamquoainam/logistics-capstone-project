@@ -10,6 +10,24 @@ FE: Sender/Merchant yêu cầu/theo dõi; Operations tasks; Courier handover; so
 
 Data: Return refs ở orders, custody ở dispatch, return movement ở warehouse. Một artifact/chín domain; domain api/internal, workflow chỉ public API. Identity không phụ thuộc compile-time vòng sang Merchant; authority bridge phải được review trước code; không sửa ArchUnit để cho import nội bộ.
 
+<a id="t14-orders"></a>
+## T14 — Kiểm tra bàn giao cho người gửi
+
+Theo [quyết định LOCAL/TEST ngày 17/12](https://github.com/phamquoainam/logistics-capstone-project/blob/73abe9acc9151b5bd86ef18d6890755edfee3317/specs/016-returns-reverse-logistics/spec.md#t14-return),
+[ReturnHandoverReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/ReturnHandoverReads.java)
+là hợp đồng đọc nội bộ sau quyết định hoàn có hiệu lực. Giữ hai nguồn
+[trả trạm và bằng chứng lần giao](../015-lastmile-attempt-pod/design.md#bc077-handback-designation)
+riêng. Không dùng yêu cầu trả trạm, biên nhận ở trạm hay RETURN_REVIEW thay quyết định hoàn.
+
+1. Workflow cấp Access trên giao dịch gốc, xác minh actor, thao tác, phiên bản quyết định và phạm vi trước truy vấn. Orders phải khóa và đối chiếu quyết định, Booking, bản chuẩn bị trước BOOK, Quote, Shipment và chính xác tập Parcel được phép bàn giao. Không lấy tập kiện từ trang hoặc từ client.
+2. DropOff dùng đúng tham chiếu trạm gửi gốc đã xác minh. Pickup dùng phiên bản yêu cầu gốc liên kết điểm lấy hàng đã chốt, không suy ra điểm hoàn từ trạm tiếp nhận. Khi nguồn không xác minh được thì chặn và chuyển xác minh. Không đưa địa chỉ vào port.
+3. Kiểm định danh người nhận qua nguồn tin cậy. Personal phải đúng chủ đơn. Business phải đúng tổ chức và cơ sở, còn membership và quyền nhận hoàn. Operations kiểm điểm hoạt động, quyền, holder, tập kiện và hold, restriction, dispute. Access.requireHandover phải kiểm các bằng chứng hiện hành trước khi trả Current.
+4. OPS-11 gọi View.requireExact với điểm thực, tài khoản đã xác minh và tập kiện thực. Không dùng dữ liệu sao chép làm quyền. View hết hiệu lực khi thoát callback. Mỗi bên giữ khóa và kiểm lại độc lập đến commit trên cùng luồng, kết nối và giao dịch. T14 chỉ hoàn tất từ biên nhận thật, custody và audit nguyên tử. WMS còn cần QC.
+
+[ReturnHandoverView](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/ReturnHandoverView.java)
+chỉ thực thi kiểm tra trong callback. Chưa có provider lưu bền, issuer, DDL hay quyền ghi mới.
+Cần đối chứng khóa, thu hồi muộn, rollback, replay và khôi phục chứng từ với nguồn thật.
+
 ## Quy tắc chung và evidence
 
 Canonical target documentation; NOT_STARTED/BLOCKED_FOR_IMPLEMENTATION. Không acceptance do promotion. Exact route/DTO/error/permission/schema: DECISION_REQUIRED trong contracts sau review; các khái niệm dưới đây không phải DDL hay wire field được tự duyệt.
