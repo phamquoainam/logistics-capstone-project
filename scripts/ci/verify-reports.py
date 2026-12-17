@@ -2344,6 +2344,24 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
     'onlyVerifiedLocalOrTestPickupCanEnterThePool',
 ]
 
+REQUIRED[BASE + 'dispatch.internal.infrastructure.DeliveryReattemptsTests'] = [
+    'onlyFirstFailureAndExactHistoryAreAccepted',
+    'requiresLocalTestBothGatesAndAnExistingTransaction',
+    'invalidKeyOrSiteCannotReachApprovalOrReceipt',
+    'rejectsChangedReleaseFactsBeforeConsultingTheCourierOrReadingTheDatabase',
+    'failurePermissionRejectsNonNativeTransactionsEvenWithTheGateEnabled',
+    'deniedNativeContextMarksThePhysicalTransactionRollbackOnly',
+]
+
+REQUIRED[BASE + 'workflow.internal.CourierFailureCommandsTests'] = [
+    'receiptRequiresFreshAccessEveryTimeEvenWhenOrdersReturnsEarly',
+    'revocationBetweenLookupAndReceiptSuppressesBothRecoveryAndReplay',
+    'exactSecondAttemptIsCheckedOnBothSidesOfTheAppend',
+    'firstAttemptCannotClaimAnEarlierApproval',
+    'missingOrSubstitutedHistoryFailsBeforeIssuingALink',
+    'wrongResourceKeyActorOrReleaseAndWriteDuringRecoveryAreDenied',
+]
+
 REQUIRED[BASE + 'dispatch.internal.domain.DeliveryReattemptPolicyTests'] = [
     'onlyTheFirstAbsenceOrRescheduleWithinTheServerWindowCanRetry',
     'refusalOrSecondFailureOnlyPermitsRequestingHandback',

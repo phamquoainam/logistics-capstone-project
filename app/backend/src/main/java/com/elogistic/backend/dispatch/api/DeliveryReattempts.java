@@ -35,4 +35,14 @@ public interface DeliveryReattempts {
     DeliveryAssignments.Result submit(Approval proof, UUID site, UUID key, Request original);
     /** Read only. An unknown key never approves a decision or creates a new assignment. */
     DeliveryAssignments.Result recover(Access proof, UUID site, UUID key, Request original);
+
+    /**
+     * Dispatch part of Orders' requireLineage for the second attempt only. Run inside
+     * the current Courier transaction after Orders has locked the original history.
+     * Binds the persisted predecessor, decision and current holding through commit.
+     * The workflow must separately retain failure permission, non-COD, terminal,
+     * restrictions and POD checks. Never use this as authorization for a receipt.
+     */
+    void requireSuccessor(DeliveryAssignments.CourierAccess courier, Object resource, UUID site,
+                          Request original, Release effective, Revision decision);
 }

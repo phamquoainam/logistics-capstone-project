@@ -109,6 +109,50 @@ Obtain the release operation ID from the matching V93 source in the test.
 Keep the same Orders callback. This probe uses the Dispatch writer
 and a test receipt check. Exercise the actual proof issuer separately.
 
+### BC-074 Courier failure admission and successor verification
+
+Use the exact public Orders interfaces from [PR201, 712599b4](https://github.com/phamquoainam/logistics-capstone-project/blob/712599b4a9717fc34f9ff0dbd77eea19a285e4b1/app/backend/src/main/java/com/elogistic/backend/orders/api/FailedDeliveryCommands.java).
+Only the two API files are synchronized here. Use that revision's owning
+provider and V93 in the isolated combination. Dispatch V94 retains the
+immutable decision link. No migration, HTTP registration, permission code
+or grant is installed by these Java adapters.
+
+Compose [CourierFailureCommands](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierFailureCommands.java)
+inside the native Courier transaction, with the Orders provider,
+`assignments.failureAccess(failureEnabled)` and
+`assignments.reattempts(reattemptEnabled)`. Both switches require explicit
+LOCAL/TEST composition. Resolve the Station, original release, effective
+assignment and predecessor request from retained owner records. Pass an
+independently issued proof for the operation, restrictions, non-COD, exact
+release and POD/terminal checks. The issuer must retain its own private
+checks through commit. Do not retain a public callback.
+
+- For the first failure supply no predecessor. For the second supply the
+  original verified request containing first attempt v1 and history v2.
+  Orders supplies its prior decision v3. Dispatch verifies the link, source,
+  decision, attempt, release operation, holder, movement, exact single-item
+  successor and latest ACTIVE assignment revision. A previous receipt does
+  not establish a current assignment.
+- Every `requireReceipt` call checks the key, actor, resource, exact Station,
+  current assignment and holder, plus SITE_READ, DELIVERY_ASSIGNMENT_READ
+  and DELIVERY_FAILURE_CONFIRM. The native issuer checks the session.
+  DELIVERY_CONFIRM cannot substitute. Losing scope denies access, even if
+  Orders has already stored the original receipt.
+- Use `recover` with the complete original input after an unknown response.
+  An unavailable or denied lookup never falls back to `confirm`. Recovery
+  cannot invoke the append callbacks. Confirm checks current facts and
+  lineage on both sides of the append. Retain the same physical transaction
+  throughout and propagate every denial to roll back.
+
+On an isolated two-item cohort, call `verifySuccessor` after `verifyCommand`.
+Supply two independent Courier admissions. For the second failure use the
+same command key across rollback, confirmation, recovery and replay.
+Use history v3, completion v1 and a confirmed recipient refusal. In the
+absence of a real BC-074 grant the positive lineage probe must be labeled
+as using fixture failure authorization. Run `verifyMissingFailurePermission`
+and exercise the real workflow's denied confirm, replay and receipt paths
+separately. Stop before any Station receipt or custody transition.
+
 ## Public source and registration
 
 `dispatch.api.DeliveryAssignments` is the owning command/current-load port.

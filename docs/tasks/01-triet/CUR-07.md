@@ -313,6 +313,68 @@ thành công. Cả bốn lượt đã tự dọn, giữ 43/43 volume. SHA-256 lo
 Vẫn cần quyền và bằng chứng workflow thực, HTTP, Android và nhận trả tại trạm.
 Không áp dụng chính sách này cho giao thất bại COD.
 
+### Kiểm phân công lần hai và quyền báo thất bại
+
+Triết · 17/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · LOCAL/TEST SOURCE/TEST.
+Đồng bộ đúng hai giao diện Orders từ [712599b4](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7797724308).
+[Hợp đồng BC-074](../../../contracts/delivery-assignments/README.md#bc-074-courier-failure-admission-and-successor-verification)
+kiểm quyền trong `requireReceipt` cả khi Orders trả sớm, trước khi xử lý
+lệnh mới hoặc trả biên nhận. Giữ nguồn và giao dịch đến commit. Chưa đăng ký HTTP.
+
+[Hoàng đã ghép Personal qua bước kiểm nhãn trả trạm](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7797545653)
+với bộ ghi f26de1b6. Vẫn cần biên nhận nhận trả của Station. Khi kiểm riêng
+bên dưới, dùng thay đổi thời điểm tạo mạng của fd09a9fe trong fixture.
+Lượt biên dịch đầu thiếu hàm `networkTime`, đã ghép đủ hàm từ cùng SHA.
+
+Business non-COD trên V91 và V93–94 đạt 1/1 trong 317,3 giây, 0 bỏ qua.
+Sau khi tạo phân công mới, kiểm dữ kiện Dispatch với quyết định v3 của Orders
+trên cùng giao dịch. Chặn sai Courier, sai trạm, sai khóa Release, dùng
+phân công cũ, sai mã và sai phiên bản quyết định. Tắt tính năng trước commit
+hoàn tác lần ghi thứ hai. Với lý do từ chối đã xác nhận, tra lại và phát
+lại đúng một biên nhận mới, lịch sử v4. Không ghi giao thành công. Cả hai kiện
+vẫn do Courier giữ. Đã dọn lượt thử, 43/43 volume. SHA-256 log lọc
+`83B7E41C3874EF4F833557CE3CE7489ABB83DF466387F130817F7917A421CA67`.
+Đây là lượt kiểm liên kết trước khi tách phần kiểm người giữ dùng chung.
+Dùng phiên của Identity với bộ xác minh token thử và fixture quyền BC-074.
+
+Java PR144 đạt 103/103, gồm 24 ca kiến trúc. SHA-256 log
+`0640770F8D0D0B97F427B7B210D2695A3CFF2E362EA186FFB3056512A1D046CB`.
+Bộ Java kiểm cả trường hợp provider bỏ qua bước kiểm quyền hoặc trả biên
+nhận sai mã lịch sử hay phiên bản. Bước kiểm kết quả này được bổ sung sau
+khi tạo bản ghép PostgreSQL.
+Bổ sung danh mục 6 ca phân công và 6 ca workflow cho H2 và PostgreSQL,
+giữ toàn bộ danh mục cũ. Đối chiếu tên ca với JUnit, kiểm riêng số lượng
+trên bản ghép với develop. Không coi danh mục là kết quả CI.
+
+Personal trên PostgreSQL 18 dùng cùng nguồn V91, V93 và V94. Lần đầu gặp
+`55P03` khi tranh khóa Station Release. Giữ nguyên timeout và các assertion.
+Lần hai qua Release, kiểm 6 trường hợp sai phân công, rollback và replay.
+Thiếu DELIVERY_FAILURE_CONFIRM thì từ chối lệnh mới, lệnh phát lại và tra
+biên nhận. Sau đó fixture nhầm phiên bản tài khoản với phiên bản quyền khi
+thu hồi. V53 từ chối đúng. Đã sửa riêng fixture để dùng phiên bản quyền
+hiện hành trong cả hai bước prepare và revoke. Lần ba tiến trình dừng giữa
+chừng, không tính PASS. Cả ba lần đều giữ 43/43 volume.
+
+[Workforce của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7798073914)
+đã có hai factory `forDeliveryFailure` tại f34acf39. Bản ghép kiểm tra Java
+biên dịch được với V91 đúng SHA-256. [Đề nghị bản cho Task C](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7798171775)
+vì điều kiện owner của SQL thử riêng khác owner do Testcontainers tạo.
+[Hoàng đã đáp ứng tại e9872675](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7798314799).
+Đã kiểm SHA-256 SQL riêng cho Task C, giữ nguyên preflight và role. [Orders e6fd9dd9](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7798223940)
+giữ nguyên hai giao diện và mã nghiệp vụ của 712599b4.
+
+Personal lượt bốn trên đúng mã Java cuối đạt 1/1 trong 351,6 giây, 0 bỏ qua.
+Hai kiện qua Release thật của fixture PostgreSQL. Xác nhận lần hai bằng
+quyền báo thất bại giả lập để kiểm liên kết và biên nhận. Khi dùng nguồn quyền
+JDBC thiếu DELIVERY_FAILURE_CONFIRM, cả gửi mới, phát lại và tra biên nhận
+đều bị chặn trước khi trả dữ liệu. Thu hồi DELIVERY_ASSIGNMENT_READ qua
+Workforce sau commit làm phiên cũ mất hiệu lực. Phiên đăng nhập mới bị chặn
+khi tra biên nhận và khi kiểm phân công kế tiếp. Tổng hai lần giao thất bại
+trên một kiện, không có lần giao thành công, hai kiện vẫn do Courier giữ.
+Không còn container mới, 43/43 volume. SHA-256 log lọc
+`1DE02A7D5DCF382B7F50FDFC7870F8BABDAC949874740D3F5C93188AB7AA19B7`.
+Chưa chứng minh thu hồi chính quyền báo thất bại trong lúc commit.
+
 ### BC-077 Trạm theo phân công hiện hành
 
 Triết · 17/12 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).

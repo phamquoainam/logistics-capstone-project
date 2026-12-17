@@ -140,6 +140,11 @@ public interface FailedDeliveryReads {
             return new VerifiedContact(outcome, site, reason);
         }
 
+        /** Validate the declared category without changing the retained observation. */
+        void requireReason(Reason actual) {
+            if (actual==null || reason!=actual) throw new IllegalArgumentException("UNVERIFIED_ATTEMPT");
+        }
+
         public Optional<AbsenceSource> absenceSource() {
             if (reason != Reason.RECIPIENT_ABSENT || outcome == null) return Optional.empty();
             return Optional.of(outcome == ContactOutcome.RECIPIENT_CONFIRMED_ABSENCE

@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.Code;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.Failure;
 import com.elogistic.backend.dispatch.api.DeliveryReattempts;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
@@ -60,6 +61,54 @@ class DeliveryReattemptsTests {
         rejects(Code.VALIDATION_FAILED, () -> port.submit(proof, site, new UUID(0, 0), input));
         rejects(Code.VALIDATION_FAILED, () -> port.recover(proof, null, key, input));
         verifyNoInteractions(source, proof);
+    }
+
+    @Test void rejectsChangedReleaseFactsBeforeConsultingTheCourierOrReadingTheDatabase() throws Exception {
+        var actor = mock(CourierAccess.class);
+        var next = new Revision(randomUUID(), 1);
+        var decision = new Revision(randomUUID(), 3);
+        var binding = release.binding();
+        var driver = release.courierId();
+        var movement = release.movementId();
+        var exact = new Release(binding, next, driver, movement, 2);
+        var port = port("TEST", true, true);
+        rejects(Code.ASSIGNMENT_UNAVAILABLE, () -> port.requireSuccessor(actor, new Object(), site, input, exact, decision));
+        var connection = mock(Connection.class);
+        when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+        var holder = new ConnectionHolder(connection);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.bindResource(source, holder);
+        try {
+            rejects(Code.AUTHORITY_REQUIRED, () -> port.requireSuccessor(actor, new Object(), site, input, exact, decision));
+            rejects(Code.ASSIGNMENT_UNAVAILABLE, () ->
+                    port("PRODUCTION", true, true).requireSuccessor(actor, holder, site, input, exact, decision));
+            rejects(Code.ASSIGNMENT_UNAVAILABLE, () ->
+                    port("TEST", true, false).requireSuccessor(actor, holder, site, input, exact, decision));
+            rejects(Code.PRECONDITION_STALE, () -> port.requireSuccessor(actor, holder, site, input, exact, null));
+            for (var changed : java.util.List.of(release,
+                    new Release(new Binding(randomUUID(), binding.shipmentId()), next, driver, movement, 2),
+                    new Release(new Binding(binding.parcelId(), randomUUID()), next, driver, movement, 2),
+                    new Release(binding, new Revision(next.id(), 2), driver, movement, 2),
+                    new Release(binding, next, randomUUID(), movement, 2),
+                    new Release(binding, next, driver, randomUUID(), 2),
+                    new Release(binding, next, driver, movement, 3))) {
+                rejects(Code.PRECONDITION_STALE, () -> port.requireSuccessor(actor, holder, site, input, changed, decision));
+            }
+            assertTrue(holder.isRollbackOnly());
+            verifyNoInteractions(actor, source);
+        } finally {
+            TransactionSynchronizationManager.unbindResource(source);
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
+    @Test void failurePermissionRejectsNonNativeTransactionsEvenWithTheGateEnabled() {
+        var courier = mock(CourierAccess.class);
+        var gate = new JdbcDeliveryAssignments(source, "TEST", () -> true).failureAccess(() -> true);
+        rejects(Code.ASSIGNMENT_UNAVAILABLE, () -> gate.require(courier, new Object(), site, release));
+        verifyNoInteractions(source, courier);
     }
 
     @Test void deniedNativeContextMarksThePhysicalTransactionRollbackOnly() throws Exception {

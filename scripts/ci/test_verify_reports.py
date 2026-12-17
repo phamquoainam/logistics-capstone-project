@@ -349,8 +349,9 @@ class ReportGuardTests(unittest.TestCase):
         # Eight pickup team scope, projection, configuration and HTTP cases in both modes.
         # Seven assignment group checks run in both database modes.
         # Thirteen Courier handback and three BC-077 assignment checks in both modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1799, 17),
-                                      ('postgres', 2509, 5), ('foundation', 5, 0)]:
+        # Six CUR-07 assignment guard and six failure command checks in both modes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1811, 17),
+                                      ('postgres', 2521, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

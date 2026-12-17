@@ -1,8 +1,13 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.CourierSites;
+import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.api.DeliveryFailureAccess;
+import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments;
+import com.elogistic.backend.dispatch.internal.domain.DeliveryFailureSiteScope;
 import com.elogistic.backend.dispatch.api.DeliveryReattempts;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import java.nio.charset.StandardCharsets;
@@ -327,6 +332,52 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         } catch (DataAccessException failure) { throw translate(failure); }
     }
 
+    /** Explicit LOCAL/TEST composition only. No grants are created by this adapter. */
+    public DeliveryFailureAccess failureAccess(BooleanSupplier available) {
+        Objects.requireNonNull(available);
+        return (courier, resource, site, release) -> {
+            var tx = physical();
+            try {
+                if (resource != tx.holder()) throw fail(AUTHORITY_REQUIRED);
+                requireFailureEnabled(available);
+                id(site);
+                var scope = new Scope(courier, site, READ);
+                if (!scope.account.equals(release.courierId())) throw fail(AUTHORITY_REQUIRED);
+                scope.stabilize();
+                var reference = release.assignment();
+                var active = new ActiveAssignment(reference.id(), scope.account, site, reference.version());
+                var permission = DeliveryFailureSiteScope.require(environment, courier, resource, active,
+                        failureGrants(scope), databaseTime());
+                var assignment = readLocked(scope, reference.id(), true);
+                var item = assignment.items().stream().filter(i -> i.binding().equals(release.binding()))
+                        .findFirst().orElseThrow(() -> fail(RESOURCE_NOT_FOUND));
+                if (assignment.version() != reference.version()) throw fail(PRECONDITION_STALE);
+                // readLocked retains the exact Courier, version, Station and full load.
+                retainHolding(scope, available, item, release, () ->
+                        permission.requireUnchanged(environment, active, failureGrants(scope), databaseTime()));
+            } catch (RuntimeException | Error failure) {
+                tx.holder().setRollbackOnly();
+                if (failure instanceof DataAccessException sql) throw translate(sql);
+                throw failure;
+            }
+        };
+    }
+
+    private List<WorkforceSiteAssignments.Grant> failureGrants(Scope scope) {
+        // Each query also supplies SITE_READ. Include it once, retaining distinct
+        // rows so the domain guard rejects ambiguous concurrent grants.
+        var read = grants(scope.account, scope.site, READ);
+        var failure = grants(scope.account, scope.site, DeliveryFailureSiteScope.PERMISSION);
+        return java.util.stream.Stream.concat(read.stream(),
+                failure.stream().filter(g -> DeliveryFailureSiteScope.PERMISSION.equals(g.permission())))
+                .map(g -> new WorkforceSiteAssignments.Grant(g.id(), scope.account, g.siteId(),
+                        g.permission(), "ACTIVE", g.from(), g.until(), g.version())).toList();
+    }
+
+    private Instant databaseTime() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class)).toInstant();
+    }
+
     /** Explicit composition only. The normal assignment bean exposes no reattempt route. */
     public DeliveryReattempts reattempts(BooleanSupplier available) {
         Objects.requireNonNull(available);
@@ -336,6 +387,10 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
             }
             public Result recover(Access proof, UUID site, UUID key, Request original) {
                 return reattempt(available, proof, site, key, original, null);
+            }
+            public void requireSuccessor(CourierAccess courier, Object resource, UUID site, Request original,
+                                         Release effective, Revision decision) {
+                checkSuccessor(available, courier, resource, site, original, effective, decision);
             }
         };
     }
@@ -347,8 +402,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         id(site);
         id(key);
         Objects.requireNonNull(request);
-        if (!("LOCAL".equals(environment) || "TEST".equals(environment)) || !available.getAsBoolean())
-            throw fail(ASSIGNMENT_UNAVAILABLE);
+        requireFailureEnabled(available);
         var physical = physical();
         try {
             Scope scope = new Scope(access, site, WRITE);
@@ -379,7 +433,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
                 var assignment = readLocked(scope, original.id(), false);
                 if (original.operation() != Operation.CREATE || original.version() != 1
                         || !courier.equals(original.courier()) || !assignment.equals(snapshot(original))
-                        || !assignment.items().equals(List.of(item)) || !matchesLink(original.id(), request))
+                        || !assignment.items().equals(List.of(item)) || linkedDecision(original.id(), request) == null)
                     throw fail(STATE_CONFLICT);
                 result = new Result(assignment, receipt(original, true));
             } else {
@@ -404,16 +458,85 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         }
     }
 
-    private boolean matchesLink(UUID assignment, DeliveryReattempts.Request request) {
-        var release = request.release();
+    private void checkSuccessor(BooleanSupplier available, CourierAccess courier, Object resource, UUID site,
+                                DeliveryReattempts.Request request, Release effective, Revision decision) {
+        var tx = physical();
+        try {
+            if (resource != tx.holder()) throw fail(AUTHORITY_REQUIRED);
+            requireFailureEnabled(available);
+            id(site);
+            var original = request.release();
+            if (decision == null || decision.version() != 3 || effective == null
+                    || effective.assignment().version() != 1
+                    || effective.assignment().id().equals(original.assignment().id())
+                    || !original.binding().equals(effective.binding())
+                    || !original.courierId().equals(effective.courierId())
+                    || !original.movementId().equals(effective.movementId())
+                    || original.custodyVersion() != effective.custodyVersion()) throw fail(PRECONDITION_STALE);
+
+            var scope = new Scope(courier, site, READ);
+            if (!scope.account.equals(effective.courierId())) throw fail(AUTHORITY_REQUIRED);
+            scope.stabilize();
+            var assignment = readLocked(scope, effective.assignment().id(), true);
+            var item = new Item(effective.binding(), effective.custodyVersion());
+            if (assignment.version() != effective.assignment().version()
+                    || !assignment.items().equals(List.of(item))) throw fail(PRECONDITION_STALE);
+            retainHolding(scope, available, item, effective, () -> {
+                if (!decision.id().equals(linkedDecision(assignment.id(), request))) throw fail(PRECONDITION_STALE);
+            });
+        } catch (RuntimeException | Error failure) {
+            tx.holder().setRollbackOnly();
+            if (failure instanceof DataAccessException sql) throw translate(sql);
+            throw failure;
+        }
+    }
+
+    private void retainHolding(Scope scope, BooleanSupplier available, Item item, Release release, Runnable extra) {
+        // Capture only the released parcel. A sibling may have moved independently.
+        lock("dispatch.delivery_assignment_revision/v1:" + item.binding().parcelId(), true);
+        var captured = observation(item);
+        Runnable guard = () -> {
+            same(scope.physical);
+            requireFailureEnabled(available);
+            var latest = observation(item);
+            if (!captured.equals(latest) || !"ACTIVE".equals(latest.state())
+                    || !scope.sourceCatalog.reference().equals(latest.sourceReference())
+                    || !release.assignment().id().equals(latest.assignment())
+                    || !Objects.equals(release.assignment().version(), latest.assignmentVersion())
+                    || !stillHeld(release)) throw fail(PRECONDITION_STALE);
+            extra.run();
+        };
+        guard.run();
+        scope.current();
+        retain(guard);
+    }
+
+    private boolean stillHeld(Release release) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
-            SELECT EXISTS (SELECT FROM dispatch.delivery_reattempt_link
+            SELECT EXISTS (SELECT FROM dispatch.pilot_custody
+            WHERE parcel_id=? AND shipment_id=? AND current_holder_kind='COURIER'
+              AND current_site_code IS NULL AND current_courier_id=?
+              AND current_movement_id=? AND custody_version=?)
+            """, Boolean.class, release.binding().parcelId(), release.binding().shipmentId(),
+                release.courierId(), release.movementId(), release.custodyVersion()));
+    }
+
+    private void requireFailureEnabled(BooleanSupplier available) {
+        if (!("LOCAL".equals(environment) || "TEST".equals(environment)) || !available.getAsBoolean())
+            throw fail(ASSIGNMENT_UNAVAILABLE);
+    }
+
+    private UUID linkedDecision(UUID assignment, DeliveryReattempts.Request request) {
+        var release = request.release();
+        return jdbc.query("""
+            SELECT decision_id FROM dispatch.delivery_reattempt_link
             WHERE assignment_id=? AND assignment_version=1 AND original_id=? AND original_version=?
             AND shipment_id=? AND parcel_id=? AND source_id=? AND attempt_id=?
-            AND release_operation_id=? AND movement_id=? AND custody_version=?)
-            """, Boolean.class, assignment, release.assignment().id(), release.assignment().version(),
+            AND release_operation_id=? AND movement_id=? AND custody_version=?
+            """, (row, n) -> row.getObject(1, UUID.class), assignment, release.assignment().id(), release.assignment().version(),
                 release.binding().shipmentId(), release.binding().parcelId(), request.history().id(),
-                request.attempt().id(), request.releaseOperationId(), release.movementId(), release.custodyVersion()));
+                request.attempt().id(), request.releaseOperationId(), release.movementId(), release.custodyVersion())
+                .stream().findFirst().orElse(null);
     }
 
     private void link(UUID assignment, Successor successor) {
@@ -483,7 +606,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         }
         long version = previous == null ? 1 : previous.version() + 1;
         UUID receipt = UUID.randomUUID();
-        Instant stamp = Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class)).toInstant();
+        Instant stamp = databaseTime();
         State state = command.operation() == Operation.REVOKE ? State.REVOKED : State.ASSIGNED;
         jdbc.update("INSERT INTO dispatch.delivery_assignment(id,version,site_id,courier_id,environment,state,operation,actor_id,session_id,security_version,operation_key,receipt_id,payload_digest,created_at)"
             + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", assignment, version, site, courier, environment, state.name(), command.operation().name(),

@@ -1,10 +1,13 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.DeliveryReattempts;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignments;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -20,6 +23,7 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -133,6 +137,102 @@ final class DeliveryReattemptPostgresCases {
         System.out.println("CUR07 command rollback=true replay=true cross_command_denied=true custody_same=true");
     }
 
+
+    @FunctionalInterface
+    interface CourierCall {
+        UUID run(java.util.function.Function<DeliveryAssignments.CourierAccess, UUID> work);
+    }
+
+    @FunctionalInterface
+    interface SecondFailure {
+        UUID run(DeliveryAssignments.CourierAccess actor, DeliveryReattempts port,
+                 DeliveryReattempts.Request original, Release effective, boolean recover);
+    }
+
+    /** Call only after verifyCommand on a fresh cohort. No SQL mutations or synthetic approvals here. */
+    static void verifySuccessor(DataSource data, UUID site, DeliveryReattempts.Request request,
+                                CourierCall owner, CourierCall other, SecondFailure orders) {
+        var jdbc = new JdbcTemplate(data);
+        var enabled = new AtomicBoolean(true);
+        var port = new JdbcDeliveryAssignments(data, "TEST", () -> true).reattempts(enabled::get);
+        var original = request.release();
+        var binding = original.binding();
+        var link = jdbc.queryForMap("""
+            SELECT assignment_id,decision_id FROM dispatch.delivery_reattempt_link
+            WHERE parcel_id=? AND shipment_id=? AND attempt_id=?
+            """, binding.parcelId(), binding.shipmentId(), request.attempt().id());
+        var effective = new Release(binding, new Revision((UUID) link.get("assignment_id"), 1),
+            original.courierId(), original.movementId(), original.custodyVersion());
+        var decision = new Revision((UUID) link.get("decision_id"), 3);
+        var wrongRelease = new DeliveryReattempts.Request(original, randomUUID(), request.attempt(), request.history());
+        class Probe {
+            void denied(CourierCall caller, UUID station, DeliveryReattempts.Request input,
+                        Release proposed, Revision previous, DeliveryAssignments.Code code) {
+                assertEquals(code, assertThrows(DeliveryAssignments.Failure.class, () ->
+                    caller.run(actor -> {
+                        port.requireSuccessor(actor, TransactionSynchronizationManager.getResource(data),
+                            station, input, proposed, previous);
+                        return null;
+                    })).code());
+            }
+        }
+        var probe = new Probe();
+        probe.denied(other, site, request, effective, decision, DeliveryAssignments.Code.AUTHORITY_REQUIRED);
+        probe.denied(owner, randomUUID(), request, effective, decision, DeliveryAssignments.Code.AUTHORITY_REQUIRED);
+        probe.denied(owner, site, wrongRelease, effective, decision, DeliveryAssignments.Code.PRECONDITION_STALE);
+        probe.denied(owner, site, request, original, decision, DeliveryAssignments.Code.PRECONDITION_STALE);
+        probe.denied(owner, site, request, effective, new Revision(randomUUID(), 3), DeliveryAssignments.Code.PRECONDITION_STALE);
+        probe.denied(owner, site, request, effective, new Revision(decision.id(), 2), DeliveryAssignments.Code.PRECONDITION_STALE);
+        var held = jdbc.queryForList("""
+            SELECT parcel_id,current_courier_id,current_movement_id,custody_version FROM dispatch.pilot_custody
+            WHERE shipment_id=? ORDER BY parcel_id
+            """, binding.shipmentId());
+        assertEquals(2, held.size());
+        assertEquals(DeliveryAssignments.Code.ASSIGNMENT_UNAVAILABLE, assertThrows(DeliveryAssignments.Failure.class, () ->
+            owner.run(actor -> {
+                var receipt = orders.run(actor, port, request, effective, false);
+                enabled.set(false);
+                return receipt;
+            })).code());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt", Integer.class));
+        enabled.set(true);
+        var receipt = owner.run(actor -> orders.run(actor, port, request, effective, false));
+        assertNotNull(receipt);
+        assertEquals(receipt, owner.run(actor -> orders.run(actor, port, request, effective, true)));
+        assertEquals(receipt, owner.run(actor -> orders.run(actor, port, request, effective, false)));
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_attempt", Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT count(*) FROM orders.failed_delivery_attempt
+            WHERE parcel_id=? AND shipment_id=? AND assignment_id=? AND assignment_version=1
+              AND attempt_number=2 AND history_version=4 AND receipt_id=?
+            """, Integer.class, binding.parcelId(), binding.shipmentId(), effective.assignment().id(), receipt));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt", Integer.class));
+        assertEquals(held, jdbc.queryForList("""
+            SELECT parcel_id,current_courier_id,current_movement_id,custody_version FROM dispatch.pilot_custody
+            WHERE shipment_id=? ORDER BY parcel_id
+            """, binding.shipmentId()));
+        System.out.println("CUR07 successor denied=6 rollback=true second=1 replay=true custody_same=true");
+    }
+
+    /** This negative fixture has all M4 grants including DELIVERY_CONFIRM, but no BC-074 grant. */
+    static void verifyMissingFailurePermission(DataSource data, UUID site, Release effective, CourierCall owner) {
+        var jdbc = new JdbcTemplate(data);
+        var permissions = jdbc.queryForList("""
+            SELECT permission FROM dispatch.operational_site_assignment
+            WHERE account_id=? AND site_id=? AND state='ACTIVE'
+              AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()
+            """, String.class, effective.courierId(), site);
+        assertTrue(permissions.containsAll(List.of("SITE_READ", "DELIVERY_ASSIGNMENT_READ", "DELIVERY_CONFIRM")));
+        assertFalse(permissions.contains("DELIVERY_FAILURE_CONFIRM"));
+        var gate = new JdbcDeliveryAssignments(data, "TEST", () -> true).failureAccess(() -> true);
+        var before = jdbc.queryForList("SELECT id FROM orders.failed_delivery_attempt ORDER BY id");
+        assertThrows(CourierSites.ScopeChanged.class, () -> owner.run(actor -> {
+            gate.require(actor, TransactionSynchronizationManager.getResource(data), site, effective);
+            throw new AssertionError("DELIVERY_CONFIRM admitted a failed delivery");
+        }));
+        assertEquals(before, jdbc.queryForList("SELECT id FROM orders.failed_delivery_attempt ORDER BY id"));
+        System.out.println("CUR07 missing_failure_permission denied=true attempts_same=true");
+    }
 
     private static byte[] digest(UUID key) {
         try {
