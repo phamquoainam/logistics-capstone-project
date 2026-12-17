@@ -19,6 +19,9 @@ const initial: JournalQuery = { filter: 'ALL', courier: null, after: null, limit
 
 export default function CashierJournal({ scope, source }: Props) {
   if (!usableScope(scope)) return <p role="alert">Chưa xác minh được ca thu ngân.</p>;
+  if (scope.state === 'ASSIGNED') return <p role="status">
+    {scope.stationName} · Ca đã phân công, chưa mở. Chỉ thu ngân được phân công mới có thể mở ca.
+  </p>;
   return <Journal key={scopeKey(scope)} scope={scope} source={source} />;
 }
 
@@ -76,7 +79,7 @@ function Journal({ scope, source }: Props) {
     <header>
       <div><p className="cc-context">{scope.stationName} · Thu ngân · Tiền mặt mô phỏng</p>
         <h1>Đề nghị nộp COD</h1></div>
-      <div>Ca hiện tại<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
+      <div>{scope.state === 'CLOSED' ? 'Ca đã đóng · Chỉ xem lịch sử' : 'Ca đang mở'}<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
     </header>
     <div className="cc-journal">
       <form className="fc-filters" onSubmit={event => {
@@ -113,7 +116,7 @@ function Journal({ scope, source }: Props) {
               <td data-label="Đã khai">{money.format(row.declaredVnd)}</td>
               <td data-label="Thực đếm">{count ? money.format(count.countedVnd) : '—'}</td>
               <td data-label="Kết quả">{!count
-                ? scope.canCount ? <button className="ap-secondary" onClick={() => { setData(null); select(row); }}>
+                ? scope.state === 'OPEN' && scope.canCount ? <button className="ap-secondary" onClick={() => { setData(null); select(row); }}>
                     Kiểm đếm</button> : labels.PENDING
                 : count.discrepancies ? <span className="cc-mismatch">{count.discrepancies} khoản lệch
                     {count.outstandingVnd > 0 && <><br/>Thiếu {money.format(count.outstandingVnd)}</>}

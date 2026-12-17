@@ -67,6 +67,7 @@ test('Recovery rejects omitted, duplicated, swapped or changed counts and denomi
 });
 
 const scope: CashierScope = {
+  state: 'OPEN',
   desk: { stationId: desk.stationId, shift: { id: desk.shiftId, version: desk.shiftVersion },
     assignment: { id: desk.shiftAssignmentId, version: desk.shiftAssignmentVersion },
     start: '2026-12-17T01:00:00Z', end: '2026-12-17T09:00:00Z' },
@@ -79,6 +80,16 @@ const row = {
 };
 const query = { filter: 'ALL', courier: null, after: null, limit: 2 } as const;
 const page = { desk: scope.desk, requests: [row], nextAfter: null };
+
+test('Ca cần trạng thái tường minh, quyền đếm không thay cho mở ca', () => {
+  const assigned = { ...scope, state: 'ASSIGNED' } as const;
+  const closed = { ...scope, state: 'CLOSED' } as const;
+  const unknown = { ...scope, state: undefined } as unknown as CashierScope;
+  for (const invalid of [assigned, closed, unknown]) expect(matchesPending(invalid, row, desk)).toBe(false);
+  expect(matchesPage(assigned, page, query)).toBe(false);
+  expect(matchesPage(unknown, page, query)).toBe(false);
+  expect(matchesPage(closed, page, query)).toBe(true);
+});
 test('Cashier journal binds current authorization, request and exact amounts', () => {
   expect(matchesPending(scope, row, desk)).toBe(true);
   expect(matchesPending({ ...scope, canCount: false }, row, desk)).toBe(false);

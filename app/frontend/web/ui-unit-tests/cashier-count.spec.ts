@@ -179,3 +179,27 @@ test('Giữ phiếu khi mất phản hồi cho tới khi xác minh biên nhận 
   await expect(back).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-writes', '1');
 });
+
+test('Ca chưa mở không đọc sổ hoặc cho đếm dù có quyền', async ({ page }) => {
+  await openSheet(page, 'journal-assigned');
+  await expect(page.getByRole('status')).toContainText('Ca đã phân công, chưa mở');
+  await expect(page.locator('body')).not.toHaveAttribute('data-listed', 'yes');
+  await expect(page.getByRole('button', { name: 'Kiểm đếm' })).toHaveCount(0);
+});
+
+test('Ca đã đóng chỉ đọc lịch sử, kể cả khi quyền đếm còn hiệu lực', async ({ page }) => {
+  await openSheet(page, 'journal-closed');
+  await expect(page.getByText(/Ca đã đóng/)).toBeVisible();
+  await expect(page.locator('.cc-mismatch')).toContainText('Thừa 9.000');
+  await expect(page.getByRole('button', { name: 'Kiểm đếm' })).toHaveCount(0);
+});
+
+test('Rút phiếu chưa gửi khi nhận trạng thái ca đã đóng', async ({ page }) => {
+  await openSheet(page, 'journal-close');
+  await page.getByRole('button', { name: 'Kiểm đếm' }).click();
+  await expect(page.locator('.cc-notes').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng ca từ phiên khác' }).click();
+  await expect(page.getByText(/Ca đã đóng/)).toBeVisible();
+  await expect(page.locator('.cc-notes')).toHaveCount(0);
+  await expect(page.locator('body')).not.toHaveAttribute('data-writes', '1');
+});

@@ -42,6 +42,7 @@ const actions: CashierCountActions = {
   },
 };
 const shift: CashierScope = {
+  state: scenario === 'journal-assigned' ? 'ASSIGNED' : scenario === 'journal-closed' ? 'CLOSED' : 'OPEN',
   desk: { stationId: desk.stationId, shift: { id: desk.shiftId, version: desk.shiftVersion },
     assignment: { id: desk.shiftAssignmentId, version: desk.shiftAssignmentVersion },
     start: '2026-12-17T01:00:00Z', end: '2026-12-17T09:00:00Z' },
@@ -60,6 +61,7 @@ const recorded: JournalRequest = {
 const journal: CashierJournalSource = {
   actions,
   async list(query) {
+    document.body.dataset.listed = 'yes';
     if (scenario === 'journal-stale') return { desk: { ...shift.desk, stationId: id(12) }, requests: [pending], nextAfter: null };
     const requests = [...(sent ? [] : [pending]), recorded].filter(row => query.filter === 'ALL'
       || query.filter === (row.count ? 'DISCREPANCY' : 'PENDING'));
@@ -76,9 +78,12 @@ function Fixture() {
   const ready: CountView = { status: 'ready', desk: { ...desk, shiftVersion: version }, actions };
   const [retry, setRetry] = useState(false);
   return <div className="iw-app"><div className="iw-content"><main className="iw-main">
-    {scenario?.startsWith('journal') ? <CashierJournal scope={shift} source={journal} />
+    {scenario?.startsWith('journal') ? <CashierJournal
+      scope={scenario === 'journal-close' && version === 3 ? { ...shift, state: 'CLOSED', canCount: false } : shift}
+      source={journal} />
       : <CashierCountSheet view={scenario === 'offline' && !retry
       ? { status: 'unavailable', reload: () => setRetry(true) } : ready} />}
+    {scenario === 'journal-close' && <button onClick={() => change(3)}>Đóng ca từ phiên khác</button>}
     {scenario === 'replace' && <button onClick={() => change(3)}>Đổi phiên bản ca</button>}
   </main></div></div>;
 }

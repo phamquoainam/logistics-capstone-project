@@ -9,6 +9,8 @@ export type ShiftDesk = Readonly<{
 }>;
 export type CashierScope = Readonly<{
   desk: ShiftDesk; stationName: string; cashierId: string; environment: 'LOCAL' | 'TEST';
+  // Explicit state from the verified shift revision, independent of the count permission.
+  state: 'ASSIGNED' | 'OPEN' | 'CLOSED';
   canCount: boolean; sessionVersion: string; timeZone: string;
 }>;
 export type JournalCount = Readonly<{
@@ -40,7 +42,7 @@ const validRef = (ref: Reference) => !!ref && financeUuid(ref.id) && positive(re
 
 export function usableScope(scope: CashierScope) {
   const desk = scope?.desk;
-  if (!desk || !financeUuid(desk.stationId) || !financeUuid(scope.cashierId)
+  if (!desk || !['ASSIGNED', 'OPEN', 'CLOSED'].includes(scope.state) || !financeUuid(desk.stationId) || !financeUuid(scope.cashierId)
       || !validRef(desk.shift) || !validRef(desk.assignment) || !instant(desk.start) || !instant(desk.end)
       || orderedTime(desk.start) >= orderedTime(desk.end) || typeof scope.canCount !== 'boolean'
       || typeof scope.stationName !== 'string' || !scope.stationName.trim() || !scope.sessionVersion
@@ -56,7 +58,7 @@ function deskKey(desk: ShiftDesk) {
 }
 
 export function scopeKey(scope: CashierScope) {
-  return JSON.stringify([scope.environment, scope.cashierId, scope.sessionVersion, scope.canCount, deskKey(scope.desk)]);
+  return JSON.stringify([scope.environment, scope.cashierId, scope.sessionVersion, scope.state, scope.canCount, deskKey(scope.desk)]);
 }
 
 function matchesRow(scope: CashierScope, row: JournalRequest, query: JournalQuery): boolean {
@@ -81,7 +83,7 @@ function matchesRow(scope: CashierScope, row: JournalRequest, query: JournalQuer
 }
 
 export function matchesPage(scope: CashierScope, page: JournalPage, query: JournalQuery) {
-  if (!usableScope(scope) || !page || deskKey(page.desk) !== deskKey(scope.desk)
+  if (!usableScope(scope) || scope.state === 'ASSIGNED' || !page || deskKey(page.desk) !== deskKey(scope.desk)
       || !Array.isArray(page.requests) || page.requests.length > query.limit
       || !page.requests.every(row => matchesRow(scope, row, query))) return false;
   for (let i = 1; i < page.requests.length; i++) {
@@ -96,7 +98,8 @@ export function matchesPage(scope: CashierScope, page: JournalPage, query: Journ
 }
 
 export function matchesPending(scope: CashierScope, request: JournalRequest, detail: CashDesk) {
-  return scope.canCount && request.count === null && usableDesk(detail) && detail.environment === scope.environment
+  return usableScope(scope) && scope.state === 'OPEN' && scope.canCount
+    && request.count === null && usableDesk(detail) && detail.environment === scope.environment
     && detail.cashierId === scope.cashierId && detail.courierId === request.courierId
     && detail.requestId === request.requestId && detail.stationId === scope.desk.stationId
     && detail.shiftId === scope.desk.shift.id && detail.shiftVersion === scope.desk.shift.version
