@@ -1,0 +1,116 @@
+package com.elogistic.backend.workflow.internal;
+
+import com.elogistic.backend.dispatch.api.CashierShiftStations;
+import com.elogistic.backend.dispatch.api.LinehaulHandover;
+import com.elogistic.backend.finance.api.CashierShiftAccess;
+import com.elogistic.backend.finance.api.CashierShiftAccess.Action;
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.identity.api.finance.CashierAdmission;
+import com.elogistic.backend.identity.api.finance.CashierShiftPeople;
+import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+
+/** Explicit TEST composition only. Finance owns the command, locked history and shift revisions. */
+public final class CashierShiftWorkflow {
+    @FunctionalInterface
+    public interface CountWork<T> {
+        T apply(UUID cashierId, RemittanceAccess remittance, CashierShiftAccess shift);
+    }
+
+    private final OperationalStaffAdmission managers;
+    private final CashierAdmission cashiers;
+    private final CashierShiftStations stations;
+    private final CashierShiftPeople people;
+    private final RemittanceWorkflow remittance;
+
+    public CashierShiftWorkflow(OperationalStaffAdmission managers, CashierAdmission cashiers,
+            CashierShiftStations stations, CashierShiftPeople people, RemittanceWorkflow remittance) {
+        this.managers = Objects.requireNonNull(managers);
+        this.cashiers = Objects.requireNonNull(cashiers);
+        this.stations = Objects.requireNonNull(stations);
+        this.people = Objects.requireNonNull(people);
+        this.remittance = Objects.requireNonNull(remittance);
+    }
+
+    public <T> T withAssignment(String encoded, UUID request, UUID station, UUID cashier, Action action,
+                                BiFunction<UUID, CashierShiftAccess, T> work) {
+        if (action != Action.ASSIGN && action != Action.REASSIGN) throw denied();
+        return managers.execute(encoded, request, context -> {
+            var manager = context.actor().accountId();
+            var access = new LinehaulHandover.OpsAccess() {
+                public UUID accountId() { return manager; }
+                public UUID sessionId() { return context.sessionId(); }
+                public long securityVersion() { return context.actor().securityVersion(); }
+                public UUID requestId() { return context.requestId(); }
+                public void requireCurrent(Object resource) { managers.requireCurrent(context, resource); }
+            };
+            return stations.assign(access, station, cashier, check ->
+                    people.manager(manager, station, cashier, proof ->
+                            issue(action, manager, station, cashier, check, proof, work)));
+        });
+    }
+
+    public <T> T withCashier(String encoded, UUID request, UUID station, Action action,
+                             BiFunction<UUID, CashierShiftAccess, T> work) {
+        if (action != Action.OPEN) throw denied();
+        return cashiers.execute(encoded, request, session -> {
+            var cashier = session.accountId();
+            return stations.open(RemittanceWorkflow.cashierActor(session), station, check ->
+                    people.cashier(cashier, station, proof ->
+                            issue(action, cashier, station, cashier, check, proof, work)));
+        });
+    }
+
+    public <T> T withCount(String encoded, UUID request, UUID station, CountWork<T> work) {
+        return remittance.cashier(encoded, request, station, RemittanceAccess.Action.COUNT, (cashier, access) ->
+                people.cashier(cashier, station, proof -> issue(Action.COUNT, cashier, station, cashier,
+                        resource -> RemittanceAccess.Action.COUNT.requireScope(resource, access, cashier, station),
+                        proof, (id, shift) -> work.apply(id, access, shift))));
+    }
+
+    private static <T> T issue(Action action, UUID actor, UUID site, UUID cashier, Consumer<Object> check,
+                               CashierShiftPeople.Proof people, BiFunction<UUID, CashierShiftAccess, T> work) {
+        var resource = Objects.requireNonNull(people.resource());
+        var thread = Thread.currentThread();
+        class Bound implements CashierShiftAccess {
+            boolean active = true;
+            boolean failed;
+            List<UUID> checked;
+            public void requireCurrent(Object actual, Action operation, UUID who, UUID station, UUID target) {
+                if (!active || thread != Thread.currentThread()) throw denied();
+                if (failed || resource != actual || operation != action || !actor.equals(who)
+                        || !site.equals(station) || !cashier.equals(target)) {
+                    failed = true;
+                    throw denied();
+                }
+                if (resource != people.resource()) throw denied();
+                check.accept(resource);
+            }
+            public void requireDistinct(Object actual, Action operation, UUID who, UUID station, UUID target,
+                                        List<UUID> history) {
+                requireCurrent(actual, operation, who, station, target);
+                failed = true;
+                if (history == null || (action == Action.ASSIGN) != history.isEmpty()) throw denied();
+                var snapshot = List.copyOf(history);
+                if (checked != null && !checked.equals(snapshot)) throw denied();
+                people.requireDistinct(snapshot);
+                checked = snapshot;
+                failed = false;
+            }
+        }
+        var proof = new Bound();
+        try {
+            proof.requireCurrent(resource, action, actor, site, cashier);
+            T result = work.apply(actor, proof);
+            if (proof.checked == null) throw denied();
+            proof.requireDistinct(resource, action, actor, site, cashier, proof.checked);
+            return result;
+        } finally { proof.active = false; }
+    }
+
+    private static SecurityException denied() { return new SecurityException("CASHIER_SHIFT_SCOPE_REQUIRED"); }
+}

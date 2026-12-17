@@ -1,6 +1,10 @@
 package com.elogistic.backend.identity.internal.web;
 
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivingScope;
+import com.elogistic.backend.finance.api.CashierShiftAccess;
+import com.elogistic.backend.finance.api.CashierShiftAccess.Action;
+import com.elogistic.backend.workflow.internal.CashierShiftWorkflow;
+import java.util.function.BiFunction;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
 import com.elogistic.backend.identity.internal.application.port.CustomerAccessVerifier;
@@ -94,6 +98,93 @@ public final class RemittanceIssuerFixture {
         var bound = new Bound();
         try { scenario.run(bound); }
         finally { bound.active = false; }
+    }
+
+    public interface ShiftSession {
+        UUID manager();
+        UUID cashier();
+        UUID station();
+        <T> T execute(Action action, BiFunction<UUID, CashierShiftAccess, T> work) throws Exception;
+        <T> T count(CashierShiftWorkflow.CountWork<T> work) throws Exception;
+    }
+
+    @FunctionalInterface
+    public interface ShiftScenario {
+        void run(ShiftSession session, IsolatedCashierShiftPeople people) throws Exception;
+    }
+
+    public static void verifyShift(DataSource source, AccessGrant manager, AccessGrant cashier,
+                                   UUID station, ShiftScenario scenario) throws Exception {
+        var clock = Clock.systemUTC();
+        var users = new IsolatedCashierShiftPeople(source);
+        var ops = new StaffTransport(source, manager, true);
+        var finance = new StaffTransport(source, cashier, false);
+        var cashiers = JdbcFinanceChargesAdmission.cashier(source, verifier(finance.keys),
+                finance.requests::authorizeCashier, clock);
+        var remit = new RemittanceWorkflow(new JdbcCourierAdmission(source, verifier(tokens("COURIER")),
+                (request, session) -> { throw new SecurityException(); }, clock), cashiers,
+                JdbcStationReceivingScope.remittanceStations(source, () -> true));
+        var shifts = new CashierShiftWorkflow(
+                new JdbcOperationalStaffAdmission(source, verifier(ops.keys), ops.requests, clock),
+                cashiers, JdbcStationReceivingScope.cashierShiftStations(source, () -> true), users, remit);
+        var thread = Thread.currentThread();
+        class Bound implements ShiftSession {
+            boolean active = true;
+            public UUID manager() { return manager.accountId(); }
+            public UUID cashier() { return cashier.accountId(); }
+            public UUID station() { return station; }
+            private void current() {
+                if (!active || Thread.currentThread() != thread || TransactionSynchronizationManager.isActualTransactionActive())
+                    throw new IllegalStateException("SHIFT_FIXTURE_SCOPE");
+            }
+            public <T> T execute(Action action, BiFunction<UUID, CashierShiftAccess, T> work) throws Exception {
+                current();
+                var transport = action == Action.OPEN ? finance : ops;
+                UUID request = UUID.randomUUID();
+                try (var ignored = transport.enter(request)) {
+                    return action == Action.OPEN
+                            ? shifts.withCashier(transport.token, request, station, action, work)
+                            : shifts.withAssignment(transport.token, request, station, cashier(), action, work);
+                }
+            }
+            public <T> T count(CashierShiftWorkflow.CountWork<T> work) throws Exception {
+                current();
+                UUID request = UUID.randomUUID();
+                try (var ignored = finance.enter(request)) {
+                    return shifts.withCount(finance.token, request, station, work);
+                }
+            }
+        }
+        var bound = new Bound();
+        try { scenario.run(bound, users); }
+        finally { bound.active = false; }
+    }
+
+    private static final class StaffTransport {
+        private final ProductionAccessTokens keys;
+        private final String token;
+        private final UUID session;
+        private final ProductionStaffRequestAdmission requests;
+        private final MockHttpServletRequest http = new MockHttpServletRequest();
+
+        StaffTransport(DataSource source, AccessGrant grant, boolean ops) throws Exception {
+            keys = tokens(ops ? "OPS" : "FINANCE");
+            token = keys.issue(grant);
+            session = grant.sessionId();
+            var storage = ops ? IdentitySessionStorage.OPS : IdentitySessionStorage.FINANCE;
+            var browser = new JdbcIdentityBrowserState(source, storage);
+            requests = ops ? new ProductionStaffRequestAdmission(browser, ORIGIN, true)
+                    : ProductionStaffRequestAdmission.finance(browser, ORIGIN);
+            var challenge = browser.rebind(null, session);
+            http.setSecure(true);
+            http.setMethod("POST");
+            http.addHeader("Authorization", "Bearer " + token);
+            http.addHeader("Origin", ORIGIN);
+            http.setCookies(new Cookie(ops ? "__Host-argopost.ops.csrf" : "__Host-argopost.finance.csrf",
+                    challenge.cookie()));
+            http.addHeader("X-CSRF-Token", challenge.token());
+        }
+        AutoCloseable enter(UUID request) { return requests.enter(request, token, session, http); }
     }
 
     private static CustomerAccessVerifier verifier(ProductionAccessTokens tokens) {

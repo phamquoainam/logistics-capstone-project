@@ -2,6 +2,9 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.RemittanceStations;
+import com.elogistic.backend.dispatch.api.CashierShiftStations;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
@@ -326,6 +329,62 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
         };
     }
 
+    /** Explicit isolated TEST composition. The Cashier is a target, never a nested login. */
+    public static CashierShiftStations cashierShiftStations(DataSource source, BooleanSupplier enabled) {
+        var gate = new JdbcStationReceivingScope(source, "TEST", enabled);
+        return new CashierShiftStations() {
+            public <T> T assign(LinehaulHandover.OpsAccess manager, UUID station, UUID cashier,
+                                Function<Consumer<Object>, T> work) {
+                return gate.shift(manager, station, Operation.SHIFT_ASSIGN, Objects.requireNonNull(cashier), work);
+            }
+            public <T> T open(RemittanceStations.Actor cashier, UUID station, Function<Consumer<Object>, T> work) {
+                return gate.shift(cashier, station, Operation.SHIFT_OPEN, null, work);
+            }
+        };
+    }
+
+    private <T> T shift(CourierSites.Access access, UUID site, Operation operation, UUID target,
+                        Function<Consumer<Object>, T> work) {
+        return with(access, site, operation, (resource, station) ->
+                StationReceivingScope.shift(operation, environment, access, resource, site, station),
+                (resource, actor, scope) -> {
+                    var original = physical(false);
+                    var admitted = AdmissionKey.current(access);
+                    var check = target == null ? null : scope.cashierTarget(target, read(target, site, true));
+                    if (check != null) {
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            @Override public void beforeCommit(boolean readOnly) {
+                                same(original);
+                                check.accept(read(target, site, true));
+                            }
+                        });
+                    }
+                    class Bound implements Consumer<Object> {
+                        boolean active = true;
+                        public void accept(Object actual) {
+                            if (!active || Thread.currentThread() != original.thread()) throw new ScopeChanged();
+                            try {
+                                if (actual != resource) throw new ScopeChanged();
+                                same(original);
+                                admitted.requireSame(access, resource);
+                                scope.requireUnchanged(read(actor, site, true));
+                                if (check != null) check.accept(read(target, site, true));
+                            } catch (RuntimeException | Error failure) {
+                                original.holder().setRollbackOnly();
+                                throw failure;
+                            }
+                        }
+                    }
+                    var bound = new Bound();
+                    try {
+                        bound.accept(resource);
+                        T result = work.apply(bound);
+                        bound.accept(resource);
+                        return result;
+                    } finally { bound.active = false; }
+                });
+    }
+
     /** Explicit opt-in for FIN03-WORKFORCE-ISOLATED-1 only. No Spring registration. */
     public static RemittanceStations remittanceStations(DataSource source, BooleanSupplier enabled) {
         var gate = new JdbcStationReceivingScope(source, "TEST", enabled);
@@ -534,7 +593,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
                     AND a.permission IN ('SITE_READ','DELIVERY_ASSIGNMENT_READ','DELIVERY_CONFIRM',
                                          'COD_COLLECTION_READ','COD_COLLECTION_CONFIRM',
                                          'COD_REMITTANCE_READ','COD_REMITTANCE_SUBMIT','COD_CASHIER_READ',
-                                         'COD_CASHIER_COUNT','COD_CASHIER_CLOSE'))
+                                         'COD_CASHIER_COUNT','COD_CASHIER_CLOSE','COD_CASHIER_ASSIGN'))
                    OR (NOT ? AND a.permission IN ('SITE_READ','PICKUP_RECEIVING_READ','PICKUP_RECEIVING_CONFIRM',
                                   'PICKUP_ASSIGNMENT_READ','PICKUP_ASSIGNMENT_WRITE','PICKUP_TASK_READ','PICKUP_CONFIRM',
                                     'STATION_HANDBACK_READ','STATION_HANDBACK_CONFIRM','DELIVERY_HANDBACK_CONFIRM')))

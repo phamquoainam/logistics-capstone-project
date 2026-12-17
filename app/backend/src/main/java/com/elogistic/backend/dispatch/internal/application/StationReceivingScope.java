@@ -32,6 +32,8 @@ public final class StationReceivingScope {
         COURIER_HANDBACK("DELIVERY_HANDBACK_CONFIRM"),
         COURIER_HISTORY("COD_REMITTANCE_READ"),
         SUBMIT("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT"),
+        SHIFT_ASSIGN("COD_CASHIER_ASSIGN"),
+        SHIFT_OPEN("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE"),
         CASHIER_HISTORY("COD_CASHIER_READ"),
         COUNT("COD_CASHIER_READ", "COD_CASHIER_COUNT"),
         CLOSE("COD_CASHIER_READ", "COD_CASHIER_CLOSE"),
@@ -40,7 +42,7 @@ public final class StationReceivingScope {
 
         public boolean remittance() { return cashier() || this == COURIER_HISTORY || this == SUBMIT; }
         private boolean cashier() { return this == CASHIER_HISTORY || this == COUNT || this == CLOSE; }
-        public boolean finiteStation() { return cod() || remittance(); }
+        public boolean finiteStation() { return cod() || remittance() || this == SHIFT_ASSIGN || this == SHIFT_OPEN; }
         public boolean cod() { return this == COD_READ || this == COD_CONFIRM; }
 
         public boolean courierTask() {
@@ -106,6 +108,25 @@ public final class StationReceivingScope {
         if (operation == null || !operation.courierTask() || access == null || !valid(access.sessionId())
                 || !valid(access.requestId()) || access.securityVersion() < 1) throw new ScopeChanged();
         return new StationReceivingScope(operation, environment, account(access, resource), site, station);
+    }
+
+    public static StationReceivingScope shift(Operation operation, String environment, CourierSites.Access access,
+                                               Object resource, UUID site, Station station) {
+        boolean admitted = switch (access) {
+            case LinehaulHandover.OpsAccess manager -> operation == Operation.SHIFT_ASSIGN
+                    && valid(manager.sessionId()) && valid(manager.requestId()) && manager.securityVersion() > 0;
+            case RemittanceStations.Actor cashier -> operation == Operation.SHIFT_OPEN && cashier.cashier()
+                    && valid(cashier.sessionId()) && valid(cashier.requestId()) && cashier.securityVersion() > 0;
+            default -> false;
+        };
+        if (!"TEST".equals(environment) || !admitted) throw new ScopeChanged();
+        return new StationReceivingScope(operation, environment, account(access, resource), site, station);
+    }
+
+    public java.util.function.Consumer<Station> cashierTarget(UUID cashier, Station station) {
+        if (operation != Operation.SHIFT_ASSIGN || actor.equals(cashier)
+                || station == null || station.version() != version) throw new ScopeChanged();
+        return new StationReceivingScope(Operation.SHIFT_OPEN, environment, cashier, site, station)::requireUnchanged;
     }
 
     public static StationReceivingScope remittance(Operation operation, String environment,

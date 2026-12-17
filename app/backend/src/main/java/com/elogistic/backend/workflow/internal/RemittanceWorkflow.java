@@ -40,14 +40,24 @@ public final class RemittanceWorkflow {
     public <T> T cashier(String encoded, UUID request, UUID station, RemittanceAccess.Action action, Work<T> work) {
         if (action != RemittanceAccess.Action.CASHIER_HISTORY && action != RemittanceAccess.Action.COUNT
                 && action != RemittanceAccess.Action.CLOSE) throw denied();
-        return cashiers.execute(encoded, request, session -> join(new RemittanceStations.Actor() {
-            public UUID accountId() { return session.accountId(); }
-            public UUID sessionId() { return session.sessionId(); }
-            public long securityVersion() { return session.securityVersion(); }
-            public UUID requestId() { return session.requestId(); }
+        return cashiers.execute(encoded, request, session -> join(cashierActor(session), station, action, work));
+    }
+
+    static RemittanceStations.Actor cashierActor(CashierAdmission.Session session) {
+        // Capture only immutable identifiers inside admission. Every use still validates the
+        // live session and its physical transaction via requireCurrent, including at commit.
+        var account = session.accountId();
+        var sessionId = session.sessionId();
+        var version = session.securityVersion();
+        var request = session.requestId();
+        return new RemittanceStations.Actor() {
+            public UUID accountId() { return account; }
+            public UUID sessionId() { return sessionId; }
+            public long securityVersion() { return version; }
+            public UUID requestId() { return request; }
             public boolean cashier() { return true; }
             public void requireCurrent(Object resource) { session.requireCurrent(resource); }
-        }, station, action, work));
+        };
     }
 
     private <T> T join(RemittanceStations.Actor actor, UUID station, RemittanceAccess.Action action, Work<T> work) {

@@ -28,14 +28,14 @@ public final class RemittanceWorkforceFixture {
 
     public static void verify(DataSource source, StaffAdministration admin, InvitationProtection protection,
                               UUID request, UUID station, RemittanceIssuerFixture.Scenario scenario) throws Exception {
-        run(source, admin, protection, request, station, Objects.requireNonNull(scenario), false);
+        run(source, admin, protection, request, station, Objects.requireNonNull(scenario), false, null);
     }
 
     /** Run separately from a Finance scenario. Owns only the isolated actors it creates. */
     public static void verifyCashierRevocation(DataSource source, StaffAdministration admin,
                                                 InvitationProtection protection, UUID request, UUID station)
             throws Exception {
-        run(source, admin, protection, request, station, session -> {}, true);
+        run(source, admin, protection, request, station, session -> {}, true, null);
     }
 
     /** Requires a fresh V91.1 --task-c --remittance --shift profile. No Finance writes. */
@@ -118,28 +118,41 @@ public final class RemittanceWorkforceFixture {
         });
     }
 
+    public static void verifyShift(DataSource source, StaffAdministration admin,
+            InvitationProtection protection, UUID request, UUID station,
+            RemittanceIssuerFixture.ShiftScenario scenario) throws Exception {
+        run(source, admin, protection, request, station, null, false, Objects.requireNonNull(scenario));
+    }
+
     private static void run(DataSource source, StaffAdministration admin, InvitationProtection protection,
                             UUID request, UUID station, RemittanceIssuerFixture.Scenario scenario,
-                            boolean race) throws Exception {
+                            boolean race, RemittanceIssuerFixture.ShiftScenario shift) throws Exception {
         var jdbc = new JdbcTemplate(source);
         requireTaskC(source, admin, request);
         var invitations = new JdbcWorkforceCommands(source, admin, protection, () -> true);
-        var commands = JdbcWorkforceCommands.forRemittance(source, admin, protection);
-        var assignments = JdbcWorkforceSiteAssignments.forRemittance(source);
+        var commands = shift == null ? JdbcWorkforceCommands.forRemittance(source, admin, protection)
+                : JdbcWorkforceCommands.forCashierShift(source, admin, protection);
+        var assignments = shift == null ? JdbcWorkforceSiteAssignments.forRemittance(source)
+                : JdbcWorkforceSiteAssignments.forCashierShift(source);
         String nativeEmail = "courier-" + randomUUID() + "@example.invalid";
         String staffEmail = "cashier-" + randomUUID() + "@example.invalid";
         String nativePassword = PostgresTestcontainersSupport.password();
         String staffPassword = PostgresTestcontainersSupport.password();
         var courier = activate(source, protection, invitations, request, nativeEmail, nativePassword, WorkforceCommands.Purpose.COURIER);
         var cashier = activate(source, protection, invitations, request, staffEmail, staffPassword, WorkforceCommands.Purpose.FINANCE);
+        String managerEmail = "manager-" + randomUUID() + "@example.invalid";
+        String managerPassword = PostgresTestcontainersSupport.password();
+        var manager = shift == null ? null : activate(source, protection, invitations, request, managerEmail,
+                managerPassword, WorkforceCommands.Purpose.OPERATIONS);
         var grants = new ArrayList<Grant>();
         var start = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var end = start.plusSeconds(300);
         try {
-            for (var actor : List.of(courier, cashier)) {
+            for (var actor : manager == null ? List.of(courier, cashier) : List.of(courier, cashier, manager)) {
                 long version = 2;
                 var permissions = actor.equals(courier)
                         ? List.of("SITE_READ", "COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT")
+                        : actor.equals(manager) ? List.of("SITE_READ", "COD_CASHIER_ASSIGN")
                         : List.of("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE");
                 for (String permission : permissions) {
                     var input = new WorkforceCommands.ScopeMutation(actor, version, "GRANT_SITE", station,
@@ -157,6 +170,13 @@ public final class RemittanceWorkforceFixture {
                  var f = login(source, IdentitySessionStorage.FINANCE, staffEmail, staffPassword)) {
                 if (!courier.equals(n.access().accountId()) || !cashier.equals(f.access().accountId()))
                     throw new IllegalStateException("ACTOR_MISMATCH");
+                if (shift != null) {
+                    try (var ops = login(source, IdentitySessionStorage.OPS, managerEmail, managerPassword)) {
+                        assertEquals(manager, ops.access().accountId());
+                        RemittanceIssuerFixture.verifyShift(source, ops.access(), f.access(), station, shift);
+                    }
+                    return;
+                }
                 if (!race) {
                     RemittanceIssuerFixture.verify(source, n.access(), f.access(), station, scenario);
                     return;
@@ -207,10 +227,10 @@ public final class RemittanceWorkforceFixture {
             }
             if (!failures.isEmpty() || !Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT NOT EXISTS (SELECT FROM dispatch.operational_site_assignment
-                        WHERE account_id IN (?,?) AND state='ACTIVE')
+                        WHERE account_id IN (?,?,?) AND state='ACTIVE')
                        AND NOT EXISTS (SELECT FROM identity.auth_session
-                        WHERE account_id IN (?,?) AND revoked_at IS NULL)
-                    """, Boolean.class, courier, cashier, courier, cashier)))
+                        WHERE account_id IN (?,?,?) AND revoked_at IS NULL)
+                    """, Boolean.class, courier, cashier, manager, courier, cashier, manager)))
                 throw new IllegalStateException("FIN03_FIXTURE_CLEANUP_FAILED");
         }
     }

@@ -1,0 +1,147 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import com.elogistic.backend.identity.api.finance.CashierShiftPeople;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** One synthetic cohort. Never a Spring bean or a durable Workforce source. */
+public final class IsolatedCashierShiftPeople implements CashierShiftPeople {
+    public enum Role { R19, R23 }
+    public record Membership(UUID id, long revision, UUID account, UUID station, Role role,
+                             Instant from, Instant until, boolean revoked) {
+        public Membership {
+            if (!valid(id) || !valid(account) || !valid(station) || role == null || revision < 1
+                    || from == null || until == null || !from.isBefore(until)
+                    || from.equals(Instant.MIN) || until.equals(Instant.MAX)) throw denied();
+        }
+    }
+    private record Binding(UUID person, Membership member, long security) {}
+    private final Map<UUID, UUID> people = new HashMap<>();
+    private final Map<UUID, List<Membership>> history = new HashMap<>();
+    private final ReentrantLock lock = new ReentrantLock();
+    private final DataSource source;
+    private final JdbcTemplate jdbc;
+
+    public IsolatedCashierShiftPeople(DataSource source) {
+        this.source = Objects.requireNonNull(source);
+        jdbc = new JdbcTemplate(source);
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT current_database() ~ '^argopost_admin_uat_[a-f0-9]{12}$'
+                AND current_user ~ '^runtime_[a-f0-9]{32}$'
+                AND identity.local_staff_environment_matches('TEST')
+                """, Boolean.class))) throw denied();
+    }
+
+    /** Only the owning fixture supplies opaque references. A rejected append has no side effects. */
+    public void append(UUID person, Membership next) {
+        if (!valid(person) || next == null || !lock.tryLock()) throw denied();
+        try {
+            var prior = history.getOrDefault(next.id(), List.of());
+            if (next.revision() != prior.size() + 1L
+                    || !person.equals(people.getOrDefault(next.account(), person))) throw denied();
+            if (!prior.isEmpty()) {
+                var last = prior.getLast();
+                if (last.revoked() || !last.account().equals(next.account())
+                        || !last.station().equals(next.station()) || last.role() != next.role()) throw denied();
+            } else if (next.revoked()) throw denied();
+            people.putIfAbsent(next.account(), person);
+            history.computeIfAbsent(next.id(), ignored -> new ArrayList<>()).add(next);
+        } finally { lock.unlock(); }
+    }
+
+    @Override public <T> T manager(UUID manager, UUID station, UUID cashier, Function<Proof,T> work) {
+        if (!valid(manager) || manager.equals(cashier)) throw denied();
+        return bind(manager, station, cashier, work);
+    }
+
+    @Override public <T> T cashier(UUID cashier, UUID station, Function<Proof,T> work) {
+        return bind(null, station, cashier, work);
+    }
+
+    private <T> T bind(UUID manager, UUID station, UUID cashier, Function<Proof,T> work) {
+        if (!valid(station) || !valid(cashier) || !(TransactionSynchronizationManager.getResource(source)
+                instanceof ConnectionHolder holder) || !TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                || !TransactionSynchronizationManager.isSynchronizationActive() || !lock.tryLock()) throw denied();
+        boolean registered = false;
+        try {
+            var target = current(cashier, station, Role.R23);
+            var actor = manager == null ? null : current(manager, station, Role.R19);
+            if (actor != null && actor.person().equals(target.person())) throw denied();
+            final class Guard implements Proof, TransactionSynchronization {
+                boolean live = true;
+                List<UUID> checked;
+                private void verify() {
+                    if (!lock.isHeldByCurrentThread() || holder.isRollbackOnly()
+                            || TransactionSynchronizationManager.getResource(source) != holder
+                            || !target.equals(current(cashier, station, Role.R23))
+                            || actor != null && !actor.equals(current(manager, station, Role.R19))) throw denied();
+                }
+                public Object resource() {
+                    if (!live) throw denied();
+                    verify();
+                    return holder;
+                }
+                public void requireDistinct(List<UUID> actors) {
+                    resource();
+                    var snapshot = List.copyOf(actors);
+                    if (checked != null && !checked.equals(snapshot)) throw denied();
+                    for (var account : snapshot) {
+                        var prior = people.get(account);
+                        if (prior == null || prior.equals(target.person()) ||
+                                history.values().stream().noneMatch(rows -> {
+                                    var row = rows.getFirst();
+                                    return row.account().equals(account) && row.station().equals(station)
+                                            && row.role() == Role.R19;
+                                })) throw denied();
+                    }
+                    checked = snapshot;
+                }
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly || checked == null) throw denied();
+                    verify();
+                }
+                @Override public void afterCompletion(int status) { lock.unlock(); }
+            }
+            var guard = new Guard();
+            TransactionSynchronizationManager.registerSynchronization(guard);
+            registered = true;
+            try { return work.apply(guard); }
+            finally { guard.live = false; }
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        } finally { if (!registered) lock.unlock(); }
+    }
+
+    private Binding current(UUID account, UUID station, Role role) {
+        var instant = jdbc.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class).toInstant();
+        Membership active = null;
+        for (var rows : history.values()) {
+            var member = rows.getLast();
+            if (!member.account().equals(account) || !member.station().equals(station) || member.revoked()
+                    || instant.isBefore(member.from()) || !instant.isBefore(member.until())) continue;
+            if (active != null || member.role() != role) throw denied();
+            active = member;
+        }
+        if (active == null || !valid(people.get(account))) throw denied();
+        var versions = jdbc.query("""
+                SELECT a.auth_version FROM identity.user_account a WHERE a.id=?
+                AND CASE WHEN ? THEN identity.operations_staff_eligible(a.id)
+                         ELSE identity.finance_staff_eligible(a.id) END
+                FOR SHARE OF a NOWAIT
+                """, (row, n) -> row.getLong(1), account, role == Role.R19);
+        if (versions.size() != 1 || versions.getFirst() < 1) throw denied();
+        return new Binding(people.get(account), active, versions.getFirst());
+    }
+
+    private static boolean valid(UUID id) { return id != null && !id.equals(new UUID(0,0)); }
+    private static SecurityException denied() { return new SecurityException("SHIFT_MEMBERSHIP_REQUIRED"); }
+}
