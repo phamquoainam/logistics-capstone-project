@@ -1,5 +1,6 @@
 import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
 import React, { useRef, useState } from 'react';
+import { CourierRemittanceSelectionPanel } from '../delivery/CourierRemittanceSelectionPanel';
 import { CourierDeliveryAssignmentsPanel } from '../delivery/CourierDeliveryAssignmentsPanel';
 import { CourierPickupPanel, PickupTeamPanel } from '../pickup/CourierPickupPanel';
 import type { CourierPickupService } from '../pickup/courierPickupService';
@@ -30,12 +31,14 @@ interface HomeScreenProps {
 }
 
 export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments, pickup, deliveryRelease, deliveryCompletion }: HomeScreenProps) {
-  const [pickupScope, setPickupScope] = useState<string | null>(null);
-  const scope = pickup && subject && sites.some(site => site.type === 'STATION')
+  const [taskScope, setTaskScope] = useState<string | null>(null);
+  const selection = deliveryAssignments?.canSelectRemittance;
+  const scope = (pickup || selection) && subject && sites.some(site => site.type === 'STATION')
     ? JSON.stringify([subject.accountId, subject.securityVersion, sites.map(site => [site.id, site.version]).sort()])
     : null;
-  const taking = scope !== null && pickup?.showPersonal && pickupScope === scope;
-  const viewingTeam = scope !== null && pickup?.showTeam && pickupScope === 'team:' + scope;
+  const choosing = scope !== null && selection && taskScope === 'fund:' + scope;
+  const taking = scope !== null && pickup?.showPersonal && taskScope === scope;
+  const viewingTeam = scope !== null && pickup?.showTeam && taskScope === 'team:' + scope;
   const [refreshSequence, setRefreshSequence] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -100,20 +103,24 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
           </View>
         ) : null}
 
-        {scope && <View style={styles.tasks}>
+        {scope && <View style={[styles.tasks, selection && styles.wrapTasks]}>
           {[{ label: 'Giao hàng', value: null },
             ...(pickup?.showPersonal ? [{ label: 'Lấy hàng', value: scope }] : []),
+            ...(selection ? [{ label: 'Nộp quỹ', value: 'fund:' + scope }] : []),
             ...(pickup?.showTeam ? [{ label: 'Đội lấy hàng', value: 'team:' + scope }] : []),
           ].map(({ label, value }) => {
-            const selected = value === (taking || viewingTeam ? pickupScope : null);
+            const selected = value === (taking || viewingTeam || choosing ? taskScope : null);
             return <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected }}
-              onPress={() => setPickupScope(value)}
-              style={[styles.task, selected && styles.selectedTask]}>
+              onPress={() => setTaskScope(value)}
+              style={[styles.task, selection && styles.fundTask, selected && styles.selectedTask]}>
               <Text style={[styles.refreshText, selected && styles.selectedText]}>{label}</Text>
             </Pressable>;
           })}
         </View>}
-        {viewingTeam && pickup ? (
+        {choosing && subject && deliveryAssignments ? (
+          !refreshing && !errorMessage && <CourierRemittanceSelectionPanel key={scope} sites={sites}
+            service={deliveryAssignments} courierId={subject.accountId} />
+        ) : viewingTeam && pickup ? (
           !refreshing && !errorMessage && <PickupTeamPanel key={scope} service={pickup} sites={sites} />
         ) : taking && pickup ? (
           !refreshing && !errorMessage && <CourierPickupPanel key={scope} service={pickup} sites={sites} />
@@ -150,6 +157,8 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
 
 const styles = StyleSheet.create({
   tasks: { flexDirection: 'row', backgroundColor: courierTheme.colors.surface, borderRadius: 10 },
+  wrapTasks: { flexWrap: 'wrap' },
+  fundTask: { flexBasis: '45%', flexGrow: 1 },
   task: { flex: 1, minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', alignItems: 'center',
     padding: 8, borderRadius: 10, borderBottomWidth: 3, borderBottomColor: 'transparent' },
   selectedTask: { backgroundColor: courierTheme.colors.action, borderBottomColor: courierTheme.colors.brandOrange },

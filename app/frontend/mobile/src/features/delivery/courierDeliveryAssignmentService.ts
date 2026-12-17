@@ -4,6 +4,7 @@ import type { CourierDeliveryLoad, CourierDeliveryPage } from './courierDelivery
 import { matchesCodDetail, originalCodRequest, parseCourierCodDetail, type CourierCodLookup } from './courierCodCollection';
 import type { FailureObservation } from './courierFailureObservation';
 import { failureEnvelope, type FailureCommand, type FailureResult } from './courierFailureReport';
+import type { SelectionQuery } from './courierRemittanceSelection';
 import type { CodPartition, CodReceiptStore } from './courierCodReceiptStore';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
@@ -85,6 +86,35 @@ export class CourierDeliveryAssignmentService {
       requireCurrent();
       return operation(token, requireCurrent);
     }, () => [{ courierId, siteId }]);
+  }
+
+  get canSelectRemittance() { return !!this.api.remittanceSelection; }
+
+  // A cursor belongs to one authenticated selection. A refresh must start a new selection.
+  remittancePages(courierId: string, stationId: string) {
+    const load = this.api.remittanceSelection;
+    if (!load) throw new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
+    const current = this.codGuard(courierId, stationId);
+    let firstToken: string | undefined;
+    let invalidated = false;
+    return async (query: SelectionQuery, active: () => boolean) => {
+      try {
+        return await this.withCodScope(courierId, stationId, async token => {
+          current();
+          firstToken ??= token;
+          if (invalidated || token !== firstToken || !active())
+            throw new CourierApiError({ status: 403, code: 'REMITTANCE_CONTEXT_CHANGED' });
+          const page = await load(token, stationId, query);
+          current();
+          if (!active()) throw new CourierApiError({ status: 403, code: 'REMITTANCE_CONTEXT_CHANGED' });
+          return page;
+        });
+      } catch (error) {
+        invalidated = true;
+        firstToken = undefined;
+        throw error;
+      }
+    };
   }
 
   // Session memory only. Neither an uncertain failure nor a matched one may become a second report.
