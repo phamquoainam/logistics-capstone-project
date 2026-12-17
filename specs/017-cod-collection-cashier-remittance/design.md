@@ -419,6 +419,31 @@ Theo [quyền tại trạm](spec.md#fin03-workforce), workflow chọn thao tác 
 Tra biên nhận kiểm đếm qua `recoverCount` đòi hỏi quyền tra lịch sử của đúng Cashier, khóa xác nhận riêng, đề nghị nộp gốc, phiên bản ca và phân công, Station, Courier và tập khoản Finance đã chốt. Đối chiếu từng khoản theo phiên bản chính sách, số đếm và số tờ. Đổi cơ cấu mệnh giá dù cùng tổng, thiếu hoặc trùng dòng đều bị từ chối. Đảo thứ tự các dòng không thay đổi nội dung. Kết quả nội bộ chỉ là định danh biên nhận đã tồn tại. Khi chưa xác minh được, giữ trạng thái cần đối chiếu và không ghi lại giao dịch.
 
 <a id="fin03-courier-preview"></a>
+<a id="fin03-courier-admission"></a>
+
+**Kiểm tra trước khi nộp.** Trong SOURCE/TEST, [Finance](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcRemittancePostings.java)
+gọi `reviewVerified` dưới `Action.SUBMIT` do Workforce cấp. Cùng giao dịch
+READ_COMMITTED, cùng kết nối và luồng thực thi, kiểm quyền đọc và nộp của Courier,
+khóa ca, xác minh lần mở ca độc lập, rồi đối chiếu lại từng khoản đã chọn.
+Chỉ khi tất cả đều đạt mới trả `SubmissionReview` gồm hai phần tách biệt.
+
+- `selection` giữ nguyên hợp đồng số tiền và phiên bản từng khoản.
+- `admission` gắn `cashierOpened` và `submitAuthorized` với chính xác
+  `courierId`, `stationId`, `shiftId`, `shiftVersion`, `shiftAssignmentId`
+  và `shiftAssignmentVersion` của lần đọc đó. [Mobile](https://github.com/phamquoainam/logistics-capstone-project/blob/b064de0bdaa4b9751e7980ba2b0545d72f121b74/app/frontend/mobile/src/features/delivery/courierRemittanceReview.ts)
+  dùng `recheckCourierRemittance(review, admission, selection)` trước khi chốt lệnh.
+  Không ghi hai cờ vào khóa, nội dung lệnh, khai báo hoặc biên nhận.
+
+Nguồn `OpeningSource` chỉ do Finance ghép dưới khóa ca. Yêu cầu chứng từ OPEN
+đúng ca, phiên bản phân công, trạm, người mở, thời điểm và mã kiểm toán. Nguồn
+phải kiểm lịch sử người phân công, danh tính và hiệu lực đến commit. Thiếu nguồn,
+kể cả khi V96 có dòng chưa đóng, chặn xem khoản để nộp, nộp mới, mở phiếu đếm
+và kiểm đếm. Khi ghi, kiểm lại độc lập ở máy chủ. Khi mất phản hồi, tra khóa gốc
+với quyền đọc hiện hành, kể cả khi ca đã đóng. Không phát lại lệnh mới.
+
+Bằng chứng mở ca trong kiểm thử là fixture. Vẫn cần nguồn OPEN và Identity
+đã xác minh trước khi tích hợp thật. Không bật endpoint, bean hoặc quyền mới.
+
 **Courier kiểm tra các khoản đã chọn trước khi nộp.** Trong TEST cô lập, workflow
 gọi `JdbcRemittancePostings.previewVerified` với quyền đọc của Courier tại trạm
 nộp. Truyền định danh Courier từ phiên, trạm, tham chiếu ca và phân công ca có

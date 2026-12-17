@@ -80,7 +80,22 @@ public final class RemittancePostingPostgresCases {
                 }
             });
         };
-        var writes = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1");
+        // The opening is a distinct test proof, never inferred from the legacy unclosed row.
+        var legacy = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1");
+        var active = new AtomicBoolean(true);
+        var audit = randomUUID();
+        var writes = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1", (resource, env, locked) -> {
+            assertSame(resource, TransactionSynchronizationManager.getResource(source));
+            assertEquals("TEST", env);
+            if (!active.get()) return null;
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean read) {
+                    if (!active.get()) throw new SecurityException();
+                }
+            });
+            return new JdbcRemittancePostings.Opening(new Reference(shift, 1), new Reference(desk, 1),
+                    station, cashier, locked.start(), audit);
+        });
         var selection = new Selection(courier, station, shift, 1, desk, 1,
                 List.of(new Due(x, 4, 100001), new Due(y, 4, 125000)));
         var amounts = List.of(new Declaration(x, 100001), new Declaration(y, 125000));
@@ -88,7 +103,39 @@ public final class RemittancePostingPostgresCases {
         previewTx.setReadOnly(true);
         var shiftRef = new Reference(shift, 1);
         var assignmentRef = new Reference(desk, 1);
+        assertThrows(IllegalStateException.class, () -> previewTx.execute(s ->
+                legacy.review(grants, issued, courier, station, shiftRef, assignmentRef, List.of(x))));
+        for (int mismatch = 0; mismatch < 6; mismatch++) {
+            int change = mismatch;
+            var wrong = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1", (resource, env, locked) ->
+                    new JdbcRemittancePostings.Opening(change == 0 ? new Reference(shift, 2) : shiftRef,
+                            change == 1 ? new Reference(desk, 2) : assignmentRef, change == 2 ? randomUUID() : station,
+                            change == 3 ? randomUUID() : cashier, change == 4 ? locked.end() : locked.start(),
+                            change == 5 ? null : audit));
+            assertThrows(IllegalStateException.class, () -> previewTx.execute(s ->
+                    wrong.review(grants, issued, courier, station, shiftRef, assignmentRef, List.of(x))));
+        }
+        var review = previewTx.execute(s ->
+                writes.review(grants, issued, courier, station, shiftRef, assignmentRef, List.of(y, x)));
+        assertEquals(selection, review.selection());
+        assertEquals(new JdbcRemittancePostings.SubmissionAdmission(courier, station, shift, 1, desk, 1,
+                true, true), review.admission());
+        assertFalse(review.toString().contains(courier.toString()));
+        assertThrows(SecurityException.class, () -> previewTx.executeWithoutResult(s -> {
+            assertEquals(review, writes.review(grants, issued, courier, station, shiftRef, assignmentRef, List.of(x, y)));
+            active.set(false);
+        }));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                writes.submit(grants, issued, courier, key, review.selection(), amounts)));
+        active.set(true);
+        assertThrows(SecurityException.class, () -> previewTx.executeWithoutResult(s -> {
+            assertEquals(review, writes.review(grants, issued, courier, station, shiftRef, assignmentRef, List.of(x, y)));
+            denied.set(true);
+        }));
+        denied.set(false);
         readOnly.set(true);
+        assertThrows(SecurityException.class, () -> previewTx.execute(s ->
+                writes.review(grants, issued, courier, station, shiftRef, assignmentRef, List.of(y, x))));
         assertEquals(selection, previewTx.execute(s ->
                 writes.preview(grants, issued, courier, station, shiftRef, assignmentRef, List.of(y, x))));
         assertThrows(SecurityException.class, () -> previewTx.execute(s ->
@@ -136,6 +183,7 @@ public final class RemittancePostingPostgresCases {
         assertEquals(List.of(new Due(z, 4, 5000)), previewTx.execute(s ->
                 writes.preview(grants, issued, courier, station, shiftRef, assignmentRef, List.of(z))).items());
         readOnly.set(true);
+        assertEquals(request, tx.execute(s -> legacy.submit(grants, issued, courier, key, selection, amounts.reversed())));
         assertEquals(request, tx.execute(s -> writes.submit(grants, issued, courier, key, selection, amounts.reversed())));
         assertThrows(IllegalArgumentException.class, () -> tx.execute(s ->
                 writes.submit(grants, issued, courier, key, selection,
@@ -151,6 +199,10 @@ public final class RemittancePostingPostgresCases {
         var excess = new Observed(y, 134000, List.of(new NoteCount(2000, 2), new NoteCount(10000, 1),
                 new NoteCount(20000, 1), new NoteCount(100000, 1)));
         var counted = List.of(shortLine, excess);
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                legacy.count(grants, issued, cashier, station, request, countKey, counted)));
+        assertThrows(IllegalStateException.class, () -> previewTx.execute(s ->
+                legacy.pendingCount(grants, cashier, station, request)));
         var readTx = new TransactionTemplate(new DataSourceTransactionManager(source));
         readTx.setReadOnly(true);
         readOnly.set(true);

@@ -9,6 +9,7 @@ import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Outstanding;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Scope;
 import com.elogistic.backend.finance.internal.domain.CashierDenominations;
+import com.elogistic.backend.finance.internal.domain.CashierShift;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Balance;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
@@ -36,6 +37,33 @@ final class JdbcRemittancePostings {
         Recorded requireOriginal(Object resource, UUID courier, UUID collection);
     }
 
+    /**
+     * Finance-owned lookup under the shift lock. Resolve an explicit OPEN by the assigned
+     * Cashier and verify all assigning identities. Keep private guards through commit.
+     * No derivation from closed=false, caller flags or a previously returned admission.
+     */
+    @FunctionalInterface
+    interface OpeningSource {
+        Opening requireCurrent(Object resource, String environment, CashierShift locked);
+    }
+
+    record Opening(Reference shift, Reference assignment, UUID stationId, UUID openedBy,
+                   Instant openedAt, UUID auditId) {
+        @Override public String toString() { return "CashierOpening[redacted]"; }
+    }
+
+    /** Positive read only. Never accepted as a command or persisted in Selection. */
+    record SubmissionAdmission(UUID courierId, UUID stationId, UUID shiftId, long shiftVersion,
+                               UUID shiftAssignmentId, long shiftAssignmentVersion,
+                               boolean cashierOpened, boolean submitAuthorized) {
+        @Override public String toString() { return "SubmissionAdmission[redacted]"; }
+    }
+
+    record SubmissionReview(Selection selection, SubmissionAdmission admission) {
+        @Override public String toString() { return "SubmissionReview[redacted]"; }
+    }
+
+    private final OpeningSource openings;
     private final DataSource source;
     private final String environment;
     private final JdbcTemplate jdbc;
@@ -45,6 +73,11 @@ final class JdbcRemittancePostings {
     private final String policy;
 
     JdbcRemittancePostings(DataSource source, String environment, String policy) {
+        this(source, environment, policy, (resource, env, locked) -> { throw unavailable(); });
+    }
+
+    JdbcRemittancePostings(DataSource source, String environment, String policy, OpeningSource openings) {
+        this.openings = java.util.Objects.requireNonNull(openings);
         this.denominations = CashierDenominations.require(environment, policy);
         this.policy = policy;
         this.source = source;
@@ -55,14 +88,54 @@ final class JdbcRemittancePostings {
         this.originals = new JdbcRemittanceRequests(source, environment);
     }
 
+    private void requireOpened(CodTransaction tx, CashierShift locked) {
+        var opening = openings.requireCurrent(tx.requireCurrent(), environment, locked);
+        tx.requireCurrent();
+        if (opening == null || !locked.open() || !locked.shift().equals(opening.shift())
+                || !locked.assignment().equals(opening.assignment())
+                || !locked.stationId().equals(opening.stationId()) || !locked.cashierId().equals(opening.openedBy())
+                || opening.openedAt() == null || opening.openedAt().isBefore(locked.start())
+                || !opening.openedAt().isBefore(locked.end()) || opening.openedAt().isAfter(now())
+                || opening.auditId() == null || new UUID(0, 0).equals(opening.auditId())) throw unavailable();
+    }
+
     /** Caller selects IDs only. Finance derives every amount and version from the locked sources. */
     Selection previewVerified(RemittanceAccess access, RemittanceDeliveryEvidence orders, UUID courier,
                               UUID station, Reference shift, Reference assignment, List<UUID> collections) {
-        return preview(access, (resource, owner, collection) -> {
+        return preview(access, originals(access, orders, courier, station), courier, station, shift, assignment, collections);
+    }
+
+    private CollectionProof originals(RemittanceAccess access, RemittanceDeliveryEvidence orders, UUID courier, UUID station) {
+        return (resource, owner, collection) -> {
             if (!courier.equals(owner)) throw unavailable();
             return new JdbcOriginalCodReceipts(source, environment).remittance(resource, owner, collection,
                     () -> Action.COURIER_HISTORY.requireScope(resource, access, courier, station), orders);
-        }, courier, station, shift, assignment, collections);
+        };
+    }
+
+    /** Called under SUBMIT admission in a fresh read, independently of the later write. */
+    SubmissionReview reviewVerified(RemittanceAccess access, RemittanceDeliveryEvidence orders, UUID courier,
+                                    UUID station, Reference shift, Reference assignment, List<UUID> collections) {
+        return review(access, originals(access, orders, courier, station), courier, station, shift, assignment, collections);
+    }
+
+    SubmissionReview review(RemittanceAccess access, CollectionProof proof, UUID courier, UUID station,
+                            Reference shift, Reference assignment, List<UUID> collections) {
+        var tx = new CodTransaction(source, false);
+        var holder = tx.requireCurrent();
+        try {
+            Action.SUBMIT.requireScope(holder, access, courier, station);
+            tx.requireCurrent();
+            var fresh = preview(access, proof, courier, station, shift, assignment, collections);
+            Action.SUBMIT.requireScope(tx.requireCurrent(), access, courier, station);
+            tx.requireCurrent();
+            return new SubmissionReview(fresh, new SubmissionAdmission(fresh.courierId(), fresh.stationId(),
+                    fresh.shiftId(), fresh.shiftVersion(), fresh.shiftAssignmentId(), fresh.shiftAssignmentVersion(),
+                    true, true));
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
     }
 
     Selection preview(RemittanceAccess access, CollectionProof proof, UUID courier, UUID station,
@@ -71,6 +144,7 @@ final class JdbcRemittancePostings {
         var holder = tx.requireCurrent();
         try {
             var current = shifts.forCourierReview(access, courier, station, shift, assignment);
+            requireOpened(tx, current);
             var ids = lockIds(tx, courier, List.copyOf(collections), true);
             var balances = balances(tx, proof, courier, ids, null);
             var selected = CourierRemittanceReview.select(current, courier, now(), balances);
@@ -127,6 +201,7 @@ final class JdbcRemittancePostings {
             var shift = shifts.forSubmission(access, courier, reviewed);
             if (hasKey(tx, courier, key, false))
                 return originals.recover(access, key, reviewed, submitted);
+            requireOpened(tx, shift);
             var balances = lockCollections(tx, proof, reviewed, null);
             var lines = CourierRemittanceReview.recheck(reviewed, shift, courier, now(), balances, submitted);
             var request = UUID.randomUUID();
@@ -169,7 +244,7 @@ final class JdbcRemittancePostings {
             tx.requireCurrent();
             var lines = requestLines(cashier, station, request);
             var scope = lines.getFirst().scope();
-            shifts.forPreview(access, cashier, scope);
+            requireOpened(tx, shifts.forPreview(access, cashier, scope));
             // Re-read after waiting for the shift. Original amounts come only from Finance.
             if (!lines.equals(requestLines(cashier, station, request))) throw unavailable();
             var selection = selection(scope, lines);
@@ -205,6 +280,7 @@ final class JdbcRemittancePostings {
             var shift = shifts.forCount(access, cashier, scope, key);
             if (hasKey(tx, cashier, key, true))
                 return originals.recoverCount(access, cashier, key, request, selection, policy, observed);
+            requireOpened(tx, shift);
             var balances = lockCollections(tx, proof, selection, request);
             var expected = new ArrayList<Outstanding>();
             for (int i = 0; i < lines.size(); ++i) {
