@@ -87,6 +87,15 @@ public final class StationHandbackCommandPostgresCases {
         // The NEW key is safe to submit only through the explicit command. Lookup must never create a scan.
         assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) ->
                 history.recoverScan(tx, actor, scope, target, scanKey, binding, digest, original, courier)));
+        var scanReturned = new AtomicBoolean();
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) -> {
+            service.scan(tx, actor, scope, target, scanKey, new Evidence(original, courier, List.of(), retries),
+                    binding, one.barcode());
+            scanReturned.set(true);
+            return history.recoverScan(tx, actor, scope, target, scanKey, binding, digest, original, courier);
+        }));
+        assertTrue(scanReturned.get());
+        steps.courierStillHoldsBoth();
         var first = steps.scan(scanKey, one, one.barcode(), List.of());
         assertThrows(DataAccessException.class, () -> steps.recover(UUID.randomUUID(), first));
         assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) -> {
@@ -119,6 +128,26 @@ public final class StationHandbackCommandPostgresCases {
                 history.lookup(tx, actor, scope, target, key, shipment, ids, (access, k, record) -> {
                     throw new AssertionError("UNUSED key cannot issue a Station history proof");
                 })));
+        // A provisional receipt is available to the writer for its internal checks only.
+        var confirmationReturned = new AtomicBoolean();
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) -> {
+            service.confirm(tx, actor, scope, target, key, new Evidence(original, courier, scans, retries), ids, true);
+            confirmationReturned.set(true);
+            return history.recover(tx, actor, scope, target, key, ids, original, courier, scans);
+        }));
+        assertTrue(confirmationReturned.get());
+        steps.courierStillHoldsBoth();
+        confirmationReturned.set(false);
+        var failure = assertThrows(DataAccessException.class, () -> calls.execute((tx, actor, scope) -> {
+            service.confirm(tx, actor, scope, target, key, new Evidence(original, courier, scans, retries), ids, true);
+            confirmationReturned.set(true);
+            return history.lookup(tx, actor, scope, target, key, shipment, ids, (access, k, record) -> {
+                throw new AssertionError("A provisional receipt cannot issue a history proof");
+            });
+        }));
+        assertTrue(confirmationReturned.get());
+        assertTrue(failure.getMostSpecificCause().getMessage().contains("HANDBACK_COMMITTED_RECEIPT_REQUIRED"));
+        steps.courierStillHoldsBoth();
         var receipt = steps.confirm(key, scans, true, false);
         verifyLookup(data, calls, orders, target, key, shipment, ids, receipt);
         assertEquals(receipt, steps.confirm(key, scans.reversed(), true, false));

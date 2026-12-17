@@ -40,13 +40,18 @@ public final class JdbcStationHandbackRecovery {
                            List<Scan> persistedScans) {
         var facts = new JdbcStationHandbackJournal.Evidence(designated, courier, persistedScans);
         var selected = List.copyOf(scanIds);
-        return journal.with(resource, actor, scope, target, key, facts, selected, null, null, locked ->
-                StationHandbackReview.recover(scope, target, key, selected, locked, resource));
+        return journal.with(resource, actor, scope, target, key, facts, selected, null, null, locked -> {
+            locked.requireCommitted();
+            return StationHandbackReview.recover(scope, target, key, selected, locked, resource);
+        });
     }
 
     public Scan recoverScan(Object resource, OpsAccess actor, StationReceivingScope scope, Target target,
                             UUID key, Binding parcel, String digest, Designation designated, Committed courier) {
         var facts = new JdbcStationHandbackJournal.Evidence(designated, courier, List.of());
-        return journal.with(resource, actor, scope, target, key, facts, null, parcel, digest, locked -> locked.scan(key));
+        return journal.with(resource, actor, scope, target, key, facts, null, parcel, digest, locked -> {
+            locked.requireCommitted();
+            return locked.scan(key);
+        });
     }
 }

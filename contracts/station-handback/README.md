@@ -32,7 +32,7 @@ a Courier confirmation or a scan alone never changes custody.
 
 ## Closed interfaces for integration
 
-V95.1 through V95.8 are **isolated TEST migrations** only. Select the matching
+V95.1 through V95.9 are **isolated TEST migrations** only. Select the matching
 V91.1 owner profile described above for a fresh database. Both functions
 remain off the normal application path. The isolated path includes Courier confirmation,
 Station scans and a final Station receipt.
@@ -59,8 +59,8 @@ Station version through commit. Never reuse a callback past its scope.
 
 Use V95.1 (reader), V95.2 (command), V95.3 (stored fields),
 V95.4 (historical non-COD verification), V95.5 (Station scan), V95.6 (Station
-receipt), V95.7 (original Release proof) and V95.8 (Station history non-COD
-check) in order after V95. Both signatures
+receipt), V95.7 (original Release proof), V95.8 (Station history non-COD
+check) and V95.9 (prior transaction required) in order after V95. Both signatures
 are fixed. No shared target is enabled.
 
 In a single READ COMMITTED transaction, use the verified Courier actor, session,
@@ -315,10 +315,16 @@ on the same data source.
    reuses the existing locked receipt check. Only after RECORDED does it verify
    the consumed non-COD quote, owner, shipment snapshot, absence of a COD obligation
    and, for Business, the matching organization booking receipt.
-2. Bind the receipt to its movement and exact scan set. Only during the callback
+2. [V95.9](../../app/backend/src/test/resources/handback-migration/V95_9__station_history_committed_only.sql)
+   requires the persisted confirmation to predate the recovery transaction.
+   V95.6 stamps the receipt with the writer transaction start, even inside
+   a savepoint. If the timestamp is equal or later, retry only the read in a
+   fresh transaction. A transaction cannot prove its own uncommitted receipt.
+   The command still verifies its provisional write before commit.
+3. Bind the receipt to its movement and exact scan set. Only during the callback
    can Orders use the same transaction, clerk key and StationRecord to recover V93.
    Match every original parcel and its previous custody version to the movement.
-3. Recheck the persisted record and authority through commit. Return only the
+4. Recheck the persisted record and authority through commit. Return only the
    internal acknowledgement after commit. No lookup grants permission to write,
    retries the operation or needs a Courier key. An unused key, an unavailable
    source or a mismatch cannot produce an acknowledgement.
@@ -590,3 +596,30 @@ The clients logged out and PostgreSQL stopped. Log SHA-256
 The test still used [fixture input for the first failure](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7806843602).
 It did not restart the server or database, run the Web or Android flow, or
 enable any shared environment.
+
+### Committed receipt recovery
+
+[Business upgrade](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7807303207)
+with Orders eb7742a0 and Dispatcher and Courier 202664d6 reproduced the problem
+on V95.8. In one transaction confirm returned a provisional movement and lookup
+acknowledged it. Forced rollback left both parcels with the Courier. On this
+same shipment, outside the failed transaction, V95.9 migrated once and then
+zero times. The new lookup failed before invoking Orders. A later explicit
+confirmation succeeded. Business log SHA-256
+`1BD48588830872994B935186209EAF5738930F544903176027EE2DC157DEC34B`.
+
+A fresh Personal run used V95.9 plus the two recovery methods taking
+previously retained observations. [The joined cases](../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/StationHandbackCommandPostgresCases.java)
+first verified that the writer returned a result, then denied recovery inside
+that same transaction for the scan, the full receipt and the locator lookup.
+Both parcels stayed with the Courier after each rollback. An explicit retry
+with the original key committed one movement. Recovery from separate Station
+and Courier JVMs succeeded after transfer, then failed after the two Station
+grants and one Courier grant were revoked. Private PostgreSQL 18 stopped after
+each run. Personal log SHA-256
+`EC6150CD045DE5E04ADC33117823BA1D2F08C8AD7295B83A319E6543E7A6A669`.
+
+The time comparison is deliberately conservative. An equal timestamp or
+clock regression makes the prior result unavailable until a later read can
+demonstrate ordering. Never infer that the operation key is unused. These
+tests used the existing isolated token verifier and first failure fixture.

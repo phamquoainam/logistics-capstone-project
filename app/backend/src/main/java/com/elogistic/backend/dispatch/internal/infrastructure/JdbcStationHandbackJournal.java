@@ -190,6 +190,17 @@ final class JdbcStationHandbackJournal {
             return KeyState.RECORDED;
         }
 
+        // The normal command path also sees its own uncommitted result. These
+        // legacy recovery calls must only consume a prior transaction's evidence.
+        void requireCommitted() {
+            if (state() != KeyState.RECORDED) throw unavailable();
+            var field = parcel == null ? "confirmedAt" : "scannedAt";
+            var stamp = snapshot.get("result").get(field).asString();
+            if (!Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT ?::timestamptz < transaction_timestamp()", Boolean.class, stamp))) throw unavailable();
+            requireCurrent(request.tx().holder(), target, key);
+        }
+
         Instant observedAt() {
             if (state() != KeyState.VERIFIED_UNUSED) throw unavailable();
             return Instant.parse(snapshot.get("observedAt").asString());
