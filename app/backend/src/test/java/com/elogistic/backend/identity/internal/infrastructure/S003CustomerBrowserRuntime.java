@@ -487,6 +487,78 @@ final class S003CustomerBrowserRuntime {
             Map.of("email",email,"password",password,"originalReceiver",originalReceiver,"receiver",receiver,"receiverCode",receiverCode,
                 "tripId",trip,"complete",complete));
     }
+    /** Browser reads in the caller's isolated Business/Personal cohort. Never grants or extends a scope. */
+    @TestConfiguration(proxyBeanMethods = false)
+    @Import({Host.class, com.elogistic.backend.dispatch.internal.StationHandbackConfiguration.class,
+            StationHandbackHttp.class})
+    static class StationHandbackHost {
+        @Bean WebMvcConfigurer handbackPage() {
+            return new WebMvcConfigurer() {
+                @Override public void addViewControllers(ViewControllerRegistry routes) {
+                    routes.addViewController("/ops/handbacks").setViewName("forward:/index.html");
+                }
+            };
+        }
+    }
+
+    static void verifyStationHandback(DataSource source,
+            com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackQueue.Admission issuer,
+            com.elogistic.backend.orders.api.HandbackRequestReads orders, String email, String password,
+            UUID site, UUID confirmation, UUID shipment, java.time.Instant until) throws Exception {
+        assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+        assertTrue(java.time.Instant.now().isBefore(until));
+        var web = Path.of("../../app/frontend/web").toAbsolutePath().normalize();
+        assertTrue(Files.isRegularFile(web.resolve("dist-customer/index.html")));
+        var directory = Files.createTempDirectory(Path.of(Objects.requireNonNull(
+                System.getenv("TASK_C_PRIVATE_DIRECTORY"))), "station-handback-");
+        var input = directory.resolve("station-handback-private.json");
+        int port = freeLoopbackPort();
+        var origin = "https://127.0.0.1:" + port;
+        var storePassword = randomKey();
+        try (var smtp = new CustomerSmtpTestInbox(0, false, false, 250, null, 120000);
+             var control = new InboxControl(smtp, origin)) {
+            var cert = certificate(directory, storePassword);
+            var pin = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256")
+                    .digest(cert.getPublicKey().getEncoded()));
+            var settings = properties(web, directory, storePassword, origin, port, smtp.port());
+            settings.put("identity.operations.enabled", true);
+            settings.put("identity.operations.environment", "TEST");
+            settings.put("identity.staff.enabled", true);
+            settings.put("identity.staff.environment", "TEST");
+            settings.put("support.tickets.organization-enabled", false);
+            settings.put("shipping.pilot.station-handback-enabled", "true");
+            var env = new StandardServletEnvironment();
+            env.getPropertySources().remove("systemEnvironment");
+            env.getPropertySources().addFirst(new MapPropertySource("station-handback-test", settings));
+            env.setActiveProfiles("identity", "postgres", "customer", "test");
+            try (var ctx = new SpringApplicationBuilder(StationHandbackHost.class).environment(env)
+                    .logStartupInfo(false).initializers(context -> {
+                        var registry = context.getBeanFactory();
+                        registry.registerSingleton("dataSource", source);
+                        registry.registerSingleton("handbackRequestReads", orders);
+                        registry.registerSingleton("stationScopeIssuer", issuer);
+                    }).run()) {
+                assertNotNull(ctx.getBean(StationHandbackHttp.class));
+                assertNotNull(ctx.getBean(com.elogistic.backend.dispatch.api.StationHandbackInbox.class));
+                assertTrue(java.time.Instant.now().isBefore(until));
+                Files.writeString(input, JSON.writeValueAsString(Map.of("email", email, "password", password,
+                        "site", site, "confirmation", confirmation, "shipment", shipment)),
+                        StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+                node(web, directory, origin, control, pin, "playwright-station-handback-runtime.config.ts");
+                var result = JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
+                assertEquals("passed", result.get("status").asString());
+                assertEquals(1, result.get("passed").asInt());
+                assertEquals(0, result.get("failed").asInt());
+                assertEquals("LOGGED_OUT", Files.readString(directory.resolve("phase.txt")));
+                assertTrue(java.time.Instant.now().isBefore(until));
+            }
+        } finally {
+            try { Files.deleteIfExists(input); }
+            finally { Files.deleteIfExists(directory.resolve("server.p12")); }
+        }
+    }
+
+
     enum ExistingOpsPage {
         RECEIVING("receiving-existing-private.json", "playwright-linehaul-receiving-existing-runtime.config.ts"),
         FINAL_ELIGIBILITY("onward-final-private.json", "playwright-onward-final-existing-runtime.config.ts"),
