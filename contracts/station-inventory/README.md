@@ -56,11 +56,38 @@ receipt, custody, sorting, tracking or financial facts.
 | GET `/api/v1/ops/sites/{siteId}/inventory/{parcelId}` | No body/query | One inventory item |
 
 An item is exactly `{parcelId,shipmentId,barcode,holder,lastCustody}`.
-`holder` is `{siteId,stationCode}`; `lastCustody` is
-`{acceptanceId,scanId,occurredAt,provenance}` from the stored custody evidence.
+For counter intake, `holder` is `{siteId,stationCode}` and `lastCustody` stays
+`{acceptanceId,scanId,occurredAt,provenance}`. These are the original intake
+anchors. The holder reflects the current physical Site.
+
+### OPS-10 Pickup at the receiving Station
+
+[Approved disclosure](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7764785231)
+in isolated SOURCE/TEST only. With the existing Pickup Receiving configuration
+active, Inventory list, exact search and detail also admit V90 Station v2 rows
+at their original Station with a committed movement and no Courier holder.
+V89 enforces mutually exclusive origins. This uses only existing readable columns.
+For these parcels `lastCustody` contains exactly `{kind:"PICKUP",occurredAt}`.
+The timestamp is the original collection time. The UI labels it “Thời gian lấy
+hàng”. Never return proof, scan, actor or private receipt identifiers. Both
+existing exact grants are required. Sorting, Manifest and Transfer retain their
+previous source sets. This grants no eligibility or onward handling authority.
+
+[880e6204](https://github.com/phamquoainam/logistics-capstone-project/commit/880e6204a65ed283da94960e6a85427e735ce39c)
+passed the isolated PG18 V90 check with Edge over HTTPS and a packaged backend
+for fresh Personal and Business shipments of two parcels each. Before receipt
+both parcels were absent from inventory. After recovery of the lost confirmation
+response, both appeared with the collection timestamp. Exact barcode search and
+detail matched the list. Checked 390px document width, logout and zero active
+grants after revocation. Courier used an HTTPS test client. Android camera and
+integrated device acceptance remain open. Mixed-origin cursor coverage is at
+the component level. SHA256 of the local test log
+`A90FC4FFA1D1ADD87B6F58BB30C624F58646F38B51B0930A9B55CC717EAEB05C`.
+
+### Shared response constraints
+
 No Customer/Staff identity, contact, address, price, owner/Organization identity,
-preparation/sort/manifest field or command key is disclosed. The UI calls this
-the latest custody evidence, not the last global Tracking event.
+preparation/sort/manifest field or command key is disclosed.
 
 Fixed ascending parcel UUID order, filtering before pagination and exact filtered
 `total` in the same read transaction. `after` is only an ordering boundary, never
