@@ -1977,6 +1977,9 @@ REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
     'anExactLoadCannotSubstituteForTheClerksOriginalScanSelection',
     'changedHolderOrMissingCourierOrNonCodProofStopsBeforeStationWrite',
     'lostRightsAndExpiredViewsCannotSubmitEvenWithMatchingScans',
+    'scanIdsUsePostgresUuidOrderingBeforeLockingAndComparing',
+    'recordedTwoParcelSelectionRecoversInEitherOrderWithoutCurrentCustody',
+    'newReceiptCannotClaimATimeLaterThanItsPostgresTransaction',
     'receiptReadBackMustPreserveLockedScanTimeAndFollowObservation',
     'recoversOnlyTheOriginalHandbackWithoutRequiringLiveCourierPossession',
     'historicalConfirmationStillRequiresCurrentRightsAndTheExactStation',
@@ -2007,6 +2010,7 @@ REQUIRED[BASE + 'dispatch.internal.domain.StationHandbackTests'] = [
     'rejectsScansFromAnotherConfirmationClerkOrStationAndMissingOrRepeatedScans',
     'checksEachFailedItemWithoutDependingOnScanOrder',
     'recoveryChecksOriginalKeyParticipantsAndConfirmationWithoutRequiringCurrentPossession',
+    'aReceiptCannotDoubleAsItsOwnCustodyMovement',
     'historicalMovementMustBeNewAndIncrementEachReleasedVersionOnce',
     'equalParcelAndScanSetsCannotHideSwappedBindingsOrDuplicatedRows',
 ]
