@@ -325,3 +325,37 @@ giữ nguyên digest. PG18 đã kiểm trực tiếp cả bốn mã ngoài phạ
 đều bị từ chối 23514 trước khi tạo grant. Đã chạy lại đủ năm Action, tách
 COUNT và CLOSE, chặn sai resource, mất cờ và CSRF trước commit, đổi capability,
 revoke và replay. 0 ACTIVE, cụm thử đã dừng. SHA256 log `5593CF2C2060BF9C06F571213B5DE84EF8D08BC2237C0B8E9711E2D48982A409`.
+
+#### Fixture kiểm thử FIN-03 cho Nam
+
+Dùng [RemittanceWorkforceFixture](../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/RemittanceWorkforceFixture.java)
+và [RemittanceIssuerFixture](../../app/backend/src/test/java/com/elogistic/backend/identity/internal/web/RemittanceIssuerFixture.java)
+trong DB Task C mới do test sở hữu. Dùng đúng V91.1 tách riêng ở trên và V96.
+Chuẩn bị Staff TEST, SYSTEM IAM từ fixture quản trị, Station đang hoạt động có
+SITE_READ và LINEHAUL_RECEIVING, hàng đợi mời rỗng. Không cần tạo sẵn Courier,
+Cashier, grant hay token. Gọi từ ngoài transaction. Dùng cùng DataSource runtime
+với JdbcStaffAdministration, cùng requestId SYSTEM và protection của fixture.
+
+```java
+RemittanceWorkforceFixture.verify(source, admin, fixture.protection(), requestId, stationId, session -> {
+    var actor = session.execute(RemittanceAccess.Action.CASHIER_HISTORY, (cashier, access) -> {
+        var resource = TransactionSynchronizationManager.getResource(session.source());
+        RemittanceAccess.Action.CASHIER_HISTORY.requireScope(resource, access, cashier, session.station());
+        return cashier;
+    });
+    assertEquals(session.cashier(), actor);
+    assertNotEquals(session.courier(), actor);
+});
+```
+
+Trong callback, chuyển access cho Finance cùng actor, Station, ca và selection
+đúng operation. Không tạo transaction mới trong callback. Mỗi lần execute tạo
+request mới trên một trong hai phiên. COURIER_HISTORY và CASHIER_HISTORY dùng GET,
+SUBMIT, COUNT và CLOSE dùng POST. Mỗi lần ghi hoặc tra phải dùng đúng Action nội bộ.
+Phiên có login, JWT tách audience và CSRF của Finance. Request servlet mô phỏng.
+Chỉ dùng cho test. Sáu grant cùng hạn tối đa 300 giây, không tự gia hạn.
+Kết thúc kiểm tra thu hồi grant và xác minh cả hai phiên đã vô hiệu.
+
+PG18 đã gọi cả năm Action trên cùng Station. Gây rollback từ consumer,
+chặn proof đã thoát, giao dịch mới thành công. Còn 0 phiên và 0 grant ACTIVE
+của hai actor. PG đã dừng. SHA256 log `CD3BB2138DEDBC1BE097591AE9215B4F336FB35084B8EECF74C0BEC46E07B9C9`. Chưa ghi tiền hay xác nhận ca.
