@@ -1,15 +1,30 @@
 import type { AdminContext, Dashboard } from './data';
-import { adminModules, sectionState, snapshotState } from '../internal/navigation';
+import { adminModules, adminTabs, sectionState, snapshotState } from '../internal/navigation';
 import type { TabId } from '../internal/navigation';
 import { SourceState } from '../internal/InternalShell';
 
-export function DependencyView({ tab, report }: { tab: TabId; report: Dashboard }) {
-  const key = tab === 'merchant' ? 'MERCHANT' : tab === 'network' ? 'NETWORK' : 'PRIORITIES';
+export function DashboardTabs({ tabs, active, select }: {
+  tabs: ReturnType<typeof adminTabs>; active: string; select: (tab: TabId) => void;
+}) {
+  const selected = tabs.findIndex(t => t.id === active);
+  return <div className="iw-tabs" role="tablist" aria-label="Dashboard điều hành">
+    {tabs.map((item, index) => <button key={item.id} id={'admin-tab-' + item.id} type="button" role="tab"
+      aria-controls="admin-tab-panel" tabIndex={index === Math.max(selected, 0) ? 0 : -1}
+      aria-selected={index === selected} onClick={() => select(item.id)} onKeyDown={event => {
+        const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+        select(tabs[next].id);
+      }}>{item.title}</button>)}
+  </div>;
+}
+
+export function DependencyView({ tab, report }: { tab: 'merchant' | 'decisions'; report: Dashboard }) {
+  const key = tab === 'merchant' ? 'MERCHANT' : 'PRIORITIES';
   const content = tab === 'merchant'
     ? { title: 'Merchant Queue', reason: 'Chưa có nguồn hồ sơ SUBMITTED/UNDER_REVIEW/NEEDS_INFORMATION/APPROVED/REJECTED. Hồ sơ Draft và Organization được operator tạo không được tính thành hồ sơ xét duyệt.' }
-    : tab === 'network'
-      ? { title: 'Network & SLA', reason: 'Chưa có registry Station/Hub/Partner chính thức, service availability hoặc SLA policy có hiệu lực. SIM-DROP không được tính là mạng lưới vận hành thương mại.' }
-      : { title: 'Decisions', reason: 'Chưa có ApprovalTask, risk hold hoặc delegated approval queue canonical. Không có hành động tạo review task hay phê duyệt được mở từ quyền Dashboard READ.' };
+    : { title: 'Decisions', reason: 'Chưa có ApprovalTask, risk hold hoặc delegated approval queue canonical. Không có hành động tạo review task hay phê duyệt được mở từ quyền Dashboard READ.' };
   return <SourceState state={sectionState(true, report.sections.find(s => s.key === key))} title={content.title}>{content.reason}</SourceState>;
 }
 export function ModuleDependency({ id, allowed }: { id?: string; allowed: boolean }) {

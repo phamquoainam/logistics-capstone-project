@@ -664,3 +664,61 @@ test('organization audit opens the exact readonly source and malformed source li
   await expect(page.getByRole('button', { name: /Xác thực &/ })).toHaveCount(0);
   await page.goto(origin + '/admin/merchants/organizations?organizationId=' + org + '&actorId=' + member);await expect(page.getByRole('heading', { name: 'Đường dẫn tổ chức không hợp lệ', exact: true })).toBeVisible();expect(reads).toHaveLength(1);
 });
+
+for (const version of ['v1', 'v2']) {
+  for (const width of [390, 1280]) {
+    test(`Network overview ${version} at ${width}px reads scoped sites, filters and drops revoked details`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 860 });
+      const calls = await fixture(context);
+      if (version === 'v2') await networkV2(context);
+      const site = { id: '20000000-0000-4000-8000-000000000011', code: 'HUB-A', name: 'Trung tâm thử nghiệm',
+        type: 'HUB', state: 'ACTIVE', version: 2, locationText: 'Địa điểm A', areaCode: 'SIM-A',
+        timezone: 'Asia/Ho_Chi_Minh', capabilities: ['SITE_READ'], provenance: 'SIMULATION', outgoing: [] };
+      const queries: string[] = [];
+      let revoke = false;
+      await context.route(origin + '/api/v1/admin/carrier-sites**', route => {
+        const url = new URL(route.request().url());
+        expect(route.request().method()).toBe('GET');
+        if (url.pathname.endsWith('/' + site.id)) return revoke
+          ? route.fulfill({ status: 403, json: { code: 'ACCESS_DENIED' } })
+          : route.fulfill({ json: site });
+        queries.push(url.search);
+        return route.fulfill({ json: { items: [site], total: 1, page: 0, size: 20 } });
+      });
+      await page.goto(origin + '/admin?tab=network');
+      const panel = page.getByRole('tabpanel', { name: 'Network & SLA' });
+      await expect(panel.getByRole('button', { name: 'Xem HUB-A' })).toBeVisible();
+      await expect(panel.getByText(/mô phỏng/i).first()).toBeVisible();
+      await expect(panel.locator('[data-state="UNAVAILABLE"]')).toContainText('Chưa có chính sách SLA');
+      await expect(panel.getByRole('button', { name: 'Hôm nay' })).toHaveCount(0);
+      await expect(panel.getByRole('region', { name: 'Cấu hình và lịch sử mạng lưới' })).toHaveCount(0);
+      await expect(panel.getByRole('link', { name: 'Mở danh mục mạng lưới' })).toHaveAttribute('href', '/admin/network');
+      await panel.getByLabel('Loại điểm').selectOption('HUB');
+      await panel.getByRole('button', { name: 'Áp dụng' }).click();
+      await expect.poll(() => queries.length).toBe(2);
+      expect(new URLSearchParams(queries[1]).get('type')).toBe('HUB');
+      await panel.getByRole('button', { name: 'Xem HUB-A' }).click();
+      await expect(panel.getByText(/Địa điểm A/)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+      revoke = true;
+      await panel.getByRole('button', { name: 'Xem HUB-A' }).click();
+      await expect(panel.getByRole('alert')).toContainText('Quyền đọc mạng lưới');
+      await expect(panel.getByText(/Địa điểm A|HUB-A/)).toHaveCount(0);
+      expect(calls.filter(path => /^\/api\/v1\/admin\/dashboard(?:\?|$|\/platform)/.test(path))).toEqual([]);
+    });
+  }
+  test(`Network overview ${version} refuses a direct URL without network permission`, async ({ page, context }) => {
+    const calls = await fixture(context, true);
+    if (version === 'v2') await networkV2(context);
+    await page.goto(origin + '/admin?tab=network');
+    await expect(page.getByText(version === 'v2' ? /Không thể mở mục này/ : /Tab chưa được cấp quyền/)).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Network & SLA' })).toHaveCount(0);
+    expect(calls.filter(path => path.includes('carrier-sites') || path.split('?')[0] === '/api/v1/admin/dashboard')).toEqual([]);
+  });
+}
+
+async function networkV2(context: BrowserContext) {
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
+  }));
+}

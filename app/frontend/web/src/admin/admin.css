@@ -181,3 +181,31 @@
   .ap-service-health > .ap-v2-title { align-items:flex-start;flex-direction:column; }
   .ap-service-health .ap-secondary { min-height:44px; }
 }
+
+.ap-site-directory { overflow-wrap:anywhere; }
+.ap-site-directory .ap-filters { margin:16px 0; }
+.ap-site-directory .ap-filters label { font-size:12px; }
+.ap-site-directory .ap-site-caption, .ap-site-directory .ap-site-count { color:#425c79; font-size:13px; margin:6px 0 12px; }
+.ap-site-directory .ap-table-scroll td:first-child span { display:block; margin-top:4px; }
+.ap-site-directory .ap-site-state { color:#425c79; display:inline-flex; align-items:center; gap:6px; }
+.ap-site-directory .ap-site-state::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; flex:none; }
+.ap-site-directory .ap-site-state[data-active="true"] { color:#09684e; }
+.ap-site-directory nav { display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-top:14px; }
+.ap-site-detail { margin-top:16px; padding:16px; background:#f5f8fc; border-left:3px solid #f97316; line-height:1.6; }
+.ap-site-detail h4 { margin:12px 0 2px; }
+.ap-site-detail p:last-child { color:#425c79; font-size:12px; margin-top:8px; }
+@media(max-width:760px) {
+  .ap-site-directory .ap-v2-title { flex-wrap:wrap; gap:8px; }
+  .ap-site-directory .ap-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ap-site-directory .ap-filters :is(select,input,button) { width:100%; min-width:0; min-height:42px; }
+  .ap-site-directory .ap-table-scroll :is(table,tbody) { display:block; width:100%; min-width:0; }
+  .ap-site-directory .ap-table-scroll thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .ap-site-directory .ap-table-scroll tr { display:grid; grid-template-columns:1fr 1fr; border-block-start:1px solid #dfe6f0; gap:8px; padding:12px 0; }
+  .ap-site-directory .ap-table-scroll td { min-width:0; padding:0; border:none; font-size:13px; white-space:normal; }
+  .ap-site-directory .ap-table-scroll td:is(:first-child,:last-child) { grid-column:1 / -1; }
+  .ap-site-directory .ap-table-scroll td:nth-child(3)::before { content:'Vùng '; }
+  .ap-site-directory .ap-table-scroll td[data-label]::before { content:attr(data-label) ' '; }
+  .ap-site-directory .ap-table-scroll button { min-height:42px; }
+  .ap-site-directory nav { justify-content:space-between; gap:4px; }
+  .ap-site-directory nav button { padding-inline:8px; }
+}

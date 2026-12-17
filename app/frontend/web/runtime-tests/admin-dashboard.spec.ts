@@ -40,7 +40,23 @@ test('real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid
   await page.getByRole('tab', { name: 'Merchant Queue', exact: true }).click();
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('Chưa có nguồn hồ sơ');
   await expect(page.locator('.ap-kpi')).toHaveCount(0);
+  const directoryRead = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/carrier-sites');
   await page.getByRole('tab', { name: 'Network & SLA', exact: true }).click();
+  const directoryResponse = await directoryRead;
+  expect(directoryResponse.status()).toBe(200);
+  expect(directoryResponse.request().method()).toBe('GET');
+  const network = page.getByRole('tabpanel', { name: 'Network & SLA' });
+  await expect(network.getByRole('form', { name: 'Lọc trạm và trung tâm' })).toBeVisible();
+  await expect(network.getByRole('region', { name: 'Cấu hình và lịch sử mạng lưới' })).toHaveCount(0);
+  await expect(network.getByText('0 địa điểm trong phạm vi hiện tại')).toBeVisible();
+  await network.getByLabel('Loại điểm').selectOption('HUB');
+  const hubRead = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/v1/admin/carrier-sites' && url.searchParams.get('type') === 'HUB';
+  });
+  await network.getByRole('button', { name: 'Áp dụng' }).click();
+  expect((await hubRead).status()).toBe(200);
+  await expect(network.getByText(/Không có địa điểm phù hợp/)).toBeVisible();
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('SIM-DROP');
   await page.getByRole('tab', { name: 'Decisions', exact: true }).click();
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('ApprovalTask');
