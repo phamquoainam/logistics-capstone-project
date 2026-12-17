@@ -1884,6 +1884,10 @@ DELIVERY_ASSIGNMENT_UNIT_REQUIRED = {
         'defaultOffCannotAcquireAConnectionOrAuthorizeARead',
         'requestedOnInvalidPolicyOrProductionProfileFailsAtRegistration',
         'livePolicyAndEnvironmentLossFailBeforeDatabaseAccess',
+        'courierFailureIsOffWithoutExplicitOptInAndPostgres',
+        'courierReportingRequiresBothLivePoliciesWithoutPublishingDispatcherWrites',
+        'liveCourierSwitchLossBlocksAllReportingPathsInABoundTransaction',
+        'courierFailureCannotStartWithoutAssignmentsOrOnProduction',
     ],
     BASE + 'workflow.internal.DeliveryAssignmentLoadReadsTests': [
         'wholeCanonicalLoadIsRenderedAcrossEveryHundredItemBatch',
@@ -2439,6 +2443,7 @@ REQUIRED[BASE + 'workflow.internal.CourierFailureCommandsTests'] = [
     'receiptRequiresFreshAccessEveryTimeEvenWhenOrdersReturnsEarly',
     'revocationBetweenLookupAndReceiptSuppressesBothRecoveryAndReplay',
     'recordedLinkIsCheckedBeforeAndAfterAppendWithoutTheDispatcherCommand',
+    'courierReportingUsesOnlyRecordedLineageAndCannotSupplyADispatcherCommand',
     'recordedPathCannotAdmitFirstFailureMissingApprovalOrStaleDecision',
     'recordedReplayNeedsReceiptAuthorityButNeverResolvesAnotherLink',
     'exactSecondAttemptIsCheckedOnBothSidesOfTheAppend',

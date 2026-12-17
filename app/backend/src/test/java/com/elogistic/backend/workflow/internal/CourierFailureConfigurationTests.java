@@ -1,7 +1,6 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.DeliveryFailureAccess;
-import com.elogistic.backend.dispatch.api.DeliveryReattempts;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.orders.api.FailedDeliveryCommands;
@@ -28,9 +27,9 @@ class CourierFailureConfigurationTests {
                 : Map.of("shipping.pilot.environment", environment)));
         host.register(CourierFailureConfiguration.class, CourierFailureHttp.class);
         if (enabled) {
-            host.registerBean(DeliveryFailureAccess.class, () -> mock(DeliveryFailureAccess.class));
-            host.registerBean(DeliveryFailureAccess.Selections.class, () -> mock(DeliveryFailureAccess.Selections.class));
-            host.registerBean(DeliveryReattempts.class, () -> mock(DeliveryReattempts.class));
+            host.registerBean(DeliveryFailureAccess.Reporting.class, () -> new DeliveryFailureAccess.Reporting(
+                    mock(DeliveryFailureAccess.Selections.class), mock(DeliveryFailureAccess.class),
+                    mock(DeliveryFailureAccess.Recorded.class)));
             host.registerBean(CourierFailureAdmission.BookingCheck.class, () -> mock(CourierFailureAdmission.BookingCheck.class));
             host.registerBean(FailedDeliveryCommands.class, () -> orders);
             host.registerBean(CourierAdmission.class, () -> mock(CourierAdmission.class));

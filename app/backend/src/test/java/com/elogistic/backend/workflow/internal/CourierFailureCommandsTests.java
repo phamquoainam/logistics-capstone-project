@@ -188,6 +188,23 @@ class CourierFailureCommandsTests {
         verifyNoInteractions(retries);
     }
 
+    @Test void courierReportingUsesOnlyRecordedLineageAndCannotSupplyADispatcherCommand() {
+        when(actor.accountId()).thenReturn(driver);
+        var in = secondAttempt();
+        var recorded = mock(DeliveryFailureAccess.Recorded.class);
+        var port = new DeliveryFailureAccess.Reporting(mock(DeliveryFailureAccess.Selections.class), access, recorded);
+        var flow = new CourierFailureAdmission("TEST", (scope, anchor, reject, verify) -> {
+            verify.run();
+            return true;
+        }, orders, port);
+        assertSame(receipt, flow.confirmReattempt(actor, site, in));
+        verify(recorded, times(2)).requireRecordedSuccessor(actor, holder, site, original, next,
+                in.expectedHistory(), decision);
+        assertThrows(ScopeChanged.class, () -> flow.confirm(actor, site, in, Optional.of(request)));
+        verifyNoMoreInteractions(recorded);
+        verifyNoInteractions(retries);
+    }
+
     @Test void recordedLinkIsCheckedBeforeAndAfterAppendWithoutTheDispatcherCommand() {
         var in = secondAttempt();
         var flow = admission((scope, anchor, reject, verify) -> {

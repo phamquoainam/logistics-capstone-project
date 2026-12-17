@@ -1,7 +1,11 @@
 package com.elogistic.backend.dispatch.internal;
 
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.api.DeliveryFailureAccess;
+import com.elogistic.backend.dispatch.api.DeliveryReattempts;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import javax.sql.DataSource;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 import static org.junit.jupiter.api.Assertions.*;
@@ -16,6 +20,105 @@ class DeliveryAssignmentConfigurationTests {
         .withProperty("shipping.pilot.current-delivery-facts-enabled","true")
         .withProperty("shipping.pilot.current-delivery-facts-policy-reference","M4-CURRENT-DELIVERY-FACTS-20261206")
         .withProperty("shipping.pilot.current-delivery-facts-policy-version","1");}
+    private static final String FLAG = "shipping.pilot.courier-failure-enabled";
+
+    private AnnotationConfigApplicationContext host(MockEnvironment env, DataSource source) {
+        var host = new AnnotationConfigApplicationContext();
+        host.setEnvironment(env);
+        host.registerBean(DataSource.class, () -> source);
+        host.register(DeliveryAssignmentConfiguration.class);
+        return host;
+    }
+
+    @Test void courierFailureIsOffWithoutExplicitOptInAndPostgres() {
+        var source = mock(DataSource.class);
+        for (boolean postgres : new boolean[]{true, false}) {
+            var env = policy();
+            if (postgres) env.setActiveProfiles("customer", "identity", "postgres");
+            else {
+                env.setActiveProfiles("customer", "identity");
+                env.setProperty(FLAG, "true");
+            }
+            try (var host = host(env, source)) {
+                host.refresh();
+                assertTrue(host.getBeansOfType(DeliveryFailureAccess.Reporting.class).isEmpty());
+                assertTrue(host.getBeansOfType(DeliveryReattempts.class).isEmpty());
+            }
+        }
+        verifyNoInteractions(source);
+    }
+
+    @Test void courierReportingRequiresBothLivePoliciesWithoutPublishingDispatcherWrites() {
+        var source = mock(DataSource.class);
+        for (String scope : java.util.List.of("LOCAL", "TEST")) {
+            var env = policy().withProperty(FLAG, "true").withProperty("shipping.pilot.environment", scope);
+            env.setActiveProfiles("customer", "identity", "postgres");
+            try (var host = host(env, source)) {
+                host.refresh();
+                var reporting = host.getBean(DeliveryFailureAccess.Reporting.class);
+                assertNotNull(reporting.access());
+                assertNotNull(reporting.selections());
+                assertNotNull(reporting.recorded());
+                assertFalse(DeliveryReattempts.class.isInstance(reporting.recorded()));
+                assertTrue(host.getBeansOfType(DeliveryReattempts.class).isEmpty());
+                assertEquals(1, host.getBeansOfType(DeliveryAssignments.class).size());
+            }
+        }
+        verifyNoInteractions(source);
+    }
+
+    @Test void liveCourierSwitchLossBlocksAllReportingPathsInABoundTransaction() throws Exception {
+        var source = mock(DataSource.class);
+        var env = policy().withProperty(FLAG, "true");
+        env.setActiveProfiles("customer", "identity", "postgres");
+        var connection = mock(java.sql.Connection.class);
+        when(connection.getTransactionIsolation()).thenReturn(java.sql.Connection.TRANSACTION_READ_COMMITTED);
+        try (var host = host(env, source)) {
+            host.refresh();
+            var reporting = host.getBean(DeliveryFailureAccess.Reporting.class);
+            for (int path = 0; path < 3; path++) {
+                var holder = new org.springframework.jdbc.datasource.ConnectionHolder(connection);
+                TransactionSynchronizationManager.initSynchronization();
+                TransactionSynchronizationManager.setActualTransactionActive(true);
+                TransactionSynchronizationManager.bindResource(source, holder);
+                var actor = mock(DeliveryAssignments.CourierAccess.class);
+                var site = java.util.UUID.randomUUID();
+                try {
+                    env.setProperty(FLAG, "false");
+                    int operation = path;
+                    var denied = assertThrows(DeliveryAssignments.Failure.class, () -> {
+                        switch (operation) {
+                            case 0 -> reporting.selections().withCurrent(actor, site, null, null, ignored -> fail());
+                            case 1 -> reporting.access().require(actor, holder, site, null);
+                            case 2 -> reporting.recorded().requireRecordedSuccessor(actor, holder, site, null, null, null, null);
+                        }
+                    });
+                    assertEquals(DeliveryAssignments.Code.ASSIGNMENT_UNAVAILABLE, denied.code());
+                    assertTrue(holder.isRollbackOnly());
+                    verifyNoInteractions(actor, source);
+                } finally {
+                    TransactionSynchronizationManager.unbindResource(source);
+                    TransactionSynchronizationManager.clear();
+                }
+            }
+        }
+    }
+
+    @Test void courierFailureCannotStartWithoutAssignmentsOrOnProduction() {
+        var source = mock(DataSource.class);
+        for (String key : java.util.List.of("shipping.pilot.delivery-assignments-enabled",
+                "shipping.pilot.current-delivery-facts-enabled", "customer.rollout", "prod", "production")) {
+            var env = policy().withProperty(FLAG, "true");
+            env.setActiveProfiles("customer", "identity", "postgres");
+            if (key.startsWith("prod")) env.addActiveProfile(key);
+            else env.setProperty(key, "false");
+            try (var host = host(env, source)) {
+                assertThrows(org.springframework.beans.BeansException.class, host::refresh);
+            }
+        }
+        verifyNoInteractions(source);
+    }
+
     @Test void defaultOffCannotAcquireAConnectionOrAuthorizeARead(){
         var source=mock(DataSource.class);var bean=new DeliveryAssignmentConfiguration().deliveryAssignments(source,new MockEnvironment());
         var error=assertThrows(DeliveryAssignments.Failure.class,()->bean.courierList(mock(DeliveryAssignments.CourierAccess.class),null,25));

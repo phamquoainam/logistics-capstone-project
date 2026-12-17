@@ -436,6 +436,36 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Kiểm tra phân công qua Spring khi báo thất bại
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Cấu hình](../../../contracts/delivery-assignments/README.md#cur-07-courier-failure-and-receipt)
+· [Orders c85a020d](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7808412858).
+Spring dùng chung nguồn phân công hiện hành. Courier chỉ được kiểm tra
+liên kết giao lại đã ghi. Không đăng ký quyền tạo phân công lại qua luồng
+báo thất bại. Cần cả hai chính sách Dispatch và cờ báo thất bại. Host vẫn
+cần ghép nguồn kiểm tra non-COD của Booking và một nguồn Orders duy nhất.
+
+Java 194/194 qua, không bỏ qua. Bộ kiểm báo cáo từ chối 96/96 tình huống
+thiếu hoặc bỏ qua test trên hai cấu hình. SHA-256 hai log lần lượt là
+`5916D29380B9D997EBBAB47574AEC17559BB47D8ECA5D109FEC1A37073274BB7`
+và `26E2C3858D3C8B7C8D80F9A1CDC06D220F20D97A13E462D9A5E055DB75827778`.
+
+PG18 Business cô lập, 1/1 qua trong 388,8 giây. Bộ ghép TEST dùng
+IdentityGrantApplicationTests với nguồn kiểm tra #220 `3323aca1`,
+Orders `c85a020d`, V93, V94 và Station tới V95.7. Đăng ký hai cấu hình
+Spring với một JdbcFailedDelivery và BookingCheck thử gọi verifyMode.
+Tắt cờ sau ghi và trước commit ở v2 và v4 đều rollback. Số lần giao
+còn lại lần lượt là 0 và 1. Chặn đọc trước commit. Kiểm đường ghi bền
+lần hai bằng bộ ghép V94 riêng. JVM mới tra đúng biên nhận bàn giao
+của Courier, sau thu hồi bị từ chối. Không còn quyền thử hoạt động.
+SHA-256 log lọc
+`FCE733E2FFE08D3C876C595D4B9DCD712685379D3530D706EC33164CE1A1FF5A`.
+
+[Hoàng kiểm Station 20d2762b](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7808543369)
+với V95.9 trên lô riêng, trước khi ghép thay đổi Spring này. Cần ghép
+hai POST qua HTTPS, kiểm Android và Web Station trên cùng lô.
+
 ### Xác nhận trên Mobile và tra lại trong phiên
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)

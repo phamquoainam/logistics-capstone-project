@@ -22,13 +22,28 @@ import java.util.UUID;
 public final class CourierFailureCommands {
     private final FailedDeliveryCommands orders;
     private final DeliveryFailureAccess access;
-    private final DeliveryReattempts reattempts;
+    private final DeliveryFailureAccess.Recorded recorded;
+    private final Supplied supplied;
+
+    @FunctionalInterface
+    private interface Supplied {
+        void requireSuccessor(CourierAccess actor, Object resource, UUID station,
+                              DeliveryReattempts.Request original, Release effective, Revision decision);
+    }
 
     public CourierFailureCommands(FailedDeliveryCommands orders, DeliveryFailureAccess access,
                                   DeliveryReattempts reattempts) {
         this.orders = Objects.requireNonNull(orders);
         this.access = Objects.requireNonNull(access);
-        this.reattempts = Objects.requireNonNull(reattempts);
+        this.recorded = reattempts::requireRecordedSuccessor;
+        this.supplied = reattempts::requireSuccessor;
+    }
+
+    CourierFailureCommands(FailedDeliveryCommands orders, DeliveryFailureAccess.Reporting reporting) {
+        this.orders = Objects.requireNonNull(orders);
+        this.access = reporting.access();
+        this.recorded = reporting.recorded();
+        this.supplied = (actor, resource, station, original, effective, decision) -> { throw new ScopeChanged(); };
     }
 
     private enum Path { SUPPLIED, RECORDED, RECEIPT }
@@ -90,12 +105,12 @@ public final class CourierFailureCommands {
                         throw new ScopeChanged();
                 } else if (path == Path.RECORDED) {
                     if (decision.version() != 3) throw new ScopeChanged();
-                    reattempts.requireRecordedSuccessor(actor, resource, site, original, effective, history, decision);
+                    recorded.requireRecordedSuccessor(actor, resource, site, original, effective, history, decision);
                 } else {
                     var request = predecessor.orElseThrow(ScopeChanged::new);
                     if (!request.release().equals(original) || !request.history().id().equals(history.id())
                             || history.version() != 3 || decision.version() != 3) throw new ScopeChanged();
-                    reattempts.requireSuccessor(actor, resource, site, request, effective, decision);
+                    supplied.requireSuccessor(actor, resource, site, request, effective, decision);
                 }
                 proof.requireLineage(resource, original, effective, decision);
             }

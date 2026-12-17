@@ -30,6 +30,21 @@ public interface DeliveryFailureAccess {
         @Override public String toString() { return "FailureSelection[redacted]"; }
     }
 
+    /** Server-resolved V94 lineage only. No Dispatcher submission, approval or recovery. */
+    @FunctionalInterface
+    interface Recorded {
+        void requireRecordedSuccessor(DeliveryAssignments.CourierAccess courier, Object resource, UUID site,
+                                      Release original, Release effective, Revision history, Revision decision);
+    }
+
+    record Reporting(Selections selections, DeliveryFailureAccess access, Recorded recorded) {
+        public Reporting {
+            Objects.requireNonNull(selections);
+            Objects.requireNonNull(access);
+            Objects.requireNonNull(recorded);
+        }
+    }
+
     interface Selections {
         <T> T withCurrent(DeliveryAssignments.CourierAccess actor, UUID site, Binding parcel, Revision assignment,
                           Function<Selection, T> work);

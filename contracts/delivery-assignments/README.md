@@ -8,10 +8,19 @@ Actual Station Release, custody movement and Delivery/POD remain separate comman
 ## CUR-07 Courier failure and receipt
 
 LOCAL/TEST SOURCE/TEST only, default off. Both routes require native
-Courier admission. The host must supply current Dispatch selections,
-failure access, reattempts and a BookingCheck that calls the verified
-mode provider. Bind both Orders interfaces to the same JdbcFailedDelivery
-from [31e6367d](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7807624839).
+Courier admission. DeliveryAssignmentConfiguration now publishes one
+DeliveryFailureAccess.Reporting bean from the existing JdbcDeliveryAssignments.
+It binds current selections, failure access and the recorded successor check.
+Do not add a second issuer or publish the Dispatcher reattempt command port.
+Both Dispatch policies (delivery assignments and current delivery facts)
+must remain enabled with their pinned references and versions, and
+customer.rollout must remain SANDBOX. Loss of the failure switch or either
+policy invalidates access through commit.
+
+The host still supplies CourierFailureAdmission.BookingCheck backed by
+PendingCodBookings.Modes.verifyMode from #220. Allow only verified NON_COD.
+Supply a single FailedDeliveryCommands implementing FailureAttemptReads
+using [JdbcFailedDelivery c85a020d](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7808054795).
 The profiles are `customer & identity & postgres`. Registration requires
 `shipping.pilot.courier-failure-enabled=true` plus an explicit
 `shipping.pilot.environment` of LOCAL or TEST. No default producer, IAM

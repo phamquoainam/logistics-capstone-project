@@ -35,11 +35,21 @@ public final class CourierFailureAdmission {
 
     public CourierFailureAdmission(String environment, BookingCheck booking, FailedDeliveryCommands orders,
                                    DeliveryFailureAccess access, DeliveryReattempts reattempts) {
+        this(environment, booking, access, new CourierFailureCommands(orders, access, reattempts));
+    }
+
+    CourierFailureAdmission(String environment, BookingCheck booking, FailedDeliveryCommands orders,
+                            DeliveryFailureAccess.Reporting reporting) {
+        this(environment, booking, reporting.access(), new CourierFailureCommands(orders, reporting));
+    }
+
+    private CourierFailureAdmission(String environment, BookingCheck booking, DeliveryFailureAccess access,
+                                    CourierFailureCommands commands) {
         if (!"TEST".equals(environment) && !"LOCAL".equals(environment)) throw new ScopeChanged();
         this.environment = environment;
         this.booking = Objects.requireNonNull(booking);
         this.access = Objects.requireNonNull(access);
-        this.commands = new CourierFailureCommands(orders, access, reattempts);
+        this.commands = commands;
     }
 
     public Receipt confirm(CourierAccess actor, UUID site, FailureInput input,
