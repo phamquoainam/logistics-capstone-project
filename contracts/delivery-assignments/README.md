@@ -215,3 +215,19 @@ Sau cleanup còn 0 grant ACTIVE. SHA256 log PG18
 
 Chưa chứng minh assignment thật, holder, attempt, receipt Orders hoặc Mobile.
 Các bước này cần kiểm tra lại trên cùng cohort khi tích hợp CUR-07 và OPS-11.
+
+### Biến thể cho chủ sở hữu TEST Task C
+
+Theo [yêu cầu của Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7798171775),
+dùng `python contracts/delivery-assignments/failure-workforce.py --task-c <output>`
+thay cho lệnh mặc định khi dùng IsolatedAdminTestDatabase. Giữ cùng tên file,
+vị trí và thứ tự. Chỉ tạo một trong hai biến thể. SHA256 của SQL Task C
+`5184E2F6B70DBE01359A966F335150CF0FAB5EDBD68AE674E70156AEA01014FD`.
+Chỉ chấp nhận owner_[a-f0-9]{32} là chủ DB thực. Tên DB vẫn dùng hậu tố
+12 ký tự hex độc lập. Giữ binding TEST, giới hạn V91, Team Read và ACL.
+Đầu ra mặc định giữ nguyên từng byte.
+
+Đã kiểm với hai bootstrap Java Staff và Admin gốc trên cụm PostgreSQL 18
+cô lập có quy ước tên Task C, không chạy Testcontainers. Đã áp dụng, chạy
+lại không đổi, kiểm grant, replay, admission, revoke như trên và thu hồi hết.
+SHA256 log `5C2323C850B567150E440F7673400B72B03F08910E5C669129258F6FD70AA4E6`.

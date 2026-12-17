@@ -38,7 +38,7 @@ END $bound$;
 """
 
 
-def build():
+def build(*, task_c=False):
     sql = BASE.read_text(encoding="utf-8")
     if hashlib.sha256(sql.encode()).hexdigest() != DIGEST:
         raise ValueError("Review the changed V91 Workforce baseline first")
@@ -49,11 +49,24 @@ def build():
         raise ValueError("Unexpected Workforce permission lists")
     body = sql[sql.index("DO $owners$"):]
     body = body.replace(pair, pair + ",'DELIVERY_FAILURE_CONFIRM'")
-    return PREFLIGHT + body
+    preflight = PREFLIGHT
+    if task_c:
+        # The Task C bootstrap uses an independent 32-hex role suffix.
+        # Keep the default output byte-for-byte unchanged and never union the profiles.
+        preflight = preflight.replace(
+            "current_user !~ '^elogistics_test_owner_[a-f0-9]{12}$'",
+            """current_user !~ '^owner_[a-f0-9]{32}$'
+       OR current_user IS DISTINCT FROM (SELECT pg_get_userbyid(datdba)
+            FROM pg_catalog.pg_database WHERE datname=current_database())""",
+        )
+    return preflight + body
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Expected a new, isolated SQL output path")
-    with Path(sys.argv[1]).open("xb") as output:
-        output.write(build().encode())
+    args = sys.argv[1:]
+    task_c = len(args) == 2 and args[0] == "--task-c"
+    if (not task_c and len(args) != 1) or args[-1].startswith("-"):
+        raise SystemExit("Expected [--task-c] <new isolated SQL output path>")
+    sql = build(task_c=task_c)
+    with Path(args[-1]).open("xb") as output:
+        output.write(sql.encode())
