@@ -359,7 +359,12 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         }
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.recover(actor,input)));
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.confirm(actor,refusal(first,history(releases.getLast())))));
-        tx.executeWithoutResult(s->{store.confirm(actor,input);s.setRollbackOnly();});
+        tx.executeWithoutResult(s->{
+            store.confirm(actor,input);
+            var reader=new JdbcFailedDelivery(data,"TEST",enabled::get);
+            assertThrows(IllegalStateException.class,()->reader.recover(actor,input),"uncommitted attempt lookup");
+            s.setRollbackOnly();
+        });
         assertEquals(0,count("failed_delivery_attempt"));
         try {
             assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
@@ -454,6 +459,15 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
                 o->fail("not yet approved"))));
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.withCandidate(firstAccess,
                 site,parcel,assigned,approvalKey,o->Boolean.TRUE)));
+        tx.executeWithoutResult(s->{
+            store.withCandidate(firstAccess,site,parcel,assigned,approvalKey,
+                    o->store.approveReattempt(dispatcher,approvalKey,o.expected()));
+            var lookup=firstAccess(applicant,site,second,true,revokedFirst);
+            assertThrows(IllegalStateException.class,()->store.withRecorded(lookup,site,parcel,assigned,
+                    approvalKey,o->fail("uncommitted approval exposed to Dispatch")));
+            s.setRollbackOnly();
+        });
+        assertEquals(0,count("failed_delivery_disposition"));
         assertThrows(SecurityException.class,()->tx.executeWithoutResult(s->{
             store.withCandidate(firstAccess,site,parcel,assigned,approvalKey,
                     o->store.approveReattempt(dispatcher,approvalKey,o.expected()));
@@ -526,7 +540,13 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         var wrongStation=new Revision(UUID.randomUUID(),1);
         assertThrows(SecurityException.class,()->tx.execute(s->store.request(stations(items,wrongStation,station),key,items)));
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(stations(items,station,station),key,List.of(one,one))));
-        tx.executeWithoutResult(s->{store.request(stations(items,station,station),key,items);s.setRollbackOnly();});
+        tx.executeWithoutResult(s->{
+            var pending=store.request(stations(items,station,station),key,items);
+            HandbackRequestReads.CourierLookupAccess lookup=(resource,r,st,c,k)->current(resource);
+            assertThrows(IllegalStateException.class,()->store.withOriginal(lookup,pending.request(),site,
+                    pending.courierId(),UUID.randomUUID(),(d,h)->fail("uncommitted request exposed to Dispatch")));
+            s.setRollbackOnly();
+        });
         assertEquals(0,count("handback_request"));
         assertEquals(1,count("failed_delivery_disposition"));
         var results=concurrent(()->tx.execute(s->store.request(stations(items,station,station),key,items)),

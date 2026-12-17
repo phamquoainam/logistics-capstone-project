@@ -38,6 +38,11 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         ledger=new FailedDeliveryLedger(jdbc,environment);
     }
 
+    // READ COMMITTED also sees our own writes. Recovery must not export them as durable
+    // evidence. Keep the marker on the transaction, across instances and only for that row.
+    private enum Entry { ATTEMPT, APPROVAL, HANDBACK }
+    private record Pending(ConnectionHolder resource, Entry entry, UUID id) implements TransactionSynchronization {}
+
     private final class Scope {
         private final Thread thread=Thread.currentThread();
         private final ConnectionHolder resource;
@@ -58,6 +63,17 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
                 if (connection.getAutoCommit() || connection.isReadOnly()
                         || connection.getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED) throw invalid();
             } catch (SQLException ex) { throw invalid(); }
+        }
+        void pending(Entry entry, UUID id) {
+            check();
+            TransactionSynchronizationManager.registerSynchronization(new Pending(resource,entry,id));
+        }
+        void requireCommitted(Entry entry, UUID id) {
+            check();
+            for (var sync:TransactionSynchronizationManager.getSynchronizations()) {
+                if (sync instanceof Pending p && p.resource()==resource && p.entry()==entry && p.id().equals(id))
+                    throw invalid();
+            }
         }
         void retain(Runnable verify) {
             check();
@@ -137,6 +153,7 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         authorized.run();
         var original=ledger.original(input);
         if (original.isPresent()) {
+            if (recovery) tx.requireCommitted(Entry.ATTEMPT,original.get().id());
             authorized.run();
             tx.retain(()->{
                 if (!original.equals(ledger.original(input))) throw invalid();
@@ -155,6 +172,7 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         check.run();
         ledger.append(input,state);
         var receipt=ledger.original(input).orElseThrow();
+        tx.pending(Entry.ATTEMPT,receipt.id());
         check.run();
         tx.retain(()->{
             var after=current(release.binding());
@@ -188,6 +206,7 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         };
         check.run();
         var original=ledger.first(binding,assignment,actor,key,recovery);
+        if (recovery) tx.requireCommitted(Entry.APPROVAL,original.expected().attempt().id());
         if (!recovery) {
             // Advisory locks for the decision belong to approveReattempt inside Dispatch.submit.
             // This preliminary read is not a permit and must not invert the command lock order.
@@ -242,6 +261,7 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         if (state.handback()!=null || FailedDeliveryPolicy.reviewCurrent(state.result(),state.evidence(),
                 state.restrictions(),now())!=FailedDeliveryPolicy.Review.REATTEMPT_REVIEW) throw invalid();
         var decision=appendDecision(expected,actor,key,null);
+        tx.pending(Entry.APPROVAL,expected.attempt().id());
         verify.run();
         tx.retain(()->{
             var after=current(release.binding());
@@ -298,6 +318,7 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
                       station_version,item_count) VALUES(?,?,?,?,?,?,?,?)
                     """,request.id(),request.version(),key,chosen.shipmentId(),chosen.courierId(),
                     chosen.station().id(),chosen.station().version(),items.size());
+            tx.pending(Entry.HANDBACK,request.id());
             for (var item:items) {
                 appendDecision(item,first.courierId(),key,request.id());
                 jdbc.update("""
@@ -353,6 +374,7 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
                     || recover==null) throw invalid();
             access.requireLookup(tx.resource,request,stationId,courierId,operationKey);
             tx.check();
+            tx.requireCommitted(Entry.HANDBACK,request.id());
             // Bootstrap the immutable command only. Lock the ledger in original() after V95
             // acquired Identity and Network and proved that this Courier key was recorded.
             var stored=ledger.originalDesignation(request);

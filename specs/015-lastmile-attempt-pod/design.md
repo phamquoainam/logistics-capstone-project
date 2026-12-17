@@ -355,6 +355,15 @@ phép tự gửi lại. Lần hai dùng v3 do Dispatch xác minh qua V94. Mọi 
 quyền ghi, điều kiện hiện hành, khóa, idempotency và chứng từ vẫn do lệnh
 tương ứng thực hiện. Không thay đổi ACL, DDL hay công bố HTTP.
 
+**Khôi phục sau khi giao dịch đã commit.** Trong V93, `recover` chỉ trả
+biên nhận lần giao đã lưu bền. `withRecorded` và `withOriginal` phải chặn
+trước callback nếu chính giao dịch đang ghi quyết định giao lại hoặc yêu cầu
+trả trạm tương ứng. Áp dụng cả khi tạo một instance Orders mới trên cùng
+giao dịch. Lệnh ghi vẫn tự kiểm tra dữ liệu vừa ghi để quyết định commit
+hoặc rollback. Sau khi mất phản hồi, tra lại trong giao dịch mới với quyền
+hiện hành. V93 chỉ xác minh phần của Orders. Dispatch vẫn phải đối chiếu
+biên nhận đã commit của V94/V95 theo khóa của đúng thao tác.
+
 <a id="cur07-first-failure"></a>
 **CUR-07 · Tra lần giao thất bại đầu tiên từ phiên Dispatcher mới.**
 [FirstFailureReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/FirstFailureReads.java)
