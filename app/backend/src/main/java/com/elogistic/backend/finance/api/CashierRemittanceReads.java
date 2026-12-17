@@ -30,6 +30,9 @@ public interface CashierRemittanceReads {
         @Override public String toString() { return "CashierPage[redacted]"; }
     }
 
+    /** Only the assigned desk awaiting opening during its effective interval. No journal or write authority. */
+    Desk assigned(RemittanceAccess access, UUID cashier, UUID station);
+
     /** Resolve from the authorized actor and Station. A missing or ambiguous open shift is unavailable. */
     Desk current(RemittanceAccess access, UUID cashier, UUID station);
 

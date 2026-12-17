@@ -105,12 +105,27 @@ public final class ShiftLifecyclePostgresCases {
         };
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
                 store.forJournal(read, first, site, assigned.shift(), assigned.assignment())));
+        var queries = new JdbcCashierRemittanceReads(source, "TEST", shifts.openings());
+        var preview = new TransactionTemplate(new DataSourceTransactionManager(source));
+        preview.setReadOnly(true);
+        var desk = preview.execute(s -> queries.assigned(read, first, site));
+        assertEquals(assigned.shift(), desk.shift());
+        assertEquals(assigned.assignment(), desk.assignment());
+        assertThrows(SecurityException.class, () -> preview.execute(s -> queries.assigned(read, first, randomUUID())));
+        assertThrows(IllegalStateException.class, () -> preview.execute(s -> queries.assigned(read, second, site)));
+        assertThrows(IllegalStateException.class, () -> preview.execute(s -> queries.current(read, first, site)));
         var opener = new Proof(source, Action.OPEN, site, first, first, List.of(manager), revoked);
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(s -> {
+            assertEquals(desk, queries.assigned(read, first, site));
+            shifts.open(opener, first, site, randomUUID(), desk.shift(), desk.assignment());
+        }));
+        assertEquals(desk, preview.execute(s -> queries.assigned(read, first, site)));
         var openKey = randomUUID();
         var opened = tx.execute(s -> shifts.open(opener, first, site, openKey, assigned.shift(), assigned.assignment()));
         assertEquals(State.OPEN, opened.shift().state());
         assertEquals(opened, tx.execute(s -> shifts.open(opener, first, site, openKey,
                 assigned.shift(), assigned.assignment())));
+        assertThrows(IllegalStateException.class, () -> preview.execute(s -> queries.assigned(read, first, site)));
         var before = opened.shift();
         var replace = new Proof(source, Action.REASSIGN, site, manager, second, List.of(manager), revoked);
         assertThrows(IllegalStateException.class, () -> tx.execute(s -> shifts.reassign(replace, manager, site, second,
@@ -120,6 +135,8 @@ public final class ShiftLifecyclePostgresCases {
                 before.shift(), before.assignment(), "STAFF_CHANGE")).shift();
         assertEquals(State.ASSIGNED, next.state());
         assertEquals(2, next.assignment().version());
+        assertThrows(IllegalStateException.class, () -> preview.execute(s -> queries.assigned(read, first, site)));
+        assertEquals(next.assignment(), preview.execute(s -> queries.assigned(read, second, site)).assignment());
         assertThrows(IllegalStateException.class, () -> tx.execute(s -> shifts.reassign(replace, manager, site, second,
                 changeKey, before.shift(), before.assignment(), "OTHER")));
         assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forJournal(read, first, site,

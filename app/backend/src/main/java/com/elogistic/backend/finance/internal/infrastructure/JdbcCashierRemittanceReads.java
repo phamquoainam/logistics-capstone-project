@@ -40,23 +40,68 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
         try {
             Action.CASHIER_HISTORY.requireScope(holder, access, cashier, station);
             tx.requireCurrent();
-            var candidates = jdbc.query("""
-                    SELECT s.shift_id, s.revision, s.assignment_id, s.assignment_version
-                      FROM finance.cod_cashier_shift_revision s
-                     WHERE s.environment=? AND s.station_id=? AND s.cashier_id=? AND NOT s.closed
-                       AND s.starts_at<=statement_timestamp() AND s.ends_at>statement_timestamp()
-                       AND NOT EXISTS (SELECT FROM finance.cod_cashier_shift_revision n
-                                        WHERE n.shift_id=s.shift_id AND n.revision>s.revision)
-                     LIMIT 2
-                    """, (r, n) -> new Candidate(new Reference(r.getObject(1, UUID.class), r.getLong(2)),
-                            new Reference(r.getObject(3, UUID.class), r.getLong(4))), environment, station, cashier);
-            if (candidates.size() != 1) throw unavailable();
-            var current = candidates.getFirst();
+            var current = candidate(cashier, station);
             return desk(shifts.forJournal(access, cashier, station, current.shift(), current.assignment()));
         } catch (RuntimeException | Error failure) {
             holder.setRollbackOnly();
             throw failure;
         }
+    }
+
+    @Override public Desk assigned(RemittanceAccess access, UUID cashier, UUID station) {
+        var tx = new CodTransaction(source, false);
+        var holder = tx.requireCurrent();
+        try {
+            Action.CASHIER_HISTORY.requireScope(holder, access, cashier, station);
+            tx.requireCurrent();
+            var before = candidate(cashier, station);
+            jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))",
+                    (r,n) -> 0, "finance.remittance/v1/shift/" + before.shift().id());
+            var result = awaitingOpening(cashier, station, before);
+            Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, station);
+            tx.requireCurrent();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    tx.requireCurrent();
+                    if (!result.equals(awaitingOpening(cashier, station, before))) throw unavailable();
+                }
+            });
+            return result;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private Desk awaitingOpening(UUID cashier, UUID station, Candidate expected) {
+        var rows = jdbc.query("""
+                SELECT s.starts_at,s.ends_at FROM finance.cod_cashier_shift_revision s
+                WHERE s.environment=? AND s.station_id=? AND s.cashier_id=? AND s.shift_id=? AND s.revision=?
+                  AND s.assignment_id=? AND s.assignment_version=? AND s.shift_action IN ('ASSIGN','REASSIGN')
+                  AND NOT s.closed AND s.starts_at<=statement_timestamp() AND s.ends_at>statement_timestamp()
+                  AND NOT EXISTS (SELECT FROM finance.cod_cashier_shift_revision n
+                                  WHERE n.shift_id=s.shift_id AND n.revision>s.revision)
+                """, (r,n) -> new Desk(station, expected.shift(), expected.assignment(),
+                        r.getTimestamp(1).toInstant(), r.getTimestamp(2).toInstant()),
+                environment, station, cashier, expected.shift().id(), expected.shift().version(),
+                expected.assignment().id(), expected.assignment().version());
+        if (rows.size() != 1) throw unavailable();
+        return rows.getFirst();
+    }
+
+    private Candidate candidate(UUID cashier, UUID station) {
+        var candidates = jdbc.query("""
+                SELECT s.shift_id, s.revision, s.assignment_id, s.assignment_version
+                  FROM finance.cod_cashier_shift_revision s
+                 WHERE s.environment=? AND s.station_id=? AND s.cashier_id=? AND NOT s.closed
+                   AND s.starts_at<=statement_timestamp() AND s.ends_at>statement_timestamp()
+                   AND NOT EXISTS (SELECT FROM finance.cod_cashier_shift_revision n
+                                    WHERE n.shift_id=s.shift_id AND n.revision>s.revision)
+                 LIMIT 2
+                """, (r, n) -> new Candidate(new Reference(r.getObject(1, UUID.class), r.getLong(2)),
+                        new Reference(r.getObject(3, UUID.class), r.getLong(4))), environment, station, cashier);
+        if (candidates.size() != 1) throw unavailable();
+        return candidates.getFirst();
     }
 
     private record Candidate(Reference shift, Reference assignment) {}
