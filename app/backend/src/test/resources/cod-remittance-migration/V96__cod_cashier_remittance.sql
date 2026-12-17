@@ -153,7 +153,9 @@ BEGIN
             RAISE EXCEPTION 'SHIFT_BINDING_INVALID' USING ERRCODE='23514';
         END IF;
         IF NEW.closed THEN
+            stamp:=clock_timestamp();
             IF current_shift.revision IS NULL OR NEW.actor_id<>NEW.cashier_id
+               OR stamp<current_shift.starts_at OR stamp>=current_shift.ends_at
                OR (NEW.cashier_id,NEW.assignment_id,NEW.assignment_version) IS DISTINCT FROM
                   (current_shift.cashier_id,current_shift.assignment_id,current_shift.assignment_version) THEN
                 RAISE EXCEPTION 'SHIFT_CLOSE_INVALID' USING ERRCODE='23514';
@@ -252,6 +254,9 @@ DECLARE req finance.cod_remittance_request%ROWTYPE; actual record;
 BEGIN
     IF TG_TABLE_NAME='cod_cashier_shift_revision' THEN
         IF NOT NEW.closed THEN RETURN NULL; END IF;
+        IF clock_timestamp()<NEW.starts_at OR clock_timestamp()>=NEW.ends_at THEN
+            RAISE EXCEPTION 'SHIFT_NOT_CURRENT' USING ERRCODE='23514';
+        END IF;
         SELECT count(*) AS items, count(*) FILTER (WHERE c.request_id IS NULL) AS pending,
                count(c.discrepancy_id) AS problems, coalesce(sum(i.due_vnd),0) AS due,
                coalesce(sum(i.declared_vnd),0) AS declared, coalesce(sum(c.counted_vnd),0) AS counted,

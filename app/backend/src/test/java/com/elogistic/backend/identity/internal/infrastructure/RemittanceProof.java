@@ -178,6 +178,32 @@ final class RemittanceProof {
         assertRows("cod_count_receipt",1);
         denied("23514",c->write(c,REQUEST,randomUUID(),shift,1,courier,randomUUID(),1));
         transfer();
+        closeRequiresCurrentShift();
+    }
+
+    private void closeRequiresCurrentShift() throws SQLException {
+        var future = randomUUID();
+        var empty = CLOSE.replace("4,2,2,234001,234001,225001,216001", "0,0,0,0,0,0,0");
+        transaction(c -> write(c, OPEN.replace("-interval '10 minutes'", "+interval '10 minutes'"),
+                future, station, randomUUID(), randomUUID()));
+        denied("23514", c -> write(c, empty, future));
+        // The late close must fail even when the statement executed inside the interval.
+        var shortShift = randomUUID();
+        try (var c = db.runtimeConnection()) {
+            c.setAutoCommit(false);
+            write(c, OPEN.replace("+interval '1 hour'", "+interval '2 seconds'"),
+                    shortShift, station, randomUUID(), randomUUID());
+            write(c, empty, shortShift);
+            try (var s = c.prepareStatement("""
+                    SELECT pg_sleep(greatest(0,extract(epoch FROM ends_at-clock_timestamp())))
+                    FROM finance.cod_cashier_shift_revision WHERE shift_id=? AND revision=1
+                    """)) {
+                s.setObject(1, shortShift);
+                s.execute();
+            }
+            assertEquals("23514", assertThrows(SQLException.class, c::commit).getSQLState());
+            c.rollback();
+        }
     }
     private void race(Work winner,Work competing,String expected) throws Exception {
         try(var c=db.runtimeConnection();var executor=Executors.newSingleThreadExecutor()){
