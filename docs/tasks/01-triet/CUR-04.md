@@ -558,6 +558,36 @@ và `B00A2BB7DC4BAD0BC41597E6B56E51468C82E781B8139F0CD5016BBA3A6DB71F`.
 Chưa có nghiệm thu với API Finance qua HTTPS, màn hình nộp trên APK
 hoặc thu và kiểm đếm cùng lô.
 
+### 7.19. Tra trước và sau đóng ca trên PostgreSQL 18
+
+17/12 · FIN-03 LOCAL/TEST · [Mobile 14dc0c59](https://github.com/phamquoainam/logistics-capstone-project/commit/14dc0c59e1899939c4c24bf24f937fd028151901)
+· [Finance 99f96902](https://github.com/phamquoainam/logistics-capstone-project/commit/99f96902bf45cb45df7b3cf4044ec9ed4d35b2c9).
+Bộ ghép riêng dùng ca `cashierRemittanceRejectsDuplicateClaimsAndLateCounts`
+của PR229. Giữ nguyên các kiểm tra khóa, lịch sử và đọc đồng thời.
+Chỉ kiểm biên nhận trên V96. Sau đó bộ thử nâng cấp lên V96.1 và kiểm
+khởi tạo mới riêng. Không áp migration lên môi trường dùng chung.
+
+Tại ba lần gọi `CourierRemittanceReceiptPostgresCases.verify`, chuyển
+đường dẫn, khóa và nội dung của adapter TypeScript vào MockMvc. Dùng
+cùng một tiến trình Node và lệnh gốc trong bộ nhớ từ lần tra đầu.
+So từng phản hồi với kết quả đọc Finance qua JDBC trước khi chuyển cho
+Mobile. Cả bốn lần POST chỉ tra biên nhận, đều trả 200 và no-store.
+
+| Thời điểm | Kết quả ở Mobile |
+| --- | --- |
+| Trước kiểm đếm | Cả hai khoản chưa có kết quả đếm. |
+| Sau kiểm đếm | Khoản 100.001 đồng đếm được 91.001, còn thiếu 9.000. Khoản 125.000 đồng đếm được 134.000, dư 9.000. Cả hai có cờ lệch. |
+| Sau đóng ca | Biên nhận và từng khoản trùng với lần tra sau kiểm đếm. |
+| Phiên Mobile mất hiệu lực trước khi nhận kết quả cuối | Loại phản hồi và vô hiệu hóa lệnh đã giữ. |
+
+Tăng riêng phiên bản ca khi tra tại controller trả 503. Bộ thử đạt
+1/1 trong 55,90 giây, 0 bỏ qua. SHA-256 log lọc
+`9F7966F9BBF7242D92018DAEF5B1EDE11E1E0B062D1FA9D21E32B5FBF3AC9D36`.
+Identity, quyền, Station, nguồn mở ca và dữ kiện thu hộ V91 dùng dữ liệu
+thử. MockMvc tạo controller trực tiếp, chưa kiểm bật cờ qua Spring.
+Còn chờ HTTPS, APK, thu hộ và kiểm đếm trên cùng lô. Không suy ra kết
+quả quyết toán hoặc thay đổi trạng thái M4.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
