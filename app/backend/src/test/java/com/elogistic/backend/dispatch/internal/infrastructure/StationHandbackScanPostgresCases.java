@@ -1,6 +1,8 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
+import com.elogistic.backend.dispatch.internal.domain.StationHandback.Scan;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.StationParcelReads.Label;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -41,6 +43,11 @@ public final class StationHandbackScanPostgresCases {
 
     public static List<UUID> verify(DataSource source, Transactions calls, Designation original,
                                     UUID confirmation, List<Label> labels) {
+        return verifyRecorded(source, calls, original, confirmation, labels).stream().map(Scan::id).toList();
+    }
+
+    public static List<Scan> verifyRecorded(DataSource source, Transactions calls, Designation original,
+                                            UUID confirmation, List<Label> labels) {
         var mapper = JsonMapper.builder().build();
         var jdbc = new JdbcTemplate(source);
         var site = original.station().id();
@@ -48,6 +55,7 @@ public final class StationHandbackScanPostgresCases {
         var first = labels.getFirst();
         var second = labels.getLast();
         assertNotEquals(first.parcelId(), second.parcelId());
+        var clerk = new java.util.concurrent.atomic.AtomicReference<UUID>();
         class Scans {
             JsonNode call(UUID key, Label parcel, String barcode, boolean write, boolean rollback) {
                 var payload = Map.of("confirmation", confirmation, "request", original.request().id(),
@@ -55,6 +63,8 @@ public final class StationHandbackScanPostgresCases {
                         "shipment", parcel.shipmentId(), "parcel", parcel.parcelId(), "labelSha256", digest(barcode));
                 var body = mapper.writeValueAsString(payload);
                 return calls.execute(c -> {
+                    clerk.compareAndSet(null, c.actor());
+                    assertEquals(clerk.get(), c.actor());
                     var saved = jdbc.queryForObject("""
                             SELECT dispatch.station_handback_read(?,?,?,'TEST',?,'SCAN_RECEIPT',
                                 jsonb_build_object('key',?::uuid,'command',?::jsonb))::text
@@ -95,6 +105,13 @@ public final class StationHandbackScanPostgresCases {
         assertThrows(DataAccessException.class, () -> scans.call(UUID.randomUUID(), first, first.barcode(), true, false));
         var two = scans.call(UUID.randomUUID(), second, second.barcode(), true, false);
         assertNotEquals(one.get("id"), two.get("id"));
-        return List.of(UUID.fromString(one.get("id").asString()), UUID.fromString(two.get("id").asString()));
+        return List.of(recorded(original, confirmation, first, one, clerk.get()),
+                recorded(original, confirmation, second, two, clerk.get()));
+    }
+
+    private static Scan recorded(Designation original, UUID confirmation, Label parcel, JsonNode row, UUID actor) {
+        return new Scan(UUID.fromString(row.get("id").asString()), confirmation, original.station().id(), actor,
+                new Binding(parcel.parcelId(), parcel.shipmentId()),
+                java.time.Instant.parse(row.get("scannedAt").asString()), digest(parcel.barcode()));
     }
 }

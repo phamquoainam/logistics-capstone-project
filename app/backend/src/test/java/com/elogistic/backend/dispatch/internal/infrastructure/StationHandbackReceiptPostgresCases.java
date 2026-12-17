@@ -16,7 +16,11 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class StationHandbackReceiptPostgresCases {
     private StationHandbackReceiptPostgresCases() {}
 
-    public static void verify(DataSource source, StationHandbackScanPostgresCases.Transactions calls,
+    public record Recorded(UUID key, UUID id, UUID movement) {
+        @Override public String toString() { return "HandbackReceipt[redacted]"; }
+    }
+
+    public static Recorded verify(DataSource source, StationHandbackScanPostgresCases.Transactions calls,
                               Designation original, UUID confirmation, List<UUID> scanned) {
         var mapper = JsonMapper.builder().build();
         var jdbc = new JdbcTemplate(source);
@@ -82,5 +86,7 @@ public final class StationHandbackReceiptPostgresCases {
         assertEquals(receipt, receipts.call(key, ids, true, false, false).get("result"));
         assertEquals(receipt, receipts.call(key, ids, true, true, false));
         assertThrows(DataAccessException.class, () -> receipts.call(UUID.randomUUID(), ids, true, true, false));
+        return new Recorded(key, UUID.fromString(receipt.get("id").asString()),
+                UUID.fromString(receipt.get("movement").asString()));
     }
 }

@@ -250,6 +250,36 @@ Station. Only publish after commit. On a lost response read with the same
 key and selection, and return the recorded receipt. Never assume the write
 failed or infer an authorization to redeliver or return to sender.
 
+### Station receipt lookup in an admitted transaction
+
+[JdbcStationHandbackRecovery](../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcStationHandbackRecovery.java)
+uses only STATION_RECEIPT. Run it in a fresh TEST Identity callback for
+the original clerk. Keep the same physical READ COMMITTED transaction. Use the existing
+JdbcStationReceivingScope.operations admission from OPS-10 with HANDBACK_CONFIRM.
+Identity locks administration before Network. The lookup has no submit fallback.
+
+Pass the original operation key, target and distinct scan IDs. Obtain the
+original designation, committed Courier proof and recorded scans independently
+on the server. Never construct them from a form or from the current holder. The
+adapter checks the persisted result against those records, including every
+scan-to-parcel binding, custody increment and the original confirmation.
+A disabled gate, missing result, wrong key, changed selection or unavailable
+proof aborts the transaction. The caller must wait for commit before publishing
+any result. The adapter registers a private read-back before commit, after
+the Identity callback has closed.
+
+The [PG18 fixture](../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/StationHandbackRecoveryPostgresCases.java)
+uses the scan results returned by verifyRecorded and the committed result from
+StationHandbackReceiptPostgresCases.verify. Run each lookup with its own Ops
+transaction. The isolated Business check on V95.7 recovered the same receipt
+and movement after both parcels changed holders. Wrong key, partial selection,
+foreign transaction resource, disabled feature and disabling before commit
+were rejected. Both Station grants and the Courier grant were revoked and
+PostgreSQL stopped. Log SHA-256
+`CD53799B2E09CA70155D4CD33D1EECA272EC382E990EDC9D9965A8CEA0D660A9`.
+This fixture retains the independently committed observations across transactions.
+Durable rehydration after process restart still needs verification.
+
 ## Recovery after commit
 
 - [Courier](https://github.com/phamquoainam/logistics-capstone-project/blob/9a3fccba90b7b8319bfbb5a14397d01df1212f09/app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/CourierHandback.java)
@@ -389,5 +419,32 @@ HTTP 503 responses. The cause of those responses remains unverified.
 | Business | `4E019D78081337C786C8B688CAFF4487493E18CBEE3008FCE168D3260AAFC3F1` |
 | Personal | `9345FDE58AA93332695C18D1B54D052B9EC1185FE464EFEC1FBE7AAD357CA84D` |
 
-The complete Station application adapter, Courier command, HTTP, Web,
-Android and shared acceptance remain unverified.
+### Courier confirmation and Station recovery
+
+The next Business PG18 TEST used the [Courier confirmation implementation](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7804938869)
+from #144 `8c026620`, the existing #201 Orders implementation `d3f7c165`
+and #220 Booking mode verification `3323aca1`. The isolated launcher supplied
+the original designation from Orders, the same V95.7 location and the OPS-10
+Station scope from `c9def06f`. Adapt the Booking callback as follows.
+
+```java
+(admission, anchor, reject, verify) ->
+        restrictions.verifyMode(admission, anchor, reject, verify) == PendingCodBookings.Mode.NON_COD
+```
+
+Use this callback with CourierHandbackRequests and pass requests::requireNonCod
+to JdbcCourierHandbackConfirmation. Each fresh invocation checked both parcels.
+A forced rollback left no confirmation. A new transaction with the same key
+committed, then replay returned the original confirmation without re-entering
+the Booking callback. One parcel had a first failure and the other a second.
+Both remained with the Courier until Station confirmation.
+
+The same cohort passed Station scans, receipt, atomic movement and recovery by
+both actors. After each revocation a fresh login failed to recover the original
+result. Two Station grants and one Courier grant were revoked. PG18 stopped.
+Log SHA-256 `DC901469ABBC7974DB598874EEA3771562C7B3CA4EFCAF2A4CCC1989F04F3D16`.
+
+The launcher used isolated Identity test admission and explicit test inputs.
+Station writes used the PostgreSQL fixtures. Production composition, an
+end-to-end Station command adapter, restart recovery, HTTP, Web, Android and
+shared acceptance remain unverified.
