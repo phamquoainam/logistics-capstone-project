@@ -399,6 +399,29 @@ Kết quả lịch sử không cung cấp `Current`, quyền quét hoặc quyề
 Không dùng để tạo xác nhận mới, làm phương án thay thế khi nguồn hiện hành
 không khả dụng, hoặc suy ra trạm đã nhận. Không có endpoint hoặc bean mới.
 
+<a id="bc077-courier-restart"></a>
+**BC-077 · Tra lại từ phiên Courier mới.** Khi workflow không còn giữ chỉ định
+cũ, gọi `HandbackRequestReads.CourierRecovery.withOriginal` trên
+`JdbcFailedDelivery`. Truyền quyền do workflow cấp, mã và phiên bản yêu cầu,
+trạm, Courier đã xác thực và khóa gốc của lệnh xác nhận. Kiểm quyền đọc,
+phiên hiện hành và phạm vi theo đúng tài nguyên giao dịch trước và sau callback.
+Bên cấp quyền giữ kiểm tra riêng đến commit. Không nhận assignment, phiên bản
+lịch sử, lần giao hay movement từ Mobile.
+
+1. Trong cùng giao dịch READ COMMITTED, Orders đọc V93 bất biến và khớp
+   trạm cùng Courier, chưa khóa ledger hiện hành.
+2. Callback chỉ ghép lệnh tra cứu nội bộ từ chỉ định gốc và khóa xác nhận
+   Courier. Truyền chính `History` trong callback vào
+   `JdbcCourierHandbackRecovery`. Dispatch đối chiếu toàn bộ lệnh với V95
+   theo thứ tự Identity rồi Network. Chỉ khi đã có chứng từ đúng lệnh,
+   gọi `History.original` với proof `RECORDED`. Lúc này Orders mới khóa và
+   đối chiếu ledger. Phải hoàn tất kiểm tra trong chính callback.
+3. Sai người, trạm hoặc phiên bản, không có chứng từ, mất quyền, sử dụng
+   lại callback đã hết hạn hay bỏ qua kiểm chứng đều bị chặn. Khi không rõ
+   kết quả phải tra cứu lại theo quyền hiện hành. Không gọi xác nhận mới.
+   Chỉ trả kết quả đã được phép sau commit. Không trả chỉ định nội bộ ra
+   Mobile. Không dùng lịch sử nhận của trạm thay cho chứng từ Courier.
+
 <a id="bc077-station-history"></a>
 **BC-077 · Biên nhận của nhân viên trạm sau khi khởi động lại.**
 Từ kết quả V95 `STATION_RECEIPT` đã ghi, workflow dựng

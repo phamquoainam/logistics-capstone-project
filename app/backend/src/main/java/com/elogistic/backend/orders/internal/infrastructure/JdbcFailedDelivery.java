@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.BooleanSupplier;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,7 +22,8 @@ import static com.elogistic.backend.orders.internal.infrastructure.FailedDeliver
 /** V93 explicit SOURCE/TEST composition. No HTTP binding or runtime bean.
  * Issuers retain private commit checks. Public admission and designation callbacks never escape. */
 public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedDeliveryReads, HandbackRequestReads,
-        HandbackRequestReads.History, HandbackRequestReads.StationHistory, FirstFailureReads {
+        HandbackRequestReads.History, HandbackRequestReads.StationHistory, HandbackRequestReads.CourierRecovery,
+        FirstFailureReads {
     private final DataSource data;
     private final BooleanSupplier policyEnabled;
     private final JdbcTemplate jdbc;
@@ -328,6 +330,48 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
     private record Designated(ConnectionHolder holder,State before,State after) implements TransactionSynchronization {}
 
     private static Revision next(Revision ref) { return new Revision(ref.id(),Math.incrementExact(ref.version())); }
+
+    @Override public <T> T withOriginal(CourierLookupAccess access, Revision request, UUID stationId, UUID courierId,
+                                         UUID operationKey, BiFunction<Designation, History, T> recover) {
+        return write(tx->{
+            var zero=new UUID(0,0);
+            if (access==null || request==null || stationId==null || zero.equals(stationId)
+                    || courierId==null || zero.equals(courierId) || operationKey==null || zero.equals(operationKey)
+                    || recover==null) throw invalid();
+            access.requireLookup(tx.resource,request,stationId,courierId,operationKey);
+            tx.check();
+            // Bootstrap the immutable command only. Lock the ledger in original() after V95
+            // acquired Identity and Network and proved that this Courier key was recorded.
+            var stored=ledger.originalDesignation(request);
+            if (!stored.station().id().equals(stationId) || !stored.courierId().equals(courierId)) throw invalid();
+            class Recorded implements History {
+                boolean active=true;
+                boolean entered;
+                boolean verified;
+                @Override public Designation original(ReceiptAccess proof, UUID key, Designation expected) {
+                    tx.check();
+                    if (!active || entered || proof==null || !operationKey.equals(key) || !stored.equals(expected))
+                        throw invalid();
+                    entered=true;
+                    var confirmed=JdbcFailedDelivery.this.original(proof,key,expected);
+                    verified=true;
+                    return confirmed;
+                }
+            }
+            var history=new Recorded();
+            T result;
+            try {
+                result=recover.apply(stored,history);
+            } finally {
+                history.active=false;
+            }
+            tx.check();
+            if (!history.verified || result==null) throw invalid();
+            access.requireLookup(tx.resource,request,stationId,courierId,operationKey);
+            tx.check();
+            return result;
+        });
+    }
 
     @Override public Designation originalStation(StationReceiptAccess access, UUID clerkKey, StationRecord receipt) {
         return write(tx->{

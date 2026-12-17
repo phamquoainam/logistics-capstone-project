@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -83,6 +84,19 @@ public interface HandbackRequestReads {
     interface History {
         /** Match independently persisted V93 facts. Never a Current, scan or write proof. */
         Designation original(ReceiptAccess access, UUID operationKey, Designation expected);
+    }
+
+    /** The workflow verifies this Courier session and exact recovery scope before disclosure
+     * and after the callback. Its independent private checks last through commit. */
+    interface CourierLookupAccess {
+        void requireLookup(Object resource, Revision request, UUID stationId, UUID courierId, UUID operationKey);
+    }
+
+    interface CourierRecovery {
+        /** Resolve only the original server command. The callback must invoke the supplied History
+         * under an independently recorded V95 receipt. Never use the projection for a new operation. */
+        <T> T withOriginal(CourierLookupAccess access, Revision request, UUID stationId, UUID courierId,
+                           UUID operationKey, BiFunction<Designation, History, T> recover);
     }
 
     /** Immutable V95 STATION_RECEIPT facts resolved by its owner, never from client input. */

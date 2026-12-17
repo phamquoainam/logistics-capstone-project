@@ -69,6 +69,65 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         };
     }
 
+    private void verifyCourierRestart(HandbackRequestReads.Designation expected) {
+        HandbackRequestReads.CourierRecovery reader=new JdbcFailedDelivery(data,"TEST",enabled::get);
+        var request=expected.request();
+        var site=expected.station().id();
+        var courier=expected.courierId();
+        var key=UUID.randomUUID();
+        var revoked=new AtomicBoolean();
+        var guardCalls=new AtomicInteger();
+        HandbackRequestReads.CourierLookupAccess lookup=(resource,ref,station,actor,command)->{
+            current(resource);
+            if (revoked.get() || !request.equals(ref) || !site.equals(station)
+                    || !courier.equals(actor) || !key.equals(command)) throw new SecurityException();
+            guardCalls.incrementAndGet();
+        };
+        var recorded=new AtomicBoolean(true);
+        HandbackRequestReads.ReceiptAccess proof=(resource,command,original)->{
+            current(resource);
+            if (!recorded.get() || !key.equals(command) || !expected.equals(original)) throw new SecurityException();
+        };
+        var escaped=new AtomicReference<HandbackRequestReads.History>();
+        tx.executeWithoutResult(s->{
+            var recovered=reader.withOriginal(lookup,request,site,courier,key,(original,history)->{
+                assertEquals(1,guardCalls.get());
+                assertNotSame(expected,original);
+                escaped.set(history);
+                return history.original(proof,key,original).request();
+            });
+            assertEquals(2,guardCalls.get());
+            assertEquals(request,recovered);
+            assertThrows(IllegalStateException.class,()->escaped.get().original(proof,key,expected));
+        });
+        assertThrows(IllegalStateException.class,()->tx.execute(s->reader.withOriginal(lookup,request,site,courier,
+                key,(o,h)->o.request())));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->reader.withOriginal(lookup,request,site,courier,
+                key,(o,h)->h.original(proof,UUID.randomUUID(),o))));
+        recorded.set(false);
+        assertThrows(SecurityException.class,()->tx.execute(s->reader.withOriginal(lookup,request,site,courier,
+                key,(o,h)->h.original(proof,key,o))));
+        recorded.set(true);
+        HandbackRequestReads.CourierLookupAccess admitted=(resource,ref,station,actor,command)->current(resource);
+        assertThrows(IllegalStateException.class,()->tx.execute(s->reader.withOriginal(admitted,request,site,
+                UUID.randomUUID(),key,(o,h)->fail("foreign courier"))));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->reader.withOriginal(admitted,request,
+                UUID.randomUUID(),courier,key,(o,h)->fail("foreign station"))));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->reader.withOriginal(admitted,
+                new Revision(request.id(),request.version()+1),site,courier,key,(o,h)->fail("wrong revision"))));
+        assertThrows(SecurityException.class,()->tx.execute(s->reader.withOriginal(lookup,request,site,courier,
+                UUID.randomUUID(),(o,h)->fail("foreign command"))));
+        assertThrows(SecurityException.class,()->tx.execute(s->reader.withOriginal(lookup,request,site,courier,
+                key,(o,h)->{
+                    var result=h.original(proof,key,o);
+                    revoked.set(true);
+                    return result.request();
+                })));
+        assertEquals(1,count("handback_request"));
+        assertEquals(2,count("handback_request_item"));
+        assertEquals(3,count("failed_delivery_disposition"));
+    }
+
     private void verifyStation(HandbackRequestReads.Designation expected, UUID courierKey) {
         HandbackRequestReads.StationHistory history=new JdbcFailedDelivery(data,"TEST",enabled::get);
         var key=UUID.randomUUID();
@@ -454,6 +513,7 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(stations(items,station,station),key,List.of(one))));
         verifyOriginalDesignation(request);
         verifyStation(request,key);
+        verifyCourierRestart(request);
         var escaped=new AtomicReference<HandbackRequestReads.View>();
         var access=new HandbackRequestReads.Access() {
             public void requireCurrent(Object resource,Revision ref) {current(resource);assertEquals(request.request(),ref);}
