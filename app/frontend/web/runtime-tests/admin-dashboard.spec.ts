@@ -48,7 +48,7 @@ test('real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid
   const network = page.getByRole('tabpanel', { name: 'Network & SLA' });
   await expect(network.getByRole('form', { name: 'Lọc trạm và trung tâm' })).toBeVisible();
   await expect(network.getByRole('region', { name: 'Cấu hình và lịch sử mạng lưới' })).toHaveCount(0);
-  await expect(network.getByText('0 địa điểm trong phạm vi hiện tại')).toBeVisible();
+  await expect(network.getByText('1 địa điểm trong phạm vi hiện tại')).toBeVisible();
   await network.getByLabel('Loại điểm').selectOption('HUB');
   const hubRead = page.waitForResponse(response => {
     const url = new URL(response.url());
@@ -56,6 +56,18 @@ test('real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid
   });
   await network.getByRole('button', { name: 'Áp dụng' }).click();
   expect((await hubRead).status()).toBe(200);
+  await expect(network.getByRole('row', { name: /TEST-HUB-B1/ })).toContainText('Hub B1');
+  const detailRead = page.waitForResponse(response =>
+    /^\/api\/v1\/admin\/carrier-sites\/[a-f0-9-]{36}$/.test(new URL(response.url()).pathname));
+  await network.getByRole('button', { name: 'Xem TEST-HUB-B1' }).click();
+  expect((await detailRead).status()).toBe(200);
+  const detail = network.getByRole('region', { name: 'Chi tiết điểm Carrier' });
+  await expect(detail).toContainText('Owned synthetic location');
+  await expect(detail).toContainText('SIM-B1');
+  await network.getByLabel('Loại điểm').selectOption('STATION');
+  await network.getByRole('button', { name: 'Áp dụng' }).click();
+  await expect(network.getByText('0 địa điểm trong phạm vi hiện tại')).toBeVisible();
+  await expect(detail).toHaveCount(0);
   await expect(network.getByText(/Không có địa điểm phù hợp/)).toBeVisible();
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('SIM-DROP');
   await page.getByRole('tab', { name: 'Decisions', exact: true }).click();
