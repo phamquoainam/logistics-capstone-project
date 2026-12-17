@@ -63,6 +63,17 @@ DeliveryReattemptPostgresCases.verify(data, issuer, site, binding, courier, othe
         store.approveReattempt(dispatcherFor(context), key, expected));
 ```
 
+For the separate Business denial test, use
+`stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts`
+and the same V93/V94 adapter on a fresh database without V91. After both
+parcels have been released and one reschedule has been recorded, call
+`DeliveryReattemptPostgresCases.verifyMissingFinance` with the same arguments.
+It checks the Business owner and absence of `finance.cod_obligation` first.
+Only SQLSTATE `23514` with `REATTEMPT_COD_SOURCE_REQUIRED` qualifies. Verify
+that the approval, header and link roll back, the original failed attempt
+survives and neither parcel changes assignment history or custody.
+This case cannot establish Business eligibility with Finance available.
+
 The probe supplies storage writes in the same transaction as the decision.
 It runs only when called by the combined fixture. It does not register an
 HTTP writer, assert Courier authorization or exercise Mobile.

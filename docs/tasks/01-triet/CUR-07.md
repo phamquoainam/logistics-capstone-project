@@ -165,6 +165,15 @@ Courier chọn độc lập lý do, kết quả liên hệ và xác minh tại �
 - Sai địa chỉ và không tiếp cận được là hai lý do riêng, đều không đủ điều kiện giao lại. Địa chỉ chưa rõ cần xác minh. Không tự đổi địa chỉ hay người giữ kiện.
 - [Quyền DELIVERY_FAILURE_CONFIRM](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7744648355) mới duyệt SOURCE/TEST LOCAL/TEST. Hoàng phụ trách IAM. Chỉ đúng Site, phân công và phiên bản, Courier đang giữ kiện, kiểm lại đến commit. Chưa cấp grant, DB ACL, quyền ghi thật hoặc mở target.
 
+Ngày 17/12, đối chiếu trực tiếp [Mobile cf7d8eb4](https://github.com/phamquoainam/logistics-capstone-project/blob/cf7d8eb432de2d260b4bbe39c1bfd4978073ef93/app/frontend/mobile/src/features/delivery/courierFailureObservation.ts)
+với [Orders 712599b4](https://github.com/phamquoainam/logistics-capstone-project/blob/712599b4a9717fc34f9ff0dbd77eea19a285e4b1/app/backend/src/main/java/com/elogistic/backend/orders/api/FailedDeliveryCommands.java)
+trong bộ thử cô lập. Duyệt tích Descartes của 6 lý do, 6 kết quả liên hệ
+và 6 xác minh tại chỗ. Với Courier xác nhận, `observationProblem` và
+`FailureInput` đồng ý 22 tổ hợp, từ chối 194, không lệch ca nào.
+Bỏ xác nhận thì Orders từ chối cả 216. SHA-256 ma trận CSV
+`E0033698666FDA8F19A067E0D27471BE917351DB9AD867DA4105A6F6525B93DE`.
+Chỉ đối chiếu điều kiện đầu vào, chưa chứng minh quyền ghi hoặc kết quả lưu.
+
 ### Phạm vi quyền BC-074 · SOURCE/TEST
 
 Đã ghép [DeliveryFailureSiteScope](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/domain/DeliveryFailureSiteScope.java) từ [Hoàng 2e76c8fc](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7744946309). Trong callback Identity đang hiệu lực, kiểm cùng giao dịch với đúng Courier và Station, đủ SITE_READ, DELIVERY_ASSIGNMENT_READ và DELIVERY_FAILURE_CONFIRM tại thời điểm hiện hành. Áp dụng khi gửi mới, tra biên nhận và phát lại. Quyền DELIVERY_CONFIRM không đủ để báo giao thất bại.
@@ -230,6 +239,26 @@ Bằng chứng người giao xác nhận thất bại dùng fixture. Dispatcher 
 với callback kiểm duyệt thử, ghi trực tiếp qua JDBC để thử ràng buộc. Chưa xác nhận
 luồng ghi Mobile, quyền Dispatcher đến commit qua HTTP, Business non-COD với V91,
 bàn giao Station hoặc E2E. Dữ liệu thử không thay đổi Release hay ghi POD.
+
+### Business thiếu nguồn Finance
+
+Triết · 17/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · LOCAL/TEST SOURCE/TEST.
+Lượt PostgreSQL 18 tách riêng chạy
+`stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts`
+với [verifyMissingFinance](../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/DeliveryReattemptPostgresCases.java).
+Dùng lại adapter thử V93/V94 sau Release của hai kiện. Đã đối chiếu V93,
+JdbcFailedDelivery và FailedDeliveryLedger với [Orders 712599b4](https://github.com/phamquoainam/logistics-capstone-project/commit/712599b4a9717fc34f9ff0dbd77eea19a285e4b1).
+Chi tiết ghép tại [hợp đồng Dispatch](../../../contracts/delivery-assignments/README.md#cur-07-reattempt-storage-for-isolated-tests).
+
+Trước V91, lệnh giao lại cho cùng Courier sau một lần hẹn lại bị từ chối
+đúng SQLSTATE `23514`, `REATTEMPT_COD_SOURCE_REQUIRED`. Rollback quyết định,
+phân công mới và liên kết. Giữ nguyên một lần thất bại, lịch sử phân công,
+người giữ, movement và phiên bản custody của cả hai kiện. Không ghi giao thành công.
+Đạt 1/1 trong 327,7 giây, không bỏ qua. Không còn container của lượt thử,
+giữ 43/43 volume. SHA-256 log đã lọc
+`EF750BE5E3214391EFB4EDE5ACB3D90D4895125FEB3EECAF73B21A37C2553AEB`.
+Chỉ kiểm guard lưu trữ với bằng chứng thất bại và phê duyệt bằng fixture.
+Chưa chứng minh ca dương Business non-COD với V91, Dispatcher HTTPS hoặc APK.
 
 ### BC-077 Trạm theo phân công hiện hành
 
