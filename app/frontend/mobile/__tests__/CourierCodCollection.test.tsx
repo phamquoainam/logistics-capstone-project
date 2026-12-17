@@ -1,6 +1,10 @@
 import { mockDb, mockKeys } from '../test-support/encryptedSqlite';
 import { courierCodJournal } from '../src/platform/secure-storage/courierCodJournal';
 import React from 'react';
+import type { CourierCompletionDetail } from '../src/features/delivery/courierDeliveryCompletion';
+import { CourierCollectionFlow } from '../src/features/delivery/CourierCollectionFlow';
+import type { CourierDeliveryCompletionService } from '../src/features/delivery/courierDeliveryCompletionService';
+import type { CourierDeliveryReleaseService } from '../src/features/delivery/courierDeliveryReleaseService';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
 import { CourierCodRecovery } from '../src/features/delivery/CourierCodRecovery';
 import type { CodReceiptStore } from '../src/features/delivery/courierCodReceiptStore';
@@ -625,6 +629,135 @@ it('drops a late collection receipt after station revocation and denies the next
   await expect(service.collectCod(lookup, query)).rejects.toThrow('SESSION_CHANGED');
   await expect(service.codDetail(query)).rejects.toThrow('COD_CONTEXT_CHANGED');
   expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+describe('released shipment collection mode', () => {
+  const { release, detail, details } = wire();
+  const { items } = release.load;
+  const binding = items[0].binding;
+  const load = { assignment: { id: assignment.id, version: assignment.version, items, courierId, siteId,
+    createdAt: collectedAt, updatedAt: collectedAt, state: 'ASSIGNED' as const },
+    labels: items.map(({ binding: item }, index) => ({ ...item, barcode: 'label-' + index })) };
+  const selected = { ...reference, ...binding };
+  const path = '/api/v1/courier/delivery-assignments/' + assignment.id + '/shipments/' + shipmentId;
+  const modePath = path + '/collection-mode?assignmentVersion=3&parcelId=' + binding.parcelId;
+  const mode = { ...selected, mode: 'COD' };
+  const confirm = 'Xác nhận giao hàng và thu hộ';
+
+  function setup() {
+    const { fetchImpl, response, amount, lookup, snapshot, get, collect } = mobileCod();
+    const origin = lookup.origin;
+    const api = createCourierNativeApiClient({ baseUrl: origin, collectionRouting: true, fetchImpl: fetchImpl as typeof fetch });
+    const assignments = new CourierDeliveryAssignmentService(api, {
+      getSnapshot: () => snapshot, subscribe: () => () => {},
+      runAuthenticated: async <T,>(request: (token: string) => Promise<T>) => request('native'),
+    }, courierCodJournal);
+    const status = (body: unknown = mode, code = 200, cache = 'no-store') =>
+      ({ ...response(code, cache, body), url: origin + modePath } as Response);
+    const reads = jest.fn(async (_load: unknown, item: typeof binding): Promise<CourierCompletionDetail | undefined> => details.find(p => p.parcelId === item.parcelId));
+    const service = { detail: reads, pending: async () => null } as unknown as CourierDeliveryCompletionService;
+    const releases = { detail: jest.fn(async () => release), labels: jest.fn(async () => load) };
+    const panel = <CourierCollectionFlow assignments={assignments} releases={releases as unknown as CourierDeliveryReleaseService}
+      service={service} load={load} binding={binding} onClose={jest.fn()} />;
+    return { panel, service, assignments, status, reads, releases, fetchImpl, amount, response, origin, get, collect };
+  }
+
+  afterEach(() => { mockDb.exec('DROP TABLE IF EXISTS originals'); mockKeys.clear(); });
+
+  it('accepts only an explicit mode with the exact release and all four matching keys', async () => {
+    const { assignments, status, fetchImpl, origin } = setup();
+    for (const bad of [status({ ...mode, mode: 'UNKNOWN' }), status({ ...mode, mode: null }), status({ ...mode, extra: 1 }),
+      status({ ...mode, parcelId: id(32) }), status({ ...mode, assignmentId: id(33) }), status({ ...mode, assignmentVersion: 1 }),
+      status({ ...mode, shipmentId: id(34) }), status(selected), status(mode, 200, 'public'), status(mode, 403), status(mode, 503)]) {
+      fetchImpl.mockResolvedValueOnce(bad);
+      await expect(assignments.collectionMode(load, selected)).rejects.toThrow();
+    }
+    fetchImpl.mockResolvedValueOnce(status({ ...mode, mode: 'NON_COD' }));
+    await expect(assignments.collectionMode(load, selected)).resolves.toMatchObject({ mode: 'NON_COD' });
+    for (const [url, init] of fetchImpl.mock.calls) {
+      expect(url).toBe(origin + modePath);
+      expect(init.method).toBe('GET');
+      expect(init.body).toBeUndefined();
+    }
+  });
+
+  it('blocks both workflows on mode denial without fetching a release or a POD', async () => {
+    const { panel, status, fetchImpl, reads, releases } = setup();
+    fetchImpl.mockResolvedValueOnce(status({}, 403));
+    const ui = await render(panel);
+    expect(await ui.findByText(/không còn quyền/)).toBeOnTheScreen();
+    expect(reads).not.toHaveBeenCalled();
+    expect(releases.detail).not.toHaveBeenCalled();
+    expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
+    expect(ui.queryByLabelText(field)).toBeNull();
+  });
+
+  it('keeps single-parcel confirmation only for a positive non-COD result', async () => {
+    const { panel, status, fetchImpl, releases } = setup();
+    fetchImpl.mockResolvedValueOnce(status({ ...mode, mode: 'NON_COD' }));
+    const ui = await render(panel);
+    expect(await ui.findByText('Xác nhận đã giao kiện')).toBeOnTheScreen();
+    expect(releases.detail).not.toHaveBeenCalled();
+    expect(ui.queryByLabelText(field)).toBeNull();
+  });
+
+  it('shows an amount before all PODs and does not offer a single-parcel completion', async () => {
+    const { panel, status, fetchImpl, amount, reads } = setup();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount({ ...detail, attemptId: null, attemptVersion: null }));
+    reads.mockResolvedValueOnce(details[0]).mockResolvedValueOnce({ ...details[1], acceptedPodId: null });
+    const ui = await render(panel);
+    expect(await ui.findByText('125.000 VND')).toBeOnTheScreen();
+    expect(await ui.findByText('Kiểm tra ảnh của cả đơn')).toBeOnTheScreen();
+    expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
+    expect(ui.queryByLabelText(field)).toBeNull();
+  });
+
+  it('confirms the entire shipment once after rechecking mode, amount and both accepted PODs', async () => {
+    const { panel, status, fetchImpl, response, amount, get, collect, reads, origin } = setup();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount())
+      .mockResolvedValueOnce(status()).mockResolvedValueOnce(amount())
+      .mockResolvedValueOnce({ ...response(), url: collect } as Response);
+    const ui = await render(panel);
+    await ui.findByLabelText(field);
+    expect(reads.mock.calls.map(([, item]) => item.shipmentId)).toEqual([shipmentId, shipmentId]);
+    await fill(ui);
+    await fireEvent.press(ui.getByText(button));
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await fireEvent.press(ui.getByText(confirm));
+    expect(await ui.findByText(/Đã khớp biên nhận thu hộ cho cả đơn/)).toBeOnTheScreen();
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([origin + modePath, get, origin + modePath, get, collect]);
+    expect(JSON.parse(String(fetchImpl.mock.calls[4][1].body)).pods).toHaveLength(2);
+    expect(await courierCodJournal.pending({ origin, courierId, siteId })).toEqual([]);
+  });
+
+  it('keeps the durable original and shows an uncertain outcome only after a lost cash response', async () => {
+    const { panel, status, fetchImpl, amount, origin, collect } = setup();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount())
+      .mockResolvedValueOnce(status()).mockResolvedValueOnce(amount()).mockRejectedValueOnce(new Error('lost'));
+    const ui = await render(panel);
+    await ui.findByLabelText(field);
+    await fill(ui);
+    await fireEvent.press(ui.getByText(button));
+    await fireEvent.press(ui.getByText(confirm));
+    expect(await ui.findByText(/Chưa xác minh được kết quả/)).toBeOnTheScreen();
+    expect(ui.queryByText(confirm)).toBeNull();
+    expect(fetchImpl.mock.calls.filter(([url]) => url === collect)).toHaveLength(1);
+    const saved = await courierCodJournal.find({ origin, siteId, courierId }, shipmentId);
+    expect(saved?.body).toEqual(fetchImpl.mock.calls[4][1].body);
+  });
+
+  it('never posts cash when the current mode changes after review', async () => {
+    const { panel, status, fetchImpl, amount } = setup();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount())
+      .mockResolvedValueOnce(status({ ...mode, mode: 'NON_COD' }));
+    const ui = await render(panel);
+    await ui.findByLabelText(field);
+    await fill(ui);
+    await fireEvent.press(ui.getByText(button));
+    await fireEvent.press(ui.getByText(confirm));
+    expect(await ui.findByText(/Chưa gửi lệnh thu/)).toBeOnTheScreen();
+    expect(fetchImpl.mock.calls.every(([, init]) => init.method === 'GET')).toBe(true);
+  });
 });
 
 describe('online collection with device-bound receipt recovery', () => {

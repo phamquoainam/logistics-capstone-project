@@ -282,6 +282,32 @@ trong danh sách. SHA-256 log `D516149512A4D7DD104945E4A8F83AD9A8F8180BBC2425C5E
 Hermes debug `E53F4DCA6A1BDDDBA04870560F10742FD50D14ACEA4C5AE2BEB1C0219934F1F3`.
 HTTP và cầu nối Android dùng mô phỏng. Còn luồng tạo lệnh, Android thực và PG18.
 
+### 7.10. Phân loại thu hộ trước POD
+
+Triết · 17/12 · LOCAL/TEST SOURCE/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [contract của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7796045437).
+Android debug dùng `EXPO_PUBLIC_COURIER_COLLECTION_MODE=1` cùng
+`EXPO_PUBLIC_COURIER_COD_RECEIPTS=1` để nối [luồng giao theo đơn](../../../app/frontend/mobile/src/features/delivery/CourierCollectionFlow.tsx).
+Cả hai mặc định tắt. Thiếu kho lệnh thì chặn thu. Không bật cờ trên máy chủ hoặc runner Pickup.
+
+- Tại Giao hàng → Xem danh sách kiện → Xem chi tiết kiện, kiểm GET collection-mode
+  theo phân công, phiên bản, Shipment và Parcel. Chỉ nhận HTTP 200 no-store và
+  đúng năm trường. Không dùng lỗi, thiếu quyền hoặc trạng thái chưa biết để chọn NON_COD.
+- COD đối chiếu tải đã Release, số tiền VND và POD từng kiện cùng Shipment.
+  Không cho hoàn tất riêng kiện. Khi đủ bằng chứng, Courier xác nhận đã giao đủ và
+  đã nhận đúng số tiền mô phỏng, kiểm lại rồi mới gửi. Trước khi ghi, kiểm lại
+  phân loại và dữ kiện thu trên máy chủ. Tách chưa gửi, mất phản hồi và đã có
+  biên nhận. Không coi POD hay đã thu là đã nộp quỹ theo [PR228](https://github.com/phamquoainam/logistics-capstone-project/pull/228).
+- NON_COD dùng luồng giao theo kiện, kiểm lại trước khi ghi và khi khôi phục.
+  Có ca đổi phân loại, thu hồi quyền sau giữ chỗ, sai ràng buộc, hai đơn chung
+  phân công, mất phản hồi, đối chiếu sau restart và quyền thay đổi trong lúc chờ.
+
+TypeScript, ESLint, Jest 485/485 trên 20 bộ và Hermes Android debug đạt.
+SHA-256 log Jest `AD191F574AFA4E5ABF22DA4DD2F4BA8193656246E0F200B65019F690008DBA1D`.
+Hermes `9C372B38D3D8F8EF693E33045BE389A1055FF816D34ED8B3FF8D05F07BAA3C4D`.
+HTTP, camera, cầu nối và keystore Android mô phỏng. Chưa nghiệm thu với producer
+collection-mode thật, APK, HTTPS, PostgreSQL hoặc đối soát FIN-03 trên cùng lô.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

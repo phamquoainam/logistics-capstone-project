@@ -134,6 +134,7 @@ interface ParcelProps {
   service: CourierDeliveryCompletionService;
   /** Absent until a current, scoped failure source is available. */
   failureReview?: FailureReview;
+  codEvidence?: { due: string; total: number; refresh(): void };
   load: CourierDeliveryLoad;
   binding: CourierDeliveryItem['binding'];
   onClose(): void;
@@ -147,7 +148,7 @@ export function CourierDeliveryCompletionPanel(props: ParcelProps | { cod: CodRe
   return <ParcelCompletion {...props} />;
 }
 
-function ParcelCompletion({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture,revealPod,failureReview}:ParcelProps) {
+function ParcelCompletion({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture,revealPod,failureReview,codEvidence}:ParcelProps) {
   const panel = useRef<View>(null);
   const draftScope = React.useMemo(() => ({ service, load, binding, failureReview }),
     [service, load, binding, failureReview]);
@@ -356,6 +357,11 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
     <Text accessibilityRole="header" style={styles.heading}>Chi tiết kiện</Text><Text selectable style={styles.text}>{barcode}</Text>
     {busy&&<ActivityIndicator accessibilityLabel="Đang kiểm tra trạng thái kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
     {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+    {codEvidence && !capturing && <View style={styles.destination}>
+      <Text style={styles.heading}>Thu hộ cả đơn · {codEvidence.total} kiện</Text>
+      <Text style={styles.heading}>{codEvidence.due}</Text>
+      <Text style={styles.text}>Tiền mặt mô phỏng. Chỉ xác nhận thu một lần sau khi đủ ảnh của tất cả kiện.</Text>
+    </View>}
     {!capturing && status}
     {detail?.state === 'NONE' && !capturing && !pending && !busy && <View style={styles.destination}>
       {address && <View accessibilityLiveRegion="polite">
@@ -423,7 +429,11 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
       {capturing && status}
       {capturing && policy}
     </>}
-    {detail?.state==='NONE'&&detail.acceptedPodId&&!pending&&<>
+    {codEvidence && detail?.state === 'NONE' && detail.acceptedPodId && !pending &&
+      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={codEvidence.refresh}>
+        <Text style={styles.action}>Kiểm tra ảnh của cả đơn</Text>
+      </Pressable>}
+    {!codEvidence&&detail?.state==='NONE'&&detail.acceptedPodId&&!pending&&<>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked,disabled:busy}} disabled={busy} style={styles.button} onPress={()=>setChecked(value=>!value)}><Text style={styles.text}>{checked?'☑':'☐'} Tôi đã trao kiện này cho người nhận</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityState={{disabled:busy||!checked}} disabled={busy||!checked} style={[styles.button,styles.primary,(!checked||busy)&&styles.disabled]} onPress={()=>void run(()=>service.complete(load,binding,detail,true))}><Text style={styles.primaryText}>Xác nhận đã giao kiện</Text></Pressable>
     </>}

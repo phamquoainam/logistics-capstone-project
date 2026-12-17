@@ -1,0 +1,176 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { randomUUID } from 'expo-crypto';
+import { courierTheme } from '../../components/courierTheme';
+import { CourierApiError, type CourierCodQuery } from '../../platform/api/courierNativeApi';
+import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
+import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
+import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
+import type { CourierDeliveryItem, CourierDeliveryLoad } from './courierDeliveryAssignments';
+import type { CourierCompletionDetail } from './courierDeliveryCompletion';
+import { parseCourierCodDetail, type CourierCodLookup } from './courierCodCollection';
+import type { CodReviewSource } from './CourierCodReview';
+import { CourierDeliveryCompletionPanel } from './CourierDeliveryCompletionPanel';
+
+interface Props {
+  assignments: CourierDeliveryAssignmentService;
+  releases?: CourierDeliveryReleaseService;
+  service: CourierDeliveryCompletionService;
+  load: CourierDeliveryLoad;
+  binding: CourierDeliveryItem['binding'];
+  onClose(): void;
+  revealPod?: (panel: React.RefObject<View | null>) => void;
+}
+
+type Stage = { kind: 'loading' | 'nonCod' | 'posting' | 'done' | 'unknown' }
+  | { kind: 'blocked'; message: string }
+  | { kind: 'photos'; due: string; total: number; missing: number }
+  | { kind: 'review'; source: CodReviewSource }
+  | { kind: 'confirm'; lookup: CourierCodLookup; query: CourierCodQuery; due: string; total: number };
+
+function explain(error: unknown) {
+  if (error instanceof CourierApiError) {
+    if (error.code === 'COD_RECEIPT_REQUIRED') return 'Đơn đã có lệnh thu. Quay lại danh sách để đối chiếu biên nhận.';
+    if (error.status === 403) return 'Bạn không còn quyền thực hiện bước này tại trạm.';
+    if (error.status === 401) return 'Phiên đã thay đổi. Hãy đăng nhập lại.';
+    if (error.status === 412 || error.status === 404) return 'Phân công đã thay đổi. Quay lại và làm mới danh sách.';
+  }
+  return 'Chưa xác minh được yêu cầu thu hộ của đơn. Hãy kiểm tra kết nối và thử lại.';
+}
+
+/** Enable only on a delivery profile that exposes the owning collection-mode contract. */
+export function CourierCollectionFlow({ assignments, releases, service, load, binding, onClose, revealPod }: Props) {
+  const [stage, setStage] = useState<Stage>({ kind: 'loading' });
+  const [revision, refresh] = useState(0);
+  const turn = useRef<{ sending: boolean } | null>(null);
+  const reload = () => { setStage({ kind: 'loading' }); refresh(value => value + 1); };
+  useEffect(() => {
+    const scope = { sending: false };
+    turn.current = scope;
+    const live = () => turn.current === scope;
+    async function loadMode() {
+      const { id, version, courierId, siteId, items } = load.assignment;
+      const selected = { assignmentId: id, assignmentVersion: version, ...binding };
+      const { origin, mode } = await assignments.collectionMode(load, selected);
+      if (!live()) return;
+      if (mode === 'NON_COD') { setStage({ kind: 'nonCod' }); return; }
+      if (mode !== 'COD' || !releases) throw new Error('SOURCE_UNAVAILABLE');
+      const owner = { origin, courierId, siteId };
+      await assignments.requireNoCodReceipt(owner, selected.shipmentId);
+      if (!live()) return;
+      const release = await releases.detail(id);
+      if (!live()) return;
+      if (!release.completed) throw new Error('RELEASE_REQUIRED');
+      await releases.labels(release, load);
+      const details: CourierCompletionDetail[] = [];
+      for (const item of items) {
+        if (!live()) return;
+        if (item.binding.shipmentId === selected.shipmentId) details.push(await service.detail(load, item.binding));
+      }
+      if (!live()) return;
+      if (details.some(item => item.state !== 'NONE')) throw new Error('STATE_CONFLICT');
+      const query = { origin, selected, release, details };
+      const { body, headers } = await assignments.codDetail(query);
+      if (!live()) return;
+      const result = parseCourierCodDetail(body, headers, release, courierId, siteId, selected.shipmentId, details);
+      const total = result.pending.terms.bookedParcelIds.length;
+      const due = String(result.pending.terms.expected.minorUnits).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' VND';
+      if (result.state === 'AWAITING_POD') {
+        setStage({ kind: 'photos', due, total, missing: details.filter(item => !item.acceptedPodId).length });
+        return;
+      }
+      if (await service.pending()) throw new Error('POD_PENDING');
+      if (!live()) return;
+      setStage({ kind: 'review', source: {
+        state: 'CURRENT', selected, body, headers, release, details, actor: courierId, station: siteId,
+        commandKey: randomUUID().toLowerCase(),
+        onReview(original) {
+          if (live()) setStage({ kind: 'confirm', lookup: { origin, requested: original.intent, original }, query, due, total });
+        },
+      } });
+    }
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') {
+        turn.current = null;
+        setStage(scope.sending ? { kind: 'unknown' } : { kind: 'blocked', message: 'Kiểm tra lại đơn sau khi trở về ứng dụng.' });
+      }
+    });
+    void loadMode().catch(error => { if (live()) setStage({ kind: 'blocked', message: explain(error) }); });
+    return () => { turn.current = null; subscription.remove(); };
+  }, [assignments, releases, service, load, binding, revision]);
+
+  async function send() {
+    const scope = turn.current;
+    if (!scope || scope.sending || stage.kind !== 'confirm') return;
+    scope.sending = true;
+    setStage({ kind: 'posting' });
+    let transmitted = false;
+    try {
+      const receipt = await assignments.collectCod(stage.lookup, stage.query, {
+        active: () => turn.current === scope,
+        sending: () => { transmitted = true; },
+      });
+      if (turn.current === scope) setStage({ kind: receipt.state === 'MATCHED' ? 'done' : 'unknown' });
+    } catch (error) {
+      if (turn.current === scope) setStage(transmitted ? { kind: 'unknown' } : {
+        kind: 'blocked', message: 'Chưa gửi lệnh thu. ' + explain(error),
+      });
+    }
+  }
+
+  if (stage.kind === 'nonCod' || stage.kind === 'photos') {
+    return <>
+      {stage.kind === 'photos' && <Text style={styles.text} accessibilityLiveRegion="polite">
+        {stage.missing ? `Còn ${stage.missing} kiện cần ảnh giao hàng. Sau mỗi ảnh, quay lại danh sách để chọn kiện tiếp theo.`
+          : 'Đã có đủ ảnh. Chờ máy chủ xác nhận lần giao trước khi thu hộ.'}
+      </Text>}
+      <CourierDeliveryCompletionPanel service={service} load={load} binding={binding} onClose={onClose}
+        revealPod={revealPod} codEvidence={stage.kind === 'photos' ? { ...stage, refresh: reload } : undefined} />
+    </>;
+  }
+  if (stage.kind === 'review') return <CourierDeliveryCompletionPanel cod={stage.source} onClose={onClose} />;
+  return <View style={styles.section}>
+    {stage.kind !== 'posting' && <Pressable accessibilityRole="button" style={styles.button} onPress={onClose}>
+      <Text style={styles.action}>Quay lại danh sách kiện</Text>
+    </Pressable>}
+    {stage.kind === 'loading' || stage.kind === 'posting' ? <>
+      <ActivityIndicator color={courierTheme.colors.action} />
+      <Text accessibilityLiveRegion="polite" style={styles.text}>
+        {stage.kind === 'loading' ? 'Đang kiểm tra yêu cầu giao hàng…' : 'Đang xác nhận giao hàng và thu hộ…'}
+      </Text>
+    </> : null}
+    {stage.kind === 'blocked' && <>
+      <Text accessibilityRole="alert" style={styles.text}>{stage.message}</Text>
+      <Pressable accessibilityRole="button" onPress={reload} style={styles.button}>
+        <Text style={styles.action}>Kiểm tra lại đơn</Text>
+      </Pressable>
+    </>}
+    {stage.kind === 'confirm' && <>
+      <Text accessibilityRole="header" style={styles.action}>Xác nhận giao đủ {stage.total} kiện</Text>
+      <Text style={styles.amount}>{stage.due}</Text>
+      <Text style={styles.text}>Tiền mặt mô phỏng cho cả đơn. Chỉ xác nhận nếu đã nhận đủ tiền.</Text>
+      <Pressable accessibilityRole="button" onPress={() => void send()} style={[styles.button, styles.primary]}>
+        <Text style={styles.primaryText}>Xác nhận giao hàng và thu hộ</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={reload} style={styles.button}>
+        <Text style={styles.action}>Kiểm tra lại số tiền</Text>
+      </Pressable>
+    </>}
+    {stage.kind === 'done' && <Text accessibilityLiveRegion="polite" style={styles.action}>
+      Đã khớp biên nhận thu hộ cho cả đơn. Chưa xác nhận nộp quỹ.
+    </Text>}
+    {stage.kind === 'unknown' && <Text accessibilityRole="alert" style={styles.text}>
+      Chưa xác minh được kết quả. Không thu lại tiền. Quay lại danh sách và kiểm tra biên nhận đang chờ.
+    </Text>}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  section: { gap: 8, paddingVertical: 8 },
+  button: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', paddingVertical: 8 },
+  action: { color: courierTheme.colors.action, fontWeight: '700', fontSize: 16 },
+  text: { color: courierTheme.colors.ink, fontSize: 15, lineHeight: 22 },
+  amount: { color: courierTheme.colors.ink, fontWeight: '800', fontSize: 24 },
+  primary: { backgroundColor: courierTheme.colors.action, borderRadius: 8, paddingHorizontal: 12 },
+  primaryText: { color: courierTheme.colors.surface, fontWeight: '700', fontSize: 16, textAlign: 'center' },
+});

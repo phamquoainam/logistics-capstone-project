@@ -152,6 +152,38 @@ it.each([401, 403])('protects a pending delivery when confirmation returns HTTP 
   expect(complete).toHaveBeenCalledWith('access', reference, OP, 1, { podId: POD, delivered: true });
 });
 
+it('requires current NON_COD before recording an individual completion intent', async () => {
+  const f = fixture();
+  const accepted = await f.service.sendPhoto(f.load, binding, f.photo);
+  const mode = jest.fn(async () => 'COD' as const);
+  Object.assign(f.api, { getCourierCollectionMode: mode });
+  await expect(f.service.complete(f.load, binding, accepted, true)).rejects.toThrow('COD_CONTEXT_CHANGED');
+  expect(mode).toHaveBeenCalledWith('native', reference);
+  expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+  expect(await f.store.getPending()).toBeNull();
+  f.service.dispose();
+});
+
+it('preserves an existing completion after restart when the current shipment requires COD', async () => {
+  const f = await interruptedDelivery();
+  Object.assign(f.api, { getCourierCollectionMode: async () => 'COD' });
+  await expect(f.service.retry(f.original)).rejects.toThrow('COD_CONTEXT_CHANGED');
+  expect(f.api.completeCourierDelivery).toHaveBeenCalledTimes(1);
+  expect(await f.store.getPending()).toEqual(f.original);
+  f.service.dispose();
+});
+
+it('does not upload when mode authorization disappears between reservation and upload', async () => {
+  const f = fixture();
+  const mode = jest.fn().mockResolvedValueOnce('COD').mockRejectedValueOnce(new Error('revoked'));
+  Object.assign(f.api, { getCourierCollectionMode: mode });
+  await expect(f.service.sendPhoto(f.load, binding, f.photo)).rejects.toThrow('revoked');
+  expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);
+  expect(f.api.uploadCourierPod).not.toHaveBeenCalled();
+  expect((await f.store.getPending())?.kind).toBe('UPLOAD');
+  f.service.dispose();
+});
+
 async function interruptedDelivery() {
   const f = fixture();
   const accepted = await f.service.sendPhoto(f.load, binding, f.photo);

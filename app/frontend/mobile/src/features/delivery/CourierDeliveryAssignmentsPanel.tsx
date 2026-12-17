@@ -1,3 +1,4 @@
+import { CourierCollectionFlow } from './CourierCollectionFlow';
 import { CourierCodRecovery } from './CourierCodRecovery';
 import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from './CourierDeliveryCompletionPanel';
@@ -141,7 +142,12 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
         <Text style={styles.rowTitle}>{detail.labels.length} kiện trong phân công</Text>
         {releaseService && !selectedParcel && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} selected={detail} service={releaseService} onAssignmentFailure={invalidateAssignment} />}
         <Text style={styles.caption}>Cập nhật {new Date(detail.assignment.updatedAt).toLocaleString('vi-VN')}</Text>
-        {completionService && selectedParcel && detail.assignment.items.find(item => item.binding.parcelId === selectedParcel) && <CourierDeliveryCompletionPanel key={selectedParcel} service={completionService} load={detail} binding={detail.assignment.items.find(item => item.binding.parcelId === selectedParcel)!.binding} onClose={() => setSelectedParcel(null)} revealPod={revealPod} />}
+        {completionService && selectedParcel && detail.assignment.items.filter(item => item.binding.parcelId === selectedParcel).map(({ binding }) => {
+          const props = { service: completionService, load: detail, binding, onClose: () => setSelectedParcel(null), revealPod };
+          return service?.routesCollections
+            ? <CourierCollectionFlow key={selectedParcel} {...props} assignments={service} releases={releaseService} />
+            : <CourierDeliveryCompletionPanel key={selectedParcel} {...props} />;
+        })}
         {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
           <Text style={styles.caption}>Kiện {index + 1}</Text><Text selectable style={styles.barcode}>{label.barcode}</Text>
           {completionService && <Pressable accessibilityRole="button" style={styles.button}

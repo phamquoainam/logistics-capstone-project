@@ -289,6 +289,7 @@ export type CourierCodQuery = Readonly<{
 export interface CourierNativeApiClient {
   recoverStoredCodReceipt?(accessToken: string, origin: string, request: CodOriginal):
     Promise<ReturnType<typeof parseOriginalCodReceipt>>;
+  getCourierCollectionMode?(accessToken: string, selected: CourierCompletionReference): Promise<'COD' | 'NON_COD'>;
   getCourierCodDetail?(accessToken: string, query: CourierCodQuery, actor: string, station: string):
     Promise<{ body: unknown; headers: { cacheControl: string; etag: string | null }; state: 'AWAITING_POD' | 'POD_BOUND' }>;
   collectCourierCod?(accessToken: string, lookup: CourierCodLookup, actor: string, station: string):
@@ -435,6 +436,7 @@ export function createCourierNativeApiClient(config: {
   fetchImpl?: typeof globalThis.fetch;
   handoverRoutingV2?: boolean;
   transportRoutingV2?: boolean;
+  collectionRouting?: boolean;
 }): CourierNativeApiClient {
   const baseUrl = normalizeBaseUrl(config.baseUrl);
   const fetchFn = config.fetchImpl ?? globalThis.fetch;
@@ -732,6 +734,22 @@ export function createCourierNativeApiClient(config: {
 
   return {
     get origin() { return baseUrl; },
+    getCourierCollectionMode: config.collectionRouting ? async (token, selected) => {
+      if (!validCompletionReference(selected)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const { assignmentId, assignmentVersion, shipmentId, parcelId } = selected;
+      const url = `${baseUrl}/api/v1/courier/delivery-assignments/${assignmentId}/shipments/${shipmentId}/collection-mode`
+        + `?assignmentVersion=${assignmentVersion}&parcelId=${parcelId}`;
+      const { body } = await codResponse(url, { method: 'GET', headers: {
+        Accept: 'application/json', Authorization: `Bearer ${token}`, 'Cache-Control': 'no-store',
+      } });
+      const value = body as Record<string, unknown> | null;
+      if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 5
+        || value.assignmentId !== assignmentId || value.assignmentVersion !== assignmentVersion
+        || value.shipmentId !== shipmentId || value.parcelId !== parcelId
+        || (value.mode !== 'COD' && value.mode !== 'NON_COD'))
+        throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+      return value.mode;
+    } : undefined,
     getCourierIncidentTripContexts: async (accessToken, params) => {
       const limit = params?.limit ?? 25;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || params?.after !== undefined && !deliveryUuid(params.after)) {

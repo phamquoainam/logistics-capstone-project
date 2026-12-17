@@ -220,6 +220,12 @@ Không còn container của lượt thử, giữ 43/43 volume. SHA-256 log đã 
 Kiểm riêng PR144 đạt 51/51 Java gồm 24 ca kiến trúc. SHA-256 log
 `8D9477EDCA1261BC5664FF5C50E496688C77D3BBE30DBE5EA20F71F246C69B31`.
 
+[Hoàng đã ghép V94, V93 và Network](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7796090475).
+PG18 Personal kiểm yêu cầu trả trạm hai kiện, đảo thứ tự và cạnh tranh cùng khóa,
+thu hồi proof hoặc ngắt kiểm tra Network trước commit. Hai kiện vẫn ở Courier.
+Phân biệt yêu cầu trả trạm, biên nhận tại trạm và bàn giao hoàn từng kiện
+theo [T14 của PR228](https://github.com/phamquoainam/logistics-capstone-project/blob/9ef9b3ff886e791ae6084b1e705dd3c010855ffa/specs/016-returns-reverse-logistics/spec.md#t14-return).
+
 Bằng chứng người giao xác nhận thất bại dùng fixture. Dispatcher dùng phiên Ops thật
 với callback kiểm duyệt thử, ghi trực tiếp qua JDBC để thử ràng buộc. Chưa xác nhận
 luồng ghi Mobile, quyền Dispatcher đến commit qua HTTP, Business non-COD với V91,
