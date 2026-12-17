@@ -373,6 +373,21 @@ Khi tạo nghĩa vụ mới, gọi [BusinessCodQuotePolicy.requireFreshTerms](..
 
 [CodCollectionCheck.compareCount](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodCollectionCheck.java) chỉ đối chiếu từng biên nhận với số thực đếm và phần đã phân bổ từ nguồn có thẩm quyền. FIN-03 phải kiểm tra Cashier, ca, trạm, người khai, khóa và nguồn hiện hành trước khi ghi. Việc so sánh không phát sinh receipt, quyền hay thay đổi số dư.
 
+<a id="fin03-cashier-count"></a>
+
+### FIN-03 · Kiểm đếm theo từng khoản
+
+[CashierCountReview](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CashierCountReview.java) đối chiếu toàn bộ các dòng trong một đề nghị nộp của Courier. Finance phải cấp tập khoản còn phải nộp từ biên nhận thu gốc, số đã phân bổ và ràng buộc đề nghị, ca, trạm, Courier đang có hiệu lực. Xác minh trạm thu quỹ theo phân công ca riêng. Trạm xuất giao không tự xác định trạm thu quỹ. Cashier R23 (V3 R12) phải khác Courier R12 (V3 R09) và chỉ nhập số thực đếm VND cho từng khoản. Mã vai trò không cấp quyền.
+
+| Tình huống | Kết quả đối chiếu |
+|---|---|
+| Thiếu, thừa, trùng hoặc thay dòng, khác phiên bản đề nghị hay ca, khoản đã nộp đủ | Từ chối toàn bộ bản đối chiếu. |
+| Thu thiếu | Giữ phần chưa nộp trên đúng khoản. |
+| Thu thừa | Tách riêng phần thừa. Không phân bổ qua khoản khác. |
+| Tổng đếm bằng tổng phải nộp nhưng vẫn có dòng lệch | Giữ cả hai chênh lệch để xử lý theo [DEC-19](../019-cod-reconciliation-merchant-settlement/spec.md#dec19-settlement). |
+
+Đây là phép tính nội bộ. Kết quả không phải quyền ghi hoặc chứng từ. Xác nhận thực nhận vẫn cần hai bên, nguồn ca, quyền hiện hành đến commit, chứng từ gốc, khóa chống trùng, phân bổ, hồ sơ chênh lệch và audit trong cùng giao dịch. Khi mất phản hồi phải tra biên nhận gốc trước khi gửi lại.
+
 FE: Courier COD due/submit; Cashier count/confirm/close; Manager giám sát; source app/frontend/web, native app/frontend/shipper-mobile chỉ khi applicable.
 
 Data: Finance liability/receipt/allocation/ledger. Một artifact/chín domain; domain api/internal, workflow chỉ public API. Identity không phụ thuộc compile-time vòng sang Merchant; authority bridge phải được review trước code; không sửa ArchUnit để cho import nội bộ.

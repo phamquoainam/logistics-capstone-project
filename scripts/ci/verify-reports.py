@@ -1121,6 +1121,16 @@ ORDERS_RESTRICTION_PG_REQUIRED = [
     'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
+REQUIRED[BASE + 'finance.internal.domain.CashierCountReviewTests'] = [
+    'reversedCountsStillMatchTheExactOutstandingReceipts',
+    'identicalBatchTotalsCannotHideAShortageAndAnExcess',
+    'zeroCountPreservesDebtAndOverflowsCannotProduceAReview',
+    'rejectsMissingExtraRepeatedOrSubstitutedCountsBeforeAllocation',
+    'duplicateObligationOrShipmentUnderAnotherReceiptIsRejected',
+    'rejectsSelfCountingAndForeignCourierStationShiftOrRequestVersion',
+    'alreadyCreditedOrInvalidBalanceRejectsWholeBatch',
+]
+
 REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
     'fullCollectionRequiresMatchingServerTerms',
     'amountAndCurrencyAreExactAndPartialNeverClosesTheObligation',
