@@ -1117,6 +1117,7 @@ REQUIRED[STATION_INVENTORY_HTTP] = [
     'bodyAndDetailQueryRejected',
     'ownerReceivesExactValidatedQueryAndDefault',
     'unavailableOwnerIsNeverEmptySuccessAndForeignDetailIsNotDisclosed',
+    'mixedInventoryKeepsCounterAnchorsAndDisclosesOnlyOriginalPickupTime',
 ]
 STATION_INVENTORY_PG_REQUIRED = [
     'stationInventoryExplicitFiniteScopePhysicalLifetimeAndRevoke',
