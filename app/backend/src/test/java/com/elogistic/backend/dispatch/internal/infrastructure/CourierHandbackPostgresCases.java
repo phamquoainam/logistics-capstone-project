@@ -1,0 +1,111 @@
+package com.elogistic.backend.dispatch.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.KeyState;
+import com.elogistic.backend.dispatch.internal.domain.StationHandback;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import javax.sql.DataSource;
+import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Joined TEST location only. Each call needs a fresh native transaction with the same real Courier. */
+public final class CourierHandbackPostgresCases {
+    private CourierHandbackPostgresCases() {}
+
+    @FunctionalInterface
+    public interface Transactions {
+        UUID execute(Function<CourierAccess, UUID> work);
+    }
+
+    public record Receipt(UUID key, UUID id) {
+        @Override public String toString() { return "HandbackReceipt[redacted]"; }
+    }
+
+    /** Run once on a fresh V93 designation. The fixture neither provisions nor retains authority. */
+    public static Receipt verify(DataSource source, Transactions calls, Designation original,
+                                 StationHandback.Request checked) throws Exception {
+        var gate = new AtomicBoolean(true);
+        var evidence = new JdbcCourierHandbackEvidence(source, gate::get);
+        var escaped = new AtomicReference<JdbcCourierHandbackEvidence.Locked>();
+        var first = UUID.randomUUID();
+        class Writer {
+            UUID confirm(UUID key, boolean rollback) {
+                return calls.execute(actor -> evidence.withKey(actor, key, original, true, locked -> {
+                    escaped.set(locked);
+                    if (locked.state() == KeyState.RECORDED) return locked.original().confirmed().id();
+                    assertEquals(KeyState.VERIFIED_UNUSED, locked.state());
+                    var observed = locked.observedAt();
+                    var id = locked.record(checked, observed);
+                    var recovered = locked.original();
+                    assertEquals(original, recovered.original());
+                    assertEquals(checked, recovered.confirmed().request());
+                    assertEquals(id, recovered.confirmed().id());
+                    assertEquals(observed, recovered.confirmed().confirmedAt());
+                    if (rollback) throw new IllegalArgumentException("ROLLBACK_COURIER_TEST");
+                    return id;
+                }));
+            }
+        }
+        var writer = new Writer();
+        var failure = assertThrows(IllegalArgumentException.class, () -> writer.confirm(first, true));
+        assertEquals("ROLLBACK_COURIER_TEST", failure.getMessage());
+        assertThrows(IllegalStateException.class, () -> escaped.get().state());
+        calls.execute(actor -> evidence.withKey(actor, first, original, true, locked -> {
+            assertEquals(KeyState.VERIFIED_UNUSED, locked.state());
+            return first;
+        }));
+        // The callback returns with the feature still enabled. Withdraw it only at commit.
+        var aborted = assertThrows(IllegalStateException.class, () -> calls.execute(actor -> {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public int getOrder() { return HIGHEST_PRECEDENCE; }
+                @Override public void beforeCommit(boolean readOnly) { gate.set(false); }
+            });
+            return evidence.withKey(actor, first, original, true, locked -> locked.record(checked, locked.observedAt()));
+        }));
+        assertEquals("COURIER_HANDBACK_UNAVAILABLE", aborted.getMessage());
+        assertFalse(gate.get());
+        gate.set(true);
+        calls.execute(actor -> evidence.withKey(actor, first, original, true, locked -> {
+            assertEquals(KeyState.VERIFIED_UNUSED, locked.state());
+            return first;
+        }));
+        var winners = new ConcurrentHashMap<UUID, UUID>();
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var writers = List.of(first, UUID.randomUUID()).stream().map(key -> pool.submit(() -> {
+                barrier.await(15, TimeUnit.SECONDS);
+                try {
+                    winners.put(key, writer.confirm(key, false));
+                } catch (DataAccessException conflict) {
+                    assertTrue(conflict.getMostSpecificCause().getMessage().contains("IDEMPOTENCY_CONFLICT"));
+                }
+                return key;
+            })).toList();
+            for (var attempt : writers) attempt.get(45, TimeUnit.SECONDS);
+        }
+        assertEquals(1, winners.size());
+        var key = winners.keySet().iterator().next();
+        assertEquals(winners.get(key), writer.confirm(key, false));
+        assertThrows(IllegalStateException.class, () -> escaped.get().state());
+        var other = new Revision(original.station().id(), original.station().version() + 1);
+        var wrong = new Designation(original.request(), other, original.shipmentId(), original.courierId(), original.items());
+        assertThrows(DataAccessException.class, () -> calls.execute(actor ->
+                evidence.withKey(actor, key, wrong, true, locked -> fail("wrong Station revision admitted"))));
+        gate.set(false);
+        assertThrows(IllegalStateException.class, () -> writer.confirm(key, false));
+        return new Receipt(key, winners.get(key));
+    }
+}
