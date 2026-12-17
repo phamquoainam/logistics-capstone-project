@@ -1,0 +1,87 @@
+package com.elogistic.backend.finance.internal.domain;
+
+import com.elogistic.backend.finance.api.CourierCodCollections.Recorded;
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import java.time.Instant;
+import java.util.*;
+
+/**
+ * Finance preview for an exact selection, never an authorization, receipt or allocation.
+ * The owner checks access and excludes unresolved prior submissions under lock before
+ * providing eligible collections. Absent history must not be mapped to zero credit.
+ */
+public final class CourierRemittanceReview {
+    private CourierRemittanceReview() {}
+
+    public record Balance(Recorded collection, long creditedVnd) {
+        public Balance { Objects.requireNonNull(collection); }
+        @Override public String toString() { return "RemittanceBalance[redacted]"; }
+    }
+
+    /** assignmentVersion refers to the original delivery, independently of the cash desk. */
+    public record Due(UUID collectionId, long assignmentVersion, long dueVnd) {
+        @Override public String toString() { return "RemittanceDue[redacted]"; }
+    }
+
+    public record Selection(UUID courierId, UUID stationId, UUID shiftId, long shiftVersion,
+                            UUID shiftAssignmentId, long shiftAssignmentVersion, List<Due> items) {
+        public Selection { items = items.stream().sorted(Comparator.comparing(Due::collectionId)).toList(); }
+        @Override public String toString() { return "RemittanceSelection[redacted]"; }
+    }
+
+    public record Declaration(UUID collectionId, long declaredVnd) {
+        public Declaration {
+            if (collectionId == null || collectionId.equals(new UUID(0, 0)) || declaredVnd < 0) throw invalid();
+        }
+        @Override public String toString() { return "RemittanceDeclaration[redacted]"; }
+    }
+
+    public record Line(Due original, long declaredVnd) {
+        public boolean differs() { return original.dueVnd() != declaredVnd; }
+        @Override public String toString() { return "RemittanceLine[redacted]"; }
+    }
+
+    /** Consumes the complete locked selection only, never a page or a body-supplied balance. */
+    public static Selection select(CashierShift current, UUID courierId, Instant now, List<Balance> eligible) {
+        if (current == null || eligible == null || eligible.isEmpty()) throw invalid();
+        current.requireSubmission(current.shift(), current.assignment(), current.stationId(), courierId, now);
+        var shipments = new HashSet<UUID>();
+        var obligations = new HashSet<UUID>();
+        var items = new HashMap<UUID, Due>();
+        for (var balance : eligible) {
+            if (balance == null) throw invalid();
+            var receipt = balance.collection();
+            var original = receipt.original();
+            if (!courierId.equals(original.delivery().courierId()) || receipt.collectedAt().isAfter(now)
+                    || !shipments.add(original.terms().shipmentId())
+                    || !obligations.add(original.terms().obligation().id())) throw invalid();
+            var due = new Due(receipt.collectionId(), original.delivery().assignment().version(),
+                    CodCollectionCheck.remainingVnd(receipt, balance.creditedVnd()));
+            if (items.put(receipt.collectionId(), due) != null) throw invalid();
+        }
+        return new Selection(courierId, current.stationId(), current.shift().id(), current.shift().version(),
+                current.assignment().id(), current.assignment().version(), List.copyOf(items.values()));
+    }
+
+    /** Reload authoritative inputs before submission and repeat under the same locks before commit. */
+    public static List<Line> recheck(Selection reviewed, CashierShift current, UUID courierId,
+                                     Instant now, List<Balance> eligible, List<Declaration> submitted) {
+        var fresh = select(current, courierId, now, eligible);
+        if (!fresh.equals(reviewed) || submitted == null || submitted.size() != fresh.items().size()) throw invalid();
+        var byId = new HashMap<UUID, Long>();
+        for (var row : submitted) {
+            if (row == null || byId.put(row.collectionId(), row.declaredVnd()) != null) throw invalid();
+        }
+        var lines = new ArrayList<Line>();
+        for (var due : fresh.items()) {
+            Long amount = byId.remove(due.collectionId());
+            if (amount == null) throw invalid();
+            lines.add(new Line(due, amount));
+        }
+        return List.copyOf(lines);
+    }
+
+    private static IllegalArgumentException invalid() {
+        return new IllegalArgumentException("COD_REMITTANCE_REVIEW_INVALID");
+    }
+}

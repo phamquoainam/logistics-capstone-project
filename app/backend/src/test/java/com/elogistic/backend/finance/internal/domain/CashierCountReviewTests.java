@@ -8,11 +8,16 @@ import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Item;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Pending;
 import java.util.Optional;
 import java.util.Set;
+import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Balance;
+import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
+import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Due;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+import static com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.select;
+import static com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.recheck;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -208,6 +213,53 @@ class CashierCountReviewTests {
         assertThrows(ArithmeticException.class, () -> new Observed(id, 0, List.of(new NoteCount(2, Long.MAX_VALUE))));
         assertThrows(ArithmeticException.class, () -> new Observed(id, 0,
                 List.of(new NoteCount(1, Long.MAX_VALUE), new NoteCount(2, 1))));
+    }
+
+    @Test void courierSelectionUsesCashDeskAndOriginalDeliveryVersionSeparately() {
+        var desk = new CashierShift(shift, new Reference(assignmentRef.id(), 3), randomUUID(), cashier,
+                active.start(), active.end(), true);
+        var one = new Balance(a, 25000);
+        var two = new Balance(b, 0);
+        var view = select(desk, courier, Instant.EPOCH, List.of(one, two));
+        assertEquals(desk.stationId(), view.stationId());
+        assertNotEquals(station, view.stationId());
+        assertEquals(3, view.shiftAssignmentVersion());
+        assertEquals(225000, view.items().stream().mapToLong(Due::dueVnd).sum());
+        assertTrue(view.items().stream().allMatch(row -> row.assignmentVersion() == 1));
+        var lines = recheck(view, desk, courier, Instant.EPOCH, List.of(two, one), List.of(
+                new Declaration(b.collectionId(), 134000), new Declaration(a.collectionId(), 91000)));
+        assertTrue(lines.stream().allMatch(CourierRemittanceReview.Line::differs));
+        assertThrows(UnsupportedOperationException.class, lines::clear);
+        assertFalse(view.toString().contains(courier.toString()));
+    }
+
+    @Test void staleCourierReviewStopsBeforeSubmissionEvenAtTheSameStation() {
+        var balance = List.of(new Balance(a, 25000));
+        var view = select(active, courier, Instant.EPOCH, balance);
+        var entries = List.of(new Declaration(a.collectionId(), 100000));
+        for (var changed : List.of(ref(), new Reference(assignmentRef.id(), 2))) {
+            var replacement = new CashierShift(shift, changed, station, cashier, active.start(), active.end(), true);
+            reject(() -> recheck(view, replacement, courier, Instant.EPOCH, balance, entries));
+        }
+        reject(() -> recheck(view, active, courier, active.end(), balance, entries));
+        reject(() -> recheck(view, active, courier, Instant.EPOCH, List.of(new Balance(a, 26000)), entries));
+        reject(() -> recheck(view, active, randomUUID(), Instant.EPOCH, balance, entries));
+        reject(() -> recheck(view, active, courier, Instant.EPOCH, balance, List.of(new Declaration(randomUUID(), 100000))));
+    }
+
+    @Test void missingUnknownOrReusedCollectionsCannotBecomeRemittanceItems() {
+        var one = new Balance(a, 0);
+        var both = List.of(one, new Balance(b, 0));
+        var view = select(active, courier, Instant.EPOCH, both);
+        reject(() -> select(active, courier, Instant.EPOCH, List.of()));
+        reject(() -> select(active, courier, Instant.EPOCH, List.of(one, one)));
+        reject(() -> select(active, courier, Instant.EPOCH, List.of(new Balance(a, 125000))));
+        reject(() -> select(active, courier, Instant.EPOCH,
+                List.of(new Balance(new Recorded(a.collectionId(), a.original(), Instant.EPOCH.plusSeconds(1)), 0))));
+        reject(() -> new Declaration(a.collectionId(), -1));
+        var row = new Declaration(a.collectionId(), 125000);
+        reject(() -> recheck(view, active, courier, Instant.EPOCH, both, List.of(row)));
+        reject(() -> recheck(view, active, courier, Instant.EPOCH, both, List.of(row, row)));
     }
 
     private static void reject(Runnable call) { assertThrows(IllegalArgumentException.class, call::run); }
