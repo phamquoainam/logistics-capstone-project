@@ -44,6 +44,12 @@ final class JdbcRemittanceShifts {
         return lock(access, Action.COUNT, cashier, scope.stationId(), scope.shift(), scope.assignment(), scope, countKey);
     }
 
+    CashierShift forPreview(RemittanceAccess access, UUID cashier, Scope scope) {
+        if (scope == null || scope.courierId().equals(cashier)) throw unavailable();
+        return lock(access, Action.CASHIER_HISTORY, cashier, scope.stationId(),
+                scope.shift(), scope.assignment(), scope, null);
+    }
+
     CashierShift forClose(RemittanceAccess access, UUID cashier, UUID station, Reference shift,
                           Reference assignment, UUID closeKey) {
         if (closeKey == null || closeKey.equals(new UUID(0, 0))) throw unavailable();
@@ -52,7 +58,8 @@ final class JdbcRemittanceShifts {
 
     private CashierShift lock(RemittanceAccess access, Action action, UUID actor, UUID station,
                               Reference shift, Reference assignment, Scope request, UUID operationKey) {
-        var tx = new CodTransaction(source, true);
+        boolean preview = action == Action.CASHIER_HISTORY;
+        var tx = new CodTransaction(source, !preview);
         var holder = tx.requireCurrent();
         try {
             action.requireScope(holder, access, actor, station);
@@ -66,7 +73,9 @@ final class JdbcRemittanceShifts {
                     """, (r, n) -> r.getObject(1, UUID.class), environment, station, shift.id(),
                     shift.version(), assignment.id(), assignment.version());
             if (ids.size() != 1) throw unavailable();
-            jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
+            jdbc.query(preview
+                    ? "SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))"
+                    : "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
                     (r, n) -> 0, "finance.remittance/v1/shift/" + ids.getFirst());
             // New READ_COMMITTED statement after waiting. Never trust the pre-lock snapshot.
             var current = current(tx, station, shift.id());
@@ -81,6 +90,7 @@ final class JdbcRemittanceShifts {
                     var latest = current(tx, station, shift.id());
                     if (action != Action.CLOSE) {
                         if (!current.equals(latest)) throw unavailable();
+                        if (preview) requirePendingOrSameKey(request, null);
                     } else {
                         requireOwnClose(current, latest, operationKey);
                     }

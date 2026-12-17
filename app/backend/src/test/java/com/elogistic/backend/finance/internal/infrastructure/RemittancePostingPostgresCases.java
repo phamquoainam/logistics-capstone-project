@@ -114,6 +114,31 @@ public final class RemittancePostingPostgresCases {
         var excess = new Observed(y, 134000, List.of(new NoteCount(2000, 2), new NoteCount(10000, 1),
                 new NoteCount(20000, 1), new NoteCount(100000, 1)));
         var counted = List.of(shortLine, excess);
+        var readTx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        readTx.setReadOnly(true);
+        readOnly.set(true);
+        var preview = readTx.execute(s -> writes.pendingCount(grants, cashier, station, request));
+        assertNotNull(preview);
+        assertEquals(request, preview.requestId());
+        assertEquals(cashier, preview.cashierId());
+        assertEquals(selection, preview.selection());
+        assertEquals("SIMULATED_VND_1", preview.policyVersion());
+        assertEquals(java.util.Set.copyOf(amounts), java.util.Set.copyOf(preview.declarations()));
+        assertThrows(UnsupportedOperationException.class, () -> preview.declarations().clear());
+        assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                writes.pendingCount(grants, courier, station, request)));
+        assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                writes.pendingCount(grants, cashier, randomUUID(), request)));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                writes.pendingCount(grants, cashier, station, randomUUID())));
+        assertThrows(SecurityException.class, () -> readTx.executeWithoutResult(s -> {
+            assertEquals(preview, writes.pendingCount(grants, cashier, station, request));
+            denied.set(true);
+        }));
+        denied.set(false);
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                writes.count(grants, issued, cashier, station, request, countKey, counted)));
+        readOnly.set(false);
         assertThrows(SecurityException.class, () -> tx.execute(s ->
                 writes.count(grants, issued, courier, station, request, countKey, counted)));
         assertThrows(SecurityException.class, () -> tx.execute(s ->
@@ -133,6 +158,8 @@ public final class RemittancePostingPostgresCases {
                 Integer.class, request));
         assertNotNull(receipt);
         readOnly.set(true);
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                writes.pendingCount(grants, cashier, station, request)));
         assertEquals(receipt, tx.execute(s ->
                 writes.count(grants, issued, cashier, station, request, countKey, counted.reversed())));
         var differentNotes = new Observed(y, 134000, List.of(new NoteCount(1000, 134)));

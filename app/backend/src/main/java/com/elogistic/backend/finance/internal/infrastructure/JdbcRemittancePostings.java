@@ -94,6 +94,40 @@ final class JdbcRemittancePostings {
         }
     }
 
+    /** Internal request snapshot for the assigned Cashier. Never a count or a grant. */
+    record PendingCount(UUID requestId, UUID cashierId, Selection selection,
+                        List<Declaration> declarations, String policyVersion) {
+        PendingCount { declarations = List.copyOf(declarations); }
+        @Override public String toString() { return "PendingCount[redacted]"; }
+    }
+
+    PendingCount pendingCount(RemittanceAccess access, UUID cashier, UUID station, UUID request) {
+        var tx = new CodTransaction(source, false);
+        var holder = tx.requireCurrent();
+        try {
+            Action.CASHIER_HISTORY.requireScope(holder, access, cashier, station);
+            tx.requireCurrent();
+            var lines = requestLines(cashier, station, request);
+            var scope = lines.getFirst().scope();
+            shifts.forPreview(access, cashier, scope);
+            // Re-read after waiting for the shift. Original amounts come only from Finance.
+            if (!lines.equals(requestLines(cashier, station, request))) throw unavailable();
+            var selection = selection(scope, lines);
+            var declared = lines.stream().map(line -> new Declaration(line.due().collectionId(), line.declared())).toList();
+            Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, station);
+            tx.requireCurrent();
+            return new PendingCount(request, cashier, selection, declared, policy);
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private static Selection selection(Scope scope, List<Item> lines) {
+        return new Selection(scope.courierId(), scope.stationId(), scope.shift().id(), scope.shift().version(),
+                scope.assignment().id(), scope.assignment().version(), lines.stream().map(Item::due).toList());
+    }
+
     UUID count(RemittanceAccess access, CollectionProof proof, UUID cashier, UUID station,
                UUID request, UUID key, List<Observed> counts) {
         var tx = new CodTransaction(source, true);
@@ -105,8 +139,7 @@ final class JdbcRemittancePostings {
             tx.requireCurrent();
             var lines = requestLines(cashier, station, request);
             var scope = lines.getFirst().scope();
-            var selection = new Selection(scope.courierId(), station, scope.shift().id(), scope.shift().version(),
-                    scope.assignment().id(), scope.assignment().version(), lines.stream().map(Item::due).toList());
+            var selection = selection(scope, lines);
             if (hasKey(tx, cashier, key, true))
                 return originals.recoverCount(access, cashier, key, request, selection, policy, observed);
             var shift = shifts.forCount(access, cashier, scope, key);
