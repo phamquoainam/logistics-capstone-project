@@ -29,6 +29,7 @@ function matches(command: Opening, result: Exclude<Result, string>) {
 
 export default function CashierOpening({ scope, command }: { scope: CashierScope; command?: Opening }) {
   const [status, setStatus] = useState<'ready' | 'recover' | 'denied' | 'expired' | 'refresh'>(command?.mode ?? 'ready');
+  const [pendingKey, setPendingKey] = useState(command?.mode === 'recover' ? command.originalKey : undefined);
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const lock = useRef(false);
@@ -38,13 +39,15 @@ export default function CashierOpening({ scope, command }: { scope: CashierScope
   const zone = new Intl.DateTimeFormat('vi-VN', {
     timeZone: scope.timeZone, timeZoneName: 'shortOffset',
   }).formatToParts(new Date(scope.desk.start)).find(part => part.type === 'timeZoneName')?.value;
-  const valid = command && financeUuid(command.originalKey) && scopeKey(command.scope) === scopeKey(scope)
+  const replaced = pendingKey !== undefined && pendingKey !== command?.originalKey;
+  const valid = !replaced && command && financeUuid(command.originalKey) && scopeKey(command.scope) === scopeKey(scope)
     && (command.mode === 'ready' || command.mode === 'recover');
   const recover = status === 'recover' || command?.mode === 'recover';
 
   async function submit() {
     if (!valid || !command || lock.current || status === 'denied' || status === 'expired') return;
     lock.current = true;
+    setPendingKey(command.originalKey);
     setBusy(true);
     try {
       if (status === 'refresh') {
@@ -67,6 +70,8 @@ export default function CashierOpening({ scope, command }: { scope: CashierScope
 
   if (status === 'denied') return <p role="alert">Bạn không còn quyền mở ca tại trạm này. Hãy kiểm tra lại phân công.</p>;
   if (status === 'expired') return <p role="alert">Ca đã hết hiệu lực. Hãy kiểm tra phân công hiện tại.</p>;
+
+  if (replaced) return <p role="alert">Cần khôi phục lệnh mở ca ban đầu để tra cứu. Không gửi lại lệnh.</p>;
 
   return <section className="cc-desk" aria-label="Ca thu ngân được phân công">
     <header>

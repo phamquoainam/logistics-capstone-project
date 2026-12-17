@@ -217,6 +217,20 @@ test('Đúng phân công, mở một lần rồi tải sổ mới, không dùng 
   await expect(page.locator('body')).not.toHaveAttribute('data-listed', 'yes');
 });
 
+test('Mất phản hồi mở ca phải giữ khóa ban đầu kể cả khi cùng phân công', async ({ page }) => {
+  await openSheet(page, 'journal-open-rotate');
+  await page.getByRole('button', { name: 'Mở ca' }).click();
+  await expect(page.getByRole('button', { name: 'Tra cứu mở ca' })).toBeVisible();
+  const rotate = page.getByRole('button', { name: 'Đổi khóa thử' });
+  await rotate.click();
+  await expect(page.getByRole('button', { name: /^(Tra cứu mở ca|Mở ca)$/ })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('lệnh mở ca ban đầu');
+  await rotate.click();
+  await page.getByRole('button', { name: 'Tra cứu mở ca' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-opens', '1');
+  await expect(page.locator('body')).toHaveAttribute('data-lookups', '1');
+});
+
 for (const mode of ['lost', 'resume']) {
   test('Tra cứu mở ca khi ' + (mode === 'lost' ? 'mất phản hồi' : 'khôi phục phiên'), async ({ page }) => {
     await openSheet(page, 'journal-open-' + mode);

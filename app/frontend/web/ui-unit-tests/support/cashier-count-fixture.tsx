@@ -71,7 +71,7 @@ const journal: CashierJournalSource = {
     originalKey: result.originalKey,
     async open() {
       document.body.dataset.opens = String(++opened);
-      if (scenario === 'journal-open-lost') throw Error('CONNECTION_LOST');
+      if (scenario === 'journal-open-lost' || scenario === 'journal-open-rotate') throw Error('CONNECTION_LOST');
       if (scenario === 'journal-open-denied') return 'denied' as const;
       if (scenario === 'journal-open-expired') return 'expired' as const;
       return result;
@@ -108,10 +108,12 @@ function Fixture() {
   return <div className="iw-app"><div className="iw-content"><main className="iw-main">
     {scenario?.startsWith('journal') ? <CashierJournal
       scope={scenario === 'journal-close' && version === 3 ? { ...shift, state: 'CLOSED', canCount: false } : shift}
-      source={journal} />
+      source={scenario === 'journal-open-rotate' && version === 3 && journal.opening
+        ? { ...journal, opening: { ...journal.opening, originalKey: id(32) } } : journal} />
       : <CashierCountSheet view={scenario === 'offline' && !retry
       ? { status: 'unavailable', reload: () => setRetry(true) } : ready} />}
     {scenario === 'journal-close' && <button onClick={() => change(3)}>Đóng ca từ phiên khác</button>}
+    {scenario === 'journal-open-rotate' && <button onClick={() => change(version === 3 ? 2 : 3)}>Đổi khóa thử</button>}
     {scenario === 'replace' && <button onClick={() => change(3)}>Đổi phiên bản ca</button>}
   </main></div></div>;
 }
