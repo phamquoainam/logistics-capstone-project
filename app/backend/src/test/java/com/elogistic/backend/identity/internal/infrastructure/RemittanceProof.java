@@ -12,6 +12,7 @@ final class RemittanceProof {
     private final Database db;
     private final UUID station=randomUUID(), desk=randomUUID(), cashier=randomUUID(), courier=randomUUID();
     private final UUID shift=randomUUID(), a=randomUUID(), b=randomUUID(), pending=randomUUID(), uncertain=randomUUID();
+    private final UUID x=randomUUID(), y=randomUUID();
     private final UUID request=randomUUID(), key=randomUUID(), countKey=randomUUID(), receipt=randomUUID();
     private final UUID otherCourier=randomUUID(), waiting=randomUUID();
     private static final String OPEN="""
@@ -62,14 +63,16 @@ final class RemittanceProof {
         db.ownerExecute("""
             CREATE TABLE finance.cod_collection(id uuid PRIMARY KEY, environment text NOT NULL,
                 courier_id uuid NOT NULL, received_vnd bigint NOT NULL, cash_confirmed boolean NOT NULL,
-                method text NOT NULL, collected_at timestamptz NOT NULL);
+                method text NOT NULL, collected_at timestamptz NOT NULL,
+                obligation_id uuid NOT NULL DEFAULT gen_random_uuid(), attempt_id uuid NOT NULL DEFAULT gen_random_uuid(),
+                original_key uuid NOT NULL DEFAULT gen_random_uuid());
             GRANT SELECT ON finance.cod_collection TO """+" "+db.runtime());
         try(var c=db.migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+db.owner());
-            for(var id:new UUID[]{a,b,pending,uncertain}) {
-                write(c,"INSERT INTO finance.cod_collection VALUES (?,'TEST',?,?,true,'SIMULATED_CASH',clock_timestamp())",
-                      id,id.equals(a)||id.equals(b)?courier:otherCourier,
-                      id.equals(a)?100001:id.equals(b)?125000:id.equals(pending)?4000:5000);
+            for(var id:new UUID[]{a,b,pending,uncertain,x,y}) {
+                write(c,"INSERT INTO finance.cod_collection (id,environment,courier_id,received_vnd,cash_confirmed,method,collected_at) VALUES (?,'TEST',?,?,true,'SIMULATED_CASH',clock_timestamp())",
+                      id,id.equals(pending)||id.equals(uncertain)?otherCourier:courier,
+                      id.equals(a)||id.equals(x)?100001:id.equals(b)||id.equals(y)?125000:id.equals(pending)?4000:5000);
             }
         }
     }
@@ -188,6 +191,8 @@ final class RemittanceProof {
         // Original open/closed + next shift + one independent open/closed.
         assertRows("cod_cashier_shift_revision",5);
         closeRequiresCurrentShift();
+        com.elogistic.backend.finance.internal.infrastructure.RemittancePostingPostgresCases.verify(
+                source,courier,station,x,y,OPEN);
     }
 
     private void closeRequiresCurrentShift() throws SQLException {

@@ -1,0 +1,252 @@
+package com.elogistic.backend.finance.internal.infrastructure;
+
+import com.elogistic.backend.finance.api.CourierCodCollections.Recorded;
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.RemittanceAccess.Action;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Outstanding;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Scope;
+import com.elogistic.backend.finance.internal.domain.CashierDenominations;
+import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview;
+import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Balance;
+import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
+import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Due;
+import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Selection;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Internal V96 operations only. No HTTP exposure, implicit retry, reconciliation or payout. */
+final class JdbcRemittancePostings {
+    /**
+     * Finance-issued evidence for the exact collection, including original assignment and POD set.
+     * The issuer must retain private checks through commit. Never deserialize a Recorded from input.
+     */
+    @FunctionalInterface
+    interface CollectionProof {
+        Recorded requireOriginal(Object resource, UUID courier, UUID collection);
+    }
+
+    private final DataSource source;
+    private final String environment;
+    private final JdbcTemplate jdbc;
+    private final JdbcRemittanceShifts shifts;
+    private final JdbcRemittanceRequests originals;
+    private final CashierDenominations denominations;
+    private final String policy;
+
+    JdbcRemittancePostings(DataSource source, String environment, String policy) {
+        this.denominations = CashierDenominations.require(environment, policy);
+        this.policy = policy;
+        this.source = source;
+        this.environment = environment;
+        this.jdbc = new JdbcTemplate(source);
+        this.jdbc.setQueryTimeout(5);
+        this.shifts = new JdbcRemittanceShifts(source, environment);
+        this.originals = new JdbcRemittanceRequests(source, environment);
+    }
+
+    /** First submission only. A pending cross-shift handover must use its own authorized evidence. */
+    UUID submit(RemittanceAccess access, CollectionProof proof, UUID courier, UUID key,
+                Selection reviewed, List<Declaration> declarations) {
+        var tx = new CodTransaction(source, true);
+        var holder = tx.requireCurrent();
+        try {
+            requireKey(key);
+            if (reviewed == null || !reviewed.courierId().equals(courier)) throw unavailable();
+            var submitted = List.copyOf(declarations);
+            Action.COURIER_HISTORY.requireScope(holder, access, courier, reviewed.stationId());
+            if (hasKey(tx, courier, key, false))
+                return originals.recover(access, key, reviewed, submitted);
+            var shift = shifts.forSubmission(access, courier, reviewed);
+            if (hasKey(tx, courier, key, false))
+                return originals.recover(access, key, reviewed, submitted);
+            var balances = lockCollections(tx, proof, reviewed, null);
+            var lines = CourierRemittanceReview.recheck(reviewed, shift, courier, now(), balances, submitted);
+            var request = UUID.randomUUID();
+            Action.SUBMIT.requireScope(tx.requireCurrent(), access, courier, shift.stationId());
+            tx.requireCurrent();
+            one(jdbc.update("""
+                    INSERT INTO finance.cod_remittance_request
+                        (id,shift_id,shift_version,environment,courier_id,original_key,audit_id,item_count)
+                    VALUES (?,?,?,?,?,?,?,?)
+                    """, request, shift.shift().id(), shift.shift().version(), environment,
+                    courier, key, UUID.randomUUID(), lines.size()));
+            for (var line : lines) {
+                var due = line.original();
+                one(jdbc.update("""
+                        INSERT INTO finance.cod_remittance_item
+                            (request_id,collection_id,delivery_assignment_version,due_vnd,declared_vnd)
+                        VALUES (?,?,?,?,?)
+                        """, request, due.collectionId(), due.assignmentVersion(), due.dueVnd(), line.declaredVnd()));
+            }
+            if (!request.equals(originals.recover(access, key, reviewed, submitted))) throw unavailable();
+            return request;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    UUID count(RemittanceAccess access, CollectionProof proof, UUID cashier, UUID station,
+               UUID request, UUID key, List<Observed> counts) {
+        var tx = new CodTransaction(source, true);
+        var holder = tx.requireCurrent();
+        try {
+            requireKey(key);
+            var observed = List.copyOf(counts);
+            Action.CASHIER_HISTORY.requireScope(holder, access, cashier, station);
+            tx.requireCurrent();
+            var lines = requestLines(cashier, station, request);
+            var scope = lines.getFirst().scope();
+            var selection = new Selection(scope.courierId(), station, scope.shift().id(), scope.shift().version(),
+                    scope.assignment().id(), scope.assignment().version(), lines.stream().map(Item::due).toList());
+            if (hasKey(tx, cashier, key, true))
+                return originals.recoverCount(access, cashier, key, request, selection, policy, observed);
+            var shift = shifts.forCount(access, cashier, scope, key);
+            if (hasKey(tx, cashier, key, true))
+                return originals.recoverCount(access, cashier, key, request, selection, policy, observed);
+            var balances = lockCollections(tx, proof, selection, request);
+            var expected = new ArrayList<Outstanding>();
+            for (int i = 0; i < lines.size(); ++i) {
+                var balance = balances.get(i);
+                expected.add(new Outstanding(scope, balance.collection(), balance.creditedVnd(), lines.get(i).declared()));
+            }
+            var review = CashierCountReview.compare(shift, now(), scope, cashier, expected, observed, denominations);
+            var receipt = UUID.randomUUID();
+            Action.COUNT.requireScope(tx.requireCurrent(), access, cashier, station);
+            tx.requireCurrent();
+            one(jdbc.update("""
+                    INSERT INTO finance.cod_count_receipt
+                        (id,request_id,environment,cashier_id,original_key,audit_id,policy_version)
+                    VALUES (?,?,?,?,?,?,?)
+                    """, receipt, request, environment, cashier, key, UUID.randomUUID(), policy));
+            for (var line : review.lines()) {
+                var comparison = line.comparison();
+                var measured = new Observed(line.collectionId(), comparison.countedVnd(), line.notes());
+                var difference = comparison.discrepancy() || line.declarationMismatch();
+                one(jdbc.update("""
+                        INSERT INTO finance.cod_count_item
+                            (request_id,collection_id,quantities,counted_vnd,accepted_vnd,outstanding_vnd,discrepancy_id)
+                        VALUES (?,?,?,?,?,?,?)
+                        """, request, line.collectionId(), denominations.quantities(measured).toArray(Long[]::new),
+                        comparison.countedVnd(), line.allocatableVnd(), comparison.outstandingVnd(),
+                        difference ? UUID.randomUUID() : null));
+            }
+            if (!receipt.equals(originals.recoverCount(access, cashier, key, request, selection, policy, observed)))
+                throw unavailable();
+            return receipt;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private record Item(Scope scope, int size, Due due, long declared) {
+        @Override public String toString() { return "RemittanceRequestLine[redacted]"; }
+    }
+
+    private List<Item> requestLines(UUID cashier, UUID station, UUID request) {
+        var items = jdbc.query("""
+                SELECT r.courier_id,r.shift_id,r.shift_version,s.assignment_id,s.assignment_version,r.item_count,
+                       i.collection_id,i.delivery_assignment_version,i.due_vnd,i.declared_vnd
+                FROM finance.cod_remittance_request r
+                JOIN finance.cod_cashier_shift_revision s
+                  ON (s.shift_id,s.revision,s.environment)=(r.shift_id,r.shift_version,r.environment)
+                JOIN finance.cod_remittance_item i ON i.request_id=r.id
+                WHERE r.id=? AND r.environment=? AND s.cashier_id=? AND s.station_id=?
+                """, (rs, n) -> new Item(new Scope(new Reference(request, 1),
+                        new Reference(rs.getObject(2, UUID.class), rs.getLong(3)),
+                        new Reference(rs.getObject(4, UUID.class), rs.getLong(5)),
+                        station, rs.getObject(1, UUID.class)), rs.getInt(6),
+                        new Due(rs.getObject(7, UUID.class), rs.getLong(8), rs.getLong(9)), rs.getLong(10)),
+                request, environment, cashier, station);
+        if (items.isEmpty() || items.size() != items.getFirst().size()) throw unavailable();
+        items.sort(Comparator.comparing(i -> i.due().collectionId()));
+        return items;
+    }
+
+    /** Only confirmed V91 receipts in this environment can supply a lock key. */
+    private List<Balance> lockCollections(CodTransaction tx, CollectionProof proof, Selection selection, UUID request) {
+        var ids = selection.items().stream().map(Due::collectionId).distinct().sorted().toList();
+        if (ids.isEmpty() || ids.size() != selection.items().size()) throw unavailable();
+        var courier = selection.courierId();
+        var actual = jdbc.query("""
+                SELECT id FROM finance.cod_collection
+                WHERE environment=? AND courier_id=? AND cash_confirmed AND method='SIMULATED_CASH'
+                  AND id=ANY(?::uuid[])
+                """, (rs, n) -> rs.getObject(1, UUID.class), environment, courier, ids.toArray(UUID[]::new));
+        actual.sort(Comparator.naturalOrder());
+        if (!ids.equals(actual)) throw unavailable();
+        for (var id : actual) {
+            jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
+                    (r, n) -> 0, "finance.remittance/v1/collection/" + id);
+        }
+
+        var result = new ArrayList<Balance>();
+        for (var due : selection.items()) {
+            var original = proof.requireOriginal(tx.requireCurrent(), courier, due.collectionId());
+            tx.requireCurrent();
+            if (original == null || !due.collectionId().equals(original.collectionId())) throw unavailable();
+            var confirmation = original.original();
+            if (!courier.equals(confirmation.delivery().courierId())
+                    || due.assignmentVersion() != confirmation.delivery().assignment().version()
+                    || !"BUSINESS_COD_CASH_V1".equals(confirmation.terms().policyVersion())) throw unavailable();
+            // The first claim requires an unused collection. A counted request must own its exact line.
+            // A transferred pending amount has no prior count. No implicit new claim for a shortage.
+            var matched = jdbc.queryForObject("""
+                    SELECT EXISTS (
+                      SELECT 1 FROM finance.cod_collection c
+                       WHERE c.id=? AND c.environment=? AND c.courier_id=? AND c.original_key=?
+                         AND c.obligation_id=? AND c.attempt_id=? AND c.cash_confirmed
+                         AND c.method='SIMULATED_CASH' AND c.received_vnd=? AND c.collected_at=?
+                         AND c.collected_at<=clock_timestamp()
+                         AND NOT EXISTS (SELECT 1 FROM finance.cod_remittance_item i
+                                          JOIN finance.cod_count_item k USING (request_id,collection_id)
+                                         WHERE i.collection_id=c.id)
+                         AND CASE WHEN ?::uuid IS NULL
+                              THEN NOT EXISTS (SELECT 1 FROM finance.cod_remittance_item i WHERE i.collection_id=c.id)
+                              ELSE EXISTS (SELECT 1 FROM finance.cod_remittance_item i WHERE i.collection_id=c.id
+                                           AND i.request_id=? AND i.delivery_assignment_version=? AND i.due_vnd=?)
+                             END)
+                    """, Boolean.class, original.collectionId(), environment, courier, confirmation.key(),
+                    confirmation.terms().obligation().id(), confirmation.evidence().attempt().id(),
+                    confirmation.terms().expected().minorUnits(), java.sql.Timestamp.from(original.collectedAt()),
+                    request, request, due.assignmentVersion(), due.dueVnd());
+            if (!Boolean.TRUE.equals(matched) || due.dueVnd() != confirmation.terms().expected().minorUnits())
+                throw unavailable();
+            result.add(new Balance(original, 0));
+        }
+        return List.copyOf(result);
+    }
+
+    private boolean hasKey(CodTransaction tx, UUID actor, UUID key, boolean count) {
+        tx.requireCurrent();
+        String query = count
+                ? "SELECT EXISTS (SELECT 1 FROM finance.cod_count_receipt WHERE environment=? AND cashier_id=? AND original_key=?)"
+                : "SELECT EXISTS (SELECT 1 FROM finance.cod_remittance_request WHERE environment=? AND courier_id=? AND original_key=?)";
+        return Boolean.TRUE.equals(jdbc.queryForObject(query, Boolean.class, environment, actor, key));
+    }
+
+    private Instant now() {
+        return jdbc.queryForObject("SELECT clock_timestamp()", (rs, n) -> rs.getTimestamp(1).toInstant());
+    }
+
+    private static void requireKey(UUID key) {
+        if (key == null || key.equals(new UUID(0, 0))) throw unavailable();
+    }
+
+    private static void one(int rows) {
+        if (rows != 1) throw unavailable();
+    }
+
+    private static IllegalStateException unavailable() {
+        return new IllegalStateException("COD_REMITTANCE_SOURCE_UNAVAILABLE");
+    }
+}

@@ -36,8 +36,12 @@ final class JdbcRemittanceShifts {
 
     /** Request scope must be loaded by Finance from the original request. */
     CashierShift forCount(RemittanceAccess access, UUID cashier, Scope scope) {
+        return forCount(access, cashier, scope, null);
+    }
+
+    CashierShift forCount(RemittanceAccess access, UUID cashier, Scope scope, UUID countKey) {
         if (scope == null || scope.courierId().equals(cashier)) throw unavailable();
-        return lock(access, Action.COUNT, cashier, scope.stationId(), scope.shift(), scope.assignment(), scope, null);
+        return lock(access, Action.COUNT, cashier, scope.stationId(), scope.shift(), scope.assignment(), scope, countKey);
     }
 
     CashierShift forClose(RemittanceAccess access, UUID cashier, UUID station, Reference shift,
@@ -47,7 +51,7 @@ final class JdbcRemittanceShifts {
     }
 
     private CashierShift lock(RemittanceAccess access, Action action, UUID actor, UUID station,
-                              Reference shift, Reference assignment, Scope request, UUID closeKey) {
+                              Reference shift, Reference assignment, Scope request, UUID operationKey) {
         var tx = new CodTransaction(source, true);
         var holder = tx.requireCurrent();
         try {
@@ -69,16 +73,16 @@ final class JdbcRemittanceShifts {
             boolean correctActor = action == Action.SUBMIT
                     ? !current.cashierId().equals(actor) : current.cashierId().equals(actor);
             if (!correctActor || !current.open() || !current.shift().equals(shift) || !current.assignment().equals(assignment)) throw unavailable();
-            if (request != null) requirePending(request);
+            if (request != null) requirePendingOrSameKey(request, operationKey);
             action.requireScope(tx.requireCurrent(), access, actor, station);
             tx.requireCurrent();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {
                     var latest = current(tx, station, shift.id());
-                    if (closeKey == null) {
+                    if (action != Action.CLOSE) {
                         if (!current.equals(latest)) throw unavailable();
                     } else {
-                        requireOwnClose(current, latest, closeKey);
+                        requireOwnClose(current, latest, operationKey);
                     }
                 }
             });
@@ -109,13 +113,14 @@ final class JdbcRemittanceShifts {
         return rows.getFirst();
     }
 
-    private void requirePending(Scope scope) {
+    private void requirePendingOrSameKey(Scope scope, UUID countKey) {
         var matched = jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM finance.cod_remittance_request r
                  WHERE r.environment=? AND r.id=? AND r.courier_id=? AND r.shift_id=? AND r.shift_version=?
-                   AND NOT EXISTS (SELECT 1 FROM finance.cod_count_receipt c WHERE c.request_id=r.id))
+                   AND NOT EXISTS (SELECT 1 FROM finance.cod_count_receipt c WHERE c.request_id=r.id
+                                   AND c.original_key IS DISTINCT FROM ?::uuid))
                 """, Boolean.class, environment, scope.request().id(), scope.courierId(),
-                scope.shift().id(), scope.shift().version());
+                scope.shift().id(), scope.shift().version(), countKey);
         if (!Boolean.TRUE.equals(matched)) throw unavailable();
     }
 
