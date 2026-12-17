@@ -220,17 +220,39 @@ final class NetworkRegistryPostgresCases {
                 var access=login.access();UUID request=UUID.randomUUID();var claim=new CurrentSessionAdmission.Context(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());
                 CurrentSessionAdmission requests=(operation,id)->{if(operation!=CurrentSessionAdmission.Operation.CURRENT_SESSION||!request.equals(id))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return claim;};
                 var authority=new JdbcAdminCommandAdmission(source,requests,policy,Clock.systemUTC(),true);var registry=new JdbcCarrierNetworkCommands(source,authority,true);
-                Instant starts=Instant.now().plusSeconds(4);UUID createKey=UUID.randomUUID();var config=new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",site("Genuine intake Station","SIM-A1","ACTIVE",starts,true));
-                var station=authority.executeNetwork(request,c->registry.createSite(c,createKey,config,"Owned genuine intake prerequisite"));
-                var hubBase=site("Genuine intake Hub","SIM-A2","ACTIVE",starts,false);
-                // This scenario genuinely needs destination Ops TRANSFER_READ.
-                // Configure the registered receiving capability before any work;
-                // never weaken Workforce capability rules or inject a Site row.
-                var hubConfig=reroute?new CarrierNetworkCommands.SiteConfiguration(hubBase.name(),hubBase.locationText(),hubBase.areaCode(),hubBase.latitude(),hubBase.longitude(),hubBase.timezone(),hubBase.operatingHours(),List.of("SITE_READ","LINEHAUL_RECEIVING"),hubBase.state(),hubBase.effectiveFrom(),hubBase.effectiveTo()):hubBase;
-                var hub=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("OPEN-WORK-HUB-A2","HUB",hubConfig),"Owned genuine intake Hub prerequisite"));
-                var input=new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",starts.plusSeconds(2),null);
-                var link=authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),input,"Owned genuine intake link prerequisite"));
-                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);while(Instant.now().isBefore(starts.plusSeconds(3))){assertTrue(System.nanoTime()<deadline,"OPEN_WORK_SITE_EFFECTIVE_DEADLINE");Thread.sleep(50);}
+                // V56 validates against each command's transaction timestamp. Earlier registry
+                // writes can consume the whole lead time on a busy PostgreSQL host.
+                UUID createKey = UUID.randomUUID();
+                var created = authority.executeNetwork(request, c -> {
+                    var original = new CarrierNetworkCommands.SiteInput("SIM-DROP-A1", "STATION",
+                            site("Genuine intake Station", "SIM-A1", "ACTIVE", networkTime(jdbc).plusSeconds(2), true));
+                    return Map.entry(original, registry.createSite(c, createKey, original, "Owned genuine intake prerequisite"));
+                });
+                var config = created.getKey(); // Preserve the original effective time for replay.
+                var station = created.getValue();
+                var hub = authority.executeNetwork(request, c -> {
+                    var base = site("Genuine intake Hub", "SIM-A2", "ACTIVE", networkTime(jdbc).plusSeconds(2), false);
+                    // Reroute needs a receiving Hub before destination Ops can receive TRANSFER_READ.
+                    var configured = reroute ? new CarrierNetworkCommands.SiteConfiguration(base.name(),
+                            base.locationText(), base.areaCode(), base.latitude(), base.longitude(), base.timezone(),
+                            base.operatingHours(), List.of("SITE_READ", "LINEHAUL_RECEIVING"), base.state(),
+                            base.effectiveFrom(), base.effectiveTo()) : base;
+                    return registry.createSite(c, UUID.randomUUID(),
+                            new CarrierNetworkCommands.SiteInput("OPEN-WORK-HUB-A2", "HUB", configured),
+                            "Owned genuine intake Hub prerequisite");
+                });
+                var linked = authority.executeNetwork(request, c -> {
+                    var input = new CarrierNetworkCommands.LinkInput(station.targetId(), hub.targetId(),
+                            "ROAD_STANDARD", "ARGO-SIM-COVERAGE-1", "SIM-A1", "SIM-DROP-A1",
+                            networkTime(jdbc).plusSeconds(3), null);
+                    return Map.entry(input, registry.createLink(c, UUID.randomUUID(), input, "Owned genuine intake link prerequisite"));
+                });
+                var link = linked.getValue();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                while (networkTime(jdbc).isBefore(linked.getKey().effectiveFrom())) {
+                    assertTrue(System.nanoTime() < deadline, "OPEN_WORK_SITE_EFFECTIVE_DEADLINE");
+                    Thread.sleep(50);
+                }
                 // Reuse the real existing Customer/Operations browser producer; no SQL-created Shipment, grant, scan or custody.
                 S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
                 UUID organization=null;
