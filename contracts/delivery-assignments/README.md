@@ -253,3 +253,31 @@ trạm sai, phát lại nguyên bản, từ chối cả ba quyền khi trạm m�
 nhận, thu hồi và phát lại thu hồi. Còn 0 quyền ACTIVE. Không kiểm chuyển
 custody hoặc tích hợp Mobile trong ca này. SHA256 log
 `BF0E72A62047375377EFE1593191A4A709383763805F48299ABDC97FB4B5180B`.
+
+### FIN03-WORKFORCE-ISOLATED-1 · cấp và thu hồi tại Station
+
+[Phạm vi của Nam](https://github.com/phamquoainam/logistics-capstone-project/blob/78391414da1603b99765cc6a833a9a84e0da1559/specs/017-cod-collection-cashier-remittance/spec.md#fin03-workforce)
+đã chốt cho SOURCE/TEST cô lập. Chỉ ghép hai factory `forRemittance` của
+JdbcWorkforceCommands và JdbcWorkforceSiteAssignments trong fixture riêng.
+Giữ các constructor mặc định và cấu hình ứng dụng hiện hành. Không tạo quyền
+Finance qua đường mời này. Dùng quy trình mời và kích hoạt Staff đã có.
+
+Trên DB Task C TEST mới, sau V91 dùng duy nhất một V91.1 được tạo bằng
+`python contracts/delivery-assignments/failure-workforce.py --task-c --remittance <output>`.
+SHA256 `0EE4681DB95EF8C785F95787F5AB8C8D55AED9CC2E507F4833EB6D06E384EA10`.
+Sau đó dùng V96 từ 78391414 trong test location. Không thay thế migration đã áp dụng.
+Không thêm ACL. Các quyết định cấp quyền vẫn đi qua SYSTEM, intent, receipt và audit.
+V57 giữ nguyên kiểm tra Finance. V91.1 chỉ cho phép FINANCE nhận ba quyền Cashier.
+
+| Purpose | Đọc | Ghi riêng biệt |
+|---|---|---|
+| COURIER | SITE_READ + COD_REMITTANCE_READ | COD_REMITTANCE_SUBMIT |
+| FINANCE | COD_CASHIER_READ | COD_CASHIER_COUNT hoặc COD_CASHIER_CLOSE |
+
+27 kiểm thử Java và hai ca kiểm kê CI đạt. PG18 thử V91, V91.1, V96 và áp lại
+V96 không phát sinh thay đổi. Đã kiểm sai purpose, Hub, trạm thiếu khả năng nhận,
+sáu grant hữu hạn, replay nguyên bản và xung đột, chặn replay cả năm quyền khi
+trạm mất khả năng nhận, thu hồi và replay thu hồi. Còn 0 grant ACTIVE, đã dừng PG.
+SHA256 log `082AF6E7A15F6C69BAAFDC236142859AA4F8A007B25B9EA262163E178A4E6224`.
+Cấp quyền chưa xác nhận giao dịch nộp tiền. Còn kiểm issuer với phiên, CSRF theo
+V57, phiên bản quyền và ca của Finance trong cùng transaction đến commit.

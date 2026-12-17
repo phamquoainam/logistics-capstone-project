@@ -23,7 +23,7 @@ class ReportGuardTests(unittest.TestCase):
         name = reports.BASE + 'identity.internal.infrastructure.PickupWorkforceGrantTests'
         source = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
         tests = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source.read_text(encoding='utf-8'))
-        self.assertEqual(14, len(tests))
+        self.assertEqual(15, len(tests))
         for mode in ('h2', 'postgres'):
             self.assertCountEqual(tests, reports.expected_suites(mode)[name])
 
@@ -380,8 +380,8 @@ class ReportGuardTests(unittest.TestCase):
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1986, 17),
-                                      ('postgres', 2697, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1987, 17),
+                                      ('postgres', 2698, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

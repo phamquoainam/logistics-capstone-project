@@ -970,6 +970,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.PickupWorkforceGrantTests'] = 
     'dispatchDeniesUnboundedCodAndWrongPurposeBeforeGrantOrReplayReads',
     'failureGrantsAreCourierOnlyAndIndependentOfCodAndPickup',
     'handbackIsTestOnlyAndRechecksPurposeOnReplay',
+    'remittanceIsIsolatedByStationEnvironmentAndPurposeOnGrantAndReplay',
     'codReplayRechecksTheStationAtCommitWithoutReusingTheClosedAdmission',
     'failureReplayAlsoRejectsAStationChangeAtCommit',
     'springGrantAdapterRequiresAnEnabledStationProviderAndAnExplicitWorkforceSwitch',

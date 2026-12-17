@@ -64,6 +64,18 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
                 Set.of("DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
     }
 
+    private static final Set<String> CASHIER = Set.of("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE");
+    private static final Set<String> REMITTANCE = Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT");
+
+    /** FIN03-WORKFORCE-ISOLATED-1. No Finance invitations or collection implied. */
+    public static JdbcWorkforceCommands forRemittance(DataSource source,
+            StaffAdministration administration, InvitationProtection protection) {
+        var permissions = new java.util.HashSet<>(CASHIER);
+        permissions.addAll(REMITTANCE);
+        return new JdbcWorkforceCommands(source, administration, protection, () -> false,
+                false, false, false, permissions);
+    }
+
     private JdbcWorkforceCommands(DataSource source, StaffAdministration administration, InvitationProtection protection,
             java.util.function.BooleanSupplier financeEnabled, boolean pickupReceiving, boolean pickupCollection,
             boolean codCollection, Set<String> isolatedPermissions) {
@@ -143,6 +155,9 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
             String result=jdbc.queryForObject("SELECT identity.prepare_workforce_site_change(?,?,?,?,?,?,?::jsonb)::text",String.class,c.actorId(),c.sessionId(),c.securityVersion(),c.realmId(),c.environment(),key,JSON.writeValueAsString(input));
             PreparedScope plan=JSON.readValue(result,PreparedScope.class);current(c);
             // The owner resolves the target profile, including on original-key replay.
+            if (grant && (CASHIER.contains(input.permission()) != (plan.purpose() == Purpose.FINANCE)
+                    || REMITTANCE.contains(input.permission()) && plan.purpose() != Purpose.COURIER))
+                throw new StaffAdministration.Failure(INVALID_ACCOUNT_STATE);
             if (grant && ((PICKUP_PERMISSIONS.contains(input.permission()) || PICKUP_DISPATCH.contains(input.permission())
                     || HANDBACK_OPERATIONS.contains(input.permission()))
                     && plan.purpose() != Purpose.OPERATIONS

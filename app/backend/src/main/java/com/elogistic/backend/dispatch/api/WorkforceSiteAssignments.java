@@ -22,9 +22,16 @@ public interface WorkforceSiteAssignments {
         verifyCodReplay(access, original);
     }
     static boolean receivingStationRequired(String permission) {
-        return codPermission(permission) || "DELIVERY_FAILURE_CONFIRM".equals(permission)
+        return codPermission(permission) || remittancePermission(permission) || "DELIVERY_FAILURE_CONFIRM".equals(permission)
                 || "DELIVERY_HANDBACK_CONFIRM".equals(permission)
                 || "STATION_HANDBACK_READ".equals(permission) || "STATION_HANDBACK_CONFIRM".equals(permission);
+    }
+    static boolean remittancePermission(String permission) {
+        return permission != null && switch (permission) {
+            case "COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT",
+                    "COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE" -> true;
+            default -> false;
+        };
     }
     static boolean codPermission(String permission) {
         return "COD_COLLECTION_READ".equals(permission) || "COD_COLLECTION_CONFIRM".equals(permission);

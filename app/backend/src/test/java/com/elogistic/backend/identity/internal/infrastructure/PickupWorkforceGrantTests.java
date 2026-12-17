@@ -253,6 +253,34 @@ class PickupWorkforceGrantTests {
         }
     }
 
+    @Test void remittanceIsIsolatedByStationEnvironmentAndPurposeOnGrantAndReplay() throws SQLException {
+        var enabled = JdbcWorkforceCommands.forRemittance(source, authority, protection);
+        var legacy = new JdbcWorkforceCommands(source, authority, protection, () -> true, true, true, true);
+        var station = JdbcWorkforceSiteAssignments.forRemittance(source);
+        for (var permission : List.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT",
+                "COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE")) {
+            String purpose = permission.startsWith("COD_CASHIER_") ? "FINANCE" : "COURIER";
+            when(context.environment()).thenReturn("TEST");
+            rejectIdentity(legacy, permission);
+            rejectIdentity(JdbcWorkforceCommands.forHandback(source, authority, protection), permission);
+            when(context.environment()).thenReturn("LOCAL");
+            rejectIdentity(enabled, permission);
+            checkReplay(permission, purpose, enabled);
+            var holder = bind();
+            try {
+                var input = new WorkforceSiteAssignments.GrantInput(site, permission, start, end);
+                when(access.environment()).thenReturn("TEST");
+                when(access.purpose()).thenReturn("OPERATIONS");
+                rejectStation(station, input);
+                when(access.purpose()).thenReturn(purpose);
+                rejectStation(station, new WorkforceSiteAssignments.GrantInput(site, permission, start, Instant.MAX));
+                when(access.environment()).thenReturn("LOCAL");
+                rejectStation(station, input);
+                verifyNoInteractions(holder.getConnection());
+            } finally { clear(); }
+        }
+    }
+
     @Test void codReplayRechecksTheStationAtCommitWithoutReusingTheClosedAdmission() throws SQLException {
         checkStationRevision(false);
     }

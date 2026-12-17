@@ -38,7 +38,41 @@ END $bound$;
 """
 
 
-def build(*, task_c=False, handback=False):
+def with_remittance(body, pair):
+    """Extend only the pinned V91 TEST profile, preserving the V57 Finance guard."""
+    courier = "'COD_REMITTANCE_READ','COD_REMITTANCE_SUBMIT'"
+    cashier = "'COD_CASHIER_READ','COD_CASHIER_COUNT','COD_CASHIER_CLOSE'"
+    # Courier lists include the replay discriminator and both purpose predicates.
+    # Cashier is neither Operations nor Courier and may receive no legacy Site grant.
+    rows = body.splitlines(keepends=True)
+    purpose = ("CASE WHEN p_input->>'permission'", "sp.purpose='COURIER' AND p_input")
+    if sum(line.count(pair) for line in rows if any(k in line for k in purpose)) != 3:
+        raise ValueError("Review the V91 purpose checks")
+    body = "".join(line.replace(pair, pair + "," + courier +
+                                ("" if any(k in line for k in purpose) else "," + cashier)) for line in rows)
+    body = body.replace("THEN 'COURIER' ELSE 'OPERATIONS' END",
+                        f"THEN 'COURIER' WHEN p_input->>'permission' IN({cashier}) THEN 'FINANCE' ELSE 'OPERATIONS' END")
+    body = body.replace("sp.purpose NOT IN('OPERATIONS','COURIER')",
+                        "sp.purpose NOT IN('OPERATIONS','COURIER','FINANCE')")
+    body = body.replace(" IF action='GRANT_SITE' AND a.auth_version", f""" IF action='GRANT_SITE' AND (
+    ((p_input->>'permission' IN({cashier})) IS DISTINCT FROM (sp.purpose='FINANCE'))
+    OR (p_input->>'permission' IN({courier},{cashier}) AND p_environment IS DISTINCT FROM 'TEST'))
+ THEN RAISE EXCEPTION 'INVALID_ACCOUNT_STATE' USING ERRCODE='23514';END IF;
+ IF action='GRANT_SITE' AND a.auth_version""")
+    anchor = "CREATE OR REPLACE FUNCTION identity.prepare_workforce_site_change"
+    if body.count(anchor) != 1 or body.count("THEN 'FINANCE'") != 1 or body.count("sp.purpose='FINANCE'") != 1:
+        raise ValueError("Unexpected V91 Workforce preparation")
+    return body.replace(anchor, f"""ALTER TABLE identity.workforce_scope_intent
+ DROP CONSTRAINT workforce_scope_intent_purpose_check,
+ ADD CONSTRAINT workforce_scope_intent_purpose_check CHECK (
+    purpose IN('OPERATIONS','COURIER') OR (purpose='FINANCE' AND
+      (payload->>'operation'='REVOKE_SITE' OR (payload->>'operation'='GRANT_SITE'
+       AND payload->>'permission' IN({cashier}))) IS TRUE));
+
+""" + anchor)
+
+
+def build(*, task_c=False, handback=False, remittance=False):
     sql = BASE.read_text(encoding="utf-8")
     if hashlib.sha256(sql.encode()).hexdigest() != DIGEST:
         raise ValueError("Review the changed V91 Workforce baseline first")
@@ -61,6 +95,10 @@ def build(*, task_c=False, handback=False):
             raise ValueError("Review the V91 purpose checks")
         body = "".join(line.replace(courier, common if any(k in line for k in courier_only)
                                     else common + ops) for line in rows)
+    if remittance:
+        if not task_c:
+            raise ValueError("Remittance requires an isolated Task C TEST database")
+        body = with_remittance(body, pair)
     preflight = PREFLIGHT
     if task_c:
         # The Task C bootstrap uses an independent 32-hex role suffix.
@@ -78,8 +116,9 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     options = args[:-1]
     if (not args or args[-1].startswith("-") or len(options) != len(set(options))
-            or set(options) - {"--task-c", "--handback"}):
-        raise SystemExit("Expected [--task-c] [--handback] <new isolated SQL output path>")
-    sql = build(task_c="--task-c" in options, handback="--handback" in options)
+            or set(options) - {"--task-c", "--handback", "--remittance"}):
+        raise SystemExit("Expected [--task-c] [--handback] [--remittance] <new isolated SQL output path>")
+    sql = build(task_c="--task-c" in options, handback="--handback" in options,
+                remittance="--remittance" in options)
     with Path(args[-1]).open("xb") as output:
         output.write(sql.encode())

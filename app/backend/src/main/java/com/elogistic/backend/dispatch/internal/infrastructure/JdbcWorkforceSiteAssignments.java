@@ -53,6 +53,13 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
                 Set.of("DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
     }
 
+    /** Explicit isolated wiring. No collection, failure or handback permissions. */
+    public static JdbcWorkforceSiteAssignments forRemittance(DataSource source) {
+        return new JdbcWorkforceSiteAssignments(source, false, false, false,
+                Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT",
+                        "COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE"));
+    }
+
     private JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving, boolean pickupCollection,
             boolean codCollection, Set<String> isolatedPermissions) {
         this.isolatedPermissions = Set.copyOf(isolatedPermissions);
@@ -65,6 +72,10 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
     }
 
     private boolean sitePermission(Access access, String permission) {
+        if (WorkforceSiteAssignments.remittancePermission(permission))
+            return isolatedPermissions.contains(permission) && "TEST".equals(access.environment())
+                    && (permission.startsWith("COD_CASHIER_") ? "FINANCE" : "COURIER").equals(access.purpose());
+        if ("FINANCE".equals(access.purpose())) return false;
         if (LEGACY_SITE_PERMISSIONS.contains(permission)) return true;
         boolean allowed = switch (permission) {
             case "PICKUP_RECEIVING_READ", "PICKUP_RECEIVING_CONFIRM" ->
