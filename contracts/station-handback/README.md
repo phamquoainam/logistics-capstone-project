@@ -889,7 +889,7 @@ never extends the deadline. The caller owns fixture setup and revocation.
 
 The read is verified on a joined test host. Remaining work includes Web
 scan, confirmation and lost-response recovery with server-resolved facts,
-multiple clerks and pages in PG18, service restart, Android and integrated
+multiple pages in PG18, service restart, Android and integrated
 acceptance on the agreed target. No browser write or Mobile completion
 is claimed here.
 
@@ -933,4 +933,82 @@ The two movements, recovery in separate JVMs, denial after revocation and
 shutdown passed. The filtered Edge report matched the one-pass report
 above. PG18 log SHA-256
 `D9E3547FE51C14885E3F411B3B165F7FEBAE2715120F30A3371C17B4C05B750D`.
-Isolation between different clerks still needs verification.
+
+### Two clerks at the same Station
+
+On 18 December 2026 the Personal fixture ran at
+[7a227978](https://github.com/phamquoainam/logistics-capstone-project/commit/7a227978363c53b8d172752338a2f0e8544ca05a).
+After the first clerk's scan committed, the service verified one of two
+parcels scanned. In the same callback a different synthetic Ops account
+signed in through Edge over HTTPS. With SITE_READ, STATION_HANDBACK_READ
+and STATION_HANDBACK_CONFIRM at that Station, the second clerk saw both
+parcels and no scans. Both remained with the Courier. The original clerk
+finished the receipt through the service. Recovery in a fresh JVM, two
+movements and denial after revocation passed. The runner revoked all
+three additional grants, both handback grants for the first clerk and
+the Courier confirmation grant, then stopped its PG18 instance.
+
+PG18 log SHA-256
+`525CD4BB493CFB66065D0238FD1B2A2B008C27FBFB60D711E79D0A5CFF19EFA5`.
+Filtered Edge report SHA-256
+`517471CB2607D1F3F336EF57644F03B2CEFFD852E748EBE98707AAC8710A96B2`.
+
+### Recover a pending clerk scan
+
+The isolated TEST host uses the same default-off Station handback flag
+and Operations browser guard. A POST to
+`/api/v1/ops/sites/{siteId}/handbacks/recovery` requires HTTPS, the
+current Ops session, the matching origin and CSRF proof. Supply the
+original Idempotency-Key and exactly six JSON fields.
+
+| Field | Meaning |
+| --- | --- |
+| operation | Only SCAN |
+| stationVersion | Original positive Station revision |
+| confirmation | Courier confirmation from the pending detail |
+| shipment | Original shipment ID |
+| parcel | Original parcel ID |
+| label | Exact label that was scanned |
+
+The lookup takes the V95.5 key lock before the pending request lock.
+V95.10 and Orders must still agree on the designation and the authorized
+clerk's committed scan. The service checks that the ID and timestamp
+match the original SCAN_RECEIPT and retains both observations through
+commit. A successful no-store response contains only the scan ID in
+`scan`. No recovery request can submit a scan, confirm a receipt or move
+custody. If no result can be verified, do not retry the write automatically.
+The pending lookup cannot recover a Station receipt after the shipment
+leaves the queue.
+
+Eleven isolated controller, guard and configuration tests passed. The
+HTTP tests used MockMvc.
+
+The service test used a fresh PG18 Personal cohort, including two parcels
+and one second attempt. The pending lookup matched the first scan ID.
+Invalid Station versions, confirmation IDs, keys, labels, shipments and
+unscanned parcels failed. Disabling the feature before commit prevented
+the service from returning a result. After Station receipt, recovery
+through the queue was denied. Original receipt recovery still passed in a
+fresh JVM. All temporary grants were revoked and the instance stopped.
+PG18 log SHA-256
+`CAB3360CFB4119E9FA428AC96D5D071F33E022250DC892CAB2E420DE4DBC5B24`.
+
+### HTTPS scan recovery on 18 December 2026
+
+[Source a93b95db](https://github.com/phamquoainam/logistics-capstone-project/commit/a93b95db4a8e59ddbf8ee28b09b5332ec17033fe)
+ran against an isolated Personal cohort. After the first scan committed,
+the private fixture passed its original key, parcel and label to the test
+client in memory. A fresh Ops login through the loopback HTTPS host
+obtained session-bound CSRF protection. The client used the fixture
+certificate only. Two recovery requests returned 200 with the same scan
+ID, no other result fields and no-store. Missing CSRF returned 403.
+A different key returned 404 without the scan ID. Logout returned 204.
+
+The original service completed the receipt for both parcels. Fresh JVM
+recovery and denial after revocation passed. The runner revoked both
+Station grants and the Courier grant, removed the temporary key store
+and stopped PostgreSQL. The HTTPS client was WorkforceHttpsRuntime.Client.
+This run covers the API. Browser submission, Station receipt lookup from
+a closed queue and Android acceptance remain open.
+PG18 log SHA-256
+`C79357D0C8DCE92AC22D76FD6977CD877D90B213E69426CB974E6FF2035EAFFC`.
