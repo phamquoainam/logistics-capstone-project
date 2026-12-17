@@ -2,6 +2,11 @@ package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
 import java.nio.charset.StandardCharsets;
+import com.elogistic.backend.workflow.internal.CourierCodReceiptLookup;
+import com.elogistic.backend.identity.api.staff.CourierAdmission;
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
+import org.springframework.mock.env.MockEnvironment;
+import static org.mockito.Mockito.*;
 import com.elogistic.backend.workflow.internal.CourierCodPending;
 import java.util.Optional;
 import java.util.Set;
@@ -167,5 +172,49 @@ class CourierCodSubmissionTests {
             reject(409, request(json.replace("350000", amount)));
         for (String amount : List.of("0", "-1", "350000.0", "35e4", "\"350000\"", "null", "9007199254740992"))
             reject(400, request(json.replace("350000", amount)));
+    }
+
+    @Test void nativeLookupRequiresExactOriginalSubmissionAndSuccessfulAdmissionCommit() {
+        var context = new CourierAdmission.Context(randomUUID(), randomUUID(),
+                new CourierAdmission.Subject(courier, "Courier", 2));
+        boolean[] failCommit = {false};
+        var admission = new CourierAdmission() {
+            public <T> T execute(String credential, UUID request, java.util.function.Function<Context,T> work) {
+                assertEquals(context.requestId(), request);
+                T accepted = work.apply(context);
+                if (failCommit[0]) throw new SecurityException("sensitive");
+                return accepted;
+            }
+            public void requireCurrent(Context issued) { assertSame(context, issued); }
+            public void meaningfulAction(Context issued) { fail("read only"); }
+        };
+        var lookup = mock(CourierCodReceiptLookup.class);
+        var controller = new CourierCodReceiptHttp(admission, () -> new StaffRequestContext.Request(
+                context.requestId(), "synthetic"), lookup,
+                new MockEnvironment().withProperty("shipping.pilot.environment", "TEST"));
+        var original = new Recorded(randomUUID(), parse(request(json)).bind(terms, pending.delivery(), evidence),
+                java.time.Instant.now());
+        when(lookup.find(any(), eq(assignment.id()), eq(key))).thenAnswer(call -> {
+            var access = call.<com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands.Access>getArgument(0);
+            assertEquals(courier, access.accountId());
+            assertEquals("TEST", access.environment());
+            return original;
+        });
+        String path = assignment.id().toString(), id = shipment.toString();
+        var ok = controller.lookup(path, id, request(json));
+        assertEquals("no-store", ok.getHeaders().getCacheControl());
+        assertEquals(original.collectionId(), ok.getBody().collectionId());
+        var conflict = assertThrows(CustomerProfileHttp.HttpProblem.class,
+                () -> controller.lookup(path, id, request(json.replace("350000", "350001"))));
+        assertEquals(409, controller.denied(conflict).getStatusCode().value());
+        var query = request(json);
+        query.setQueryString("station=foreign");
+        assertThrows(CustomerProfileHttp.HttpProblem.class, () -> controller.lookup(path, id, query));
+        failCommit[0] = true;
+        var late = assertThrows(SecurityException.class, () -> controller.lookup(path, id, request(json)));
+        assertEquals(java.util.Map.of("code","AUTHORITY_REQUIRED"), controller.denied(late).getBody());
+        assertEquals(503, controller.denied(new IllegalStateException("private")).getStatusCode().value());
+        verify(lookup, times(3)).find(any(), eq(assignment.id()), eq(key));
+        verifyNoMoreInteractions(lookup);
     }
 }

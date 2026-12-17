@@ -1186,6 +1186,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'failedProjectionCannotLeakALiveView',
 ]
 REQUIRED[BASE + 'workflow.internal.CodDispatchConfigurationTests'] = [
+    'receiptLookupRequiresPostgresIndependentFlagAndStationAuthority',
     'defaultOffKeepsLegacyConsumers',
     'bindsOneProducerToThreeConsumersWithoutOpeningDatabase',
     'rejectsWrongEnvironmentDisabledSourceAndInvalidPolicy',
@@ -1198,6 +1199,7 @@ REQUIRED[BASE + 'workflow.internal.CodDispatchChecksTests'] = [
     'rejectsForeignConnectionAndLossOfSiteAuthorityInsideFinance',
 ]
 REQUIRED[BASE + 'workflow.internal.CourierCodConfirmationTests'] = [
+    'originalReceiptLookupBindsStationLoadAndPolicyThroughCommit',
     'financeReadsBackBothOrdersOutcomesAndRecoversWithoutNewDelivery',
     'financeUnderpaymentStopsBeforeFirstParcelAndRevocationRollsBackBothDomains',
     'rejectedSecondFinanceAssociationUndoesAllOrdersCompletions',
@@ -2128,6 +2130,7 @@ REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.web.CourierCodSubmissionTests'] = [
+    'nativeLookupRequiresExactOriginalSubmissionAndSuccessfulAdmissionCommit',
     'bindsServerLoadAndAcceptedPodsWithIndependentAttestations',
     'refusesDuplicateFieldsExtraAuthorityAndAmbiguousHeaders',
     'rejectsChangedVersionForeignOrRepeatedParcelAndPod',

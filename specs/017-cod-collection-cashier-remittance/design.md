@@ -161,14 +161,34 @@ khi trả bản gốc. Nguồn dữ liệu và kiểm tra quyền riêng của b
 có hiệu lực đến commit. Nếu phát lại lệnh với nội dung khác, trả xung đột
 theo `CodCollectionCheck`. Biên nhận không xác nhận đã nộp quỹ.
 
-Đây là adapter SOURCE/TEST. Chưa đăng ký đường ghi hoặc đọc COD trên HTTP.
+#### Tra lệnh gốc từ Courier Mobile
+
+`POST /api/v1/courier/delivery-assignments/{assignmentId}/shipments/{shipmentId}/cod/receipt`
+chỉ tra biên nhận. Gửi lại **đúng** JSON, If-Match và Idempotency-Key của lệnh gốc
+theo mục dưới qua HTTPS Native. Không query. Giữ khóa và POD ngoài URL và log.
+Không dùng endpoint này để gửi lệnh thu. Chưa bật đường thu mới hoặc đọc số chờ thu.
+
+[Workflow](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodReceiptLookup.java)
+dùng phân công của Courier hiện hành để lấy trạm. Kiểm đủ năm quyền tại trạm,
+đúng tập kiện và phiên bản lúc xuất, không đòi giữ kiện đã giao. Đọc từ
+Finance và Orders theo khóa gốc. Chỉ trả DTO Receipt đã đối chiếu toàn bộ
+sau commit, HTTP 200, Cache-Control no-store. Phản hồi 409 nếu lệnh khác,
+400 hoặc 428 nếu sai dữ liệu hoặc thiếu If-Match. Khi phiên, quyền, nguồn,
+policy hoặc liên kết không còn xác minh được, chặn kết quả. 503 hoặc mất
+phản hồi chưa cho phép thu lại. Giữ lệnh để tiếp tục tra.
+
+SOURCE/TEST mặc định tắt. Cần cấu hình CodDispatch hiện hành, profile postgres,
+`shipping.pilot.cod-recovery-enabled` riêng, nguồn delivery-completed đang bật,
+policy POD và đúng một CourierSites.CodStations từ Dispatch. Thiếu provider
+thì không thể khởi tạo khi bật. Không đăng ký writer hay thay đổi quyền.
+Cần ghép V90 với DDL thử V91 và kiểm Native, HTTPS cùng PG18 trước nghiệm thu.
 Kiểm thử JDBC cô lập không thay thế nghiệm thu Booking, Courier và từng POD.
 
 ### Dữ liệu xác nhận từ Courier
 
 [CourierCodSubmission](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierCodSubmission.java)
 là bộ đọc yêu cầu SOURCE/TEST để Mobile và Backend kiểm tra cùng một nội dung.
-Chưa đăng ký route. Dùng quy tắc UUID và số nguyên của CUR-04. Chọn đúng
+Tra receipt dùng chung bộ đọc. Dùng quy tắc UUID và số nguyên của CUR-04. Chọn đúng
 `assignmentId` và `shipmentId` của vận đơn, không chọn riêng từng kiện.
 Gửi một `Idempotency-Key` UUID gốc và một `If-Match` là phiên bản nghĩa vụ
 trong dấu nháy kép. Không có query. JSON tối đa 65.536 byte, đúng tám trường.

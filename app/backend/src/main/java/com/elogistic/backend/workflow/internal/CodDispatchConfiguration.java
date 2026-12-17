@@ -78,4 +78,20 @@ class CodDispatchConfiguration {
     DeliveryAssignmentGroups deliveryAssignmentGroups(CodDispatchChecks checks) {
         return new DeliveryAssignmentGroups(checks::requiredGroup, checks::requireComplete);
     }
+
+    @Bean
+    @Profile("postgres & !prod & !production & !migration & !demo")
+    @ConditionalOnProperty(name = PREFIX + "cod-recovery-enabled", havingValue = "true")
+    CourierCodReceiptLookup courierCodReceiptLookup(
+            com.elogistic.backend.dispatch.api.DeliveryAssignments assignments,
+            com.elogistic.backend.dispatch.api.CourierSites.CodStations stations,
+            com.elogistic.backend.finance.api.CourierCodCollections.OriginalReceipts receipts,
+            com.elogistic.backend.orders.api.OriginalCodDeliveryReads history) {
+        Runnable current = () -> {
+            if (!enabled("cod-recovery") || !policy.equals(currentPolicy()))
+                throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
+        };
+        current.run();
+        return new CourierCodReceiptLookup(assignments, new CourierCodRecovery(stations, receipts, history), current);
+    }
 }

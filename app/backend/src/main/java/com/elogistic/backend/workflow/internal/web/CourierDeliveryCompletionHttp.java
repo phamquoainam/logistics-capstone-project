@@ -40,7 +40,7 @@ public final class CourierDeliveryCompletionHttp {
         this.courier=courier;this.requests=requests;this.commands=commands;this.inspection=inspection;
         this.environment=environment.getProperty("shipping.pilot.environment","DISABLED");
     }
-    private CourierDeliveryCompletionCommands.Access access(CourierAdmission.Context c){return new CourierDeliveryCompletionCommands.Access(){
+    static CourierDeliveryCompletionCommands.Access access(CourierAdmission courier, CourierAdmission.Context c, String environment){return new CourierDeliveryCompletionCommands.Access(){
         public UUID accountId(){courier.requireCurrent(c);return c.actor().accountId();}
         public UUID sessionId(){courier.requireCurrent(c);return c.sessionId();}
         public long securityVersion(){courier.requireCurrent(c);return c.actor().securityVersion();}
@@ -50,7 +50,7 @@ public final class CourierDeliveryCompletionHttp {
     };}
     private <T>T admitted(StaffRequestContext.Request request,boolean meaningful,Function<CourierDeliveryCompletionCommands.Access,T> work){
         return courier.execute(request.encodedAccess(),request.requestId(),c->{
-            T value=work.apply(access(c));if(meaningful)courier.meaningfulAction(c);return value;
+            T value=work.apply(access(courier,c,environment));if(meaningful)courier.meaningfulAction(c);return value;
         });
     }
     @GetMapping(ROOT + "/delivery")

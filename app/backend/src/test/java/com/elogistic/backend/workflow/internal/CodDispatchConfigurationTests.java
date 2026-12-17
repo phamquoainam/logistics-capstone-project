@@ -130,4 +130,32 @@ class CodDispatchConfigurationTests {
             assertThrows(IllegalStateException.class, () -> policies.apply(terms));
         }
     }
+
+    @Test void receiptLookupRequiresPostgresIndependentFlagAndStationAuthority() {
+        try (var ctx = setup()) {
+            enable();
+            env.addActiveProfile("postgres");
+            start(ctx);
+            assertTrue(ctx.getBeansOfType(CourierCodReceiptLookup.class).isEmpty());
+        }
+        try (var ctx = setup()) {
+            enable();
+            env.addActiveProfile("postgres");
+            env.withProperty(PREFIX + "cod-recovery-enabled", "true");
+            ctx.registerBean(OriginalCodDeliveryReads.class, () -> mock(OriginalCodDeliveryReads.class));
+            assertThrows(BeansException.class, () -> start(ctx));
+        }
+        try (var ctx = setup()) {
+            enable();
+            env.addActiveProfile("postgres");
+            env.withProperty(PREFIX + "cod-recovery-enabled", "true");
+            ctx.registerBean(CourierSites.CodStations.class, () -> mock(CourierSites.CodStations.class));
+            ctx.registerBean(OriginalCodDeliveryReads.class, () -> mock(OriginalCodDeliveryReads.class));
+            start(ctx);
+            var lookup = ctx.getBean(CourierCodReceiptLookup.class);
+            env.withProperty(PREFIX + "cod-recovery-enabled", "false");
+            assertThrows(IllegalStateException.class, () -> lookup.find(null, null, null));
+            verifyNoInteractions(db);
+        }
+    }
 }
