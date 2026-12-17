@@ -377,3 +377,38 @@ phát lại sau thu hồi, sai purpose, sai điểm, hạn vô hạn và cấu h
 Không còn grant phân ca ACTIVE và không ghi dữ liệu Finance.
 Đây mới là bước cấp quyền. Khi thực hiện lệnh vẫn phải kiểm SITE_READ, quản lý R19,
 thu ngân R23 và toàn bộ lịch sử người phân ca ở cùng giao dịch.
+
+### FIN03-SHIFT-ISOLATED-2 · ghép lệnh của Finance
+
+[Issuer 91516944](https://github.com/phamquoainam/logistics-capstone-project/commit/9151694429d08fd2fd64bebf95afbfc20b356cc1)
+dùng đúng CashierShiftAccess từ #229 ở 99f96902. Giữ một bản interface khi ghép.
+Không có bean mặc định. Mỗi lần gọi dùng một phiên, một giao dịch READ_COMMITTED
+và đúng Station. Người được chỉ định phải có đủ READ, COUNT, CLOSE.
+Phân ca và đổi người dùng phiên OPS của R19. Mở ca dùng phiên FINANCE của R23.
+Kiểm đếm yêu cầu READ và COUNT độc lập với CLOSE.
+
+- `RemittanceWorkforceFixture.verifyShift` tạo nhân sự TEST và cấp quyền hữu hạn.
+  Truyền callback `(session, people) -> CashierShiftProofChecks.verify(source, session, people)`
+  cho ca kiểm quyền riêng. Fixture thu hồi tám grant và kiểm session trong khối cleanup.
+- Khi ghép với Finance, dùng một cohort mới. Đăng ký membership R19 cho
+  `session.manager()` và R23 cho `session.cashier()` bằng `people.append`
+  với hai mã người tổng hợp khác nhau, revision 1 và hạn hữu hạn.
+  Chỉ fixture TEST được lập liên kết này. Không lấy từ request hoặc dữ liệu demo.
+- Gọi `session.execute(Action.ASSIGN, ...)`, REASSIGN hoặc OPEN với callback nhận
+  actor và CashierShiftAccess. Gọi `session.count(...)` để nhận đồng thời
+  cashierId, RemittanceAccess và CashierShiftAccess. Không gọi lồng phiên.
+  Finance truyền toàn bộ lịch sử người phân ca theo thứ tự revision, kể cả lặp.
+  Đọc lại bằng khóa gốc trong giao dịch mới nếu mất phản hồi.
+
+PG18 cô lập đã kiểm từ chối khác trạm, hết hạn, hai tài khoản cùng người, thiếu lịch sử,
+rút membership trước commit và dùng lại proof ngoài callback. Một lượt COUNT ban đầu
+quá thời hạn do đọc lặp thông tin phiên. Sau khi chỉ đọc ID bất biến một lần và giữ
+kiểm tra phiên hiện hành, ca trên đạt với nguyên timeout.
+SHA-256 `4DFDDDFF631E936914A7EA8B577FDFED3CBF0DFE72AF7ECEAB6ACFA501B539BC`.
+
+Ghép V96.1 cùng JdbcCashierShiftCommands từ #229 trên PG18 TEST khác.
+Rút R23 ngay trước commit đã rollback bản ghi ASSIGN từ 1 về 0.
+Sau đó ASSIGN, tra biên nhận, OPEN, tra lại và phát lại OPEN chỉ tạo hai revision.
+Đã kiểm thu hồi và dừng PG. SHA-256 `873D6A2BF7A6A377809C8D279A13D0CC40526F18F0986B3A5487F7BABF816FEA`.
+Chưa chứng minh lệnh đổi người bằng Finance JDBC, kiểm đếm tiền, thiết bị, HTTP hay
+bằng chứng danh tính sau khi khởi động lại. Không dùng fixture thay cho Workforce lưu bền.
