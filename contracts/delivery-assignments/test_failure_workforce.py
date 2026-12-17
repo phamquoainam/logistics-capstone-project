@@ -37,6 +37,23 @@ class WorkforceProfiles(unittest.TestCase):
         self.assertEqual("4bfd2a3ee83c06de1d4d20a7cd26ee6e5b529d82613930d991c232a5f50448b9",
                          hashlib.sha256(profile.encode()).hexdigest())
 
+    def test_shift_is_opt_in_and_operations_only(self):
+        for options in ({}, {"task_c": True}, {"remittance": True},
+                        {"task_c": True, "remittance": True, "handback": True}):
+            with self.assertRaises(ValueError):
+                build(shift=True, **options)
+        base = build(task_c=True, remittance=True)
+        shifted = build(task_c=True, remittance=True, shift=True)
+        self.assertEqual('7c80d7a92e5127a676b6b330de30ce6bce8cbedc75bab52e54bd7e59d618fb05',
+                         hashlib.sha256(shifted.encode()).hexdigest())
+        # Two constraints, finite grant, receiving Station, replay, intent and TEST guard.
+        self.assertEqual(11, shifted.count("'COD_CASHIER_ASSIGN'"))
+        self.assertEqual(base, shifted.replace(",'COD_CASHIER_ASSIGN'", ""))
+        for line in shifted.splitlines():
+            if ("THEN 'FINANCE'" in line or "sp.purpose='COURIER'" in line
+                    or "sp.purpose='FINANCE'" in line or "payload->>'permission'" in line):
+                self.assertNotIn("COD_CASHIER_ASSIGN", line)
+
     def test_no_combined_or_non_task_c_remittance_profile(self):
         for options in ({}, {"handback": True}, {"task_c": True, "handback": True}):
             with self.assertRaises(ValueError):

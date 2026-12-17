@@ -55,9 +55,19 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
 
     /** Explicit isolated wiring. No collection, failure or handback permissions. */
     public static JdbcWorkforceSiteAssignments forRemittance(DataSource source) {
-        return new JdbcWorkforceSiteAssignments(source, false, false, false,
-                Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT",
-                        "COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE"));
+        return remittance(source, false);
+    }
+
+    /** Explicit TEST composition only. No Spring wiring or additional Finance grant. */
+    public static JdbcWorkforceSiteAssignments forCashierShift(DataSource source) {
+        return remittance(source, true);
+    }
+
+    private static JdbcWorkforceSiteAssignments remittance(DataSource source, boolean shift) {
+        var permissions = new java.util.HashSet<>(Set.of("COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT",
+                "COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE"));
+        if (shift) permissions.add("COD_CASHIER_ASSIGN");
+        return new JdbcWorkforceSiteAssignments(source, false, false, false, permissions);
     }
 
     private JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving, boolean pickupCollection,
@@ -83,6 +93,8 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
             case "PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE" ->
                     pickupCollection && "OPERATIONS".equals(access.purpose());
             case "PICKUP_TASK_READ", "PICKUP_CONFIRM" -> pickupCollection && "COURIER".equals(access.purpose());
+            case "COD_CASHIER_ASSIGN" -> isolatedPermissions.contains(permission)
+                    && "TEST".equals(access.environment()) && "OPERATIONS".equals(access.purpose());
             case "DELIVERY_FAILURE_CONFIRM" -> isolatedPermissions.contains(permission) && "COURIER".equals(access.purpose());
             case "DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM" ->
                     isolatedPermissions.contains(permission) && "TEST".equals(access.environment())

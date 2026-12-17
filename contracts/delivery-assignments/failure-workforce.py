@@ -38,10 +38,11 @@ END $bound$;
 """
 
 
-def with_remittance(body, pair):
+def with_remittance(body, pair, *, shift=False):
     """Extend only the pinned V91 TEST profile, preserving the V57 Finance guard."""
     courier = "'COD_REMITTANCE_READ','COD_REMITTANCE_SUBMIT'"
     cashier = "'COD_CASHIER_READ','COD_CASHIER_COUNT','COD_CASHIER_CLOSE'"
+    manager = ",'COD_CASHIER_ASSIGN'" if shift else ""
     # Courier lists include the replay discriminator and both purpose predicates.
     # Cashier is neither Operations nor Courier and may receive no legacy Site grant.
     rows = body.splitlines(keepends=True)
@@ -49,14 +50,14 @@ def with_remittance(body, pair):
     if sum(line.count(pair) for line in rows if any(k in line for k in purpose)) != 3:
         raise ValueError("Review the V91 purpose checks")
     body = "".join(line.replace(pair, pair + "," + courier +
-                                ("" if any(k in line for k in purpose) else "," + cashier)) for line in rows)
+                                ("" if any(k in line for k in purpose) else "," + cashier + manager)) for line in rows)
     body = body.replace("THEN 'COURIER' ELSE 'OPERATIONS' END",
                         f"THEN 'COURIER' WHEN p_input->>'permission' IN({cashier}) THEN 'FINANCE' ELSE 'OPERATIONS' END")
     body = body.replace("sp.purpose NOT IN('OPERATIONS','COURIER')",
                         "sp.purpose NOT IN('OPERATIONS','COURIER','FINANCE')")
     body = body.replace(" IF action='GRANT_SITE' AND a.auth_version", f""" IF action='GRANT_SITE' AND (
     ((p_input->>'permission' IN({cashier})) IS DISTINCT FROM (sp.purpose='FINANCE'))
-    OR (p_input->>'permission' IN({courier},{cashier}) AND p_environment IS DISTINCT FROM 'TEST'))
+    OR (p_input->>'permission' IN({courier},{cashier}{manager}) AND p_environment IS DISTINCT FROM 'TEST'))
  THEN RAISE EXCEPTION 'INVALID_ACCOUNT_STATE' USING ERRCODE='23514';END IF;
  IF action='GRANT_SITE' AND a.auth_version""")
     anchor = "CREATE OR REPLACE FUNCTION identity.prepare_workforce_site_change"
@@ -72,7 +73,9 @@ def with_remittance(body, pair):
 """ + anchor)
 
 
-def build(*, task_c=False, handback=False, remittance=False):
+def build(*, task_c=False, handback=False, remittance=False, shift=False):
+    if shift and not (task_c and remittance):
+        raise ValueError("Cashier assignment requires the isolated Task C remittance profile")
     sql = BASE.read_text(encoding="utf-8")
     if hashlib.sha256(sql.encode()).hexdigest() != DIGEST:
         raise ValueError("Review the changed V91 Workforce baseline first")
@@ -101,7 +104,7 @@ def build(*, task_c=False, handback=False, remittance=False):
     if remittance:
         if not task_c:
             raise ValueError("Remittance requires an isolated Task C TEST database")
-        body = with_remittance(body, pair)
+        body = with_remittance(body, pair, shift=shift)
     preflight = PREFLIGHT
     if task_c:
         # The Task C bootstrap uses an independent 32-hex role suffix.
@@ -119,9 +122,9 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     options = args[:-1]
     if (not args or args[-1].startswith("-") or len(options) != len(set(options))
-            or set(options) - {"--task-c", "--handback", "--remittance"}):
-        raise SystemExit("Expected [--task-c] [--handback] [--remittance] <new isolated SQL output path>")
+            or set(options) - {"--task-c", "--handback", "--remittance", "--shift"}):
+        raise SystemExit("Expected [--task-c] [--handback] [--remittance [--shift]] <new isolated SQL output path>")
     sql = build(task_c="--task-c" in options, handback="--handback" in options,
-                remittance="--remittance" in options)
+                remittance="--remittance" in options, shift="--shift" in options)
     with Path(args[-1]).open("xb") as output:
         output.write(sql.encode())

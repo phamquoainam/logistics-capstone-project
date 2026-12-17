@@ -22,7 +22,8 @@ public interface WorkforceSiteAssignments {
         verifyCodReplay(access, original);
     }
     static boolean receivingStationRequired(String permission) {
-        return codPermission(permission) || remittancePermission(permission) || "DELIVERY_FAILURE_CONFIRM".equals(permission)
+        return codPermission(permission) || remittancePermission(permission) || "COD_CASHIER_ASSIGN".equals(permission)
+                || "DELIVERY_FAILURE_CONFIRM".equals(permission)
                 || "DELIVERY_HANDBACK_CONFIRM".equals(permission)
                 || "STATION_HANDBACK_READ".equals(permission) || "STATION_HANDBACK_CONFIRM".equals(permission);
     }

@@ -70,7 +70,19 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     /** FIN03-WORKFORCE-ISOLATED-1. No Finance invitations or collection implied. */
     public static JdbcWorkforceCommands forRemittance(DataSource source,
             StaffAdministration administration, InvitationProtection protection) {
+        return remittance(source, administration, protection, false);
+    }
+
+    /** TEST only. Assignment is issued to Operations, never Finance or Courier. */
+    public static JdbcWorkforceCommands forCashierShift(DataSource source,
+            StaffAdministration administration, InvitationProtection protection) {
+        return remittance(source, administration, protection, true);
+    }
+
+    private static JdbcWorkforceCommands remittance(DataSource source, StaffAdministration administration,
+            InvitationProtection protection, boolean shift) {
         var permissions = new java.util.HashSet<>(CASHIER);
+        if (shift) permissions.add("COD_CASHIER_ASSIGN");
         permissions.addAll(REMITTANCE);
         return new JdbcWorkforceCommands(source, administration, protection, () -> false,
                 false, false, false, permissions);
@@ -159,7 +171,8 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
                     || REMITTANCE.contains(input.permission()) && plan.purpose() != Purpose.COURIER))
                 throw new StaffAdministration.Failure(INVALID_ACCOUNT_STATE);
             if (grant && ((PICKUP_PERMISSIONS.contains(input.permission()) || PICKUP_DISPATCH.contains(input.permission())
-                    || HANDBACK_OPERATIONS.contains(input.permission()))
+                    || HANDBACK_OPERATIONS.contains(input.permission())
+                    || "COD_CASHIER_ASSIGN".equals(input.permission()))
                     && plan.purpose() != Purpose.OPERATIONS
                     || (PICKUP_COURIER.contains(input.permission()) || COD_COURIER.contains(input.permission())
                         || "DELIVERY_FAILURE_CONFIRM".equals(input.permission())

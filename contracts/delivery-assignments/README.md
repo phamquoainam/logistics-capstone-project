@@ -359,3 +359,21 @@ Kết thúc kiểm tra thu hồi grant và xác minh cả hai phiên đã vô hi
 PG18 đã gọi cả năm Action trên cùng Station. Gây rollback từ consumer,
 chặn proof đã thoát, giao dịch mới thành công. Còn 0 phiên và 0 grant ACTIVE
 của hai actor. PG đã dừng. SHA256 log `CD3BB2138DEDBC1BE097591AE9215B4F336FB35084B8EECF74C0BEC46E07B9C9`. Chưa ghi tiền hay xác nhận ca.
+
+### FIN03-SHIFT-ISOLATED-2 · cấp quyền phân ca
+
+Chỉ dùng trên Task C TEST cô lập mới. Giữ nguyên cấu hình năm quyền ở trên nếu không thử phân ca.
+Từ V91, tạo **một** V91.1 riêng bằng
+`python contracts/delivery-assignments/failure-workforce.py --task-c --remittance --shift <output>`.
+SHA-256 `7c80d7a92e5127a676b6b330de30ce6bce8cbedc75bab52e54bd7e59d618fb05`.
+Sau đó dùng V96 trong test location. Không đổi file đã áp dụng hay ghép với Handback.
+
+Hai factory `forCashierShift` của JdbcWorkforceCommands và JdbcWorkforceSiteAssignments
+chỉ thêm COD_CASHIER_ASSIGN cho OPERATIONS tại một Station có LINEHAUL_RECEIVING,
+có thời hạn. Quyền này không tự cấp SITE_READ và không cho phép tự mở ca.
+Chạy `RemittanceWorkforceFixture.verifyCashierAssignment` với SYSTEM TEST, Station đủ điều kiện,
+Hub và Station thiếu chức năng nhận. PG18 đã kiểm cấp, phát lại, thu hồi và từ chối
+phát lại sau thu hồi, sai purpose, sai điểm, hạn vô hạn và cấu hình cũ.
+Không còn grant phân ca ACTIVE và không ghi dữ liệu Finance.
+Đây mới là bước cấp quyền. Khi thực hiện lệnh vẫn phải kiểm SITE_READ, quản lý R19,
+thu ngân R23 và toàn bộ lịch sử người phân ca ở cùng giao dịch.

@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import static com.elogistic.backend.identity.internal.infrastructure.StationSortingCommandPostgresCases.grantAccess;
 import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
 
 /** Isolated Task C TEST only. Caller owns the database, SYSTEM admission and receiving Station. */
 public final class RemittanceWorkforceFixture {
@@ -37,9 +38,71 @@ public final class RemittanceWorkforceFixture {
         run(source, admin, protection, request, station, session -> {}, true);
     }
 
-    private static void run(DataSource source, StaffAdministration admin, InvitationProtection protection,
-                            UUID request, UUID station, RemittanceIssuerFixture.Scenario scenario,
-                            boolean race) throws Exception {
+    /** Requires a fresh V91.1 --task-c --remittance --shift profile. No Finance writes. */
+    public static void verifyCashierAssignment(DataSource source, StaffAdministration admin,
+            InvitationProtection protection, UUID request, UUID station, UUID hub, UUID notReceiving)
+            throws Exception {
+        requireTaskC(source, admin, request);
+        var legacy = JdbcWorkforceCommands.forRemittance(source, admin, protection);
+        var commands = JdbcWorkforceCommands.forCashierShift(source, admin, protection);
+        var assignments = JdbcWorkforceSiteAssignments.forCashierShift(source);
+        var invitations = new JdbcWorkforceCommands(source, admin, protection, () -> true);
+        var manager = activate(source, protection, invitations, request, "manager-" + randomUUID() + "@example.invalid",
+                PostgresTestcontainersSupport.password(), WorkforceCommands.Purpose.OPERATIONS);
+        var start = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var end = start.plusSeconds(300);
+        String permission = "COD_CASHIER_ASSIGN";
+        var key = randomUUID();
+        class Attempt {
+            UUID grant(JdbcWorkforceCommands issuer, UUID actor, UUID site, Instant until, UUID operation,
+                       boolean replay) {
+                return admin.execute(request, actor, context -> {
+                    var input = new WorkforceCommands.ScopeMutation(actor, 2, "GRANT_SITE", site,
+                            null, permission, start, until, "Isolated shift assignment");
+                    var plan = issuer.prepareScope(context, operation, input);
+                    var grant = new GrantInput(site, permission, start, until);
+                    assertEquals(replay, plan.receipt().replayed());
+                    if (replay) assignments.verifyStationReplay(grantAccess(context, plan), grant);
+                    else assignments.grant(grantAccess(context, plan), grant);
+                    return plan.assignmentId();
+                });
+            }
+        }
+        var attempt = new Attempt();
+        assertThrows(StaffAdministration.Failure.class,
+                () -> attempt.grant(legacy, manager, station, end, randomUUID(), false));
+        assertThrows(StaffAdministration.Failure.class,
+                () -> attempt.grant(commands, manager, station, Instant.MAX, randomUUID(), false));
+        for (var purpose : List.of(WorkforceCommands.Purpose.COURIER, WorkforceCommands.Purpose.FINANCE)) {
+            var wrong = activate(source, protection, invitations, request, "other-" + randomUUID() + "@example.invalid",
+                    PostgresTestcontainersSupport.password(), purpose);
+            assertThrows(StaffAdministration.Failure.class,
+                    () -> attempt.grant(commands, wrong, station, end, randomUUID(), false));
+        }
+        for (var wrong : List.of(hub, notReceiving)) {
+            assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,
+                    () -> attempt.grant(commands, manager, wrong, end, randomUUID(), false));
+        }
+        var id = attempt.grant(commands, manager, station, end, key, false);
+        try {
+            assertEquals(id, attempt.grant(commands, manager, station, end, key, true));
+        } finally {
+            admin.execute(request, manager, context -> {
+                var input = new WorkforceCommands.ScopeMutation(manager, 1, "REVOKE_SITE",
+                        null, id, null, null, null, "Isolated manager cleanup");
+                var plan = commands.prepareScope(context, randomUUID(), input);
+                return assignments.revoke(grantAccess(context, plan), 1);
+            });
+        }
+        assertThrows(com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Failure.class,
+                () -> attempt.grant(commands, manager, station, end, key, true));
+        assertEquals(0, new JdbcTemplate(source).queryForObject("""
+                SELECT count(*) FROM dispatch.operational_site_assignment
+                WHERE permission='COD_CASHIER_ASSIGN' AND state='ACTIVE'
+                """, Integer.class));
+    }
+
+    private static void requireTaskC(DataSource source, StaffAdministration admin, UUID request) {
         var jdbc = new JdbcTemplate(source);
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 || !Boolean.TRUE.equals(jdbc.queryForObject("""
@@ -53,6 +116,13 @@ public final class RemittanceWorkforceFixture {
             if (!"TEST".equals(context.environment())) throw new IllegalStateException("TEST_REQUIRED");
             return true;
         });
+    }
+
+    private static void run(DataSource source, StaffAdministration admin, InvitationProtection protection,
+                            UUID request, UUID station, RemittanceIssuerFixture.Scenario scenario,
+                            boolean race) throws Exception {
+        var jdbc = new JdbcTemplate(source);
+        requireTaskC(source, admin, request);
         var invitations = new JdbcWorkforceCommands(source, admin, protection, () -> true);
         var commands = JdbcWorkforceCommands.forRemittance(source, admin, protection);
         var assignments = JdbcWorkforceSiteAssignments.forRemittance(source);
@@ -60,8 +130,8 @@ public final class RemittanceWorkforceFixture {
         String staffEmail = "cashier-" + randomUUID() + "@example.invalid";
         String nativePassword = PostgresTestcontainersSupport.password();
         String staffPassword = PostgresTestcontainersSupport.password();
-        var courier = activate(source, protection, invitations, request, nativeEmail, nativePassword, true);
-        var cashier = activate(source, protection, invitations, request, staffEmail, staffPassword, false);
+        var courier = activate(source, protection, invitations, request, nativeEmail, nativePassword, WorkforceCommands.Purpose.COURIER);
+        var cashier = activate(source, protection, invitations, request, staffEmail, staffPassword, WorkforceCommands.Purpose.FINANCE);
         var grants = new ArrayList<Grant>();
         var start = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var end = start.plusSeconds(300);
@@ -153,13 +223,14 @@ public final class RemittanceWorkforceFixture {
     }
 
     private static UUID activate(DataSource source, InvitationProtection protection, JdbcWorkforceCommands invitations,
-                                 UUID request, String email, String password, boolean courier) throws Exception {
-        var purpose = courier ? WorkforceCommands.Purpose.COURIER : WorkforceCommands.Purpose.FINANCE;
+                                 UUID request, String email, String password, WorkforceCommands.Purpose purpose) throws Exception {
+        boolean courier = purpose == WorkforceCommands.Purpose.COURIER;
         var account = invitations.invite(request, randomUUID(), new WorkforceCommands.Invitation(
                 "Synthetic FIN-03 Staff", email, purpose, "Isolated verification")).targetId();
         var policy = new JdbcInvitationOutbox.Policy(3, Duration.ofSeconds(30), Duration.ofSeconds(2));
         var clock = Clock.systemUTC();
         var outbox = courier ? JdbcInvitationOutbox.courier(source, protection, policy, clock)
+                : purpose == WorkforceCommands.Purpose.OPERATIONS ? JdbcInvitationOutbox.operations(source, protection, policy, clock)
                 : JdbcInvitationOutbox.finance(source, protection, policy, clock);
         var lease = outbox.claim().orElseThrow();
         byte[] token;
@@ -172,6 +243,7 @@ public final class RemittanceWorkforceFixture {
         try {
             outbox.complete(lease, JdbcInvitationOutbox.Outcome.SENT);
             var activation = courier ? JdbcStaffInvitationActivation.courier(source, protection, clock)
+                    : purpose == WorkforceCommands.Purpose.OPERATIONS ? new JdbcStaffInvitationActivation(source, protection, clock, true)
                     : JdbcStaffInvitationActivation.finance(source, protection, clock);
             activation.accept(proof, token, password, randomUUID(), randomUUID());
         } finally { Arrays.fill(token, (byte) 0); }
