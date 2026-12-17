@@ -17,8 +17,18 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -301,6 +311,79 @@ final class DeliveryReattemptPostgresCases {
         assertEquals(before, jdbc.queryForList(held, binding.shipmentId()));
         System.out.println("CUR07 revoked_failure_confirm prior_session_denied=true fresh_receipt_denied=true "
                 + "assignment_read_preserved=true active_grants=0 custody_same=true");
+    }
+
+    /**
+     * Run in place of the revoke callback in verifyFailureRevocation. The sibling
+     * still has its original Release and no attempt. Both commands use the same
+     * exact input and native session. Only the failure source is switched off,
+     * and only after the first insert and an observed blocked Workforce writer.
+     */
+    static void raceFailureRevocation(DataSource data, Binding sibling, CourierCall owner,
+            Consumer<Runnable> revoke,
+            BiFunction<DeliveryAssignments.CourierAccess,
+                    BooleanSupplier, UUID> append) {
+        var jdbc = new JdbcTemplate(data);
+        var enabled = new AtomicBoolean(true);
+        String written = """
+                SELECT count(*) FROM orders.failed_delivery_attempt
+                WHERE shipment_id=? AND parcel_id=?
+                """;
+        assertEquals(0, jdbc.queryForObject(written, Integer.class, sibling.shipmentId(), sibling.parcelId()));
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var revoking = new AtomicReference<Future<?>>();
+            var retrying = new AtomicReference<Future<?>>();
+            assertEquals(DeliveryAssignments.Code.ASSIGNMENT_UNAVAILABLE, assertThrows(DeliveryAssignments.Failure.class,
+                    () -> owner.run(actor -> {
+                        UUID receipt = append.apply(actor, enabled::get);
+                        assertNotNull(receipt);
+                        assertEquals(1, jdbc.queryForObject(written, Integer.class,
+                                sibling.shipmentId(), sibling.parcelId()));
+                        revoking.set(workers.submit(() -> revoke.accept(() -> {
+                            // Called on the Workforce connection after revoke, before commit.
+                            assertEquals(0, jdbc.queryForObject(written, Integer.class,
+                                    sibling.shipmentId(), sibling.parcelId()));
+                            retrying.set(workers.submit(() -> {
+                                var denied = assertThrows(IdentityCommandFailure.class, () ->
+                                        owner.run(current -> append.apply(current, () -> true)));
+                                assertEquals(IdentityCommandFailure.Code.SESSION_INVALID, denied.code());
+                            }));
+                            awaitBlockedByCurrent(jdbc, retrying.get());
+                        })));
+                        awaitBlockedByCurrent(jdbc, revoking.get());
+                        enabled.set(false);
+                        return receipt;
+                    })).code());
+            revoking.get().get(10, TimeUnit.SECONDS);
+            assertNotNull(retrying.get());
+            retrying.get().get(10, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        } catch (ExecutionException | TimeoutException failure) {
+            throw new AssertionError(failure);
+        }
+        assertEquals(0, jdbc.queryForObject(written, Integer.class, sibling.shipmentId(), sibling.parcelId()));
+        System.out.println("CUR07 workforce_blocked=true source_loss_rollback=true courier_blocked=true "
+                + "revoked_session_denied=true sibling_attempts=0");
+    }
+
+    private static void awaitBlockedByCurrent(JdbcTemplate jdbc, Future<?> other) {
+        // Isolated cohort, one competing transaction at a time. Require an actual
+        // PostgreSQL wait edge in this database, not just a slow second thread.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (System.nanoTime() < deadline && !other.isDone()) {
+            if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT FROM pg_catalog.pg_locks w
+                    WHERE NOT w.granted AND w.database=(SELECT oid FROM pg_catalog.pg_database
+                    WHERE datname=current_database()) AND pg_backend_pid()=ANY(pg_catalog.pg_blocking_pids(w.pid)))
+                    """, Boolean.class))) {
+                assertFalse(other.isDone());
+                return;
+            }
+            LockSupport.parkNanos(5_000_000);
+        }
+        throw new AssertionError("Expected the other transaction to wait on this transaction");
     }
 
     private static byte[] digest(UUID key) {

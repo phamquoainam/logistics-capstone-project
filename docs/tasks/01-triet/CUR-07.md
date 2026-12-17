@@ -436,6 +436,33 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Tranh khóa với thu hồi quyền BC-074
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·
+17/12 · Personal non-COD trên cùng cấu hình cô lập e9872675 như trên.
+Dùng `raceFailureRevocation` thay callback revoke trong
+`verifyFailureRevocation`. Cần sai khác duy nhất ở fixture Workforce là gọi
+callback thứ hai sau khi đã ghi thu hồi trong giao dịch, trước commit.
+Từng lượt chờ được chứng minh bằng `pg_blocking_pids` của PostgreSQL trên
+cùng DB thử. Không đổi timeout, đồng hồ hay bản ghi quyền bằng SQL.
+
+1. Dùng kiện còn lại đã Release và chưa có lần giao. Lệnh thử đi qua
+   `CourierFailureCommands.confirm` với nguồn quyền của Workforce. Thấy đúng
+   một lần ghi trong giao dịch. Khi Workforce chờ khóa do Courier giữ,
+   tắt nguồn của adapter thử trước commit. Giao dịch Courier rollback.
+2. Workforce lấy được khóa và không thấy lần ghi thử. Khi quyền đã bị
+   thu hồi trong giao dịch chưa commit, một yêu cầu mới từ phiên cũ dùng
+   cùng nội dung, nguồn khả dụng, phải chờ chính giao dịch Workforce.
+   Sau commit, Identity từ chối `SESSION_INVALID`. Kiện thử vẫn có 0 attempt.
+3. Giữ kiểm tra phiên mới, đọc phân công, từ chối biên nhận, đủ hai lần
+   giao của kiện đầu và custody không đổi. Không có quyền báo thất bại ACTIVE.
+
+Kết quả 1/1, 363,8 giây, 0 bỏ qua. Không còn container mới, 43/43 volume.
+SHA-256 log lọc `CAC1C43A3B545C3F12647EDC8A8E2F927FD847955D397D4B67CD1E74660CF175`.
+Java 103/103. Hai giao dịch được tuần tự hóa. Lần ghi đầu rollback do
+nguồn tắt. Tại thời điểm đó Workforce vẫn chờ khóa. Bằng chứng này chỉ
+áp dụng cho Personal với token và proof nghiệp vụ bổ sung của fixture.
+
 ### BC-077 Trạm theo phân công hiện hành
 
 Triết · 17/12 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).
