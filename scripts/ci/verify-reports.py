@@ -968,7 +968,10 @@ REQUIRED[BASE + 'identity.internal.infrastructure.PickupWorkforceGrantTests'] = 
     'collectionReplayRequiresTheOriginalPurposeOnAllFourPermissions',
     'codGrantsAreIndependentOfFinanceAndPickupAndNeedCourierOnReplay',
     'dispatchDeniesUnboundedCodAndWrongPurposeBeforeGrantOrReplayReads',
+    'failureGrantsAreCourierOnlyAndIndependentOfCodAndPickup',
+    'handbackIsTestOnlyAndRechecksPurposeOnReplay',
     'codReplayRechecksTheStationAtCommitWithoutReusingTheClosedAdmission',
+    'failureReplayAlsoRejectsAStationChangeAtCommit',
     'springGrantAdapterRequiresAnEnabledStationProviderAndAnExplicitWorkforceSwitch',
     'localTestOptInStillRequiresBothOwnerChecksOnTheOriginalConnection',
 ]

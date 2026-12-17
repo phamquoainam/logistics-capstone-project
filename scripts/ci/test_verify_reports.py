@@ -19,6 +19,14 @@ REVIEWED_IDENTITY_GRANT_CASES = 585
 
 
 class ReportGuardTests(unittest.TestCase):
+    def test_finite_workforce_grants_match_the_source_in_both_modes(self):
+        name = reports.BASE + 'identity.internal.infrastructure.PickupWorkforceGrantTests'
+        source = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
+        tests = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source.read_text(encoding='utf-8'))
+        self.assertEqual(14, len(tests))
+        for mode in ('h2', 'postgres'):
+            self.assertCountEqual(tests, reports.expected_suites(mode)[name])
+
     def test_ops_web_entry_binding_is_mandatory_in_both_backend_modes(self):
         suite_name = reports.BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'
         method = 'owningOpsFrontendRejectsStaleEntryBeforeStartupAndLaterBundleChanges'
