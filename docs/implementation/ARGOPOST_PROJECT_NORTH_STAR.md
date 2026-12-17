@@ -1,5 +1,9 @@
 # ARGOPOST — PROJECT NORTH STAR
 
+Áp dụng [phạm vi v1.0](../tasks/README.md#release-v1) khi đánh giá mục tiêu dài hạn bên dưới.
+E2E-03 giữ xử lý ticket và tiếp nhận, đọc chứng cứ Claim theo quyền. E2E-05 bắt buộc
+cho Business COD trong LOCAL/TEST. Giữ các [điều kiện nghiệm thu đồ án](../quality/acceptance.md).
+
 > **OWNER DIRECTIVE · PROJECT-WIDE · PORTAL-NEUTRAL · READ FIRST**  
 > **Tôn chỉ:** **E2E LOGISTICS FIRST — COMPLETE THE REAL SHIPMENT FLOW BEFORE NONCRITICAL FEATURES.**  
 > **Đối tượng áp dụng:** mọi task/code change tại Public Website, Customer Portal, Carrier Operations, Courier Mobile, Carrier Business & Finance, Administration Console, Partner Workspace (nếu dùng), Backend, Identity, Infrastructure, DB, CI và tích hợp liên quan.  

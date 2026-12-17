@@ -1,5 +1,9 @@
 # Canonical SDD V3 — authoritative target register
 
+Dùng [Task Directory](../docs/tasks/README.md#release-v1) để xác định phần giao v1.0
+và [Spec030](030-capstone-e2e-hardening-release/spec.md#release-v1) để đối chiếu L003–L029
+với nghiệm thu xuyên portal. Giữ nguyên chỉ mục đầy đủ và lịch sử các BC.
+
 Documentation baseline promoted by Owner authorization2026-10-27. Canonical target != accepted wire/schema != implemented != feature accepted.001/002 protected partial status remains; current runtime Demo is bounded regression only. Logical L aliases retained, numeric003–030 are one active hierarchy.
 
 [Delivery principles](../docs/implementation/delivery-principles-v3.md) · [Roadmap](../docs/implementation/roadmap-v3.md) · [Retirement/history](../docs/reconciliation/v3/legacy-retirement.md) · [371 BC](../docs/reconciliation/v3/capability-crosswalk.csv) · [Portal](../docs/portal/group-ab-coverage.md).
