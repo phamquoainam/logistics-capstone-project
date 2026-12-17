@@ -1,17 +1,27 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.api.DeliveryReattempts;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignments;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * V94 component probe for an isolated, two-item V93 cohort. Call after the first failure
@@ -25,6 +35,104 @@ final class DeliveryReattemptPostgresCases {
     }
 
     private enum Case { OTHER, FAKE, MOVEMENT, KEY, MISSING, ROLLBACK, VALID, NO_FINANCE }
+
+    /** Exercises the actual Dispatch writer; the caller supplies Orders' approval and retained checks. */
+    static void verifyCommand(DataSource data, OperationalStaffAdmission ops, UUID site,
+                              DeliveryReattempts.Request request, Approval orders) {
+        var jdbc = new JdbcTemplate(data);
+        var enabled = new AtomicBoolean(true);
+        var approvals = new AtomicInteger();
+        var receipts = new AtomicInteger();
+        var assignments = new JdbcDeliveryAssignments(data, "TEST", () -> true);
+        var port = assignments.reattempts(enabled::get);
+        var key = randomUUID();
+        var original = request.release();
+        var binding = original.binding();
+        var before = jdbc.queryForList("""
+            SELECT parcel_id,current_courier_id,current_movement_id,custody_version FROM dispatch.pilot_custody
+            WHERE shipment_id=? ORDER BY parcel_id
+            """, binding.shipmentId());
+        assertEquals(2, before.size());
+        class Native implements DeliveryReattempts.Approval {
+            final OperationalStaffAdmission.Context actor;
+            Native(OperationalStaffAdmission.Context actor) { this.actor = actor; }
+            public UUID accountId() { ops.requireCurrent(actor); return actor.actor().accountId(); }
+            public UUID sessionId() { ops.requireCurrent(actor); return actor.sessionId(); }
+            public long securityVersion() { ops.requireCurrent(actor); return actor.actor().securityVersion(); }
+            public UUID requestId() { ops.requireCurrent(actor); return actor.requestId(); }
+            public void requireCurrent(Object resource) { ops.requireCurrent(actor, resource); }
+            public void requireReceipt(Object resource, UUID station, UUID command, DeliveryReattempts.Request input) {
+                requireCurrent(resource);
+                assertEquals(site, station);
+                assertEquals(key, command);
+                assertEquals(request, input);
+                receipts.incrementAndGet();
+            }
+            public Revision approve(Object resource, UUID station, UUID command, DeliveryReattempts.Request input) {
+                requireCurrent(resource);
+                assertEquals(site, station);
+                assertEquals(key, command);
+                assertEquals(request, input);
+                approvals.incrementAndGet();
+                return orders.approve(actor, command);
+            }
+        }
+        String token = "scoped-issued-ops";
+        assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> port.recover(new Native(c), site, key, request))).code());
+        assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> port.submit(new Native(c), randomUUID(), key, request))).code());
+        assertEquals(0, approvals.get());
+        assertEquals(DeliveryAssignments.Code.ASSIGNMENT_UNAVAILABLE, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> {
+                    var result = port.submit(new Native(c), site, key, request);
+                    enabled.set(false);
+                    return result;
+                })).code());
+        assertEquals(1, approvals.get());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
+        enabled.set(true);
+        var result = ops.execute(token, randomUUID(), c -> port.submit(new Native(c), site, key, request));
+        assertFalse(result.receipt().replayed());
+        assertEquals(key, result.receipt().operationKey());
+        var next = result.assignment();
+        assertNotEquals(original.assignment().id(), next.id());
+        assertEquals(site, next.siteId());
+        assertEquals(original.courierId(), next.courierId());
+        assertEquals(1L, next.version());
+        assertEquals(List.of(new DeliveryAssignments.Item(binding, original.custodyVersion())), next.items());
+        var recovered = ops.execute(token, randomUUID(), c -> port.recover(new Native(c), site, key, request));
+        assertTrue(recovered.receipt().replayed());
+        assertEquals(result.receipt().id(), recovered.receipt().id());
+        assertEquals(next, recovered.assignment());
+        assertEquals(recovered, ops.execute(token, randomUUID(), c -> port.submit(new Native(c), site, key, request)));
+        var changed = new DeliveryReattempts.Request(original, randomUUID(), request.attempt(), request.history());
+        assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> port.recover(new Native(c), site, key, changed))).code());
+        assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> assignments.command(new Native(c), site, key,
+                        new DeliveryAssignments.Create(next.courierId(), next.items()), DeliveryAssignments.Pending::replay))).code());
+        assertEquals(2, approvals.get());
+        assertEquals(2, receipts.get());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt", Integer.class));
+        assertEquals(before, jdbc.queryForList("""
+            SELECT parcel_id,current_courier_id,current_movement_id,custody_version FROM dispatch.pilot_custody
+            WHERE shipment_id=? ORDER BY parcel_id
+            """, binding.shipmentId()));
+        assertEquals(next.id(), jdbc.queryForObject("""
+            SELECT assignment_id FROM dispatch.delivery_assignment_revision
+            WHERE parcel_id=? ORDER BY revision DESC LIMIT 1
+            """, UUID.class, binding.parcelId()));
+        assertEquals(original.assignment().id(), jdbc.queryForObject("""
+            SELECT assignment_id FROM dispatch.delivery_assignment_revision
+            WHERE shipment_id=? AND parcel_id<>? ORDER BY revision DESC LIMIT 1
+            """, UUID.class, binding.shipmentId(), binding.parcelId()));
+        System.out.println("CUR07 command rollback=true replay=true cross_command_denied=true custody_same=true");
+    }
+
 
     private static byte[] digest(UUID key) {
         try {

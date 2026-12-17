@@ -1,0 +1,94 @@
+package com.elogistic.backend.dispatch.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.DeliveryAssignments.Code;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments.Failure;
+import com.elogistic.backend.dispatch.api.DeliveryReattempts;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.sql.Connection;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class DeliveryReattemptsTests {
+    private final DataSource source = mock(DataSource.class);
+    private final DeliveryReattempts.Approval proof = mock(DeliveryReattempts.Approval.class);
+    private final UUID site = randomUUID(), key = randomUUID();
+    private final Release release = new Release(new Binding(randomUUID(), randomUUID()),
+        new Revision(randomUUID(), 1), randomUUID(), randomUUID(), 2);
+    private final Revision first = new Revision(randomUUID(), 1), history = new Revision(randomUUID(), 2);
+    private final DeliveryReattempts.Request input = new DeliveryReattempts.Request(release, randomUUID(), first, history);
+
+    private DeliveryReattempts port(String environment, boolean enabled, boolean reattempt) {
+        return new JdbcDeliveryAssignments(source, environment, () -> enabled).reattempts(() -> reattempt);
+    }
+
+    private static void rejects(Code code, Executable action) {
+        assertEquals(code, assertThrows(Failure.class, action).code());
+    }
+
+    private void unavailable(DeliveryReattempts port) {
+        rejects(Code.ASSIGNMENT_UNAVAILABLE, () -> port.submit(proof, site, key, input));
+        rejects(Code.ASSIGNMENT_UNAVAILABLE, () -> port.recover(proof, site, key, input));
+    }
+
+    @Test void onlyFirstFailureAndExactHistoryAreAccepted() {
+        rejects(Code.VALIDATION_FAILED, () -> new DeliveryReattempts.Request(release, new UUID(0, 0), first, history));
+        rejects(Code.VALIDATION_FAILED, () -> new DeliveryReattempts.Request(release, randomUUID(), history, history));
+        rejects(Code.VALIDATION_FAILED, () -> new DeliveryReattempts.Request(release, randomUUID(), first, first));
+        assertEquals("ReattemptRequest[redacted]", input.toString());
+    }
+
+    @Test void requiresLocalTestBothGatesAndAnExistingTransaction() {
+        unavailable(port("PRODUCTION", true, true));
+        unavailable(port("TEST", true, false));
+        unavailable(port("LOCAL", false, true));
+        unavailable(port("TEST", true, true));
+        verifyNoInteractions(source, proof);
+    }
+
+    @Test void invalidKeyOrSiteCannotReachApprovalOrReceipt() {
+        var port = port("TEST", true, true);
+        rejects(Code.VALIDATION_FAILED, () -> port.submit(proof, site, new UUID(0, 0), input));
+        rejects(Code.VALIDATION_FAILED, () -> port.recover(proof, null, key, input));
+        verifyNoInteractions(source, proof);
+    }
+
+    @Test void deniedNativeContextMarksThePhysicalTransactionRollbackOnly() throws Exception {
+        var connection = mock(Connection.class);
+        var holder = new ConnectionHolder(connection);
+        when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+        doThrow(new Failure(Code.AUTHORITY_REQUIRED)).when(proof).requireCurrent(holder);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.bindResource(source, holder);
+        try {
+            unavailable(port("PRODUCTION", true, true));
+            unavailable(port("TEST", true, false));
+            unavailable(port("TEST", false, true));
+            verifyNoInteractions(proof, source, connection);
+            var port = port("LOCAL", true, true);
+            when(connection.isReadOnly()).thenReturn(true);
+            unavailable(port);
+            when(connection.isReadOnly()).thenReturn(false);
+            verifyNoInteractions(proof);
+            rejects(Code.AUTHORITY_REQUIRED, () -> port.submit(proof, site, key, input));
+            assertTrue(holder.isRollbackOnly());
+            verify(proof).requireCurrent(holder);
+            verifyNoMoreInteractions(proof);
+            verifyNoInteractions(source);
+        } finally {
+            TransactionSynchronizationManager.unbindResource(source);
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+}

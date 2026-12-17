@@ -1,0 +1,38 @@
+package com.elogistic.backend.dispatch.api;
+
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import java.util.Objects;
+import java.util.UUID;
+
+/** Internal CUR-07 port. Neither the original Release nor a prior receipt authorizes a new assignment. */
+public interface DeliveryReattempts {
+    /** Server-resolved original load and first failed attempt. Never bind this record from HTTP. */
+    record Request(Release release, UUID releaseOperationId, Revision attempt, Revision history) {
+        public Request {
+            Objects.requireNonNull(release);
+            Objects.requireNonNull(attempt);
+            Objects.requireNonNull(history);
+            if (releaseOperationId == null || releaseOperationId.equals(new UUID(0, 0))
+                    || attempt.version() != 1 || history.version() != 2)
+                throw new DeliveryAssignments.Failure(DeliveryAssignments.Code.VALIDATION_FAILED);
+        }
+        @Override public String toString() { return "ReattemptRequest[redacted]"; }
+    }
+
+    /** Issued by the workflow for one Dispatcher. Retain private Identity, Orders,
+     * non-COD, restrictions and holder checks until commit on the same resource.
+     * Public callbacks are only usable inside their issuing scope. */
+    interface Access extends DeliveryAssignments.OpsAccess {
+        void requireReceipt(Object resource, UUID site, UUID key, Request original);
+    }
+
+    interface Approval extends Access {
+        /** Resolve and verify the request, then call Orders.approveReattempt once in this transaction. */
+        Revision approve(Object resource, UUID site, UUID key, Request original);
+    }
+
+    DeliveryAssignments.Result submit(Approval proof, UUID site, UUID key, Request original);
+    /** Read only. An unknown key never approves a decision or creates a new assignment. */
+    DeliveryAssignments.Result recover(Access proof, UUID site, UUID key, Request original);
+}

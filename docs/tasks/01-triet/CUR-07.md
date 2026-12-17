@@ -260,6 +260,35 @@ giữ 43/43 volume. SHA-256 log đã lọc
 Chỉ kiểm guard lưu trữ với bằng chứng thất bại và phê duyệt bằng fixture.
 Chưa chứng minh ca dương Business non-COD với V91, Dispatcher HTTPS hoặc APK.
 
+### Lệnh Dispatcher giao lại
+
+Triết · 17/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · LOCAL/TEST SOURCE/TEST.
+[Adapter và cách kiểm](../../../contracts/delivery-assignments/README.md#dispatcher-command-and-recovery-in-an-isolated-test)
+dùng một giao dịch cho quyết định Orders và phân công mới. Khi mất phản hồi,
+tra bằng đúng trạm, khóa và lệnh ban đầu. Chưa đăng ký API ghi hoặc bật runtime.
+
+[Business có nguồn Finance V91](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7796842683)
+đã được Nam kiểm trên PG18, 1/1 trong 286,3 giây. Chỉ một kiện đổi phân công,
+hai kiện vẫn ở Courier, không có lần giao thành công. Lượt này dùng helper
+ghi trực tiếp phiên bản 016b6e9c. Cần kiểm riêng lệnh Dispatcher cho Business.
+
+Personal dùng fixture `stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody`
+với V93 của Orders, V94 và `verifyCommand` sau Release. PostgreSQL 18 đạt 1/1
+trong 342,7 giây, không bỏ qua. Phiên Ops và bộ ghi Dispatch dùng cùng giao dịch
+với Orders. Sai trạm bị từ chối. Tra khóa chưa có không gọi phê duyệt. Tắt cờ
+ngay trước commit làm cả quyết định và liên kết bị rollback. Lệnh hợp lệ chỉ
+đổi phân công của một kiện. Tra lại và gửi trùng trả cùng biên nhận, không phê
+duyệt lần nữa. Đổi mã lệnh Release hoặc dùng cùng khóa cho CREATE thường đều
+bị chặn. Cả hai kiện giữ nguyên người giữ, movement và phiên bản custody.
+Không có lần giao thành công. Không còn container của lượt thử, giữ 43/43 volume.
+SHA-256 log đã lọc `545A7233CC0BC7A32208AE053486CDD8524C81B1CE74F6708974A16EC5CB367C`.
+
+PR144 đạt 92/92 Java, gồm 24 ca kiến trúc. SHA-256 log
+`0E0B1F8B7F984937CF9B58B69C1BB4FF3FF5159DD2BDF49FA6296D9309A96883`.
+Ca từ chối ngữ cảnh dùng test double. Xác nhận giao thất bại và callback
+kiểm chứng của workflow vẫn dùng fixture. Chưa kiểm thu hồi quyền thật
+sát commit, Dispatcher và Courier qua HTTPS, APK hoặc biên nhận Station.
+
 ### BC-077 Trạm theo phân công hiện hành
 
 Triết · 17/12 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).

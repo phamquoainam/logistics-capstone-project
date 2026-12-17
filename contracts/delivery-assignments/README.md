@@ -78,6 +78,37 @@ The probe supplies storage writes in the same transaction as the decision.
 It runs only when called by the combined fixture. It does not register an
 HTTP writer, assert Courier authorization or exercise Mobile.
 
+### Dispatcher command and recovery in an isolated test
+
+Compose `JdbcDeliveryAssignments.reattempts(enabled)` explicitly in LOCAL/TEST
+only. Both the main assignment switch and this separate switch must hold
+through commit. The factory has no automatic Spring registration or HTTP
+route. Use an existing writable READ COMMITTED transaction on the same
+physical connection as the native staff admission and Orders.
+
+Resolve the original release, release operation, first attempt (v1) and
+expected history (v2) on the server. Pass these as a
+[Request](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/DeliveryReattempts.java).
+The workflow must bind the supplied proof to the actor and resource,
+verify restrictions, non-COD, the current holder and authorization with
+the owning sources, and retain those checks until commit. The approval
+callback calls Orders with the same key and returns its decision v3.
+Never supply an untrusted callback or a decision from the client.
+
+Use `submit` once. On lost response use `recover` with the original
+Station, key and request. A miss leaves the outcome unresolved. Recovery
+must pass current Dispatcher checks including the workflow's receipt
+check. It reads the original link and compares the one-item assignment
+without invoking approval. A repeated submit with the same binding takes
+this same read path. The digest distinguishes ordinary CREATE from a
+reattempt. Propagate errors and roll back both owners' changes together.
+
+For a fresh two-parcel fixture, replace the storage probe above with
+`DeliveryReattemptPostgresCases.verifyCommand(data, issuer, site, request, callback)`.
+Obtain the release operation ID from the matching V93 source in the test.
+Keep the same Orders callback. This probe uses the Dispatch writer
+and a test receipt check. Exercise the actual proof issuer separately.
+
 ## Public source and registration
 
 `dispatch.api.DeliveryAssignments` is the owning command/current-load port.

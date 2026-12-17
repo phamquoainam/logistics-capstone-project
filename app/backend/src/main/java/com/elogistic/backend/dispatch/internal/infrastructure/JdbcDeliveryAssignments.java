@@ -2,6 +2,8 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.api.DeliveryReattempts;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -250,6 +252,10 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
                 values.put("expectedVersion", revoke.expectedVersion());
             }
         }
+        return payloadDigest(values);
+    }
+
+    private static String payloadDigest(Object values) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(JSON.writeValueAsString(values).getBytes(StandardCharsets.UTF_8)));
@@ -306,7 +312,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
                     if (!scope.stable || completed[0] || previousReceipt.isPresent()) throw fail(STATE_CONFLICT);
                     Objects.requireNonNull(eligibility).requireCurrent(scope.physical.holder());
                     selected.forEach(eligibility::requireItem);
-                    var result = persist(scope, access, site, key, command, previous, courier, selected, digest);
+                    var result = persist(scope, access, site, key, command, previous, courier, selected, digest, null);
                     eligibility.requireCurrent(scope.physical.holder());
                     completed[0] = true;
                     return result;
@@ -321,6 +327,107 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         } catch (DataAccessException failure) { throw translate(failure); }
     }
 
+    /** Explicit composition only. The normal assignment bean exposes no reattempt route. */
+    public DeliveryReattempts reattempts(BooleanSupplier available) {
+        Objects.requireNonNull(available);
+        return new DeliveryReattempts() {
+            public Result submit(Approval proof, UUID site, UUID key, Request original) {
+                return reattempt(available, proof, site, key, original, proof);
+            }
+            public Result recover(Access proof, UUID site, UUID key, Request original) {
+                return reattempt(available, proof, site, key, original, null);
+            }
+        };
+    }
+
+    private record Successor(DeliveryReattempts.Request request, Revision decision) {}
+
+    private Result reattempt(BooleanSupplier available, DeliveryReattempts.Access access, UUID site, UUID key,
+                             DeliveryReattempts.Request request, DeliveryReattempts.Approval approval) {
+        id(site);
+        id(key);
+        Objects.requireNonNull(request);
+        if (!("LOCAL".equals(environment) || "TEST".equals(environment)) || !available.getAsBoolean())
+            throw fail(ASSIGNMENT_UNAVAILABLE);
+        var physical = physical();
+        try {
+            Scope scope = new Scope(access, site, WRITE);
+            lock("dispatch.delivery_assignment_command/v1:" + environment + ":" + scope.account + ":" + site + ":" + key, false);
+            scope.stabilize();
+            var read = grants(scope.account, site, READ);
+            if (!permittedSites(read, READ).contains(site)) throw fail(AUTHORITY_REQUIRED);
+            Runnable guard = () -> {
+                same(physical);
+                if (!available.getAsBoolean()) throw fail(ASSIGNMENT_UNAVAILABLE);
+                if (!read.equals(grants(scope.account, site, READ))) throw fail(AUTHORITY_REQUIRED);
+            };
+            retain(guard);
+            var release = request.release();
+            var item = new Item(release.binding(), release.custodyVersion());
+            var courier = release.courierId();
+            // Independent namespace from ordinary CREATE even when the actor, key and parcel match.
+            var digest = payloadDigest(List.of("CUR07_REATTEMPT_1", environment, scope.account, site,
+                    release.assignment(), item, courier, release.movementId(), request.releaseOperationId(),
+                    request.attempt(), request.history()));
+            var prior = jdbc.query(HEADER + " WHERE h.environment=? AND h.actor_id=? AND h.site_id=? AND h.operation_key=?",
+                JdbcDeliveryAssignments::header, environment, scope.account, site, key).stream().findFirst();
+            Result result;
+            if (prior.isPresent()) {
+                var original = prior.get();
+                if (!original.digest().equals(digest)) throw fail(IDEMPOTENCY_CONFLICT);
+                access.requireReceipt(physical.holder(), site, key, request);
+                var assignment = readLocked(scope, original.id(), false);
+                if (original.operation() != Operation.CREATE || original.version() != 1
+                        || !courier.equals(original.courier()) || !assignment.equals(snapshot(original))
+                        || !assignment.items().equals(List.of(item)) || !matchesLink(original.id(), request))
+                    throw fail(STATE_CONFLICT);
+                result = new Result(assignment, receipt(original, true));
+            } else {
+                if (approval == null) throw fail(RESOURCE_NOT_FOUND);
+                var decision = approval.approve(physical.holder(), site, key, request);
+                if (decision == null || decision.version() != 3) throw fail(STATE_CONFLICT);
+                guard.run();
+                scope.current();
+                var create = new Create(courier, List.of(item));
+                result = persist(scope, access, site, key, create, null, courier, create.items(), digest,
+                        new Successor(request, decision));
+            }
+            guard.run();
+            scope.current();
+            return result;
+        } catch (RuntimeException | Error failure) {
+            // Orders may already have appended an approval. A caller catching
+            // the error must never be able to commit that decision alone.
+            physical.holder().setRollbackOnly();
+            if (failure instanceof DataAccessException sql) throw translate(sql);
+            throw failure;
+        }
+    }
+
+    private boolean matchesLink(UUID assignment, DeliveryReattempts.Request request) {
+        var release = request.release();
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (SELECT FROM dispatch.delivery_reattempt_link
+            WHERE assignment_id=? AND assignment_version=1 AND original_id=? AND original_version=?
+            AND shipment_id=? AND parcel_id=? AND source_id=? AND attempt_id=?
+            AND release_operation_id=? AND movement_id=? AND custody_version=?)
+            """, Boolean.class, assignment, release.assignment().id(), release.assignment().version(),
+                release.binding().shipmentId(), release.binding().parcelId(), request.history().id(),
+                request.attempt().id(), request.releaseOperationId(), release.movementId(), release.custodyVersion()));
+    }
+
+    private void link(UUID assignment, Successor successor) {
+        var request = successor.request();
+        var release = request.release();
+        jdbc.update("""
+            INSERT INTO dispatch.delivery_reattempt_link(assignment_id,assignment_version,original_id,original_version,
+              shipment_id,parcel_id,source_id,attempt_id,decision_id,release_operation_id,movement_id,custody_version)
+            VALUES (?,1,?,?,?,?,?,?,?,?,?,?)
+            """, assignment, release.assignment().id(), release.assignment().version(), release.binding().shipmentId(),
+                release.binding().parcelId(), request.history().id(), request.attempt().id(), successor.decision().id(),
+                request.releaseOperationId(), release.movementId(), release.custodyVersion());
+    }
+
     private Observation observation(Item item) {
         return jdbc.query("SELECT revision,source_reference,booking_operation_key,observation,assignment_id,assignment_version"
             + " FROM dispatch.delivery_assignment_revision WHERE parcel_id=? AND shipment_id=? ORDER BY revision DESC LIMIT 1",
@@ -331,10 +438,17 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
     }
 
     private Result persist(Scope scope, OpsAccess access, UUID site, UUID key, Command command,
-                            Header previous, UUID courier, List<Item> selected, String digest) {
+                            Header previous, UUID courier, List<Item> selected, String digest, Successor successor) {
         scope.current();
         UUID assignment = previous == null ? UUID.randomUUID() : previous.id();
         siteLock(site, false);
+        if (successor != null) {
+            var prior = successor.request().release().assignment();
+            assignmentLock(prior.id(), true);
+            var original = latest(prior.id());
+            if (original.version() != prior.version() || original.state() != State.ASSIGNED
+                    || !original.site().equals(site) || !original.courier().equals(courier)) throw fail(PRECONDITION_STALE);
+        }
         assignmentLock(assignment, false);
         for (var item : selected) {
             lock("dispatch.delivery_assignment_revision/v1:" + item.binding().parcelId(), false);
@@ -357,7 +471,11 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         var observations = selected.stream().map(this::observation).toList();
         for (var observation : observations) {
             if (!catalog.equals(observation.sourceReference())) throw fail(ASSIGNMENT_UNAVAILABLE);
-            if (previous == null && !"NONE".equals(observation.state())) throw fail(STATE_CONFLICT);
+            if (successor != null) {
+                var prior = successor.request().release().assignment();
+                if (!"ACTIVE".equals(observation.state()) || !prior.id().equals(observation.assignment())
+                        || !Objects.equals(prior.version(), observation.assignmentVersion())) throw fail(PRECONDITION_STALE);
+            } else if (previous == null && !"NONE".equals(observation.state())) throw fail(STATE_CONFLICT);
             if (previous != null && (!"ACTIVE".equals(observation.state())
                 || !assignment.equals(observation.assignment()) || !Objects.equals(previous.version(), observation.assignmentVersion()))) {
                 throw fail(STATE_CONFLICT);
@@ -370,6 +488,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         jdbc.update("INSERT INTO dispatch.delivery_assignment(id,version,site_id,courier_id,environment,state,operation,actor_id,session_id,security_version,operation_key,receipt_id,payload_digest,created_at)"
             + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", assignment, version, site, courier, environment, state.name(), command.operation().name(),
             scope.account, access.sessionId(), access.securityVersion(), key, receipt, HexFormat.of().parseHex(digest), Timestamp.from(stamp));
+        if (successor != null) link(assignment, successor);
         for (int index = 0; index < selected.size(); index++) {
             var item = selected.get(index);
             var observation = observations.get(index);
