@@ -1,5 +1,10 @@
 # Workflow V3 — 3 thành viên, không thêm thủ tục hành chính
 
+Khi chọn việc và đánh giá Full DoD, tra [Release Scope](README.md#release-v1)
+rồi đối chiếu trạng thái task, increment và evidence. Xác minh cả phần dùng chung của
+task hoãn. Ghi phạm vi đã nghiệm thu vào evidence hiện hành, không đánh dấu DONE cho
+phần hoãn hoặc dùng kết quả v1.0 thay full backlog.
+
 Một Task ID, một Owner chính, một feature branch chính khi có work; chia increment/branch nhỏ nếu cần tích hợp độc lập. Giữ canonical functional ownership và100legacy IDs theo TASK-MAPPING; không dùng Task Pack đề xuất để chuyển Finance sang Triết. Theo chỉ thị integration hiện tại, sau normal merge vào develop, [Task Directory](README.md) thay Team Execution Calendar là bảng trạng thái duy nhất; calendar giữ lịch sử. Lean đã active từ PR66; không có vòng xác nhận hành chính mới cho lần đổi địa chỉ này. Trạng thái phản ánh evidence thực tế theo bảng dưới, không phải chuỗi bước bắt buộc. WIP 1–2 task/người. Có thể hỗ trợ cùng task bằng branch nhỏ, tránh sửa cùng module/file shared.
 
 ## Git và phát triển

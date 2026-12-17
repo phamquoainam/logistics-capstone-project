@@ -1,5 +1,9 @@
 # Spec 015 — lastmile-attempt-pod
 
+Với lô Personal/Business non-COD LOCAL/TEST mới, áp dụng [quyết định giao lại 15/12 và bằng chứng vắng mặt](../../docs/tasks/03-nam/CUS-07.md#release-v1)
+cho CUR-07/OPS-11. Giữ lịch sử lô cũ. Phần DEC-16 đã chốt chỉ xác lập nghiệp vụ,
+các phần chưa có quyết định, nhất là COD, không kế thừa quyền từ quy tắc này.
+
 Alias lịch sử logical `L015`. CANONICAL_TARGET / NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION. Owner accountable: `orders`; từng BC giữ DML owner riêng.
 
 ## Outcome và boundary

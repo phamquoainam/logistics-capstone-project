@@ -1,5 +1,9 @@
 # Legacy Task mapping — S1–S8 và Task Directory
 
+Giữ nguyên ID, owner và quan hệ S1–S8 bên dưới. Với M5–M6, đối chiếu [phân loại
+v1.0 theo task và increment](README.md#release-v1) và [các ca liên portal](../portal/journeys.md).
+Không suy phạm vi phát hành từ priority hay trạng thái legacy.
+
 Mapping đối chiếu với ba Member assignments trên develop `bbfce11a41056a80d144f6b9915bb037b7fb8f1f`.
 Đây là traceability phạm vi, không phải bảng trạng thái thứ hai hoặc xác nhận full DONE.
 Giữ nguyên100 legacy Task IDs: Nam30, Hoàng35, Triết35. Các task mới có thể rộng hơn

@@ -19,6 +19,27 @@
 
 > **Task Directory — đặc tả thực thi, không tự phê duyệt business/API/security policy.** Wireframe là bố cục chức năng đề xuất, không phải Figma, ảnh runtime hay yêu cầu pixel-perfect. Đọc [Workflow](../WORKFLOW.md), [UX/UI standards](../UX-UI-STANDARDS.md), [Runtime Testing](../RUNTIME-TESTING.md) và [Contracts](../CONTRACTS.md) trước khi làm.
 
+<a id="release-v1"></a>
+### [Phạm vi v1.0](../README.md#release-v1) · REDUCED_SCOPE
+
+Giữ hủy theo BR-03, WMS và điều kiện riêng Pickup trước phân công. Sau tiếp nhận chỉ
+gửi yêu cầu khi policy cho phép. Orders xác minh lần giao thất bại theo kiện, hiển thị
+đúng quyền, lưu quyết định có phiên bản, lịch sử, yêu cầu giao lại, bàn giao và hoàn.
+Truy vết hành trình ngược, Tracking và nhận hoàn tới chứng từ cuối cùng. Hoãn sửa
+phức tạp sau tiếp nhận, đổi địa chỉ và đổi tuyến nâng cao. Giữ nghiệp vụ M3 đã có.
+
+Với lô Personal/Business non-COD mới theo quyết định 15/12, tối đa hai lần thực tế
+mỗi kiện. Chỉ xét vắng mặt có xác nhận của người nhận hoặc Courier đã tới đúng điểm,
+đã liên hệ và xác minh tại chỗ không có người đủ điều kiện nhận, hoặc hẹn lại do người
+nhận xác nhận. Tách kết quả liên hệ, xác minh tại chỗ và lý do. Không suy từ cuộc gọi
+không trả lời, cửa đóng hay không tiếp cận được. Sai địa chỉ phải xác minh riêng.
+Thiếu bằng chứng thì chặn. Dispatcher cùng trạm chỉ duyệt Assignment mới cho chính
+Courier còn giữ kiện khi đủ điều kiện và chưa đủ 24 giờ, không bắt buộc trả trạm trước.
+Từ chối do người nhận xác nhận, đủ 24 giờ hoặc hết lượt chỉ yêu cầu bàn giao về trạm. Không tự
+chuyển custody hoặc tạo Return. Bảo toàn policy và lịch sử lô cũ.
+
+Các tiêu chí bên dưới giữ đầy đủ backlog. Áp dụng Full DoD cho phần giữ lại.
+
 ## 1. Mục tiêu, phạm vi & actor
 
 Hoàn thiện yêu cầu hủy, sửa thông tin, giao lại và hoàn hàng trong phạm vi Customer / Shipment Actions; Merchant / Support. Đầu ra phải hoạt động trên hệ thống dev/test thực, đúng role và resource scope.
