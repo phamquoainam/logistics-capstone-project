@@ -404,6 +404,40 @@ SHA-256 log `D49D1CC8B9EDE0525449BF82CDD8158AE155B7F06761C3A7960ABA591908ED70`.
 Chưa lưu khóa xuống thiết bị, chưa có HTTP hoặc UI nộp quỹ, quyền thật,
 khôi phục sau khi tắt app hoặc nghiệm thu cùng Cashier. Không đổi luồng M4.
 
+### 7.14. Ngắt bước xác nhận thu hộ trên Android
+
+Triết · 17/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+và [bản ghép với Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7796814881).
+Giữ hai cờ Android debug `EXPO_PUBLIC_COURIER_COLLECTION_MODE` và
+`EXPO_PUBLIC_COURIER_COD_RECEIPTS` mặc định tắt. Không đổi API hoặc dữ liệu lưu.
+
+Trước sửa, mất tiêu điểm ở bước cuối vẫn có thể đi tới POST. Nếu về nền
+sau POST, ứng dụng có thể xóa lệnh đã khớp nhưng báo chưa biết kết quả.
+[Màn hình](../../../app/frontend/mobile/src/features/delivery/CourierCollectionFlow.tsx)
+gắn lần nhấn với lần kiểm tra đang hiển thị. Khi mất tiêu điểm, hủy xác nhận
+chưa gửi và yêu cầu kiểm tra lại. Không tự thu khi có lại tiêu điểm.
+Nếu đang gửi, chỉ nhận kết quả đã đối chiếu đúng phiên và màn hình ban đầu.
+Lệnh chưa rõ kết quả sau khi ghi SQLite chỉ được tra bằng khóa gốc.
+
+[Ca kiểm thử](../../../app/frontend/mobile/__tests__/CourierCodCollection.test.tsx)
+gồm mất tiêu điểm trước khi nhấn, mở lại cùng khoản, gián đoạn lúc kiểm mode,
+kiểm số tiền, ghi lệnh, mất phản hồi và nhận biên nhận hợp lệ sau khi vào nền.
+Khi gián đoạn sau ghi lệnh trước POST, không gửi tiền. Lần tra sau khởi động
+lại dùng nguyên nội dung, 404 giữ nguyên lệnh. Sau mất phản hồi chỉ có một
+lần POST thu tiền. HTTP và sự kiện Android mô phỏng, SQLite cục bộ mã hóa.
+
+- Nhánh Triết đạt 515/515 Jest, TypeScript và ESLint. SHA-256 log
+  `9C00F776035ED6EBBBDBEF7D8A0491E9DB2E178B8253DFDFCABA28780D41C65F`.
+- Bản ghép cô lập trên eed5f870 chỉ cập nhật ba tệp so với bản ghép trước.
+  Mobile tree `5344016527ad7c991589383cf02809e3df6edc45`.
+  Jest 480/480, TypeScript và ESLint đạt. SHA-256 log
+  `3C22F62542D85D99D23A3CB8BF5626973FF06FCBC67B9DDA6DDA5ABB19ACC18B`.
+  Expo Android dev, Hermes SHA-256
+  `A019B422948AAEF974901EDADFF5730052939E4A040A5F8CCB0CA2A5AB828ACA`.
+
+Còn kiểm trên APK, HTTPS và PostgreSQL cùng lô từ Release tới POD từng
+kiện, biên nhận toàn đơn và thu hồi quyền. Chưa nghiệm thu nộp quỹ.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

@@ -130,21 +130,25 @@ export class CourierDeliveryAssignmentService {
     const result = await this.withCodScope(courierId, siteId, async (token, current) => {
       if (this.submittedShipments.has(shipmentId))
         throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
+      const requireReview = () => {
+        current();
+        if (review && !review.active()) throw new CourierApiError({ status: 409, code: 'COD_CONTEXT_CHANGED' });
+      };
+      requireReview();
       this.submittedShipments.add(shipmentId);
       try {
         if (await journal.find(owner, shipmentId))
           throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
-        current();
+        requireReview();
         // Online only. A stale screen or a disconnected device cannot queue a collection.
         if (this.api.getCourierCollectionMode && await this.api.getCourierCollectionMode(token, query.selected) !== 'COD')
           throw new CourierApiError({ status: 409, code: 'COD_CONTEXT_CHANGED' });
-        current();
+        requireReview();
         const live = await this.api.getCourierCodDetail!(token, query, courierId, siteId);
-        current();
+        requireReview();
         const detail = parseCourierCodDetail(live.body, live.headers, query.release, courierId, siteId, shipmentId, query.details);
         if (!matchesCodDetail(saved, detail))
           throw new CourierApiError({ status: 409, code: 'COD_CONTEXT_CHANGED' });
-        if (review && !review.active()) throw new CourierApiError({ status: 409, code: 'COD_CONTEXT_CHANGED' });
         await journal.reserve(owner, original);
       } catch (error) {
         this.submittedShipments.delete(shipmentId);

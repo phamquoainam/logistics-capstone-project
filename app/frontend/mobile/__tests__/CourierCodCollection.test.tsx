@@ -721,6 +721,123 @@ describe('released shipment collection mode', () => {
     expect(ui.getByText(/Kiểm tra lại đơn sau khi trở về/)).toBeOnTheScreen();
   });
 
+  async function readyToConfirm() {
+    const listeners = jest.mocked(AppState.addEventListener);
+    listeners.mockClear();
+    const fixture = setup();
+    const { panel, status, fetchImpl, amount } = fixture;
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount());
+    const ui = await render(panel);
+    await ui.findByLabelText(field);
+    await fill(ui);
+    await fireEvent.press(ui.getByText(button));
+    const press = ui.getByRole('button', { name: confirm }).props.onClick;
+    const event = (type: 'blur' | 'focus' | 'change') => listeners.mock.calls.find(([name]) => name === type)![1];
+    return { ...fixture, ui, press, event };
+  }
+
+  it('retires the final cash action on blur even when Android remains active', async () => {
+    const { ui, press, event, fetchImpl } = await readyToConfirm();
+    await act(() => { event('blur')('active'); press(); });
+    expect(ui.queryByText('125.000 VND')).toBeNull();
+    expect(ui.queryByText(confirm)).toBeNull();
+    await fireEvent.press(ui.getByText('Kiểm tra lại đơn'));
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await act(() => { event('focus')('active'); press(); });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('cannot use an earlier final press after reopening the same amount and evidence', async () => {
+    const { ui, press, status, amount, fetchImpl } = await readyToConfirm();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount());
+    await fireEvent.press(ui.getByText('Kiểm tra lại số tiền'));
+    await ui.findByLabelText(field);
+    await fill(ui);
+    await fireEvent.press(ui.getByText(button));
+    await act(() => { press(); });
+    expect(ui.getByText(confirm)).toBeOnTheScreen();
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not reserve or send cash when focus is lost during the final amount check', async () => {
+    const { ui, event, fetchImpl, status, amount, origin } = await readyToConfirm();
+    fetchImpl.mockResolvedValueOnce(status()).mockImplementationOnce(async () => {
+      event('blur')('active');
+      return amount();
+    });
+    await fireEvent.press(ui.getByText(confirm));
+    await ui.findByText(/Kiểm tra lại đơn sau khi trở về/);
+    expect(await courierCodJournal.pending({ origin, courierId, siteId })).toEqual([]);
+    expect(fetchImpl.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
+  });
+
+  it('stops before reading the amount when the mode response arrives behind the notification shade', async () => {
+    const { ui, event, fetchImpl, status, origin } = await readyToConfirm();
+    fetchImpl.mockImplementationOnce(async () => {
+      event('blur')('active');
+      return status();
+    });
+    await fireEvent.press(ui.getByText(confirm));
+    await ui.findByText(/Kiểm tra lại đơn sau khi trở về/);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(await courierCodJournal.pending({ origin, courierId, siteId })).toEqual([]);
+  });
+
+  it('keeps the durable envelope and only looks up its receipt if interrupted during reservation', async () => {
+    const { ui, event, fetchImpl, status, amount, origin, collect } = await readyToConfirm();
+    const owner = { origin, courierId, siteId };
+    const reserve = courierCodJournal.reserve;
+    const intercept = jest.spyOn(courierCodJournal, 'reserve').mockImplementationOnce(async (partition, request) => {
+      await reserve(partition, request);
+      event('blur')('active');
+    });
+    try {
+      fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount());
+      await fireEvent.press(ui.getByText(confirm));
+      await ui.findByText(/Không thu lại tiền/);
+      const original = intercept.mock.calls[0][1];
+      expect(await courierCodJournal.find(owner, shipmentId)).toEqual(original);
+      expect(fetchImpl.mock.calls.filter(([url]) => url === collect)).toHaveLength(0);
+      const restored = mobileCod(courierCodJournal);
+      restored.fetchImpl.mockResolvedValueOnce(restored.response(404));
+      await expect(restored.service.recoverStoredCod(owner, shipmentId)).rejects.toMatchObject({ status: 404 });
+      expect(restored.fetchImpl).toHaveBeenCalledTimes(1);
+      expect(restored.fetchImpl.mock.calls[0][0]).toBe(collect + '/receipt');
+      expect(restored.fetchImpl.mock.calls[0][1].body).toEqual(original.body);
+      expect(await courierCodJournal.find(owner, shipmentId)).toEqual(original);
+    } finally { intercept.mockRestore(); }
+  });
+
+  it('preserves the exact original on lost POST during blur without automatically retrying on focus', async () => {
+    const { ui, event, fetchImpl, status, amount, origin, collect } = await readyToConfirm();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount()).mockImplementationOnce(async () => {
+      event('blur')('active');
+      throw new Error('lost');
+    });
+    await fireEvent.press(ui.getByText(confirm));
+    await ui.findByText(/Không thu lại tiền/);
+    await act(() => { event('focus')('active'); });
+    const saved = await courierCodJournal.find({ origin, siteId, courierId }, shipmentId);
+    expect(saved?.body).toEqual(fetchImpl.mock.calls[4][1].body);
+    expect(fetchImpl.mock.calls.filter(([url]) => url === collect)).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+    expect(ui.queryByText(confirm)).toBeNull();
+  });
+
+  it('keeps a late verified receipt on the same mounted screen when interrupted after POST', async () => {
+    const { ui, event, fetchImpl, status, amount, response, collect, origin } = await readyToConfirm();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount()).mockImplementationOnce(async () => {
+      event('change')('background');
+      return { ...response(), url: collect } as Response;
+    });
+    await fireEvent.press(ui.getByText(confirm));
+    await act(() => { event('change')('active'); });
+    await ui.findByText(/Đã khớp biên nhận thu hộ cho cả đơn/);
+    expect(ui.queryByText(/Chưa xác minh được kết quả/)).toBeNull();
+    expect(await courierCodJournal.pending({ origin, courierId, siteId })).toEqual([]);
+    expect(fetchImpl.mock.calls.filter(([url]) => url === collect)).toHaveLength(1);
+  });
+
   it('does not turn a matched receipt into uncertainty on background and resume', async () => {
     const listeners = jest.mocked(AppState.addEventListener);
     listeners.mockClear();

@@ -22,11 +22,13 @@ interface Props {
   revealPod?: (panel: React.RefObject<View | null>) => void;
 }
 
+type Turn = { id: symbol; sending: boolean; interrupted: boolean; parcel: boolean };
+
 type Stage = { kind: 'loading' | 'nonCod' | 'posting' | 'done' | 'unknown' }
   | { kind: 'blocked'; message: string }
   | { kind: 'photos'; due: string; total: number; missing: number }
   | { kind: 'review'; source: CodReviewSource }
-  | { kind: 'confirm'; lookup: CourierCodLookup; query: CourierCodQuery; due: string; total: number };
+  | { kind: 'confirm'; turn: symbol; lookup: CourierCodLookup; query: CourierCodQuery; due: string; total: number };
 
 class NotInForeground extends Error {}
 
@@ -44,19 +46,26 @@ function explain(error: unknown) {
 export function CourierCollectionFlow({ assignments, releases, service, load, binding, onClose, revealPod }: Props) {
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [revision, refresh] = useState(0);
-  const turn = useRef<{ sending: boolean } | null>(null);
-  const reload = () => { setStage({ kind: 'loading' }); refresh(value => value + 1); };
+  const turn = useRef<Turn | null>(null);
+  const focused = useRef(true);
+  const foreground = useRef(AppState.currentState === 'active');
+  const reload = () => {
+    if (!focused.current || !foreground.current || turn.current?.sending) return;
+    turn.current = null;
+    setStage({ kind: 'loading' });
+    refresh(value => value + 1);
+  };
   useEffect(() => {
-    const scope = { sending: false };
+    const scope: Turn = { id: Symbol(), sending: false, interrupted: false, parcel: false };
     turn.current = scope;
-    const live = () => turn.current === scope;
+    const live = () => turn.current === scope && !scope.interrupted;
     async function loadMode() {
-      if (AppState.currentState !== 'active') throw new NotInForeground();
+      if (!foreground.current || !focused.current) throw new NotInForeground();
       const { id, version, courierId, siteId, items } = load.assignment;
       const selected = { assignmentId: id, assignmentVersion: version, ...binding };
       const { origin, mode } = await assignments.collectionMode(load, selected);
       if (!live()) return;
-      if (mode === 'NON_COD') { setStage({ kind: 'nonCod' }); return; }
+      if (mode === 'NON_COD') { scope.parcel = true; setStage({ kind: 'nonCod' }); return; }
       if (mode !== 'COD' || !releases) throw new Error('SOURCE_UNAVAILABLE');
       const owner = { origin, courierId, siteId };
       await assignments.requireNoCodReceipt(owner, selected.shipmentId);
@@ -79,6 +88,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       const total = result.pending.terms.bookedParcelIds.length;
       const due = String(result.pending.terms.expected.minorUnits).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' VND';
       if (result.state === 'AWAITING_POD') {
+        scope.parcel = true;
         setStage({ kind: 'photos', due, total, missing: details.filter(item => !item.acceptedPodId).length });
         return;
       }
@@ -88,41 +98,55 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
         state: 'CURRENT', selected, body, headers, release, details, actor: courierId, station: siteId,
         commandKey: randomUUID().toLowerCase(),
         onReview(original) {
-          if (live()) setStage({ kind: 'confirm', lookup: { origin, requested: original.intent, original }, query, due, total });
+          if (live()) setStage({ kind: 'confirm', turn: scope.id, lookup: { origin, requested: original.intent, original }, query, due, total });
         },
       } });
     }
+    function interrupt() {
+      if (!live()) return;
+      scope.interrupted = true;
+      // Stop preflight immediately. An already sent command must still settle on
+      // this same screen, or its matched receipt would disappear after journal cleanup.
+      if (!scope.sending) setStage({ kind: 'blocked', message: 'Kiểm tra lại đơn sau khi trở về ứng dụng.' });
+    }
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') {
-        turn.current = null;
-        setStage(previous => previous.kind === 'done' || previous.kind === 'unknown' ? previous
-          : previous.kind === 'posting' ? { kind: 'unknown' }
-            : { kind: 'blocked', message: 'Kiểm tra lại đơn sau khi trở về ứng dụng.' });
-      }
+      foreground.current = state === 'active';
+      if (!foreground.current) interrupt();
     });
+    const blur = AppState.addEventListener('blur', () => {
+      focused.current = false;
+      // Camera and permission dialogs are managed by the parcel panel.
+      if (!scope.parcel) interrupt();
+    });
+    const focus = AppState.addEventListener('focus', () => { focused.current = true; });
     void loadMode().catch(error => {
       if (live()) setStage({ kind: 'blocked', message: error instanceof NotInForeground
         ? 'Kiểm tra lại đơn sau khi trở về ứng dụng.' : explain(error) });
     });
-    return () => { turn.current = null; subscription.remove(); };
+    return () => { turn.current = null; subscription.remove(); blur.remove(); focus.remove(); };
   }, [assignments, releases, service, load, binding, revision]);
 
   async function send() {
     const scope = turn.current;
-    if (!scope || scope.sending || stage.kind !== 'confirm') return;
+    if (!scope || scope.interrupted || scope.sending || stage.kind !== 'confirm' || stage.turn !== scope.id) return;
     scope.sending = true;
     setStage({ kind: 'posting' });
     let transmitted = false;
     try {
       const receipt = await assignments.collectCod(stage.lookup, stage.query, {
-        active: () => turn.current === scope,
+        active: () => turn.current === scope && !scope.interrupted,
         sending: () => { transmitted = true; },
       });
       if (turn.current === scope) setStage({ kind: receipt.state === 'MATCHED' ? 'done' : 'unknown' });
     } catch (error) {
-      if (turn.current === scope) setStage(transmitted ? { kind: 'unknown' } : {
-        kind: 'blocked', message: 'Chưa gửi lệnh thu. ' + explain(error),
-      });
+      if (turn.current !== scope) return;
+      if (transmitted || (error instanceof CourierApiError && error.code === 'COD_RECEIPT_REQUIRED')) {
+        setStage({ kind: 'unknown' });
+        return;
+      }
+      scope.sending = false;
+      setStage({ kind: 'blocked', message: scope.interrupted
+        ? 'Kiểm tra lại đơn sau khi trở về ứng dụng.' : 'Chưa gửi lệnh thu. ' + explain(error) });
     }
   }
 
