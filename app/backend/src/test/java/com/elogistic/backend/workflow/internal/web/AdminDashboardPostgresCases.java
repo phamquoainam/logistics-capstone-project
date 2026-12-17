@@ -1249,6 +1249,42 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         assertEquals(200,isolated.perform(get("/api/v1/admin/dashboard/context").secure(true).header("Authorization","Bearer "+browser.access())).andReturn().getResponse().getStatus());assertThrows(AdminFailure.class,()->leaked.get().requireCurrent());
         AdminAdmission writeAttempt=new AdminAdmission(){public <T>T execute(java.util.function.Function<AdminReadContext,T> work){return admission.execute(a->{jdbc.update("DELETE FROM finance.pilot_shipping_obligation");return work.apply(a);});}};
         var denied=MockMvcBuilders.standaloneSetup(controller(writeAttempt)).addFilters(new ProductionReadGuard(tokens,requests,sessions,ORIGIN)).build();assertEquals(503,denied.perform(get("/api/v1/admin/dashboard/context").secure(true).header("Authorization","Bearer "+browser.access())).andReturn().getResponse().getStatus());
+        // A session may expire after the last source check, while the read transaction is completing.
+        Instant expiresAt=tokens.verify(browser.access()).expiresAt();
+        var observed=new AtomicReference<>(clock.instant());
+        Clock boundary=new Clock(){
+            public ZoneId getZone(){return ZoneOffset.UTC;}
+            public Clock withZone(ZoneId zone){return Clock.fixed(instant(),zone);}
+            public Instant instant(){return observed.get();}
+        };
+        var issuer=new JdbcAdminAdmission(source,requests,requests::currentRequestId,policy,boundary);
+        AdminAdmission atCommit=new AdminAdmission(){
+            public <T>T execute(java.util.function.Function<AdminReadContext,T> work){
+                return issuer.execute(context->{
+                    context.require(AdminReadContext.TECHNICAL);
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+                        @Override public void beforeCommit(boolean readOnly){
+                            assertTrue(readOnly);
+                            assertThrows(AdminFailure.class,()->issuer.requireCurrent(context));
+                            observed.set(expiresAt);
+                        }
+                    });
+                    return work.apply(context);
+                });
+            }
+        };
+        var platform=MockMvcBuilders.standaloneSetup(controller(atCommit))
+            .addFilters(new ProductionReadGuard(tokens,requests,sessions,ORIGIN)).build();
+        var response=platform.perform(get("/api/v1/admin/dashboard/platform").secure(true)
+            .header("Authorization","Bearer "+browser.access())).andReturn().getResponse();
+        assertEquals(expiresAt,observed.get());
+        assertEquals(401,response.getStatus());
+        assertEquals("no-store",response.getHeader("Cache-Control"));
+        var rejected=JSON.readTree(response.getContentAsString());
+        assertEquals("SESSION_INVALID",rejected.path("code").asString());
+        assertFalse(rejected.has("queues"));
+        assertEquals(200,mvc.perform(get("/api/v1/admin/dashboard/platform").secure(true)
+            .header("Authorization","Bearer "+browser.access())).andReturn().getResponse().getStatus());
         assertTrue(db.flyway("40",REALM).validateWithResult().validationSuccessful);assertEquals(39,db.flyway("40",REALM).info().applied().length);
     }
     public void realHttpsBrowserUsesSourceAndPostgresWithoutFixtureInterception()throws Exception{
