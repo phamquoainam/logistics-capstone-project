@@ -1885,13 +1885,13 @@ DELIVERY_ASSIGNMENT_UNIT_REQUIRED = {
         'escapedViewAndChangedSourceOrConnectionFailThroughCommit',
     ],
     BASE + 'dispatch.internal.DeliveryAssignmentConfigurationTests': [
-        'defaultOffCannotAcquireAConnectionOrAuthorizeARead',
-        'requestedOnInvalidPolicyOrProductionProfileFailsAtRegistration',
-        'livePolicyAndEnvironmentLossFailBeforeDatabaseAccess',
         'courierFailureIsOffWithoutExplicitOptInAndPostgres',
         'courierReportingRequiresBothLivePoliciesWithoutPublishingDispatcherWrites',
         'liveCourierSwitchLossBlocksAllReportingPathsInABoundTransaction',
         'courierFailureCannotStartWithoutAssignmentsOrOnProduction',
+        'defaultOffCannotAcquireAConnectionOrAuthorizeARead',
+        'requestedOnInvalidPolicyOrProductionProfileFailsAtRegistration',
+        'livePolicyAndEnvironmentLossFailBeforeDatabaseAccess',
     ],
     BASE + 'workflow.internal.DeliveryAssignmentLoadReadsTests': [
         'wholeCanonicalLoadIsRenderedAcrossEveryHundredItemBatch',

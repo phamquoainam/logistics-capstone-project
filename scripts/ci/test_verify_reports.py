@@ -2870,7 +2870,7 @@ class DeliveryAssignmentLabelInventoryTests(unittest.TestCase):
 
 class DeliveryAssignmentInventoryTests(unittest.TestCase):
     def test_every_assignment_case_is_frozen_and_mandatory_in_both_modes(self):
-        self.assertEqual(28, sum(map(len, reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.values())))
+        self.assertEqual(32, sum(map(len, reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.values())))
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         for name, methods in reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
