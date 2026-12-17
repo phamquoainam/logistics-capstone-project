@@ -118,6 +118,60 @@ public class JdbcCourierCodCollectionsTests {
         assertEquals(2 * expected, sql.queryForObject("SELECT count(*) FROM finance.cod_collection_item", Integer.class));
     }
 
+    @Test void recoveryCannotDiscloseProvisionalCashEvenThroughAnotherReader() {
+        var reader = new JdbcOriginalCodReceipts(source, "TEST");
+        tx.executeWithoutResult(status -> {
+            writer.confirm(access, command);
+            afterReceipt = () -> fail("provisional receipt escaped to the Courier");
+            assertThrows(IllegalStateException.class, () -> reader.recover(access, command.key()));
+            status.setRollbackOnly();
+        });
+        counts(0);
+        afterReceipt = () -> {};
+        var receipt = confirm(command);
+        assertEquals(receipt, tx.execute(status -> reader.recover(access, command.key())));
+        counts(1);
+    }
+
+    @Test void readbackDuringWriterCallbackDoesNotAuthorizeNestedRecovery() {
+        var reader = new JdbcOriginalCodReceipts(source, "TEST");
+        var callbacks = new java.util.concurrent.atomic.AtomicInteger();
+        afterReceipt = () -> {
+            assertEquals(1, callbacks.incrementAndGet(), "reader entered the writer callback");
+            assertThrows(IllegalStateException.class, () -> reader.recover(access, command.key()));
+        };
+        var receipt = confirm(command);
+        assertEquals(1, callbacks.get());
+        afterReceipt = callbacks::incrementAndGet;
+        assertEquals(receipt, tx.execute(status -> reader.recover(access, command.key())));
+        assertEquals(2, callbacks.get());
+        counts(1);
+    }
+
+    @Test void remittanceRequiresCommittedCollectionBeforeCallingDeliveryEvidence() {
+        var reader = new JdbcOriginalCodReceipts(source, "TEST");
+        tx.executeWithoutResult(status -> {
+            var receipt = writer.confirm(access, command);
+            var holder = TransactionSynchronizationManager.getResource(source);
+            assertThrows(IllegalStateException.class, () -> reader.remittance(holder, delivery.courierId(),
+                    receipt.collectionId(), () -> access.requireCurrent(holder),
+                    (scope, owner, shipment, attempt, obligation) -> fail("provisional collection reached Orders")));
+            status.setRollbackOnly();
+        });
+        counts(0);
+        var receipt = confirm(command);
+        var read = tx.execute(status -> {
+            var holder = TransactionSynchronizationManager.getResource(source);
+            return reader.remittance(holder, delivery.courierId(), receipt.collectionId(),
+                    () -> access.requireCurrent(holder), (scope, owner, shipment, attempt, obligation) -> {
+                        scope.requireCurrent(holder, "TEST", owner, shipment, attempt, obligation);
+                        return load;
+                    });
+        });
+        assertEquals(receipt, read);
+        counts(1);
+    }
+
     @Test void recordsServerAmountAndTwoItemsOnceAcrossLostResponse() {
         var receipt = confirm(command);
         assertEquals(command, receipt.original());

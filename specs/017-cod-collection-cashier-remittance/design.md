@@ -177,6 +177,14 @@ tìm theo Courier, môi trường và khóa gốc. Chỉ biên nhận đã xác 
 Thiếu nguồn trả `SOURCE_UNAVAILABLE`. Không lấy mã từ client, mở lại custody
 hoặc khởi tạo lần thu mới qua đường đọc này.
 
+**Ranh giới giữa thu và nộp quỹ.** READ COMMITTED vẫn thấy dòng vừa ghi
+trên chính kết nối đó. Finance đánh dấu mã khoản thu trên giao dịch trước khi
+ghi V91. Chỉ lệnh thu được tự kiểm đúng khoản vừa ghi trước commit. Chặn tra
+khóa gốc, kể cả gọi lồng trong callback hoặc qua instance khác, trước khi
+chuyển dữ liệu sang Orders hay trả biên nhận. V96 cũng loại khoản tạm trước
+khi khóa để nộp quỹ. Rollback không tạo khoản có thể nộp. Sau commit phải tra
+trong giao dịch mới với quyền hiện hành, đúng người và đúng chứng từ.
+
 [CourierCodRecovery](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodRecovery.java)
 chỉ chạy trong callback của [CourierSites.CodStations](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CourierSites.java).
 Dispatch kiểm tập quyền hữu hạn tại Station đang hoạt động theo thao tác READ

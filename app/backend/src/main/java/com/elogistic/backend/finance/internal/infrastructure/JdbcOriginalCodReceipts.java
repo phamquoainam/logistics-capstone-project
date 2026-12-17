@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -50,7 +51,31 @@ public final class JdbcOriginalCodReceipts implements OriginalReceipts {
         return new Snapshot(row, List.copyOf(items));
     }
 
+    // PostgreSQL exposes a transaction's own inserts. Only the writer may inspect that
+    // particular row before commit, even across multiple reader instances on the same resource.
+    private record Insertion(Object holder, UUID collection) implements TransactionSynchronization {}
+
+    Result insertAndVerify(CollectionAccess access, UUID key, Consumer<UUID> insert) {
+        var tx = new CodTransaction(source, true);
+        var pending = new Insertion(tx.requireCurrent(), UUID.randomUUID());
+        TransactionSynchronizationManager.registerSynchronization(pending);
+        insert.accept(pending.collection());
+        tx.requireCurrent();
+        return read(access, key, pending);
+    }
+
+    static void requireCommitted(Object holder, UUID collection) {
+        for (var sync : TransactionSynchronizationManager.getSynchronizations()) {
+            if (sync instanceof Insertion row && row.holder() == holder && row.collection().equals(collection))
+                throw unavailable();
+        }
+    }
+
     @Override public Result recover(OriginalAccess access, UUID originalKey) {
+        return read(access, originalKey, null);
+    }
+
+    private Result read(OriginalAccess access, UUID originalKey, Insertion pending) {
         if (!("LOCAL".equals(environment) || "TEST".equals(environment)) || originalKey == null
                 || originalKey.equals(new UUID(0, 0))) throw unavailable();
         var tx = new CodTransaction(source, false);
@@ -67,6 +92,8 @@ public final class JdbcOriginalCodReceipts implements OriginalReceipts {
         authorized.run();
         if (snapshot == null || snapshot.items().isEmpty()) return Unavailable.SOURCE_UNAVAILABLE;
         var h = snapshot.header();
+        if (pending == null) requireCommitted(holder, h.collection());
+        else if (pending.holder() != holder || !pending.collection().equals(h.collection())) throw unavailable();
         var load = access.requireOriginalAttempt(holder, h.attempt(), h.obligation());
         if (load == null || !site.equals(load.delivery().siteId())) throw unavailable();
         var receipt = verified(actor, originalKey, snapshot, load);
@@ -111,7 +138,7 @@ public final class JdbcOriginalCodReceipts implements OriginalReceipts {
         var tx = new CodTransaction(source, false);
         if (resource != tx.requireCurrent() || !"TEST".equals(environment) || history == null) throw unavailable();
         authorized.run();
-        tx.requireCurrent();
+        requireCommitted(tx.requireCurrent(), collection);
         var keys = jdbc.query("""
                 SELECT original_key FROM finance.cod_collection
                  WHERE id=? AND courier_id=? AND environment=? AND cash_confirmed AND method='SIMULATED_CASH'

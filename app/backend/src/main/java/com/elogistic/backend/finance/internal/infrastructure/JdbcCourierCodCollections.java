@@ -52,7 +52,7 @@ public final class JdbcCourierCodCollections implements CourierCodCollections {
             // Read after both locks in a separate statement. An unreadable existing
             // receipt must never be classified as a fresh collection.
             if (hasOriginalKey(delivery.courierId(), command.key()))
-                return original(scope, command, authorized);
+                return original(receipts.recover(scope, command.key()), command, authorized);
 
             scope.requireDelivery(delivery);
             var booking = scope.requireBooking(holder, delivery);
@@ -72,8 +72,9 @@ public final class JdbcCourierCodCollections implements CourierCodCollections {
             if (load == null || !delivery.equals(load.delivery()) || !command.evidence().equals(load.evidence()))
                 throw denied();
             authorized.run();
-            persist(command, booking, load);
-            return original(scope, command, authorized);
+            var result = receipts.insertAndVerify(scope, command.key(),
+                    collection -> persist(collection, command, booking, load));
+            return original(result, command, authorized);
         } catch (RuntimeException | Error failure) {
             // The caller may catch a failure after the owning delivery writes.
             holder.setRollbackOnly();
@@ -93,8 +94,7 @@ public final class JdbcCourierCodCollections implements CourierCodCollections {
             """, Boolean.class, courier, environment, key));
     }
 
-    private Recorded original(CollectionAccess scope, Confirmation command, Runnable authorized) {
-        var result = receipts.recover(scope, command.key());
+    private static Recorded original(Result result, Confirmation command, Runnable authorized) {
         require(result, command, ResultCode.REPLAY);
         authorized.run();
         return (Recorded) result;
@@ -105,8 +105,7 @@ public final class JdbcCourierCodCollections implements CourierCodCollections {
         if (actual != expected) throw new IllegalStateException("COD_" + actual.name());
     }
 
-    private void persist(Confirmation command, BookedLoad booking, CompletedLoad load) {
-        UUID collection = UUID.randomUUID();
+    private void persist(UUID collection, Confirmation command, BookedLoad booking, CompletedLoad load) {
         var terms = command.terms();
         // The independently confirmed amount is a predicate. Only the obligation supplies money.
         int inserted = jdbc.update("""

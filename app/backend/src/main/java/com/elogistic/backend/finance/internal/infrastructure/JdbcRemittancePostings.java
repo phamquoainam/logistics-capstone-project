@@ -344,6 +344,7 @@ final class JdbcRemittancePostings {
         actual.sort(Comparator.naturalOrder());
         if (!ids.equals(actual)) throw unavailable();
         for (var id : actual) {
+            JdbcOriginalCodReceipts.requireCommitted(tx.requireCurrent(), id);
             jdbc.query(shared
                     ? "SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))"
                     : "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
