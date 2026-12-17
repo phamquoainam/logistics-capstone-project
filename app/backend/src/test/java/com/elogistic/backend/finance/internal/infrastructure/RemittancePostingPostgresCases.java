@@ -457,6 +457,8 @@ public final class RemittancePostingPostgresCases {
                 queries.list(grants, cashier, currentDesk, noId, all, noId, 10)));
         assertEquals(historical, readTx.execute(s -> originals.history(grants, key, selection, amounts)));
         active.set(true);
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                queries.recoverClosing(grants, cashier, currentDesk, closeKey)));
         var closed = tx.execute(s -> close.close(grants, witnessed, cashier, closeKey, summary, proofs));
         assertEquals(closed, readTx.execute(s -> legacyClose.recover(grants, cashier, closeKey, summary, proofs)));
         // The original key must not authenticate a different shift interval, even by one PG microsecond.
@@ -474,6 +476,35 @@ public final class RemittancePostingPostgresCases {
         assertEquals(new Reference(shift, 2), closed);
         var closedDesk = new CashierRemittanceReads.Desk(station, closed, assigned, current.start(), current.end());
         var history = new JdbcCashierRemittanceReads(source, "TEST");
+        // New reader, no prior summary, per-line proofs or live opening source.
+        readOnly.set(true);
+        try {
+            assertEquals(closedDesk, readTx.execute(s -> history.recoverClosing(grants, cashier, currentDesk, closeKey)));
+            for (var wrong : List.of(key, countKey, randomUUID(), new UUID(0, 0))) {
+                assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                        history.recoverClosing(grants, cashier, currentDesk, wrong)));
+            }
+            assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                    history.recoverClosing(grants, cashier, currentDesk, null)));
+            for (var wrong : List.of(closedDesk,
+                    new CashierRemittanceReads.Desk(station, originalShift, new Reference(desk, 2), current.start(), current.end()),
+                    new CashierRemittanceReads.Desk(station, originalShift, assigned, current.start(), current.end().plusNanos(1000)))) {
+                assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                        history.recoverClosing(grants, cashier, wrong, closeKey)));
+            }
+            assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                    history.recoverClosing(grants, courier, currentDesk, closeKey)));
+            var foreignDesk = new CashierRemittanceReads.Desk(randomUUID(), originalShift, assigned, current.start(), current.end());
+            assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                    history.recoverClosing(grants, cashier, foreignDesk, closeKey)));
+            assertThrows(SecurityException.class, () -> readTx.executeWithoutResult(s -> {
+                assertEquals(closedDesk, history.recoverClosing(grants, cashier, currentDesk, closeKey));
+                denied.set(true);
+            }));
+        } finally {
+            denied.set(false);
+            readOnly.set(false);
+        }
         readTx.executeWithoutResult(s -> {
             var prior = history.history(grants, cashier, closedDesk, noId, all, noId, 1);
             assertEquals(closedDesk, prior.desk());

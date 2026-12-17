@@ -120,9 +120,38 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
         return read(access, cashier, closed, courier, filter, after, limit, true);
     }
 
+    @Override public Desk recoverClosing(RemittanceAccess access, UUID cashier, Desk before, UUID originalKey) {
+        var tx = new CodTransaction(source, false);
+        var holder = tx.requireCurrent();
+        try {
+            if (before == null || before.shift() == null
+                    || before.shift().version() == Long.MAX_VALUE || originalKey == null
+                    || originalKey.equals(new UUID(0, 0))) throw unavailable();
+            // Only a search binding. Require the recorded command, both immutable revisions
+            // and the original amounts independently of any prior browser state.
+            var closed = new Desk(before.stationId(), new Reference(before.shift().id(), before.shift().version() + 1),
+                    before.assignment(), before.start(), before.end());
+            var version = historicalVersion(access, cashier, closed, tx, Optional.of(originalKey));
+            var snapshot = totals(closed, version);
+            Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, closed.stationId());
+            tx.requireCurrent();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    tx.requireCurrent();
+                    if (!snapshot.equals(totals(closed, version))) throw unavailable();
+                }
+            });
+            return closed;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
     // V96 and V96.1 preserve both revisions. The journal belongs to the predecessor,
     // while the caller must present the exact, immutable closing receipt revision.
-    private long historicalVersion(RemittanceAccess access, UUID cashier, Desk closed, CodTransaction tx) {
+    private long historicalVersion(RemittanceAccess access, UUID cashier, Desk closed, CodTransaction tx,
+                                   Optional<UUID> closingKey) {
         Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, closed.stationId());
         tx.requireCurrent();
         if (closed.shift() == null || closed.assignment() == null) throw unavailable();
@@ -135,12 +164,13 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
                      = (c.environment,c.station_id,c.cashier_id,c.assignment_id,c.assignment_version,c.starts_at,c.ends_at)
                  WHERE c.environment=? AND c.station_id=? AND c.cashier_id=? AND c.actor_id=c.cashier_id
                    AND c.shift_id=? AND c.revision=? AND c.closed AND c.assignment_id=? AND c.assignment_version=?
+                   AND (?::uuid IS NULL OR c.original_key=?)
                 """, (rs, n) -> {
             if (!rs.getTimestamp(2).toInstant().equals(closed.start())
                     || !rs.getTimestamp(3).toInstant().equals(closed.end())) throw unavailable();
             return rs.getLong(1);
         }, environment, closed.stationId(), cashier, closed.shift().id(), closed.shift().version(),
-                closed.assignment().id(), closed.assignment().version());
+                closed.assignment().id(), closed.assignment().version(), closingKey.orElse(null), closingKey.orElse(null));
         if (revisions.size() != 1) throw unavailable();
         return revisions.getFirst();
     }
@@ -154,7 +184,7 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
                     || courier.filter(new UUID(0, 0)::equals).isPresent()) throw unavailable();
             long version;
             if (history) {
-                version = historicalVersion(access, cashier, desk, tx);
+                version = historicalVersion(access, cashier, desk, tx, Optional.empty());
             } else {
                 var actual = shifts.forJournal(access, cashier, desk.stationId(), desk.shift(), desk.assignment());
                 if (!desk(actual).equals(desk)) throw unavailable();

@@ -42,6 +42,10 @@ public interface CashierRemittanceReads {
     /** Resolve from the authorized actor and Station. A missing or ambiguous open shift is unavailable. */
     Desk current(RemittanceAccess access, UUID cashier, UUID station);
 
+    /** Resolve an already committed closure from the exact pre-close desk and original cashier key.
+     * Returns the historical desk only. Missing evidence never permits repeating the close. */
+    Desk recoverClosing(RemittanceAccess access, UUID cashier, Desk before, UUID originalKey);
+
     /** Exact closing revision from the receipt. A current desk is never a fallback. */
     Page history(RemittanceAccess access, UUID cashier, Desk closed, Optional<UUID> courier,
                  Filter filter, Optional<UUID> after, int limit);

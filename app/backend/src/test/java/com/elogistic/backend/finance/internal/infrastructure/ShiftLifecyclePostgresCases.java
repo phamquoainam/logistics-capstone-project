@@ -300,7 +300,8 @@ public final class ShiftLifecyclePostgresCases {
                 List.of(new CashierShiftSummary.Item(scope, collection,
                         new CashierShiftSummary.Counted(new Reference(count, 1), cashier, 125000, 125000, Optional.empty()))));
         var closure = new JdbcRemittanceClosures(source, "TEST", shifts.openings());
-        var closed = tx.execute(s -> closure.close(access, null, cashier, randomUUID(), summary, Map.of()));
+        var closingKey = randomUUID();
+        var closed = tx.execute(s -> closure.close(access, null, cashier, closingKey, summary, Map.of()));
         var desk = new CashierRemittanceReads.Desk(site, closed, current.assignment(), current.start(), current.end());
         var historical = new JdbcCashierRemittanceReads(source, "TEST");
         var read = new TransactionTemplate(new DataSourceTransactionManager(source));
@@ -310,6 +311,10 @@ public final class ShiftLifecyclePostgresCases {
             assertEquals(RemittanceAccess.Audience.FINANCE, audience);
             assertSame(TransactionSynchronizationManager.getResource(source), resource);
         };
+        var before = new CashierRemittanceReads.Desk(site, current.shift(), current.assignment(), current.start(), current.end());
+        assertEquals(desk, read.execute(s -> historical.recoverClosing(reader, cashier, before, closingKey)));
+        assertThrows(IllegalStateException.class, () -> read.execute(s ->
+                historical.recoverClosing(reader, manager, before, closingKey)));
         var result = read.execute(s -> historical.history(reader, cashier, desk, Optional.empty(),
                 CashierRemittanceReads.Filter.MATCHED, Optional.empty(), 10));
         assertEquals(desk, result.desk());

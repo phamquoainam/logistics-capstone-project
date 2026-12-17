@@ -381,6 +381,17 @@ Khi tạo nghĩa vụ mới, gọi [BusinessCodQuotePolicy.requireFreshTerms](..
 
 Mỗi đề nghị lấy đủ số dòng gốc. Chưa có biên nhận thì không có số thực đếm. Khi đã đếm, giữ tổng đã nhận, được phân bổ, còn thiếu, thừa và số khoản chênh lệch riêng biệt. Mỗi trang mang `Page.totals` của toàn ca, tính từ sổ gốc trong cùng giao dịch và kiểm lại trước commit. Bộ lọc người nộp, trạng thái và con trỏ chỉ giới hạn các dòng hiển thị. Tổng phải nộp bằng số đang chờ kiểm đếm cộng phần đã phân bổ và phần thiếu đã xác nhận. Tổng thực đếm bằng phần đã phân bổ cộng phần thừa. Khi chưa có khoản được đếm, Web hiển thị dấu gạch ngang cho thực đếm và phân bổ. Khi xem lịch sử, máy chủ đối chiếu tổng với biên nhận đóng ca. Các số này chỉ dùng để xem, không cấp quyền đóng ca. Đóng ca làm mất hiệu lực màn hình thao tác. Tra lệnh gốc sau đóng vẫn dùng quyền lịch sử và chứng từ của đúng phiên bản.
 
+Khi mất phản hồi đóng ca, `CashierRemittanceReads.recoverClosing` tìm chứng từ
+bằng khóa gốc và thông tin ca ngay trước khi đóng. Chỉ dùng actor đã xác minh
+với quyền đọc hiện hành của thu ngân tại trạm. Đối chiếu đúng giao dịch đóng,
+hai phiên bản liền nhau, người phụ trách, phân công và khoảng thời gian. Tính
+lại tổng từ sổ gốc và so với bản chốt tới commit. Khớp thì trả tham chiếu ca
+đã đóng cho `history`. Không cần trình duyệt giữ từng khoản tiền, bằng chứng
+người cầm tiền hoặc bản tổng kết. Không dùng kết quả này để khẳng định nội
+dung lệnh gửi lại trùng khớp. Đối chiếu toàn bộ nội dung vẫn dùng
+`JdbcRemittanceClosures.recover`. Thiếu hoặc sai khóa thì chờ xác minh,
+không gửi lệnh đóng khác.
+
 Khi xem ca đã đóng, Web dùng riêng `history` với phiên bản đóng trên biên nhận. Finance kiểm quyền đọc hiện hành của đúng thu ngân tại trạm, phiên bản phân công và hai mốc giờ. Máy chủ tìm phiên bản liền trước của cùng ca để đọc đề nghị và biên nhận kiểm đếm. Trang trả về vẫn gắn với phiên bản đóng. Khoản chờ chỉ hiển thị để đối chiếu. Nếu thiếu nguồn lịch sử hoặc nhận sai phiên bản, Web ngừng hiển thị dữ liệu và cho tải lại lịch sử, không chuyển sang ca đang mở.
 
 [Sổ ca](../../app/frontend/web/src/customer/CashierJournal.tsx) giữ bộ lọc và trang khi thu ngân quay lại từ phiếu. Mỗi lần quay lại phải đọc lại nguồn. Quyền xem cho phép tra danh sách, thiếu quyền đếm thì ẩn thao tác mở phiếu. [Đối chiếu dữ liệu](../../app/frontend/web/src/customer/cashier-journal-data.ts) kiểm tra ca, người nộp, chứng từ, thứ tự trang, tổng tiền và phần thiếu, thừa riêng. Chỉ hiển thị phiếu chờ khi chi tiết mới đọc khớp dòng đã chọn. Không rời phiếu bằng nút về danh sách trong khi đang gửi hoặc chưa xác minh được kết quả.
