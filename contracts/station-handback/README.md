@@ -32,7 +32,7 @@ a Courier confirmation or a scan alone never changes custody.
 
 ## Closed interfaces for integration
 
-V95.1 through V95.7 are **isolated TEST migrations** only. Select the matching
+V95.1 through V95.8 are **isolated TEST migrations** only. Select the matching
 V91.1 owner profile described above for a fresh database. Both functions
 remain off the normal application path. The isolated path includes Courier confirmation,
 Station scans and a final Station receipt.
@@ -59,7 +59,8 @@ Station version through commit. Never reuse a callback past its scope.
 
 Use V95.1 (reader), V95.2 (command), V95.3 (stored fields),
 V95.4 (historical non-COD verification), V95.5 (Station scan), V95.6 (Station
-receipt) and V95.7 (original Release proof) in order after V95. Both signatures
+receipt), V95.7 (original Release proof) and V95.8 (Station history non-COD
+check) in order after V95. Both signatures
 are fixed. No shared target is enabled.
 
 In a single READ COMMITTED transaction, use the verified Courier actor, session,
@@ -299,6 +300,29 @@ Durable rehydration after process restart still needs verification.
   applicable Station, current grants and exact set again under lock before commit.
   A current failure, a reattempt decision and a handback receipt are separate facts.
 
+### Station history from a fresh client
+
+Use [JdbcStationHandbackRecovery.lookup](../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcStationHandbackRecovery.java)
+in a fresh Identity transaction at READ COMMITTED with the original clerk, current
+HANDBACK_CONFIRM scope and the original command locator. Supply request and Station
+IDs with revisions, confirmation ID, shipment ID, clerk operation key and the
+distinct scan IDs. Actor, session and security version come from admission.
+Use [Orders StationHistory](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7806421251)
+on the same data source.
+
+1. Call STATION_RECEIPT with the exact existing key and command plus top-level
+   `stored: true`. [V95.8](../../app/backend/src/test/resources/handback-migration/V95_8__station_handback_history_non_cod.sql)
+   reuses the existing locked receipt check. Only after RECORDED does it verify
+   the consumed non-COD quote, owner, shipment snapshot, absence of a COD obligation
+   and, for Business, the matching organization booking receipt.
+2. Bind the receipt to its movement and exact scan set. Only during the callback
+   can Orders use the same transaction, clerk key and StationRecord to recover V93.
+   Match every original parcel and its previous custody version to the movement.
+3. Recheck the persisted record and authority through commit. Return only the
+   internal acknowledgement after commit. No lookup grants permission to write,
+   retries the operation or needs a Courier key. An unused key, an unavailable
+   source or a mismatch cannot produce an acknowledgement.
+
 ## Verification so far
 
 PG18 with TEST Task C role layout applied V95 once then zero, rejected 16/16 direct
@@ -481,7 +505,7 @@ Business log SHA-256 `E2CDB529569D671528A88A9CBDBE63CD9281CDDBF6E059BDC936492C2E
 
 The test retains independently committed observations across transactions.
 [Station history after restart](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7805496295)
-still needs an Orders history proof for the clerk. No new migration, grant,
+was still pending at that revision. See the fresh client check below. No new migration, grant,
 bean, HTTP route, shared activation or Web/Android acceptance.
 
 ### Joined Dispatcher and Station commands
@@ -506,3 +530,39 @@ and one Courier grant were revoked and the private PostgreSQL server stopped.
 Business log SHA-256 `21BC4FB13A36CC4C878277ABF6DFD5FE83A445F83F5D3C5E3C2DFD4F4BBD5475`.
 These are isolated Java and PostgreSQL results using the test token verifier and
 server-side fixture inputs. The run did not exercise a process restart or a UI.
+
+### Fresh Station client on Business
+
+[Joined check](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7806645000)
+on V95.7 with Orders eb7742a0 and the db6316c6 reattempt changes from #144.
+A separate JVM logged in after Station receipt and recovered the original
+receipt ID, movement ID and count of two using the clerk locator alone.
+No designation or prior Courier observations crossed the process boundary.
+A second JVM was denied after revocation. Both logged out. The private PostgreSQL
+18 instance stopped. Log SHA-256
+`045A6E348421029F0C93E54B67425693ACBD4E6E94B7502840F613A8AEEC3210`.
+This first check relied on the non-COD validation at write time. It did not
+exercise V95.8, a restart of the database or service, or any user interface.
+
+### V95.8 on a fresh Business shipment
+
+With Orders eb7742a0 and the [ab8bade5 changes in #144](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7806538698),
+apply the Courier lookup operation to the two Station scope classes in #217
+c9def06f. Preserve the Pickup confirmation projection and both COD operations.
+Both Ops entry points must exclude COD, Courier tasks and both Courier handback
+operations. The Courier lookup scope cannot admit confirmation.
+
+Run [StationHandbackCommandPostgresCases.verify](../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/StationHandbackCommandPostgresCases.java)
+with JdbcFailedDelivery as all three Orders ports. The TEST runtime role could
+not execute the previous reader directly. An invalid stored selector failed.
+Lookup with a partial StationRecord, a different resource or key, and access
+after callback exit failed. The two-parcel receipt and movement matched in
+a fresh JVM. After revocation a fresh Station login and the Courier lookup
+were denied. Two Station grants and one Courier grant were revoked and the
+private PostgreSQL 18 cluster stopped. Business log SHA-256
+`B2FB721032F0AEF17FD31CDDAFEAF04ADC57C845FE086BB86AD0DBBBF3D0884E`.
+
+The joined test uses the existing Identity test token verifier and a private
+launcher. The separate Maven run on this branch passed 87 tests, including
+architecture, role boundaries, handback and return review. The isolated
+source check does not enable any shared service or prove physical receiving.

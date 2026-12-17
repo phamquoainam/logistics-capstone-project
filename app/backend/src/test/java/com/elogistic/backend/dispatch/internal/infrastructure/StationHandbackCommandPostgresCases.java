@@ -12,12 +12,14 @@ import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbac
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.HandbackRequestReads;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import com.elogistic.backend.orders.api.HandbackRequestReads.StationHistory;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.StationParcelReads.Label;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,7 +40,7 @@ public final class StationHandbackCommandPostgresCases {
         @Override public String toString() { return "HandbackTestResult[redacted]"; }
     }
 
-    public static <T extends FailedDeliveryReads & HandbackRequestReads> Result verify(
+    public static <T extends FailedDeliveryReads & HandbackRequestReads & StationHistory> Result verify(
             DataSource data, Transactions calls, T orders, UUID clerk, Designation original,
             Committed courier, List<Label> labels, Map<Binding,Reattempt> retries) {
         var enabled = new AtomicBoolean(true);
@@ -111,7 +113,14 @@ public final class StationHandbackCommandPostgresCases {
                 history.recover(tx, actor, scope, target, key, scans.stream().map(Scan::id).toList(),
                         original, courier, scans)));
         steps.courierStillHoldsBoth();
+        var ids = scans.stream().map(Scan::id).toList();
+        var shipment = original.shipmentId();
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) ->
+                history.lookup(tx, actor, scope, target, key, shipment, ids, (access, k, record) -> {
+                    throw new AssertionError("UNUSED key cannot issue a Station history proof");
+                })));
         var receipt = steps.confirm(key, scans, true, false);
+        verifyLookup(data, calls, orders, target, key, shipment, ids, receipt);
         assertEquals(receipt, steps.confirm(key, scans.reversed(), true, false));
         assertEquals(first, steps.recover(scanKey, first));
         assertThrows(DataAccessException.class, () -> steps.confirm(UUID.randomUUID(), scans, true, false));
@@ -121,5 +130,68 @@ public final class StationHandbackCommandPostgresCases {
                    AND s.id=? AND h.current_movement_id=?
                 """, Integer.class, original.shipmentId(), target.station(), receipt.movementId()));
         return new Result(scans, new StationHandbackReceiptPostgresCases.Recorded(key, receipt.id(), receipt.movementId()));
+    }
+
+    private static void verifyLookup(DataSource data, Transactions calls, StationHistory orders,
+                                     Target target, UUID key, UUID shipment, List<UUID> ids, Receipt expected) {
+        var enabled = new AtomicBoolean(true);
+        var jdbc = new JdbcTemplate(data);
+        assertEquals(Boolean.FALSE, jdbc.queryForObject("""
+                SELECT has_function_privilege(current_user,
+                    'dispatch.handback_before_station_history_read(uuid,uuid,bigint,text,uuid,text,jsonb)','EXECUTE')
+                """, Boolean.class));
+        assertThrows(DataAccessException.class, () -> calls.execute((tx, actor, scope) ->
+                jdbc.queryForObject("""
+                        SELECT dispatch.station_handback_read(?,?,?,'TEST',?,'STATION_RECEIPT',
+                            '{"stored":false}'::jsonb)::text
+                        """, String.class, actor.accountId(), actor.sessionId(), actor.securityVersion(), target.station())));
+        var reader = new JdbcStationHandbackRecovery(data, enabled::get);
+        var expired = new AtomicReference<Runnable>();
+        Work read = (tx, actor, scope) -> {
+            var saved = reader.lookup(tx, actor, scope, target, key, shipment, ids.reversed(), (access, k, record) -> {
+                assertEquals(key, k);
+                assertEquals(shipment, record.shipmentId());
+                assertEquals(2, record.parcelIds().size());
+                assertThrows(IllegalStateException.class, () -> access.requireRecorded(new Object(), k, record));
+                assertThrows(IllegalStateException.class, () -> access.requireRecorded(tx, UUID.randomUUID(), record));
+                var other = new HandbackRequestReads.StationRecord(record.request(), record.station(),
+                        record.shipmentId(), List.of(record.parcelIds().getFirst()));
+                assertThrows(IllegalStateException.class, () -> access.requireRecorded(tx, k, other));
+                expired.set(() -> access.requireRecorded(tx, k, record));
+                return orders.originalStation(access, k, record);
+            });
+            assertThrows(IllegalStateException.class, expired.get()::run);
+            return saved;
+        };
+        var saved = (JdbcStationHandbackRecovery.Acknowledged) calls.execute(read);
+        assertEquals(expected.id(), saved.id());
+        assertEquals(expected.movementId(), saved.movementId());
+        assertEquals(expected.confirmedAt(), saved.confirmedAt());
+        assertEquals(ids.size(), saved.count());
+        assertThrows(DataAccessException.class, () -> calls.execute((tx, actor, scope) ->
+                reader.lookup(tx, actor, scope, target, UUID.randomUUID(), shipment, ids, orders)));
+        assertThrows(DataAccessException.class, () -> calls.execute((tx, actor, scope) ->
+                reader.lookup(tx, actor, scope, target, key, UUID.randomUUID(), ids, orders)));
+        assertThrows(DataAccessException.class, () -> calls.execute((tx, actor, scope) ->
+                reader.lookup(tx, actor, scope, target, key, shipment, List.of(ids.getFirst()), orders)));
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) ->
+                reader.lookup(tx, actor, scope, target, key, shipment, List.of(ids.getFirst(), ids.getFirst()), orders)));
+        assertThrows(DataAccessException.class, () -> calls.execute((tx, actor, scope) ->
+                reader.lookup(tx, actor, scope, target, key, shipment,
+                        List.of(ids.getFirst(), ids.getLast(), UUID.randomUUID()), orders)));
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) ->
+                reader.lookup(tx, actor, scope, target, key, shipment, ids, (access, k, record) -> {
+                    var stored = orders.originalStation(access, k, record);
+                    return new Designation(stored.request(), stored.station(), stored.shipmentId(),
+                            stored.courierId(), List.of(stored.items().getFirst()));
+                })));
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) -> {
+            var result = read.apply(tx, actor, scope);
+            enabled.set(false);
+            return result;
+        }));
+        assertFalse(enabled.get());
+        enabled.set(true);
+        assertEquals(saved, calls.execute(read));
     }
 }

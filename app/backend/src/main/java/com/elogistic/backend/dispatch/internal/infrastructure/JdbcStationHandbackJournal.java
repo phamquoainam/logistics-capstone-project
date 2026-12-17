@@ -11,6 +11,10 @@ import com.elogistic.backend.dispatch.internal.domain.StationHandback.Receipt;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback.Received;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback.Scan;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.HandbackRequestReads.StationHistory;
+import com.elogistic.backend.orders.api.HandbackRequestReads.StationReceiptAccess;
+import com.elogistic.backend.orders.api.HandbackRequestReads.StationRecord;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -55,16 +59,29 @@ final class JdbcStationHandbackJournal {
 
     <T> T with(Object resource, OpsAccess actor, StationReceivingScope scope, Target target, UUID key,
                Evidence facts, List<UUID> ids, Binding parcel, String digest, Function<Locked,T> work) {
+        return run(resource, actor, scope, target, key, facts, null, ids, parcel, digest, work);
+    }
+
+    JdbcStationHandbackRecovery.Acknowledged lookup(Object resource, OpsAccess actor, StationReceivingScope scope,
+            Target target, UUID key, UUID shipment, List<UUID> ids, StationHistory orders) {
+        return run(resource, actor, scope, target, key, null, Objects.requireNonNull(shipment), ids, null, null,
+                locked -> locked.acknowledge(resource, shipment, orders));
+    }
+
+    private <T> T run(Object resource, OpsAccess actor, StationReceivingScope scope, Target target, UUID key,
+                      Evidence facts, UUID lookupShipment, List<UUID> ids, Binding parcel, String digest,
+                      Function<Locked,T> work) {
         if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
             throw unavailable();
         try {
             if (holder != resource || actor == null || scope == null || target == null || key == null
-                    || facts == null || facts.courier() == null || facts.designation() == null
+                    || (facts == null) == (lookupShipment == null)) throw unavailable();
+            if (facts != null && (facts.courier() == null || facts.designation() == null
                     || !facts.courier().verifiedNonCod() || !facts.designation().equals(facts.courier().original())
                     || !facts.courier().confirmed().id().equals(target.confirmationId())
                     || !facts.designation().request().equals(target.request())
                     || !facts.designation().station().id().equals(target.station())
-                    || facts.designation().station().version() != target.stationVersion()) throw unavailable();
+                    || facts.designation().station().version() != target.stationVersion())) throw unavailable();
             var tx = new Physical(holder, holder.getConnection(), Thread.currentThread());
             verify(tx);
             actor.requireCurrent(holder);
@@ -75,9 +92,10 @@ final class JdbcStationHandbackJournal {
             command.put("requestVersion", target.request().version());
             command.put("stationVersion", target.stationVersion());
             command.put("confirmation", target.confirmationId());
-            command.put("shipment", facts.designation().shipmentId());
+            command.put("shipment", facts == null ? lookupShipment : facts.designation().shipmentId());
             if (parcel == null) {
-                if (digest != null || ids == null || ids.isEmpty()) throw unavailable();
+                if (digest != null || ids == null || ids.isEmpty() || ids.stream().distinct().count() != ids.size()
+                        || ids.contains(new UUID(0, 0))) throw unavailable();
                 command.put("confirmed", true);
                 command.put("scanIds", ids.stream().map(UUID::toString).sorted().toList());
             } else {
@@ -147,7 +165,9 @@ final class JdbcStationHandbackJournal {
             this.parcel = parcel;
             request = new Request(tx, target.clerk(), actor.sessionId(), actor.securityVersion(),
                     actor.requestId(), target.station(), parcel == null ? "STATION_RECEIPT" : "SCAN_RECEIPT",
-                    JSON.writeValueAsString(Map.of("key", key, "command", command)));
+                    JSON.writeValueAsString(facts == null
+                            ? Map.of("key", key, "command", command, "stored", true)
+                            : Map.of("key", key, "command", command)));
         }
 
         @Override public void requireCurrent(Object resource, Target expected, UUID operation) {
@@ -176,7 +196,8 @@ final class JdbcStationHandbackJournal {
         }
 
         @Override public Archived original(UUID operation) {
-            if (!key.equals(operation) || parcel != null || state() != KeyState.RECORDED) throw unavailable();
+            if (facts == null || !key.equals(operation) || parcel != null || state() != KeyState.RECORDED)
+                throw unavailable();
             return new Archived(facts.designation(), facts.courier(), facts.scans(),
                     decode(snapshot, key, target.clerk(), facts.courier()));
         }
@@ -189,8 +210,56 @@ final class JdbcStationHandbackJournal {
                     Instant.parse(row.get("scannedAt").asString()), (String) command.get("labelSha256"));
         }
 
+        // V95.6 validates the immutable Courier confirmation, clerk scans, audit and movement.
+        // A historical lookup never reconstructs submission evidence or observes today's holder.
+        private JdbcStationHandbackRecovery.Acknowledged acknowledge(Object resource, UUID shipment, StationHistory orders) {
+            if (facts != null || parcel != null || orders == null || state() != KeyState.RECORDED) throw unavailable();
+            var saved = movement(snapshot, shipment);
+            if (saved.id().equals(saved.movementId())
+                    || !saved.items().stream().map(i -> i.scanId().toString()).sorted().toList().equals(command.get("scanIds")))
+                throw unavailable();
+            var parcels = new HashMap<Binding,Received>();
+            for (var item : saved.items()) {
+                if (parcels.put(item.parcel(), item) != null || item.before() == Long.MAX_VALUE
+                        || item.after() != item.before() + 1) throw unavailable();
+            }
+            var receipt = new StationRecord(target.request(), new Revision(target.station(), target.stationVersion()),
+                    shipment, parcels.keySet().stream().map(Binding::parcelId).sorted().toList());
+            class Proof implements StationReceiptAccess {
+                boolean active = true;
+                boolean checked;
+                @Override public void requireRecorded(Object actual, UUID operation, StationRecord selected) {
+                    if (!active) throw unavailable();
+                    requireCurrent(actual, target, operation);
+                    if (!receipt.equals(selected) || state() != KeyState.RECORDED) throw unavailable();
+                    checked = true;
+                }
+            }
+            var proof = new Proof();
+            Designation original;
+            try {
+                original = orders.originalStation(proof, key, receipt);
+            } finally {
+                proof.active = false;
+            }
+            requireCurrent(resource, target, key);
+            if (!proof.checked || original == null || !receipt.request().equals(original.request())
+                    || !receipt.station().equals(original.station()) || !shipment.equals(original.shipmentId())
+                    || target.clerk().equals(original.courierId()) || !snapshot.equals(read(request)))
+                throw unavailable();
+            for (var item : original.items()) {
+                var release = item.release();
+                var received = parcels.remove(release.binding());
+                if (received == null || release.custodyVersion() != received.before()
+                        || release.movementId().equals(saved.movementId())) throw unavailable();
+            }
+            if (!parcels.isEmpty()) throw unavailable();
+            return new JdbcStationHandbackRecovery.Acknowledged(saved.id(), saved.movementId(), saved.at(), saved.items().size());
+        }
+
         void record(UUID scanId) {
-            if ((parcel == null) != (scanId == null) || state() != KeyState.VERIFIED_UNUSED) throw unavailable();
+            if (facts == null || (parcel == null) != (scanId == null) || state() != KeyState.VERIFIED_UNUSED)
+                throw unavailable();
             var payload = new HashMap<>(command);
             if (scanId != null) payload.put("scan", scanId);
             var raw = jdbc.queryForObject("""
@@ -227,22 +296,31 @@ final class JdbcStationHandbackJournal {
     }
 
     private static Receipt decode(JsonNode reply, UUID key, UUID clerk, Committed courier) {
+        var saved = movement(reply, courier.original().shipmentId());
+        if (saved.items().size() != courier.original().items().size()) throw unavailable();
+        return new Receipt(saved.id(), key, saved.movementId(), clerk, courier.confirmed(), saved.at(), saved.items());
+    }
+
+    private record Movement(UUID id, UUID movementId, Instant at, List<Received> items) {
+        @Override public String toString() { return "HandbackMovement[redacted]"; }
+    }
+
+    private static Movement movement(JsonNode reply, UUID shipment) {
         exact(reply, "state", "result");
         if (!"RECORDED".equals(reply.get("state").asString())) throw unavailable();
         var row = reply.get("result");
         exact(row, "id", "movement", "confirmedAt", "items");
-        var designation = courier.original();
         var items = row.get("items");
-        if (!items.isArray() || items.size() != designation.items().size()) throw unavailable();
+        if (!items.isArray() || items.isEmpty()) throw unavailable();
         var received = new ArrayList<Received>();
         for (var item : items) {
             exact(item, "scan", "parcel", "before", "after");
-            var binding = new Binding(uuid(item, "parcel"), designation.shipmentId());
+            var binding = new Binding(uuid(item, "parcel"), shipment);
             received.add(new Received(uuid(item, "scan"), binding, version(item.get("before")), version(item.get("after"))));
         }
         var at = Instant.parse(row.get("confirmedAt").asString());
         if (at.getNano() % 1000 != 0) throw unavailable();
-        return new Receipt(uuid(row, "id"), key, uuid(row, "movement"), clerk, courier.confirmed(), at, received);
+        return new Movement(uuid(row, "id"), uuid(row, "movement"), at, List.copyOf(received));
     }
 
     private static long version(JsonNode value) {
@@ -253,7 +331,7 @@ final class JdbcStationHandbackJournal {
     private static UUID uuid(JsonNode row, String field) {
         var raw = row.get(field).asString();
         var id = UUID.fromString(raw);
-        if (!id.toString().equals(raw)) throw unavailable();
+        if (id.equals(new UUID(0, 0)) || !id.toString().equals(raw)) throw unavailable();
         return id;
     }
 

@@ -8,7 +8,9 @@ import com.elogistic.backend.dispatch.internal.application.StationReceivingScope
 import com.elogistic.backend.dispatch.internal.domain.StationHandback.Receipt;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback.Scan;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import com.elogistic.backend.orders.api.HandbackRequestReads.StationHistory;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -20,6 +22,17 @@ public final class JdbcStationHandbackRecovery {
 
     public JdbcStationHandbackRecovery(DataSource source, BooleanSupplier enabled) {
         journal = new JdbcStationHandbackJournal(source, enabled);
+    }
+
+    /** A read-only acknowledgement. Never use it as Courier proof or as input for a new confirmation. */
+    public record Acknowledged(UUID id, UUID movementId, Instant confirmedAt, int count) {
+        @Override public String toString() { return "StationHandbackAcknowledged[redacted]"; }
+    }
+
+    /** A fresh Identity transaction. The caller retains only the original command locator. */
+    public Acknowledged lookup(Object resource, OpsAccess actor, StationReceivingScope scope, Target target,
+                               UUID key, UUID shipment, List<UUID> scanIds, StationHistory orders) {
+        return journal.lookup(resource, actor, scope, target, key, shipment, List.copyOf(scanIds), orders);
     }
 
     public Receipt recover(Object resource, OpsAccess actor, StationReceivingScope scope, Target target,
