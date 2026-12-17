@@ -1,3 +1,4 @@
+import { CourierCodRecovery } from './CourierCodRecovery';
 import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from './CourierDeliveryCompletionPanel';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -34,11 +35,11 @@ interface Props {
 /** Expand current assignment details in Home; this is not a release/scan action. */
 export function CourierDeliveryAssignmentsPanel({ service, releaseService, completionService, accountId, securityVersion, sites, refreshSequence, revealPod }: Props) {
   const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.version]).sort()]);
-  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} service={service} releaseService={releaseService} completionService={completionService} sites={sites} revealPod={revealPod} />;
+  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} accountId={accountId} service={service} releaseService={releaseService} completionService={completionService} sites={sites} revealPod={revealPod} />;
 }
 
 /** A changed account/security/Site context remounts before old records can render. */
-function AssignmentPanel({ service, releaseService, completionService, sites, revealPod }: Pick<Props, 'service' | 'releaseService' | 'completionService' | 'sites' | 'revealPod'>) {
+function AssignmentPanel({ accountId, service, releaseService, completionService, sites, revealPod }: Pick<Props, 'accountId' | 'service' | 'releaseService' | 'completionService' | 'sites' | 'revealPod'>) {
   const [rows, setRows] = useState<CourierDeliverySummary[]>([]);
   const rowsRef = useRef<CourierDeliverySummary[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
@@ -116,6 +117,8 @@ function AssignmentPanel({ service, releaseService, completionService, sites, re
 
   return <View style={styles.section}>
     <Text style={styles.title} accessibilityRole="header">Nhiệm vụ giao hàng</Text>
+    {accountId && service?.canInspectCodReceipts && !selectedParcel && sites.filter(site => site.type === 'STATION')
+      .map(station => <CourierCodRecovery key={station.id} service={service} courierId={accountId} station={station} />)}
     {releaseService && !detail && <CourierDeliveryReleaseRecovery service={releaseService} />}
     {/* The selected Parcel owns recovery and its pending state until it closes. */}
     {completionService && !selectedParcel && <CourierDeliveryCompletionRecovery service={completionService} />}

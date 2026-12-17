@@ -5,7 +5,7 @@ import { codWireBinding } from '../../features/delivery/courierCodCollection';
 import type { CodOriginal, CodPartition, CodReceiptStore } from '../../features/delivery/courierCodReceiptStore';
 
 let tail = Promise.resolve();
-function change<T>(owner: CodPartition, work: (rows: CodOriginal[]) => T): Promise<T> {
+function change<T>(owner: CodPartition, work: (rows: CodOriginal[]) => T, inspect = false): Promise<T> {
   const { origin, courierId, siteId } = owner;
   const result = tail.then(async () => {
     try {
@@ -20,7 +20,7 @@ function change<T>(owner: CodPartition, work: (rows: CodOriginal[]) => T): Promi
             shipments.add(row.shipmentId);
           }
           return work(rows);
-        });
+        }, inspect);
     } catch (error) {
       if (error instanceof Error && error.message === 'COD_RECEIPT_REQUIRED') throw error;
       throw new Error('COD_STORAGE_UNAVAILABLE');
@@ -31,6 +31,9 @@ function change<T>(owner: CodPartition, work: (rows: CodOriginal[]) => T): Promi
 }
 
 export const courierCodJournal: CodReceiptStore = {
+  pending(owner) {
+    return change(owner, rows => rows.map(({ shipmentId, headers }) => ({ shipmentId, headers })), true);
+  },
   reserve(owner, request) {
     const { original } = codWireBinding(request);
     return change(owner, rows => {

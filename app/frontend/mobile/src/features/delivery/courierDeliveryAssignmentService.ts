@@ -59,17 +59,21 @@ export class CourierDeliveryAssignmentService {
   }
   private readonly submittedShipments = new Set<string>();
 
-  private withCodScope<T>(courierId: string, siteId: string, operation: (token: string, current: () => void) => Promise<T>) {
+  private codGuard(courierId: string, siteId: string) {
     this.watch();
     const generation = this.generation;
     // A session refresh may re-enter this callback. Recheck scope before every transmission.
-    const requireCurrent = () => {
+    return () => {
       const current = this.session.getSnapshot();
       if (this.generation !== generation || current.status !== 'AUTHENTICATED'
         || current.accountId !== courierId || current.subject?.accountId !== courierId
         || !current.sites.some(site => site.id === siteId && site.type === 'STATION'))
         throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
     };
+  }
+
+  private withCodScope<T>(courierId: string, siteId: string, operation: (token: string, current: () => void) => Promise<T>) {
+    const requireCurrent = this.codGuard(courierId, siteId);
     return this.read(token => {
       requireCurrent();
       return operation(token, requireCurrent);
@@ -133,8 +137,40 @@ export class CourierDeliveryAssignmentService {
       throw new CourierApiError({ status: 401, code: 'SESSION_CHANGED' });
   }
 
+  get canInspectCodReceipts() {
+    return !!this.codStore && !!this.api.origin && !!this.api.recoverStoredCodReceipt;
+  }
+
+  // No network or financial details on mount. Bind an explicit check to the exact set shown.
+  async pendingCod(courierId: string, siteId: string) {
+    const current = this.codGuard(courierId, siteId);
+    current();
+    const origin = this.api.origin;
+    if (!this.codStore || !origin || !this.api.recoverStoredCodReceipt)
+      throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+    const owner = { courierId, siteId, origin };
+    const pending = await this.codStore.pending(owner);
+    current();
+    return {
+      count: pending.length,
+      check: async (active: () => boolean) => {
+        for (const item of pending) {
+          current();
+          if (!active()) return;
+          const result = await this.lookupCod(owner, item.shipmentId, item.headers['Idempotency-Key'], active);
+          current();
+          if (result.state !== 'MATCHED') throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
+        }
+      },
+    };
+  }
+
   // Explicit lookup only. A closed assignment may be absent from the current load list.
-  async recoverStoredCod(owner: CodPartition, shipmentId?: string) {
+  recoverStoredCod(owner: CodPartition, shipmentId?: string) {
+    return this.lookupCod(owner, shipmentId);
+  }
+
+  private async lookupCod(owner: CodPartition, shipmentId?: string, expectedKey?: string, active = () => true) {
     const scope = Object.freeze({ ...owner });
     const { courierId, siteId, origin } = scope;
     if (origin !== this.api.origin) throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
@@ -143,7 +179,8 @@ export class CourierDeliveryAssignmentService {
       throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
     const found = await this.withCodScope(courierId, siteId, async (token, current) => {
       const original = await journal.find(scope, shipmentId);
-      if (!original || (shipmentId !== undefined && original.shipmentId !== shipmentId)) return null;
+      if (!original || (shipmentId !== undefined && original.shipmentId !== shipmentId)
+        || (expectedKey !== undefined && original.headers['Idempotency-Key'] !== expectedKey) || !active()) return null;
       current();
       const receipt = await this.api.recoverStoredCodReceipt!(token, origin, original);
       return { receipt, original };

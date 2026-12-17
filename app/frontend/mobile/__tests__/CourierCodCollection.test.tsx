@@ -1,6 +1,8 @@
 import { mockDb, mockKeys } from '../test-support/encryptedSqlite';
 import { courierCodJournal } from '../src/platform/secure-storage/courierCodJournal';
 import React from 'react';
+import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
+import { CourierCodRecovery } from '../src/features/delivery/CourierCodRecovery';
 import type { CodReceiptStore } from '../src/features/delivery/courierCodReceiptStore';
 import { AppState } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
@@ -241,7 +243,8 @@ function wire() {
 }
 
 function testStore(): CodReceiptStore {
-  return { reserve: jest.fn(async () => {}), clearMatched: jest.fn(async () => {}), find: jest.fn(async () => null) };
+  return { pending: jest.fn(async () => []), reserve: jest.fn(async () => {}),
+    clearMatched: jest.fn(async () => {}), find: jest.fn(async () => null) };
 }
 
 function recovery(store = testStore()) {
@@ -656,6 +659,67 @@ describe('online collection with device-bound receipt recovery', () => {
       expect(init.headers).toMatchObject(original.headers);
     }
     expect(await courierCodJournal.find(owner, shipmentId)).toBeNull();
+  });
+
+  it('offers explicit receipt-only checks after restart without an open assignment', async () => {
+    const { service, lookup, fetchImpl, snapshot, url } = mobileCod(courierCodJournal);
+    jest.spyOn(service, 'list').mockResolvedValue({ items: [], nextAfter: null });
+    await courierCodJournal.reserve(owner, lookup.original.request);
+    const ui = await render(<CourierDeliveryAssignmentsPanel accountId={courierId} securityVersion={1}
+      sites={snapshot.sites} service={service} refreshSequence={0} />);
+    const button = await ui.findByRole('button', { name: 'Đối chiếu biên nhận tại Destination' });
+    expect(ui.getByText('Chưa có nhiệm vụ được giao.')).toBeTruthy();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(JSON.stringify(ui.toJSON())).not.toContain(shipmentId);
+    expect(JSON.stringify(ui.toJSON())).not.toContain('125000');
+    await fireEvent.press(button);
+    expect(await ui.findByText('Đã khớp 1 biên nhận thu hộ. Không thu lại tiền.')).toBeTruthy();
+    expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([url]);
+    expect(await courierCodJournal.pending(owner)).toEqual([]);
+    await ui.rerender(<CourierDeliveryAssignmentsPanel accountId={id(44)} securityVersion={2}
+      sites={[]} service={service} refreshSequence={0} />);
+    expect(ui.queryByText(/biên nhận thu hộ/)).toBeNull();
+  });
+
+  it('keeps an unknown command and reloads local state without a second network request', async () => {
+    const { service, lookup, fetchImpl, snapshot, response } = mobileCod(courierCodJournal);
+    await courierCodJournal.reserve(owner, lookup.original.request);
+    fetchImpl.mockResolvedValueOnce(response(404));
+    const ui = await render(<CourierCodRecovery courierId={courierId} station={snapshot.sites[0]} service={service} />);
+    await fireEvent.press(await ui.findByText('Đối chiếu biên nhận'));
+    expect(await ui.findByText(/Chưa tìm thấy biên nhận/)).toBeTruthy();
+    await fireEvent.press(ui.getByText('Đọc lại lệnh còn chờ'));
+    expect(await ui.findByText('Đối chiếu biên nhận')).toBeTruthy();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(lookup.original.request);
+  });
+
+  it('does not create a key to inspect a clean Station and never looks up a replacement key', async () => {
+    const { service, lookup, fetchImpl } = mobileCod(courierCodJournal);
+    expect((await service.pendingCod(courierId, siteId)).count).toBe(0);
+    expect(mockKeys.size).toBe(0);
+    await courierCodJournal.reserve(owner, lookup.original.request);
+    const previous = await service.pendingCod(courierId, siteId);
+    await courierCodJournal.clearMatched(owner, lookup.original.request);
+    const replacement = wire().submit(id(71)).request;
+    await courierCodJournal.reserve(owner, replacement);
+    await expect(previous.check(() => true)).rejects.toThrow('COD_RECEIPT_REQUIRED');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(replacement);
+  });
+
+  it('stops a Station batch after leaving the screen and retains the unverified original', async () => {
+    const { service, lookup, fetchImpl, response } = mobileCod(courierCodJournal);
+    const second = { ...wire().submit(id(71)).request, shipmentId: id(72) };
+    await courierCodJournal.reserve(owner, lookup.original.request);
+    await courierCodJournal.reserve(owner, second);
+    const pending = await service.pendingCod(courierId, siteId);
+    expect(pending.count).toBe(2);
+    let active = true;
+    fetchImpl.mockImplementationOnce(async () => { active = false; return response(); });
+    await pending.check(() => active);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await courierCodJournal.find(owner, second.shipmentId)).toStrictEqual(second);
   });
 
   it('does not choose between two unresolved shipments on behalf of the Courier', async () => {

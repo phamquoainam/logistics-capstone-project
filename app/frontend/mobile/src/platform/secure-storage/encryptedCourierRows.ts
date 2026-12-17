@@ -19,7 +19,7 @@ function sealedBytes(encoded: string, cod: boolean) {
 
 // SQLite only sees a scope digest and authenticated ciphertext. Take the writer
 // lock before key creation so a concurrent connection cannot replace a key.
-export async function encryptedCourierRows<Row, T>(owner: Partition, work: (rows: Row[]) => T) {
+export async function encryptedCourierRows<Row, T>(owner: Partition, work: (rows: Row[]) => T, inspect = false) {
   const { accountId, origin } = owner;
   const cod = owner.kind === 'COD_RECEIPT';
   if (!await SecureStore.isAvailableAsync()) unavailable(cod);
@@ -34,10 +34,14 @@ export async function encryptedCourierRows<Row, T>(owner: Partition, work: (rows
   try {
     await db.execAsync(`CREATE TABLE IF NOT EXISTS ${table} (scope TEXT PRIMARY KEY NOT NULL, sealed TEXT)`);
     await db.withExclusiveTransactionAsync(async tx => {
-      const inserted = await tx.runAsync(`INSERT OR IGNORE INTO ${table}(scope) VALUES (?)`, scope);
+      const inserted = inspect ? { changes: 0 } : await tx.runAsync(`INSERT OR IGNORE INTO ${table}(scope) VALUES (?)`, scope);
       const row = await tx.getFirstAsync<{ sealed: string | null }>(`SELECT sealed FROM ${table} WHERE scope=?`, scope);
-      if (!row || (!inserted.changes && !row.sealed)) unavailable(cod);
       let secret = await SecureStore.getItemAsync(location);
+      if (inspect && !row && secret === null) {
+        result = work([]);
+        return;
+      }
+      if (!row || (!inserted.changes && !row.sealed)) unavailable(cod);
       // A retained device key with no row could mean a lost in-flight collection.
       // Keep the partition closed. Never infer an empty ledger from a missing database.
       if (cod && inserted.changes && secret !== null) unavailable(cod);
@@ -55,6 +59,7 @@ export async function encryptedCourierRows<Row, T>(owner: Partition, work: (rows
       result = work(rows);
       const after = JSON.stringify(rows);
       if (row.sealed && before === after) return;
+      if (inspect) unavailable(cod);
       const sealed = await Crypto.aesEncryptAsync(new TextEncoder().encode(after), key, { additionalData });
       const saved = await tx.runAsync(`UPDATE ${table} SET sealed=? WHERE scope=?`, await sealed.combined('base64'), scope);
       if (saved.changes !== 1) unavailable(cod);

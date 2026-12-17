@@ -268,6 +268,20 @@ Mặc định tắt. Cờ này không hiển thị nút thu, không cấp quyề
   Còn [phân loại trước POD](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7795791158),
   giao diện, xác minh keystore sau khi tắt tiến trình, HTTPS và PG18 cùng lô với FIN-03.
 
+### 7.9. Tra biên nhận khi phân công đã đóng
+
+Triết · 17/12 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).
+Trong Giao hàng, [mục đối chiếu](../../../app/frontend/mobile/src/features/delivery/CourierCodRecovery.tsx)
+chỉ hiện cho trạm đang có lệnh chưa rõ kết quả trong kho đã bật ở mục 7.8.
+Khi mở chỉ đọc số lệnh cục bộ. Courier chủ động đối chiếu đúng tập lệnh tại trạm.
+Chỉ gửi lệnh gốc đến đường tra cứu. Giữ lại lệnh khi 404, mất quyền, đổi khóa hoặc
+mất phản hồi. Dừng tra các lệnh còn lại khi rời màn hình. Không suy ra đã nộp quỹ.
+
+Jest 475/475, TypeScript và ESLint đạt, gồm ca mở lại khi phân công không còn
+trong danh sách. SHA-256 log `D516149512A4D7DD104945E4A8F83AD9A8F8180BBC2425C5E2CA871EB36813AD`.
+Hermes debug `E53F4DCA6A1BDDDBA04870560F10742FD50D14ACEA4C5AE2BEB1C0219934F1F3`.
+HTTP và cầu nối Android dùng mô phỏng. Còn luồng tạo lệnh, Android thực và PG18.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
