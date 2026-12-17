@@ -4,6 +4,7 @@ import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.DeliveryFailureAccess;
+import com.elogistic.backend.dispatch.api.HandbackStations;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments;
 import com.elogistic.backend.dispatch.internal.domain.DeliveryFailureSiteScope;
 import com.elogistic.backend.dispatch.api.DeliveryReattempts;
@@ -112,7 +113,9 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
               AND v.state='ACTIVE' AND v.environment=? AND 'SITE_READ'=ANY(v.capabilities)
               AND 'LINEHAUL_RECEIVING'=ANY(v.capabilities)
               AND (v.effective_to IS NULL OR v.effective_to>clock_timestamp())
-            """ + (site == null ? "" : " AND a.site_id=?") + " ORDER BY a.site_id,a.permission,a.id",
+            """ + ("DELIVERY_HANDBACK_CONFIRM".equals(permission)
+                    ? " AND s.type='STATION' AND isfinite(a.effective_from) AND isfinite(a.effective_to)" : "")
+                + (site == null ? "" : " AND a.site_id=?") + " ORDER BY a.site_id,a.permission,a.id",
             (row, index) -> new Grant(row.getObject(1, UUID.class), row.getObject(2, UUID.class),
                 row.getString(3), row.getLong(4), row.getTimestamp(5).toInstant(),
                 row.getTimestamp(6).toInstant(), row.getLong(7)),
@@ -376,6 +379,79 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
 
     private Instant databaseTime() {
         return Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class)).toInstant();
+    }
+
+    /**
+     * BC-077, TEST only. Enter before Orders locks the parcel set. Accept only
+     * the server-resolved site. Each assignment is read under the native
+     * handback permission, independent of the permission to report a failure.
+     * Orders retains the effective release, failure, terminal and POD checks.
+     */
+    public <T> T withHandbackAssignments(CourierAccess actor, UUID site, BooleanSupplier available,
+                                         Function<HandbackStations.Assignments, T> work) {
+        var tx = physical();
+        try {
+            if (!"TEST".equals(environment) || actor == null) throw fail(AUTHORITY_REQUIRED);
+            id(site);
+            requireFailureEnabled(available);
+            var scope = new Scope(actor, site, "DELIVERY_HANDBACK_CONFIRM");
+            scope.stabilize(); // Identity then Network, before the receiving Station callback.
+            if (scope.captured.size() != 2) throw fail(AUTHORITY_REQUIRED);
+            var station = new Revision(site, scope.captured.getFirst().siteVersion());
+            class AssignmentProof implements HandbackStations.Assignments {
+                boolean live = true;
+                public void requireCurrent(Object resource) {
+                    if (!live || resource != tx.holder()) throw fail(AUTHORITY_REQUIRED);
+                    requireFailureEnabled(available);
+                    scope.current();
+                }
+
+                public Revision requireAssignedStation(Object resource, Release release,
+                                                        Revision attempt, Revision history) {
+                    requireCurrent(resource);
+                    if (release == null || !scope.account.equals(release.courierId()) || attempt == null
+                            || attempt.version() != 1 || history == null
+                            || history.version() < 2 || history.version() > 5) throw fail(PRECONDITION_STALE);
+                    var ref = release.assignment();
+                    var active = readLocked(scope, ref.id(), true);
+                    var item = active.items().stream().filter(i -> i.binding().equals(release.binding()))
+                            .findFirst().orElseThrow(() -> fail(RESOURCE_NOT_FOUND));
+                    // V93 history is 2/4 before designation and 3/5 on exact replay.
+                    boolean successor = history.version() >= 4;
+                    if (active.version() != ref.version() || !active.siteId().equals(site)
+                            || successor && (active.version() != 1 || active.items().size() != 1)
+                            || release.custodyVersion() != item.custodyVersion() + (successor ? 0 : 1))
+                        throw fail(PRECONDITION_STALE);
+                    retainHolding(scope, available, item, release, () ->
+                            requireHandbackLineage(release, history, attempt, successor));
+                    requireCurrent(resource);
+                    return station;
+                }
+            }
+            var proof = new AssignmentProof();
+            try {
+                var result = work.apply(proof);
+                proof.requireCurrent(tx.holder());
+                return result;
+            } finally { proof.live = false; }
+        } catch (RuntimeException | Error failure) {
+            tx.holder().setRollbackOnly();
+            if (failure instanceof DataAccessException sql) throw translate(sql);
+            throw failure;
+        }
+    }
+
+    private void requireHandbackLineage(Release release, Revision history, Revision attempt, boolean successor) {
+        // V94 enforces the original two-sided release, movement, first decision and
+        // successor on insert. A stale link on a first attempt also fails closed.
+        var links = jdbc.query("""
+            SELECT assignment_id=? AND assignment_version=? AND shipment_id=? AND source_id=?
+               AND movement_id=? AND custody_version=? AND attempt_id<>? AS matches
+            FROM dispatch.delivery_reattempt_link WHERE parcel_id=?
+            """, (row, index) -> row.getBoolean("matches"), release.assignment().id(),
+                release.assignment().version(), release.binding().shipmentId(), history.id(),
+                release.movementId(), release.custodyVersion(), attempt.id(), release.binding().parcelId());
+        if (successor ? !links.equals(List.of(true)) : !links.isEmpty()) throw fail(PRECONDITION_STALE);
     }
 
     /** Explicit composition only. The normal assignment bean exposes no reattempt route. */

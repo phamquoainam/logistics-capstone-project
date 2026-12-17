@@ -436,6 +436,50 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Chỉ định trạm
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · 17/12 ·
+BC-077 · SOURCE/TEST. Lượt Business này dùng [Network của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/blob/34af91281153e8942622fa014e63c76e840976bc/app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcHandbackStations.java)
+nguyên blob `1679893a` thay phần kiểm trạm của bộ thử trước.
+Giữ cấu hình TEST V91–95.4 và các phiên bản bên dưới. Dùng
+`CourierFailureAdmission.BookingCheck` nối với `verifyMode` ở mục Booking.
+
+**Tái lập trong giao dịch Native**
+
+1. Sau khi từng lần báo thất bại đã commit, đọc các biên nhận gốc. Từ
+   dữ liệu máy chủ lấy danh sách `Expected` cùng Shipment và Courier, gồm
+   Release, lần giao và bản lịch sử trước lệnh (v2 hoặc v4). Khóa lập yêu
+   cầu riêng với khóa xác nhận Courier và khóa lần giao.
+2. Gọi `JdbcDeliveryAssignments.withHandbackAssignments` đúng Courier và
+   trạm trong READ_COMMITTED. Đường này yêu cầu SITE_READ và
+   DELIVERY_HANDBACK_CONFIRM còn hiệu lực. Khóa Identity trước Network.
+   [CourierHandbackRequests](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierHandbackRequests.java)
+   gọi `HandbackStations.with` trước khi Orders khóa tập kiện. Network kiểm
+   phiên bản và khả năng nhận của trạm. Dispatch kiểm từng phân công,
+   holder, movement gốc và liên kết V94 đã kiểm khi ghi. Orders giữ policy,
+   lần giao, hạn chế, terminal và POD. Chỉ nhận NON_COD tường minh.
+3. Khi tra lại yêu cầu đã ghi trong ca tích hợp, giữ nguyên khóa và các
+   phiên bản ban đầu. Chỉ định trả về phải khớp toàn bộ lịch sử sau quyết
+   định (v3 và v5). Không dùng bước này để tự gửi lại lệnh khi chưa biết
+   kết quả hoặc để suy ra Station đã nhận.
+
+**Kết quả**
+
+- Business PG18.6 cô lập đạt 1/1, 394,1 giây. Sai trạm và sai Courier
+  bị từ chối. Tắt nguồn Network khi đã thấy một yêu cầu trong giao dịch,
+  commit bị chặn, kiểm lại còn 0 yêu cầu. Ghi thành công rồi đổi thứ tự
+  hai kiện vẫn khớp đúng một yêu cầu. Thiếu một kiện bị từ chối.
+- Cùng lô đi tiếp qua writer thử #219 và tra V95.4. Hai khóa cạnh tranh
+  chỉ ghi một xác nhận. Giữ nguyên ID, thời điểm và custody của hai kiện.
+  Sau thu hồi, đăng nhập mới không tra được. Dọn xong hai quyền thử,
+  không còn container mới, giữ 43/43 volume. SHA-256 log lọc
+  `751379BF228B7DF1C94D9DAA6A0861439FBA239786798473BCA99A5680F264C8`.
+- Java chọn lọc 140/140, gồm 5 ca mới. Kiểm báo cáo H2 và PostgreSQL
+  chặn 20 biến thể thiếu hoặc bỏ qua 5 ca. Chưa thử hai trạm cùng có
+  quyền, chưa có trạm nhận, chuyển giữ và tra sau movement trong lô này.
+  Phê duyệt Dispatcher còn dùng proof thử. Chưa bật endpoint hay nghiệm
+  thu Android.
+
 ### Tra xác nhận V95
 
 Triết · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·

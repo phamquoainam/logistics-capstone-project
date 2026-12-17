@@ -2362,6 +2362,13 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.DeliveryReattemptsTests'] = [
     'deniedNativeContextMarksThePhysicalTransactionRollbackOnly',
 ]
 
+REQUIRED[BASE + 'workflow.internal.CourierHandbackRequestsTests'] = [
+    'eachMemberRequiresLiveBookingAndTheSameStationOnFirstWriteAndReplay',
+    'mixedDecisionVersionsDuplicateOrSkippedMembersAndSubstitutedReceiptsFailClosed',
+    'otherActorInvalidPredecessorAndMixedShipmentCannotOpenOrders',
+    'stationChangeOrLostAuthorityOnSecondParcelAbortsTheEntireRequest',
+    'codOrAnUnverifiedReleaseCannotBecomeARequest',
+]
 REQUIRED[BASE + 'workflow.internal.CourierFailureCommandsTests'] = [
     'bookingRequiresExplicitNonCodAndAnAuthorizedRelease',
     'bookingScopeExpiresAndCannotSwitchParcelThreadOrTransaction',

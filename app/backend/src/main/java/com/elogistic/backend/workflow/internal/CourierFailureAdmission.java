@@ -81,37 +81,43 @@ public final class CourierFailureAdmission {
 
         @Override public void requireCurrent(Object resource, Release release) {
             current(resource, release);
-            var thread = Thread.currentThread();
-            class Check implements CourierDeliveryCompletions.Access {
-                boolean live = true;
-                boolean released;
-                boolean rejected;
-                @Override public void requireCurrent(Object actual) {
-                    if (!live || thread != Thread.currentThread() || actual != resource || rejected)
-                        throw new ScopeChanged();
-                    current(resource, release);
-                }
-                public UUID accountId() { requireCurrent(resource); return actor.accountId(); }
-                public UUID sessionId() { requireCurrent(resource); return actor.sessionId(); }
-                public long securityVersion() { requireCurrent(resource); return actor.securityVersion(); }
-                public UUID requestId() { requireCurrent(resource); return actor.requestId(); }
-                public String environment() { requireCurrent(resource); return environment; }
-                void reject() { rejected = true; throw new ScopeChanged(); }
-                void verify() {
-                    requireCurrent(resource);
-                    access.require(actor, resource, site, release);
-                    requireCurrent(resource);
-                    released = true;
-                }
-            }
-            var check = new Check();
-            try {
-                if (!booking.nonCod(check, release.binding(), check::reject, check::verify) || !check.released)
+            verifyNonCod(booking, environment, actor, resource, release, () -> current(resource, release),
+                    () -> access.require(actor, resource, site, release));
+        }
+    }
+
+    static void verifyNonCod(BookingCheck booking, String environment, CourierAccess actor, Object resource,
+                             Release release, Runnable current, Runnable verifyRelease) {
+        var thread = Thread.currentThread();
+        class Check implements CourierDeliveryCompletions.Access {
+            boolean live = true;
+            boolean released;
+            boolean rejected;
+            @Override public void requireCurrent(Object actual) {
+                if (!live || thread != Thread.currentThread() || actual != resource || rejected)
                     throw new ScopeChanged();
-                check.requireCurrent(resource);
-            } finally {
-                check.live = false;
+                current.run();
             }
+            public UUID accountId() { requireCurrent(resource); return actor.accountId(); }
+            public UUID sessionId() { requireCurrent(resource); return actor.sessionId(); }
+            public long securityVersion() { requireCurrent(resource); return actor.securityVersion(); }
+            public UUID requestId() { requireCurrent(resource); return actor.requestId(); }
+            public String environment() { requireCurrent(resource); return environment; }
+            void reject() { rejected = true; throw new ScopeChanged(); }
+            void verify() {
+                requireCurrent(resource);
+                verifyRelease.run();
+                requireCurrent(resource);
+                released = true;
+            }
+        }
+        var check = new Check();
+        try {
+            if (!booking.nonCod(check, release.binding(), check::reject, check::verify) || !check.released)
+                throw new ScopeChanged();
+            check.requireCurrent(resource);
+        } finally {
+            check.live = false;
         }
     }
 }
