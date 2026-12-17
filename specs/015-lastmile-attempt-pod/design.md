@@ -333,6 +333,28 @@ hoặc SHA-256 hex thường của UTF-8 nhãn đã ghi. Không tra cứu toàn 
 trả nhãn, không suy ra đã quét, đã nhận hoặc đã chuyển custody từ việc khớp mã.
 V93 chỉ có trong SOURCE/TEST cô lập. Chưa cấp quyền ghi vận hành.
 
+<a id="cur07-failure-input"></a>
+**BC-074 · Nguồn lập lệnh báo giao thất bại lần đầu.**
+[FailureAttemptReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/FailureAttemptReads.java)
+dùng cùng `JdbcFailedDelivery` trong backend SOURCE/TEST. Trên đúng giao dịch
+READ COMMITTED, Workflow xác minh Courier, Station, quyền, non-COD và liên kết
+vật lý theo thao tác trước khi gọi `initial(proof, original)`. Issuer giữ kiểm
+tra riêng tới commit. Khi tra lệnh cũ phải kiểm phạm vi lịch sử của đúng lệnh.
+
+Orders kiểm proof trước và sau khi đọc. Phải khớp đúng một dòng V93 theo môi
+trường, chính sách, Shipment, Parcel, phân công gốc và phiên bản, Courier,
+movement và phiên bản custody lúc xuất. Tới commit Orders kiểm lại riêng gốc
+bất biến, không giữ callback hay buộc lịch sử đứng ở v1. Vì vậy cùng giao dịch
+có thể gọi `confirm` với `FailureInput.expectedHistory` bằng revision gốc và
+ghi v2. Không dùng `FailedDeliveryReads.read` thay thế, vì nó giữ cả trạng thái
+hiện hành đến commit. Không truyền ID nguồn cho Mobile.
+
+Kể cả khi lịch sử đã tiến đến v5, v1 vẫn chỉ định vị đầu vào lần một.
+`recover` cần đúng khóa gốc và toàn bộ quan sát ban đầu. Tra thất bại không cho
+phép tự gửi lại. Lần hai dùng v3 do Dispatch xác minh qua V94. Mọi kiểm tra
+quyền ghi, điều kiện hiện hành, khóa, idempotency và chứng từ vẫn do lệnh
+tương ứng thực hiện. Không thay đổi ACL, DDL hay công bố HTTP.
+
 <a id="cur07-first-failure"></a>
 **CUR-07 · Tra lần giao thất bại đầu tiên từ phiên Dispatcher mới.**
 [FirstFailureReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/FirstFailureReads.java)

@@ -36,6 +36,20 @@ final class FailedDeliveryLedger {
 
     static IllegalStateException invalid() { return new IllegalStateException("FAILED_DELIVERY_NOT_CURRENT"); }
 
+    /** The unique immutable V93 root survives later attempts and dispositions. */
+    Revision initial(Release original) {
+        var roots=jdbc.query("""
+                SELECT id FROM orders.failed_delivery_source
+                 WHERE environment=? AND policy_reference=? AND policy_version=?
+                   AND shipment_id=? AND parcel_id=? AND assignment_id=? AND assignment_version=?
+                   AND courier_id=? AND movement_id=? AND custody_version=?
+                """,(r,n)->new Revision(id(r,"id"),1),environment,POLICY.reference(),POLICY.version(),
+                original.binding().shipmentId(),original.binding().parcelId(),original.assignment().id(),
+                original.assignment().version(),original.courierId(),original.movementId(),original.custodyVersion());
+        if (roots.size()!=1) throw invalid();
+        return roots.getFirst();
+    }
+
     void initialize(UUID operation, Release item) {
         jdbc.update("""
                 INSERT INTO orders.failed_delivery_source(shipment_id,parcel_id,environment,assignment_id,

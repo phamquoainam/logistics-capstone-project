@@ -23,7 +23,7 @@ import static com.elogistic.backend.orders.internal.infrastructure.FailedDeliver
  * Issuers retain private commit checks. Public admission and designation callbacks never escape. */
 public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedDeliveryReads, HandbackRequestReads,
         HandbackRequestReads.History, HandbackRequestReads.StationHistory, HandbackRequestReads.CourierRecovery,
-        FirstFailureReads {
+        FirstFailureReads, FailureAttemptReads {
     private final DataSource data;
     private final BooleanSupplier policyEnabled;
     private final JdbcTemplate jdbc;
@@ -108,6 +108,19 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
                 if (!item.equals(state.original()) || state.evidence()!=null) throw invalid();
             }
         });
+    }
+
+    @Override public Revision initial(FailedDeliveryReads.Access proof, Release original) {
+        var tx=new Scope();
+        proof.requireCurrent(tx.resource,original);
+        tx.check();
+        var root=ledger.initial(original);
+        proof.requireCurrent(tx.resource,original);
+        // Do not pin the mutable history or retain the public proof. Confirm can advance v1 to v2.
+        tx.retain(()->{
+            if (!root.equals(ledger.initial(original))) throw invalid();
+        });
+        return root;
     }
 
     @Override public Receipt confirm(Authority proof, FailureInput input) {

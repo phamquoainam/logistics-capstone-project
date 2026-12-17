@@ -39,9 +39,45 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         if (resource==null || resource!=TransactionSynchronizationManager.getResource(data)) throw new SecurityException();
     }
 
+    private static FailureInput withHistory(FailureInput original, Revision history) {
+        return new FailureInput(original.originalKey(),original.release(),history,original.completionVersion(),
+                original.reason(),original.contact(),original.site(),original.courierConfirmed());
+    }
+
     private static FailureInput refusal(Release item, Revision history) {
         return new FailureInput(UUID.randomUUID(),item,history,1,Reason.REFUSED,ContactOutcome.RECIPIENT_REFUSED,
                 SiteVerification.NOT_VERIFIED,true);
+    }
+
+    private void verifyInitial(Release original, Revision initial) {
+        FailureAttemptReads inputs=store;
+        var proof=authority(original);
+        assertThrows(IllegalStateException.class,()->inputs.initial(proof,original));
+        assertEquals(initial,tx.execute(s->inputs.initial(proof,original)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->
+                new JdbcFailedDelivery(data,"LOCAL",enabled::get).initial(proof,original)));
+        var assignment=original.assignment();
+        var wrongVersion=new Release(original.binding(),new Revision(assignment.id(),assignment.version()+1),
+                original.courierId(),original.movementId(),original.custodyVersion());
+        var wrongHolder=new Release(original.binding(),assignment,original.courierId(),original.movementId(),
+                original.custodyVersion()+1);
+        var wrongShipment=new Release(new StationParcelReads.Binding(original.binding().parcelId(),UUID.randomUUID()),
+                assignment,original.courierId(),original.movementId(),original.custodyVersion());
+        for(var wrong:List.of(wrongVersion,wrongHolder,wrongShipment)) {
+            assertThrows(IllegalStateException.class,()->tx.execute(s->inputs.initial(authority(wrong),wrong)));
+        }
+        var checks=new AtomicInteger();
+        assertThrows(SecurityException.class,()->tx.execute(s->inputs.initial((resource,item)->{
+            proof.requireCurrent(resource,item);
+            if(checks.incrementAndGet()==2) throw new SecurityException();
+        },original)));
+        assertEquals(2,checks.get());
+        try {
+            assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+                assertEquals(initial,inputs.initial(proof,original));
+                enabled.set(false);
+            }));
+        } finally {enabled.set(true);}
     }
 
     private Revision history(Release release) {
@@ -299,6 +335,7 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         var first=releases.getFirst();
         var input=refusal(first,history(first));
         var actor=authority(first);
+        verifyInitial(first,input.expectedHistory());
         // Runtime INSERT is deliberately narrow. Independent SQL negatives run in rolled-back transactions.
         for (String invalid:List.of(
                 "UPDATE orders.failed_delivery_source SET assignment_version=2",
@@ -317,6 +354,7 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
                 first.courierId(),first.movementId(),first.custodyVersion()),
                 new Release(first.binding(),first.assignment(),UUID.randomUUID(),first.movementId(),first.custodyVersion()),
                 new Release(first.binding(),first.assignment(),first.courierId(),UUID.randomUUID(),first.custodyVersion()))) {
+            assertThrows(IllegalStateException.class,()->tx.execute(s->store.initial(authority(wrong),wrong)));
             assertThrows(IllegalStateException.class,()->tx.execute(s->store.confirm(authority(wrong),refusal(wrong,input.expectedHistory()))));
         }
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.recover(actor,input)));
@@ -337,7 +375,14 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         }));
         assertEquals("issuer revoked before commit",revoked.getMessage());
         assertEquals(0,count("failed_delivery_attempt"));
-        Receipt receipt=issuer.execute("assignment-courier",UUID.randomUUID(),c->store.confirm(new Authority() {
+        Receipt receipt=issuer.execute("assignment-courier",UUID.randomUUID(),c->{
+            var sourceRevision=store.initial((resource,item)->{
+                issuer.requireCurrent(c,resource);
+                actor.requireCurrent(resource,item);
+                assertEquals(c.actor().accountId(),item.courierId());
+            },first);
+            assertEquals(input.expectedHistory(),sourceRevision);
+            return store.confirm(new Authority() {
             boolean verified;
             public void requireCurrent(Object resource,Release actual) {
                 issuer.requireCurrent(c,resource);
@@ -361,8 +406,12 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
                     verified=true;
                 }
             }
-        },input));
+        },withHistory(input,sourceRevision));
+        });
         rejectRevokedReceipt(input);
+        assertEquals(receipt,tx.execute(s->store.recover(actor,withHistory(input,store.initial(actor,first)))));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->
+                store.confirm(actor,refusal(first,store.initial(actor,first)))));
         assertEquals(receipt,tx.execute(s->store.recover(actor,input)));
         assertEquals(receipt,tx.execute(s->store.confirm(actor,input)));
         assertEquals(1,count("failed_delivery_attempt"));
@@ -380,6 +429,7 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         assertEquals(2,count("failed_delivery_attempt"));
         var absent=new Expected(second,duplicate.getFirst().attempt(),duplicate.getFirst().history());
         var dispatcher=authority(second);
+        assertThrows(SecurityException.class,()->tx.execute(s->store.initial(actor,second)));
         var approvalKey=UUID.randomUUID();
         var revokedFirst=new AtomicBoolean();
         var site=station.id();
@@ -483,6 +533,10 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
                 ()->tx.execute(s->store.request(stations(items,station,station),key,List.of(two,one))));
         var request=results.getFirst();
         assertEquals(request,results.getLast());
+        assertEquals(other.expectedHistory(),tx.execute(s->store.initial(dispatcher,second)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.initial(successorProof,successor)));
+        assertEquals(duplicate.getFirst(),tx.execute(s->store.recover(dispatcher,
+                withHistory(other,store.initial(dispatcher,second)))));
         var numberOfDecisions=count("failed_delivery_disposition");
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.withCandidate(firstAccess,site,parcel,
                 assigned,approvalKey,o->fail("v5 is not a new candidate"))));
