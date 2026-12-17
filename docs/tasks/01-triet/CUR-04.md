@@ -588,6 +588,40 @@ thử. MockMvc tạo controller trực tiếp, chưa kiểm bật cờ qua Sprin
 Còn chờ HTTPS, APK, thu hộ và kiểm đếm trên cùng lô. Không suy ra kết
 quả quyết toán hoặc thay đổi trạng thái M4.
 
+### 7.20. Đối chiếu nhiều lệnh COD
+
+17/12 · FIN-02 LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Nguồn ghép 1b31002d](https://github.com/phamquoainam/logistics-capstone-project/commit/1b31002da43eaaa829a1d48f314b8f09c16b2ac7).
+Thay cách xử lý 404 ở mục 7.11. Khi Finance không xác minh được lệnh,
+`CourierCodSubmission.requireReplay` trả 503. Trước sửa, lệnh này ở đầu
+danh sách sẽ chặn các lệnh sau mỗi khi Courier tra lại. 404 cũng không
+chứng minh biên nhận chưa tồn tại.
+
+- Tại Giao hàng → Thu hộ, chọn **Đối chiếu biên nhận**. Khi nhận HTTP
+  404 hoặc 503, giữ nguyên lệnh đó và dừng. Nếu còn lệnh chưa tra,
+  hiện số lượng và nút **Đối chiếu … lệnh còn lại** tại đúng trạm.
+- Mỗi lần tiếp tục chỉ xét lệnh chưa tra trong danh sách ban đầu. Kiểm lại
+  phiên, trạm, Shipment và khóa gốc trước khi gửi. Không lấy thêm lệnh
+  vừa tạo. Xóa riêng lệnh đã khớp. Không POST thu hộ hoặc lưu thêm dữ liệu.
+- Không có nút tiếp tục sau mất kết nối, 401, 403 hoặc 409. Mất tiêu điểm
+  hủy thao tác cũ. Khi quay lại chỉ đọc danh sách cục bộ.
+
+Trước sửa, 5 ca đỏ trong bộ kiểm COD. Sau sửa và bổ sung kiểm tra đổi
+quyền, lỗi mạng, nhiều lần tạm dừng, TypeScript và ESLint đạt, Jest
+553/553 trên 21 bộ. SHA-256 Jest và Hermes Android debug
+`AB2BFF4055E85CDF91300EF836827292290540CDC6AA857F993FEF20CA156ECA`
+và `24F3B3C181FD0F032B31765FFEBBD00809601D44029E17EF82F535CF3037953F`.
+
+Bộ ghép riêng dùng lớp dịch vụ Mobile và adapter TypeScript, MockMvc
+và `CourierCodReceiptHttp` trên 1b31002d. Chỉ hai POST đến đường
+`/cod/receipt` với từng khóa và lệnh gốc. 503 giữ cả hai lệnh, chủ động
+tiếp tục nhận 200 khớp đúng lệnh sau, còn lệnh đầu. Java 19/19, 0 bỏ qua,
+gồm 7 ca JDBC, 11 ca submission và 1 ca ghép. SHA-256 log
+`DAEB17F56E30137165332AD36296E5AC7C14B1688E43A28CFAE1B3A881D6B069`.
+Admission, nguồn tra và kho lệnh trong ca ghép dùng dữ liệu thử.
+[PG18 sau Release của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7810816818)
+là lượt riêng. Còn thiếu APK, HTTPS, POD và thu hộ trên cùng lô.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

@@ -7,13 +7,26 @@ import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignme
 type Pending = Awaited<ReturnType<CourierDeliveryAssignmentService['pendingCod']>>;
 type Inspection = { busy: boolean; pending?: Pending };
 type Status = { kind: 'idle' } | { kind: 'ready'; pending: Pending } | { kind: 'checking' }
+  | { kind: 'paused'; pending: Pending; matched: number; unresolved: number }
   | { kind: 'error'; message: string } | { kind: 'matched'; count: number };
+
+function statusMessage(state: Exclude<Status, { kind: 'idle' }>) {
+  switch (state.kind) {
+    case 'ready': return `Còn ${state.pending.count} lệnh chưa rõ kết quả. Chỉ tra biên nhận, không thu thêm tiền.`;
+    case 'paused': {
+      const matched = state.matched ? `Đã khớp ${state.matched} biên nhận. ` : '';
+      return `${matched}${state.unresolved} lệnh chưa xác minh. Không thu lại tiền.`;
+    }
+    case 'error': return state.message;
+    case 'checking': return 'Đang đối chiếu biên nhận…';
+    case 'matched': return `Đã khớp ${state.count} biên nhận thu hộ. Không thu lại tiền.`;
+  }
+}
 
 function explain(error: unknown) {
   if (error instanceof CourierApiError) {
     if (error.status === 401) return 'Phiên đã thay đổi. Hãy đăng nhập lại để kiểm tra biên nhận.';
     if (error.status === 403) return 'Bạn không còn quyền tra biên nhận tại trạm này.';
-    if (error.status === 404) return 'Chưa tìm thấy biên nhận. Giữ nguyên lệnh và không thu lại.';
   }
   return 'Chưa thể đối chiếu hết biên nhận. Không thu lại tiền. Hãy kiểm tra kết nối và thử lại.';
 }
@@ -25,7 +38,7 @@ export function CourierCodRecovery({ service, courierId, station }: {
   const [state, setState] = useState<Status>({ kind: 'idle' });
   const [refresh, setRefresh] = useState(0);
   const active = useRef<Inspection | null>(null);
-  const inFlight = useRef<Promise<number> | null>(null);
+  const inFlight = useRef<ReturnType<Pending['check']> | null>(null);
   const focused = useRef(true);
   const foreground = useRef(AppState.currentState === 'active' || AppState.currentState == null);
 
@@ -75,12 +88,16 @@ export function CourierCodRecovery({ service, courierId, station }: {
     setState({ kind: 'checking' });
     try {
       inFlight.current = pending.check(() => active.current === scope);
-      const matched = await inFlight.current;
+      const { matched, unresolved, next } = await inFlight.current;
       if (active.current !== scope) return;
-      if (matched === pending.count) setState({ kind: 'matched', count: matched });
+      if (next) {
+        scope.busy = false;
+        scope.pending = next;
+        setState({ kind: 'paused', pending: next, matched, unresolved });
+      } else if (unresolved === 0) setState({ kind: 'matched', count: matched });
       else setState({ kind: 'error', message: matched
-        ? `Đã khớp ${matched} biên nhận. Còn ${pending.count - matched} lệnh chưa rõ kết quả. Không thu lại tiền.`
-        : 'Chưa tìm thấy biên nhận. Giữ nguyên lệnh và không thu lại.' });
+        ? `Đã khớp ${matched} biên nhận. Còn ${unresolved} lệnh chưa rõ kết quả. Không thu lại tiền.`
+        : 'Chưa xác minh được biên nhận. Giữ nguyên lệnh và không thu lại tiền.' });
     } catch (error) {
       if (active.current === scope) setState({ kind: 'error', message: explain(error) });
     } finally {
@@ -89,18 +106,17 @@ export function CourierCodRecovery({ service, courierId, station }: {
   }
 
   if (state.kind === 'idle') return null;
-  const action = state.kind === 'ready' ? 'Đối chiếu biên nhận' : state.kind === 'error' ? 'Đọc lại lệnh còn chờ' : null;
+  const action = state.kind === 'ready' ? 'Đối chiếu biên nhận'
+    : state.kind === 'paused' ? `Đối chiếu ${state.pending.count} lệnh còn lại`
+      : state.kind === 'error' ? 'Đọc lại lệnh còn chờ' : null;
   return <View style={styles.section}>
     <Text style={styles.title} accessibilityRole="header">Thu hộ · {station.name}</Text>
     <Text style={styles.message} accessibilityLiveRegion="polite">
-      {state.kind === 'ready' ? `Còn ${state.pending.count} lệnh chưa rõ kết quả. Chỉ tra biên nhận, không thu thêm tiền.`
-        : state.kind === 'error' ? state.message
-          : state.kind === 'checking' ? 'Đang đối chiếu biên nhận…'
-            : `Đã khớp ${state.count} biên nhận thu hộ. Không thu lại tiền.`}
+      {statusMessage(state)}
     </Text>
     {action && <Pressable accessibilityRole="button" accessibilityLabel={action + ' tại ' + station.name}
       style={styles.action} onPress={() => {
-        if (state.kind === 'ready') void check(state.pending);
+        if (state.kind === 'ready' || state.kind === 'paused') void check(state.pending);
         else setRefresh(value => value + 1);
       }}>
       <Text style={styles.title}>{action}</Text>

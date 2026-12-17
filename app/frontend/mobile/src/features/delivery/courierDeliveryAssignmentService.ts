@@ -8,6 +8,11 @@ import type { CodPartition, CodReceiptStore } from './courierCodReceiptStore';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
 
+type CodReceiptBatch = {
+  count: number;
+  check(active: () => boolean): Promise<{ matched: number; unresolved: number; next?: CodReceiptBatch }>;
+};
+
 function scope(snapshot: CourierAuthSnapshot): string {
   return JSON.stringify([snapshot.status, snapshot.accountId, snapshot.subject?.securityVersion,
     snapshot.sites.map(site => [site.id, site.version]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
@@ -253,27 +258,33 @@ export class CourierDeliveryAssignmentService {
     const owner = { courierId, siteId, origin };
     const pending = await this.codStore.pending(owner);
     current();
-    return {
-      count: pending.length,
-      check: async (active: () => boolean) => {
-        let matched = 0;
-        for (const item of pending) {
+    const batch = (start: number, priorMatches: number): CodReceiptBatch => ({
+      count: pending.length - start,
+      check: async active => {
+        let matched = priorMatches;
+        for (let index = start; index < pending.length; index++) {
           current();
           if (!active()) break;
+          const item = pending[index];
           try {
             const result = await this.lookupCod(owner, item.shipmentId, item.headers['Idempotency-Key'], active);
             current();
             if (result.state !== 'MATCHED') throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
             matched++;
           } catch (error) {
-            // Only an absent receipt is local to one command. Stop on denial or transport errors.
             current();
-            if (!(error instanceof CourierApiError && error.status === 404 && error.fromHttpResponse)) throw error;
+            // Neither a missing route nor an unavailable source establishes absence.
+            // Only an explicit new action may inspect the untouched suffix of this exact snapshot.
+            if (!(error instanceof CourierApiError && error.fromHttpResponse
+              && (error.status === 404 || error.status === 503))) throw error;
+            const next = index + 1 < pending.length ? batch(index + 1, matched) : undefined;
+            return { matched, unresolved: index + 1 - matched, next };
           }
         }
-        return matched;
+        return { matched, unresolved: pending.length - matched };
       },
-    };
+    });
+    return batch(0, 0);
   }
 
   // Explicit lookup only. A closed assignment may be absent from the current load list.

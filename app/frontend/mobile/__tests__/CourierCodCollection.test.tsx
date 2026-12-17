@@ -1153,7 +1153,7 @@ describe('online collection with device-bound receipt recovery', () => {
     fetchImpl.mockResolvedValueOnce(response(404));
     const ui = await render(<CourierCodRecovery courierId={courierId} station={snapshot.sites[0]} service={service} />);
     await fireEvent.press(await ui.findByText('Đối chiếu biên nhận'));
-    expect(await ui.findByText(/Chưa tìm thấy biên nhận/)).toBeTruthy();
+    expect(await ui.findByText(/Chưa xác minh được biên nhận/)).toBeOnTheScreen();
     await fireEvent.press(ui.getByText('Đọc lại lệnh còn chờ'));
     expect(await ui.findByText('Đối chiếu biên nhận')).toBeTruthy();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
@@ -1174,7 +1174,7 @@ describe('online collection with device-bound receipt recovery', () => {
     expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(replacement);
   });
 
-  it.each([404, 403])('isolates an absent receipt but stops the batch on denial (%i)', async status => {
+  it.each([404, 503, 403, 401, 409])('pauses unknown receipts and never skips a denial or conflict (%i)', async status => {
     const { service, lookup, fetchImpl, response, snapshot, url } = mobileCod(courierCodJournal);
     const first = { ...wire().submit(id(71)).request, shipmentId: id(72) };
     await courierCodJournal.reserve(owner, first);
@@ -1183,16 +1183,105 @@ describe('online collection with device-bound receipt recovery', () => {
     fetchImpl.mockResolvedValueOnce({ ...response(status), url: firstUrl } as Response);
     const ui = await render(<CourierCodRecovery courierId={courierId} station={snapshot.sites[0]} service={service} />);
     await fireEvent.press(await ui.findByText('Đối chiếu biên nhận'));
-    if (status === 404) {
+    if (status === 404 || status === 503) {
+      const next = await ui.findByRole('button', { name: 'Đối chiếu 1 lệnh còn lại tại Destination' });
+      expect(ui.getByText(/1 lệnh chưa xác minh/)).toBeOnTheScreen();
+      expect(ui.queryByText(/Chưa tìm thấy biên nhận/)).toBeNull();
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(await courierCodJournal.pending(owner)).toHaveLength(2);
+      const previous = next.props.onClick;
+      await fireEvent.press(next);
       expect(await ui.findByText(/Đã khớp 1 biên nhận. Còn 1 lệnh/)).toBeOnTheScreen();
+      await act(() => previous());
       expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([firstUrl, url]);
+      expect(fetchImpl.mock.calls[1][1].body).toEqual(lookup.original.request.body);
       expect(await courierCodJournal.find(owner, shipmentId)).toBeNull();
     } else {
-      expect(await ui.findByText(/không còn quyền tra/)).toBeOnTheScreen();
+      await ui.findByText('Đọc lại lệnh còn chờ');
+      if (status === 403) expect(ui.getByText(/không còn quyền tra/)).toBeOnTheScreen();
+      expect(ui.queryByText(/Đối chiếu 1 lệnh còn lại/)).toBeNull();
       expect(fetchImpl).toHaveBeenCalledTimes(1);
       expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(lookup.original.request);
     }
     expect(await courierCodJournal.find(owner, first.shipmentId)).toStrictEqual(first);
+  });
+
+  it('does not offer continuation on a transport failure with no server response', async () => {
+    const { ui, fetchImpl, action } = await pendingStation(true);
+    fetchImpl.mockRejectedValueOnce(new Error('offline'));
+    await fireEvent.press(ui.getByRole('button', action));
+    await ui.findByText('Đọc lại lệnh còn chờ');
+    expect(ui.queryByText(/Đối chiếu 1 lệnh còn lại/)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await courierCodJournal.pending(owner)).toHaveLength(2);
+  });
+
+  it('requires uninterrupted Station authority to continue a paused check', async () => {
+    const { ui, fetchImpl, action, snapshot, publish, response } = await pendingStation(true);
+    fetchImpl.mockResolvedValueOnce(response(503));
+    await fireEvent.press(ui.getByRole('button', action));
+    const next = await ui.findByText('Đối chiếu 1 lệnh còn lại');
+    const sites = snapshot.sites;
+    snapshot.sites = [];
+    publish();
+    snapshot.sites = sites;
+    publish();
+    await fireEvent.press(next);
+    await ui.findByText(/không còn quyền tra/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await courierCodJournal.pending(owner)).toHaveLength(2);
+  });
+
+  it('keeps separate counts across consecutive pauses and never includes a later reservation', async () => {
+    const { service, lookup, fetchImpl, response, snapshot, url } = mobileCod(courierCodJournal);
+    const first = { ...wire().submit(id(71)).request, shipmentId: id(72) };
+    const second = { ...wire().submit(id(73)).request, shipmentId: id(74) };
+    const later = { ...wire().submit(id(75)).request, shipmentId: id(76) };
+    for (const row of [first, second, lookup.original.request]) await courierCodJournal.reserve(owner, row);
+    const firstUrl = url.replace(shipmentId, first.shipmentId);
+    const secondUrl = url.replace(shipmentId, second.shipmentId);
+    fetchImpl.mockResolvedValueOnce({ ...response(503), url: firstUrl } as Response);
+    fetchImpl.mockResolvedValueOnce({ ...response(404), url: secondUrl } as Response);
+    const ui = await render(<CourierCodRecovery courierId={courierId} station={snapshot.sites[0]} service={service} />);
+    await fireEvent.press(await ui.findByText('Đối chiếu biên nhận'));
+    await courierCodJournal.reserve(owner, later);
+    await fireEvent.press(await ui.findByText('Đối chiếu 2 lệnh còn lại'));
+    await ui.findByText(/2 lệnh chưa xác minh/);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await fireEvent.press(await ui.findByText('Đối chiếu 1 lệnh còn lại'));
+    await ui.findByText(/Đã khớp 1 biên nhận. Còn 2 lệnh/);
+    expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([firstUrl, secondUrl, url]);
+    for (const row of [first, second, later]) {
+      expect(await courierCodJournal.find(owner, row.shipmentId)).toStrictEqual(row);
+    }
+    expect(await courierCodJournal.find(owner, shipmentId)).toBeNull();
+  });
+
+  it('invalidates a paused receipt action when the app loses focus', async () => {
+    const { event, ui, fetchImpl, action, response } = await pendingStation(true);
+    fetchImpl.mockResolvedValueOnce(response(503));
+    await fireEvent.press(ui.getByRole('button', action));
+    const next = (await ui.findByRole('button', { name: /Đối chiếu 1 lệnh còn lại/ })).props.onClick;
+    await act(() => { event('blur')!('active'); event('focus')!('active'); });
+    await ui.findByRole('button', action);
+    await act(() => next());
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await courierCodJournal.pending(owner)).toHaveLength(2);
+  });
+
+  it('does not follow a failed lookup into an original replaced after the pause', async () => {
+    const { ui, fetchImpl, action, response } = await pendingStation(true);
+    fetchImpl.mockResolvedValueOnce(response(503));
+    await fireEvent.press(ui.getByRole('button', action));
+    const next = await ui.findByText('Đối chiếu 1 lệnh còn lại');
+    const original = await courierCodJournal.find(owner, id(72));
+    await courierCodJournal.clearMatched(owner, original!);
+    const replacement = { ...wire().submit(id(73)).request, shipmentId: id(72) };
+    await courierCodJournal.reserve(owner, replacement);
+    await fireEvent.press(next);
+    await ui.findByText('Đọc lại lệnh còn chờ');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await courierCodJournal.find(owner, id(72))).toStrictEqual(replacement);
   });
 
   it('stops a Station batch after leaving the screen and retains the unverified original', async () => {
