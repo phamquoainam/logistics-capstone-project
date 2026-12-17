@@ -83,7 +83,6 @@ class CodDispatchConfiguration {
     @Profile("postgres & !prod & !production & !migration & !demo")
     @ConditionalOnProperty(name = PREFIX + "cod-recovery-enabled", havingValue = "true")
     CourierCodReceiptLookup courierCodReceiptLookup(
-            com.elogistic.backend.dispatch.api.DeliveryAssignments assignments,
             com.elogistic.backend.dispatch.api.CourierSites.CodStations stations,
             com.elogistic.backend.finance.api.CourierCodCollections.OriginalReceipts receipts,
             com.elogistic.backend.orders.api.OriginalCodDeliveryReads history) {
@@ -92,6 +91,6 @@ class CodDispatchConfiguration {
                 throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
         };
         current.run();
-        return new CourierCodReceiptLookup(assignments, new CourierCodRecovery(stations, receipts, history), current);
+        return new CourierCodReceiptLookup(history, new CourierCodRecovery(stations, receipts, history), current);
     }
 }

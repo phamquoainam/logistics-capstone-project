@@ -154,7 +154,7 @@ class CodDispatchConfigurationTests {
             start(ctx);
             var lookup = ctx.getBean(CourierCodReceiptLookup.class);
             env.withProperty(PREFIX + "cod-recovery-enabled", "false");
-            assertThrows(IllegalStateException.class, () -> lookup.find(null, null, null));
+            assertThrows(IllegalStateException.class, () -> lookup.find(null, null, null, null));
             verifyNoInteractions(db);
         }
     }

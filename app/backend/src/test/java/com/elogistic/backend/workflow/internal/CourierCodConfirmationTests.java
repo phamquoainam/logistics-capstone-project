@@ -1,7 +1,6 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.CourierSites;
-import static org.mockito.Mockito.*;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.LinehaulPlanning;
 import com.elogistic.backend.finance.api.CourierCodCollections;
@@ -371,36 +370,34 @@ public class CourierCodConfirmationTests {
     @Test void originalReceiptLookupBindsStationLoadAndPolicyThroughCommit() {
         setupFinance();
         var saved = submit(preview(), 650000);
-        var assignments = mock(DeliveryAssignments.class);
-        var view = mock(DeliveryAssignments.View.class);
+        var history = new JdbcOriginalCodDeliveryReads(ds, "TEST", () -> true);
         var id = load.assignment().assignmentId();
-        var selected = new DeliveryAssignments.Assignment(id, load.site(), load.courier(),
-                load.assignment().assignmentVersion(), DeliveryAssignments.State.ASSIGNED,
-                load.custody().entrySet().stream().map(entry -> new DeliveryAssignments.Item(
-                        new Binding(entry.getKey(), load.shipment()), entry.getValue() - 1)).toList(),
-                Instant.EPOCH, Instant.EPOCH);
-        when(view.assignment()).thenReturn(selected);
-        doAnswer(call -> call.<java.util.function.Function<DeliveryAssignments.View, CourierCodCollections.Result>>
-                getArgument(2).apply(view)).when(assignments).courierDetail(same(admission), eq(id), any());
         boolean[] live = {true};
-        var lookup = new CourierCodReceiptLookup(assignments, recovery, () -> {
+        var lookup = new CourierCodReceiptLookup(history, recovery, () -> {
             if (!live[0]) throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
         });
-        assertEquals(saved, tx.execute(s -> lookup.find(admission, id, key)));
-        verify(view).requireAssigned(new Binding(a, load.shipment()));
-        verify(view).requireAssigned(new Binding(b, load.shipment()));
+        assertEquals(saved, tx.execute(s -> lookup.find(admission, id, load.shipment(), key)));
         assertEquals(CourierCodCollections.Unavailable.SOURCE_UNAVAILABLE,
-                tx.execute(s -> lookup.find(admission, id, randomUUID())));
+                tx.execute(s -> lookup.find(admission, id, load.shipment(), randomUUID())));
         assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(s -> {
-            assertEquals(saved, lookup.find(admission, id, key));
+            assertEquals(saved, lookup.find(admission, id, load.shipment(), key));
             live[0] = false;
         }));
         live[0] = true;
-        when(view.assignment()).thenReturn(new DeliveryAssignments.Assignment(id, load.site(), load.courier(),
-                selected.version(), selected.state(), List.of(selected.items().getFirst()), Instant.EPOCH, Instant.EPOCH));
-        assertThrows(SecurityException.class, () -> tx.execute(s -> lookup.find(admission, id, key)));
-        verify(assignments, times(4)).courierDetail(same(admission), eq(id), any());
-        verifyNoMoreInteractions(assignments);
+        assertThrows(com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable.class,
+                () -> tx.execute(s -> lookup.find(admission, randomUUID(), load.shipment(), key)));
+        assertThrows(com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable.class,
+                () -> tx.execute(s -> lookup.find(admission, id, randomUUID(), key)));
+        assertThrows(com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable.class,
+                () -> tx.executeWithoutResult(s -> {
+                    assertEquals(saved, lookup.find(admission, id, load.shipment(), key));
+                    sql.update("UPDATE orders.cod_delivery_attempt SET site_id=? WHERE shipment_id=?",
+                            randomUUID(), load.shipment());
+                }));
+        assertEquals(saved, tx.execute(s -> lookup.find(admission, id, load.shipment(), key)));
+        sql.update("DELETE FROM finance.cod_collection_item WHERE parcel_id=?", b);
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                lookup.find(admission, id, load.shipment(), key)));
         assertEquals(1, sql.queryForObject("SELECT count(*) FROM finance.cod_collection", Integer.class));
     }
 }

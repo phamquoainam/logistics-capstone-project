@@ -169,8 +169,10 @@ theo mục dưới qua HTTPS Native. Không query. Giữ khóa và POD ngoài UR
 Không dùng endpoint này để gửi lệnh thu. Chưa bật đường thu mới hoặc đọc số chờ thu.
 
 [Workflow](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodReceiptLookup.java)
-dùng phân công của Courier hiện hành để lấy trạm. Kiểm đủ năm quyền tại trạm,
-đúng tập kiện và phiên bản lúc xuất, không đòi giữ kiện đã giao. Đọc từ
+lấy trạm từ nhóm giao gốc V91 theo Courier đã đăng nhập, môi trường,
+phân công gốc và Shipment. Chỉ dùng kết quả nội bộ để kiểm đủ năm quyền hiện hành
+tại đúng trạm trước khi tra biên nhận. Kiểm lại toàn bộ nhóm, từng POD, phiên bản
+và lệnh gốc. Không yêu cầu phân công đang hoạt động hay còn giữ kiện đã giao. Đọc từ
 Finance và Orders theo khóa gốc. Chỉ trả DTO Receipt đã đối chiếu toàn bộ
 sau commit, HTTP 200, Cache-Control no-store. Phản hồi 409 nếu lệnh khác,
 400 hoặc 428 nếu sai dữ liệu hoặc thiếu If-Match. Khi phiên, quyền, nguồn,

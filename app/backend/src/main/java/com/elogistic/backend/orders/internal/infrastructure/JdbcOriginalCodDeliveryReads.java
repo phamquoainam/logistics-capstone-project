@@ -92,4 +92,40 @@ public final class JdbcOriginalCodDeliveryReads implements OriginalCodDeliveryRe
         });
         return snapshot;
     }
+
+    @Override public UUID originalStation(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Access access,
+                                          UUID assignment, UUID shipment) {
+        if (access == null || !TransactionSynchronizationManager.isSynchronizationActive()) throw new Unavailable();
+        var tx = completions.physical();
+        access.requireCurrent(tx.holder());
+        UUID actor = access.accountId();
+        for (var id : new UUID[]{actor, assignment, shipment})
+            if (id == null || id.equals(new UUID(0, 0))) throw new Unavailable();
+        if (!environment.equals(access.environment())) throw new Unavailable();
+        UUID station = station(actor, assignment, shipment);
+        completions.same(tx);
+        access.requireCurrent(tx.holder());
+        if (!actor.equals(access.accountId()) || !environment.equals(access.environment())) throw new Unavailable();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                completions.same(tx);
+                if (!station.equals(station(actor, assignment, shipment))) throw new Unavailable();
+                completions.same(tx);
+            }
+        });
+        return station;
+    }
+
+    private UUID station(UUID actor, UUID assignment, UUID shipment) {
+        try {
+            var ids = jdbc.query("""
+                SELECT site_id FROM orders.cod_delivery_attempt
+                WHERE shipment_id=? AND environment=? AND courier_id=? AND assignment_id=? AND revision=1
+                """, (r, n) -> r.getObject(1, UUID.class), shipment, environment, actor, assignment);
+            if (ids.size() != 1 || ids.getFirst() == null || ids.getFirst().equals(new UUID(0, 0))) throw new Unavailable();
+            return ids.getFirst();
+        } catch (DataAccessException unavailable) {
+            throw new Unavailable();
+        }
+    }
 }

@@ -194,7 +194,7 @@ class CourierCodSubmissionTests {
                 new MockEnvironment().withProperty("shipping.pilot.environment", "TEST"));
         var original = new Recorded(randomUUID(), parse(request(json)).bind(terms, pending.delivery(), evidence),
                 java.time.Instant.now());
-        when(lookup.find(any(), eq(assignment.id()), eq(key))).thenAnswer(call -> {
+        when(lookup.find(any(), eq(assignment.id()), eq(shipment), eq(key))).thenAnswer(call -> {
             var access = call.<com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands.Access>getArgument(0);
             assertEquals(courier, access.accountId());
             assertEquals("TEST", access.environment());
@@ -214,7 +214,7 @@ class CourierCodSubmissionTests {
         var late = assertThrows(SecurityException.class, () -> controller.lookup(path, id, request(json)));
         assertEquals(java.util.Map.of("code","AUTHORITY_REQUIRED"), controller.denied(late).getBody());
         assertEquals(503, controller.denied(new IllegalStateException("private")).getStatusCode().value());
-        verify(lookup, times(3)).find(any(), eq(assignment.id()), eq(key));
+        verify(lookup, times(3)).find(any(), eq(assignment.id()), eq(shipment), eq(key));
         verifyNoMoreInteractions(lookup);
     }
 }

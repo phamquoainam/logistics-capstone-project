@@ -1,7 +1,6 @@
 package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.dispatch.api.CourierSites;
-import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
@@ -45,7 +44,7 @@ public final class CourierCodReceiptHttp {
         if (http.getQueryString() != null) throw CustomerProfileHttp.problem(400, "VALIDATION_FAILED");
         var submitted = CourierCodSubmission.parse(assignmentId, shipmentId, http);
         var receipt = admission.execute(request.encodedAccess(), request.requestId(), context ->
-                receipts.find(access(admission, context, environment), uuid(assignmentId), submitted.key()));
+                receipts.find(access(admission, context, environment), uuid(assignmentId), uuid(shipmentId), submitted.key()));
         // Do not return financial details before admission and all private commit checks succeed.
         return CourierCodResponse.receipt(submitted, receipt);
     }
@@ -56,15 +55,6 @@ public final class CourierCodReceiptHttp {
         if (failure instanceof IdentityCommandFailure) return reject(401, "SESSION_INVALID");
         if (failure instanceof SecurityException || failure instanceof CourierSites.ScopeChanged)
             return reject(403, "AUTHORITY_REQUIRED");
-        if (failure instanceof DeliveryAssignments.Failure assignment) {
-            return switch (assignment.code()) {
-                case IDEMPOTENCY_CONFLICT -> reject(409, "IDEMPOTENCY_CONFLICT");
-                case RESOURCE_NOT_FOUND -> reject(404, "RESOURCE_NOT_FOUND");
-                case AUTHORITY_REQUIRED -> reject(403, "AUTHORITY_REQUIRED");
-                case PRECONDITION_STALE -> reject(412, "PRECONDITION_STALE");
-                default -> reject(503, "SOURCE_UNAVAILABLE");
-            };
-        }
         return reject(503, "SOURCE_UNAVAILABLE");
     }
 

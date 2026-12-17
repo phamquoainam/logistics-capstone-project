@@ -21,6 +21,14 @@ public interface OriginalCodDeliveryReads {
         @Override public String toString() { return "CodDeliveryItem[redacted]"; }
     }
 
+    /** Internal routing hint only. Resolve the original Station from an immutable V91
+     * delivery under the admitted native Courier. Never project it to HTTP. This does not
+     * authorize receipt access: require all CONFIRM grants and independently verify the
+     * full receipt and V74 delivery set at that Station in the same transaction. */
+    default UUID originalStation(CourierDeliveryCompletions.Access admission, UUID assignment, UUID shipment) {
+        throw new CompletedDeliveryOccurrences.Unavailable();
+    }
+
     /** Entire original shipment or unavailable. No live custody requirement after delivery. */
     List<Item> requireCompleted(Access access, UUID courier, UUID site, UUID group, UUID obligation);
 }
