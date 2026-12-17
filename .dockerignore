@@ -11,6 +11,8 @@
 **/dist-customer
 **/.expo
 **/build
+!scripts/ci/.maven-public/org/springframework/data/build/spring-data-build/4.1.1/spring-data-build-4.1.1.pom
+!scripts/ci/.maven-public/org/springframework/data/build/spring-data-parent/4.1.1/spring-data-parent-4.1.1.pom
 **/coverage
 **/__pycache__
 **/*.log

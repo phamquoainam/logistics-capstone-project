@@ -112,6 +112,34 @@ Android, fullCUR06/handling-r2, sharedM0–M4, legalmerge/postmerge remain open.
 
 Mỗi task giữ đầy đủ wireframe, Full-stack requirements, control, logical API, DB invariant, test cases và DoD. Mục7 đã bind canonical specs/actual source cùng gap;50SVG cho48task (CUS-03 và OPS-06 có màn hình bổ sung). Finance thuộc Nam theo Member assignments hiện hành; Triết cung cấp Courier/POD/collection facts. Mọi trạng thái mới không thay historical PASS hoặc tự mở runtime quyền ghi Finance.
 
+<a id="release-v1"></a>
+## ArgoPost v1.0 — phạm vi áp dụng từ 17/12/2026
+
+Nam chốt phạm vi sản phẩm cho ba thành viên. Giữ kết quả M0–M4, mọi ID, phân công,
+mã nguồn, migration và bằng chứng còn hợp lệ. Chỉ kiểm lại phần bị ảnh hưởng.
+Bảng sau phân loại **Release Scope** của 21 task. Chỉ Task Directory và Increment
+Directory bên dưới quản lý **Delivery Status** (TODO, IN_PROGRESS, TESTING, BLOCKED,
+DONE). Thay đổi phạm vi không tự đổi trạng thái.
+
+| Release Scope | Task | Điều kiện nghiệm thu |
+|---|---|---|
+| FULL_SCOPE | CUS-06, OPS-10, DSP-02, CUR-05, OPS-11, CUR-07, FIN-02, FIN-03, FIN-04, CUS-02, MER-03 | Toàn bộ deliverable và Full DoD. Tái dùng CUS-02 nếu bằng chứng còn tương thích. |
+| REDUCED_SCOPE | CUS-07, FIN-05, MER-04, SUP-01, OPS-12, ADM-01, CUR-08 | Full DoD cho phần giữ trong từng file task. Ghi rõ phần còn lại khi báo cáo. |
+| DEFERRED_TO_V1.1 | FIN-06, SUP-02, INT-01 | Vẫn kiểm các phụ thuộc tối thiểu của v1.0 trong [Contracts](CONTRACTS.md#minimum-v1). Giữ trạng thái thật của task cha. |
+
+- Các increment kế thừa phạm vi task. ADM-01.a/b/d giữ dashboard, audit và health.
+  ADM-01.c giữ dữ liệu SLA và kiểm soát rủi ro bắt buộc. CUR-08.a giữ Team Read,
+  .b giữ độ tin cậy và đồng bộ. SUP-02.a giữ tiếp nhận, bằng chứng và đọc theo quyền.
+  SUP-02.b/c dành cho v1.1 trừ nghĩa vụ học thuật bắt buộc.
+- Nghiệm thu **23 trong 25 ca** dưới đây, lần lượt 3, 4, 6, 5, 5 cho M5.1–M5.4 và M6.
+  Chỉ luồng dương M5.4-06 và M6-04 chuyển v1.1. Giữ kiểm tra từ chối và ranh giới dữ liệu.
+  Đây là số ca phải chạy, không phải kết quả PASS.
+- Chỉ kết luận v1.0 khi đủ Full DoD trên phạm vi giữ lại, bao gồm các năng lực tối thiểu,
+  [hành trình liên miền](../../specs/030-capstone-e2e-hardening-release/spec.md#release-v1)
+  và [nghĩa vụ học thuật](../quality/traceability.md#academic-v1). Nếu yêu cầu bắt buộc
+  rộng hơn, giữ phần bắt buộc hoặc ghi rõ điểm chưa xác định cho Nam trước khi chốt.
+  Không suy ra full backlog, toàn bộ handbook, quyền runtime hay trạng thái Production.
+
 ## 1. Milestone Directory — ưu tiên thực thi
 
 M0–M4 = MVP Drop-off không COD; M5 = mở rộng nghiệp vụ; M6 = nâng cao và tích hợp cuối. Đây là thứ tự **ưu tiên nghiệm thu**, không phải waterfall. Bắt đầu task ở mốc sau nếu output phụ thuộc đã sẵn sàng; ưu tiên giải phóng đường găng của mốc chưa DONE sớm nhất. Không tạo một branch lớn cho cả M. Mỗi task/increment có PR nhỏ, owner rõ ràng; WIP 1–2/người. Mốc là kết quả chung, không phải tầng phê duyệt mới.
@@ -131,7 +159,7 @@ Số lượng là phân bổ **task cha duy nhất**, không phải số deliver
 
 ### Quy tắc nghiệm thu chung áp dụng cho tất cả M
 
-- Đọc đặc tả từng task, [WORKFLOW](WORKFLOW.md), [UX/UI](UX-UI-STANDARDS.md), [Runtime](RUNTIME-TESTING.md), [Contracts](CONTRACTS.md). Các mục dưới đây là kịch bản tích hợp bổ sung, không thay thế test riêng của 48 task, canonical specs hay mandatory CI. Task cha DONE chỉ khi đủ toàn scope; increment bàn giao có DoD theo scope của nó và không thay full acceptance. Phân bổ M và tiêu chí là đề xuất cần đối chiếu policy/source; không tự đổi business rules.
+- Đọc đặc tả từng task, [WORKFLOW](WORKFLOW.md), [UX/UI](UX-UI-STANDARDS.md), [Runtime](RUNTIME-TESTING.md), [Contracts](CONTRACTS.md). Các mục dưới đây là kịch bản tích hợp bổ sung, không thay thế test riêng của 48 task, canonical specs hay mandatory CI. Task cha DONE chỉ khi đủ toàn scope; increment bàn giao có DoD theo scope của nó và không thay full acceptance. Đối chiếu tiêu chí với policy, source và [phạm vi v1.0](#release-v1). Không tự đổi nghiệp vụ.
 - **Precondition**: dùng actual develop SHA đã merge hợp lệ; xác minh required CI của revision/tree theo chính sách, môi trường Compose cô lập từng member, config/profile/URL/test roles thực tế, migration và readiness. Chạy `docker compose config --quiet`, `docker compose up -d`, `docker compose ps`; rebuild đúng service khi cần, không dùng image cũ hoặc xóa volume để ép PASS. Không chạy production; không lưu password/token/PII thật. Ghi rõ revision thực chạy, không chỉ HEAD worktree.
 - **Dữ liệu**: tạo cohort test qua UI/API được phép (Personal và Business, ưu tiên ít nhất 2 Parcel/Shipment nếu pilot hỗ trợ), mã định danh riêng; có account/organization/facility/assignment đối chứng, Station A và đích B hoạt động, route/tariff hợp lệ. Có thể seed cấu hình/tài khoản test hợp lệ, không seed trạng thái kết thúc cần chứng minh. Mỗi scenario dùng cohort riêng hoặc nối upstream thật; không giả producer, custody, tracking, POD, ledger. Fixture chỉ cho scoped test, không dùng làm bằng chứng E2E.
 - **UX/UI**: thao tác thật trên browser (Playwright hoặc manual có evidence) và emulator/thiết bị test nếu liên quan. Đúng menu, role, scope, wireframe tham khảo, Design System; giao diện phục vụ tác vụ, không AI slop/KPI giả, không cột/filter chưa có nguồn; kiểm loading/empty/error/success/forbidden, validation, keyboard/focus và responsive phù hợp. Lỗi có hướng xử lý, không mất dữ liệu form vô lý; kiểm reload/back/submit lặp. Backend-only dùng consumer/API/DB thật, không tạo UI giả.
@@ -1546,7 +1574,7 @@ giữ nguyên chín volume.
 <a id="m5"></a>
 ### M5 — Extended Business Operations (P1)
 
-17 task cha. Chia thành bốn nhóm nghiệm thu nhỏ dưới đây để chạy song song theo dependency, không tạo task ID mới. M5 DONE khi cả bốn nhóm đạt toàn phạm vi bắt buộc và regression MVP PASS. CUS-07 có thể dùng tracking increment phù hợp; SUP-02.a không chờ toàn Finance DONE; không tự bịa deadline/limit/fee/compensation policy.
+17 task cha. Chia thành bốn nhóm nghiệm thu nhỏ dưới đây để chạy song song theo dependency, không tạo task ID mới. M5 v1.0 chỉ đạt khi cả bốn nhóm đạt [phạm vi bắt buộc](#release-v1) và regression MVP PASS. CUS-07 có thể dùng tracking increment phù hợp; SUP-02.a không chờ toàn Finance DONE; không tự bịa deadline/limit/fee/compensation policy.
 
 | Nhóm | Triết | Hoàng | Nam | Tổng |
 |---|---|---|---|---:|
@@ -1567,20 +1595,20 @@ giữ nguyên chín volume.
 
 | Case | Thao tác thật | Expected UI, backend và DB |
 |---|---|---|
-| M5.2-01 | Courier ghi failed attempt với lý do/proof, trả kiện chưa giao về Station | Attempt history giữ nguyên, không DELIVERED, Station nhận thực tế; trạng thái COD phản ánh giao dịch thật |
-| M5.2-02 | Customer/CSKH yêu cầu giao lại; dispatcher tạo assignment hợp lệ và courier giao lại | Request không tự tạo POD; attempt mới liên kết shipment, không ghi đè attempt cũ; quyền, lịch và custody đúng |
-| M5.2-03 | Yêu cầu hủy/sửa/return theo policy, staff xử lý quyết định, chuyển ngược qua network, sender/merchant nhận hoàn | Return flow liên kết shipment gốc, reverse custody/receipt thật, phí và nghĩa vụ xử lý đúng policy, không đơn giản reset status |
+| M5.2-01 | Courier xác nhận lần giao thất bại theo kiện, lý do và bằng chứng liên hệ. Thử từ chối, hết lượt hoặc đủ 24 giờ | Chỉ yêu cầu trả trạm. Giữ holder đến receipt đúng trạm chỉ định, đúng kiện và phiên bản. Không DELIVERED, không thay kết quả kiện khác hoặc suy ra thu COD |
+| M5.2-02 | Yêu cầu giao lại trên lô mới đủ điều kiện theo [chính sách 15/12](03-nam/CUS-07.md#release-v1). Dispatcher cùng trạm duyệt phân công mới cho đúng Courier còn giữ kiện trước 24 giờ | Kiểm quyền, custody và bằng chứng. Giữ liên kết movement, tối đa hai lần thực tế. Không bắt buộc trả trạm khi đủ điều kiện. Chặn đúng 24 giờ, sai Courier, replay tăng lượt và lần thứ ba |
+| M5.2-03 | Thử hủy đúng policy, yêu cầu hoàn và quyết định Orders. Chuyển ngược qua Network đến khi người gửi hoặc Merchant nhận hoàn | Liên kết Shipment gốc, lịch sử, Tracking, thông báo theo quyền, custody và receipt thực. Kiểm phí và nghĩa vụ theo policy. Chỉ hoàn tất khi có chứng cứ nhận hoàn |
 | M5.2-04 | Thử hủy quá điều kiện, sai quyền, giữ kiện/hold, retry hoặc return sai đích | Backend reject đúng; hold/release có authority/audit, không mất history, không hoàn tiền/đổi COD tùy ý |
 
-**M5.3 — COD & Finance** (FIN-02 → FIN-03 → FIN-04 → FIN-05; FIN-06 có thể làm song song từ FIN-01.a/PRC-01.a/CUS-03)
+**M5.3 — COD & Finance** (FIN-02 → FIN-03 → FIN-04 → FIN-05; giữ phần tối thiểu FIN-06 từ FIN-01.a/PRC-01.a/CUS-03)
 
 | Case | Thao tác thật | Expected UI, backend và DB |
 |---|---|---|
-| M5.3-01 | Tạo Business COD shipment qua booking hợp lệ; giao bằng Courier, thu số tiền đúng và POD | COD snapshot cố định theo policy; collection, proof và ledger đúng amount/currency, không suy từ DELIVERED; retry không thu hai lần |
+| M5.3-01 | Business Drop-off COD nhiều kiện, đủ nhóm ở cùng trạm cuối, một Assignment và một Release. Cùng Courier giao đủ trong cùng lần | Khóa số VND từ Quote theo policy. POD từng kiện và biên nhận thu tiền mặt mô phỏng độc lập. Đúng số, đúng một lần, đủ ledger. Thiếu kiện chặn hoàn tất, mất phản hồi tra biên nhận gốc |
 | M5.3-02 | Courier xem nghĩa vụ nộp quỹ và nộp, Cashier kiểm đếm/xác nhận đúng hoặc lệch | Tách collected/remitted, receipt đúng actor/amount; thiếu/thừa thành discrepancy, không tự ghi settled; Courier không tự xác nhận nộp |
 | M5.3-03 | Finance đối soát shipment/POD/collection/remittance, xử lý chênh lệch hợp lệ | Bảng kỳ, line items, totals nhất quán, adjustment có audit/authority; closed reconciliation không bị sửa lặng lẽ |
-| M5.3-04 | Tạo settlement đủ điều kiện, approve/execute theo policy trong sandbox, Merchant xem statement | Net payable đúng công thức chính thức, chỉ PAID khi có xác nhận hợp lệ; payout retry không double; statement đúng org, khớp ledger |
-| M5.3-05 | Kiểm Billing/charges/debt, adjustment/refund theo policy, export chứng từ nếu scope có | Cước/fee adjustment có version/reason/authority; invoice/balance đọc từ nguồn chính thức; UNPAID không thành revenue; immutable lịch sử |
+| M5.3-04 | Kiểm điều kiện, khoản khấu trừ có căn cứ và net payable. Phê duyệt và chi mô phỏng, Merchant xem Statement | Chỉ PAID khi có xác nhận hợp lệ. Kiểm kết quả chưa rõ, lỗi, recovery, chống chi trùng, lịch sử giao dịch và cách ly Organization |
+| M5.3-05 | Đối chiếu cước, khấu trừ, hoàn cước và điều chỉnh bắt buộc theo FIN-01/05 và FR-F04 | Chứng từ gốc, số tiền, phiên bản, quyền, lý do và lịch sử bất biến. UNPAID không thành doanh thu. Hoãn quản lý hóa đơn, tín dụng và công nợ nâng cao |
 | M5.3-06 | Sai tiền, sai scope, kỳ chưa reconcile, replay, concurrent payout, rollback | Không double money, không mutate closed ledger, không lộ finance cross-org; không tạo giao dịch ngân hàng thật |
 
 **M5.4 — Merchant & Support** (CUS-02, MER-03, MER-04, SUP-01/02 theo dependency)
@@ -1589,32 +1617,32 @@ giữ nguyên chín volume.
 |---|---|---|
 | M5.4-01 | Customer sửa profile/address; reload, thử truy cập của account khác | Validation và ownership đúng, address không sửa lịch sử booking đã chốt |
 | M5.4-02 | Merchant Owner invite Operator/Warehouse/Finance/Support theo quyền, accept và revoke | Membership đúng identity/role/facility; expired/revoked/wrong email/cross-org bị chặn; không tự nâng quyền |
-| M5.4-03 | Import file hợp lệ và file lỗi, preview/confirm, tải nhãn | Báo lỗi từng dòng, xử lý partial/atomic theo contract, chống duplicate retry; thật sự tạo booking/parcel hợp lệ, không tạo row giả |
-| M5.4-04 | Customer/Merchant tạo ticket; CSKH tiếp nhận, phân loại, trao đổi, chuyển bộ phận và đóng | Ticket timeline, assignee, SLA nếu có nguồn, trạng thái và quyền đúng; CSKH không sửa trực tiếp custody/POD/COD |
-| M5.4-05 | Mở claim gắn shipment, thu evidence, điều tra, đề xuất và quyết định theo policy | Claim/evidence immutable theo policy, actor khác nhau khi SoD yêu cầu; không cấp bồi thường nếu chưa có authority; khách xem đúng scope |
-| M5.4-06 | Khi compensation policy/authorization đã chốt, thực hiện giao dịch test hợp lệ, thử duplicate/sai quyền | Ledger và decision liên kết đúng, không chi trả trùng/giả. Nếu thiếu policy, nghiệm thu intake riêng, giữ phần bắt buộc còn lại BLOCKED; không ghi SUP-02/M5 full DONE |
+| M5.4-03 | Import mẫu Excel theo FR-M04 và kiểm luồng CSV hiện có, dữ liệu hợp lệ và lỗi. Preview, xác nhận và tải nhãn | Báo lỗi từng dòng, kết quả import và Booking/Parcel thật đúng tenant. Kiểm partial/atomic theo contract và chống trùng khi retry |
+| M5.4-04 | Customer và Merchant mở ticket gắn Shipment, gửi bằng chứng theo quyền. Staff phân loại, phân công, phản hồi, chuyển bộ phận, giải quyết và mở lại hợp lệ | Kiểm timeline, quyền, audit và [SLA 24h/72h](03-nam/SUP-01.md#release-v1). CSKH không sửa trực tiếp custody, POD hay COD |
+| M5.4-05 | Tạo Claim gắn Shipment, lưu evidence và đọc lại theo quyền | Đúng chủ thể, bảo toàn chứng cứ và lịch sử. Từ chối sai scope, không suy ra điều tra, quyết định hay bồi thường |
+| M5.4-06 | **v1.1 · luồng dương** — Khi compensation policy/authorization đã chốt, thực hiện giao dịch test hợp lệ, thử duplicate/sai quyền | Ledger và decision liên kết đúng, không chi trả trùng/giả. Nếu thiếu policy, nghiệm thu intake riêng, giữ phần bắt buộc còn lại BLOCKED; không ghi SUP-02/M5 full backlog DONE |
 
-**Điểm kết thúc:** các hành trình Pickup, Failed/Reattempt/Return, COD/Finance, Merchant/Support hoạt động bằng producer thật; kiểm tracking/custody/ledger xuyên mốc và regression M1–M4. Nếu settlement/compensation policy chưa đủ thì chỉ ghi kết quả scoped; báo blocker cụ thể, không hạ scope để tick.
+**Điểm kết thúc:** các hành trình Pickup, Failed/Reattempt/Return, COD/Finance, Merchant/Support hoạt động bằng producer thật; kiểm tracking/custody/ledger xuyên mốc và regression M1–M4. Thiếu policy settlement thì ghi đúng blocker. Việc hoãn bồi thường không thay thế nghĩa vụ hoàn cước hoặc điều chỉnh bắt buộc.
 
 <a id="m6"></a>
 ### M6 — Advanced Features & Final Integration (P2 + release readiness)
 
 | Owner | Task cha phân bổ M6 | Deliverable |
 |---|---|---|
-| Triết | CUR-08 | Team Leader + offline sync/replay (chia .a/.b nếu cần) |
-| Hoàng | OPS-12, ADM-01 | Walk-in/Partner theo canonical policy; Dashboard/Audit/SLA/Risk/Health đúng scope và nguồn thật |
-| Nam | INT-01 | API credentials, scoped integration, webhook/retry/revoke |
+| Triết | CUR-08 | Team Read (.a), pending, sync, replay và conflict (.b) |
+| Hoàng | OPS-12, ADM-01 | Quầy J3 và kiểm cách ly Partner, dashboard, audit và health theo nguồn thật |
+| Nam | INT-01 | Giữ API nội bộ và kiểm từ chối R10. Credential và webhook bên ngoài chuyển v1.1 |
 
-**Precondition:** những producer liên quan đã sẵn sàng; P2 làm sau core hoặc khi độc lập không cản critical path. Walk-in tại quầy do staff/partner được cấp quyền khác với anonymous online shipment; giữ quyết định account-first, không tự mở Guest Quick Shipment. Chọn scope P2 theo quyết định nhóm, không tự loại bỏ yêu cầu. Full backlog M6 DONE cần cả 4 task đầy đủ và regression toàn scope; nếu chỉ demo scope đã chọn, ghi scoped release PASS và phần deferred rõ ràng, không claim full 48/48 hoặc full handbook.
+**Precondition:** những producer liên quan đã sẵn sàng; P2 làm sau core hoặc khi độc lập không cản critical path. Walk-in tại quầy do staff/partner được cấp quyền khác với anonymous online shipment; giữ quyết định account-first, không tự mở Guest Quick Shipment. Áp dụng [phạm vi v1.0](#release-v1) cho P2. Full backlog M6 DONE cần cả 4 task đầy đủ và regression toàn scope; nếu chỉ demo scope đã chọn, ghi scoped release PASS và phần deferred rõ ràng, không claim full 48/48 hoặc full handbook.
 
 | Case | Thao tác thật | Expected UI, backend và DB |
 |---|---|---|
-| M6-01 | Team Leader xem workload, nhiệm vụ quá hạn; Courier mất mạng, queue hành động được hỗ trợ, reconnect | Dữ liệu assignment đúng team; offline pending rõ, replay/idempotency/conflict xử lý theo server, không đánh dấu delivered trước xác nhận |
-| M6-02 | Station/Partner thực hiện walk-in theo policy, nhận và cấp receipt; thử khác partner/site | Booking/custody/receipt đúng authority, scope, owner; không mở quyền staff/anonymous trái canonical decision; audit đầy đủ |
-| M6-03 | Admin/Auditor xem dashboard, drill-through, audit, SLA/risk/health theo scope | Metric có source/version/filter/timezone/freshness khi contract yêu cầu; số liệu khớp query; không fake KPI/revenue, kỹ thuật và audit đúng role; hold/release có policy, không tự thay ledger |
-| M6-04 | Merchant tạo API credential test, gọi quote/book/label/tracking, webhook đến receiver test | Client scope riêng, idempotency, signature/retry theo contract, không leak secret; credential revoke chặn request mới; duplicate webhook không duplicate nghiệp vụ |
-| M6-05 | Fresh Compose và upgrade từ baseline được hỗ trợ, kiểm restart/persistence/health, chạy required regression | Build/readiness đúng SHA, migration/data integrity, không mất dữ liệu; health/backup-recovery test theo policy thực tế; không xóa volume để PASS |
-| M6-06 | Demo tích hợp Public, Customer, Admin, Operations, Finance, Courier App theo toàn scope đã thống nhất; chạy negative access và regression xuyên M0–M5 | Các hành trình thật truy vết được; quyền và invariant đúng, no known blocking regressions, evidence cho từng M; demo reproducible với test accounts, không dùng production secrets |
+| M6-01 | Team Leader đọc công việc thuộc đội được phép. Courier mất mạng, khởi động lại app và kết nối lại khi có thao tác đang chờ | Pending bền vững khi cần, hiển thị đồng bộ, kiểm lại quyền, assignment và version. Replay đúng key không trùng. Thu hồi hoặc stale phải báo conflict. Không tự xác nhận custody, POD hoặc COD offline |
+| M6-02 | Staff tại trạm thực hiện J3, báo giá, assisted Booking, kiểm thu cước, chứng từ, nhãn và Intake | Đúng actor, Station, consent, fee receipt và custody. Thử sai site, khác Partner và truy cập trái phép. Giữ Network và audit, chưa tính Partner Workspace dương trừ yêu cầu học thuật |
+| M6-03 | Admin/Auditor kiểm Dashboard, Shipment, Merchant Queue, Network, Finance, Audit, Platform Health, bộ lọc và drill-down. Thử tác vụ lỗi theo FR-AD03 | Đối chiếu PG theo nguồn, phiên bản, thời điểm, timezone và độ mới. Tách quyền, từ chối sai scope, không giả KPI. Retry hoặc xử lý thủ công phải có lý do, lịch sử và giữ bất biến |
+| M6-04 | **v1.1 · luồng dương** — Merchant tạo API credential test, gọi quote/book/label/tracking, webhook đến receiver test | Client scope riêng, idempotency, signature/retry theo contract, không leak secret; credential revoke chặn request mới; duplicate webhook không duplicate nghiệp vụ |
+| M6-05 | Fresh Compose và upgrade từ baseline được hỗ trợ, kiểm restart/persistence/health, chạy required regression | Build/readiness đúng SHA, migration/data integrity, không mất dữ liệu; health, kiểm backup và restore thật theo policy; không xóa volume để PASS |
+| M6-06 | Demo tích hợp Public, Customer, Admin, Operations, Finance, Courier App theo [phạm vi v1.0](#release-v1); chạy negative access và regression xuyên M0–M5 | Các hành trình thật truy vết được; quyền và invariant đúng, no known blocking regressions, evidence cho từng M; demo reproducible với test accounts, không dùng production secrets |
 
 **Điểm kết thúc:** report phạm vi release test, kết quả từng journey, known limitations và evidence. Không đồng nhất release demo với production deployment hoặc full handbook nếu còn gap. Các policy chưa chốt phải ghi rõ, không tự giả định.
 

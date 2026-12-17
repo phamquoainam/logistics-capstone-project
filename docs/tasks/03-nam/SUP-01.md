@@ -19,6 +19,18 @@
 
 > **Task Directory — đặc tả thực thi, không tự phê duyệt business/API/security policy.** Wireframe là bố cục chức năng đề xuất, không phải Figma, ảnh runtime hay yêu cầu pixel-perfect. Đọc [Workflow](../WORKFLOW.md), [UX/UI standards](../UX-UI-STANDARDS.md), [Runtime Testing](../RUNTIME-TESTING.md) và [Contracts](../CONTRACTS.md) trước khi làm.
 
+<a id="release-v1"></a>
+### [Phạm vi v1.0](../README.md#release-v1) · REDUCED_SCOPE
+
+Giữ ticket Customer/Merchant gắn Shipment, bằng chứng đúng quyền, phân công, Staff
+phản hồi, trạng thái, giải quyết, mở lại hợp lệ và audit. SLA LOCAL/TEST tính giờ
+liên tục UTC từ khi mở, phản hồi công khai đầu tiên trong 24 giờ và giải quyết
+trong 72 giờ. NEEDS_INFORMATION không đặt lại đồng hồ. REOPEN mở chu kỳ giải quyết
+72 giờ mới và giữ lịch sử. Không gán hồi tố cho ticket chưa công bố SLA. Hoãn định
+tuyến thông minh và tự động hóa SLA nâng cao.
+
+Các tiêu chí bên dưới giữ đầy đủ backlog. Áp dụng Full DoD cho phần giữ lại.
+
 ## 1. Mục tiêu, phạm vi & actor
 
 Hoàn thiện cskh ticket và hỗ trợ khách hàng trong phạm vi Customer / Support; Finance / Customer Service Desk. Đầu ra phải hoạt động trên hệ thống dev/test thực, đúng role và resource scope.
