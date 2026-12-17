@@ -1,4 +1,5 @@
 import { courierOrigin } from './courierOrigin';
+import { lookupRemittanceReceipt, type ReceiptLookup } from '../../features/delivery/courierRemittanceHistory';
 import { failureEnvelope, failureResult, type FailureCommand, type FailureResult } from '../../features/delivery/courierFailureReport';
 import { codWireBinding, parseOriginalCodReceipt, originalCodRequest, parseCourierCodDetail, type parseCourierCodReceipt, type CourierCodLookup } from '../../features/delivery/courierCodCollection';
 import type { CodOriginal } from '../../features/delivery/courierCodReceiptStore';
@@ -290,6 +291,7 @@ export type CourierCodQuery = Readonly<{
 export interface CourierNativeApiClient {
   recoverStoredCodReceipt?(accessToken: string, origin: string, request: CodOriginal):
     Promise<ReturnType<typeof parseOriginalCodReceipt>>;
+  recoverRemittanceReceipt?(token: string, lookup: ReceiptLookup): ReturnType<typeof lookupRemittanceReceipt>;
   courierFailure?(token: string, original: FailureCommand, action: 'report' | 'receipt'): Promise<FailureResult>;
   getCourierCollectionMode?(accessToken: string, selected: CourierCompletionReference): Promise<'COD' | 'NON_COD'>;
   getCourierCodDetail?(accessToken: string, query: CourierCodQuery, actor: string, station: string):
@@ -440,11 +442,12 @@ export function createCourierNativeApiClient(config: {
   transportRoutingV2?: boolean;
   collectionRouting?: boolean;
   failureRouting?: boolean;
+  remittanceHistory?: boolean;
 }): CourierNativeApiClient {
   const baseUrl = normalizeBaseUrl(config.baseUrl);
   const fetchFn = config.fetchImpl ?? globalThis.fetch;
 
-  async function protectedResponse(url: string, init: RequestInit) {
+  async function protectedResponse(url: string, init: RequestInit, operation?: 'remittance-receipt') {
     let response: Response;
     try {
       response = await fetchFn(url, { ...init, credentials: 'omit', redirect: 'error' });
@@ -454,7 +457,8 @@ export function createCourierNativeApiClient(config: {
     if (response.status >= 400) {
       // Never echo an error payload containing private evidence. Even 404 preserves the original.
       const status = response.status;
-      const code = status === 409 ? (init.method === 'GET' ? 'COD_INCOMPLETE_DELIVERY' : 'IDEMPOTENCY_CONFLICT') : status === 403 ? 'AUTHORITY_REQUIRED'
+      const code = status === 400 && operation === 'remittance-receipt' ? 'VALIDATION_FAILED'
+        : status === 409 ? (init.method === 'GET' ? 'COD_INCOMPLETE_DELIVERY' : 'IDEMPOTENCY_CONFLICT') : status === 403 ? 'AUTHORITY_REQUIRED'
         : status === 401 ? 'SESSION_INVALID' : status === 503 ? 'SOURCE_UNAVAILABLE' : `HTTP_${status}`;
       throw new CourierApiError({ status, code, fromHttpResponse: true });
     }
@@ -737,6 +741,19 @@ export function createCourierNativeApiClient(config: {
 
   return {
     get origin() { return baseUrl; },
+    recoverRemittanceReceipt: config.remittanceHistory === true ? async (token, { bound, reader, key }) => {
+      if (reader.origin !== baseUrl || !token.trim())
+        throw new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
+      return lookupRemittanceReceipt({ bound, reader, key }, async (stationId, request) => {
+        const url = `${baseUrl}/api/v1/courier/sites/${stationId}/remittances/receipt`;
+        const { body } = await protectedResponse(url, {
+          method: 'POST', body: request,
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+            Authorization: `Bearer ${token}`, 'Idempotency-Key': key },
+        }, 'remittance-receipt');
+        return body;
+      });
+    } : undefined,
     courierFailure: config.failureRouting === true && config.collectionRouting === true ? async (token, original, action) => {
       if (original.origin !== baseUrl || (action !== 'report' && action !== 'receipt'))
         throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });

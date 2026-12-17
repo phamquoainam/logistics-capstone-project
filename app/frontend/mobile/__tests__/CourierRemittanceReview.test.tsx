@@ -1,3 +1,4 @@
+import { createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import { readCourierRemittanceHistory } from '../src/features/delivery/courierRemittanceHistory';
 import { bindRemittanceOriginal } from '../src/features/delivery/courierRemittanceOriginal';
 import { reviewCourierRemittance, recheckCourierRemittance } from '../src/features/delivery/courierRemittanceReview';
@@ -99,6 +100,87 @@ describe('FIN-03 original remittance arguments in the current session', () => {
   const second = { ...entries[0], count: { receiptId: id(92), countedAt, countedVnd: 59000,
     acceptedVnd: 50000, outstandingVnd: 0, excessVnd: 9000, discrepancy: true } };
   const counted = { requestId: id(91), submittedAt, reviewed: { ...selection, items: [b, a] }, lines: [second, first] };
+
+  const wire = { requestId: counted.requestId, submittedAt, lines: counted.lines };
+  const url = origin + '/api/v1/courier/sites/' + reader.stationId + '/remittances/receipt';
+  const response = (value: unknown = wire, cache = 'no-store') => ({
+    url, status: 200, headers: { get: (name: string) => name === 'Cache-Control' ? cache : null },
+    json: jest.fn(async () => value),
+  });
+  function transport(fetchImpl: jest.Mock, baseUrl = origin) {
+    return createCourierNativeApiClient({ baseUrl, remittanceHistory: true, fetchImpl }).recoverRemittanceReceipt!;
+  }
+
+  it('keeps the receipt route off by default and binds a single POST to the original, even after close', async () => {
+    const fetch = jest.fn().mockResolvedValue(response());
+    expect(createCourierNativeApiClient({ baseUrl: origin, fetchImpl: fetch }).recoverRemittanceReceipt).toBeUndefined();
+    const closed = { ...reader, shiftVersion: 5, shiftAssignmentVersion: 12 };
+    const receipt = await transport(fetch)('session', { bound: bind(), reader: closed, key });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(url, { credentials: 'omit', redirect: 'error', method: 'POST',
+      headers: { 'Idempotency-Key': key, Authorization: 'Bearer session', Accept: 'application/json',
+        'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: expect.any(String) });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ shiftId: scope.shiftId, shiftVersion: 4,
+      shiftAssignmentId: scope.shiftAssignmentId, shiftAssignmentVersion: 11,
+      items: [{ ...a, declaredVnd: 100000 }, { ...b, declaredVnd: 75000 }] });
+    expect(receipt.lines).toEqual([{ ...first, dueVnd: a.dueVnd }, { ...second, dueVnd: b.dueVnd }]);
+  });
+
+  it('sends nothing on a different host, Station, account, session or key', async () => {
+    const fetch = jest.fn();
+    const lookup = { reader, bound: bind(), key };
+    await expect(transport(fetch, origin + ':9443')('session', lookup)).rejects.toThrow();
+    await expect(transport(fetch)('', lookup)).rejects.toThrow();
+    for (const change of [{ key: id(32) }, { reader: { ...reader, stationId: id(23) } },
+      { reader: { ...reader, courierId: id(23) } }])
+      await expect(transport(fetch)('session', { ...lookup, ...change })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('discards counts when the session ends while awaiting HTTP', async () => {
+    let current = true;
+    const fetch = jest.fn(async () => { current = false; return response(); });
+    await expect(transport(fetch)('session', { reader, bound: bind(() => current), key }))
+      .rejects.toThrow('REMITTANCE_ORIGINAL_UNAVAILABLE');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [400, 'VALIDATION_FAILED'], [401, 'SESSION_INVALID'], [403, 'AUTHORITY_REQUIRED'],
+    [404, 'HTTP_404'], [409, 'IDEMPOTENCY_CONFLICT'], [503, 'SOURCE_UNAVAILABLE'],
+  ] as const)('does not read or replay a rejected receipt at %i', async (status, code) => {
+    const denied = { ...response(), status };
+    const fetch = jest.fn().mockResolvedValue(denied);
+    await expect(transport(fetch)('session', { reader, bound: bind(), key }))
+      .rejects.toMatchObject({ status, code, fromHttpResponse: true });
+    expect(denied.json).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks redirects, caching, extra disclosure, altered counts and missing data without resubmission', async () => {
+    const items = [response(wire, 'public'), { ...response(), redirected: true }, { ...response(), url: url + '?x' },
+      response(counted), response({ ...wire, lines: [first, { ...second, cashier: id(99) }] }),
+      response({ ...wire, lines: [first, { ...second, count: { ...second.count, denominations: [] } }] }),
+      response({ ...wire, lines: [first, { ...second, count: { ...second.count, excessVnd: 0 } }] }),
+      response({ ...wire, lines: [first, entries[0]] }), response({ ...wire, lines: [first] })];
+    for (const item of items) {
+      const fetch = jest.fn().mockResolvedValue(item);
+      await expect(transport(fetch)('session', { reader, bound: bind(), key })).rejects.toThrow();
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('keeps an unknown outcome available for manual lookup and accepts explicit pending only', async () => {
+    const pending = { ...wire, lines: entries.map(row => ({ ...row, count: null })) };
+    const fetch = jest.fn().mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce(response(pending));
+    const read = transport(fetch);
+    const lookup = { reader, bound: bind(), key };
+    await expect(read('session', lookup)).rejects.toMatchObject({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const result = await read('session', lookup);
+    expect(result.lines.map(row => row.count)).toEqual([null, null]);
+    expect(fetch.mock.calls[0]).toEqual(fetch.mock.calls[1]);
+  });
 
   it('checks the original command on both sides of a single history read, even after close', async () => {
     const lookup = bind();

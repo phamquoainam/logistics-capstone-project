@@ -33,6 +33,51 @@ function allocation(count: Allocation, due: number, declared: number, submitted:
   return Object.freeze({ receiptId, countedAt, countedVnd, acceptedVnd, outstandingVnd, excessVnd, discrepancy });
 }
 
+export type ReceiptLookup = Readonly<{
+  bound: Bound; reader: Parameters<Bound>[0]; key: string;
+}>;
+
+/** Single read after a lost response. Never return an unchecked wire payload. */
+export function lookupRemittanceReceipt({ bound, reader, key }: ReceiptLookup,
+  post: (stationId: string, body: string) => Promise<unknown>) {
+  return readCourierRemittanceHistory(bound, reader, key, async original => {
+    const body = remittanceBody(original, reader, key);
+    const response = await post(original.reviewed.stationId, body);
+    return remittanceResponse(response, original);
+  });
+}
+
+/** The caller supplies only the original binding. Never serialize actor or admission flags. */
+function remittanceBody(original: Original, reader: ReceiptLookup['reader'], key: string) {
+  const { reviewed, submitted } = original;
+  if (!deliveryUuid(key) || original.originalKey !== key || reviewed.courierId !== reader.courierId
+    || reviewed.stationId !== reader.stationId) unavailable();
+  const { shiftId, shiftVersion, shiftAssignmentId, shiftAssignmentVersion, lines } =
+    reviewCourierRemittance(reviewed, reviewed, submitted);
+  return JSON.stringify({ shiftId, shiftVersion, shiftAssignmentId, shiftAssignmentVersion,
+    items: lines.map(({ collectionId, assignmentVersion, dueVnd, declaredVnd }) =>
+      ({ collectionId, assignmentVersion, dueVnd, declaredVnd })) });
+}
+
+function fields(value: unknown, keys: string[]): asserts value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== keys.length
+    || !keys.every(k => Object.hasOwn(value, k))) unavailable();
+}
+
+// Only the server checks the original against the journal. The wire response
+// never supplies the actor, desk assignment or outstanding selection.
+function remittanceResponse(value: unknown, original: Original): History {
+  fields(value, ['requestId', 'submittedAt', 'lines']);
+  if (!Array.isArray(value.lines) || value.lines.length !== original.submitted.length) unavailable();
+  for (const row of value.lines) {
+    fields(row, ['collectionId', 'declaredVnd', 'count']);
+    if (row.count !== null) fields(row.count, ['receiptId', 'countedAt', 'countedVnd', 'acceptedVnd',
+      'outstandingVnd', 'excessVnd', 'discrepancy']);
+  }
+  // The history reader validates every value, cross-line invariants and the session before returning.
+  return { ...value, reviewed: original.reviewed } as History;
+}
+
 /** Receipt-only. No submission callback, persisted state, payment or settlement inference. */
 export async function readCourierRemittanceHistory(bound: Bound, reader: Parameters<Bound>[0], key: string,
   history: (original: Original) => Promise<History>) {

@@ -511,6 +511,53 @@ và `EBAF8A7621F98C8D58D563931F387136AE8FC21887655260FD34D17A0D53FCBD`.
 Chưa gọi JDBC history hay HTTP trong lượt này. Chưa thêm lưu trữ hoặc giao
 diện tài chính. Còn ghép nguồn nộp và kiểm đếm thật trên cùng khoản thu.
 
+### 7.18. Tra biên nhận nộp tiền trong phiên Courier
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Phạm vi được duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7808670012)
+· [API tra biên nhận](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7808885101).
+LOCAL/TEST SOURCE/TEST. Chỉ truyền `remittanceHistory: true` cho
+`createCourierNativeApiClient` trong bộ ghép thử. Mặc định không có
+`recoverRemittanceReceipt`. Khi mất phản hồi, giữ lệnh đã kiểm trong
+bộ nhớ phiên. Tra thủ công bằng khóa gốc, đúng Courier, trạm nộp và
+máy chủ. Giữ phiên bản ca và quầy lúc nộp dù ca đã đóng. Phía máy chủ
+phải kiểm lại COURIER_HISTORY trong giao dịch mới tới commit.
+
+Chỉ chấp nhận HTTP 200 và Cache-Control no-store. Loại bỏ phản hồi sau
+đổi phiên, sai khoản, lệch kết quả tính, thiếu trường hoặc thừa dữ liệu.
+Không tự gửi lại, không thêm lưu trữ hay suy ra đã quyết toán.
+
+TypeScript và ESLint đạt. Bổ sung 11 ca Jest cho tra biên nhận, gồm cả
+ánh xạ 400 VALIDATION_FAILED riêng của API này. Lần đầu 543/545, DEPART
+quá 5 giây và ARRIVE không tìm thấy phần tử. Không đổi mã hay timeout.
+Chạy riêng hai ca đạt, chạy lại toàn bộ đạt 545/545 trên 21 bộ trong
+11,93 giây. Chưa xác định nguyên nhân lỗi ban đầu. SHA-256 lần chạy lại
+`B9CE5ED600FD1049D2DFC4FCAAC3D7D236AE9F2B09C2E867E6C4283A3C7234AD`.
+
+[Controller của Nam tại 99f96902](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7809091975)
+được kiểm qua MockMvc. Host TEST/SANDBOX với Native guard, các profile
+customer, identity, postgres, test và cờ mặc định tắt
+`shipping.pilot.courier-remittance-history-enabled`. Chạy 5 test của Nam
+và 1 test ghép riêng. Cả 6 qua. TypeScript đã biên dịch tạo yêu cầu POST
+của adapter. Bộ ghép chuyển đường dẫn, khóa và JSON vào MockMvc, đưa
+status, Cache-Control và JSON của controller về cùng lời gọi Mobile.
+Đủ 8 lượt gồm chờ đếm, đủ, thiếu, dư, lệnh không khớp (503), phiên hết
+hạn (401), thu hồi quyền trước và sau đọc (403). Mỗi lượt gọi đúng một
+lần. Log SHA-256
+`804CB94F52C41C3643E3DD7D44644E32258005E5E0B10D6D474E831F8AA0F09C`.
+Admission và history dùng dữ liệu thử của controller. [PG18 kiểm thu hồi
+của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7809412310)
+là lượt riêng.
+
+Trên Finance `034046a1`, bộ ghép thử ánh xạ kiểu Java sang JSON đã đề
+xuất, kiểm nội dung yêu cầu theo từng khoản và đối chiếu phản hồi qua
+TypeScript. Qua 29/29 ca, giữ tách biệt khoản thiếu và khoản thừa cùng
+9.000 đồng. Xuất được Hermes Android debug. SHA-256 log Java và bytecode
+`42DAF49083EBF156691630DECAFC50503E55B934460A4611441B890E50FCBCB3`
+và `B00A2BB7DC4BAD0BC41597E6B56E51468C82E781B8139F0CD5016BBA3A6DB71F`.
+Chưa có nghiệm thu với API Finance qua HTTPS, màn hình nộp trên APK
+hoặc thu và kiểm đếm cùng lô.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
