@@ -1,3 +1,4 @@
+import { bindRemittanceOriginal } from '../src/features/delivery/courierRemittanceOriginal';
 import { reviewCourierRemittance, recheckCourierRemittance } from '../src/features/delivery/courierRemittanceReview';
 
 const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -78,5 +79,65 @@ describe('FIN-03 Courier remittance review', () => {
       expect(() => reviewCourierRemittance(scope, selection, [first, entries[1]])).toThrow(unavailable);
     }
     expect(() => reviewCourierRemittance(scope, { ...scope, items: [] }, [])).toThrow(unavailable);
+  });
+});
+
+describe('FIN-03 original remittance arguments in the current session', () => {
+  const origin = 'https://courier.example.invalid';
+  const reader = { origin, courierId: scope.courierId, stationId: scope.stationId };
+  const key = id(31);
+  const active = () => true;
+  const bind = (session = active) => bindRemittanceOriginal(origin, key,
+    reviewCourierRemittance(scope, selection, entries), scope, selection, session);
+
+  it('preserves separate desk and delivery versions and each declared amount after the shift closes', () => {
+    const fromServer = { ...selection, items: [{ ...b }, { ...a }] };
+    const form = entries.map(line => ({ ...line }));
+    const lookup = bindRemittanceOriginal(origin, key, reviewCourierRemittance(scope, selection, form),
+      scope, fromServer, active);
+    form[0].declaredVnd = 0;
+    fromServer.items[0].dueVnd = 0;
+    fromServer.shiftVersion++;
+    const afterClose = { ...reader, shiftVersion: scope.shiftVersion + 1, shiftAssignmentVersion: 12 };
+    const original = lookup(afterClose, key);
+    expect(original).toEqual({ originalKey: key, reviewed: { ...scope, items: [b, a] }, submitted: entries });
+    expect(lookup(reader, key)).toBe(original);
+    for (const value of [original, original.reviewed, original.reviewed.items, ...original.reviewed.items,
+      original.submitted, ...original.submitted]) expect(Object.isFrozen(value)).toBe(true);
+    expect(JSON.stringify(lookup)).toBeUndefined();
+  });
+
+  it('rejects substituted lookup keys, Stations, Couriers and origins without exposing the request', () => {
+    const lookup = bind();
+    for (const change of [{ origin: origin + ':9443' }, { courierId: id(71) }, { stationId: id(72) }]) {
+      expect(() => lookup({ ...reader, ...change }, key)).toThrow('REMITTANCE_ORIGINAL_UNAVAILABLE');
+    }
+    expect(() => lookup(reader, id(32))).toThrow('REMITTANCE_ORIGINAL_UNAVAILABLE');
+    expect(lookup(reader, key).submitted.map(row => row.declaredVnd)).toEqual([100000, 75000]);
+  });
+
+  it('cannot reuse the old lookup on logout and login by the same Courier', () => {
+    let valid = true;
+    const lookup = bind(() => valid);
+    valid = false;
+    expect(() => lookup(reader, key)).toThrow('REMITTANCE_ORIGINAL_UNAVAILABLE');
+    valid = true;
+    expect(() => lookup(reader, key)).toThrow('REMITTANCE_ORIGINAL_UNAVAILABLE');
+    expect(() => bind(() => false)).toThrow('REMITTANCE_ORIGINAL_UNAVAILABLE');
+  });
+
+  it('requires a valid key and a fresh matching selection before binding', () => {
+    const review = reviewCourierRemittance(scope, selection, entries);
+    for (const invalid of ['', '00000000-0000-0000-0000-000000000000', key + ' ']) {
+      expect(() => bindRemittanceOriginal(origin, invalid, review, scope, selection, active))
+        .toThrow('REMITTANCE_ORIGINAL_UNAVAILABLE');
+    }
+    for (const changed of [{ items: [a] }, { shiftVersion: 5 }, { shiftAssignmentVersion: 12 },
+      { items: [{ ...a, dueVnd: 50000 }, { ...b, dueVnd: 125000 }] }]) {
+      expect(() => bindRemittanceOriginal(origin, key, review, scope, { ...selection, ...changed }, active))
+        .toThrow(unavailable);
+    }
+    expect(() => bindRemittanceOriginal('http://courier.example.invalid', key, review, scope, selection, active))
+      .toThrow();
   });
 });

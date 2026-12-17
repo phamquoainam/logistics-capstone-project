@@ -372,6 +372,38 @@ tra theo khóa gốc, quyền Station và ca hiện hành. Chưa đăng ký màn
 gửi lệnh, lưu lệnh nộp quỹ hoặc xác nhận thực nhận. Cần kiểm riêng mất phản hồi,
 khởi động lại, thu hồi quyền và nghiệm thu cùng Cashier qua HTTPS.
 
+### 7.13. Tra nguyên lệnh nộp quỹ trong phiên
+
+Triết · 17/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·
+[Finance 78391414](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7798717145).
+Sau khi kiểm lại toàn bộ khoản và khai báo trên ca mở, dùng
+[bindRemittanceOriginal](../../../app/frontend/mobile/src/features/delivery/courierRemittanceOriginal.ts)
+với origin từ cấu hình, khóa gốc và hàm kiểm phiên do caller giữ. Hàm kiểm
+phải gắn với đúng thế hệ phiên, hết hiệu lực khi đổi scope hoặc đăng xuất.
+Chỉ giữ tham chiếu trong phiên đó. Khi tra, đối chiếu lại origin, Courier,
+trạm thu tiền và khóa. Không thay ca hay phân công lịch sử bằng bản đóng ca.
+
+Đối số cho `recover` gồm đúng originalKey, reviewed và submitted. Selection
+giữ mã và phiên bản ca, phân công ca, mã từng khoản thu, phiên bản phân công
+giao và số còn phải nộp. Khai báo chỉ gồm collectionId và declaredVnd.
+Không gửi dữ liệu đếm tiền, trạng thái nhận, chênh lệch hoặc tổng do Mobile tính.
+Finance phải kiểm quyền đọc hiện hành độc lập. Kết quả khớp chỉ xác nhận
+đề nghị đã ghi. Thiếu kết quả vẫn cần xác minh, không tự nộp lại.
+
+Dùng lại [ca đối chiếu trước](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7798830436),
+bổ sung truyền cả khóa gốc từ Java qua TypeScript rồi về Java. 26/26 ca
+gồm 25 ca Finance và 1 ca ghép trong thư mục thử. Phân công ca v3,
+phân công giao v1. Đảo thứ tự hai dòng, vẫn nhận ra từng chênh lệch khi
+tổng là 225.000 VND. Chặn đổi khóa, trạm hoặc thay số khai cùng tổng.
+SHA-256 log `80DC596596E944A354C70871FB833EE65298A0D8B7CFE95FFA343578DEABE217`.
+
+Typecheck và lint đạt. Jest lúc chạy đồng thời với Java đạt 504/506.
+DEPART quá 5 giây và kiểm màn hình ARRIVE thất bại. Chạy lại độc lập cùng
+timeout và điều kiện đạt 506/506 trên 21 bộ, gồm 15 ca nộp quỹ.
+SHA-256 log `D49D1CC8B9EDE0525449BF82CDD8158AE155B7F06761C3A7960ABA591908ED70`.
+Chưa lưu khóa xuống thiết bị, chưa có HTTP hoặc UI nộp quỹ, quyền thật,
+khôi phục sau khi tắt app hoặc nghiệm thu cùng Cashier. Không đổi luồng M4.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
