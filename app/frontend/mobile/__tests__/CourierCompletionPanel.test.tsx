@@ -23,6 +23,10 @@ function fixture(count=1){
 }
 
 describe('CUR-07 local failure review', () => {
+  const initialState = AppState.currentState;
+  beforeEach(() => { AppState.currentState = 'active'; });
+  afterEach(() => { AppState.currentState = initialState; });
+
   function reviewFixture() {
     const f = fixture(2);
     const review = {
@@ -112,6 +116,56 @@ describe('CUR-07 local failure review', () => {
     await ui.rerender(<CourierDeliveryCompletionPanel {...f.props}
       failureReview={{...f.review, reasons: ['REFUSED']}} />);
     expect(ui.queryByRole('radio')).toBeNull();
+    expect(f.review.onReview).not.toHaveBeenCalled();
+  });
+
+  it('retires a checked failure on Android blur and blocks a late press until a new review', async () => {
+    const f = reviewFixture();
+    const listeners = jest.mocked(AppState.addEventListener);
+    listeners.mockClear();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    const blur = listeners.mock.calls.find(([type]) => type === 'blur')![1];
+    const focus = listeners.mock.calls.find(([type]) => type === 'focus')![1];
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận từ chối nhận hàng' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Người nhận xác nhận từ chối' }));
+    await fireEvent.press(ui.getByRole('radio', { name: 'Chưa kiểm tra tại chỗ' }));
+    await fireEvent.press(ui.getByRole('checkbox'));
+    const next = ui.getByRole('button', { name: 'Kiểm tra trước khi gửi' });
+    expect(next).toBeEnabled();
+    await act(async () => { blur('active'); await fireEvent.press(next); });
+    expect(f.review.onReview).not.toHaveBeenCalled();
+    expect(ui.queryByRole('checkbox')).toBeNull();
+    const change = listeners.mock.calls.find(([type]) => type === 'change')![1];
+    await act(async () => { change('active'); });
+    await fireEvent.press(ui.getByText('Không giao được kiện'));
+    expect(f.service.detail).toHaveBeenCalledTimes(2);
+    await act(async () => { change('background'); focus('active'); });
+    await fireEvent.press(ui.getByText('Không giao được kiện'));
+    expect(f.service.detail).toHaveBeenCalledTimes(2);
+    await act(async () => { change('active'); });
+    await fireEvent.press(ui.getByText('Không giao được kiện'));
+    expect(f.service.detail).toHaveBeenCalledTimes(3);
+    expect(ui.getAllByRole('radio')).toHaveLength(3);
+    expect(f.review.onReview).not.toHaveBeenCalled();
+    expect(f.service.complete).not.toHaveBeenCalled();
+  });
+
+  it('does not reopen the failure draft from a detail response interrupted by blur', async () => {
+    const f = reviewFixture();
+    const listeners = jest.mocked(AppState.addEventListener);
+    listeners.mockClear();
+    const ui = await render(<CourierDeliveryCompletionPanel {...f.props} />);
+    const open = await ui.findByText('Không giao được kiện');
+    const original = await f.service.detail.mock.results[0].value;
+    let finish!: () => void;
+    f.service.detail.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(original); }));
+    await fireEvent.press(open);
+    const blur = listeners.mock.calls.find(([type]) => type === 'blur')![1];
+    const focus = listeners.mock.calls.find(([type]) => type === 'focus')![1];
+    await act(async () => { blur('active'); focus('active'); finish(); });
+    expect(ui.queryAllByRole('radio')).toHaveLength(0);
+    expect(ui.getByText('Bắt đầu giao')).toBeOnTheScreen();
     expect(f.review.onReview).not.toHaveBeenCalled();
   });
 

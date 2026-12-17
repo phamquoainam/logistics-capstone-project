@@ -436,6 +436,50 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Gián đoạn màn giao thất bại
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · 17/12 · SOURCE/TEST.
+Khi Android mất focus hoặc ứng dụng chuyển nền, hủy bản nháp báo giao
+thất bại và bỏ qua phản hồi chi tiết kiện đến muộn. Chỉ mở lại khi có cả
+focus và trạng thái active. Courier chọn lại kiện, hệ thống kiểm trạng thái
+bằng `service.detail` và kiểm yêu cầu chưa rõ kết quả trước khi mở bản nháp mới.
+Nhấn chuyển bước chỉ dùng được một lần trong lượt hiện hành.
+
+Hai ca hồi quy trong [CourierCompletionPanel.test.tsx](../../../app/frontend/mobile/__tests__/CourierCompletionPanel.test.tsx)
+đã tái hiện lỗi trên [fe8234e8](https://github.com/phamquoainam/logistics-capstone-project/commit/fe8234e88e048e281a29aae8d1f58222e7f60811).
+Sau sửa, 39/39 ca màn giao kiện, typecheck, ESLint và 519/519 Jest đạt.
+SHA-256 log Jest `5306B1B684184C0FB20ED44981F23809DA2721FDCC2DA6E3B41E1535463C1BDA`.
+Dùng sự kiện AppState mô phỏng. Còn kiểm trên APK với dịch vụ thật.
+
+### Hai trạm cùng có quyền
+
+BC-077 · PG18 TEST cô lập trên bản ghép [fe8234e8](https://github.com/phamquoainam/logistics-capstone-project/commit/fe8234e88e048e281a29aae8d1f58222e7f60811)
+và các revision trong mục Chỉ định trạm. Không đổi migration hoặc bật endpoint.
+
+1. Trong luồng Business hai kiện, tạo thêm STATION qua Network cùng
+   cấu hình nhận của DEST-STATION-A2, không nối vào tuyến. Qua Workforce
+   cấp hữu hạn SITE_READ và DELIVERY_HANDBACK_CONFIRM tại trạm phụ cho
+   cùng Courier đã có quyền tại trạm đích.
+2. Chạy [verifyOtherHandbackStation](../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/DeliveryReattemptPostgresCases.java)
+   trước khi lập yêu cầu và sau commit. Dùng cùng khóa và hai kiện.
+   Cả hai scope đều được nhận. Đưa trạm phụ vào lệnh bị chặn với
+   RESOURCE_NOT_FOUND. Số yêu cầu vẫn là 0 trước lần đúng và 1 sau đó.
+3. Dùng writer thử #219. Tra V95.4 bằng khóa đã ghi, chỉ thay Station
+   trong chỉ định bằng trạm phụ v1. PostgreSQL trả 23514 RESOURCE_NOT_FOUND.
+   Hai lần tra đúng khớp cả ID và giờ. Thu hồi bốn quyền thử bằng Workforce
+   và kiểm không còn hiệu lực. Đăng nhập lại bị từ chối. Cả hai kiện vẫn
+   ở Courier. Chưa có Station receipt hoặc chuyển custody.
+
+Lượt 1 dừng tại thời hạn SEAL. Lượt 2 tạo trạm phụ ở nhánh đổi tuyến
+nên luồng Business thường thiếu trạm đó. Sau khi chuyển phần chuẩn bị
+vào đúng luồng, lượt 3 đạt 1/1, 326,9 giây. Không bỏ guard. Cả ba lần
+không còn container mới, giữ 43/43 volume. SHA-256 log lọc lượt 3
+`3BA060F573510BA3F99734399B7B6690BD1DBA554A5EAB679D8DAB0FBA707F40`.
+Java chọn lọc 140/140. Bước xác nhận mới bằng Java còn chờ
+[proof Release gốc](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7803307781)
+và [proof Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7803316511).
+Giữ đường tra RECORDED riêng.
+
 ### Chỉ định trạm
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · 17/12 ·

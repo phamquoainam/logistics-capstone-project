@@ -156,6 +156,31 @@ final class DeliveryReattemptPostgresCases {
         UUID run(java.util.function.Function<DeliveryAssignments.CourierAccess, UUID> work);
     }
 
+    /** Both Stations must admit the same native Courier. Only the Assignment may
+     * designate the return Station, including on replay of the original Orders key.
+     * Run before and after the successful request on the assigned Station. */
+    static void verifyOtherHandbackStation(DataSource data, CourierCall owner,
+            JdbcDeliveryAssignments issuer, UUID assigned, UUID other,
+            com.elogistic.backend.workflow.internal.CourierHandbackRequests requests,
+            UUID key, List<FailedDeliveryCommands.Expected> lines) {
+        assertNotEquals(assigned, other);
+        for (var site : List.of(assigned, other)) {
+            assertEquals(site, owner.run(actor -> issuer.withHandbackAssignments(actor, site, () -> true, proof -> {
+                proof.requireCurrent(TransactionSynchronizationManager.getResource(data));
+                return site;
+            })));
+        }
+        var jdbc = new JdbcTemplate(data);
+        String count = "SELECT count(*) FROM orders.handback_request";
+        var before = jdbc.queryForObject(count, Long.class);
+        var denied = assertThrows(DeliveryAssignments.Failure.class, () -> owner.run(actor ->
+                issuer.withHandbackAssignments(actor, other, () -> true, proof ->
+                        requests.request(actor, TransactionSynchronizationManager.getResource(data),
+                                proof, key, lines).request().id())));
+        assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND, denied.code());
+        assertEquals(before, jdbc.queryForObject(count, Long.class));
+    }
+
     @FunctionalInterface
     interface SecondFailure {
         UUID run(DeliveryAssignments.CourierAccess actor, DeliveryReattempts port,

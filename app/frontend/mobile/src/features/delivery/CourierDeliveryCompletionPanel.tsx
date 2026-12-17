@@ -152,7 +152,9 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
   const panel = useRef<View>(null);
   const draftScope = React.useMemo(() => ({ service, load, binding, failureReview }),
     [service, load, binding, failureReview]);
-  const [draft, setDraft] = useState<typeof draftScope | null>(null);
+  const [draft, setDraft] = useState<{ scope: typeof draftScope; turn: object } | null>(null);
+  const focused = useRef(true);
+  const foreground = useRef(AppState.currentState === 'active');
   const draftTurn = useRef<object | null>(null);
   useEffect(() => () => { draftTurn.current = null; }, [draftScope]);
   const revealActions = () => revealPod?.(panel);
@@ -169,12 +171,20 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
     addressTurn.current = null;
     setAddress(null);
   }
+  function closeDraft() {
+    draftTurn.current = null;
+    setDraft(null);
+  }
   useEffect(() => {
+    function interrupt() { hideAddress(); closeDraft(); }
     const visibility = AppState.addEventListener('change', state => {
-      if (state !== 'active') { hideAddress(); draftTurn.current = null; setDraft(null); }
+      foreground.current = state === 'active';
+      if (!foreground.current) interrupt();
     });
-    const blur = AppState.addEventListener('blur', hideAddress);
-    return () => { addressTurn.current = null; visibility.remove(); blur.remove(); };
+    // Android can obscure the Activity without changing AppState.
+    const blur = AppState.addEventListener('blur', () => { focused.current = false; interrupt(); });
+    const focus = AppState.addEventListener('focus', () => { focused.current = true; });
+    return () => { addressTurn.current = null; visibility.remove(); blur.remove(); focus.remove(); };
   }, [service, load, binding]);
   const [failedStage, setFailedStage] = useState<PendingCourierCompletion | null>(null);
   const [cleanupPending, setCleanupPending] = useState(false);
@@ -259,14 +269,14 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
     if (live.current && fresh?.state === 'NONE' && !fresh.acceptedPodId) await openCamera();
   }
   async function openFailureDraft(offer: FailureReview) {
-    if (running.current) return;
+    if (running.current || !focused.current || !foreground.current) return;
     const turn = {};
     draftTurn.current = turn;
     const fresh = await run(() => service.detail(load, binding));
     if (draftTurn.current !== turn) return;
-    draftTurn.current = null;
     if (fresh?.state === 'NONE' && fresh.acceptedPodId === null
-      && sameCompletionReference(fresh, offer.reference)) setDraft(draftScope);
+      && sameCompletionReference(fresh, offer.reference)) setDraft({ scope: draftScope, turn });
+    else draftTurn.current = null;
   }
   function clearLocalPhoto(): boolean {
     // clear() invalidates the preview even if removing its file fails. Only the
@@ -343,10 +353,14 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
     && detail?.state === 'NONE' && detail.acceptedPodId === null
     && sameCompletionReference(detail, selected) && barcode && !busy && !error && !pending
     && !capturing && !failedStage && !cleanupPending ? failureReview : null;
-  if (review && draft === draftScope) return (
+  if (review && draft?.scope === draftScope) return (
     <View ref={panel} collapsable={false} style={styles.section} onLayout={revealActions}>
       <Text selectable style={styles.text}>{barcode}</Text>
-      <CourierFailureDraft review={review} onCancel={() => setDraft(null)} />
+      <CourierFailureDraft review={{ ...review, onReview(reference, observation) {
+        if (draftTurn.current !== draft.turn || !foreground.current || !focused.current) return;
+        closeDraft();
+        review.onReview(reference, observation);
+      } }} onCancel={closeDraft} />
     </View>
   );
   const status = detail && <Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>;
