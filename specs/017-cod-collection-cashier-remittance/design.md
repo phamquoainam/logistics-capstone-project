@@ -413,7 +413,7 @@ Khi xem ca đã đóng, Web dùng riêng `history` với phiên bản đóng tr�
 
 `JdbcRemittancePostings.pendingCount` phục vụ đọc một đề nghị đang chờ. Finance kiểm quyền đọc của Cashier theo Station, người được phân công, phiên bản và thời hạn ca. Khóa chia sẻ trên ca, đọc lại toàn bộ dòng và giữ kiểm tra đến commit. Không trả đề nghị đã đếm. Quyền đọc không cho phép xác nhận hoặc đóng ca. Việc xác nhận phải nạp và đối chiếu lại nguồn trong giao dịch ghi riêng.
 
-Khi chưa rõ kết quả ghi, chỉ tra lệnh gốc và kiểm toàn bộ mệnh giá theo từng khoản. Đổi thứ tự dòng không đổi nội dung. Sai khóa, số lượng hoặc mệnh giá đều chặn báo thành công. Khi bị từ chối hoặc hết ca, ẩn dữ liệu. Thành phần này chỉ giữ lệnh trong bộ nhớ khi đang mở. Adapter phải giữ lệnh gốc trước khi gửi, khôi phục sau gián đoạn và kiểm quyền hiện tại khi tra. [Kiểm thử Edge](../../app/frontend/web/ui-unit-tests/cashier-count.spec.ts) dùng dữ liệu thử cô lập. Chưa nối menu, API hoặc mở quyền ghi.
+Khi chưa rõ kết quả ghi, chỉ tra lệnh gốc và kiểm toàn bộ mệnh giá theo từng khoản. Đổi thứ tự dòng không đổi nội dung. Sai khóa, số lượng hoặc mệnh giá đều chặn báo thành công. Khi bị từ chối hoặc hết ca, ẩn dữ liệu. Thành phần này chỉ giữ lệnh trong bộ nhớ khi đang mở. Adapter phải giữ lệnh gốc trước khi gửi, khôi phục sau gián đoạn và kiểm quyền hiện tại khi tra. [Kiểm thử Edge](../../app/frontend/web/ui-unit-tests/cashier-count.spec.ts) dùng dữ liệu thử cô lập. Trong TEST cô lập, [kết nối từ Sổ nộp COD](#fin03-cashier-count-http) chỉ hiện khi bật riêng tính năng kiểm đếm.
 
 [CashierDenominations](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CashierDenominations.java) áp dụng [quy tắc mệnh giá](spec.md#fin03-simulated-vnd-1) sau khi kiểm tổng. Khi lưu, giữ đúng mười số lượng nguyên theo thứ tự mệnh giá tăng dần, bắt đầu bằng phần lẻ, điền 0 cho mệnh giá không có. Mảng thiếu phần tử, NULL, âm, phần lẻ từ 1.000 trở lên hoặc sai tổng đều bị từ chối.
 
@@ -680,6 +680,8 @@ dùng HTTPS cùng origin, không query, phản hồi `no-store` dưới
   `COD_CASHIER_READ` và `COD_CASHIER_COUNT`, kiểm Workforce và tách người phân ca,
   nộp, kiểm đếm. Chỉ [Finance](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CashierCounts.java)
   xác minh nguồn, khóa từng khoản, tính số thực nhận và ghi qua `countVerified`.
+  Nếu nhận lại cùng lệnh xác nhận, kiểm ca OPEN và toàn bộ lịch sử người phân ca
+  trước khi trả biên nhận cũ. Sau đóng ca chỉ tra bằng `/receipt`.
 - `/receipt` chỉ đọc với `COD_CASHIER_READ` hiện hành tại trạm, đúng Cashier gốc,
   kể cả sau đóng ca. Dùng nguyên nội dung xác nhận và đúng một header
   `Idempotency-Key` UUID như confirm. Cả hai trả `requestId` và `lines` gồm
