@@ -2,11 +2,12 @@ import { bindRemittanceOriginal } from '../src/features/delivery/courierRemittan
 import { reviewCourierRemittance, recheckCourierRemittance } from '../src/features/delivery/courierRemittanceReview';
 
 const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
-const scope = { courierId: id(1), stationId: id(2), shiftId: id(3), shiftVersion: 4,
+const selectionScope = { courierId: id(1), stationId: id(2), shiftId: id(3), shiftVersion: 4,
   shiftAssignmentId: id(10), shiftAssignmentVersion: 11 };
 const a = { collectionId: id(4), assignmentVersion: 2, dueVnd: 125000 };
 const b = { collectionId: id(5), assignmentVersion: 7, dueVnd: 50000 };
-const selection = { ...scope, items: [a, b] };
+const scope = { ...selectionScope, cashierOpened: true, submitAuthorized: true };
+const selection = { ...selectionScope, items: [a, b] };
 const entries = [{ collectionId: b.collectionId, declaredVnd: 75000 }, { collectionId: a.collectionId, declaredVnd: 100000 }];
 const unavailable = 'REMITTANCE_REVIEW_UNAVAILABLE';
 
@@ -42,7 +43,7 @@ describe('FIN-03 Courier remittance review', () => {
       const review = reviewCourierRemittance(scope, selection, entries);
       const changed = { ...scope, ...change };
       const fresh = { ...selection, ...change };
-      expect(review).toMatchObject(scope);
+      expect(review).toMatchObject(selectionScope);
       expect(review.lines[0].assignmentVersion).toBe(a.assignmentVersion);
       expect(() => reviewCourierRemittance(scope, fresh, entries)).toThrow(unavailable);
       expect(() => recheckCourierRemittance(review, scope, fresh)).toThrow(unavailable);
@@ -90,6 +91,33 @@ describe('FIN-03 original remittance arguments in the current session', () => {
   const bind = (session = active) => bindRemittanceOriginal(origin, key,
     reviewCourierRemittance(scope, selection, entries), scope, selection, session);
 
+  it('requires explicit opening and independent submission admission before binding the command', () => {
+    const review = reviewCourierRemittance(scope, selection, entries);
+    const assigned = { ...selectionScope, closed: false, canCollectCod: true };
+    const forged = { ...selection, cashierOpened: true, submitAuthorized: true };
+    for (const current of [assigned, { ...scope, cashierOpened: false }, { ...scope, submitAuthorized: false },
+      { ...scope, cashierOpened: 1 }, { ...scope, submitAuthorized: 'true' }]) {
+      const incoming = JSON.parse(JSON.stringify(current));
+      expect(() => recheckCourierRemittance(review, incoming, forged)).toThrow(unavailable);
+      expect(() => bindRemittanceOriginal(origin, key, review, incoming, forged, active)).toThrow(unavailable);
+    }
+  });
+
+  it('requires a new review after reassignment and keeps the original lookup separate from new submissions', () => {
+    const oldReview = reviewCourierRemittance(scope, selection, entries);
+    const lookup = bind();
+    const changed = { ...scope, shiftAssignmentVersion: 12, cashierOpened: false };
+    const fresh = { ...selection, shiftAssignmentVersion: 12 };
+    const nextReview = reviewCourierRemittance(changed, fresh, entries);
+    expect(() => bindRemittanceOriginal(origin, key, nextReview, changed, fresh, active)).toThrow(unavailable);
+    const opened = { ...changed, cashierOpened: true };
+    expect(() => bindRemittanceOriginal(origin, key, oldReview, opened, fresh, active)).toThrow(unavailable);
+    const nextKey = id(83);
+    const next = bindRemittanceOriginal(origin, nextKey, nextReview, opened, fresh, active);
+    expect(next(reader, nextKey).reviewed).toEqual(fresh);
+    expect(lookup(reader, key).reviewed).toEqual(selection);
+  });
+
   it('preserves separate desk and delivery versions and each declared amount after the shift closes', () => {
     const fromServer = { ...selection, items: [{ ...b }, { ...a }] };
     const form = entries.map(line => ({ ...line }));
@@ -100,7 +128,7 @@ describe('FIN-03 original remittance arguments in the current session', () => {
     fromServer.shiftVersion++;
     const afterClose = { ...reader, shiftVersion: scope.shiftVersion + 1, shiftAssignmentVersion: 12 };
     const original = lookup(afterClose, key);
-    expect(original).toEqual({ originalKey: key, reviewed: { ...scope, items: [b, a] }, submitted: entries });
+    expect(original).toEqual({ originalKey: key, reviewed: { ...selectionScope, items: [b, a] }, submitted: entries });
     expect(lookup(reader, key)).toBe(original);
     for (const value of [original, original.reviewed, original.reviewed.items, ...original.reviewed.items,
       original.submitted, ...original.submitted]) expect(Object.isFrozen(value)).toBe(true);

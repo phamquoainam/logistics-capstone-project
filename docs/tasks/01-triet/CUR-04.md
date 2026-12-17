@@ -438,6 +438,30 @@ lần POST thu tiền. HTTP và sự kiện Android mô phỏng, SQLite cục b�
 Còn kiểm trên APK, HTTPS và PostgreSQL cùng lô từ Release tới POD từng
 kiện, biên nhận toàn đơn và thu hồi quyền. Chưa nghiệm thu nộp quỹ.
 
+### 7.15. Kiểm ca trước khi nộp COD
+
+Triết · LOCAL/TEST SOURCE/TEST · [phối hợp FIN-03](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7801840084)
+trên Finance 0aee1378. Trước khi chuẩn bị lệnh, caller cần đọc lại từ
+Finance đúng Courier, trạm, ca, phân công thu ngân và phiên bản từng mục.
+Ở tầng Mobile, `cashierOpened` chỉ đúng khi Cashier đã chủ động mở ca hiện hành.
+`submitAuthorized` yêu cầu quyền nộp riêng theo `RemittanceAccess.Action.SUBMIT`.
+Đây là hai điều kiện nội bộ của [hàm kiểm](../../../app/frontend/mobile/src/features/delivery/courierRemittanceReview.ts),
+không thêm trường vào Selection, khai báo hoặc lệnh tra biên nhận.
+
+Thiếu một trong hai xác nhận thì chặn, kể cả khi ca chưa đóng hoặc Courier
+có quyền thu tiền. Đổi phiên bản ca hoặc phân công làm mất hiệu lực bản
+xem lại cũ. Cần tải lại và rà soát mới sau khi thu ngân mới mở ca.
+Biên nhận của lệnh cũ vẫn dùng khóa và phiên bản gốc với quyền đọc hiện hành.
+Không thêm lưu trữ, POST hoặc tự gửi lại.
+
+- Jest Mobile 517/517, 21 bộ kiểm. TypeScript và ESLint qua.
+- Thử riêng Java → Mobile → Java trên nguồn #229 đạt 26/26, gồm ca ghép
+  dùng bằng chứng mở ca và quyền nộp mô phỏng. Giữ nguyên khóa, phiên bản,
+  số tiền từng dòng và chặn hai chênh lệch bù trừ bị thay thế dù tổng khớp.
+  SHA-256 log `63B96881F3CF8D659C0090A348A7C067811F571702480043E02073F9C52E2E87`.
+- Còn thiếu nguồn mở ca và quyền thật qua HTTPS, nộp và kiểm đếm trên cùng
+  lô Android. Không suy trạng thái mở ca từ V96 cũ. Chưa ghi nhận nộp quỹ.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

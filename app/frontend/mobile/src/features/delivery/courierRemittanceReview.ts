@@ -11,6 +11,10 @@ type Scope = Readonly<{
   shiftAssignmentId: string;
   shiftAssignmentVersion: number;
 }>;
+// Fresh Finance admission for this exact shift and desk revision. An assigned
+// cashier, an unclosed shift or permission to collect COD proves neither fact.
+// The server independently enforces SUBMIT. Never serialize these as Selection.
+type SubmissionAdmission = Scope & Readonly<{ cashierOpened: boolean; submitAuthorized: boolean }>;
 // Only resolved, authorized outstanding items. assignmentVersion here is
 // the delivery assignment on the original FIN-02 collection, never the shift.
 type Due = Readonly<{ collectionId: string; assignmentVersion: number; dueVnd: number }>;
@@ -66,8 +70,8 @@ export function reviewCourierRemittance(scope: Scope, selected: Selection, entri
 
 /** Compare a fresh, independently authorized read before proceeding. Order is immaterial. */
 export function recheckCourierRemittance(review: ReturnType<typeof reviewCourierRemittance>,
-  current: Scope, fresh: Selection) {
-  if (!sameScope(review, current)) unavailable();
+  current: SubmissionAdmission, fresh: Selection) {
+  if (current?.cashierOpened !== true || current.submitAuthorized !== true || !sameScope(review, current)) unavailable();
   const entries = review.lines.map(({ collectionId, declaredVnd }) => ({ collectionId, declaredVnd }));
   const checked = reviewCourierRemittance(current, fresh, entries);
   const previous = new Map(review.lines.map(line => [line.collectionId, line]));
