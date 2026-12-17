@@ -1,0 +1,267 @@
+package com.elogistic.backend.dispatch.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Archived;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.History;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.KeyState;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Target;
+import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
+import com.elogistic.backend.dispatch.internal.domain.StationHandback.Receipt;
+import com.elogistic.backend.dispatch.internal.domain.StationHandback.Received;
+import com.elogistic.backend.dispatch.internal.domain.StationHandback.Scan;
+import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** One Station operation per issued callback, on the existing V95 read and command functions. */
+final class JdbcStationHandbackJournal {
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
+    private final DataSource source;
+    private final JdbcTemplate jdbc;
+    private final BooleanSupplier enabled;
+
+    JdbcStationHandbackJournal(DataSource source, BooleanSupplier enabled) {
+        this.source = Objects.requireNonNull(source);
+        this.enabled = Objects.requireNonNull(enabled);
+        jdbc = new JdbcTemplate(source);
+        jdbc.setQueryTimeout(5);
+    }
+
+    record Evidence(Designation designation, Committed courier, List<Scan> scans) {
+        Evidence { scans = List.copyOf(scans); }
+        @Override public String toString() { return "StationHandbackEvidence[redacted]"; }
+    }
+
+    <T> T with(Object resource, OpsAccess actor, StationReceivingScope scope, Target target, UUID key,
+               Evidence facts, List<UUID> ids, Binding parcel, String digest, Function<Locked,T> work) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw unavailable();
+        try {
+            if (holder != resource || actor == null || scope == null || target == null || key == null
+                    || facts == null || facts.courier() == null || facts.designation() == null
+                    || !facts.courier().verifiedNonCod() || !facts.designation().equals(facts.courier().original())
+                    || !facts.courier().confirmed().id().equals(target.confirmationId())
+                    || !facts.designation().request().equals(target.request())
+                    || !facts.designation().station().id().equals(target.station())
+                    || facts.designation().station().version() != target.stationVersion()) throw unavailable();
+            var tx = new Physical(holder, holder.getConnection(), Thread.currentThread());
+            verify(tx);
+            actor.requireCurrent(holder);
+            scope.require(StationReceivingScope.Operation.HANDBACK_CONFIRM, target.clerk(), target.station(),
+                    target.stationVersion());
+            var command = new HashMap<String,Object>();
+            command.put("request", target.request().id());
+            command.put("requestVersion", target.request().version());
+            command.put("stationVersion", target.stationVersion());
+            command.put("confirmation", target.confirmationId());
+            command.put("shipment", facts.designation().shipmentId());
+            if (parcel == null) {
+                if (digest != null || ids == null || ids.isEmpty()) throw unavailable();
+                command.put("confirmed", true);
+                command.put("scanIds", ids.stream().map(UUID::toString).sorted().toList());
+            } else {
+                if (ids != null || digest == null || !facts.designation().shipmentId().equals(parcel.shipmentId()))
+                    throw unavailable();
+                command.put("parcel", parcel.parcelId());
+                command.put("labelSha256", digest);
+            }
+            var locked = new Locked(tx, actor, target, key, facts, Map.copyOf(command), parcel);
+            try {
+                locked.requireCurrent(resource, target, key);
+                locked.snapshot = read(locked.request);
+                T result = work.apply(locked);
+                locked.requireCurrent(resource, target, key);
+                if (locked.state() != KeyState.RECORDED) throw unavailable();
+                retain(locked.request, locked.snapshot);
+                return result;
+            } finally { locked.live = false; }
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private record Request(Physical tx, UUID clerk, UUID session, long version, UUID correlation, UUID site,
+                           String mode, String input) {
+        @Override public String toString() { return "HandbackOperation[redacted]"; }
+    }
+
+    private void retain(Request request, JsonNode expected) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                if (readOnly || !expected.equals(read(request))) throw unavailable();
+            }
+        });
+    }
+
+    private JsonNode read(Request request) {
+        verify(request.tx());
+        var raw = jdbc.queryForObject("""
+                SELECT dispatch.station_handback_read(?,?,?,'TEST',?,?,?::jsonb)::text
+                """, String.class, request.clerk(), request.session(), request.version(), request.site(),
+                request.mode(), request.input());
+        verify(request.tx());
+        if (raw == null) throw unavailable();
+        return JSON.readTree(raw);
+    }
+
+    final class Locked implements History {
+        private final Request request;
+        private final OpsAccess actor;
+        private final Target target;
+        private final UUID key;
+        private final Evidence facts;
+        private final Map<String,Object> command;
+        private final Binding parcel;
+        private JsonNode snapshot;
+        private boolean live = true;
+
+        Locked(Physical tx, OpsAccess actor, Target target, UUID key, Evidence facts,
+               Map<String,Object> command, Binding parcel) {
+            this.actor = actor;
+            this.target = target;
+            this.key = key;
+            this.facts = facts;
+            this.command = command;
+            this.parcel = parcel;
+            request = new Request(tx, target.clerk(), actor.sessionId(), actor.securityVersion(),
+                    actor.requestId(), target.station(), parcel == null ? "STATION_RECEIPT" : "SCAN_RECEIPT",
+                    JSON.writeValueAsString(Map.of("key", key, "command", command)));
+        }
+
+        @Override public void requireCurrent(Object resource, Target expected, UUID operation) {
+            if (!live || resource != request.tx().holder() || !target.equals(expected) || !key.equals(operation))
+                throw unavailable();
+            verify(request.tx());
+            actor.requireCurrent(resource);
+            if (!target.clerk().equals(actor.accountId()) || !request.session().equals(actor.sessionId())
+                    || request.version() < 1 || request.version() != actor.securityVersion()
+                    || !request.correlation().equals(actor.requestId())) throw unavailable();
+        }
+
+        KeyState state() {
+            requireCurrent(request.tx().holder(), target, key);
+            if (snapshot == null || !snapshot.isObject()) throw unavailable();
+            if (snapshot.propertyNames().equals(Set.of("state", "observedAt"))
+                    && "VERIFIED_UNUSED".equals(snapshot.get("state").asString())) return KeyState.VERIFIED_UNUSED;
+            exact(snapshot, "state", "result");
+            if (!"RECORDED".equals(snapshot.get("state").asString())) throw unavailable();
+            return KeyState.RECORDED;
+        }
+
+        Instant observedAt() {
+            if (state() != KeyState.VERIFIED_UNUSED) throw unavailable();
+            return Instant.parse(snapshot.get("observedAt").asString());
+        }
+
+        @Override public Archived original(UUID operation) {
+            if (!key.equals(operation) || parcel != null || state() != KeyState.RECORDED) throw unavailable();
+            return new Archived(facts.designation(), facts.courier(), facts.scans(),
+                    decode(snapshot, key, target.clerk(), facts.courier()));
+        }
+
+        Scan scan(UUID operation) {
+            if (!key.equals(operation) || parcel == null || state() != KeyState.RECORDED) throw unavailable();
+            var row = snapshot.get("result");
+            exact(row, "id", "scannedAt");
+            return new Scan(uuid(row,"id"), target.confirmationId(), target.station(), target.clerk(), parcel,
+                    Instant.parse(row.get("scannedAt").asString()), (String) command.get("labelSha256"));
+        }
+
+        void record(UUID scanId) {
+            if ((parcel == null) != (scanId == null) || state() != KeyState.VERIFIED_UNUSED) throw unavailable();
+            var payload = new HashMap<>(command);
+            if (scanId != null) payload.put("scan", scanId);
+            var raw = jdbc.queryForObject("""
+                    SELECT dispatch.station_handback_command(?,?,?,?,'TEST',?,?,?,?::jsonb)::text
+                    """, String.class, request.clerk(), request.session(), request.version(), request.correlation(),
+                    target.station(), key, parcel == null ? "HANDBACK_CONFIRM" : "HANDBACK_SCAN",
+                    JSON.writeValueAsString(payload));
+            requireCurrent(request.tx().holder(), target, key);
+            if (raw == null) throw unavailable();
+            var response = JSON.readTree(raw);
+            exact(response, "entry", "replayed");
+            if (!response.get("replayed").isBoolean() || response.get("replayed").asBoolean()) throw unavailable();
+            snapshot = read(request);
+            if (state() != KeyState.RECORDED || !response.get("entry").equals(snapshot.get("result")))
+                throw unavailable();
+        }
+    }
+
+
+    private record Physical(ConnectionHolder holder, Connection connection, Thread thread) {}
+
+    private void verify(Physical tx) {
+        try {
+            if (!enabled.getAsBoolean() || tx.thread() != Thread.currentThread() || tx.holder().isRollbackOnly()
+                    || TransactionSynchronizationManager.getResource(source) != tx.holder()
+                    || !TransactionSynchronizationManager.isSynchronizationActive()
+                    || !TransactionSynchronizationManager.isActualTransactionActive()
+                    || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                    || tx.connection() != tx.holder().getConnection() || tx.connection().getAutoCommit()
+                    || tx.connection().isReadOnly()
+                    || tx.connection().getTransactionIsolation() != Connection.TRANSACTION_READ_COMMITTED)
+                throw unavailable();
+        } catch (SQLException failure) { throw unavailable(); }
+    }
+
+    private static Receipt decode(JsonNode reply, UUID key, UUID clerk, Committed courier) {
+        exact(reply, "state", "result");
+        if (!"RECORDED".equals(reply.get("state").asString())) throw unavailable();
+        var row = reply.get("result");
+        exact(row, "id", "movement", "confirmedAt", "items");
+        var designation = courier.original();
+        var items = row.get("items");
+        if (!items.isArray() || items.size() != designation.items().size()) throw unavailable();
+        var received = new ArrayList<Received>();
+        for (var item : items) {
+            exact(item, "scan", "parcel", "before", "after");
+            var binding = new Binding(uuid(item, "parcel"), designation.shipmentId());
+            received.add(new Received(uuid(item, "scan"), binding, version(item.get("before")), version(item.get("after"))));
+        }
+        var at = Instant.parse(row.get("confirmedAt").asString());
+        if (at.getNano() % 1000 != 0) throw unavailable();
+        return new Receipt(uuid(row, "id"), key, uuid(row, "movement"), clerk, courier.confirmed(), at, received);
+    }
+
+    private static long version(JsonNode value) {
+        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.asLong() < 1) throw unavailable();
+        return value.asLong();
+    }
+
+    private static UUID uuid(JsonNode row, String field) {
+        var raw = row.get(field).asString();
+        var id = UUID.fromString(raw);
+        if (!id.toString().equals(raw)) throw unavailable();
+        return id;
+    }
+
+    private static void exact(JsonNode row, String... fields) {
+        if (row == null || !row.isObject() || !row.propertyNames().equals(Set.of(fields))) throw unavailable();
+    }
+
+    private static IllegalStateException unavailable() {
+        return new IllegalStateException("HANDBACK_RECEIPT_UNAVAILABLE");
+    }
+}

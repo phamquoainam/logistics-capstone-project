@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -70,6 +71,20 @@ public interface HandbackRequestReads {
         public Unavailable { Objects.requireNonNull(reason); }
     }
 
+    /**
+     * Internal recovery of an existing Courier confirmation only. The issuing workflow
+     * binds the V95 receipt, original key, actor, exact Station and non-COD scope to
+     * this transaction and retains private authorization checks until commit.
+     */
+    interface ReceiptAccess {
+        void requireRecorded(Object resource, UUID operationKey, Designation expected);
+    }
+
+    interface History {
+        /** Match independently persisted V93 facts. Never a Current, scan or write proof. */
+        Designation original(ReceiptAccess access, UUID operationKey, Designation expected);
+    }
+
     interface Access {
         /** Issued operation, identity, site and exact request scope on this transaction. */
         void requireCurrent(Object resource, Revision request);
@@ -81,7 +96,50 @@ public interface HandbackRequestReads {
         }
     }
 
+    /**
+     * Only valid inside the current request callback. Orders verified terminal NONE, no successful
+     * attempt or accepted POD and the exact retained first approval where required. Dispatch must
+     * still match its successor assignment, physical holder and original Operations release receipt.
+     */
+    record Undelivered(AttemptEvidence current, Optional<AttemptEvidence> approval) {
+        public Undelivered {
+            Objects.requireNonNull(current);
+            Objects.requireNonNull(approval);
+            var failed = current.failure();
+            if (!(failed.disposition() instanceof FailedDeliveryReads.NoDecision)
+                    || failed.source().maxAttempts() != 2
+                    || (failed.confirmedAttempts() == 2) != approval.isPresent())
+                throw new IllegalArgumentException("HANDBACK_ATTEMPT_MISMATCH");
+            if (approval.isPresent()) {
+                var initial = approval.get();
+                var first = initial.failure();
+                var original = first.release();
+                var effective = failed.release();
+                if (first.confirmedAttempts() != 1 || first.source().maxAttempts() != 2
+                        || !(first.disposition() instanceof FailedDeliveryReads.Decision decision)
+                        || decision.kind() != FailedDeliveryReads.Kind.REATTEMPT_APPROVED
+                        || decision.reference().version() != first.source().history().version()
+                        || !first.source().policy().equals(failed.source().policy())
+                        || !first.source().history().id().equals(failed.source().history().id())
+                        || first.source().history().version() != 3 || failed.source().history().version() != 5
+                        || first.attempt().id().equals(failed.attempt().id())
+                        || !original.binding().equals(effective.binding())
+                        || !original.courierId().equals(effective.courierId())
+                        || !original.movementId().equals(effective.movementId())
+                        || original.custodyVersion() != effective.custodyVersion()
+                        || original.assignment().id().equals(effective.assignment().id())
+                        || initial.failedAt().isAfter(current.failedAt()))
+                    throw new IllegalArgumentException("HANDBACK_APPROVAL_MISMATCH");
+            }
+        }
+        @Override public String toString() { return "Undelivered[redacted]"; }
+    }
+
     interface View {
+        /** No fallback to a missing receipt, a current failed attempt alone or a caller-supplied approval. */
+        default Undelivered requireUndelivered(Object resource, Item expected) {
+            throw new IllegalStateException("HANDBACK_PROOF_UNAVAILABLE");
+        }
         Result result();
         void requireCurrent(Object resource);
         /** Match one original label. Does not record a scan, disclose a label or change custody. */

@@ -17,14 +17,14 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /** BC-077. Stage one verified label in the caller's transaction. Only confirm can move a parcel. */
-final class StationHandbackScans {
+public final class StationHandbackScans {
     private StationHandbackScans() {}
 
-    record Recorded(Target target, UUID key, Scan scan) {
+    public record Recorded(Target target, UUID key, Scan scan) {
         @Override public String toString() { return "RecordedHandbackScan[redacted]"; }
     }
 
-    interface Store extends CourierSource {
+    public interface Store extends CourierSource {
         /** Bind the scan operation, actor, request and connection. Retain private checks through commit. */
         void requireCurrent(Object resource, Target target, UUID key);
         KeyState lockScanKey(Target target, UUID key);
@@ -36,7 +36,7 @@ final class StationHandbackScans {
     }
 
     /** Publish only the opaque scan ID after commit. A retry verifies the original payload under current rights. */
-    static UUID register(StationReceivingScope scope, Target target, UUID key, Binding expected, String label,
+    public static UUID register(StationReceivingScope scope, Target target, UUID key, Binding expected, String label,
                          Store store, HandbackRequestReads requests, HandbackRequestReads.Access admission,
                          FailedDeliveryReads orders, FailedDeliveryReads.Access access, Object resource) {
         if (scope == null || target == null || target.request() == null || !valid(target.confirmationId())
@@ -89,7 +89,7 @@ final class StationHandbackScans {
         return id != null && !id.equals(new UUID(0, 0));
     }
 
-    private static String digest(String label) {
+    public static String digest(String label) {
         if (!StandardCharsets.UTF_8.newEncoder().canEncode(label)) throw unavailable();
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")

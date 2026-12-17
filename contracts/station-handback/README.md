@@ -447,4 +447,39 @@ Log SHA-256 `DC901469ABBC7974DB598874EEA3771562C7B3CA4EFCAF2A4CCC1989F04F3D16`.
 The launcher used isolated Identity test admission and explicit test inputs.
 Station writes used the PostgreSQL fixtures. Production composition, an
 end-to-end Station command adapter, restart recovery, HTTP, Web, Android and
-shared acceptance remain unverified.
+shared acceptance remain unverified in that run.
+
+### Admitted Station commands
+
+Use [JdbcStationHandbackCommands](../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcStationHandbackCommands.java)
+inside the same live Identity and Network scope as receipt lookup. Pass the
+DataSource of that transaction, a disabled-by-default gate and one Orders
+provider implementing both HandbackRequestReads and FailedDeliveryReads.
+The joined test uses JdbcFailedDelivery from #201 `d3f7c165`. A provider
+without requireUndelivered cannot authorize a new scan or confirmation.
+
+The issuer supplies the committed Courier proof, previous committed scans
+and the original Release proof for each reattempt. Never bind Evidence
+from a client. For a scan supply one binding and its physical label. Keep
+the original operation key, binding and digest for recovery. For confirmation
+supply the exact scan IDs and explicit consent. These operations share the
+V95.5 and V95.6 transaction checks. Only VERIFIED_UNUSED enters the current
+Orders, assignment and custody checks. RECORDED reuses the original result.
+On lost response call recoverScan or recover in a fresh authorized transaction.
+Neither lookup submits a command. Publish only after commit.
+
+[PG18 cases](../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/StationHandbackCommandPostgresCases.java)
+ran on the same Business journey described above, replacing the Station SQL
+fixture writes with admitted application commands. Crossed labels, missing
+parcels, absent consent and switching off the gate before commit all failed.
+Both parcels stayed with the Courier through rollback. A retry with the
+original key moved both in one transaction. Reversed selection returned
+the original receipt. Another confirmation key failed. Both actors recovered
+after movement and lost access after revocation. Two Station grants and one
+Courier grant were revoked. The private PG18 cluster stopped.
+Business log SHA-256 `E2CDB529569D671528A88A9CBDBE63CD9281CDDBF6E059BDC936492C2E0C1859`.
+
+The test retains independently committed observations across transactions.
+[Station history after restart](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7805496295)
+still needs an Orders history proof for the clerk. No new migration, grant,
+bean, HTTP route, shared activation or Web/Android acceptance.
