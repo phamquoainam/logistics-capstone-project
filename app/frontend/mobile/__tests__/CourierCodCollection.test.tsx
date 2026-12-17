@@ -644,13 +644,16 @@ describe('released shipment collection mode', () => {
   const mode = { ...selected, mode: 'COD' };
   const confirm = 'Xác nhận giao hàng và thu hộ';
 
-  function setup() {
+  function setup(failureRouting = false, refresh = false) {
     const { fetchImpl, response, amount, lookup, snapshot, get, collect } = mobileCod();
     const origin = lookup.origin;
-    const api = createCourierNativeApiClient({ baseUrl: origin, collectionRouting: true, fetchImpl: fetchImpl as typeof fetch });
+    const api = createCourierNativeApiClient({ baseUrl: origin, collectionRouting: true, failureRouting, fetchImpl: fetchImpl as typeof fetch });
     const assignments = new CourierDeliveryAssignmentService(api, {
       getSnapshot: () => snapshot, subscribe: () => () => {},
-      runAuthenticated: async <T,>(request: (token: string) => Promise<T>) => request('native'),
+      runAuthenticated: async <T,>(request: (token: string) => Promise<T>) => {
+        try { return await request('native'); }
+        catch (error) { if (!refresh) throw error; return request('refreshed'); }
+      },
     }, courierCodJournal);
     const status = (body: unknown = mode, code = 200, cache = 'no-store') =>
       ({ ...response(code, cache, body), url: origin + modePath } as Response);
@@ -690,6 +693,128 @@ describe('released shipment collection mode', () => {
     expect(releases.detail).not.toHaveBeenCalled();
     expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
     expect(ui.queryByLabelText(field)).toBeNull();
+  });
+
+  const failurePath = '/api/v1/courier/delivery-assignments/' + assignment.id + '/parcels/' + binding.parcelId + '/failures';
+  const reported = { attemptId: id(95), recordedAt: collectedAt };
+  const observation = { reason: 'REFUSED', outcome: 'RECIPIENT_REFUSED', site: 'NOT_VERIFIED' } as const;
+  const report = { key, observation, confirmed: true } as const;
+  async function reviewFailure() {
+    const f = setup(true);
+    f.reads.mockResolvedValue({ ...details[0], acceptedPodId: null });
+    f.fetchImpl.mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' }));
+    const ui = await render(f.panel);
+    await fireEvent.press(await ui.findByText('Không giao được kiện'));
+    for (const name of ['Người nhận từ chối nhận hàng', 'Người nhận xác nhận từ chối', 'Chưa kiểm tra tại chỗ'])
+      await fireEvent.press(ui.getByRole('radio', { name }));
+    await fireEvent.press(ui.getByRole('checkbox'));
+    await fireEvent.press(ui.getByText('Kiểm tra trước khi gửi'));
+    expect(f.fetchImpl).toHaveBeenCalledTimes(1);
+    return { ...f, ui, confirm: ui.getByText('Xác nhận giao thất bại') };
+  }
+
+  it('retires the final failure action on Android blur without recording or resuming a write', async () => {
+    const listeners = jest.mocked(AppState.addEventListener);
+    listeners.mockClear();
+    const f = await reviewFailure();
+    const press = f.ui.getByRole('button', { name: 'Xác nhận giao thất bại' }).props.onClick;
+    const event = (type: 'blur' | 'focus') => listeners.mock.calls.filter(([name]) => name === type);
+    await act(() => { event('blur').forEach(([, callback]) => callback('active')); });
+    await act(() => { event('focus').forEach(([, callback]) => callback('active')); press(); });
+    expect(f.ui.queryByText('Xác nhận giao thất bại')).toBeNull();
+    expect(f.fetchImpl).toHaveBeenCalledTimes(1);
+    expect(f.assignments.failureStatus(load, selected)).toBeNull();
+  });
+
+  it('rejects a stale binding and keeps a matched attempt closed in this session', async () => {
+    const { assignments, fetchImpl, status, origin, response } = setup(true);
+    for (const ref of [{ ...selected, assignmentVersion: 4 }, { ...selected, shipmentId: id(123) },
+      { ...selected, parcelId: id(125) }]) {
+      await expect(assignments.submitFailure(load, ref, report, () => true)).rejects.toBeDefined();
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+    fetchImpl.mockResolvedValueOnce(status({ ...mode, mode: 'NON_COD' }))
+      .mockResolvedValueOnce({ ...response(200, 'no-store', reported), url: origin + failurePath } as Response);
+    const first = assignments.submitFailure(load, selected, report, () => true);
+    await expect(assignments.submitFailure(load, selected, report, () => true)).rejects.toBeDefined();
+    await expect(first).resolves.toEqual(reported);
+    await expect(assignments.submitFailure(load, selected, report, () => true)).rejects.toBeDefined();
+    await expect(assignments.submitFailure(load, selected, 'receipt', () => true)).rejects.toBeDefined();
+    expect(assignments.failureStatus(load, selected)).toEqual(reported);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides the operation by default and whenever the selected parcel already has a POD', async () => {
+    for (const enabled of [false, true]) {
+      const f = setup(enabled);
+      if (!enabled) f.reads.mockResolvedValue({ ...details[0], acceptedPodId: null });
+      f.fetchImpl.mockResolvedValueOnce(f.status({ ...mode, mode: 'NON_COD' }));
+      const ui = await render(f.panel);
+      await ui.findByText(load.labels[0].barcode);
+      expect(ui.queryByText('Không giao được kiện')).toBeNull();
+      expect(f.assignments.routesFailures).toBe(enabled);
+      await ui.unmount();
+    }
+  });
+
+  it('sends one observed failure then only checks the exact receipt after losing the response', async () => {
+    const { ui, origin, status, fetchImpl, confirm: send, response } = await reviewFailure();
+    fetchImpl.mockResolvedValueOnce(status({ ...mode, mode: 'NON_COD' })).mockRejectedValueOnce(new Error('lost'));
+    await fireEvent.press(send);
+    expect(ui.queryByText('Xác nhận giao thất bại')).toBeNull();
+    const [path, original] = fetchImpl.mock.calls[2];
+    expect(path).toBe(origin + failurePath);
+    expect(original).toMatchObject({ method: 'POST', credentials: 'omit', redirect: 'error',
+      headers: { 'If-Match': '"3"', 'Idempotency-Key': expect.any(String) } });
+    expect(JSON.parse(String(original.body))).toEqual({ siteId, shipmentId, completionVersion: 1, reason: 'REFUSED',
+      contactOutcome: 'RECIPIENT_REFUSED', siteVerification: 'NOT_VERIFIED', confirmed: true });
+    fetchImpl.mockResolvedValueOnce({ ...response(200, 'no-store', reported), url: path + '/receipt' } as Response);
+    await fireEvent.press(await ui.findByText('Tra biên nhận'));
+    expect(fetchImpl.mock.calls[3]).toEqual([path + '/receipt', original]);
+    expect(await ui.findByText('Đã ghi nhận lần giao thất bại')).toBeOnTheScreen();
+    expect(ui.getByText('Mã lần giao ' + reported.attemptId)).toBeOnTheScreen();
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(mockKeys.size).toBe(0);
+  });
+
+  it('never transmits an observation when mode changed to COD after review', async () => {
+    const f = await reviewFailure();
+    f.fetchImpl.mockResolvedValueOnce(f.status());
+    await fireEvent.press(f.confirm);
+    expect(f.fetchImpl.mock.calls.every(([, init]) => init.method === 'GET')).toBe(true);
+    expect(f.assignments.failureStatus(load, selected)).toBeNull();
+  });
+
+  it('prevents the authenticated refresh callback from repeating a transmitted failure', async () => {
+    const { assignments, fetchImpl, status, response, origin } = setup(true, true);
+    fetchImpl.mockResolvedValueOnce(status({ ...mode, mode: 'NON_COD' }))
+      .mockResolvedValueOnce({ ...response(401), url: origin + failurePath } as Response);
+    await expect(assignments.submitFailure(load, selected, report, () => true)).rejects.toBeDefined();
+    expect(assignments.failureStatus(load, selected)).toBe('unknown');
+    await expect(assignments.submitFailure(load, selected, report, () => true)).rejects.toBeDefined();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a receipt-only operation on denial, wrong origin, private fields or unexpected timestamps', async () => {
+    const { assignments, fetchImpl, status, response, origin } = setup(true);
+    const receipt = () => assignments.submitFailure(load, selected, 'receipt', () => true);
+    await expect(receipt()).rejects.toBeDefined();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    fetchImpl.mockResolvedValueOnce(status({ ...mode, mode: 'NON_COD' })).mockRejectedValueOnce(new Error('lost'));
+    await expect(assignments.submitFailure(load, selected, report, () => true)).rejects.toBeDefined();
+    const url = origin + failurePath + '/receipt';
+    for (const result of [
+      { ...response(200, 'no-store', reported), url: origin + '/other' },
+      { ...response(403), url }, { ...response(404), url }, { ...response(200, 'public', reported), url },
+      { ...response(200, 'no-store', { ...reported, key }), url },
+      { ...response(200, 'no-store', { ...reported, attemptId: key }), url },
+      { ...response(200, 'no-store', { ...reported, recordedAt: '2026-02-31T09:00:00Z' }), url },
+    ]) {
+      fetchImpl.mockResolvedValueOnce(result as Response);
+      await expect(receipt()).rejects.toBeDefined();
+      expect(assignments.failureStatus(load, selected)).toBe('unknown');
+    }
+    expect(fetchImpl.mock.calls.slice(2).every(([path]) => path === url)).toBe(true);
   });
 
   it('keeps single-parcel confirmation only for a positive non-COD result', async () => {

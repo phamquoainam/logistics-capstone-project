@@ -10,6 +10,7 @@ import type { CourierDeliveryItem, CourierDeliveryLoad } from './courierDelivery
 import type { CourierCompletionDetail } from './courierDeliveryCompletion';
 import { parseCourierCodDetail, type CourierCodLookup } from './courierCodCollection';
 import type { CodReviewSource } from './CourierCodReview';
+import { CourierFailureReview } from './CourierFailureReview';
 import { CourierDeliveryCompletionPanel } from './CourierDeliveryCompletionPanel';
 
 interface Props {
@@ -150,6 +151,10 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     }
   }
 
+  if (stage.kind === 'nonCod' && assignments.routesFailures) {
+    return <CourierFailureReview key={[load.assignment.id, load.assignment.version, binding.shipmentId, binding.parcelId].join('/')}
+      assignments={assignments} service={service} load={load} binding={binding} onClose={onClose} revealPod={revealPod} />;
+  }
   if (stage.kind === 'nonCod' || stage.kind === 'photos') {
     return <>
       {stage.kind === 'photos' && <Text style={styles.text} accessibilityLiveRegion="polite">

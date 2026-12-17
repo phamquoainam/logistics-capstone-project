@@ -2,6 +2,8 @@ import { CourierApiError, type CourierCodQuery, type CourierNativeApiClient } fr
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import type { CourierDeliveryLoad, CourierDeliveryPage } from './courierDeliveryAssignments';
 import { matchesCodDetail, originalCodRequest, parseCourierCodDetail, type CourierCodLookup } from './courierCodCollection';
+import type { FailureObservation } from './courierFailureObservation';
+import { failureEnvelope, type FailureCommand, type FailureResult } from './courierFailureReport';
 import type { CodPartition, CodReceiptStore } from './courierCodReceiptStore';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
@@ -25,10 +27,10 @@ export class CourierDeliveryAssignmentService {
     this.currentScope = scope(this.session.getSnapshot());
     this.unsubscribe = this.session.subscribe(snapshot => {
       const next = scope(snapshot);
-      if (next !== this.currentScope) { this.currentScope = next; this.generation++; }
+      if (next !== this.currentScope) { this.currentScope = next; this.generation++; this.failures.clear(); }
     });
   }
-  dispose(): void { this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
+  dispose(): void { this.failures.clear(); this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
   private async read<T>(request: (token: string) => Promise<T>, owners: (value: T) => { courierId: string; siteId: string }[]): Promise<T> {
     this.watch();
     const initial = this.session.getSnapshot();
@@ -78,6 +80,69 @@ export class CourierDeliveryAssignmentService {
       requireCurrent();
       return operation(token, requireCurrent);
     }, () => [{ courierId, siteId }]);
+  }
+
+  // Session memory only. Neither an uncertain failure nor a matched one may become a second report.
+  private readonly failures = new Map<string, FailureCommand | FailureResult>();
+  private readonly checking = new Set<string>();
+
+  private failureScope(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
+    const { courierId, siteId, id, version, items } = load.assignment;
+    const { origin } = this.api;
+    if (!this.api.courierFailure || !this.api.getCourierCollectionMode || !origin || id !== selected.assignmentId
+      || version !== selected.assignmentVersion || !items.some(({ binding }) =>
+        binding.shipmentId === selected.shipmentId && binding.parcelId === selected.parcelId))
+      throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });
+    const current = this.codGuard(courierId, siteId);
+    current();
+    return { current, courierId, siteId, origin,
+      slot: JSON.stringify([origin, courierId, siteId, id, version, selected.shipmentId, selected.parcelId]) };
+  }
+
+  get routesFailures() { return !!this.api.courierFailure && this.routesCollections; }
+
+  failureStatus(load: CourierDeliveryLoad, selected: CourierCodQuery['selected']) {
+    const { slot } = this.failureScope(load, selected);
+    const saved = this.failures.get(slot);
+    return !saved ? null : 'attemptId' in saved ? saved : 'unknown' as const;
+  }
+
+  async submitFailure(load: CourierDeliveryLoad, selected: CourierCodQuery['selected'],
+    input: { observation: FailureObservation; key: string; confirmed: true } | 'receipt', active: () => boolean) {
+    const { current, courierId, siteId, origin, slot } = this.failureScope(load, selected);
+    const saved = this.failures.get(slot);
+    if (this.checking.has(slot) || (input === 'receipt' ? !saved || 'attemptId' in saved : !!saved))
+      throw new CourierApiError({ status: 409, code: 'FAILURE_RECEIPT_REQUIRED' });
+    const original: FailureCommand = input === 'receipt' ? saved as FailureCommand : Object.freeze({
+      courierId, siteId, origin, selected: Object.freeze({ ...selected }), key: input.key,
+      observation: Object.freeze({ ...input.observation }), confirmed: input.confirmed,
+    });
+    failureEnvelope(original);
+    let sent = false;
+    const ensureActive = () => {
+      current();
+      if (!active() || sent) throw new CourierApiError({ status: 409, code: 'FAILURE_CONTEXT_CHANGED' });
+    };
+    this.checking.add(slot);
+    try {
+      const result = await this.read(async token => {
+        // A refreshed session may re-enter this callback after 401. Never transmit twice.
+        ensureActive();
+        if (input !== 'receipt') {
+          const mode = await this.api.getCourierCollectionMode!(token, original.selected);
+          ensureActive();
+          if (mode !== 'NON_COD') throw new CourierApiError({ status: 403, code: 'FAILURE_CONTEXT_CHANGED' });
+          this.failures.set(slot, original);
+        }
+        sent = true;
+        return this.api.courierFailure!(token, original, input === 'receipt' ? 'receipt' : 'report');
+      }, () => [{ courierId, siteId }]);
+      current();
+      this.failures.set(slot, result);
+      return result;
+    } finally {
+      this.checking.delete(slot);
+    }
   }
 
   get routesCollections() { return !!this.api.getCourierCollectionMode; }

@@ -42,6 +42,25 @@ after commit. Never use the internal receipt UUID as the attempt ID.
 A conflict, unavailable source or unverified lookup leaves the outcome
 unresolved. No failure response establishes permission to issue a new command.
 
+### Android failure review in the active session
+
+The debug app needs both `EXPO_PUBLIC_COURIER_COLLECTION_MODE=1` and
+`EXPO_PUBLIC_COURIER_FAILURE=1` on Android. Both stay off by default.
+Open the parcel through its current assignment. The client requires an
+explicit NON_COD mode for the exact selection, then a fresh parcel with
+no completion, accepted POD or pending photo operation. The form uses
+the six approved reason codes. Orders remains authoritative for the
+evidence, eligibility, idempotency and the recorded result.
+
+A final press rechecks the mode. A single transmission is permitted,
+including across session refresh callbacks. An uncertain response keeps
+only an in-memory original for this authenticated scope. The Courier
+chooses **Tra biên nhận** to check that command. The app never retries
+the write, uses the COD journal, queues a failure offline or moves custody.
+A change of authenticated scope, disposal or process termination loses
+the in-memory original. After that point this increment cannot recover
+the key. Do not report another physical attempt based on a missing reply.
+
 ## CUR-07 reattempt storage for isolated tests
 
 [V94](../../app/backend/src/test/resources/reattempt-migration/V94__delivery_reattempt_link.sql)

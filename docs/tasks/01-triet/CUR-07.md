@@ -436,6 +436,31 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Xác nhận trên Mobile và tra lại trong phiên
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Cấu hình Android](../../../contracts/delivery-assignments/README.md#android-failure-review-in-the-active-session)
+· [API 3e0d3a92 và PG18](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7807935245).
+Chỉ mở bản nháp sau khi xác định kiện non-COD. Kiểm lại trước khi gửi.
+Nếu mất phản hồi, Courier chỉ có thể tra lại đúng lệnh. Màn hình hiện
+mã lần giao và thời điểm sau xác nhận của máy chủ. Bản gốc chỉ còn
+trong bộ nhớ phiên. Chưa thể tra theo khóa sau khi tắt hẳn ứng dụng.
+
+TypeScript, ESLint và Jest 530/530 qua trên 21 bộ. Bảy ca mới kiểm tra
+mất phản hồi, mở lại sau mất tiêu điểm, trùng lệnh, sai kiện, đổi sang
+COD, làm mới phiên sau 401 và từ chối biên nhận không hợp lệ. Kiểm tra
+thêm việc ẩn biểu mẫu khi đã có POD hoặc chưa bật tính năng.
+SHA-256 của log Jest và gói Hermes Android debug xuất ngoại tuyến
+`006DF18D1629736C95FEFCBA139CE1658C2F55E75C2E21F983238CF9E47B634B`
+và `1BB51FECEDDB52C8306F7DDB103EF490AEE2DA31E12184A7DE6F49441C93C1E0`.
+Lượt này chưa cài APK hoặc gọi API trên thiết bị.
+
+[Hoàng kiểm Station](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7808025657)
+trên lô Business riêng, Dispatch `cc76c073`, Orders `31e6367d`, Station
+`8a5842ed` và V95.9. Hai kiện về trạm trong một movement. Kiện thứ hai
+dùng đầu vào thử, chưa qua hai POST. Còn nghiệm thu chung qua HTTPS,
+Android và Web trên cùng lô.
+
 ### Báo thất bại từ phân công đang giữ
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)

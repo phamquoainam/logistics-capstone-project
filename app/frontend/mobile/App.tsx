@@ -75,6 +75,7 @@ function CourierApplication({
     () => api ?? createCourierNativeApiClient({
       baseUrl: baseUrl ?? DEFAULT_BASE_URL,
       collectionRouting: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_COLLECTION_MODE === '1',
+      failureRouting: __DEV__ && Platform.OS === 'android' && process.env.EXPO_PUBLIC_COURIER_FAILURE === '1',
       handoverRoutingV2: process.env.EXPO_PUBLIC_COURIER_HANDOVER_ROUTING_V2 === '1',
       transportRoutingV2: process.env.EXPO_PUBLIC_COURIER_TRANSPORT_ROUTING_V2 === '1',
     }),
