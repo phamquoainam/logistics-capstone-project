@@ -1,0 +1,46 @@
+{
+  "format_version": 2,
+  "namespace": "argopost-network-v2",
+  "mode": "PLAN_ONLY",
+  "batches": {
+    "compare": [
+      "NET-0087",
+      "NET-0088",
+      "NET-0089",
+      "NET-0090",
+      "NET-0208",
+      "NET-0214"
+    ],
+    "topology": [
+      "NET-0002",
+      "NET-0032",
+      "NET-0088",
+      "NET-0192"
+    ],
+    "walkthrough": [
+      "NET-0064",
+      "NET-0083",
+      "NET-0093",
+      "NET-0065",
+      "NET-0059",
+      "NET-0081",
+      "NET-0055",
+      "NET-0282",
+      "NET-0274",
+      "NET-0286",
+      "NET-0278",
+      "NET-0069",
+      "NET-0060",
+      "NET-0071",
+      "NET-0056",
+      "NET-0077"
+    ],
+    "shop-a-cod": [
+      "NET-0310",
+      "NET-0302",
+      "NET-0294",
+      "NET-0306",
+      "NET-0298"
+    ]
+  }
+}

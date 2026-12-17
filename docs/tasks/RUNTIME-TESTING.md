@@ -1,5 +1,12 @@
 # Runtime Testing — Docker Compose + Web/Mobile + PostgreSQL
 
+Với [M5–M6 v1.0](README.md#release-v1), ghi riêng kết quả từng ca đang áp dụng và
+kiểm tra từ chối còn giữ của luồng hoãn. Mỗi hành trình dùng cùng target, cohort,
+IDs, nguồn và revision tương thích. Chia sẻ bằng chứng giữa ba thành viên. Không
+ghép dữ liệu khác DB hay suy kết quả từ seed. Kiểm mất phản hồi, restart, replay,
+thu hồi và sai phiên bản trên các thao tác liên quan. M6-05/06 vẫn cần restore,
+regression, sáu portal và [các kiểm chứng độc lập](../quality/traceability.md#academic-v1).
+
 **Mỗi task phải chạy runtime thật trước DONE.** Đây là hướng dẫn chung, tránh lặp trong 48 đặc tả. Baseline đã đối chiếu tại developbbfce11; [compose.yaml](../../compose.yaml) có web, backend, postgres, migrate, material, bind-local, bind-admin, mail, scanner. Default Web HTTPSlocalhost5443, Mailpit loopback8025; backend dùng identity,customer,postgres. Không có automatic business/staff accounts; dùng scripts/bootstrap có sẵn theo role được phép, không ghi credential vào docs.
 
 ## 1. Chuẩn bị
@@ -62,7 +69,9 @@ Fixture được phép cho scoped tests, không chứng minh genuine producer/fu
 - Mobile: [package.json](../../app/frontend/mobile/package.json) có lint/typecheck/test
   và build:android:bundle; emulator/thiết bị và Courier Backend thật vẫn cần khi scope yêu cầu.
 - Backend: [run-backend.sh](../../scripts/ci/run-backend.sh) dùng Java21/Maven3.10.0,
-  fresh owned Maven home và clean verify. ZIP/checksum lấy từ [wrapper properties](../../app/backend/.mvn/wrapper/maven-wrapper.properties); Bash cần `unzip` để giữ ZIP/checksum binding (minimal JDK builder cài prerequisite này), Windows dùng `mvnw.cmd`. Targeted test phải thực chạy, không được
+  fresh owned Maven home và clean verify. Chỉ tái dùng POM/JAR công khai theo
+  [danh mục SHA-256 và quy tắc chạy sạch](../quality/ci-verification.md#verified-public-dependencies-owner-decision-2026-12-16).
+  Chạy riêng bằng workflow_dispatch để kiểm chứng từ kho rỗng. ZIP/checksum lấy từ [wrapper properties](../../app/backend/.mvn/wrapper/maven-wrapper.properties); Bash cần `unzip` để giữ ZIP/checksum binding (minimal JDK builder cài prerequisite này), Windows dùng `mvnw.cmd`. Targeted test phải thực chạy, không được
   coi0tests hoặc skip do thiếu profile là PASS. Task-C/PG18 cần isolated credentials,
   container policy/lifecycle/cleanup như scripts hiện có, không dùng DB developer tùy ý.
 - [Backend workflow](../../.github/workflows/backend-verification.yml): Architecture,

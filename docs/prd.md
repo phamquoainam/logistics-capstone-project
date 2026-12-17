@@ -1,3 +1,7 @@
+**ArgoPost v1.0** áp dụng [quyết định phạm vi ngày 17/12/2026](tasks/README.md#release-v1)
+và [các điều kiện học thuật](quality/traceability.md#academic-v1). Mục tiêu V3 đầy đủ
+và các yêu cầu ngoài lần phát hành này tiếp tục được lưu để truy vết.
+
 > **Canonical V3 target:** [Roadmap](implementation/roadmap-v3.md). Giữ accepted/runtime baseline; các mục REPORT/legacy bên dưới là lịch sử, không dùng để loại target FULL hoặc suy acceptance.
 
 # Product Requirements Document — E-Logistics Prototype

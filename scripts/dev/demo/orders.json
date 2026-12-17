@@ -1,0 +1,1475 @@
+{
+  "format_version": 1,
+  "mode": "PLAN_ONLY",
+  "profiles": {
+    "small": 8,
+    "standard": 16,
+    "showcase": 48
+  },
+  "orders": [
+    {
+      "reference": "APD-001",
+      "scenario": "PERSONAL_LABEL",
+      "actor": "bao",
+      "context": "PERSONAL",
+      "recipient_relation": "linh",
+      "recipient_display": "Hà Khánh Linh",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Sổ tay bìa vải",
+          "weight_g": 350,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-002",
+      "scenario": "A_DROP",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Anh Thư",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ khăn cotton",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Túi đựng phụ kiện",
+          "weight_g": 350,
+          "dimensions_cm": [
+            23,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-003",
+      "scenario": "B_PICKUP",
+      "actor": "operator-b",
+      "context": "B1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Minh Hằng",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "PICKUP",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Túi đựng phụ kiện",
+          "weight_g": 950,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Giấy gói quà",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            24,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-004",
+      "scenario": "A_COD",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Trung Kiên",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 425000,
+      "parcels": [
+        {
+          "description": "Giấy gói quà",
+          "weight_g": 850,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Áo thun",
+          "weight_g": 950,
+          "dimensions_cm": [
+            22,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-005",
+      "scenario": "A2_SCOPE",
+      "actor": "operator-a2",
+      "context": "A2",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Việt Hà",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Áo thun",
+          "weight_g": 750,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-006",
+      "scenario": "PERSONAL_DELIVERY",
+      "actor": "linh",
+      "context": "PERSONAL",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Hải Yến",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Túi vải canvas",
+          "weight_g": 650,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-007",
+      "scenario": "A_SUPPORT",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Thùy Dương",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ thiệp giấy",
+          "weight_g": 550,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-008",
+      "scenario": "B_TRANSIT",
+      "actor": "operator-b",
+      "context": "B1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Khánh Ngân",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Vỏ gối cotton",
+          "weight_g": 450,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Sổ tay bìa vải",
+          "weight_g": 550,
+          "dimensions_cm": [
+            23,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-009",
+      "scenario": "A_PREP",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Hồng Phúc",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "PICKUP",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Sổ tay bìa vải",
+          "weight_g": 350,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Bộ khăn cotton",
+          "weight_g": 450,
+          "dimensions_cm": [
+            24,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-010",
+      "scenario": "A_CASHIER",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Tú Anh",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 680000,
+      "parcels": [
+        {
+          "description": "Bộ khăn cotton",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-011",
+      "scenario": "A_RECON",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Bảo Trâm",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 285000,
+      "parcels": [
+        {
+          "description": "Túi đựng phụ kiện",
+          "weight_g": 950,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-012",
+      "scenario": "A_STATEMENT",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Đức Duy",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 1500000,
+      "parcels": [
+        {
+          "description": "Giấy gói quà",
+          "weight_g": 850,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Áo thun",
+          "weight_g": 950,
+          "dimensions_cm": [
+            24,
+            16,
+            9
+          ]
+        },
+        {
+          "description": "Túi vải canvas",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            24,
+            16,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-013",
+      "scenario": "PICKUP_STATION",
+      "actor": "linh",
+      "context": "PERSONAL",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "An Nhiên",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "PICKUP",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Áo thun",
+          "weight_g": 750,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-014",
+      "scenario": "A_REATTEMPT",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Anh Thư",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Túi vải canvas",
+          "weight_g": 650,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Bộ thiệp giấy",
+          "weight_g": 750,
+          "dimensions_cm": [
+            23,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-015",
+      "scenario": "B_RETURN",
+      "actor": "operator-b",
+      "context": "B1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Minh Hằng",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ thiệp giấy",
+          "weight_g": 550,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-016",
+      "scenario": "A_BULK",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Trung Kiên",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Vỏ gối cotton",
+          "weight_g": 450,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-017",
+      "scenario": "PERSONAL_LABEL",
+      "actor": "bao",
+      "context": "PERSONAL",
+      "recipient_relation": "linh",
+      "recipient_display": "Hà Khánh Linh",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ khăn cotton",
+          "weight_g": 350,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-018",
+      "scenario": "A_DROP",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Thùy Dương",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Túi đựng phụ kiện",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Giấy gói quà",
+          "weight_g": 350,
+          "dimensions_cm": [
+            24,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-019",
+      "scenario": "B_PICKUP",
+      "actor": "operator-b",
+      "context": "B1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Khánh Ngân",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "PICKUP",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Giấy gói quà",
+          "weight_g": 950,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Áo thun",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            22,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-020",
+      "scenario": "A_COD",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Hồng Phúc",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 450000,
+      "parcels": [
+        {
+          "description": "Áo thun",
+          "weight_g": 850,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Túi vải canvas",
+          "weight_g": 950,
+          "dimensions_cm": [
+            23,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-021",
+      "scenario": "A2_SCOPE",
+      "actor": "operator-a2",
+      "context": "A2",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Tú Anh",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Túi vải canvas",
+          "weight_g": 750,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-022",
+      "scenario": "PERSONAL_DELIVERY",
+      "actor": "linh",
+      "context": "PERSONAL",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Bảo Trâm",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ thiệp giấy",
+          "weight_g": 650,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-023",
+      "scenario": "A_SUPPORT",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Đức Duy",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Vỏ gối cotton",
+          "weight_g": 550,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-024",
+      "scenario": "B_TRANSIT",
+      "actor": "operator-b",
+      "context": "B1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "An Nhiên",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Sổ tay bìa vải",
+          "weight_g": 450,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Bộ khăn cotton",
+          "weight_g": 550,
+          "dimensions_cm": [
+            24,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-025",
+      "scenario": "A_PREP",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Anh Thư",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "PICKUP",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ khăn cotton",
+          "weight_g": 350,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Túi đựng phụ kiện",
+          "weight_g": 450,
+          "dimensions_cm": [
+            22,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-026",
+      "scenario": "A_CASHIER",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Minh Hằng",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 705000,
+      "parcels": [
+        {
+          "description": "Túi đựng phụ kiện",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-027",
+      "scenario": "A_RECON",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Trung Kiên",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 310000,
+      "parcels": [
+        {
+          "description": "Giấy gói quà",
+          "weight_g": 950,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-028",
+      "scenario": "A_STATEMENT",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Việt Hà",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 1525000,
+      "parcels": [
+        {
+          "description": "Áo thun",
+          "weight_g": 850,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Túi vải canvas",
+          "weight_g": 950,
+          "dimensions_cm": [
+            22,
+            16,
+            9
+          ]
+        },
+        {
+          "description": "Bộ thiệp giấy",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            22,
+            16,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-029",
+      "scenario": "PICKUP_STATION",
+      "actor": "linh",
+      "context": "PERSONAL",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Hải Yến",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "PICKUP",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Túi vải canvas",
+          "weight_g": 750,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-030",
+      "scenario": "A_REATTEMPT",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Thùy Dương",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ thiệp giấy",
+          "weight_g": 650,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Vỏ gối cotton",
+          "weight_g": 750,
+          "dimensions_cm": [
+            24,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-031",
+      "scenario": "B_RETURN",
+      "actor": "operator-b",
+      "context": "B1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Khánh Ngân",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Vỏ gối cotton",
+          "weight_g": 550,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-032",
+      "scenario": "A_BULK",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Hồng Phúc",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Sổ tay bìa vải",
+          "weight_g": 450,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-033",
+      "scenario": "PERSONAL_LABEL",
+      "actor": "bao",
+      "context": "PERSONAL",
+      "recipient_relation": "linh",
+      "recipient_display": "Hà Khánh Linh",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Túi đựng phụ kiện",
+          "weight_g": 350,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-034",
+      "scenario": "A_DROP",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Đức Duy",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Giấy gói quà",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Áo thun",
+          "weight_g": 350,
+          "dimensions_cm": [
+            22,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-035",
+      "scenario": "B_PICKUP",
+      "actor": "operator-b",
+      "context": "B1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "An Nhiên",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "PICKUP",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Áo thun",
+          "weight_g": 950,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Túi vải canvas",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            23,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-036",
+      "scenario": "A_COD",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Anh Thư",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 475000,
+      "parcels": [
+        {
+          "description": "Túi vải canvas",
+          "weight_g": 850,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Bộ thiệp giấy",
+          "weight_g": 950,
+          "dimensions_cm": [
+            24,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-037",
+      "scenario": "A2_SCOPE",
+      "actor": "operator-a2",
+      "context": "A2",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Minh Hằng",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ thiệp giấy",
+          "weight_g": 750,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-038",
+      "scenario": "PERSONAL_DELIVERY",
+      "actor": "linh",
+      "context": "PERSONAL",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Trung Kiên",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Vỏ gối cotton",
+          "weight_g": 650,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-039",
+      "scenario": "A_SUPPORT",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Việt Hà",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Sổ tay bìa vải",
+          "weight_g": 550,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-040",
+      "scenario": "B_TRANSIT",
+      "actor": "operator-b",
+      "context": "B1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Hải Yến",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ khăn cotton",
+          "weight_g": 450,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Túi đựng phụ kiện",
+          "weight_g": 550,
+          "dimensions_cm": [
+            22,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-041",
+      "scenario": "A_PREP",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Thùy Dương",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "PICKUP",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Túi đựng phụ kiện",
+          "weight_g": 350,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Giấy gói quà",
+          "weight_g": 450,
+          "dimensions_cm": [
+            23,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-042",
+      "scenario": "A_CASHIER",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Khánh Ngân",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 730000,
+      "parcels": [
+        {
+          "description": "Giấy gói quà",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-043",
+      "scenario": "A_RECON",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Hồng Phúc",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 335000,
+      "parcels": [
+        {
+          "description": "Áo thun",
+          "weight_g": 950,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-044",
+      "scenario": "A_STATEMENT",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Tú Anh",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 1550000,
+      "parcels": [
+        {
+          "description": "Túi vải canvas",
+          "weight_g": 850,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Bộ thiệp giấy",
+          "weight_g": 950,
+          "dimensions_cm": [
+            23,
+            16,
+            9
+          ]
+        },
+        {
+          "description": "Vỏ gối cotton",
+          "weight_g": 1050,
+          "dimensions_cm": [
+            23,
+            16,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-045",
+      "scenario": "PICKUP_STATION",
+      "actor": "linh",
+      "context": "PERSONAL",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Bảo Trâm",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "PICKUP",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ thiệp giấy",
+          "weight_g": 750,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-046",
+      "scenario": "A_REATTEMPT",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Đức Duy",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Vỏ gối cotton",
+          "weight_g": 650,
+          "dimensions_cm": [
+            22,
+            16,
+            8
+          ]
+        },
+        {
+          "description": "Sổ tay bìa vải",
+          "weight_g": 750,
+          "dimensions_cm": [
+            22,
+            16,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-047",
+      "scenario": "B_RETURN",
+      "actor": "operator-b",
+      "context": "B1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "An Nhiên",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Sổ tay bìa vải",
+          "weight_g": 550,
+          "dimensions_cm": [
+            23,
+            16,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "reference": "APD-048",
+      "scenario": "A_BULK",
+      "actor": "operator-a",
+      "context": "A1",
+      "recipient_relation": "external-recipient",
+      "recipient_display": "Anh Thư",
+      "path": [
+        "O",
+        "H",
+        "F"
+      ],
+      "mode": "DROP_OFF",
+      "cod_vnd_requested": 0,
+      "parcels": [
+        {
+          "description": "Bộ khăn cotton",
+          "weight_g": 450,
+          "dimensions_cm": [
+            24,
+            16,
+            8
+          ]
+        }
+      ]
+    }
+  ]
+}
