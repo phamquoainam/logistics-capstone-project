@@ -57,6 +57,22 @@ class ProductionFinanceChargesConfigurationTests {
         assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.countEnabled(env));
     }
 
+    @Test void cashierOpeningNeedsSeparateExplicitTestOptIn() {
+        var env = valid().withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("shipping.pilot.cashier-count-enabled", "true")
+                .withProperty("shipping.pilot.cashier-journal-enabled", "true");
+        env.addActiveProfile("test");
+        var flag = "shipping.pilot.cashier-opening-enabled";
+        assertFalse(ProductionFinanceChargesConfiguration.openingEnabled(env));
+        for (var invalid : new String[]{"false", "", "TRUE"})
+            assertFalse(ProductionFinanceChargesConfiguration.openingEnabled(env.withProperty(flag, invalid)));
+        assertTrue(ProductionFinanceChargesConfiguration.openingEnabled(env.withProperty(flag, "true")));
+        assertFalse(ProductionFinanceChargesConfiguration.openingEnabled(env.withProperty("shipping.pilot.environment", "LOCAL")));
+        env.withProperty("shipping.pilot.environment", "TEST");
+        env.addActiveProfile("demo");
+        assertThrows(IllegalStateException.class, () -> ProductionFinanceChargesConfiguration.openingEnabled(env));
+    }
+
     private MockEnvironment valid() {
         var env = new MockEnvironment().withProperty("identity.workforce-management.enabled", "true")
             .withProperty("identity.admin-dashboard.enabled", "true").withProperty("identity.admin-dashboard.environment", "TEST")

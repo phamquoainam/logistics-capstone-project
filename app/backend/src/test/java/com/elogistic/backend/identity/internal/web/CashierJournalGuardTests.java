@@ -128,6 +128,44 @@ class CashierJournalGuardTests {
         }
     }
 
+    @Test void openingOnlyBindsTheOriginalPostStationAndSingleKey() throws Exception {
+        var finance = ProductionStaffRequestAdmission.finance(mock(IdentityBrowserState.class), ORIGIN);
+        var key = UUID.randomUUID();
+        for (var op : List.of("current", "confirm", "receipt")) {
+            var path = ROUTE.replace("journal", "opening/" + op);
+            var http = request();
+            http.setRequestURI(path);
+            assertNull(ProductionStaffRequestAdmission.journalStation(http));
+            assertNull(ProductionStaffRequestAdmission.countOperation(http));
+            try (var ignored = finance.enter(UUID.randomUUID(), "access", UUID.randomUUID(), http)) {
+                if (!op.equals("current")) {
+                    assertThrows(IdentityCommandFailure.class, finance::requestedOpening);
+                    for (var malformed : List.of("1-2-3-4-5", new UUID(0,0).toString(), key + ", " + key)) {
+                        http.addHeader("Idempotency-Key", malformed);
+                        assertThrows(IdentityCommandFailure.class, finance::requestedOpening);
+                        http.removeHeader("Idempotency-Key");
+                    }
+                    http.addHeader("Idempotency-Key", key.toString());
+                }
+                var binding = finance.requestedOpening();
+                assertEquals(op, binding.operation().name().toLowerCase(java.util.Locale.ROOT));
+                assertEquals(SITE, binding.station());
+                assertEquals(op.equals("current") ? null : key, binding.key());
+                assertFalse(binding.toString().contains(key.toString()));
+                assertThrows(IdentityCommandFailure.class, finance::requestedCount);
+                http.setQueryString("other=1");
+                assertThrows(IdentityCommandFailure.class, finance::requestedOpening);
+                http.setQueryString(null);
+                http.addHeader("Idempotency-Key", key.toString());
+                assertThrows(IdentityCommandFailure.class, finance::requestedOpening);
+            }
+            for (var wrong : List.of(path + "/", path.replace(op, "close"), path.replace(op, "assign"),
+                    path.replace(op, "preview"), path.replace("/sites/", "/sites//")))
+                assertNull(ProductionStaffRequestAdmission.openingOperation(new MockHttpServletRequest("POST", wrong)));
+            assertNull(ProductionStaffRequestAdmission.openingOperation(new MockHttpServletRequest("GET", path)));
+        }
+    }
+
     private MockHttpServletRequest request() {
         var http = new MockHttpServletRequest("POST", ROUTE);
         http.setSecure(true);

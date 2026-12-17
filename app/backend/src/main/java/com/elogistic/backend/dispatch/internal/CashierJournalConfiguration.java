@@ -1,6 +1,8 @@
 package com.elogistic.backend.dispatch.internal;
 
 import com.elogistic.backend.dispatch.api.RemittanceStations;
+import com.elogistic.backend.dispatch.api.CashierShiftStations;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivingScope;
 import java.util.Locale;
 import java.util.Set;
@@ -16,7 +18,6 @@ import org.springframework.core.env.Environment;
 
 @Configuration(proxyBeanMethods = false)
 @Profile("customer & identity & postgres & test & !production & !prod & !demo & !migration")
-@Conditional(CashierJournalConfiguration.Enabled.class)
 public class CashierJournalConfiguration {
     /** One Station issuer, even when both isolated Cashier features are enabled. */
     static class Enabled implements Condition {
@@ -30,17 +31,26 @@ public class CashierJournalConfiguration {
     }
 
     @Bean
+    @Conditional(Enabled.class)
     RemittanceStations remittanceStations(DataSource source, Environment env) {
-        return JdbcStationReceivingScope.remittanceStations(source, () -> {
-            var profiles = Set.of(env.getActiveProfiles());
-            return profiles.containsAll(Set.of("customer", "identity", "postgres", "test"))
-                    && profiles.stream().noneMatch(p -> Set.of("production","prod","demo","migration")
-                        .contains(p.toLowerCase(Locale.ROOT)))
-                    && "SANDBOX".equals(env.getProperty("customer.rollout"))
-                    && "TEST".equals(env.getProperty("shipping.pilot.environment"))
-                    && "TEST".equals(env.getProperty("identity.finance-charges.environment"))
-                    && "true".equals(env.getProperty("identity.finance-charges.enabled"))
-                    && selected(env);
-        });
+        return JdbcStationReceivingScope.remittanceStations(source, () -> isolated(env) && selected(env));
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "shipping.pilot.cashier-opening-enabled", havingValue = "true")
+    CashierShiftStations cashierOpeningStations(DataSource source, Environment env) {
+        return JdbcStationReceivingScope.cashierShiftStations(source, () -> isolated(env)
+                && "true".equals(env.getProperty("shipping.pilot.cashier-opening-enabled")));
+    }
+
+    private static boolean isolated(Environment env) {
+        var profiles = Set.of(env.getActiveProfiles());
+        return profiles.containsAll(Set.of("customer", "identity", "postgres", "test"))
+                && profiles.stream().noneMatch(p -> Set.of("production","prod","demo","migration")
+                    .contains(p.toLowerCase(Locale.ROOT)))
+                && "SANDBOX".equals(env.getProperty("customer.rollout"))
+                && "TEST".equals(env.getProperty("shipping.pilot.environment"))
+                && "TEST".equals(env.getProperty("identity.finance-charges.environment"))
+                && "true".equals(env.getProperty("identity.finance-charges.enabled"));
     }
 }

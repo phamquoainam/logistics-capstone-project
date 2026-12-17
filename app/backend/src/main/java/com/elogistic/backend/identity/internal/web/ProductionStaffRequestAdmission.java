@@ -4,6 +4,8 @@ import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.identity.internal.application.port.*;
 import jakarta.servlet.http.HttpServletRequest;
+import com.elogistic.backend.identity.api.finance.CashierAdmission.OpeningOperation;
+import com.elogistic.backend.identity.api.finance.CashierAdmission.OpeningRequest;
 import com.elogistic.backend.identity.api.finance.CashierAdmission.CountRequest;
 import com.elogistic.backend.identity.api.finance.CashierAdmission.Operation;
 import java.util.Collections;
@@ -74,26 +76,51 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         return null;
     }
 
+    static OpeningOperation openingOperation(HttpServletRequest http) {
+        if (station(http, "/remittances/opening/current") != null) return OpeningOperation.CURRENT;
+        if (station(http, "/remittances/opening/confirm") != null) return OpeningOperation.CONFIRM;
+        if (station(http, "/remittances/opening/receipt") != null) return OpeningOperation.RECEIPT;
+        return null;
+    }
+
+    public OpeningRequest requestedOpening() {
+        var http = financeRequest();
+        var op = openingOperation(http);
+        if (op == null) throw invalidMetadata();
+        var site = station(http, "/remittances/opening/" + op.name().toLowerCase(java.util.Locale.ROOT));
+        return new OpeningRequest(op, site, originalKey(http, op != OpeningOperation.CURRENT));
+    }
+
     public CountRequest requestedCount() {
+        var http = financeRequest();
+        var op = countOperation(http);
+        if (op == null) throw invalidMetadata();
+        var site = station(http, "/remittances/count/" + op.name().toLowerCase(java.util.Locale.ROOT));
+        return new CountRequest(op, site, originalKey(http, op != Operation.PREVIEW));
+    }
+
+    private HttpServletRequest financeRequest() {
         var state = current.get();
         if (state == null || !"__Host-argopost.finance.csrf".equals(csrfCookie)) throw invalid();
-        var http = state.http();
-        var op = countOperation(http);
+        return state.http();
+    }
+
+    private static UUID originalKey(HttpServletRequest http, boolean keyed) {
         var keys = Collections.list(http.getHeaders("Idempotency-Key"));
-        if (op == null || http.getQueryString() != null || !http.getParameterMap().isEmpty()
+        if (http.getQueryString() != null || !http.getParameterMap().isEmpty()
                 || http.getHeader("If-Match") != null || http.getContentType() == null
                 || Collections.list(http.getHeaders("Content-Type")).size() != 1
                 || !"application/json".equalsIgnoreCase(http.getContentType().split(";", 2)[0].trim())
-                || keys.size() != (op == Operation.PREVIEW ? 0 : 1)) throw invalidCount();
-        var site = station(http, "/remittances/count/" + op.name().toLowerCase(java.util.Locale.ROOT));
+                || keys.size() != (keyed ? 1 : 0)) throw invalidMetadata();
         try {
             UUID key = keys.isEmpty() ? null : UUID.fromString(keys.getFirst());
-            if (key != null && !key.toString().equals(keys.getFirst())) throw invalidCount();
-            return new CountRequest(op, site, key);
-        } catch (IllegalArgumentException malformed) { throw invalidCount(); }
+            if (key != null && (!key.toString().equals(keys.getFirst()) || key.equals(new UUID(0,0))))
+                throw invalidMetadata();
+            return key;
+        } catch (IllegalArgumentException malformed) { throw invalidMetadata(); }
     }
 
-    private static IdentityCommandFailure invalidCount() {
+    private static IdentityCommandFailure invalidMetadata() {
         return new IdentityCommandFailure(IdentityCommandFailure.Code.VALIDATION_FAILED);
     }
 

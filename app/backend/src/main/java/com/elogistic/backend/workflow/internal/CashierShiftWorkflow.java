@@ -57,11 +57,16 @@ public final class CashierShiftWorkflow {
     public <T> T withCashier(String encoded, UUID request, UUID station, Action action,
                              BiFunction<UUID, CashierShiftAccess, T> work) {
         if (action != Action.OPEN) throw denied();
+        return open(cashiers, stations, people, encoded, request, station, work);
+    }
+
+    static <T> T open(CashierAdmission cashiers, CashierShiftStations stations, CashierShiftPeople people,
+                      String encoded, UUID request, UUID station, BiFunction<UUID, CashierShiftAccess, T> work) {
         return cashiers.execute(encoded, request, session -> {
             var cashier = session.accountId();
             return stations.open(RemittanceWorkflow.cashierActor(session), station, check ->
                     people.cashier(cashier, station, proof ->
-                            issue(action, cashier, station, cashier, check, proof, work)));
+                            issue(Action.OPEN, cashier, station, cashier, check, proof, work)));
         });
     }
 

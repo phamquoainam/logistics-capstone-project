@@ -26,6 +26,21 @@ public interface CashierAdmission {
         CashierAdmission bind(CountRequest expected);
     }
 
+    enum OpeningOperation { CURRENT, CONFIRM, RECEIPT }
+
+    record OpeningRequest(OpeningOperation operation, UUID station, UUID key) {
+        public OpeningRequest {
+            if (operation == null || station == null || station.equals(new UUID(0, 0))
+                    || (operation == OpeningOperation.CURRENT) != (key == null) || new UUID(0, 0).equals(key))
+                throw new IllegalArgumentException("CASHIER_OPENING_REQUEST_INVALID");
+        }
+        @Override public String toString() { return "OpeningRequest[redacted]"; }
+    }
+
+    interface Opening {
+        CashierAdmission bind(OpeningRequest expected);
+    }
+
     interface Session {
         UUID accountId();
         UUID sessionId();

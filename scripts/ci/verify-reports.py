@@ -898,12 +898,14 @@ REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] 
     'financeRequiresExplicitIsolatedWorkforceAndSandboxHttps',
     'cashierJournalRequiresIsolatedTestAndIndependentOptIn',
     'cashierCountIsIndependentAndConfinedToTest',
+    'cashierOpeningNeedsSeparateExplicitTestOptIn',
 ]
 REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
     'onlyCanonicalStationJournalPostIsRecognized',
     'rejectsMetadataOutsideReadContractAndNonFinanceContexts',
     'financeRequiresSecureOriginBearerAndSessionBoundCsrf',
     'countRequiresCanonicalPostStationOperationAndExactKey',
+    'openingOnlyBindsTheOriginalPostStationAndSingleKey',
 ]
 REQUIRED[BASE + 'workflow.internal.CashierJournalWorkflowConfigurationTests'] = [
     'createsExactlyOneWorkflowOnlyOnExplicitSandboxTestProfile',
