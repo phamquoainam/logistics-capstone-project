@@ -1,5 +1,7 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.NoteCount;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Due;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Selection;
@@ -19,7 +21,8 @@ public final class RemittanceRecoveryPostgresCases {
 
     /** Test issuer only. A successful historical lookup is not an authorization to post again. */
     public static void verify(DataSource source, UUID request, UUID key, UUID courier, UUID station,
-                              UUID shift, UUID desk, UUID a, UUID b) {
+                              UUID shift, UUID desk, UUID a, UUID b,
+                              UUID cashier, UUID countKey, UUID receipt) {
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         tx.setReadOnly(true);
         var store = new JdbcRemittanceRequests(source, "TEST");
@@ -75,5 +78,35 @@ public final class RemittanceRecoveryPostgresCases {
         assertThrows(SecurityException.class, () -> tx.execute(s -> store.recover(access, key, preview, declared)));
         allowed.set(true);
         assertEquals(request, tx.execute(s -> store.recover(access, key, preview, declared.reversed())));
+        String policy = "SIMULATED_VND_1";
+        JdbcRemittanceRequests.CountAccess countAccess = (resource, actor, original, selection) -> {
+            assertSame(resource, TransactionSynchronizationManager.getResource(source));
+            if (!allowed.get() || !actor.equals(cashier) || !original.equals(request)
+                    || !selection.stationId().equals(station)) throw new SecurityException();
+        };
+        var first = new Observed(a, 91001, List.of(new NoteCount(1, 1), new NoteCount(1000, 1),
+                new NoteCount(20000, 2), new NoteCount(50000, 1)));
+        var second = new Observed(b, 134000, List.of(new NoteCount(2000, 2), new NoteCount(10000, 1),
+                new NoteCount(20000, 1), new NoteCount(100000, 1)));
+        var counts = List.of(first, second);
+        assertEquals(receipt, tx.execute(s -> store.recoverCount(countAccess, cashier, countKey,
+                request, preview, policy, counts.reversed())));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.recoverCount(countAccess, cashier,
+                key, request, preview, policy, counts)));
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(s -> store.recoverCount(countAccess, cashier,
+                countKey, request, preview, "SIMULATED_VND_2", counts)));
+        var replaced = new Selection(courier, station, shift, 1, desk, 2, lines);
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.recoverCount(countAccess, cashier,
+                countKey, request, replaced, policy, counts)));
+        var differentNotes = new Observed(a, 91001, List.of(new NoteCount(1, 1), new NoteCount(1000, 91)));
+        for (var mismatch : List.of(List.of(first), List.of(first, first), List.of(differentNotes, second))) {
+            assertThrows(IllegalArgumentException.class, () -> tx.execute(s -> store.recoverCount(countAccess, cashier,
+                    countKey, request, preview, policy, mismatch)));
+        }
+        assertThrows(SecurityException.class, () -> tx.execute(s -> store.recoverCount(countAccess, randomUUID(),
+                countKey, request, preview, policy, counts)));
+        allowed.set(false);
+        assertThrows(SecurityException.class, () -> tx.execute(s -> store.recoverCount(countAccess, cashier,
+                countKey, request, preview, policy, counts)));
     }
 }

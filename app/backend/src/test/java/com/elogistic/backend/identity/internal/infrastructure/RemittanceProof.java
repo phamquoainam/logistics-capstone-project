@@ -173,7 +173,7 @@ final class RemittanceProof {
         var source=new org.springframework.jdbc.datasource.DriverManagerDataSource(
                 db.url(),db.runtime(),db.runtimePassword());
         com.elogistic.backend.finance.internal.infrastructure.RemittanceRecoveryPostgresCases.verify(
-                source,request,key,courier,station,shift,desk,a,b);
+                source,request,key,courier,station,shift,desk,a,b,cashier,countKey,receipt);
         assertRows("cod_remittance_request",2);
         assertRows("cod_count_receipt",1);
         denied("23514",c->write(c,REQUEST,randomUUID(),shift,1,courier,randomUUID(),1));
