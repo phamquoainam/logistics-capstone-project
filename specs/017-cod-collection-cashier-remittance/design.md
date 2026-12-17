@@ -454,11 +454,11 @@ Chỉ khi tất cả đều đạt mới trả `SubmissionReview` gồm hai ph�
   dùng `recheckCourierRemittance(review, admission, selection)` trước khi chốt lệnh.
   Không ghi hai cờ vào khóa, nội dung lệnh, khai báo hoặc biên nhận.
 
-Nguồn `OpeningSource` chỉ do Finance ghép dưới khóa ca. Yêu cầu chứng từ OPEN
+Nguồn `JdbcRemittanceShifts.OpeningSource` chỉ do Finance ghép dưới khóa ca. Yêu cầu chứng từ OPEN
 đúng ca, phiên bản phân công, trạm, người mở, thời điểm và mã kiểm toán. Nguồn
 phải kiểm lịch sử người phân công, danh tính và hiệu lực đến commit. Thiếu nguồn,
 kể cả khi V96 có dòng chưa đóng, chặn xem khoản để nộp, nộp mới, mở phiếu đếm
-và kiểm đếm. Khi ghi, kiểm lại độc lập ở máy chủ. Khi mất phản hồi, tra khóa gốc
+và kiểm đếm. Đọc sổ hiện tại và đóng ca cũng phải qua cùng kiểm tra. Khi ghi, kiểm lại độc lập ở máy chủ. Khi mất phản hồi, tra khóa gốc
 với quyền đọc hiện hành, kể cả khi ca đã đóng. Không phát lại lệnh mới.
 
 Bằng chứng mở ca trong kiểm thử là fixture. Vẫn cần nguồn OPEN và Identity

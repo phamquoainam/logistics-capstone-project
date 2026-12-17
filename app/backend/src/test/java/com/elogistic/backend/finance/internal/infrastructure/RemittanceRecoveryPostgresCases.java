@@ -27,11 +27,22 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class RemittanceRecoveryPostgresCases {
     private RemittanceRecoveryPostgresCases() {}
 
-    /** Only the permission issuer is substituted. The ledger and transaction are PostgreSQL. */
+    /** Explicit synthetic opening for the exact test assignment. No runtime source is installed. */
+    private static JdbcRemittanceShifts shifts(DataSource source, UUID station, UUID cashier, UUID shift, UUID desk) {
+        var audit = randomUUID();
+        return new JdbcRemittanceShifts(source, "TEST", (resource, env, locked) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source), resource);
+            assertEquals("TEST", env);
+            return new JdbcRemittanceShifts.Opening(new Reference(shift, 1), new Reference(desk, 1),
+                    station, cashier, locked.start(), audit);
+        });
+    }
+
+    /** Permission and opening issuers are simulated. The ledger and transaction are PostgreSQL. */
     public static void verifyOpen(DataSource source, UUID request, UUID courier, UUID station,
                                   UUID shift, UUID desk, UUID cashier, UUID id, UUID second) {
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
-        var store = new JdbcRemittanceShifts(source, "TEST");
+        var store = shifts(source, station, cashier, shift, desk);
         var selection = new Selection(courier, station, shift, 1, desk, 1, List.of(new Due(id, 4, 100001), new Due(second, 4, 125000)));
         var ref = new Reference(shift, 1);
         var assignment = new Reference(desk, 1);
@@ -69,7 +80,6 @@ public final class RemittanceRecoveryPostgresCases {
     public static void verifyClosure(DataSource source, UUID station, String open, String emptyClose) {
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
-        var store = new JdbcRemittanceShifts(source, "TEST");
         var revoked = new AtomicBoolean();
         // Separate empty cash desk. Only the command with this exact key may close it.
         var emptyId = randomUUID();
@@ -77,6 +87,7 @@ public final class RemittanceRecoveryPostgresCases {
         var otherDesk = randomUUID();
         var emptyShift = new Reference(emptyId, 1);
         var assigned = new Reference(otherDesk, 1);
+        var store = shifts(source, station, otherCashier, emptyId, otherDesk);
         jdbc.update(open, emptyId, station, otherCashier, otherDesk);
         RemittanceAccess issuer = (resource, channel, actor, site, permission) -> {
             assertSame(TransactionSynchronizationManager.getResource(source), resource);

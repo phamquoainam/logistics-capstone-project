@@ -15,11 +15,30 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** Shift predicate only. No issuer, collection approval, payment posting or HTTP binding. */
 final class JdbcRemittanceShifts {
+    /**
+     * Finance-owned lookup under the shift lock. Resolve an explicit OPEN by the assigned
+     * Cashier and verify all assigning identities. Keep private guards through commit.
+     * No derivation from closed=false, caller flags or a previously returned admission.
+     */
+    @FunctionalInterface
+    interface OpeningSource {
+        Opening requireCurrent(Object resource, String environment, CashierShift locked);
+    }
+
+    record Opening(Reference shift, Reference assignment, UUID stationId, UUID openedBy,
+                   Instant openedAt, UUID auditId) {
+        @Override public String toString() { return "CashierOpening[redacted]"; }
+    }
+
+    static final OpeningSource MISSING_OPENING = (resource, env, locked) -> { throw unavailable(); };
+
+    private final OpeningSource openings;
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final String environment;
 
-    JdbcRemittanceShifts(DataSource source, String environment) {
+    JdbcRemittanceShifts(DataSource source, String environment, OpeningSource openings) {
+        this.openings = java.util.Objects.requireNonNull(openings);
         if (!"TEST".equals(environment) && !"LOCAL".equals(environment)) throw unavailable();
         this.source = source;
         this.jdbc = new JdbcTemplate(source);
@@ -87,10 +106,12 @@ final class JdbcRemittanceShifts {
                     : "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
                     (r, n) -> 0, "finance.remittance/v1/shift/" + ids.getFirst());
             // New READ_COMMITTED statement after waiting. Never trust the pre-lock snapshot.
-            var current = current(tx, station, shift.id());
+            var candidate = current(tx, station, shift.id());
             boolean correctActor = action == Action.SUBMIT || action == Action.COURIER_HISTORY
-                    ? !current.cashierId().equals(actor) : current.cashierId().equals(actor);
-            if (!correctActor || !current.open() || !current.shift().equals(shift) || !current.assignment().equals(assignment)) throw unavailable();
+                    ? !candidate.cashierId().equals(actor) : candidate.cashierId().equals(actor);
+            if (!correctActor || !candidate.shift().equals(shift) || !candidate.assignment().equals(assignment)
+                    || candidate.state() == CashierShift.State.CLOSED) throw unavailable();
+            var current = requireOpened(tx, candidate);
             if (request != null) requirePendingOrSameKey(request, operationKey);
             action.requireScope(tx.requireCurrent(), access, actor, station);
             tx.requireCurrent();
@@ -98,7 +119,7 @@ final class JdbcRemittanceShifts {
                 @Override public void beforeCommit(boolean readOnly) {
                     var latest = current(tx, station, shift.id());
                     if (action != Action.CLOSE) {
-                        if (!current.equals(latest)) throw unavailable();
+                        if (!candidate.equals(latest)) throw unavailable();
                         if (preview && request != null) requirePendingOrSameKey(request, null);
                     } else {
                         requireOwnClose(current, latest, operationKey);
@@ -110,6 +131,20 @@ final class JdbcRemittanceShifts {
             holder.setRollbackOnly();
             throw failure;
         }
+    }
+
+    private CashierShift requireOpened(CodTransaction tx, CashierShift locked) {
+        var opening = openings.requireCurrent(tx.requireCurrent(), environment, locked);
+        tx.requireCurrent();
+        var observed = jdbc.queryForObject("SELECT clock_timestamp()", (r, n) -> r.getTimestamp(1).toInstant());
+        if (opening == null || locked.state() != CashierShift.State.ASSIGNED || !locked.shift().equals(opening.shift())
+                || !locked.assignment().equals(opening.assignment())
+                || !locked.stationId().equals(opening.stationId()) || !locked.cashierId().equals(opening.openedBy())
+                || opening.openedAt() == null || opening.openedAt().isBefore(locked.start())
+                || !opening.openedAt().isBefore(locked.end()) || opening.openedAt().isAfter(observed)
+                || opening.auditId() == null || new UUID(0, 0).equals(opening.auditId())) throw unavailable();
+        return new CashierShift(locked.shift(), locked.assignment(), locked.stationId(), locked.cashierId(),
+                locked.start(), locked.end(), CashierShift.State.OPEN);
     }
 
     private CashierShift current(CodTransaction tx, UUID station, UUID shift) {
@@ -126,7 +161,8 @@ final class JdbcRemittanceShifts {
             if (now.isBefore(start) || !now.isBefore(end)) throw unavailable();
             return new CashierShift(new Reference(shift, r.getLong("revision")),
                     new Reference(r.getObject("assignment_id", UUID.class), r.getLong("assignment_version")),
-                    station, r.getObject("cashier_id", UUID.class), start, end, !r.getBoolean("closed"));
+                    station, r.getObject("cashier_id", UUID.class), start, end,
+                    r.getBoolean("closed") ? CashierShift.State.CLOSED : CashierShift.State.ASSIGNED);
         }, environment, station, shift);
         if (rows.size() != 1) throw unavailable();
         return rows.getFirst();

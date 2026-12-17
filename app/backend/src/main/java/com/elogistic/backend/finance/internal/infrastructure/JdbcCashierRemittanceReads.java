@@ -23,8 +23,12 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
     private final JdbcRemittanceShifts shifts;
 
     public JdbcCashierRemittanceReads(DataSource source, String environment) {
+        this(source, environment, JdbcRemittanceShifts.MISSING_OPENING);
+    }
+
+    JdbcCashierRemittanceReads(DataSource source, String environment, JdbcRemittanceShifts.OpeningSource openings) {
         this.source = Objects.requireNonNull(source);
-        this.shifts = new JdbcRemittanceShifts(source, environment);
+        this.shifts = new JdbcRemittanceShifts(source, environment, openings);
         this.jdbc = new JdbcTemplate(source);
         this.jdbc.setQueryTimeout(5);
         this.environment = environment;

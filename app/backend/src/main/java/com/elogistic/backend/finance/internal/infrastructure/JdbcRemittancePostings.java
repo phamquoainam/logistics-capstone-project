@@ -9,7 +9,7 @@ import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Outstanding;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Scope;
 import com.elogistic.backend.finance.internal.domain.CashierDenominations;
-import com.elogistic.backend.finance.internal.domain.CashierShift;
+
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Balance;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
@@ -37,21 +37,6 @@ final class JdbcRemittancePostings {
         Recorded requireOriginal(Object resource, UUID courier, UUID collection);
     }
 
-    /**
-     * Finance-owned lookup under the shift lock. Resolve an explicit OPEN by the assigned
-     * Cashier and verify all assigning identities. Keep private guards through commit.
-     * No derivation from closed=false, caller flags or a previously returned admission.
-     */
-    @FunctionalInterface
-    interface OpeningSource {
-        Opening requireCurrent(Object resource, String environment, CashierShift locked);
-    }
-
-    record Opening(Reference shift, Reference assignment, UUID stationId, UUID openedBy,
-                   Instant openedAt, UUID auditId) {
-        @Override public String toString() { return "CashierOpening[redacted]"; }
-    }
-
     /** Positive read only. Never accepted as a command or persisted in Selection. */
     record SubmissionAdmission(UUID courierId, UUID stationId, UUID shiftId, long shiftVersion,
                                UUID shiftAssignmentId, long shiftAssignmentVersion,
@@ -63,7 +48,6 @@ final class JdbcRemittancePostings {
         @Override public String toString() { return "SubmissionReview[redacted]"; }
     }
 
-    private final OpeningSource openings;
     private final DataSource source;
     private final String environment;
     private final JdbcTemplate jdbc;
@@ -73,30 +57,18 @@ final class JdbcRemittancePostings {
     private final String policy;
 
     JdbcRemittancePostings(DataSource source, String environment, String policy) {
-        this(source, environment, policy, (resource, env, locked) -> { throw unavailable(); });
+        this(source, environment, policy, JdbcRemittanceShifts.MISSING_OPENING);
     }
 
-    JdbcRemittancePostings(DataSource source, String environment, String policy, OpeningSource openings) {
-        this.openings = java.util.Objects.requireNonNull(openings);
+    JdbcRemittancePostings(DataSource source, String environment, String policy, JdbcRemittanceShifts.OpeningSource openings) {
         this.denominations = CashierDenominations.require(environment, policy);
         this.policy = policy;
         this.source = source;
         this.environment = environment;
         this.jdbc = new JdbcTemplate(source);
         this.jdbc.setQueryTimeout(5);
-        this.shifts = new JdbcRemittanceShifts(source, environment);
+        this.shifts = new JdbcRemittanceShifts(source, environment, openings);
         this.originals = new JdbcRemittanceRequests(source, environment);
-    }
-
-    private void requireOpened(CodTransaction tx, CashierShift locked) {
-        var opening = openings.requireCurrent(tx.requireCurrent(), environment, locked);
-        tx.requireCurrent();
-        if (opening == null || !locked.open() || !locked.shift().equals(opening.shift())
-                || !locked.assignment().equals(opening.assignment())
-                || !locked.stationId().equals(opening.stationId()) || !locked.cashierId().equals(opening.openedBy())
-                || opening.openedAt() == null || opening.openedAt().isBefore(locked.start())
-                || !opening.openedAt().isBefore(locked.end()) || opening.openedAt().isAfter(now())
-                || opening.auditId() == null || new UUID(0, 0).equals(opening.auditId())) throw unavailable();
     }
 
     /** Caller selects IDs only. Finance derives every amount and version from the locked sources. */
@@ -144,7 +116,6 @@ final class JdbcRemittancePostings {
         var holder = tx.requireCurrent();
         try {
             var current = shifts.forCourierReview(access, courier, station, shift, assignment);
-            requireOpened(tx, current);
             var ids = lockIds(tx, courier, List.copyOf(collections), true);
             var balances = balances(tx, proof, courier, ids, null);
             var selected = CourierRemittanceReview.select(current, courier, now(), balances);
@@ -201,7 +172,6 @@ final class JdbcRemittancePostings {
             var shift = shifts.forSubmission(access, courier, reviewed);
             if (hasKey(tx, courier, key, false))
                 return originals.recover(access, key, reviewed, submitted);
-            requireOpened(tx, shift);
             var balances = lockCollections(tx, proof, reviewed, null);
             var lines = CourierRemittanceReview.recheck(reviewed, shift, courier, now(), balances, submitted);
             var request = UUID.randomUUID();
@@ -244,7 +214,7 @@ final class JdbcRemittancePostings {
             tx.requireCurrent();
             var lines = requestLines(cashier, station, request);
             var scope = lines.getFirst().scope();
-            requireOpened(tx, shifts.forPreview(access, cashier, scope));
+            shifts.forPreview(access, cashier, scope);
             // Re-read after waiting for the shift. Original amounts come only from Finance.
             if (!lines.equals(requestLines(cashier, station, request))) throw unavailable();
             var selection = selection(scope, lines);
@@ -280,7 +250,6 @@ final class JdbcRemittancePostings {
             var shift = shifts.forCount(access, cashier, scope, key);
             if (hasKey(tx, cashier, key, true))
                 return originals.recoverCount(access, cashier, key, request, selection, policy, observed);
-            requireOpened(tx, shift);
             var balances = lockCollections(tx, proof, selection, request);
             var expected = new ArrayList<Outstanding>();
             for (int i = 0; i < lines.size(); ++i) {

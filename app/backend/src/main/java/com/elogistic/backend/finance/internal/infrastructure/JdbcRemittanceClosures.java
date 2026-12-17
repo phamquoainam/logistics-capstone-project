@@ -31,7 +31,11 @@ final class JdbcRemittanceClosures {
     private final String environment;
 
     JdbcRemittanceClosures(DataSource source, String environment) {
-        this.shifts = new JdbcRemittanceShifts(source, environment);
+        this(source, environment, JdbcRemittanceShifts.MISSING_OPENING);
+    }
+
+    JdbcRemittanceClosures(DataSource source, String environment, JdbcRemittanceShifts.OpeningSource openings) {
+        this.shifts = new JdbcRemittanceShifts(source, environment, openings);
         this.source = source;
         this.environment = environment;
         this.jdbc = new JdbcTemplate(source);

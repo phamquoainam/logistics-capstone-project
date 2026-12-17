@@ -84,7 +84,8 @@ public final class RemittancePostingPostgresCases {
         var legacy = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1");
         var active = new AtomicBoolean(true);
         var audit = randomUUID();
-        var writes = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1", (resource, env, locked) -> {
+        JdbcRemittanceShifts.OpeningSource openings = (resource, env, locked) -> {
+            assertEquals(CashierShift.State.ASSIGNED, locked.state());
             assertSame(resource, TransactionSynchronizationManager.getResource(source));
             assertEquals("TEST", env);
             if (!active.get()) return null;
@@ -93,9 +94,10 @@ public final class RemittancePostingPostgresCases {
                     if (!active.get()) throw new SecurityException();
                 }
             });
-            return new JdbcRemittancePostings.Opening(new Reference(shift, 1), new Reference(desk, 1),
+            return new JdbcRemittanceShifts.Opening(new Reference(shift, 1), new Reference(desk, 1),
                     station, cashier, locked.start(), audit);
-        });
+        };
+        var writes = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1", openings);
         var selection = new Selection(courier, station, shift, 1, desk, 1,
                 List.of(new Due(x, 4, 100001), new Due(y, 4, 125000)));
         var amounts = List.of(new Declaration(x, 100001), new Declaration(y, 125000));
@@ -108,7 +110,7 @@ public final class RemittancePostingPostgresCases {
         for (int mismatch = 0; mismatch < 6; mismatch++) {
             int change = mismatch;
             var wrong = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1", (resource, env, locked) ->
-                    new JdbcRemittancePostings.Opening(change == 0 ? new Reference(shift, 2) : shiftRef,
+                    new JdbcRemittanceShifts.Opening(change == 0 ? new Reference(shift, 2) : shiftRef,
                             change == 1 ? new Reference(desk, 2) : assignmentRef, change == 2 ? randomUUID() : station,
                             change == 3 ? randomUUID() : cashier, change == 4 ? locked.end() : locked.start(),
                             change == 5 ? null : audit));
@@ -206,7 +208,9 @@ public final class RemittancePostingPostgresCases {
         var readTx = new TransactionTemplate(new DataSourceTransactionManager(source));
         readTx.setReadOnly(true);
         readOnly.set(true);
-        var queries = new JdbcCashierRemittanceReads(source, "TEST");
+        var legacyReads = new JdbcCashierRemittanceReads(source, "TEST");
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s -> legacyReads.current(grants, cashier, station)));
+        var queries = new JdbcCashierRemittanceReads(source, "TEST", openings);
         var currentDesk = readTx.execute(s -> queries.current(grants, cashier, station));
         assertNotNull(currentDesk);
         assertEquals(new Reference(shift, 1), currentDesk.shift());
@@ -345,7 +349,8 @@ public final class RemittancePostingPostgresCases {
                     ((collection_id=? AND accepted_vnd=91001 AND outstanding_vnd=9000 AND excess_vnd=0)
                     OR (collection_id=? AND accepted_vnd=125000 AND outstanding_vnd=0 AND excess_vnd=9000))
                 """, Integer.class, request, x, y));
-        var close = new JdbcRemittanceClosures(source, "TEST");
+        var close = new JdbcRemittanceClosures(source, "TEST", openings);
+        var legacyClose = new JdbcRemittanceClosures(source, "TEST");
         var closeKey = randomUUID();
         var assigned = new Reference(desk, 1);
         var originalShift = new Reference(shift, 1);
@@ -417,7 +422,18 @@ public final class RemittancePostingPostgresCases {
         denied.set(false);
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_shift_close_item WHERE shift_id=?",
                 Integer.class, shift));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                legacyClose.close(grants, witnessed, cashier, closeKey, summary, proofs)));
+        assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
+            assertNotNull(close.close(grants, witnessed, cashier, closeKey, summary, proofs));
+            active.set(false);
+        }));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                queries.list(grants, cashier, currentDesk, noId, all, noId, 10)));
+        assertEquals(historical, readTx.execute(s -> originals.history(grants, key, selection, amounts)));
+        active.set(true);
         var closed = tx.execute(s -> close.close(grants, witnessed, cashier, closeKey, summary, proofs));
+        assertEquals(closed, readTx.execute(s -> legacyClose.recover(grants, cashier, closeKey, summary, proofs)));
         assertEquals(new Reference(shift, 2), closed);
         assertEquals(historical, readTx.execute(s -> originals.history(grants, key, selection, amounts)));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s -> queries.current(grants, cashier, station)));
