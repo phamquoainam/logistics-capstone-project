@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Only accessed inside the owning transaction after locking in V74 order. */
+/** Only accessed inside the owning transaction. Commands lock in V74 order. */
 final class FailedDeliveryLedger {
     private final JdbcTemplate jdbc;
     private final String environment;
@@ -100,6 +100,34 @@ final class FailedDeliveryLedger {
         var head=rows.getFirst();
         return new HandbackRequestReads.Designation(request,head.station(),head.shipment(),head.courier(),
                 rows.stream().map(Row::item).toList());
+    }
+
+    // Resolve only immutable identifiers before Dispatch acquires its command lock.
+    // The normal approval path independently locks and checks the current ledger.
+    FirstFailureReads.Original first(Binding item, Revision assignment, UUID actor, UUID key, boolean recorded) {
+        var rows=jdbc.query("""
+                SELECT s.id,s.release_operation_id,s.courier_id,s.movement_id,s.custody_version,
+                       a.id attempt,a.history_version
+                  FROM orders.failed_delivery_source s
+                  JOIN orders.failed_delivery_attempt a ON a.source_id=s.id
+                   AND (a.assignment_id,a.assignment_version)=(s.assignment_id,s.assignment_version)
+                   AND a.attempt_number=1 AND a.history_version=2
+                  LEFT JOIN orders.failed_delivery_disposition d ON d.source_id=s.id AND d.attempt_id=a.id
+                 WHERE s.environment=? AND s.shipment_id=? AND s.parcel_id=?
+                   AND s.assignment_id=? AND s.assignment_version=?
+                   AND s.policy_reference=? AND s.policy_version=?
+                   AND CASE WHEN ? THEN d.kind='REATTEMPT_APPROVED' AND d.revision=3
+                                AND d.actor_id=? AND d.original_key=? AND d.attempt_history=a.history_version
+                            ELSE d.id IS NULL END
+                """,(r,n)->{
+            var release=new Release(item,assignment,id(r,"courier_id"),id(r,"movement_id"),r.getLong("custody_version"));
+            var expected=new Expected(release,new Revision(id(r,"attempt"),1),
+                    new Revision(id(r,"id"),r.getLong("history_version")));
+            return new FirstFailureReads.Original(expected,id(r,"release_operation_id"));
+        },environment,item.shipmentId(),item.parcelId(),assignment.id(),assignment.version(),
+                POLICY.reference(),POLICY.version(),recorded,actor,key);
+        if (rows.size()!=1) throw invalid();
+        return rows.getFirst();
     }
 
     Optional<State> state(Binding item) {

@@ -21,7 +21,7 @@ import static com.elogistic.backend.orders.internal.infrastructure.FailedDeliver
 /** V93 explicit SOURCE/TEST composition. No HTTP binding or runtime bean.
  * Issuers retain private commit checks. Public admission and designation callbacks never escape. */
 public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedDeliveryReads, HandbackRequestReads,
-        HandbackRequestReads.History {
+        HandbackRequestReads.History, HandbackRequestReads.StationHistory, FirstFailureReads {
     private final DataSource data;
     private final BooleanSupplier policyEnabled;
     private final JdbcTemplate jdbc;
@@ -147,6 +147,47 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
                     || !receipt.attempt().equals(after.evidence().failure().attempt())) throw invalid();
         });
         return receipt;
+    }
+
+    @Override public <T> T withCandidate(FirstFailureReads.Access access, UUID station, Binding binding,
+                                         Revision assignment, UUID key, Function<Original,T> submit) {
+        return write(tx->first(tx,access,station,binding,assignment,key,false,submit));
+    }
+
+    @Override public <T> T withRecorded(FirstFailureReads.Access access, UUID station, Binding binding,
+                                        Revision assignment, UUID key, Function<Original,T> recover) {
+        return write(tx->first(tx,access,station,binding,assignment,key,true,recover));
+    }
+
+    private <T> T first(Scope tx, FirstFailureReads.Access access, UUID station, Binding binding,
+                        Revision assignment, UUID key, boolean recovery, Function<Original,T> callback) {
+        UUID actor=access.actorId();
+        var zero=new UUID(0,0);
+        if (actor==null || zero.equals(actor) || station==null || zero.equals(station)
+                || key==null || zero.equals(key) || assignment==null || binding==null) throw invalid();
+        Runnable check=()->{
+            tx.check();
+            access.requireOriginal(tx.resource,station,binding,assignment,key,recovery);
+            tx.check();
+            if (!actor.equals(access.actorId())) throw invalid();
+        };
+        check.run();
+        var original=ledger.first(binding,assignment,actor,key,recovery);
+        if (!recovery) {
+            // Advisory locks for the decision belong to approveReattempt inside Dispatch.submit.
+            // This preliminary read is not a permit and must not invert the command lock order.
+            var before=current(binding);
+            before.require(original.expected());
+            if (before.handback()!=null || FailedDeliveryPolicy.reviewCurrent(before.result(),before.evidence(),
+                    before.restrictions(),now())!=FailedDeliveryPolicy.Review.REATTEMPT_REVIEW) throw invalid();
+        }
+        check.run();
+        var result=callback.apply(original);
+        check.run();
+        tx.retain(()->{
+            if (!original.equals(ledger.first(binding,assignment,actor,key,true))) throw invalid();
+        });
+        return result;
     }
 
     @Override public Revision approveReattempt(Dispatcher proof,UUID key,Expected expected) {
@@ -287,6 +328,26 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
     private record Designated(ConnectionHolder holder,State before,State after) implements TransactionSynchronization {}
 
     private static Revision next(Revision ref) { return new Revision(ref.id(),Math.incrementExact(ref.version())); }
+
+    @Override public Designation originalStation(StationReceiptAccess access, UUID clerkKey, StationRecord receipt) {
+        return write(tx->{
+            if (access==null || clerkKey==null || clerkKey.equals(new UUID(0,0)) || receipt==null) throw invalid();
+            access.requireRecorded(tx.resource,clerkKey,receipt);
+            tx.check();
+            // V95 already moved the holder. Only compare immutable V93 facts, without taking
+            // custody locks or substituting the Courier's original operation for the clerk's.
+            var stored=ledger.originalDesignation(receipt.request());
+            if (!stored.station().equals(receipt.station()) || !stored.shipmentId().equals(receipt.shipmentId())
+                    || !stored.items().stream().map(i->i.release().binding().parcelId()).toList()
+                            .equals(receipt.parcelIds())) throw invalid();
+            tx.retain(()->{
+                if (!stored.equals(ledger.originalDesignation(receipt.request()))) throw invalid();
+            });
+            access.requireRecorded(tx.resource,clerkKey,receipt);
+            tx.check();
+            return stored;
+        });
+    }
 
     @Override public Designation original(ReceiptAccess access, UUID operationKey, Designation expected) {
         var tx=new Scope();

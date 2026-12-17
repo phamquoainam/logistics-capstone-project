@@ -49,6 +49,89 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
                 assertInstanceOf(NoFailure.class,view.result()).source().history()));
     }
 
+    // A fresh issued scope per transaction. The private guard outlives the public callback.
+    private FirstFailureReads.Access firstAccess(UUID actor, UUID station, Release item, boolean history,
+                                                 AtomicBoolean revoked) {
+        return new FirstFailureReads.Access() {
+            public UUID actorId() { return actor; }
+            public void requireOriginal(Object resource, UUID site, StationParcelReads.Binding binding,
+                                        Revision assignment, UUID key, boolean recovery) {
+                current(resource);
+                if (revoked.get() || !station.equals(site) || history!=recovery || !item.binding().equals(binding)
+                        || !item.assignment().equals(assignment)) throw new SecurityException();
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void beforeCommit(boolean readOnly) {
+                        current(resource);
+                        if (revoked.get()) throw new SecurityException();
+                    }
+                });
+            }
+        };
+    }
+
+    private void verifyStation(HandbackRequestReads.Designation expected, UUID courierKey) {
+        HandbackRequestReads.StationHistory history=new JdbcFailedDelivery(data,"TEST",enabled::get);
+        var key=UUID.randomUUID();
+        var ref=expected.request();
+        var site=expected.station();
+        var shipment=expected.shipmentId();
+        var ids=expected.items().stream().map(i->i.release().binding().parcelId()).toList();
+        var input=new ArrayList<>(ids.reversed());
+        var record=new HandbackRequestReads.StationRecord(ref,site,shipment,input);
+        input.clear();
+        assertEquals(ids,record.parcelIds());
+        assertFalse(record.toString().contains(shipment.toString()));
+        var called=new AtomicInteger();
+        HandbackRequestReads.StationReceiptAccess issued=(resource,operation,receipt)->{
+            current(resource);
+            if (!key.equals(operation) || !record.equals(receipt)) throw new SecurityException();
+            called.incrementAndGet();
+        };
+        var restored=tx.execute(s->history.originalStation(issued,key,record));
+        assertEquals(expected,restored);
+        assertNotSame(expected,restored);
+        assertEquals(2,called.get());
+        assertThrows(IllegalStateException.class,()->history.originalStation(issued,key,record));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->history.originalStation(null,key,record)));
+        assertThrows(SecurityException.class,()->tx.execute(s->history.originalStation(issued,courierKey,record)));
+        var previous=tx.execute(s->TransactionSynchronizationManager.getResource(data));
+        assertNotNull(previous);
+        assertThrows(SecurityException.class,()->tx.execute(s->history.originalStation((resource,k,r)->{
+            if (resource!=previous) throw new SecurityException();
+        },key,record)));
+        var expired=new AtomicBoolean();
+        assertThrows(SecurityException.class,()->tx.execute(s->history.originalStation((resource,k,r)->{
+            if (expired.getAndSet(true)) throw new SecurityException();
+            issued.requireRecorded(resource,k,r);
+        },key,record)));
+        var parcel=ids.getFirst();
+        assertThrows(IllegalArgumentException.class,()->new HandbackRequestReads.StationRecord(
+                ref,site,shipment,List.of(parcel,parcel)));
+        assertThrows(IllegalArgumentException.class,()->new HandbackRequestReads.StationRecord(
+                ref,site,shipment,List.of()));
+        HandbackRequestReads.StationReceiptAccess scoped=(resource,k,r)->current(resource);
+        for (var wrong:List.of(
+                new HandbackRequestReads.StationRecord(new Revision(ref.id(),ref.version()+1),site,shipment,ids),
+                new HandbackRequestReads.StationRecord(new Revision(UUID.randomUUID(),1),site,shipment,ids),
+                new HandbackRequestReads.StationRecord(ref,new Revision(site.id(),site.version()+1),shipment,ids),
+                new HandbackRequestReads.StationRecord(ref,new Revision(UUID.randomUUID(),1),shipment,ids),
+                new HandbackRequestReads.StationRecord(ref,site,UUID.randomUUID(),ids),
+                new HandbackRequestReads.StationRecord(ref,site,shipment,List.of(parcel)),
+                new HandbackRequestReads.StationRecord(ref,site,shipment,List.of(parcel,UUID.randomUUID())),
+                new HandbackRequestReads.StationRecord(ref,site,shipment,List.of(parcel,ids.getLast(),UUID.randomUUID()))))
+            assertThrows(IllegalStateException.class,()->tx.execute(s->history.originalStation(scoped,key,wrong)));
+        try {
+            assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+                history.originalStation(issued,key,record);
+                enabled.set(false);
+            }));
+        } finally { enabled.set(true); }
+        assertEquals(expected,tx.execute(s->history.originalStation(issued,key,record)));
+        assertEquals(1,count("handback_request"));
+        assertEquals(2,count("handback_request_item"));
+        assertEquals(3,count("failed_delivery_disposition"));
+    }
+
     private Dispatcher authority(Release item) {
         return new Dispatcher() {
             final UUID actor=UUID.randomUUID();
@@ -239,7 +322,46 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         var absent=new Expected(second,duplicate.getFirst().attempt(),duplicate.getFirst().history());
         var dispatcher=authority(second);
         var approvalKey=UUID.randomUUID();
-        var race=concurrent(()->tx.execute(s->store.approveReattempt(dispatcher,approvalKey,absent)),()->{
+        var revokedFirst=new AtomicBoolean();
+        var site=station.id();
+        var applicant=dispatcher.actorId();
+        var assigned=second.assignment();
+        var parcel=second.binding();
+        var firstAccess=firstAccess(applicant,site,second,false,revokedFirst);
+        assertThrows(SecurityException.class,()->tx.execute(s->store.withCandidate(firstAccess,UUID.randomUUID(),
+                parcel,assigned,approvalKey,o->fail("foreign site"))));
+        assertThrows(SecurityException.class,()->tx.execute(s->store.withCandidate(firstAccess,site,
+                first.binding(),assigned,approvalKey,o->fail("foreign parcel"))));
+        var staleAssignment=new Revision(assigned.id(),assigned.version()+1);
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.withCandidate(
+                firstAccess(applicant,site,new Release(parcel,staleAssignment,second.courierId(),
+                        second.movementId(),second.custodyVersion()),false,revokedFirst),
+                site,parcel,staleAssignment,approvalKey,o->fail("wrong assignment"))));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.withCandidate(
+                firstAccess(applicant,site,first,false,revokedFirst),site,first.binding(),first.assignment(),
+                approvalKey,o->fail("refusal"))));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.withRecorded(
+                firstAccess(applicant,site,second,true,revokedFirst),site,parcel,assigned,approvalKey,
+                o->fail("not yet approved"))));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.withCandidate(firstAccess,
+                site,parcel,assigned,approvalKey,o->Boolean.TRUE)));
+        assertThrows(SecurityException.class,()->tx.executeWithoutResult(s->{
+            store.withCandidate(firstAccess,site,parcel,assigned,approvalKey,
+                    o->store.approveReattempt(dispatcher,approvalKey,o.expected()));
+            revokedFirst.set(true);
+        }));
+        revokedFirst.set(false);
+        assertEquals(0,count("failed_delivery_disposition"));
+        var firstOperation=jdbc.queryForObject("""
+                SELECT release_operation_id FROM orders.failed_delivery_source WHERE parcel_id=?
+                """,UUID.class,parcel.parcelId());
+        var race=concurrent(()->tx.execute(s->store.withCandidate(
+                firstAccess(applicant,site,second,false,revokedFirst),site,parcel,assigned,approvalKey,o->{
+                    assertEquals(absent,o.expected());
+                    assertEquals(firstOperation,o.releaseOperationId());
+                    assertFalse(o.toString().contains(firstOperation.toString()));
+                    return store.approveReattempt(dispatcher,approvalKey,o.expected());
+                })),()->{
             try {
                 var candidates=List.of(absent);
                 tx.execute(s->store.request(stations(candidates,station,station),UUID.randomUUID(),candidates));
@@ -252,6 +374,16 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         var approval=assertInstanceOf(Revision.class,race.getFirst());
         assertEquals(Boolean.FALSE,race.getLast());
         assertEquals(approval,tx.execute(s->store.approveReattempt(dispatcher,approvalKey,absent)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.withCandidate(firstAccess,site,parcel,
+                assigned,approvalKey,o->fail("v3 is not a new candidate"))));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.withRecorded(
+                firstAccess(applicant,site,second,true,revokedFirst),site,parcel,assigned,UUID.randomUUID(),
+                o->fail("unknown key"))));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.withRecorded(
+                firstAccess(UUID.randomUUID(),site,second,true,revokedFirst),site,parcel,assigned,approvalKey,
+                o->fail("other actor"))));
+        assertEquals(absent,tx.execute(s->store.withRecorded(firstAccess(applicant,site,second,true,revokedFirst),
+                site,parcel,assigned,approvalKey,FirstFailureReads.Original::expected)));
         assertEquals(0,count("handback_request"));
         assertEquals(1,count("failed_delivery_disposition"));
         var afterApproval=new Revision(absent.history().id(),approval.version());
@@ -292,6 +424,15 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
                 ()->tx.execute(s->store.request(stations(items,station,station),key,List.of(two,one))));
         var request=results.getFirst();
         assertEquals(request,results.getLast());
+        var numberOfDecisions=count("failed_delivery_disposition");
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.withCandidate(firstAccess,site,parcel,
+                assigned,approvalKey,o->fail("v5 is not a new candidate"))));
+        assertEquals(absent,tx.execute(s->store.withRecorded(firstAccess(applicant,site,second,true,revokedFirst),
+                site,parcel,assigned,approvalKey,o->{
+                    assertEquals(firstOperation,o.releaseOperationId());
+                    return o.expected();
+                })));
+        assertEquals(numberOfDecisions,count("failed_delivery_disposition"));
         // Response lost after commit. Original payload uses v2/v4. Dispatch must observe v3/v5.
         var restored=tx.execute(s->store.request(stations(items,station,station),key,items));
         assertEquals(request,restored);
@@ -312,6 +453,7 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(stations(items,station,station),UUID.randomUUID(),items)));
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(stations(items,station,station),key,List.of(one))));
         verifyOriginalDesignation(request);
+        verifyStation(request,key);
         var escaped=new AtomicReference<HandbackRequestReads.View>();
         var access=new HandbackRequestReads.Access() {
             public void requireCurrent(Object resource,Revision ref) {current(resource);assertEquals(request.request(),ref);}

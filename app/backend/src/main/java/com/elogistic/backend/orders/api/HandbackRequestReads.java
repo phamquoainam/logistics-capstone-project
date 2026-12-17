@@ -85,6 +85,32 @@ public interface HandbackRequestReads {
         Designation original(ReceiptAccess access, UUID operationKey, Designation expected);
     }
 
+    /** Immutable V95 STATION_RECEIPT facts resolved by its owner, never from client input. */
+    record StationRecord(Revision request, Revision station, UUID shipmentId, List<UUID> parcelIds) {
+        public StationRecord {
+            Objects.requireNonNull(request);
+            Objects.requireNonNull(station);
+            parcelIds = List.copyOf(parcelIds);
+            var zero = new UUID(0, 0);
+            if (shipmentId == null || zero.equals(shipmentId) || parcelIds.isEmpty()
+                    || parcelIds.contains(zero) || new HashSet<>(parcelIds).size() != parcelIds.size())
+                throw new IllegalArgumentException("INVALID_STATION_RECEIPT");
+            parcelIds = parcelIds.stream().sorted().toList();
+        }
+        @Override public String toString() { return "StationRecord[redacted]"; }
+    }
+
+    /** Issuer checks the recorded clerk, original Station key, scope, permissions and receipt
+     * on this resource. Retain private checks through commit, independently of this callback. */
+    interface StationReceiptAccess {
+        void requireRecorded(Object resource, UUID clerkKey, StationRecord receipt);
+    }
+
+    interface StationHistory {
+        /** Recover V93 after physical receiving. Neither live custody nor permission to receive. */
+        Designation originalStation(StationReceiptAccess access, UUID clerkKey, StationRecord receipt);
+    }
+
     interface Access {
         /** Issued operation, identity, site and exact request scope on this transaction. */
         void requireCurrent(Object resource, Revision request);

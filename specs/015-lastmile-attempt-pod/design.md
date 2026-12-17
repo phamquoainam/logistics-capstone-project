@@ -333,6 +333,32 @@ hoặc SHA-256 hex thường của UTF-8 nhãn đã ghi. Không tra cứu toàn 
 trả nhãn, không suy ra đã quét, đã nhận hoặc đã chuyển custody từ việc khớp mã.
 V93 chỉ có trong SOURCE/TEST cô lập. Chưa cấp quyền ghi vận hành.
 
+<a id="cur07-first-failure"></a>
+**CUR-07 · Tra lần giao thất bại đầu tiên từ phiên Dispatcher mới.**
+[FirstFailureReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/FirstFailureReads.java)
+dùng chung `JdbcFailedDelivery` và V93. Chỉ ghép backend SOURCE/TEST. Workflow
+xác minh Dispatcher, Station, đúng kiện và phân công gốc qua Dispatch. Không
+nhận ID lệnh xuất, phiên bản lịch sử hay chứng từ lần thất bại từ trình duyệt.
+`Access.requireOriginal` kiểm đúng resource, phiên, quyền và chế độ trước khi
+đọc, trước và sau callback. Issuer giữ kiểm tra riêng tới commit, gồm quyền
+hiện hành, phạm vi non-COD và liên kết vật lý phù hợp với lệnh hoặc tra cứu.
+
+- `withCandidate` chỉ nhận lần thất bại thứ nhất có lịch sử 2 còn đủ điều kiện.
+  Từ `original.expected()` lấy Release, attempt và history, thêm
+  `original.releaseOperationId()` để dựng `DeliveryReattempts.Request` nội bộ.
+  Trong callback gọi Dispatch `submit` với cùng actor và khóa. Bước tra ban đầu
+  không lấy khóa ghi trước khóa lệnh Dispatch. Trong `Approval.approve`, gọi
+  `approveReattempt` để khóa và kiểm lại ledger, policy, quyền và hạn dưới 24 giờ.
+  Chỉ trả thành công khi Dispatch lưu liên kết V94 cùng giao dịch. Sai kết quả
+  phải ném lỗi để rollback. Orders kiểm có đúng quyết định v3 đến commit.
+- Khi mất phản hồi, `withRecorded` chỉ tìm đúng người duyệt, khóa gốc, quyết
+  định v3 và lần đầu tương ứng. Dùng Dispatch `recover` đối chiếu digest, trạm
+  và biên nhận trước khi trả kết quả. Việc tra vẫn dùng thông tin gốc khi lịch
+  sử đã tới v5. Không suy diễn từ lỗi tra cứu rằng được phép gửi lệnh mới.
+- Hai đường chạy trong giao dịch READ COMMITTED của workflow. Chỉ đường gửi
+  mới được tạo quyết định. Không ghi log khóa, dữ liệu liên hệ hoặc POD. Bản
+  sao dữ liệu không mang quyền. Không bật HTTP, bean, quyền hay migration mới.
+
 <a id="bc077-undelivered"></a>
 **BC-077 · Kiểm trước khi Courier xác nhận trả trạm.** Trong nhánh khóa
 `VERIFIED_UNUSED`, tại callback `HandbackRequestReads.read` với đúng yêu cầu,
@@ -372,6 +398,24 @@ tra lại biên nhận cũ. Thay đổi người giữ sau khi trạm nhận kh�
 Kết quả lịch sử không cung cấp `Current`, quyền quét hoặc quyền ghi.
 Không dùng để tạo xác nhận mới, làm phương án thay thế khi nguồn hiện hành
 không khả dụng, hoặc suy ra trạm đã nhận. Không có endpoint hoặc bean mới.
+
+<a id="bc077-station-history"></a>
+**BC-077 · Biên nhận của nhân viên trạm sau khi khởi động lại.**
+Từ kết quả V95 `STATION_RECEIPT` đã ghi, workflow dựng
+[`HandbackRequestReads.StationRecord`](../../app/backend/src/main/java/com/elogistic/backend/orders/api/HandbackRequestReads.java)
+gồm yêu cầu và phiên bản, trạm và phiên bản, vận đơn và toàn bộ mã kiện trên
+biên nhận. Trong cùng giao dịch READ COMMITTED, gọi
+`StationHistory.originalStation(access, clerkKey, receipt)` trên `JdbcFailedDelivery`.
+Dùng khóa gốc của nhân viên nhận tại trạm, tách biệt với hai khóa của Courier.
+
+Issuer kiểm người nhận tại trạm, quyền hiện hành, phiên, khóa, phạm vi non-COD
+và các dòng quét cùng movement đã ghi. `StationReceiptAccess.requireRecorded`
+chạy trước và sau khi đọc trên cùng resource. Issuer giữ kiểm tra riêng tới commit.
+Orders dựng lại chỉ định gốc từ V93 theo phiên bản yêu cầu, đối chiếu trạm, vận đơn
+và tập kiện chính xác. Đảo thứ tự hợp lệ. Thiếu, thừa, trùng, thay kiện hoặc sai
+phiên bản đều bị chặn. Không cần DTO cũ, khóa Courier hay trạng thái đang giữ
+hàng. Kết quả chỉ phục vụ đối chiếu lịch sử trong backend. Không dùng để tạo
+biên nhận, đổi custody hoặc mở quyền quét mới.
 
 ### DES-BC-299
 
