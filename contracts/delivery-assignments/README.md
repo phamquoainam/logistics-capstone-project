@@ -171,3 +171,47 @@ The first five-case run retained two strictness failures. The first combined
 reported as one clean 35-case execution. Original reports and source fingerprints
 are retained privately. This is source/component verification, not Mobile/shared-
 target acceptance, final-head CI, merge/postmerge or parent DSP01/OPS09 DONE.
+
+## BC-074 · Xác nhận giao thất bại tại Station
+
+[Phạm vi đã chốt](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7797883988)
+chỉ dùng cho SOURCE/TEST cô lập. Giữ nguyên cấu hình Spring và ACL Runtime.
+Dùng hai factory `JdbcWorkforceCommands.forDeliveryFailure` và
+`JdbcWorkforceSiteAssignments.forDeliveryFailure` trong cùng fixture Workforce.
+Admin thực hiện GRANT_SITE và REVOKE_SITE qua lệnh có sẵn. Không có quyền ngầm từ
+DELIVERY_CONFIRM, Pickup hay COD. Cấp cho Courier trong khoảng hữu hạn tại Station
+đang hoạt động có SITE_READ và LINEHAUL_RECEIVING. Khi tra lệnh cấp lại, kiểm tra
+đúng grant và Station hiện hành đến commit. Thu hồi vẫn dùng đường cũ kể cả khi
+trạm mất khả năng nhận.
+
+### Chạy trên bản ghép sau V91
+
+- Nền `eed5f87058e12857fedabd588dcd9cf5df5364f9`, PostgreSQL 18 TEST riêng,
+  role và DB tạm theo fixture admin UAT, đã bind Staff TEST. V91 LF có SHA256
+  `7CA32337CA889606A4DE754D2212721B7E6FD62EFB1B95AE4301928DE4A981A0`.
+- Chạy `python contracts/delivery-assignments/failure-workforce.py <output>`
+  với file mới `V91_1__delivery_failure_workforce.sql` **chỉ** trong thư mục
+  Flyway tạm của fixture. Dùng transaction Flyway và placeholder runtimeRole
+  hiện có. SHA256 đầu ra `9884C433AE830FD222AA88A990446E92B796E4151A60BBF626B26D0F4AE36E61`.
+  Chưa ghép với SQL phụ Team Read, V92–V96 hoặc bất kỳ thay đổi khác sau V91.
+  Không sao chép vào migration mặc định hoặc chạy trên target dùng chung.
+- Dùng đúng ba grant SITE_READ, DELIVERY_ASSIGNMENT_READ và DELIVERY_FAILURE_CONFIRM
+  của cùng Courier tại cùng Station. Trong callback admission gọi
+  `DeliveryFailureSiteScope.require`. Khi commit đối chiếu transaction, assignment
+  và tập grant mới đọc bằng `requireUnchanged`. Identity tự kiểm tra session ở
+  beforeCommit. Không giữ callback access sau khi kết thúc admission.
+
+### Bằng chứng giới hạn
+
+25/25 kiểm thử Workforce, cấu hình COD và scope của Triết tại
+`9e90b2bdcb046178bd1f70248f7cf4c0a55b0486`. Trên PG18, áp dụng một lần rồi
+chạy lại không có thay đổi. Qua Workforce controller với request tổng hợp và
+JDBC thật, từ chối Ops, Hub, Station thiếu khả năng nhận và COD. Tra cùng khóa
+không nhân đôi, đổi payload bị từ chối. Đăng nhập Courier thật trong fixture,
+2/3 quyền bị từ chối, 3/3 hợp lệ với assignment tổng hợp. Thu hồi làm mất
+hiệu lực phiên cũ, phiên mới thiếu quyền và lệnh cấp cũ đều bị từ chối.
+Sau cleanup còn 0 grant ACTIVE. SHA256 log PG18
+`779BE180DA7FCBCF11128493F5A09937951D80D64C170785846CE031922022BE`.
+
+Chưa chứng minh assignment thật, holder, attempt, receipt Orders hoặc Mobile.
+Các bước này cần kiểm tra lại trên cùng cohort khi tích hợp CUR-07 và OPS-11.

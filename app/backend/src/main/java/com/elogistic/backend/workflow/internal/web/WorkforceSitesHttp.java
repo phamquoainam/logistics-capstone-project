@@ -39,8 +39,8 @@ public final class WorkforceSitesHttp {
                 var plan=commands.getObject().prepareScope(context,key,new WorkforceCommands.ScopeMutation(target,version,"GRANT_SITE",site,null,permission,from,to,string(input,"reason",500)));
                 var grant = new WorkforceSiteAssignments.GrantInput(site,permission,from,to);
                 if (!plan.receipt().replayed()) assignments.grant(access(context,plan),grant);
-                else if (WorkforceSiteAssignments.codPermission(permission))
-                    assignments.verifyCodReplay(access(context,plan),grant);
+                else if (WorkforceSiteAssignments.receivingStationRequired(permission))
+                    assignments.verifyStationReplay(access(context,plan),grant);
                 return ResponseEntity.status(201).body(plan.receipt());
             }finally{Arrays.fill(body,(byte)0);}
         });

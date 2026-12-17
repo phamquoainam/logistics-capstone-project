@@ -16,6 +16,14 @@ public interface WorkforceSiteAssignments {
     Grant grant(Access access,GrantInput input);
     /** Check the original COD grant and the current Station. This path must never issue a new grant. */
     void verifyCodReplay(Access access, GrantInput original);
+    /** Revalidate a grant receipt, never use it to prove an actor's current permission. */
+    default void verifyStationReplay(Access access, GrantInput original) {
+        if (original == null || !codPermission(original.permission())) throw new Failure(Code.VALIDATION_FAILED);
+        verifyCodReplay(access, original);
+    }
+    static boolean receivingStationRequired(String permission) {
+        return codPermission(permission) || "DELIVERY_FAILURE_CONFIRM".equals(permission);
+    }
     static boolean codPermission(String permission) {
         return "COD_COLLECTION_READ".equals(permission) || "COD_COLLECTION_CONFIRM".equals(permission);
     }

@@ -202,7 +202,53 @@ class PickupWorkforceGrantTests {
         } finally { clear(); }
     }
 
+    @Test void failureGrantsAreCourierOnlyAndIndependentOfCodAndPickup() throws SQLException {
+        String permission = "DELIVERY_FAILURE_CONFIRM";
+        var defaults = new JdbcWorkforceCommands(source, authority, protection, () -> true, true, true, true);
+        var failure = JdbcWorkforceCommands.forDeliveryFailure(source, authority, protection);
+        when(context.environment()).thenReturn("TEST");
+        rejectIdentity(defaults, permission);
+        rejectIdentity(failure, "COD_COLLECTION_CONFIRM");
+        when(context.environment()).thenReturn("PRODUCTION");
+        rejectIdentity(failure, permission);
+        checkReplay(permission, "COURIER", failure);
+
+        var holder = bind();
+        try {
+            var enabled = JdbcWorkforceSiteAssignments.forDeliveryFailure(source);
+            var disabled = new JdbcWorkforceSiteAssignments(source, true, true, true);
+            var valid = new WorkforceSiteAssignments.GrantInput(site, permission, start, end);
+            when(access.environment()).thenReturn("TEST");
+            when(access.purpose()).thenReturn("COURIER");
+            rejectStation(disabled, valid);
+            rejectStation(enabled, new WorkforceSiteAssignments.GrantInput(site, permission, start, Instant.MAX));
+            rejectStation(enabled, new WorkforceSiteAssignments.GrantInput(site, permission, start, start));
+            rejectStation(enabled, new WorkforceSiteAssignments.GrantInput(site, "COD_COLLECTION_READ", start, end));
+            assertThrows(WorkforceSiteAssignments.Failure.class, () -> enabled.verifyCodReplay(access, valid));
+            when(access.purpose()).thenReturn("OPERATIONS");
+            rejectStation(enabled, valid);
+            when(access.purpose()).thenReturn("COURIER");
+            when(access.environment()).thenReturn("PRODUCTION");
+            rejectStation(enabled, valid);
+            verifyNoInteractions(holder.getConnection());
+        } finally { clear(); }
+    }
+
+    private void rejectStation(JdbcWorkforceSiteAssignments adapter, WorkforceSiteAssignments.GrantInput input) {
+        rejectSite(adapter, input);
+        var failure = assertThrows(WorkforceSiteAssignments.Failure.class, () -> adapter.verifyStationReplay(access, input));
+        assertEquals(WorkforceSiteAssignments.Code.VALIDATION_FAILED, failure.code());
+    }
+
     @Test void codReplayRechecksTheStationAtCommitWithoutReusingTheClosedAdmission() throws SQLException {
+        checkStationRevision(false);
+    }
+
+    @Test void failureReplayAlsoRejectsAStationChangeAtCommit() throws SQLException {
+        checkStationRevision(true);
+    }
+
+    private void checkStationRevision(boolean failure) throws SQLException {
         var holder = bind();
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -217,9 +263,9 @@ class PickupWorkforceGrantTests {
             when(statement.executeQuery()).thenReturn(rows);
             when(rows.next()).thenReturn(true, false, true, false);
             when(rows.getLong(1)).thenReturn(3L, 4L);
-            var assignments = new JdbcWorkforceSiteAssignments(source, false, false, true);
-            assignments.verifyCodReplay(access, new WorkforceSiteAssignments.GrantInput(
-                    site, "COD_COLLECTION_READ", start, end));
+            var assignments = failure ? JdbcWorkforceSiteAssignments.forDeliveryFailure(source) : new JdbcWorkforceSiteAssignments(source, false, false, true);
+            assignments.verifyStationReplay(access, new WorkforceSiteAssignments.GrantInput(
+                    site, failure ? "DELIVERY_FAILURE_CONFIRM" : "COD_COLLECTION_READ", start, end));
             var checks = TransactionSynchronizationManager.getSynchronizations();
             assertEquals(1, checks.size());
             clearInvocations(access);
