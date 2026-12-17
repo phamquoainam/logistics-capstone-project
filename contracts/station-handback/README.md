@@ -350,6 +350,12 @@ and the persisted history of the original assignment.
 
 Log SHA-256 `8285F71173E5A751BA34679B8473352A9CB582CB946B5E5BDC2E3216E3DDFD14`.
 The [Business two-Station check](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7803666287)
-covers the earlier V95.4 boundary. Business receipt and movement, the complete
-Station application adapter, the joined live Orders and Courier command,
-HTTP, Web, Android and shared acceptance remain unverified.
+covers the earlier V95.4 boundary. The subsequent Business exercise on
+[56f243ea](https://github.com/phamquoainam/logistics-capstone-project/commit/56f243eacee083a92ad6a6b113ccbd63f513e16e)
+also passed the same V95.6 and V95.7 cases, including the two-parcel receipt,
+movement, rollback and post-movement recovery. The isolated runner used
+`genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving`. Temporary
+grants were revoked and PG18 stopped. Log SHA-256
+`1E6D27D821ACA7A0B59E595FDFD2043CAD8362AA4EF91ADB34ED4CE49B3C8730`.
+The complete Station application adapter, the joined live Orders and Courier
+command, HTTP, Web, Android and shared acceptance remain unverified.
