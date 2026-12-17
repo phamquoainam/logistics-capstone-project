@@ -17,6 +17,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import static com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.select;
+import static com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.matchOriginal;
 import static com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.recheck;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -260,6 +261,37 @@ class CashierCountReviewTests {
         var row = new Declaration(a.collectionId(), 125000);
         reject(() -> recheck(view, active, courier, Instant.EPOCH, both, List.of(row)));
         reject(() -> recheck(view, active, courier, Instant.EPOCH, both, List.of(row, row)));
+    }
+
+    @Test void originalSubmissionCanBeMatchedAfterCloseWithoutReopeningTheShift() {
+        var balances = List.of(new Balance(a, 25000), new Balance(b, 0));
+        var view = select(active, courier, Instant.EPOCH, balances);
+        var declared = List.of(new Declaration(b.collectionId(), 125000), new Declaration(a.collectionId(), 100000));
+        var closed = new CashierShift(shift, assignmentRef, station, cashier, active.start(), active.end(), false);
+        reject(() -> recheck(view, closed, courier, active.end(), balances, declared));
+        var key = randomUUID();
+        for (var original : List.of(List.of(first, second), List.of(second, first))) {
+            assertEquals(request, matchOriginal(courier, station, key, key, view, declared, original));
+            reject(() -> matchOriginal(courier, station, key, randomUUID(), view, declared, original));
+            reject(() -> matchOriginal(randomUUID(), station, key, key, view, declared, original));
+            reject(() -> matchOriginal(courier, randomUUID(), key, key, view, declared, original));
+            reject(() -> matchOriginal(courier, station, key, key, view,
+                    List.of(new Declaration(b.collectionId(), 100000), new Declaration(a.collectionId(), 125000)), original));
+        }
+    }
+
+    @Test void recoveryDoesNotGuessWhenOriginalRequestOrAllocationHistoryDiffers() {
+        var key = randomUUID();
+        var view = select(active, courier, Instant.EPOCH, List.of(new Balance(a, 25000), new Balance(b, 0)));
+        var declared = List.of(new Declaration(a.collectionId(), 100000), new Declaration(b.collectionId(), 125000));
+        var foreign = new Scope(ref(), shift, assignmentRef, station, courier);
+        reject(() -> matchOriginal(courier, station, key, key, view, declared, List.of()));
+        reject(() -> matchOriginal(courier, station, key, key, view, declared, List.of(first)));
+        reject(() -> matchOriginal(courier, station, key, key, view, declared, List.of(first, first)));
+        reject(() -> matchOriginal(courier, station, key, key, view, declared,
+                List.of(first, new Outstanding(foreign, b, 0, 125000))));
+        reject(() -> matchOriginal(courier, station, key, key, view, declared,
+                List.of(new Outstanding(scope, a, 0, 100000), second)));
     }
 
     private static void reject(Runnable call) { assertThrows(IllegalArgumentException.class, call::run); }

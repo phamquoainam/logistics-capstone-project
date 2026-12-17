@@ -45,29 +45,70 @@ public final class CourierRemittanceReview {
     public static Selection select(CashierShift current, UUID courierId, Instant now, List<Balance> eligible) {
         if (current == null || eligible == null || eligible.isEmpty()) throw invalid();
         current.requireSubmission(current.shift(), current.assignment(), current.stationId(), courierId, now);
+        for (var row : eligible) {
+            if (row == null || row.collection().collectedAt().isAfter(now)) throw invalid();
+        }
+        return selection(courierId, current.stationId(), current.shift(), current.assignment(), eligible);
+    }
+
+    private static Selection selection(UUID courierId, UUID station, Reference shift,
+                                       Reference assignment, List<Balance> eligible) {
         var shipments = new HashSet<UUID>();
         var obligations = new HashSet<UUID>();
         var items = new HashMap<UUID, Due>();
         for (var balance : eligible) {
-            if (balance == null) throw invalid();
             var receipt = balance.collection();
             var original = receipt.original();
-            if (!courierId.equals(original.delivery().courierId()) || receipt.collectedAt().isAfter(now)
+            if (!courierId.equals(original.delivery().courierId())
                     || !shipments.add(original.terms().shipmentId())
                     || !obligations.add(original.terms().obligation().id())) throw invalid();
             var due = new Due(receipt.collectionId(), original.delivery().assignment().version(),
                     CodCollectionCheck.remainingVnd(receipt, balance.creditedVnd()));
             if (items.put(receipt.collectionId(), due) != null) throw invalid();
         }
-        return new Selection(courierId, current.stationId(), current.shift().id(), current.shift().version(),
-                current.assignment().id(), current.assignment().version(), List.copyOf(items.values()));
+        return new Selection(courierId, station, shift.id(), shift.version(),
+                assignment.id(), assignment.version(), List.copyOf(items.values()));
     }
 
     /** Reload authoritative inputs before submission and repeat under the same locks before commit. */
     public static List<Line> recheck(Selection reviewed, CashierShift current, UUID courierId,
                                      Instant now, List<Balance> eligible, List<Declaration> submitted) {
         var fresh = select(current, courierId, now, eligible);
-        if (!fresh.equals(reviewed) || submitted == null || submitted.size() != fresh.items().size()) throw invalid();
+        if (!fresh.equals(reviewed)) throw invalid();
+        return bind(fresh, submitted);
+    }
+
+    /**
+     * Matches a previously authorized read of the immutable original request. The
+     * owning store must first scope the lookup by environment, operation, actor
+     * and key. A missing or uncertain result is never permission to resubmit.
+     * Historical lookup remains separate from select(), which requires an open shift.
+     */
+    public static Reference matchOriginal(UUID currentCourier, UUID authorizedStation,
+                                          UUID originalKey, UUID lookupKey, Selection reviewed,
+                                          List<Declaration> submitted,
+                                          List<CashierCountReview.Outstanding> original) {
+        if (originalKey == null || originalKey.equals(new UUID(0, 0)) || !originalKey.equals(lookupKey)
+                || original == null || original.isEmpty() || original.getFirst() == null || reviewed == null)
+            throw invalid();
+        var scope = original.getFirst().scope();
+        if (!scope.courierId().equals(currentCourier) || !scope.stationId().equals(authorizedStation))
+            throw invalid();
+        var balances = new ArrayList<Balance>();
+        var declarations = new ArrayList<Declaration>();
+        for (var row : original) {
+            if (row == null || !scope.equals(row.scope())) throw invalid();
+            balances.add(new Balance(row.receipt(), row.creditedVnd()));
+            declarations.add(new Declaration(row.receipt().collectionId(), row.declaredVnd()));
+        }
+        var prior = selection(scope.courierId(), scope.stationId(), scope.shift(), scope.assignment(), balances);
+        if (!prior.equals(reviewed) || !bind(prior, declarations).equals(bind(prior, submitted)))
+            throw invalid();
+        return scope.request();
+    }
+
+    private static List<Line> bind(Selection fresh, List<Declaration> submitted) {
+        if (submitted == null || submitted.size() != fresh.items().size()) throw invalid();
         var byId = new HashMap<UUID, Long>();
         for (var row : submitted) {
             if (row == null || byId.put(row.collectionId(), row.declaredVnd()) != null) throw invalid();

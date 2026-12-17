@@ -1146,6 +1146,8 @@ REQUIRED[BASE + 'finance.internal.domain.CashierCountReviewTests'] = [
     'courierSelectionUsesCashDeskAndOriginalDeliveryVersionSeparately',
     'staleCourierReviewStopsBeforeSubmissionEvenAtTheSameStation',
     'missingUnknownOrReusedCollectionsCannotBecomeRemittanceItems',
+    'originalSubmissionCanBeMatchedAfterCloseWithoutReopeningTheShift',
+    'recoveryDoesNotGuessWhenOriginalRequestOrAllocationHistoryDiffers',
 ]
 
 REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
