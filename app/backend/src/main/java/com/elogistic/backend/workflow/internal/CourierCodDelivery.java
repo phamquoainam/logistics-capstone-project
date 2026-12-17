@@ -2,6 +2,7 @@ package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.finance.api.CourierCodCollections;
+import com.elogistic.backend.finance.api.RemittanceDeliveryEvidence;
 import com.elogistic.backend.orders.api.OriginalCodDeliveryReads;
 import java.util.UUID;
 import com.elogistic.backend.finance.api.CourierCodCollections.Confirmation;
@@ -32,6 +33,22 @@ final class CourierCodDelivery {
                 throw new IllegalStateException("COD_RECEIPT_SCOPE_MISMATCH");
             access.requireOriginal(bound, env, actor, station, attempt, debt);
         }, courier, site, group, obligation);
+        return completed(items, courier, site, group);
+    }
+
+    static RemittanceDeliveryEvidence remittance(OriginalCodDeliveryReads.Remittance orders) {
+        Objects.requireNonNull(orders);
+        return (access, courier, shipment, attempt, obligation) -> {
+            var group = orders.requireGroup(access::requireCurrent, courier, shipment, attempt, obligation);
+            var load = completed(group.items(), courier, group.station(), attempt);
+            if (!shipment.equals(load.delivery().shipmentId()))
+                throw new IllegalStateException("COD_RECEIPT_SCOPE_MISMATCH");
+            return load;
+        };
+    }
+
+    private static CourierCodCollections.CompletedLoad completed(java.util.List<OriginalCodDeliveryReads.Item> items,
+                                                                  UUID courier, UUID site, UUID group) {
         if (items.isEmpty()) throw new IllegalStateException("COD_INCOMPLETE_DELIVERY");
         var first = items.getFirst().event();
         var assignment = new CourierCodCollections.Reference(

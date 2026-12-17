@@ -1,6 +1,7 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
+import com.elogistic.backend.finance.api.RemittanceDeliveryEvidence;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -10,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Original-key recovery only. A missing or contradictory receipt cannot start a collection. */
+/** Original Finance evidence. Neither the recovery nor the remittance path can start a collection. */
 public final class JdbcOriginalCodReceipts implements OriginalReceipts {
     private final DataSource source;
     private final JdbcTemplate jdbc;
@@ -67,7 +68,26 @@ public final class JdbcOriginalCodReceipts implements OriginalReceipts {
         if (snapshot == null || snapshot.items().isEmpty()) return Unavailable.SOURCE_UNAVAILABLE;
         var h = snapshot.header();
         var load = access.requireOriginalAttempt(holder, h.attempt(), h.obligation());
-        if (load == null || !actor.equals(load.delivery().courierId()) || !site.equals(load.delivery().siteId())
+        if (load == null || !site.equals(load.delivery().siteId())) throw unavailable();
+        var receipt = verified(actor, originalKey, snapshot, load);
+        access.requireReceipt(receipt);
+        authorized.run();
+        Runnable current = () -> {
+            tx.requireCurrent();
+            if (!snapshot.equals(persisted(actor, originalKey))) throw unavailable();
+        };
+        current.run();
+        if (!load.equals(access.requireOriginalAttempt(holder, h.attempt(), h.obligation()))) throw unavailable();
+        authorized.run();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) { current.run(); }
+        });
+        return receipt;
+    }
+
+    private static Recorded verified(UUID actor, UUID originalKey, Snapshot snapshot, CompletedLoad load) {
+        var h = snapshot.header();
+        if (load == null || !actor.equals(load.delivery().courierId())
                 || !h.shipment().equals(load.delivery().shipmentId())
                 || !h.attempt().equals(load.evidence().attempt().id())
                 || load.attempts().size() != snapshot.items().size()) throw unavailable();
@@ -80,16 +100,53 @@ public final class JdbcOriginalCodReceipts implements OriginalReceipts {
                 h.policy(), snapshot.items().stream().map(Item::parcel).toList());
         var confirmation = new Confirmation(originalKey, terms, load.delivery(),
                 new CashAcknowledgement(h.amount(), true), load.evidence());
-        var receipt = new Recorded(h.collection(), confirmation, h.collected());
-        access.requireReceipt(receipt);
+        return new Recorded(h.collection(), confirmation, h.collected());
+    }
+
+    /** Only inside the locked submission/count path. The original collection key stays in Finance. */
+    Recorded remittance(Object resource, UUID courier, UUID collection, Runnable authorized,
+                         RemittanceDeliveryEvidence history) {
+        var tx = new CodTransaction(source, true);
+        if (resource != tx.requireCurrent() || !"TEST".equals(environment) || history == null) throw unavailable();
+        authorized.run();
+        tx.requireCurrent();
+        var keys = jdbc.query("""
+                SELECT original_key FROM finance.cod_collection
+                 WHERE id=? AND courier_id=? AND environment=? AND cash_confirmed AND method='SIMULATED_CASH'
+                """, (rs, n) -> rs.getObject(1, UUID.class), collection, courier, environment);
+        if (keys.size() != 1 || keys.getFirst() == null) throw unavailable();
+        var key = keys.getFirst();
+        var snapshot = persisted(courier, key);
+        if (snapshot == null || snapshot.items().isEmpty()) throw unavailable();
+        var h = snapshot.header();
+        if (!collection.equals(h.collection()) || !"BUSINESS_COD_CASH_V1".equals(h.policy())) throw unavailable();
+        final class Binding implements RemittanceDeliveryEvidence.Access {
+            boolean live = true;
+            boolean checked;
+            public void requireCurrent(Object bound, String env, UUID owner, UUID shipment, UUID attempt, UUID debt) {
+                if (!live || bound != resource || tx.requireCurrent() != bound || !environment.equals(env)
+                        || !courier.equals(owner) || !h.shipment().equals(shipment)
+                        || !h.attempt().equals(attempt) || !h.obligation().equals(debt)) throw unavailable();
+                authorized.run();
+                tx.requireCurrent();
+                checked = true;
+            }
+        }
+        var binding = new Binding();
+        CompletedLoad load;
+        try {
+            load = history.requireCompleted(binding, courier, h.shipment(), h.attempt(), h.obligation());
+        } finally {
+            binding.live = false;
+        }
+        if (!binding.checked || load == null) throw unavailable();
+        var receipt = verified(courier, key, snapshot, load);
         authorized.run();
         Runnable current = () -> {
             tx.requireCurrent();
-            if (!snapshot.equals(persisted(actor, originalKey))) throw unavailable();
+            if (!snapshot.equals(persisted(courier, key))) throw unavailable();
         };
         current.run();
-        if (!load.equals(access.requireOriginalAttempt(holder, h.attempt(), h.obligation()))) throw unavailable();
-        authorized.run();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void beforeCommit(boolean readOnly) { current.run(); }
         });

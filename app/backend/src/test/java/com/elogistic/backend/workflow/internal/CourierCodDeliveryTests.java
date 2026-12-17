@@ -353,6 +353,33 @@ class CourierCodDeliveryTests {
                 (r,e,c,s,g,o) -> fail(),courier,site,attempt.id(),obligation));
     }
 
+    @Test void remittanceChecksTheEntireShipmentAtItsOriginalDeliverySite() {
+        var items = new Recovery().items;
+        var debt = randomUUID();
+        var proof = CourierCodDelivery.remittance((access, c, s, group, obligation) -> {
+            access.requireCurrent(tx, "TEST", c, s, group, obligation);
+            return new OriginalCodDeliveryReads.Remittance.Group(site, items);
+        });
+        com.elogistic.backend.finance.api.RemittanceDeliveryEvidence.Access authority =
+                (resource, env, c, s, group, obligation) -> {
+                    assertSame(tx, resource);
+                    assertEquals("TEST", env);
+                    assertEquals(courier, c);
+                    assertEquals(shipment, s);
+                    assertEquals(attempt.id(), group);
+                    assertEquals(debt, obligation);
+                };
+        var actual = proof.requireCompleted(authority, courier, shipment, attempt.id(), debt);
+        assertEquals(site, actual.delivery().siteId());
+        assertEquals(evidence, actual.evidence());
+        assertThrows(IllegalStateException.class, () -> proof.requireCompleted(
+                (resource, env, c, s, group, id) -> assertSame(tx, resource),
+                courier, randomUUID(), attempt.id(), debt));
+        assertThrows(SecurityException.class, () -> proof.requireCompleted(
+                (resource, env, c, s, group, id) -> { throw new SecurityException(); },
+                courier, shipment, attempt.id(), debt));
+    }
+
     @Test void oneReleaseWithDistinctCustodyVersionsAndReorderedPodsMatches() {
         var current = new Evidence(attempt, List.of(first.pod(attempt), second.pod(attempt)));
         CourierCodDelivery.requireConsistent(tx, command, current, scope);

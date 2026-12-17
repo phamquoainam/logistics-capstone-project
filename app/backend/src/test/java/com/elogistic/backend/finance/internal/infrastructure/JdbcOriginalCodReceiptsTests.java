@@ -2,6 +2,7 @@ package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
 import com.elogistic.backend.finance.internal.domain.CodCollectionCheck;
+import com.elogistic.backend.finance.api.RemittanceDeliveryEvidence;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -87,6 +88,56 @@ class JdbcOriginalCodReceiptsTests {
         for (var pod : evidence.pods())
             jdbc.update("INSERT INTO finance.cod_collection_item VALUES (?,?,?,?)",
                     collection, pod.parcelId(), attempts.get(pod.parcelId()), pod.podId());
+    }
+
+    private Recorded verifyRemittance(Runnable authority, RemittanceDeliveryEvidence sourceProof) {
+        return ((JdbcOriginalCodReceipts) reads).remittance(TransactionSynchronizationManager.getResource(source),
+                courier, collection, authority, sourceProof);
+    }
+
+    @Test void remittanceBindsOriginalCollectionWithoutBorrowingCourierConfirm() {
+        var retained = new java.util.concurrent.atomic.AtomicReference<RemittanceDeliveryEvidence.Access>();
+        RemittanceDeliveryEvidence history = (scope, c, shipment, attempt, debt) -> {
+            assertEquals(courier, c);
+            assertEquals(delivery.shipmentId(), shipment);
+            assertEquals(group.id(), attempt);
+            assertEquals(obligation, debt);
+            var resource = TransactionSynchronizationManager.getResource(source);
+            scope.requireCurrent(resource, "TEST", c, shipment, attempt, debt);
+            retained.set(scope);
+            return load;
+        };
+        var expected = assertInstanceOf(Recorded.class, recover());
+        denied = SitePermission.COD_COLLECTION_CONFIRM;
+        assertThrows(SecurityException.class, this::recover);
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        var saved = transaction.execute(tx -> {
+            var result = verifyRemittance(checks::incrementAndGet, history);
+            assertThrows(IllegalStateException.class, () -> retained.get().requireCurrent(
+                    TransactionSynchronizationManager.getResource(source), "TEST", courier, delivery.shipmentId(),
+                    group.id(), obligation));
+            return result;
+        });
+        assertEquals(3, checks.get());
+        assertEquals(expected, saved);
+        assertThrows(SecurityException.class, () -> transaction.execute(tx -> verifyRemittance(() -> {
+            if (checks.incrementAndGet() == 6) throw new SecurityException();
+        }, history)));
+        assertThrows(IllegalStateException.class, () -> transaction.execute(tx -> verifyRemittance(() -> {},
+                (scope, c, shipment, attempt, debt) -> load)));
+        assertThrows(IllegalStateException.class, () -> transaction.execute(tx -> verifyRemittance(() -> {},
+                (scope, c, shipment, attempt, debt) -> {
+                    scope.requireCurrent(TransactionSynchronizationManager.getResource(source),
+                            "TEST", c, shipment, attempt, randomUUID());
+                    return load;
+                })));
+        assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(tx -> {
+            verifyRemittance(() -> {}, history);
+            jdbc.update("UPDATE finance.cod_collection_item SET pod_id=? WHERE parcel_id=?", randomUUID(), a);
+        }));
+        assertEquals(expected, transaction.execute(tx -> verifyRemittance(() -> {}, history)));
+        jdbc.update("DELETE FROM finance.cod_collection_item WHERE parcel_id=?", b);
+        assertThrows(IllegalStateException.class, () -> transaction.execute(tx -> verifyRemittance(() -> {}, history)));
     }
 
     private Result recover() { return transaction.execute(tx -> reads.recover(access, key)); }

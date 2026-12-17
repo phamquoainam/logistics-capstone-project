@@ -21,6 +21,24 @@ public interface OriginalCodDeliveryReads {
         @Override public String toString() { return "CodDeliveryItem[redacted]"; }
     }
 
+    /** Separate internal check for an already collected liability during Finance remittance.
+     * Never authorize the Courier receipt endpoint with this proof. No Station supplied by a client. */
+    interface Remittance {
+        interface Proof {
+            void requireCurrent(Object resource, String environment, UUID courier, UUID shipment,
+                                UUID attempt, UUID obligation);
+        }
+        record Group(UUID station, List<Item> items) {
+            public Group {
+                if (station == null || station.equals(new UUID(0, 0)) || items == null || items.isEmpty())
+                    throw new CompletedDeliveryOccurrences.Unavailable();
+                items = List.copyOf(items);
+            }
+            @Override public String toString() { return "ConfirmedDeliveryGroup[redacted]"; }
+        }
+        Group requireGroup(Proof proof, UUID courier, UUID shipment, UUID attempt, UUID obligation);
+    }
+
     /** Internal routing hint only. Resolve the original Station from an immutable V91
      * delivery under the admitted native Courier. Never project it to HTTP. This does not
      * authorize receipt access: require all CONFIRM grants and independently verify the

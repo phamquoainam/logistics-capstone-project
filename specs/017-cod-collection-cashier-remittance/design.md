@@ -385,6 +385,11 @@ Mỗi đề nghị lấy đủ số dòng gốc. Chưa có biên nhận thì kh�
 
 [Phiếu kiểm đếm](../../app/frontend/web/src/customer/CashierCountSheet.tsx) nhận đề nghị đã được Finance xác minh. [Dữ liệu đối chiếu](../../app/frontend/web/src/customer/cashier-count-data.ts) gắn từng khoản vào ca, phân công, Courier và chứng từ thu. Thu ngân nhập số tờ, phần lẻ hoặc xác nhận rõ số 0. Bảng giữ riêng thiếu và thừa ngay cả khi tổng khớp. Đổi phiên bản ca hoặc thay tập khoản phải nhập lại.
 
+<a id="fin03-v91-receipt"></a>
+**Đối chiếu chứng từ khi nộp và đếm.** Trong TEST cô lập, `submitVerified` và `countVerified` kiểm quyền tại trạm nộp, khóa ca và từng khoản trước khi đọc chứng từ Finance. Chỉ tra khóa gốc từ đúng khoản đã thu của Courier. [RemittanceDeliveryEvidence](../../app/backend/src/main/java/com/elogistic/backend/finance/api/RemittanceDeliveryEvidence.java) nối với `CourierCodDelivery.remittance` và `JdbcOriginalCodDeliveryReads.forRemittance`. Orders tìm trạm giao gốc từ đúng vận đơn, Courier, lần giao và nghĩa vụ. Không dùng trạm nộp làm trạm giao, không dùng quyền Cashier để tra biên nhận trên API của Courier.
+
+Đối chiếu từng Parcel, POD và lần giao với biên nhận, giữ kiểm tra riêng của hai nguồn đến commit trên cùng kết nối. Thiếu khoản, sai bằng chứng hoặc mất quyền phải hủy giao dịch. Chỉ trả kết quả nộp hoặc đếm theo phạm vi tương ứng. Không chuyển khóa thu gốc, POD hoặc bằng chứng nội bộ sang Web hay Mobile. Chưa đăng ký bean hoặc kích hoạt API.
+
 `JdbcRemittancePostings.pendingCount` phục vụ đọc một đề nghị đang chờ. Finance kiểm quyền đọc của Cashier theo Station, người được phân công, phiên bản và thời hạn ca. Khóa chia sẻ trên ca, đọc lại toàn bộ dòng và giữ kiểm tra đến commit. Không trả đề nghị đã đếm. Quyền đọc không cho phép xác nhận hoặc đóng ca. Việc xác nhận phải nạp và đối chiếu lại nguồn trong giao dịch ghi riêng.
 
 Khi chưa rõ kết quả ghi, chỉ tra lệnh gốc và kiểm toàn bộ mệnh giá theo từng khoản. Đổi thứ tự dòng không đổi nội dung. Sai khóa, số lượng hoặc mệnh giá đều chặn báo thành công. Khi bị từ chối hoặc hết ca, ẩn dữ liệu. Thành phần này chỉ giữ lệnh trong bộ nhớ khi đang mở. Adapter phải giữ lệnh gốc trước khi gửi, khôi phục sau gián đoạn và kiểm quyền hiện tại khi tra. [Kiểm thử Edge](../../app/frontend/web/ui-unit-tests/cashier-count.spec.ts) dùng dữ liệu thử cô lập. Chưa nối menu, API hoặc mở quyền ghi.

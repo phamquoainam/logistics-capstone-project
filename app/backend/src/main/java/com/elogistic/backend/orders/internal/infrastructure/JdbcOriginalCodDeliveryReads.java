@@ -70,6 +70,50 @@ public final class JdbcOriginalCodDeliveryReads implements OriginalCodDeliveryRe
         }
     }
 
+    /** Deliberately not a bean. Reuse only the physical delivery facts, not Native authority. */
+    public static Remittance forRemittance(DataSource source, String environment, BooleanSupplier ready) {
+        if (!"TEST".equals(environment)) throw new Unavailable();
+        var history = new JdbcOriginalCodDeliveryReads(source, environment, ready);
+        return history::remittanceGroup;
+    }
+
+    private Remittance.Group remittanceGroup(Remittance.Proof proof, UUID courier, UUID shipment,
+                                               UUID attempt, UUID obligation) {
+        if (proof == null || !TransactionSynchronizationManager.isSynchronizationActive()) throw new Unavailable();
+        for (var id : new UUID[]{courier, shipment, attempt, obligation})
+            if (id == null || id.equals(new UUID(0, 0))) throw new Unavailable();
+        var tx = completions.physical();
+        Runnable authorized = () -> {
+            completions.same(tx);
+            proof.requireCurrent(tx.holder(), environment, courier, shipment, attempt, obligation);
+            completions.same(tx);
+        };
+        authorized.run();
+        var snapshot = confirmed(courier, shipment, attempt, obligation);
+        authorized.run();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                completions.same(tx);
+                if (!snapshot.equals(confirmed(courier, shipment, attempt, obligation))) throw new Unavailable();
+                completions.same(tx);
+            }
+        });
+        return snapshot;
+    }
+
+    private Remittance.Group confirmed(UUID courier, UUID shipment, UUID attempt, UUID obligation) {
+        completions.available();
+        var sites = jdbc.query("""
+                SELECT site_id FROM orders.cod_delivery_attempt
+                 WHERE id=? AND environment=? AND courier_id=? AND shipment_id=? AND obligation_id=? AND revision=1
+                """, (r, n) -> r.getObject(1, UUID.class), attempt, environment, courier, shipment, obligation);
+        if (sites.size() != 1 || sites.getFirst() == null) throw new Unavailable();
+        var site = sites.getFirst();
+        var items = load(courier, site, attempt, obligation);
+        if (items.stream().anyMatch(item -> !shipment.equals(item.event().binding().shipmentId()))) throw new Unavailable();
+        return new Remittance.Group(site, items);
+    }
+
     @Override public List<Item> requireCompleted(Access access, UUID courier, UUID site, UUID group, UUID obligation) {
         if (access == null || !TransactionSynchronizationManager.isSynchronizationActive()) throw new Unavailable();
         for (var id : new UUID[]{courier, site, group, obligation})

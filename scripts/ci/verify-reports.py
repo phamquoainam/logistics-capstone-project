@@ -1175,6 +1175,7 @@ REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] = [
     'recoversOneImmutableOriginalReceiptWithPerParcelEvidence',
+    'remittanceBindsOriginalCollectionWithoutBorrowingCourierConfirm',
     'foreignActorOriginalKeyOrEnvironmentNeverReturnsPendingOrSuccess',
     'lostPermissionOrWrongSiteBlocksOriginalRecovery',
     'unconfirmedCashOrMismatchedAmountNeverProvesPayment',
@@ -1248,6 +1249,7 @@ REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
     'mixedAssignmentChecksEachShipmentAndNeverDowngradesDeniedCod',
     'groupedLoadOpensOnlyExactReleasedBookingAndRechecksAdmissionBeforeReturn',
     'originalReceiptRequiresConfirmAndExactCompletedLoadWithoutCurrentCustody',
+    'remittanceChecksTheEntireShipmentAtItsOriginalDeliverySite',
     'originalReceiptDeniesRevocationAndForeignEnvironmentBeforeReturn',
     'receiptProofRejectsForeignScopeWriteAndEscapedThread',
     'amountPrecedesLastPodAndOnlyTheVerifiedSetProvidesAnAttempt',

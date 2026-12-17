@@ -14,6 +14,7 @@ import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Bal
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Due;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Selection;
+import com.elogistic.backend.finance.api.RemittanceDeliveryEvidence;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -50,6 +51,25 @@ final class JdbcRemittancePostings {
         this.jdbc.setQueryTimeout(5);
         this.shifts = new JdbcRemittanceShifts(source, environment);
         this.originals = new JdbcRemittanceRequests(source, environment);
+    }
+
+    // The scope and Station are rechecked under the shift lock before consuming any delivery facts.
+    UUID submitVerified(RemittanceAccess access, RemittanceDeliveryEvidence orders, UUID courier, UUID key,
+                        Selection reviewed, List<Declaration> declarations) {
+        return submit(access, (resource, owner, collection) -> {
+            if (!courier.equals(owner)) throw unavailable();
+            return new JdbcOriginalCodReceipts(source, environment).remittance(resource, owner, collection,
+                    () -> Action.SUBMIT.requireScope(resource, access, courier, reviewed.stationId()), orders);
+        }, courier, key, reviewed, declarations);
+    }
+
+    UUID countVerified(RemittanceAccess access, RemittanceDeliveryEvidence orders, UUID cashier, UUID station,
+                       UUID request, UUID key, List<Observed> counts) {
+        return count(access, (resource, owner, collection) -> {
+            if (cashier.equals(owner)) throw unavailable();
+            return new JdbcOriginalCodReceipts(source, environment).remittance(resource, owner, collection,
+                    () -> Action.COUNT.requireScope(resource, access, cashier, station), orders);
+        }, cashier, station, request, key, counts);
     }
 
     /** First submission only. A pending cross-shift handover must use its own authorized evidence. */
