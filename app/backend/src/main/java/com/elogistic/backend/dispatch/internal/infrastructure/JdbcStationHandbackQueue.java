@@ -1,0 +1,136 @@
+package com.elogistic.backend.dispatch.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
+import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.HandbackRequestReads;
+import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.BooleanSupplier;
+import javax.sql.DataSource;
+import tools.jackson.databind.JsonNode;
+import static com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackJournal.*;
+
+/** Read-only BC-077 projection. No client-selected assignments or reusable custody proofs. */
+public final class JdbcStationHandbackQueue {
+    public record Cursor(UUID after, long stationVersion) {
+        public Cursor {
+            if (after == null || after.equals(new UUID(0, 0)) || stationVersion < 1) throw invalid();
+        }
+    }
+    public record Summary(UUID confirmation, UUID shipment, int count, Instant confirmedAt) {}
+    public record Parcel(UUID parcel, UUID scan, Instant scannedAt) {}
+    public record Detail(long stationVersion, Summary summary, List<Parcel> parcels) {
+        public Detail { parcels = List.copyOf(parcels); }
+        @Override public String toString() { return "HandbackDetail[redacted]"; }
+    }
+    public record Page(long stationVersion, List<Summary> items, Cursor next) {
+        public Page { items = List.copyOf(items); }
+        @Override public String toString() { return "HandbackPage[redacted]"; }
+    }
+
+    private final JdbcStationHandbackJournal journal;
+    private final HandbackRequestReads orders;
+
+    public JdbcStationHandbackQueue(DataSource source, BooleanSupplier enabled, HandbackRequestReads orders) {
+        this.journal = new JdbcStationHandbackJournal(source, enabled);
+        this.orders = Objects.requireNonNull(orders);
+    }
+
+    public Page pending(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station,
+                        Cursor cursor, int limit) {
+        if (limit < 1 || limit > 20) throw invalid();
+        Map<String, Object> input = cursor == null ? Map.of("limit", limit)
+                : Map.of("limit", limit, "after", cursor.after(), "stationVersion", cursor.stationVersion());
+        return journal.queue(tx, actor, scope, station, false, input, (root, current) -> {
+            long revision = version(root.get("stationVersion"));
+            var rows = root.get("items");
+            if (!rows.isArray() || rows.size() > limit || cursor != null && cursor.stationVersion() != revision)
+                throw unavailable();
+            var summaries = new ArrayList<Summary>();
+            UUID last = cursor == null ? null : cursor.after();
+            for (var row : rows) {
+                exact(row, "confirmation", "request", "requestVersion", "shipment", "count", "confirmedAt");
+                var result = verified(tx, station, revision, row, current, false);
+                var id = result.summary().confirmation();
+                if (last != null && last.toString().compareTo(id.toString()) >= 0) throw unavailable();
+                last = id;
+                summaries.add(result.summary());
+            }
+            Cursor next = null;
+            if (!root.get("next").isNull()) {
+                if (rows.size() != limit || !uuid(root, "next").equals(last)) throw unavailable();
+                next = new Cursor(last, revision);
+            }
+            return new Page(revision, summaries, next);
+        });
+    }
+
+    public Detail detail(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station, UUID confirmation) {
+        if (confirmation == null || confirmation.equals(new UUID(0, 0))) throw invalid();
+        return journal.queue(tx, actor, scope, station, true, Map.of("confirmation", confirmation), (root, current) -> {
+            var rows = root.get("items");
+            if (!root.get("next").isNull() || !rows.isArray() || rows.size() != 1) throw unavailable();
+            var row = rows.get(0);
+            exact(row, "confirmation", "request", "requestVersion", "shipment", "count", "confirmedAt", "parcels");
+            if (!confirmation.equals(uuid(row, "confirmation"))) throw unavailable();
+            return verified(tx, station, version(root.get("stationVersion")), row, current, true);
+        });
+    }
+
+    private Detail verified(Object tx, UUID station, long revision, JsonNode row, Runnable current, boolean detail) {
+        var request = new Revision(uuid(row, "request"), version(row.get("requestVersion")));
+        var summary = new Summary(uuid(row, "confirmation"), uuid(row, "shipment"),
+                Math.toIntExact(version(row.get("count"))), Instant.parse(row.get("confirmedAt").asString()));
+        class Access implements HandbackRequestReads.Access {
+            boolean active = true;
+            public void requireCurrent(Object resource, Revision expected) {
+                if (!active || tx != resource || !request.equals(expected)) throw unavailable();
+                current.run();
+            }
+            public void requireDesignation(Object resource, Designation d) {
+                requireCurrent(resource, d.request());
+                if (!d.station().equals(new Revision(station, revision)) || !summary.shipment().equals(d.shipmentId())
+                        || summary.count() != d.items().size()) throw unavailable();
+            }
+        }
+        var access = new Access();
+        try {
+            return orders.read(access, request, view -> {
+                view.requireCurrent(tx);
+                if (!(view.result() instanceof HandbackRequestReads.Current live)) throw unavailable();
+                var designation = live.designation();
+                access.requireDesignation(tx, designation);
+                var expected = new HashSet<UUID>();
+                for (var item : designation.items()) {
+                    var proof = view.requireUndelivered(tx, item);
+                    var parcel = item.release().binding().parcelId();
+                    if (!proof.current().equals(live.evidence().get(item.release().binding()))
+                            || !expected.add(parcel)) throw unavailable();
+                }
+                view.requireCurrent(tx);
+                access.requireCurrent(tx, request);
+                return new Detail(revision, summary, detail ? parcels(row.get("parcels"), expected) : List.of());
+            });
+        } finally { access.active = false; }
+    }
+
+    private static List<Parcel> parcels(JsonNode items, Set<UUID> expected) {
+        if (!items.isArray() || items.size() != expected.size()) throw unavailable();
+        var scans = new HashSet<UUID>();
+        var result = new ArrayList<Parcel>();
+        for (var item : items) {
+            exact(item, "parcel", "scan", "scannedAt");
+            var id = uuid(item, "parcel");
+            if (!expected.remove(id) || item.get("scan").isNull() != item.get("scannedAt").isNull()) throw unavailable();
+            var scan = item.get("scan").isNull() ? null : uuid(item, "scan");
+            if (scan != null && !scans.add(scan)) throw unavailable();
+            result.add(new Parcel(id, scan, scan == null ? null : Instant.parse(item.get("scannedAt").asString())));
+        }
+        return List.copyOf(result);
+    }
+
+    private static IllegalArgumentException invalid() { return new IllegalArgumentException("VALIDATION_FAILED"); }
+    private static IllegalStateException unavailable() { return new IllegalStateException("HANDBACK_QUEUE_UNAVAILABLE"); }
+}

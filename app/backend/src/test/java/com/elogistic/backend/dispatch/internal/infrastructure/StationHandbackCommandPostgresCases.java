@@ -21,6 +21,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -46,11 +48,83 @@ public final class StationHandbackCommandPostgresCases {
         var enabled = new AtomicBoolean(true);
         var service = new JdbcStationHandbackCommands(data, enabled::get, orders);
         var history = new JdbcStationHandbackRecovery(data, enabled::get);
+        var inbox = new JdbcStationHandbackQueue(data, enabled::get, orders);
         var target = new Target(original.station().id(), original.station().version(), clerk,
                 original.request(), courier.confirmed().id());
         var jdbc = new JdbcTemplate(data);
         assertEquals(2, labels.size());
         class Steps {
+            JsonNode queue(String mode, Map<String, Object> input) {
+                return (JsonNode) calls.execute((tx, actor, scope) -> {
+                    actor.requireCurrent(tx);
+                    scope.require(StationReceivingScope.Operation.HANDBACK_CONFIRM, actor.accountId(),
+                            target.station(), target.stationVersion());
+                    var json = JsonMapper.builder().build();
+                    var reply = jdbc.queryForObject("""
+                            SELECT dispatch.station_handback_read(?,?,?,'TEST',?,?,?::jsonb)::text
+                            """, String.class, actor.accountId(), actor.sessionId(), actor.securityVersion(),
+                            target.station(), mode, json.writeValueAsString(input));
+                    actor.requireCurrent(tx);
+                    return json.readTree(reply);
+                });
+            }
+            void pending(int expected) {
+                var page = (JdbcStationHandbackQueue.Page) calls.execute((tx, actor, scope) ->
+                        inbox.pending(tx, actor, scope, target.station(), null, 20));
+                assertEquals(expected, page.items().size());
+                assertEquals(target.stationVersion(), page.stationVersion());
+                assertNull(page.next());
+                if (expected > 0) {
+                    var first = page.items().getFirst();
+                    assertEquals(target.confirmationId(), first.confirmation());
+                    assertEquals(original.shipmentId(), first.shipment());
+                    assertEquals(2, first.count());
+                }
+                var result = queue("STATION_PENDING", Map.of("limit", 20));
+                assertEquals(3, result.size());
+                assertEquals(target.stationVersion(), result.get("stationVersion").asLong());
+                assertTrue(result.get("next").isNull());
+                assertEquals(expected, result.get("items").size());
+                if (expected > 0) {
+                    var row = result.get("items").get(0);
+                    assertEquals(6, row.size());
+                    assertEquals(target.confirmationId().toString(), row.get("confirmation").asString());
+                    assertEquals(target.request().id().toString(), row.get("request").asString());
+                    assertEquals(target.request().version(), row.get("requestVersion").asLong());
+                    assertEquals(original.shipmentId().toString(), row.get("shipment").asString());
+                    assertEquals(2, row.get("count").asInt());
+                    assertTrue(row.get("confirmedAt").isString());
+                }
+            }
+            void detail(List<Scan> committed) {
+                var view = (JdbcStationHandbackQueue.Detail) calls.execute((tx, actor, scope) ->
+                        inbox.detail(tx, actor, scope, target.station(), target.confirmationId()));
+                assertEquals(target.stationVersion(), view.stationVersion());
+                assertEquals(original.shipmentId(), view.summary().shipment());
+                assertEquals(2, view.parcels().size());
+                assertEquals(committed.stream().map(Scan::id).sorted().toList(), view.parcels().stream()
+                        .map(JdbcStationHandbackQueue.Parcel::scan).filter(java.util.Objects::nonNull).sorted().toList());
+                var rows = queue("STATION_DETAIL", Map.of("confirmation", target.confirmationId())).get("items");
+                assertEquals(1, rows.size());
+                assertEquals(7, rows.get(0).size());
+                var items = rows.get(0).get("parcels");
+                assertEquals(2, items.size());
+                var remaining = new java.util.HashSet<>(labels.stream().map(Label::parcelId).toList());
+                for (var item : items) {
+                    assertEquals(3, item.size());
+                    UUID id = UUID.fromString(item.get("parcel").asString());
+                    assertTrue(remaining.remove(id));
+                    var saved = committed.stream().filter(scan -> scan.binding().parcelId().equals(id)).findFirst();
+                    if (saved.isPresent()) {
+                        assertEquals(saved.get().id().toString(), item.get("scan").asString());
+                        assertTrue(item.get("scannedAt").isString());
+                    } else {
+                        assertTrue(item.get("scan").isNull());
+                        assertTrue(item.get("scannedAt").isNull());
+                    }
+                }
+                assertTrue(remaining.isEmpty());
+            }
             Scan scan(UUID key, Label parcel, String value, List<Scan> previous) {
                 var expected = new Binding(parcel.parcelId(), parcel.shipmentId());
                 return (Scan) calls.execute((tx, actor, scope) -> service.scan(tx, actor, scope, target, key,
@@ -77,6 +151,30 @@ public final class StationHandbackCommandPostgresCases {
             }
         }
         var steps = new Steps();
+        steps.pending(1);
+        steps.detail(List.of());
+        assertThrows(DataAccessException.class, () -> steps.queue("STATION_PENDING", Map.of("limit", 21)));
+        assertThrows(DataAccessException.class, () -> steps.queue("STATION_PENDING",
+                Map.of("limit", 1, "after", target.confirmationId(), "stationVersion", target.stationVersion() + 1)));
+        assertEquals(0, steps.queue("STATION_PENDING", Map.of("limit", 1, "after", target.confirmationId(),
+                "stationVersion", target.stationVersion())).get("items").size());
+        assertThrows(DataAccessException.class, () -> steps.queue("STATION_DETAIL",
+                Map.of("confirmation", target.confirmationId(), "clerk", clerk)));
+        assertThrows(DataAccessException.class, () -> steps.queue("STATION_DETAIL",
+                Map.of("confirmation", UUID.randomUUID())));
+        var fetched = new AtomicBoolean();
+        try {
+            assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) -> {
+                var page = inbox.pending(tx, actor, scope, target.station(), null, 20);
+                assertEquals(1, page.items().size());
+                fetched.set(true);
+                enabled.set(false);
+                return page;
+            }));
+        } finally { enabled.set(true); }
+        assertTrue(fetched.get());
+        assertThrows(IllegalArgumentException.class, () -> calls.execute((tx, actor, scope) ->
+                inbox.pending(tx, actor, scope, target.station(), null, 21)));
         var one = labels.getFirst();
         var two = labels.getLast();
         var key = UUID.randomUUID();
@@ -95,8 +193,10 @@ public final class StationHandbackCommandPostgresCases {
             return history.recoverScan(tx, actor, scope, target, scanKey, binding, digest, original, courier);
         }));
         assertTrue(scanReturned.get());
+        steps.detail(List.of());
         steps.courierStillHoldsBoth();
         var first = steps.scan(scanKey, one, one.barcode(), List.of());
+        steps.detail(List.of(first));
         assertThrows(DataAccessException.class, () -> steps.recover(UUID.randomUUID(), first));
         assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) -> {
             var stored = history.recoverScan(tx, actor, scope, target, scanKey, binding, digest, original, courier);
@@ -109,6 +209,7 @@ public final class StationHandbackCommandPostgresCases {
         assertEquals(first, steps.scan(scanKey, one, one.barcode(), List.of()));
         assertThrows(DataAccessException.class, () -> steps.confirm(key, List.of(first), true, false));
         var second = steps.scan(UUID.randomUUID(), two, two.barcode(), List.of(first));
+        steps.detail(List.of(first, second));
         var scans = List.of(first, second);
         assertThrows(DataAccessException.class, () -> steps.recover(scanKey, second));
         assertThrows(IllegalStateException.class, () -> steps.confirm(key, scans, false, false));
@@ -148,7 +249,10 @@ public final class StationHandbackCommandPostgresCases {
         assertTrue(confirmationReturned.get());
         assertTrue(failure.getMostSpecificCause().getMessage().contains("HANDBACK_COMMITTED_RECEIPT_REQUIRED"));
         steps.courierStillHoldsBoth();
+        steps.pending(1);
         var receipt = steps.confirm(key, scans, true, false);
+        steps.pending(0);
+        assertThrows(DataAccessException.class, () -> steps.detail(scans));
         verifyLookup(data, calls, orders, target, key, shipment, ids, receipt);
         assertEquals(receipt, steps.confirm(key, scans.reversed(), true, false));
         assertEquals(first, steps.recover(scanKey, first));

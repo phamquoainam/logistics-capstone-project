@@ -68,6 +68,41 @@ final class JdbcStationHandbackJournal {
                 locked -> locked.acknowledge(resource, shipment, orders));
     }
 
+    /** Queue reads retain the exact same private transaction guard as receipt recovery. */
+    <T> T queue(Object resource, OpsAccess actor, StationReceivingScope scope, UUID station, boolean detail,
+                Map<String, Object> input, java.util.function.BiFunction<JsonNode, Runnable, T> projection) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw unavailable();
+        try {
+            if (holder != resource || actor == null || scope == null || station == null) throw unavailable();
+            var tx = new Physical(holder, holder.getConnection(), Thread.currentThread());
+            verify(tx);
+            actor.requireCurrent(holder);
+            var request = new Request(tx, actor.accountId(), actor.sessionId(), actor.securityVersion(),
+                    actor.requestId(), station, detail ? "STATION_DETAIL" : "STATION_PENDING",
+                    JSON.writeValueAsString(input));
+            var snapshot = read(request);
+            exact(snapshot, "stationVersion", "items", "next");
+            var stationVersion = version(snapshot.get("stationVersion"));
+            Runnable current = () -> {
+                verify(tx);
+                actor.requireCurrent(holder);
+                if (!request.clerk().equals(actor.accountId()) || !request.session().equals(actor.sessionId())
+                        || request.version() != actor.securityVersion() || !request.correlation().equals(actor.requestId()))
+                    throw unavailable();
+                scope.require(StationReceivingScope.Operation.HANDBACK_CONFIRM, request.clerk(), station, stationVersion);
+            };
+            current.run();
+            var result = projection.apply(snapshot, current);
+            current.run();
+            retain(request, snapshot);
+            return result;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
     private <T> T run(Object resource, OpsAccess actor, StationReceivingScope scope, Target target, UUID key,
                       Evidence facts, UUID lookupShipment, List<UUID> ids, Binding parcel, String digest,
                       Function<Locked,T> work) {
@@ -334,19 +369,19 @@ final class JdbcStationHandbackJournal {
         return new Movement(uuid(row, "id"), uuid(row, "movement"), at, List.copyOf(received));
     }
 
-    private static long version(JsonNode value) {
+    static long version(JsonNode value) {
         if (!value.isIntegralNumber() || !value.canConvertToLong() || value.asLong() < 1) throw unavailable();
         return value.asLong();
     }
 
-    private static UUID uuid(JsonNode row, String field) {
+    static UUID uuid(JsonNode row, String field) {
         var raw = row.get(field).asString();
         var id = UUID.fromString(raw);
         if (id.equals(new UUID(0, 0)) || !id.toString().equals(raw)) throw unavailable();
         return id;
     }
 
-    private static void exact(JsonNode row, String... fields) {
+    static void exact(JsonNode row, String... fields) {
         if (row == null || !row.isObject() || !row.propertyNames().equals(Set.of(fields))) throw unavailable();
     }
 
