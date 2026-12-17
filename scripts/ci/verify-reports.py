@@ -1951,6 +1951,16 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
     'approvalMustBeFreshAndCannotReuseTheOriginalAssignmentOrChangeSite',
     'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
 ]
+REQUIRED[BASE + 'dispatch.internal.application.ReturnHandoverReviewTests'] = [
+    'checksBothOriginsAndUnorderedFullSetsWithinOneObservation',
+    'rejectsUnauthorizedLookupAndUnavailableOrSupersededDecisionsBeforeLock',
+    'requiresActivePointAndRecipientRightsAtTheExactFacility',
+    'rejectsReplacementBookingChangedOriginAndUnverifiedNonCod',
+    'neverCompletesAnIncompleteDuplicatedOrForeignSet',
+    'comparesEveryCustodyVersionHolderAndMovementWithIndependentEvidence',
+    'anyBlockedOrUnknownHoldRestrictionOrDisputeStopsTheSet',
+    'detectsPhysicalChangesAndLossOfAccessAfterExactComparison',
+]
 REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
     'registeredScanUsesLockedTimeAndReplaysWithoutASecondHolderRead',
     'scanReplayRejectsChangedPayloadTargetOrKeyAndRequiresCurrentRights',
