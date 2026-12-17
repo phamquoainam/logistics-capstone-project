@@ -33,8 +33,9 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
   useEffect(() => {
     const change = AppState.addEventListener('change', status => { if (status !== 'active') reset(); });
     const blur = AppState.addEventListener('blur', reset);
-    return () => { turn.current = null; change.remove(); blur.remove(); };
-  }, []);
+    const unsubscribe = service.onRemittanceContextChange(reset);
+    return () => { turn.current = null; unsubscribe(); change.remove(); blur.remove(); };
+  }, [service]);
 
   async function load(station: CourierSite, shift: RemittanceShift | null, prior?: List) {
     const id = Symbol();

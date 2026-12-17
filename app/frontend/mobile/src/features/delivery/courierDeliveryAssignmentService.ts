@@ -7,7 +7,8 @@ import { failureEnvelope, type FailureCommand, type FailureResult } from './cour
 import type { SelectionQuery } from './courierRemittanceSelection';
 import type { CodPartition, CodReceiptStore } from './courierCodReceiptStore';
 
-type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
+type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>
+  & Partial<Pick<CourierAuthSessionManager, 'getCredentialRevision'>>;
 
 type CodReceiptBatch = {
   count: number;
@@ -88,30 +89,43 @@ export class CourierDeliveryAssignmentService {
     }, () => [{ courierId, siteId }]);
   }
 
-  get canSelectRemittance() { return !!this.api.remittanceSelection; }
+  get canSelectRemittance() { return !!this.api.remittanceSelection && !!this.session.getCredentialRevision; }
+
+  onRemittanceContextChange(reset: () => void) {
+    let revision = this.session.getCredentialRevision?.();
+    let context = scope(this.session.getSnapshot());
+    return this.session.subscribe(snapshot => {
+      const next = this.session.getCredentialRevision?.();
+      const current = scope(snapshot);
+      if (next === revision && context === current) return;
+      revision = next;
+      context = current;
+      reset();
+    });
+  }
 
   // A cursor belongs to one authenticated selection. A refresh must start a new selection.
   remittancePages(courierId: string, stationId: string) {
     const load = this.api.remittanceSelection;
-    if (!load) throw new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
+    const revision = this.session.getCredentialRevision?.();
+    if (!load || !revision) throw new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
     const current = this.codGuard(courierId, stationId);
-    let firstToken: string | undefined;
     let invalidated = false;
     return async (query: SelectionQuery, active: () => boolean) => {
+      const check = () => {
+        current();
+        if (invalidated || revision !== this.session.getCredentialRevision?.() || !active())
+          throw new CourierApiError({ status: 403, code: 'REMITTANCE_CONTEXT_CHANGED' });
+      };
       try {
-        return await this.withCodScope(courierId, stationId, async token => {
-          current();
-          firstToken ??= token;
-          if (invalidated || token !== firstToken || !active())
-            throw new CourierApiError({ status: 403, code: 'REMITTANCE_CONTEXT_CHANGED' });
-          const page = await load(token, stationId, query);
-          current();
-          if (!active()) throw new CourierApiError({ status: 403, code: 'REMITTANCE_CONTEXT_CHANGED' });
-          return page;
+        const page = await this.withCodScope(courierId, stationId, token => {
+          check();
+          return load(token, stationId, query);
         });
+        check();
+        return page;
       } catch (error) {
         invalidated = true;
-        firstToken = undefined;
         throw error;
       }
     };

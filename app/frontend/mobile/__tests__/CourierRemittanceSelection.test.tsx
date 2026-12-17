@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
-import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
+import { CourierApiError, createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
+import { CourierAuthSessionManager, type CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
 import { CourierRemittanceSelectionPanel } from '../src/features/delivery/CourierRemittanceSelectionPanel';
 
@@ -22,13 +22,14 @@ const api = (fetchImpl: jest.Mock) => createCourierNativeApiClient({ baseUrl: or
 
 function fixture(fetch: jest.Mock) {
   let token = 'native';
+  let revision = Symbol();
   const snapshot: CourierAuthSnapshot = { status: 'AUTHENTICATED', accountId: actor, notice: null,
     sites: [station], subject: { accountId: actor, displayName: 'Courier', securityVersion: 1 } };
   const service = new CourierDeliveryAssignmentService(api(fetch), {
-    getSnapshot: () => snapshot, subscribe: () => () => {},
+    getSnapshot: () => snapshot, getCredentialRevision: () => revision, subscribe: () => () => {},
     runAuthenticated: <T,>(request: (token: string) => Promise<T>) => request(token),
   });
-  return { service, change: () => { token = 'new'; }, snapshot };
+  return { service, change: () => { token = 'new'; revision = Symbol(); }, snapshot };
 }
 
 it('keeps selection off by default and sends only the approved query fields', async () => {
@@ -139,4 +140,77 @@ it('drops the complete listing on an overlapping page instead of selecting an it
   await fireEvent.press(await ui.findByText('Xem thêm khoản'));
   expect(await ui.findByText(/Không thể xác minh danh sách/)).toBeTruthy();
   expect(ui.queryByLabelText('Mã khoản ' + ids[0])).toBeNull();
+});
+
+async function signedIn(fetch: jest.Mock, revoked = false) {
+  const credentials = { accountId: actor, accessToken: 'first', refreshToken: 'initial',
+    expiresAt: shift.startsAt, absoluteExpiresAt: shift.endsAt };
+  const client = { ...api(fetch),
+    login: async () => credentials,
+    refresh: async () => {
+      if (revoked) throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
+      return { ...credentials, accessToken: 'second', refreshToken: 'rotated' };
+    },
+    getMe: async () => ({ accountId: actor, securityVersion: 1, displayName: 'Courier' }),
+    getSites: async () => ({ items: [station] }),
+  };
+  const session = new CourierAuthSessionManager({ api: client, tokenStore: {
+    origin, getRefreshToken: async () => credentials.refreshToken,
+    setRefreshToken: async () => {}, clearRefreshToken: async () => {},
+  } });
+  await session.login('courier@example.invalid', 'test');
+  return { session, service: new CourierDeliveryAssignmentService(client, session) };
+}
+
+it.each([true, false])('never forwards a cursor after a 401, revoked=%s', async revoked => {
+  const ids = Array.from({ length: 25 }, (_, i) => id(10 + i));
+  const fetch = jest.fn().mockResolvedValueOnce(ok(first))
+    .mockResolvedValueOnce(ok({ ...first, collectionIds: ids, next: ids[24] }))
+    .mockResolvedValueOnce(ok(null, 401));
+  const { service, session } = await signedIn(fetch, revoked);
+  const read = service.remittancePages(actor, station.id);
+  await read(start, () => true);
+  const { next } = await read({ shift, after: null }, () => true);
+  await expect(read({ shift, after: next }, () => true)).rejects.toMatchObject({
+    // Clearing the revoked credential invalidates the original in-flight operation.
+    code: revoked ? 'SESSION_CHANGED' : 'REMITTANCE_CONTEXT_CHANGED',
+  });
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(session.getSnapshot().status).toBe(revoked ? 'UNAUTHENTICATED' : 'AUTHENTICATED');
+  if (revoked) {
+    expect(session.getAccessToken()).toBeNull();
+    expect(session.getSnapshot().sites).toEqual([]);
+  }
+});
+
+it('discards a page that returns after another operation rotated credentials for the same Courier', async () => {
+  let finish!: (value: unknown) => void;
+  const fetch = jest.fn().mockImplementation(() => new Promise(done => { finish = done; }));
+  const { session, service } = await signedIn(fetch);
+  const read = service.remittancePages(actor, station.id);
+  const result = read(start, () => true);
+  await session.refresh();
+  finish(ok(first));
+  await expect(result).rejects.toMatchObject({ code: 'REMITTANCE_CONTEXT_CHANGED' });
+  await expect(read(start, () => true)).rejects.toMatchObject({ code: 'REMITTANCE_CONTEXT_CHANGED' });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(session.getSnapshot().status).toBe('AUTHENTICATED');
+});
+
+it('clears visible selections on rotation even when account, permissions and Station are unchanged', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(ok(first))
+    .mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
+    .mockResolvedValueOnce(ok(first));
+  const { session, service } = await signedIn(fetch);
+  const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
+  await fireEvent.press(ui.getByText('Trạm Bắc · ST1'));
+  await fireEvent.press(await ui.findByText(new RegExp(shift.shiftId)));
+  await fireEvent.press(await ui.findByLabelText('Mã khoản ' + id(7)));
+  expect(ui.getByText('Đã chọn 1 khoản')).toBeTruthy();
+  await act(async () => { await session.refresh(); });
+  expect(ui.queryByLabelText('Mã khoản ' + id(7))).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await fireEvent.press(ui.getByText('Trạm Bắc · ST1'));
+  expect(await ui.findByText(new RegExp(shift.shiftId))).toBeTruthy();
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual(start);
 });
