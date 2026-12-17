@@ -557,6 +557,10 @@ không cấp quyền hoặc quyết định số dư. UUID chữ thường, khá
 và số phải nộp là số nguyên dương, số khai có thể bằng 0. Giới hạn số nguyên
 an toàn của Mobile và giới hạn JSON 65.536 byte của adapter Courier. Thiếu
 lệnh gốc trong bộ nhớ thì dừng để đối chiếu, không tự tạo khóa mới.
+Trước khi trả biên nhận, đối chiếu đúng tập khoản và số đã khai của lệnh gốc.
+Từ chối toàn bộ phản hồi bằng `503 SOURCE_UNAVAILABLE` nếu thừa, thiếu, trùng,
+sai khoản hoặc có số tiền ngoài khoảng 0–9.007.199.254.740.991 VND biểu diễn
+chính xác trên Mobile. Đây là giới hạn truyền dữ liệu, giữ nguyên hạn mức COD.
 
 HTTP 200 sau commit, `Cache-Control: no-store`. Ví dụ một khoản thiếu tiền.
 

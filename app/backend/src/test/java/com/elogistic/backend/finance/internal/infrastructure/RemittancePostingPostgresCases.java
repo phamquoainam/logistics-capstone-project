@@ -285,6 +285,26 @@ public final class RemittancePostingPostgresCases {
         assertEquals(awaiting.lines(), waiting.lines());
         com.elogistic.backend.workflow.internal.web.CourierRemittanceReceiptPostgresCases.verify(
                 readTx, grants, mobile, courier, station, key, observedCommand, waiting);
+        // The second request must finish in a separate transaction while the first still holds
+        // its shared lock. Neither lookup can create a count or require a write permission.
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            readTx.executeWithoutResult(s -> {
+                var first = mobile.lookup(grants, courier, station, key, observedCommand);
+                assertEquals(waiting, first);
+                var concurrent = worker.submit(() -> readTx.execute(other ->
+                        mobile.lookup(grants, courier, station, key, observedCommand)));
+                try {
+                    assertEquals(first, concurrent.get(10, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                    throw new AssertionError(e);
+                }
+            });
+        }
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
+                Integer.class, request));
         assertThrows(UnsupportedOperationException.class, waiting.lines()::clear);
         assertThrows(IllegalArgumentException.class, () -> new CourierRemittanceHistory.Original(shiftRef,
                 assignmentRef, List.of(observed.getFirst(), observed.getFirst())));

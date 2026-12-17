@@ -9,6 +9,7 @@ import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.workflow.internal.RemittanceWorkflow;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -77,11 +78,28 @@ public final class CourierRemittanceReceiptHttp {
         var receipt = workflow.courier(request.encodedAccess(), request.requestId(), station,
                 RemittanceAccess.Action.COURIER_HISTORY,
                 (actor, access) -> history.lookup(access, actor, station, originalKey, original));
-        var lines = receipt.lines().stream().map(line -> new Line(line.collectionId(), line.declaredVnd(),
-                line.count().map(c -> new Count(c.receiptId(), c.countedAt().toString(), c.countedVnd(),
-                        c.acceptedVnd(), c.outstandingVnd(), c.excessVnd(), c.discrepancy())).orElse(null))).toList();
+        // Never serialize a partial or unrelated result, even if an adapter breaks its contract.
+        var expected = new HashMap<UUID, Item>();
+        for (var item : original.items()) expected.put(item.collectionId(), item);
+        var lines = new ArrayList<Line>();
+        for (var line : receipt.lines()) {
+            var item = expected.remove(line.collectionId());
+            if (item == null || item.declaredVnd() != line.declaredVnd())
+                throw problem(503, "SOURCE_UNAVAILABLE");
+            lines.add(new Line(line.collectionId(), line.declaredVnd(), line.count().map(c ->
+                    new Count(c.receiptId(), c.countedAt().toString(), mobileAmount(c.countedVnd()),
+                            mobileAmount(c.acceptedVnd()), mobileAmount(c.outstandingVnd()),
+                            mobileAmount(c.excessVnd()), c.discrepancy())).orElse(null)));
+        }
+        if (!expected.isEmpty()) throw problem(503, "SOURCE_UNAVAILABLE");
         return ResponseEntity.ok().header("Cache-Control", "no-store")
                 .body(new Receipt(receipt.requestId(), receipt.submittedAt().toString(), lines));
+    }
+
+    // The native contract uses JSON numbers. A PostgreSQL bigint can exceed Number.MAX_SAFE_INTEGER.
+    private static long mobileAmount(long value) {
+        if (value < 0 || value > 9_007_199_254_740_991L) throw problem(503, "SOURCE_UNAVAILABLE");
+        return value;
     }
 
     private static Original parse(HttpServletRequest http) {

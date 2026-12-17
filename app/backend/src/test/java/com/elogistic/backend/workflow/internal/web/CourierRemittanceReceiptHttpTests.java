@@ -108,7 +108,7 @@ class CourierRemittanceReceiptHttpTests {
     @Test void originalRequestRecoversOnlyOwnedPendingAndCountedFields() throws Exception {
         var mvc = mvc();
         var json = JsonMapper.builder().build();
-        for (Long amount : Arrays.asList(null, 50000L, 49000L, 51000L)) {
+        for (Long amount : Arrays.asList(null, 50000L, 49000L, 51000L, 9_007_199_254_740_991L)) {
             counted = amount;
             var value = send(mvc, path, body, 200, key.toString());
             assertEquals(value, send(mvc, path, body, 200, key.toString()));
@@ -134,6 +134,11 @@ class CourierRemittanceReceiptHttpTests {
             assertEquals(amount != 50000, count.get("discrepancy").booleanValue());
         }
         assertEquals(Set.of("SITE_READ","COD_REMITTANCE_READ"), required);
+        // V96 amounts are bigint. Never publish a count that Native cannot represent exactly.
+        for (long unsafe : List.of(9_007_199_254_740_992L, 9_007_199_254_740_993L, Long.MAX_VALUE)) {
+            counted = unsafe;
+            assertEquals("{\"code\":\"SOURCE_UNAVAILABLE\"}", send(mvc, path, body, 503, key.toString()));
+        }
     }
 
     @Test void foreignOrMismatchedOriginalNeverDisclosesExistence() throws Exception {
@@ -142,6 +147,15 @@ class CourierRemittanceReceiptHttpTests {
         assertEquals("{\"code\":\"SOURCE_UNAVAILABLE\"}", opaque);
         assertEquals(opaque, send(mvc, path, body.replace("50000","0").replace("\"dueVnd\":0","\"dueVnd\":50000"), 503, key.toString()));
         assertEquals(opaque, send(mvc, path, body.replace(desk.toString(), UUID.randomUUID().toString()), 503, key.toString()));
+        for (var lines : List.of(List.<ReceiptLine>of(),
+                List.of(new ReceiptLine(UUID.randomUUID(), 50000, Optional.empty())),
+                List.of(new ReceiptLine(item, 50000, Optional.empty()), new ReceiptLine(item, 50000, Optional.empty())),
+                List.of(new ReceiptLine(item, 49999, Optional.empty())))) {
+            CourierRemittanceHistory inconsistent = (access, owner, station, command, data) ->
+                    new Receipt(request, now, lines);
+            var wrong = standaloneSetup(new CourierRemittanceReceiptHttp(requests, workflow, inconsistent, env)).build();
+            assertEquals(opaque, send(wrong, path, body, 503, key.toString()));
+        }
         current = UUID.randomUUID();
         assertEquals(opaque, send(mvc, path, body, 503, key.toString()));
     }
