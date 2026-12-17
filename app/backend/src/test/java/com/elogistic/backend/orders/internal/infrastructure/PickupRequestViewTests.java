@@ -560,6 +560,42 @@ class PickupRequestViewTests {
         assertThrows(IllegalStateException.class, leaked::result);
     }
 
+    @Test void preparationMatchesOnlyTheExactReviewedLabelSet() {
+        var other = PilotLabelRenderer.barcode(second.parcelId());
+        var verified = PickupPreparationLabels.match(snapshot, current, List.of(other, code));
+        assertEquals(snapshot.parcels(), verified);
+        assertThrows(UnsupportedOperationException.class, verified::clear);
+        for (var invalid : List.of(List.of(code), List.of(code, code), List.of(code, other, other),
+                List.of(code, PilotLabelRenderer.barcode(randomUUID())), List.of(code, " " + other),
+                List.of(code, other.toLowerCase(java.util.Locale.ROOT)), List.of(code, booking.shipmentId().toString()),
+                java.util.Arrays.asList(code, null))) {
+            var failure = assertThrows(IllegalArgumentException.class,
+                    () -> PickupPreparationLabels.match(snapshot, current, invalid));
+            assertEquals("PICKUP_PREPARATION_LABEL_MISMATCH", failure.getMessage());
+        }
+    }
+
+    @Test void preparationCannotReuseScansForAnotherRevisionOrUnavailableRequest() {
+        var labels = List.of(code, PilotLabelRenderer.barcode(second.parcelId()));
+        var changed = new Ref(snapshot.request().id(), snapshot.request().version() + 1);
+        var load = snapshot.parcels();
+        for (var different : List.of(
+                new Snapshot(changed, booking, snapshot.coverage(), snapshot.station(), slot, load),
+                new Snapshot(snapshot.request(), booking, ref(), snapshot.station(), slot, load),
+                new Snapshot(snapshot.request(), booking, snapshot.coverage(), ref(), slot, load),
+                new Snapshot(snapshot.request(), booking, snapshot.coverage(), snapshot.station(),
+                        new Slot(ref(), slot.start(), slot.end(), slot.zone()), load),
+                new Snapshot(snapshot.request(), new Booking(ref(), booking.quoteId(), booking.shipmentId()),
+                        snapshot.coverage(), snapshot.station(), slot, load))) {
+            assertThrows(IllegalStateException.class, () -> PickupPreparationLabels.match(different, current, labels));
+        }
+        assertThrows(IllegalStateException.class,
+                () -> PickupPreparationLabels.match(snapshot, new Cancelled(changed), labels));
+        for (var unavailable : Unavailable.values()) {
+            assertThrows(IllegalStateException.class, () -> PickupPreparationLabels.match(snapshot, unavailable, labels));
+        }
+    }
+
     @Test void lateRevocationAndChangedSourceAbortAndCloseTheView() {
         var p = Purpose.COLLECTION;
         var leaked = new AtomicReference<View>();

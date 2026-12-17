@@ -1225,6 +1225,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PickupRequestViewTests'] = [
     'receivingRejectsMismatchedScansWithoutRevealingOtherBookings',
     'receivingRequiresLiveAuthorityUnchangedSourceAndSameTransaction',
     'onlyOriginalResourceThreadAndCallbackCanCheckALabel',
+    'preparationMatchesOnlyTheExactReviewedLabelSet',
+    'preparationCannotReuseScansForAnotherRevisionOrUnavailableRequest',
     'lateRevocationAndChangedSourceAbortAndCloseTheView',
 ]
 REQUIRED[BASE + 'orders.api.TerminalDeliveryFactsContractTests'] = [

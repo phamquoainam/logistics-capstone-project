@@ -58,6 +58,10 @@ UI/channel: Internal scoped channel — Kiểm kiện, cân đo, in nhãn và c�
 
 ### DES-BC-176
 
+[PickupPreparationLabels.match](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/PickupPreparationLabels.java) đối chiếu nhãn từ tập kiện Booking đầy đủ. Dùng lại `PilotLabelRenderer.barcode` và `PickupRequestReads.Current`. Khi tích hợp, Orders phải đọc lại cùng yêu cầu theo quyền hiện hành của tổ chức, cơ sở và nhân sự trên cùng giao dịch. So phiên bản đã xem với yêu cầu, Booking, Coverage, Station, Slot và tập kiện đang có hiệu lực. Hủy, thiếu nguồn, thay đổi lịch hoặc sai phiên bản thì dừng và yêu cầu tải lại. Mỗi nhãn phải khớp chính xác một kiện, không phụ thuộc thứ tự. Không tra nhãn ngoài tập để tìm vận đơn khác.
+
+Kết quả chỉ là tập đối chiếu nội bộ. Chưa có quyền ghi chứng từ kho, không thay đổi trạng thái sẵn sàng, không thay thế scan độc lập của Courier hoặc Station. Không dùng quyền đọc của người gửi, Dispatch hoặc Courier để cấp quyền nhân viên kho. Việc lưu bằng chứng, khôi phục lệnh, hợp đồng UI/API và quyền còn chờ quyết định.
+
 REQ-V3-BC-176: Chuẩn bị kiện và lập danh sách bàn giao cho Pickup Courier. Backend application boundary: orders xử lý Parcel/label/measurement or SKU pick-pack facts; HTTP/machine/channel adapter gọi public API, không cross-module repository. Query lọc trước paging; command check current state tại commit.
 
 API cần: Chuẩn bị kiện và lập danh sách bàn giao cho Pickup Courier; input validation, result tối thiểu, lỗi/conditional/recovery được duyệt trước code. Data owner: orders; resource Parcel/label/measurement or SKU pick-pack facts. DB schema/unique business key/version/transition exact cần contract review; không auto tạo bảng theo label.
