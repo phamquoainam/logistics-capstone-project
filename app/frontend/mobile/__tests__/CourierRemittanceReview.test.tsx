@@ -1,7 +1,8 @@
 import { reviewCourierRemittance, recheckCourierRemittance } from '../src/features/delivery/courierRemittanceReview';
 
 const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
-const scope = { courierId: id(1), stationId: id(2), shiftId: id(3), shiftVersion: 4 };
+const scope = { courierId: id(1), stationId: id(2), shiftId: id(3), shiftVersion: 4,
+  shiftAssignmentId: id(10), shiftAssignmentVersion: 11 };
 const a = { collectionId: id(4), assignmentVersion: 2, dueVnd: 125000 };
 const b = { collectionId: id(5), assignmentVersion: 7, dueVnd: 50000 };
 const selection = { ...scope, items: [a, b] };
@@ -34,6 +35,25 @@ describe('FIN-03 Courier remittance review', () => {
       const review = reviewCourierRemittance(scope, selection, entries);
       expect(() => recheckCourierRemittance(review, other, { ...selection, ...other })).toThrow(unavailable);
     });
+
+  it.each([{ shiftAssignmentId: id(11) }, { shiftAssignmentVersion: 12 }])(
+    'blocks a change of shift assignment alone, including a refreshed selection %o', change => {
+      const review = reviewCourierRemittance(scope, selection, entries);
+      const changed = { ...scope, ...change };
+      const fresh = { ...selection, ...change };
+      expect(review).toMatchObject(scope);
+      expect(review.lines[0].assignmentVersion).toBe(a.assignmentVersion);
+      expect(() => reviewCourierRemittance(scope, fresh, entries)).toThrow(unavailable);
+      expect(() => recheckCourierRemittance(review, scope, fresh)).toThrow(unavailable);
+      expect(() => recheckCourierRemittance(review, changed, fresh)).toThrow(unavailable);
+    });
+
+  it('refuses missing shift assignment facts even if both sources omit them', () => {
+    for (const change of [{ shiftAssignmentId: '' }, { shiftAssignmentVersion: 0 },
+      { shiftAssignmentVersion: Number.NaN }]) {
+      expect(() => reviewCourierRemittance({ ...scope, ...change }, { ...selection, ...change }, entries)).toThrow(unavailable);
+    }
+  });
 
   it('refuses changed versions and offsetting changes to amounts after review', () => {
     const review = reviewCourierRemittance(scope, selection, entries);

@@ -8,7 +8,11 @@ type Scope = Readonly<{
   stationId: string;
   shiftId: string;
   shiftVersion: number;
+  shiftAssignmentId: string;
+  shiftAssignmentVersion: number;
 }>;
+// Only resolved, authorized outstanding items. assignmentVersion here is
+// the delivery assignment on the original FIN-02 collection, never the shift.
 type Due = Readonly<{ collectionId: string; assignmentVersion: number; dueVnd: number }>;
 type Selection = Scope & Readonly<{ items: readonly Due[] }>;
 type Declaration = Readonly<{ collectionId: string; declaredVnd: number }>;
@@ -21,12 +25,17 @@ function total(left: number, right: number) {
   return sum;
 }
 
+function sameScope(a: Scope, b: Scope) {
+  return a.courierId === b.courierId && a.stationId === b.stationId
+    && a.shiftId === b.shiftId && a.shiftVersion === b.shiftVersion
+    && a.shiftAssignmentId === b.shiftAssignmentId && a.shiftAssignmentVersion === b.shiftAssignmentVersion;
+}
+
 /** Pure review only. Finance decides admissibility and performs any allocation. */
 export function reviewCourierRemittance(scope: Scope, selected: Selection, entries: readonly Declaration[]) {
-  const { courierId, stationId, shiftId, shiftVersion } = scope;
+  const { courierId, stationId, shiftId, shiftVersion, shiftAssignmentId, shiftAssignmentVersion } = scope;
   if (!deliveryUuid(courierId) || !deliveryUuid(stationId) || !deliveryUuid(shiftId) || !releaseVersion(shiftVersion)
-    || selected.courierId !== courierId || selected.stationId !== stationId
-    || selected.shiftId !== shiftId || selected.shiftVersion !== shiftVersion
+    || !deliveryUuid(shiftAssignmentId) || !releaseVersion(shiftAssignmentVersion) || !sameScope(scope, selected)
     || !Array.isArray(selected.items) || !Array.isArray(entries)
     || !selected.items.length || selected.items.length !== entries.length) unavailable();
 
@@ -50,15 +59,15 @@ export function reviewCourierRemittance(scope: Scope, selected: Selection, entri
     return Object.freeze({ collectionId: item.collectionId, assignmentVersion: item.assignmentVersion,
       dueVnd: item.dueVnd, declaredVnd: amount, differs: item.dueVnd !== amount });
   });
-  return Object.freeze({ courierId, stationId, shiftId, shiftVersion, lines: Object.freeze(lines),
+  return Object.freeze({ courierId, stationId, shiftId, shiftVersion, shiftAssignmentId, shiftAssignmentVersion,
+    lines: Object.freeze(lines),
     dueVnd, declaredVnd, differs: lines.some(line => line.differs) });
 }
 
 /** Compare a fresh, independently authorized read before proceeding. Order is immaterial. */
 export function recheckCourierRemittance(review: ReturnType<typeof reviewCourierRemittance>,
   current: Scope, fresh: Selection) {
-  if (review.courierId !== current.courierId || review.stationId !== current.stationId
-    || review.shiftId !== current.shiftId || review.shiftVersion !== current.shiftVersion) unavailable();
+  if (!sameScope(review, current)) unavailable();
   const entries = review.lines.map(({ collectionId, declaredVnd }) => ({ collectionId, declaredVnd }));
   const checked = reviewCourierRemittance(current, fresh, entries);
   const previous = new Map(review.lines.map(line => [line.collectionId, line]));

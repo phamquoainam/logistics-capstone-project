@@ -338,7 +338,10 @@ Theo [bàn giao của Nam](https://github.com/phamquoainam/logistics-capstone-pr
 [Mobile](../../../app/frontend/mobile/src/features/delivery/courierRemittanceReview.ts)
 ghép số Courier khai với số Finance báo còn phải nộp theo từng mã thu gốc.
 So lại Courier, trạm của ca, mã và phiên bản ca, phiên bản phân công từng khoản
-và số còn phải nộp khi đọc mới. Giữ riêng từng dòng chênh lệch dù tổng khớp.
+và số còn phải nộp khi đọc mới. Theo [hợp đồng ca](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7797334093),
+kiểm cả `shiftAssignmentId` và `shiftAssignmentVersion`. Đổi một trong hai thì
+dừng ngay cả khi mã ca và trạm không đổi. Không cần danh tính Cashier. Phiên bản
+phân công giao lấy riêng từ khoản thu gốc. Giữ từng dòng lệch dù tổng khớp.
 Chỉ Cashier kiểm đếm. Không tính nghĩa vụ từ POD, trạm giao hay sổ lệnh COD chưa rõ kết quả.
 
 Đối chiếu [Finance 0559c401](https://github.com/phamquoainam/logistics-capstone-project/blob/0559c4018b8e68fc22b0f51c940d18cb3bae5e43/app/backend/src/test/java/com/elogistic/backend/finance/internal/domain/CashierCountReviewTests.java)
@@ -347,11 +350,12 @@ trên bản sao thử. Java đạt 27/27 gồm một ca xuất dữ liệu tổn
 `collectionId`, phiên bản phân công gốc và `comparison.dueVnd` theo từng dòng.
 Hai số phải nộp 100.000 và 125.000 đồng đã trừ phần ghi nhận trước.
 Đảo thứ tự vẫn khớp. Khai 91.000 và 134.000 đồng vẫn báo hai dòng lệch.
-Bảy ca thay đổi dữ kiện bị chặn. SHA-256 log đã lọc
-`AE391A4A37FAAD41797C8A4DEFD818E550D9BFB10067C232398969617625883D`.
+Bản đầu chặn bảy ca. Bổ sung phân công ca giả lập vào cùng dữ liệu Java,
+chặn đủ chín ca. SHA-256 log đã lọc
+`06CD8C5E6715CEF33A78FAEB5710A421D4CFAE7DA4A002DD043E41024FA9E17F`.
 
-PR144 đạt TypeScript, lint và Jest 499/499 trên 21 bộ kiểm, gồm 8 ca FIN-03.
-SHA-256 log Jest `7C322349883E50ED86500325F985DB24338B5919013C9873E37B55CCCAF8E5D3`.
+PR144 đạt TypeScript, lint và Jest 502/502 trên 21 bộ kiểm, gồm 11 ca FIN-03.
+SHA-256 log Jest `F67436F1722D375F23D91DB6B21726758FE413799B51FA2F08F73D1276EB1D7F`.
 Chỉ kiểm dữ liệu trong bộ nhớ. Còn chờ Finance cấp hợp đồng đọc, gửi và
 tra theo khóa gốc, quyền Station và ca hiện hành. Chưa đăng ký màn hình,
 gửi lệnh, lưu lệnh nộp quỹ hoặc xác nhận thực nhận. Cần kiểm riêng mất phản hồi,
