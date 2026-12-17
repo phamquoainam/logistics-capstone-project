@@ -6,6 +6,8 @@ import com.elogistic.backend.dispatch.api.DeliveryReattempts;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignments;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
+import com.elogistic.backend.workflow.internal.DispatcherFirstFailure;
+import com.elogistic.backend.orders.api.FirstFailureReads;
 import com.elogistic.backend.orders.api.FailedDeliveryCommands;
 import com.elogistic.backend.workflow.internal.CourierFailureCommands;
 import com.elogistic.backend.workflow.internal.DispatcherReattemptCommands;
@@ -170,6 +172,112 @@ final class DeliveryReattemptPostgresCases {
             WHERE shipment_id=? AND parcel_id<>? ORDER BY revision DESC LIMIT 1
             """, UUID.class, binding.shipmentId(), binding.parcelId()));
         System.out.println("CUR07 native Dispatcher command rollback=true replay=true cross_command_denied=true custody_same=true");
+    }
+
+
+    static DeliveryAssignments.Result verifyCommand(DataSource data, OperationalStaffAdmission ops, UUID site,
+            Binding binding, Revision reference, FirstFailureReads reads, FailedDeliveryCommands orders) {
+        var jdbc = new JdbcTemplate(data);
+        var enabled = new AtomicBoolean(true);
+        var assignments = new JdbcDeliveryAssignments(data, "TEST", () -> true);
+        var commands = new DispatcherReattemptCommands("TEST", ops, assignments.reattempts(enabled::get), orders);
+        var key = randomUUID();
+        var port = new DispatcherFirstFailure(ops, assignments.reattemptOriginals(enabled::get), reads, commands);
+        var before = jdbc.queryForList("""
+            SELECT parcel_id,current_courier_id,current_movement_id,custody_version FROM dispatch.pilot_custody
+            WHERE shipment_id=? ORDER BY parcel_id
+            """, binding.shipmentId());
+        assertEquals(2, before.size());
+        class Native implements DeliveryAssignments.OpsAccess {
+            final OperationalStaffAdmission.Context actor;
+            Native(OperationalStaffAdmission.Context actor) { this.actor = actor; }
+            public UUID accountId() { ops.requireCurrent(actor); return actor.actor().accountId(); }
+            public UUID sessionId() { ops.requireCurrent(actor); return actor.sessionId(); }
+            public long securityVersion() { ops.requireCurrent(actor); return actor.actor().securityVersion(); }
+            public UUID requestId() { ops.requireCurrent(actor); return actor.requestId(); }
+            public void requireCurrent(Object resource) { ops.requireCurrent(actor, resource); }
+        }
+        String token = "scoped-issued-ops";
+        assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> port.recover(c, site, binding, reference, key))).code());
+        assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> port.submit(c, randomUUID(), binding, reference, key))).code());
+        assertEquals(DeliveryAssignments.Code.PRECONDITION_STALE, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> port.submit(c, site, binding,
+                        new Revision(reference.id(), reference.version() + 1), key))).code());
+        assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> port.submit(c, site,
+                        new Binding(randomUUID(), binding.shipmentId()), reference, key))).code());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
+        assertEquals(DeliveryAssignments.Code.ASSIGNMENT_UNAVAILABLE, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> {
+                    var result = port.submit(c, site, binding, reference, key);
+                    assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
+                    assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
+                    enabled.set(false);
+                    return result;
+                })).code());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
+        enabled.set(true);
+        var result = ops.execute(token, randomUUID(), c -> port.submit(c, site, binding, reference, key));
+        assertFalse(result.receipt().replayed());
+        assertEquals(key, result.receipt().operationKey());
+        var next = result.assignment();
+        assertNotEquals(reference.id(), next.id());
+        assertEquals(site, next.siteId());
+        var current = before.stream().filter(row -> binding.parcelId().equals(row.get("parcel_id")))
+                .findFirst().orElseThrow();
+        assertEquals(current.get("current_courier_id"), next.courierId());
+        assertEquals(1L, next.version());
+        assertEquals(List.of(new DeliveryAssignments.Item(binding, (Long) current.get("custody_version"))), next.items());
+        var recovered = ops.execute(token, randomUUID(), c -> port.recover(c, site, binding, reference, key));
+        assertTrue(recovered.receipt().replayed());
+        assertEquals(result.receipt().id(), recovered.receipt().id());
+        assertEquals(next, recovered.assignment());
+        assertEquals(recovered, ops.execute(token, randomUUID(), c -> port.submit(c, site, binding, reference, key)));
+        var sibling = before.stream().map(row -> (UUID) row.get("parcel_id"))
+                .filter(parcel -> !parcel.equals(binding.parcelId())).findFirst().orElseThrow();
+        var changed = new Binding(sibling, binding.shipmentId());
+        assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> port.recover(c, site, changed, reference, key))).code());
+        assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> assignments.command(new Native(c), site, key,
+                        new DeliveryAssignments.Create(next.courierId(), next.items()), DeliveryAssignments.Pending::replay))).code());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt", Integer.class));
+        assertEquals(before, jdbc.queryForList("""
+            SELECT parcel_id,current_courier_id,current_movement_id,custody_version FROM dispatch.pilot_custody
+            WHERE shipment_id=? ORDER BY parcel_id
+            """, binding.shipmentId()));
+        assertEquals(next.id(), jdbc.queryForObject("""
+            SELECT assignment_id FROM dispatch.delivery_assignment_revision
+            WHERE parcel_id=? ORDER BY revision DESC LIMIT 1
+            """, UUID.class, binding.parcelId()));
+        assertEquals(reference.id(), jdbc.queryForObject("""
+            SELECT assignment_id FROM dispatch.delivery_assignment_revision
+            WHERE shipment_id=? AND parcel_id<>? ORDER BY revision DESC LIMIT 1
+            """, UUID.class, binding.shipmentId(), binding.parcelId()));
+        System.out.println("CUR07 native Dispatcher command rollback=true replay=true cross_command_denied=true custody_same=true");
+        return recovered;
+    }
+
+    /** Build a fresh issuer after the next failure and handback decision. No saved Orders proof. */
+    static void verifyRecorded(DataSource data, OperationalStaffAdmission ops, UUID site, Binding binding,
+            Revision reference, FirstFailureReads reads, FailedDeliveryCommands orders, DeliveryAssignments.Result prior) {
+        var assignments = new JdbcDeliveryAssignments(data, "TEST", () -> true);
+        var commands = new DispatcherReattemptCommands("TEST", ops, assignments.reattempts(() -> true), orders);
+        var port = new DispatcherFirstFailure(ops, assignments.reattemptOriginals(() -> true), reads, commands);
+        var key = prior.receipt().operationKey();
+        var token = "scoped-issued-ops";
+        assertEquals(prior, ops.execute(token, randomUUID(), c -> port.recover(c, site, binding, reference, key)));
+        assertEquals(prior, ops.execute(token, randomUUID(), c -> port.submit(c, site, binding, reference, key)));
+        assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> port.recover(c, site, binding, reference, randomUUID()))).code());
+        assertEquals(1, new JdbcTemplate(data).queryForObject(
+                "SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
+        System.out.println("CUR07 Dispatcher fresh recovery v5 matched, duplicate read only, unknown key denied");
     }
 
 

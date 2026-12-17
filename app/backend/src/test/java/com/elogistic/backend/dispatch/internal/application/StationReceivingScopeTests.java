@@ -8,6 +8,13 @@ import com.elogistic.backend.dispatch.api.PickupDispatcher;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope.Station;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivingScope;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCourierHandbackLookup;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.HandbackRequestReads.CourierLookupAccess;
+import com.elogistic.backend.orders.api.HandbackRequestReads.CourierRecovery;
+import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import com.elogistic.backend.orders.api.HandbackRequestReads.History;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -398,6 +405,71 @@ class StationReceivingScopeTests {
             assertEquals("PICKUP_READ_UNAVAILABLE", error.getMessage());
             assertNull(error.getCause());
             assertTrue(tx.holder.isRollbackOnly());
+        }
+    }
+
+    @Test void courierRestartRejectsMissingGrantEnvironmentOrKeyBeforeOrders() throws Exception {
+        try (var tx = new Boundary()) {
+            var orders = mock(CourierRecovery.class);
+            var request = new Revision(randomUUID(), 1);
+            assertThrows(ScopeChanged.class, () -> new JdbcCourierHandbackLookup(tx.source, "PRODUCTION", () -> true, orders));
+            var lookup = new JdbcCourierHandbackLookup(tx.source, "TEST", () -> true, orders);
+            assertThrows(ScopeChanged.class, () -> lookup.recover(tx.nativeActor, site, request, new UUID(0, 0)));
+            assertThrows(ScopeChanged.class, () -> lookup.recover(tx.nativeActor, site, request, randomUUID()));
+            verifyNoInteractions(orders);
+            assertTrue(tx.holder.isRollbackOnly());
+        }
+    }
+
+    @Test void courierRestartBindsResourceRequestStationActorAndKeyAndExpiresAfterCallback() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.lookupDriver();
+            var orders = mock(CourierRecovery.class);
+            var request = new Revision(randomUUID(), 1);
+            var key = randomUUID();
+            var retained = new java.util.concurrent.atomic.AtomicReference<CourierLookupAccess>();
+            doAnswer(call -> {
+                CourierLookupAccess bound = call.getArgument(0);
+                retained.set(bound);
+                bound.requireLookup(tx.holder, request, site, driver, key);
+                assertThrows(ScopeChanged.class, () -> bound.requireLookup(resource, request, site, driver, key));
+                assertThrows(ScopeChanged.class, () -> bound.requireLookup(tx.holder,
+                        new Revision(request.id(), 2), site, driver, key));
+                assertThrows(ScopeChanged.class, () -> bound.requireLookup(tx.holder, request, randomUUID(), driver, key));
+                assertThrows(ScopeChanged.class, () -> bound.requireLookup(tx.holder, request, site, clerk, key));
+                assertThrows(ScopeChanged.class, () -> bound.requireLookup(tx.holder, request, site, driver, randomUUID()));
+                return mock(Committed.class);
+            }).when(orders).withOriginal(any(), eq(request), eq(site), eq(driver), eq(key), any());
+            var lookup = new JdbcCourierHandbackLookup(tx.source, "TEST", () -> true, orders);
+            assertThrows(ScopeChanged.class, () -> lookup.recover(tx.nativeActor, site, request, key));
+            assertNotNull(retained.get());
+            assertThrows(ScopeChanged.class, () -> retained.get().requireLookup(tx.holder, request, site, driver, key));
+            assertTrue(tx.holder.isRollbackOnly());
+        }
+    }
+
+    @Test void courierRestartCannotUseAnotherDesignationOrSkipInitialAdmission() throws Exception {
+        for (boolean admit : new boolean[]{false, true}) {
+            try (var tx = new Boundary()) {
+                tx.lookupDriver();
+                var orders = mock(CourierRecovery.class);
+                var request = new Revision(randomUUID(), 1);
+                var key = randomUUID();
+                var original = mock(Designation.class);
+                when(original.request()).thenReturn(new Revision(randomUUID(), 1));
+                var history = mock(History.class);
+                doAnswer(call -> {
+                    CourierLookupAccess bound = call.getArgument(0);
+                    if (admit) bound.requireLookup(tx.holder, request, site, driver, key);
+                    java.util.function.BiFunction<Designation, History, Committed> callback = call.getArgument(5);
+                    return callback.apply(original, history);
+                }).when(orders).withOriginal(any(), eq(request), eq(site), eq(driver), eq(key), any());
+                var lookup = new JdbcCourierHandbackLookup(tx.source, "TEST", () -> true, orders);
+                assertThrows(ScopeChanged.class, () -> lookup.recover(tx.nativeActor, site, request, key));
+                verify(original, times(admit ? 1 : 0)).request();
+                verifyNoInteractions(history);
+                assertTrue(tx.holder.isRollbackOnly());
+            }
         }
     }
 

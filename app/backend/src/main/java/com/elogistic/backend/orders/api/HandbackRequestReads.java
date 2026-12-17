@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -83,6 +84,45 @@ public interface HandbackRequestReads {
     interface History {
         /** Match independently persisted V93 facts. Never a Current, scan or write proof. */
         Designation original(ReceiptAccess access, UUID operationKey, Designation expected);
+    }
+
+    /** The workflow verifies this Courier session and exact recovery scope before disclosure
+     * and after the callback. Its independent private checks last through commit. */
+    interface CourierLookupAccess {
+        void requireLookup(Object resource, Revision request, UUID stationId, UUID courierId, UUID operationKey);
+    }
+
+    interface CourierRecovery {
+        /** Resolve only the original server command. The callback must invoke the supplied History
+         * under an independently recorded V95 receipt. Never use the projection for a new operation. */
+        <T> T withOriginal(CourierLookupAccess access, Revision request, UUID stationId, UUID courierId,
+                           UUID operationKey, BiFunction<Designation, History, T> recover);
+    }
+
+    /** Immutable V95 STATION_RECEIPT facts resolved by its owner, never from client input. */
+    record StationRecord(Revision request, Revision station, UUID shipmentId, List<UUID> parcelIds) {
+        public StationRecord {
+            Objects.requireNonNull(request);
+            Objects.requireNonNull(station);
+            parcelIds = List.copyOf(parcelIds);
+            var zero = new UUID(0, 0);
+            if (shipmentId == null || zero.equals(shipmentId) || parcelIds.isEmpty()
+                    || parcelIds.contains(zero) || new HashSet<>(parcelIds).size() != parcelIds.size())
+                throw new IllegalArgumentException("INVALID_STATION_RECEIPT");
+            parcelIds = parcelIds.stream().sorted().toList();
+        }
+        @Override public String toString() { return "StationRecord[redacted]"; }
+    }
+
+    /** Issuer checks the recorded clerk, original Station key, scope, permissions and receipt
+     * on this resource. Retain private checks through commit, independently of this callback. */
+    interface StationReceiptAccess {
+        void requireRecorded(Object resource, UUID clerkKey, StationRecord receipt);
+    }
+
+    interface StationHistory {
+        /** Recover V93 after physical receiving. Neither live custody nor permission to receive. */
+        Designation originalStation(StationReceiptAccess access, UUID clerkKey, StationRecord receipt);
     }
 
     interface Access {

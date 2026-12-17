@@ -480,6 +480,12 @@ Typecheck và ESLint đạt. Jest 523/523, gồm bốn ca mới. SHA-256 log
 `11C28741AB82E7F1FE7305562A2A9549A71D75B08510C99F65C1A14B5097B2AC`.
 Còn cần APK và HTTPS thật. Không thay đổi định dạng lưu trữ hay quyền.
 
+[Nam đã ghép 71862ae7 vào COD và Pickup](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7806574207)
+trên cây Mobile `08e8551cd5bd62cbacb02632fa6aae4844906b88`.
+Typecheck, lint và 71/71 ca giao diện thu COD đạt trên bản ghép.
+HTTP và sự kiện thiết bị được mô phỏng. Cần kiểm hai lệnh cùng trạm
+khi đưa APK xuống nền và khi quay lại qua HTTPS.
+
 [FIN-03 với nguồn 558a40b1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7805646988)
 đạt 28/28 ca Java gồm kiểm qua Mobile với ca đã mở v5 và phân công v3.
 Đây là bằng chứng ở tầng nghiệp vụ. Còn thiếu cấp quyền thực, nộp và kiểm

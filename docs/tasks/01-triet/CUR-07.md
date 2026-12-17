@@ -436,6 +436,47 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Tra biên nhận từ giao dịch mới
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Orders eb7742a0](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7806421251)
+· [Cách ghép](../../../contracts/delivery-assignments/README.md#read-the-original-failure-from-orders).
+
+- Dispatcher mở phân công gốc theo Station, Shipment, kiện và phiên bản.
+  Khi duyệt giao lại, Orders cấp bằng chứng thất bại đầu tiên ngay trong
+  giao dịch. Với khóa đã ghi, kể cả khi lịch sử đã đến v5, chỉ được tra
+  biên nhận. Không cần giữ lệnh từ giao dịch trước.
+- Courier tra xác nhận bàn giao bằng mã yêu cầu có phiên bản và khóa
+  ban đầu tại đúng trạm. Máy chủ đọc chỉ định bất biến từ V93, đối chiếu
+  V95 đã ghi, rồi dùng lịch sử ngắn hạn do Orders cấp để xác minh.
+  Đường này không quét, xác nhận mới hoặc chuyển giữ hàng.
+- Java 168/168, gồm 9 ca DispatcherFirstFailure và 25 ca kiểm quyền trạm.
+  Bộ kiểm báo cáo chặn 136/136 trường hợp thiếu hoặc bỏ qua ca ở hai nhóm.
+  SHA-256 log Java
+  `2E9CB55081B5D1AFAC828FBE472F97E2E891A7548B26BE66F7932304D58EC57E`.
+
+- Bản ghép Java với [Station 77345fc4](https://github.com/phamquoainam/logistics-capstone-project/commit/77345fc442b1a2312c4ad74ab7e227cb861f6748)
+  đạt 217/217, không bỏ qua. Giữ hai API của Orders, ghép 12 tệp Java
+  Station. SHA-256 log
+  `AACA5BB0172CBC1BC9D59A7DCFC14D825B39AEF10FA9D90629B451A5DBBD6C7B`.
+
+Business PG18 TEST · V91–V95.7 · 1/1 trong 366,6 giây. Lệnh Dispatcher
+ghi cùng giao dịch với quyết định Orders. Rút cờ gây rollback. Sau khi hai
+kiện đạt v3/v5, giao dịch mới khôi phục đúng phân công và biên nhận v5.
+Lệnh lặp chỉ đọc. Khóa chưa dùng bị từ chối.
+
+Courier mở giao dịch khác, tra được đúng ID xác nhận qua V93 và V95
+mà không truyền chỉ định cũ. Sai khóa, trạm, phiên bản, Courier và truy vấn
+sau thu hồi đều bị chặn. Vẫn có đúng một yêu cầu bàn giao và hai kiện
+do Courier giữ. Đã thu hồi quyền thử. Giữ 43/43 volume. SHA-256 log đã lọc
+`2779B2C0797B711ED1A7D186D45F94A6D7BECE6E73293E4D6418A28AF03D1E58`.
+
+Đây là giao dịch mới trong cùng JVM trên bộ thử có phiên và đầu vào
+thử nghiệm. Chưa kiểm khởi động lại dịch vụ, DB hoặc Android. V95.7 dùng
+chứng cứ non-COD lúc ghi. Cần ghép kiểm lại với thay đổi V95.8 của Hoàng.
+[Lượt JVM khác của Station](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7806645000)
+là lô riêng. Còn thiếu nghiệm thu cùng lô qua HTTP, Web và Android.
+
 ### Báo thất bại sau giao lại
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)

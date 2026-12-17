@@ -143,6 +143,39 @@ The Dispatcher scope can be verified separately from the Orders lookup with
 `verifyCommand`. Passing the original request in the fixture is not evidence
 of recovery from a fresh session.
 
+### Read the original failure from Orders
+
+Use `DispatcherFirstFailure` inside the native staff callback. Bind
+`JdbcFailedDelivery` from Orders [eb7742a0](https://github.com/phamquoainam/logistics-capstone-project/commit/eb7742a0666afc97fc7ab20e18c3c80d525610a8)
+as both `FirstFailureReads` and the existing command provider. Use the same
+READ COMMITTED transaction, feature gates and Station as the original scope.
+The inputs are the original assignment revision, Shipment/Parcel pair and
+operation key. The client cannot supply a Release or failure evidence.
+
+- New submission uses `withCandidate`. Verify the original Courier, binding,
+  assignment and custody version against Dispatch. Build the request from
+  the server result, then submit inside that callback.
+- A recorded key uses `withRecorded` and only recovers the receipt, including
+  after a second failure or handback request. An unknown recovery key never
+  starts a submission. A repeated submission cannot approve a new decision.
+- In the two-parcel TEST workflow use the overload of `verifyCommand` taking
+  the binding, assignment revision and both Orders ports. Call `verifyRecorded`
+  after the history reaches v5 with the returned replay result for comparison.
+
+### Recover a Courier handback receipt in a new session
+
+In TEST only, pass the same Orders provider as `CourierRecovery` to
+`JdbcCourierHandbackLookup`. The original Courier must be admitted again.
+Call `recover(actor, site, requestRevision, operationKey)` inside that
+transaction. Validate current Station and both grants before reading V93.
+The callback binds the exact actor, resource, request, Station and key.
+Only the original server designation can be used with the temporary History.
+V95 must prove RECORDED before History verifies the designation. No fallback
+to confirmation, no clerk key or Station scans. The returned evidence stays
+internal. Propagate denial to roll back and publish only after commit.
+
+No extra bean, endpoint, SQL privilege, migration or environment activation.
+
 ### BC-074 Courier failure admission and successor verification
 
 Use the exact public Orders interfaces from [PR201, 712599b4](https://github.com/phamquoainam/logistics-capstone-project/blob/712599b4a9717fc34f9ff0dbd77eea19a285e4b1/app/backend/src/main/java/com/elogistic/backend/orders/api/FailedDeliveryCommands.java).

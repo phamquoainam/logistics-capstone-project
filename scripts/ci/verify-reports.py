@@ -2112,6 +2112,9 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceivingScopeTests'] = [
     'caughtRevocationAfterStationWorkStillForcesRollback',
     'readOnlyClerkUsesTheStationQueueWithoutReceivingCommandData',
     'missingPickupSourceAbortsInsteadOfReturningAnEmptyPage',
+    'courierRestartRejectsMissingGrantEnvironmentOrKeyBeforeOrders',
+    'courierRestartBindsResourceRequestStationActorAndKeyAndExpiresAfterCallback',
+    'courierRestartCannotUseAnotherDesignationOrSkipInitialAdmission',
     'courierLookupUsesIssuingTransactionAndCannotAuthorizeConfirmation',
     'replacedCourierCannotReadDesignationAfterWaitingForNetwork',
     'courierLookupRequiresCurrentGrantThroughCommit',
@@ -2374,6 +2377,17 @@ REQUIRED[BASE + 'workflow.internal.CourierHandbackRequestsTests'] = [
     'otherActorInvalidPredecessorAndMixedShipmentCannotOpenOrders',
     'stationChangeOrLostAuthorityOnSecondParcelAbortsTheEntireRequest',
     'codOrAnUnverifiedReleaseCannotBecomeARequest',
+]
+REQUIRED[BASE + 'workflow.internal.DispatcherFirstFailureTests'] = [
+    'firstAttemptUsesOnlyResolvedEvidenceAndClosesTheCallback',
+    'recordedDecisionCannotIssueNewApproval',
+    'duplicateSubmissionResolvesOnlyTheRecordedDecision',
+    'missingDispatchKeyCannotReadOrdersOrStartAWrite',
+    'recoveryMissNeverFallsBackToSubmit',
+    'changedAssignmentDeniedBeforeConsultingOrders',
+    'missingOriginalCheckOrChangedMovementVersionCannotSubmit',
+    'transferToAnotherCourierOrShipmentCannotAuthorizeRecovery',
+    'wrongScopeOrModeCannotAuthorizeLookup',
 ]
 REQUIRED[BASE + 'workflow.internal.DispatcherReattemptCommandsTests'] = [
     'authorizesOnlyOneExactDecisionAndExpiresBothProofs',
