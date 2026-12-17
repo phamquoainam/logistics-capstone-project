@@ -411,7 +411,7 @@ public final class ShiftLifecyclePostgresCases {
                         new CashierShiftSummary.Counted(new Reference(count, 1), cashier, 125000, 125000, Optional.empty()))));
         var closure = new JdbcRemittanceClosures(source, "TEST", shifts.openings());
         var closingKey = randomUUID();
-        var closed = tx.execute(s -> closure.close(access, null, cashier, closingKey, summary, Map.of()));
+        var closed = tx.execute(s -> closure.close(access, receipt, null, cashier, closingKey, summary, Map.of()));
         journal.assertClosed();
         var desk = new CashierRemittanceReads.Desk(site, closed, current.assignment(), current.start(), current.end());
         var historical = new JdbcCashierRemittanceReads(source, "TEST");

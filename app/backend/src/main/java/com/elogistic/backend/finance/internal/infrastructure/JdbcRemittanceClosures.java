@@ -1,6 +1,8 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.CourierCodCollections.Recorded;
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcRemittancePostings.CollectionProof;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.api.CashierRemittanceReads.Desk;
 import com.elogistic.backend.finance.api.CashierRemittanceReads.Totals;
@@ -126,16 +128,34 @@ final class JdbcRemittanceClosures {
         return new Preview(desk, totals, pending);
     }
 
+    private static Recorded requireOriginal(CodTransaction tx, CollectionProof originals, Posted row) {
+        var e = row.entry();
+        var original = originals.requireOriginal(tx.requireCurrent(), e.courier(), e.collection());
+        tx.requireCurrent();
+        if (original == null || !e.collection().equals(original.collectionId())
+                || !e.courier().equals(original.original().delivery().courierId())
+                || original.original().delivery().assignment().version() != row.deliveryVersion()
+                || !"BUSINESS_COD_CASH_V1".equals(original.original().terms().policyVersion())
+                || original.original().terms().expected().minorUnits() != e.due()) throw unavailable();
+        return original;
+    }
+
+    private CollectionProof collectionProof(RemittanceAccess access, RemittanceDeliveryEvidence orders,
+                                            UUID cashier, UUID station) {
+        if (orders == null) throw unavailable();
+        var receipts = new JdbcOriginalCodReceipts(source, environment);
+        return (resource, courier, collection) -> receipts.remittance(resource, courier, collection,
+                () -> Action.CLOSE.requireScope(resource, access, cashier, station), orders);
+    }
+
     /** Separate read transaction. No authority to close or to infer possession from a pending request. */
     Summary reviewVerified(RemittanceAccess access, RemittanceDeliveryEvidence orders, UUID cashier, Desk desk,
                            Possession evidence, Map<UUID, Pending> pending, Map<UUID, UUID> proofs) {
-        var originals = new JdbcOriginalCodReceipts(source, environment);
-        return review(access, (resource, courier, collection) -> originals.remittance(resource, courier, collection,
-                () -> Action.CLOSE.requireScope(resource, access, cashier, desk.stationId()), orders),
+        return review(access, collectionProof(access, orders, cashier, desk.stationId()),
                 cashier, desk, evidence, pending, proofs);
     }
 
-    Summary review(RemittanceAccess access, JdbcRemittancePostings.CollectionProof originals,
+    Summary review(RemittanceAccess access, CollectionProof originals,
                    UUID cashier, Desk desk, Possession evidence, Map<UUID, Pending> pending, Map<UUID, UUID> proofs) {
         var tx = new CodTransaction(source, false);
         var resource = tx.requireCurrent();
@@ -154,13 +174,7 @@ final class JdbcRemittanceClosures {
                 var scope = new Scope(new Reference(e.request(), 1), shift.shift(), shift.assignment(),
                         shift.stationId(), e.courier());
                 if (cashier.equals(e.courier())) throw unavailable();
-                var original = originals.requireOriginal(tx.requireCurrent(), e.courier(), e.collection());
-                tx.requireCurrent();
-                if (original == null || !e.collection().equals(original.collectionId())
-                        || !e.courier().equals(original.original().delivery().courierId())
-                        || original.original().delivery().assignment().version() != row.deliveryVersion()
-                        || !"BUSINESS_COD_CASH_V1".equals(original.original().terms().policyVersion())
-                        || original.original().terms().expected().minorUnits() != e.due()) throw unavailable();
+                var original = requireOriginal(tx, originals, row);
                 // V96 permits only first claims or an uncounted carry-over. Partial credits
                 // cannot be re-submitted. Use only the amount on the original collection.
                 receipts.add(new Outstanding(scope, original, 0, e.declared()));
@@ -265,16 +279,23 @@ final class JdbcRemittanceClosures {
         return true;
     }
 
-    Reference close(RemittanceAccess access, Possession evidence, UUID cashier, UUID key, Summary summary,
-                    Map<UUID, UUID> pendingProofs) {
-        return execute(access, evidence, cashier, key, summary, pendingProofs, true);
+    Reference closeVerified(RemittanceAccess access, RemittanceDeliveryEvidence orders, Possession evidence,
+                            UUID cashier, UUID key, Summary summary, Map<UUID, UUID> pendingProofs) {
+        return close(access, collectionProof(access, orders, cashier, summary.shift().stationId()),
+                evidence, cashier, key, summary, pendingProofs);
+    }
+
+    Reference close(RemittanceAccess access, CollectionProof originals, Possession evidence,
+                    UUID cashier, UUID key, Summary summary, Map<UUID, UUID> pendingProofs) {
+        return execute(access, originals, evidence, cashier, key, summary, pendingProofs, true);
     }
 
     Reference recover(RemittanceAccess access, UUID cashier, UUID key, Summary summary, Map<UUID, UUID> pendingProofs) {
-        return execute(access, null, cashier, key, summary, pendingProofs, false);
+        return execute(access, null, null, cashier, key, summary, pendingProofs, false);
     }
 
-    private Reference execute(RemittanceAccess access, Possession evidence, UUID cashier, UUID key, Summary summary,
+    private Reference execute(RemittanceAccess access, CollectionProof originals, Possession evidence,
+                              UUID cashier, UUID key, Summary summary,
                               Map<UUID, UUID> pendingProofs, boolean allowClose) {
         var tx = new CodTransaction(source, allowClose);
         var holder = tx.requireCurrent();
@@ -293,10 +314,14 @@ final class JdbcRemittanceClosures {
             JdbcCashierShiftCommands.lockOriginalKey(jdbc, cashier, key);
             tx.requireCurrent();
             if (!recorded(shift, key)) {
-                if (!allowClose) throw unavailable();
+                if (!allowClose || originals == null) throw unavailable();
                 var current = shifts.forClose(access, cashier, shift.stationId(), shift.shift(), shift.assignment(), key);
                 if (!shift.equals(current)) throw unavailable();
-                verify(shift, entries, false);
+                // A previous review never carries Orders authority across transaction boundaries.
+                // Bind the collection, amount and completed delivery again under the close lock.
+                var rows = posted(current, false);
+                verifyEntries(rows, entries, false);
+                for (var row : rows) requireOriginal(tx, originals, row);
                 for (var line : summary.lines()) {
                     if (line.item().evidence() instanceof Pending) {
                         if (evidence == null) throw unavailable();

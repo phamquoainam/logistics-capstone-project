@@ -463,6 +463,15 @@ ghi nhận thêm tiền. Nếu kiểm đếm trước, bản đối chiếu cũ 
 Chỉ trả kết quả cho người dùng khi giao dịch thành công. Nếu mất phản hồi,
 tra lại trong giao dịch mới với quyền hiện hành và nội dung gốc.
 
+Trong [provider đóng ca](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcRemittanceClosures.java),
+`reviewVerified` lập bản đối chiếu. Khi đóng mới, `closeVerified` giữ khóa ghi
+của ca, so toàn bộ khoản với bản đã xem và xác minh lại chứng từ V91 cùng
+bằng chứng giao hàng của Orders qua `RemittanceDeliveryEvidence`. Kiểm từng
+khoản theo Courier, phiên bản phân công giao, số phải nộp và chính sách.
+Chứng cứ người giữ khoản chờ phải được kiểm lại độc lập. Thiếu nguồn hoặc
+thu hồi quyền trước commit thì hủy giao dịch. Sau commit, `recover` chỉ tra
+đúng biên nhận và nội dung gốc theo quyền lịch sử hiện hành.
+
 `JdbcRemittanceClosures.preview` chỉ chiếu bản đã đối chiếu sang thông tin
 ca, tổng toàn sổ và các khoản chờ gồm mã khoản thu, người giữ theo loại và
 số phải nộp. Tách số chờ khỏi số thiếu và không bù trừ số thừa. Không đưa

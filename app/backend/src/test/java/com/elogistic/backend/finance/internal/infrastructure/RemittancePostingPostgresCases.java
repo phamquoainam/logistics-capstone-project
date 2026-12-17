@@ -464,7 +464,7 @@ public final class RemittancePostingPostgresCases {
         // Count wins. A close cannot freeze the previously reviewed pending amounts.
         var receipt = raceWithReplay(tx, jdbc,
                 () -> writes.count(grants, authority, issued, cashier, station, request, countKey, counted),
-                () -> close.close(grants, unverified, cashier, randomUUID(), uncounted, Map.of()));
+                () -> close.close(grants, issued, unverified, cashier, randomUUID(), uncounted, Map.of()));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_shift_close_item WHERE shift_id=?",
                 Integer.class, shift));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
@@ -664,22 +664,22 @@ public final class RemittancePostingPostgresCases {
             }));
         } finally { denied.set(false); }
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
-                close.close(grants, witnessed, cashier, closeKey, beforePending, Map.of())));
+                close.close(grants, issued, witnessed, cashier, closeKey, beforePending, Map.of())));
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
-                close.close(grants, null, cashier, closeKey, summary, proofs)));
+                close.close(grants, issued, null, cashier, closeKey, summary, proofs)));
         assertThrows(SecurityException.class, () -> tx.execute(s ->
-                close.close(grants, witnessed, cashier, closeKey, summary, Map.of(z, randomUUID()))));
+                close.close(grants, issued, witnessed, cashier, closeKey, summary, Map.of(z, randomUUID()))));
         assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
-            assertNotNull(close.close(grants, witnessed, cashier, closeKey, summary, proofs));
+            assertNotNull(close.close(grants, issued, witnessed, cashier, closeKey, summary, proofs));
             denied.set(true);
         }));
         denied.set(false);
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_shift_close_item WHERE shift_id=?",
                 Integer.class, shift));
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
-                legacyClose.close(grants, witnessed, cashier, closeKey, summary, proofs)));
+                legacyClose.close(grants, issued, witnessed, cashier, closeKey, summary, proofs)));
         assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
-            assertNotNull(close.close(grants, witnessed, cashier, closeKey, summary, proofs));
+            assertNotNull(close.close(grants, issued, witnessed, cashier, closeKey, summary, proofs));
             active.set(false);
         }));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
@@ -691,7 +691,7 @@ public final class RemittancePostingPostgresCases {
         // Lookup must not turn an uncommitted close into a historical receipt, even via a new reader.
         for (var path : List.of("lookup", "history", "recovery", "replay")) {
             tx.executeWithoutResult(status -> {
-                var writing = close.close(grants, witnessed, cashier, closeKey, prepared, proofs);
+                var writing = close.close(grants, issued, witnessed, cashier, closeKey, prepared, proofs);
                 var sameTx = new CashierRemittanceReads.Desk(station, writing, currentDesk.assignment(),
                         currentDesk.start(), currentDesk.end());
                 status.setRollbackOnly();
@@ -700,7 +700,7 @@ public final class RemittancePostingPostgresCases {
                         case "lookup" -> queries.recoverClosing(grants, cashier, currentDesk, closeKey);
                         case "history" -> queries.history(grants, cashier, sameTx, noId, all, noId, 10);
                         case "recovery" -> legacyClose.recover(grants, cashier, closeKey, prepared, proofs);
-                        case "replay" -> close.close(grants, witnessed, cashier, closeKey, prepared, proofs);
+                        case "replay" -> close.close(grants, issued, witnessed, cashier, closeKey, prepared, proofs);
                         default -> fail("unexpected lookup");
                     }
                 }, path);
@@ -708,11 +708,30 @@ public final class RemittancePostingPostgresCases {
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_shift_close_item WHERE shift_id=?",
                     Integer.class, shift));
         }
+        // The preview was valid. A new close must revalidate V91 in the write transaction.
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                close.close(grants, null, witnessed, cashier, closeKey, prepared, proofs)));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                close.close(grants, (resource, owner, id) -> records.get(x), witnessed,
+                        cashier, closeKey, prepared, proofs)));
+        var seen = new java.util.HashSet<UUID>();
+        JdbcRemittancePostings.CollectionProof revokedDelivery = (resource, owner, id) -> {
+            assertTrue(seen.add(id));
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) { throw new SecurityException(); }
+            });
+            return issued.requireOriginal(resource, owner, id);
+        };
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                close.close(grants, revokedDelivery, witnessed, cashier, closeKey, prepared, proofs)));
+        assertEquals(java.util.Set.of(x, y, z), seen);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_shift_close_item WHERE shift_id=?",
+                Integer.class, shift));
         // Both contenders must actually be waiting on a database lock before the first
         // close commits. A second close with the same key recovers the immutable receipt,
         // while a late count cannot change this shift's pending line.
         var closed = raceWithReplay(tx, jdbc,
-                () -> close.close(grants, witnessed, cashier, closeKey, prepared, proofs),
+                () -> close.close(grants, issued, witnessed, cashier, closeKey, prepared, proofs),
                 () -> writes.count(grants, authority, issued, cashier, station, next, randomUUID(),
                         List.of(new Observed(z, 5000, List.of(new NoteCount(5000, 1))))));
         assertEquals(1, jdbc.queryForObject("""
@@ -734,7 +753,7 @@ public final class RemittancePostingPostgresCases {
             assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                     legacyClose.recover(grants, cashier, closeKey, mismatched, proofs)));
             assertThrows(IllegalStateException.class, () -> tx.execute(s ->
-                    close.close(grants, witnessed, cashier, closeKey, mismatched, proofs)));
+                    close.close(grants, issued, witnessed, cashier, closeKey, mismatched, proofs)));
         }
         assertEquals(new Reference(shift, 2), closed);
         var closedDesk = new CashierRemittanceReads.Desk(station, closed, assigned, current.start(), current.end());
@@ -823,7 +842,8 @@ public final class RemittancePostingPostgresCases {
         readOnly.set(true);
         assertEquals(receipt, tx.execute(s -> writes.count(grants, authority, issued, cashier, station, request, countKey, counted)));
         assertEquals(request, tx.execute(s -> writes.submit(grants, issued, courier, key, selection, amounts)));
-        assertEquals(closed, tx.execute(s -> close.close(grants, null, cashier, closeKey, summary, proofs)));
+        assertEquals(closed, tx.execute(s -> close.close(grants, (resource, owner, id) ->
+                fail("A committed receipt needs only current history authority"), null, cashier, closeKey, summary, proofs)));
         tx.setReadOnly(true);
         assertEquals(closed, tx.execute(s -> close.recover(grants, cashier, closeKey, summary, proofs)));
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
