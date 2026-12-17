@@ -122,6 +122,63 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+### Đối soát SCAN sau khi mất phản hồi
+
+17/12 · CUR-08.b và CUR-05 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Mobile 14dc0c59](https://github.com/phamquoainam/logistics-capstone-project/commit/14dc0c59e1899939c4c24bf24f937fd028151901)
+· [Backend c9def06f](https://github.com/phamquoainam/logistics-capstone-project/commit/c9def06f79ee88381419618bb0f5d493740c8fa3)
+· SOURCE/TEST cô lập, PostgreSQL 18 V90 và ca nâng cấp đến V92.
+[Điều kiện kiểm Android của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7810350476).
+
+**Business, 120,3 giây**. Booking và Dispatcher tạo phân công hai kiện.
+Sau GET danh sách và chi tiết, lưu cả hai nhãn khi chưa gửi lệnh. Dùng
+bốn tiến trình Node mở lại cùng SQLite trên đĩa, mỗi tiến trình kết thúc
+trước khi tiến trình tiếp theo bắt đầu. Kiểm tra tệp không chứa nhãn rõ.
+
+| Bước | Phản hồi máy chủ | Kết quả |
+| --- | --- | --- |
+| Gửi lần đầu | GET khóa 404, GET chi tiết 200, POST SCAN 200 | Ngắt phản hồi ở cầu nối sau khi máy chủ ghi. Hàng đợi vẫn chờ. |
+| Khởi động lại | Một GET 200 theo khóa đã gửi | Đúng biên nhận, chuyển sang ACK. Không POST lại. |
+| Thu hồi PICKUP_CONFIRM, đăng nhập lại, đồng bộ kiện còn lại | Một GET 403 | Giữ xung đột DENIED và ACK cũ. Không gửi nhãn. |
+
+Tổng một POST, đúng một bản ghi quét trong PostgreSQL và chưa có custody.
+Thu hồi hết 9 quyền thử, 0 quyền trạm hoạt động. SHA-256 log đã lọc
+`7B1AA2C4EB3AF26EA0B221A9FB037C11C9BB0AA0E722D298D223DCAFC6057C56`.
+Lượt chuẩn bị đầu tiên gọi nhầm lookup trước khi tạo phân công. Máy chủ
+từ chối RESOURCE_NOT_FOUND. Đã sửa bộ ghép và dùng cơ sở dữ liệu mới.
+
+**Personal, 113,3 giây**. Khởi tạo Booking trên V90, sau đó áp dụng và
+kiểm tra đúng hai migration V91 và V92 trong cơ sở dữ liệu thử riêng.
+V92 lấy từ `contracts/pickup-collection/reassignment.sql` của c9def06f.
+Đây là ca nâng cấp riêng, không phải schema của APK do Hoàng chuẩn bị.
+
+1. Courier cũ xếp hàng hai nhãn. Dispatcher đổi sang Courier khác trước
+   khi máy chủ nhận lượt quét đầu tiên. Biên nhận khớp phiên bản 2.
+2. Tra bằng tài khoản cũ trả 409. Hàng đợi giữ xung đột CHANGED, chưa
+   POST. Tài khoản mới mở cùng SQLite và chỉ thấy hàng đợi của mình.
+3. Với nhãn của phân công mới, GET 404, GET chi tiết 200, POST 200.
+   Sau khi mất phản hồi và khởi động lại, chỉ GET 200 theo khóa gốc.
+4. Đổi người sau lượt quét bị chặn PRECONDITION_STALE. Đăng nhập lại
+   tài khoản cũ vẫn nhận 409 và giữ xung đột. Tổng một POST, một lượt
+   quét, chưa có custody. Thu hồi 9 quyền thử, 0 quyền trạm hoạt động.
+
+SHA-256 log đã lọc
+`E0C8F11EE30CF234EDAFD8475396E25C66EAC6068C16807564F8BB6B8968D119`.
+Lượt đầu thiếu cột liên kết bản trước trên V90. Nạp V91/V92 ngay từ đầu
+bị chặn bởi kiểm tra baseline. Đã giữ nguyên kiểm tra này, sửa lỗi import
+trong bộ thử và kiểm chứng nâng cấp sau Booking trên cơ sở dữ liệu mới.
+
+**Cách kiểm lại**. Bộ ghép riêng dùng tài khoản TEST, lịch khai báo và
+đồng hồ máy chủ trong khung giờ thật. Đọc nhãn qua PilotLabelRenderer
+từ đúng Parcel đã đặt. Nạp PickupScanQueue, pickupScanJournal và
+courierNativeApi từ Mobile. Cầu nối chuyển yêu cầu qua MockMvc,
+ProductionCourierGuard và JdbcCourierAdmission. Phiên và token thử chỉ
+ở JVM. Dùng SQLite và AES-GCM trên Node với bộ thay thế API Expo và
+kho khóa trong bộ nhớ. Không lưu khóa trong tệp. Sau mỗi lượt kiểm
+quyền, container và volume. Mã hàng đợi và journal trùng giữa hai SHA.
+Bằng chứng này chưa bao gồm camera, Android Keystore, mất mạng thật,
+HTTPS, COLLECT hoặc Station Receiving trên cùng lô.
+
 ### Ẩn đội khi Android mất tiêu điểm
 
 Triết · 17/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·
