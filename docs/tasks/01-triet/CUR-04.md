@@ -711,6 +711,47 @@ từ chối dùng PREPARED làm READY và từ chối sai nguồn, helper hoặc
 Còn kiểm CI, lịch thiết bị và tài nguyên trước khi mở phiên.
 Chưa có bằng chứng giao, thu hoặc đối chiếu khách hàng trên lô này.
 
+### 7.24. Chọn ca và khoản thu hộ trên Mobile
+
+18/12 · FIN-03 LOCAL/TEST · [Mobile 682ed9e7](https://github.com/phamquoainam/logistics-capstone-project/commit/682ed9e733d173c97711a29545f1f736f8d433aa)
+· [Ghép API của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7814394803).
+
+Trên Android debug bật `EXPO_PUBLIC_COURIER_REMITTANCE_SELECTION=1`
+để hiện mục Nộp quỹ. Mặc định tắt. Courier chọn trạm từ danh sách
+hiện hành rồi chọn ca đang mở và từng khoản của mình. Máy chủ kiểm
+quyền nộp ở trạm đó. App không chọn thay, không suy trạm từ nơi giao
+và không đọc lại lệnh thu hộ đã xóa. Khi đổi phiên, đổi trạm, lỗi hoặc
+mất quyền, phải kiểm lại danh sách. Các lựa chọn chỉ ở trong bộ nhớ.
+
+POST `/api/v1/courier/sites/{stationId}/remittances/selection` dùng
+JSON, không query hay khóa lệnh. Kiểm lại hai mã và hai phiên bản ca,
+thời gian, tối đa 25 dòng và con trỏ cuối trang. Từ chối trùng khoản.
+TypeScript, ESLint và Jest 581/581 trên 22 bộ đạt. Ghép client TS
+với controller Spring của PR229 `05ed20045` qua MockMvc, 14/14 ca
+Java, không bỏ qua. Ca ghép đọc ca, 25 khoản, khoản thứ 26 và bị từ
+chối 403 sau khi thu hồi quyền. SHA-256 log
+`844BFA78C9BFF40415C95E167FFDFF3AB866E2B33A18EEA97B321B602C8FF4B0`.
+Nguồn quyền và khoản dùng fixture. Chưa nghiệm thu HTTPS hay Android.
+Chưa bật kiểm tra đề nghị hoặc gửi nộp quỹ trên Mobile.
+
+### 7.25. Bộ chạy Android thu hộ độc lập
+
+18/12 · FIN-02 LOCAL/TEST · [Bàn giao APK 57](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7814432426).
+
+Bộ kiểm báo cáo ở bản ghép trước đạt 193/196. Cả ba lỗi do ghi thêm
+một ca chỉ chạy trên thiết bị vào danh sách JUnit bắt buộc. Bản TEST
+cục bộ `e62472b2c08652814b7f319712f47b54f8696fea` dùng điểm vào riêng
+và kiểm vòng đời PostgreSQL trước khi đóng. Không thay danh sách CI.
+Đã kiểm lại 3/3 ca bị ảnh hưởng, 75/75 Java và 10/10 ca điều khiển.
+Chưa chạy lại trọn bộ 196 ca. Đã đối chiếu 28 tệp Web.
+
+Dùng APK 57 thay 55. SHA-256
+`7797a73ac96bfd62067bd64a49818d1db0f9c3dad418e096863fa5300c645c7a`.
+Chữ ký, leaf TEST, 46 lớp helper, CameraX, ZXing, Expo Camera và
+Hermes riêng đã kiểm. Chỉ PREPARED. APK này không gồm phần chọn ca
+FIN-03. Còn lịch Android, kiểm CI và tài nguyên trước lượt Business
+hai kiện. Chưa có kết quả thu hộ, ảnh hay đối chiếu khách hàng cùng lô.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
