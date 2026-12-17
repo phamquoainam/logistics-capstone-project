@@ -54,4 +54,9 @@ public interface DeliveryReattempts {
      */
     void requireSuccessor(DeliveryAssignments.CourierAccess courier, Object resource, UUID site,
                           Request original, Release effective, Revision decision);
+
+    /** Same checks after a new admission, without retaining the Dispatcher's command.
+     * Orders supplies the original Release and approval under its locked history. */
+    void requireRecordedSuccessor(DeliveryAssignments.CourierAccess courier, Object resource, UUID site,
+                                  Release original, Release effective, Revision history, Revision decision);
 }

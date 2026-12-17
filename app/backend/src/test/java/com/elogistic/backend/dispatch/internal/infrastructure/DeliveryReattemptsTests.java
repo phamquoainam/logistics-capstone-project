@@ -73,6 +73,9 @@ class DeliveryReattemptsTests {
         var exact = new Release(binding, next, driver, movement, 2);
         var port = port("TEST", true, true);
         rejects(Code.ASSIGNMENT_UNAVAILABLE, () -> port.requireSuccessor(actor, new Object(), site, input, exact, decision));
+        var approved = new Revision(history.id(), 3);
+        rejects(Code.ASSIGNMENT_UNAVAILABLE, () ->
+            port.requireRecordedSuccessor(actor, new Object(), site, release, exact, approved, decision));
         var connection = mock(Connection.class);
         when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
         var holder = new ConnectionHolder(connection);
@@ -81,6 +84,12 @@ class DeliveryReattemptsTests {
         TransactionSynchronizationManager.bindResource(source, holder);
         try {
             rejects(Code.AUTHORITY_REQUIRED, () -> port.requireSuccessor(actor, new Object(), site, input, exact, decision));
+            rejects(Code.AUTHORITY_REQUIRED, () ->
+                port.requireRecordedSuccessor(actor, new Object(), site, release, exact, approved, decision));
+            rejects(Code.ASSIGNMENT_UNAVAILABLE, () ->
+                port("TEST", true, false).requireRecordedSuccessor(actor, holder, site, release, exact, approved, decision));
+            rejects(Code.ASSIGNMENT_UNAVAILABLE, () ->
+                port("PRODUCTION", true, true).requireRecordedSuccessor(actor, holder, site, release, exact, approved, decision));
             rejects(Code.ASSIGNMENT_UNAVAILABLE, () ->
                     port("PRODUCTION", true, true).requireSuccessor(actor, holder, site, input, exact, decision));
             rejects(Code.ASSIGNMENT_UNAVAILABLE, () ->

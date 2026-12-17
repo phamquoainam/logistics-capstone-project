@@ -31,17 +31,25 @@ public final class CourierFailureCommands {
         this.reattempts = Objects.requireNonNull(reattempts);
     }
 
+    private enum Path { SUPPLIED, RECORDED, RECEIPT }
+
     public Receipt confirm(CourierAccess actor, UUID site, Authority proof, FailureInput input,
                            Optional<DeliveryReattempts.Request> predecessor) {
-        return execute(actor, site, proof, input, Objects.requireNonNull(predecessor), false);
+        return execute(actor, site, proof, input, Objects.requireNonNull(predecessor), Path.SUPPLIED);
+    }
+
+    public Receipt confirmReattempt(CourierAccess actor, UUID site, Authority proof, FailureInput input) {
+        if (input.expectedHistory().version() != 3) throw new ScopeChanged();
+        return execute(actor, site, proof, input, Optional.empty(), Path.RECORDED);
     }
 
     public Receipt recover(CourierAccess actor, UUID site, Authority proof, FailureInput original) {
-        return execute(actor, site, proof, original, Optional.empty(), true);
+        return execute(actor, site, proof, original, Optional.empty(), Path.RECEIPT);
     }
 
     private Receipt execute(CourierAccess actor, UUID site, Authority proof, FailureInput input,
-                            Optional<DeliveryReattempts.Request> predecessor, boolean recovery) {
+                            Optional<DeliveryReattempts.Request> predecessor, Path path) {
+        boolean recovery = path == Path.RECEIPT;
         Objects.requireNonNull(proof);
         var thread = Thread.currentThread();
         class Bound implements Authority {
@@ -80,6 +88,9 @@ public final class CourierFailureCommands {
                 if (decision == null) {
                     if (predecessor.isPresent() || history.version() != 1 || !effective.equals(original))
                         throw new ScopeChanged();
+                } else if (path == Path.RECORDED) {
+                    if (decision.version() != 3) throw new ScopeChanged();
+                    reattempts.requireRecordedSuccessor(actor, resource, site, original, effective, history, decision);
                 } else {
                     var request = predecessor.orElseThrow(ScopeChanged::new);
                     if (!request.release().equals(original) || !request.history().id().equals(history.id())

@@ -161,8 +161,16 @@ independently issued proof for the operation, restrictions, non-COD, exact
 release and POD/terminal checks. The issuer must retain its own private
 checks through commit. Do not retain a public callback.
 
-- For the first failure supply no predecessor. For the second supply the
-  original verified request containing first attempt v1 and history v2.
+- For the first failure supply no predecessor. For a second failure from
+  a fresh Courier session use `CourierFailureAdmission.confirmReattempt`
+  with server-resolved history v3. Under the locked Orders history,
+  `requireRecordedSuccessor` matches the source and approval to the unique
+  V94 row before and after append and through commit. V94 binds the first
+  attempt and Release operation at insertion. No Dispatcher request or
+  session is needed. Do not expose the link to Mobile or resolve it on
+  receipt-only recovery.
+- The explicit predecessor path still requires the original verified
+  request containing first attempt v1 and history v2.
   Orders supplies its prior decision v3. Dispatch verifies the link, source,
   decision, attempt, release operation, holder, movement, exact single-item
   successor and latest ACTIVE assignment revision. A previous receipt does

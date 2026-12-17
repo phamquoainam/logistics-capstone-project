@@ -243,6 +243,26 @@ final class DeliveryReattemptPostgresCases {
         probe.denied(owner, site, request, original, decision, DeliveryAssignments.Code.PRECONDITION_STALE);
         probe.denied(owner, site, request, effective, new Revision(randomUUID(), 3), DeliveryAssignments.Code.PRECONDITION_STALE);
         probe.denied(owner, site, request, effective, new Revision(decision.id(), 2), DeliveryAssignments.Code.PRECONDITION_STALE);
+        var history = new Revision(request.history().id(), 3);
+        class Recorded {
+            void verify(CourierCall caller, Revision expected, Revision approval) {
+                caller.run(actor -> {
+                    port.requireRecordedSuccessor(actor, TransactionSynchronizationManager.getResource(data),
+                        site, original, effective, expected, approval);
+                    return effective.assignment().id();
+                });
+            }
+        }
+        var recorded = new Recorded();
+        recorded.verify(owner, history, decision);
+        assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED, assertThrows(DeliveryAssignments.Failure.class,
+            () -> recorded.verify(other, history, decision)).code());
+        assertEquals(DeliveryAssignments.Code.PRECONDITION_STALE, assertThrows(DeliveryAssignments.Failure.class,
+            () -> recorded.verify(owner, new Revision(randomUUID(), 3), decision)).code());
+        assertEquals(DeliveryAssignments.Code.PRECONDITION_STALE, assertThrows(DeliveryAssignments.Failure.class,
+            () -> recorded.verify(owner, request.history(), decision)).code());
+        assertEquals(DeliveryAssignments.Code.PRECONDITION_STALE, assertThrows(DeliveryAssignments.Failure.class,
+            () -> recorded.verify(owner, history, new Revision(randomUUID(), 3))).code());
         var held = jdbc.queryForList("""
             SELECT parcel_id,current_courier_id,current_movement_id,custody_version FROM dispatch.pilot_custody
             WHERE shipment_id=? ORDER BY parcel_id

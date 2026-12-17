@@ -436,6 +436,42 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Báo thất bại sau giao lại
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [BC-074](../../../contracts/delivery-assignments/README.md#bc-074-courier-failure-admission-and-successor-verification)
+· LOCAL/TEST. Sau khi Dispatcher phân công lại, Courier dùng
+`CourierFailureAdmission.confirmReattempt` trong giao dịch mới. Orders khóa
+lịch sử và cấp quyết định v3. Dispatch đối chiếu liên kết V94 đã ghi, kiện,
+phân công và người giữ hàng trước và sau khi ghi, kiểm lại đến commit.
+Không cần chuyển lệnh Dispatcher cho Courier. Đọc lại biên nhận vẫn dùng
+lệnh báo thất bại gốc.
+
+Business PostgreSQL 18 · 1/1 trong 384,5 giây trên cấu hình của
+[db6316c6](https://github.com/phamquoainam/logistics-capstone-project/commit/db6316c625623cff037f26694f007c405a402984)
+với phần kiểm V94 mới. Sai Courier, nguồn, phiên bản hoặc quyết định đều
+bị chặn. Rút cờ trước commit hủy lần ghi. Lần hợp lệ ghi đúng một lần,
+tra lại khớp. Hai kiện v3/v5 qua xác nhận bàn giao của Courier, giữ nguyên
+custody, không còn quyền thử, bảo toàn 43/43 volume. SHA-256 log đã lọc
+`B3B46154F93AF9D60F9B1E732B02FD915D634F8AF96B5C0B60C265FA2E9752F6`.
+Bộ thử vẫn chuẩn bị đầu vào báo thất bại và giữ chỉ định khi tra biên nhận.
+Lượt này chưa có bước tra cứu mới bên dưới.
+
+**Tra cứu bàn giao BC-077** ·
+[Hợp đồng Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7806247695)
+· [Đối chiếu Identity](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7806280291).
+Dùng `JdbcStationReceivingScope.courierLookup` trong giao dịch Courier
+đã giữ khóa Identity. Bước này kiểm SITE_READ và DELIVERY_HANDBACK_CONFIRM
+trước khi tra chỉ định. Phạm vi tra cứu không cho xác nhận. Sau khi tìm
+được chỉ định, vẫn phải kiểm phân công gốc và khóa đã ghi qua V95.
+Java 156/156, gồm 22 ca StationReceivingScope. Bộ kiểm báo cáo chặn
+140/140 trường hợp mất hoặc bỏ qua test trong hai nhóm trên H2 và PostgreSQL.
+Phần tra cứu mới chỉ kiểm ở tầng Java.
+
+[Hoàng đã kiểm lệnh Station trên Business](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7806086913)
+với Dispatcher `9ac203ff` và Station `77345fc4` trong lượt riêng.
+Còn chờ ghép nguồn Orders cho phiên mới, kiểm lại qua HTTP, Web và Android.
+
 ### Kiểm phân công gốc trước khi đọc Orders
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)

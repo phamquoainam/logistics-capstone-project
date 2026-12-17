@@ -309,6 +309,16 @@ class StationReceivingScopeTests {
             }
         };
 
+        private final Driver nativeActor = new Driver() {
+            @Override public UUID sessionId() { return Boundary.this.session; }
+            @Override public void requireCurrent(Object actual) { assertSame(holder, actual); }
+        };
+
+        void lookupDriver() {
+            readCode = "DELIVERY_HANDBACK_CONFIRM";
+            readOnlyGrants = true;
+        }
+
         Boundary() throws java.sql.SQLException {
             when(connection.getTransactionIsolation()).thenReturn(java.sql.Connection.TRANSACTION_READ_COMMITTED);
             when(connection.createStatement()).thenReturn(lock);
@@ -391,6 +401,58 @@ class StationReceivingScopeTests {
         }
     }
 
+    @Test void courierLookupUsesIssuingTransactionAndCannotAuthorizeConfirmation() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.lookupDriver();
+            tx.adapter.courierLookup(tx.nativeActor, site, (actual, actor, scope) -> {
+                assertSame(tx.holder, actual);
+                assertEquals(driver, actor);
+                scope.require(COURIER_HANDBACK_LOOKUP, actor, site, 2);
+                assertThrows(ScopeChanged.class, () -> scope.require(COURIER_HANDBACK, actor, site, 2));
+                assertThrows(ScopeChanged.class, () -> scope.require(COURIER_HANDBACK_LOOKUP, clerk, site, 2));
+                return null;
+            });
+            var order = inOrder(tx.lock, tx.connection);
+            verify(tx.lock, never()).executeQuery(contains("pg_advisory_xact_lock(5279420865908921433)"));
+            order.verify(tx.lock).executeQuery(contains("pg_advisory_xact_lock_shared(730021,1)"));
+            order.verify(tx.connection, calls(1)).prepareStatement(contains("dispatch.operational_site_assignment"));
+            TransactionSynchronizationManager.getSynchronizations().getFirst().beforeCommit(false);
+            assertFalse(tx.holder.isRollbackOnly());
+            assertThrows(ScopeChanged.class, () -> tx.adapter.operations(tx.access, site, COURIER_HANDBACK_LOOKUP,
+                    (actual, actor, scope) -> fail("clerk entered Courier lookup")));
+        }
+    }
+
+    @Test void replacedCourierCannotReadDesignationAfterWaitingForNetwork() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.lookupDriver();
+            when(tx.lock.executeQuery(contains("pg_advisory_xact_lock_shared"))).thenAnswer(call -> {
+                tx.session = randomUUID();
+                return mock(java.sql.ResultSet.class);
+            });
+            assertThrows(ScopeChanged.class, () -> tx.adapter.courierLookup(tx.nativeActor, site,
+                    (actual, actor, scope) -> fail("replaced session")));
+            verify(tx.connection, never()).prepareStatement(contains("dispatch.operational_site_assignment"));
+            assertTrue(tx.holder.isRollbackOnly());
+        }
+    }
+
+    @Test void courierLookupRequiresCurrentGrantThroughCommit() throws Exception {
+        try (var tx = new Boundary()) {
+            tx.readOnlyGrants = true;
+            assertThrows(ScopeChanged.class, () -> tx.adapter.courierLookup(tx.nativeActor, site,
+                    (actual, actor, scope) -> fail("receiving grant used for handback")));
+            assertTrue(tx.holder.isRollbackOnly());
+        }
+        try (var tx = new Boundary()) {
+            tx.lookupDriver();
+            tx.adapter.courierLookup(tx.nativeActor, site, (actual, actor, scope) -> null);
+            tx.readCode = "SITE_READ";
+            var check = TransactionSynchronizationManager.getSynchronizations().getFirst();
+            assertThrows(ScopeChanged.class, () -> check.beforeCommit(false));
+        }
+    }
+
     @Test void pickupLocksIdentityBeforeNetworkAndRechecksSessionAfterWaiting() throws Exception {
         try (var tx = new Boundary()) {
             tx.attempt(() -> {});
@@ -451,6 +513,8 @@ class StationReceivingScopeTests {
             assertThrows(ScopeChanged.class, () -> adapter.operations(ops, site, PICKUP_CONFIRM,
                     (tx, actor, version) -> fail("reached work")));
             assertThrows(ScopeChanged.class, () -> adapter.recoverPickup(ops, site, randomUUID(), null));
+            assertThrows(ScopeChanged.class, () -> adapter.courierLookup(courier, site,
+                    (tx, actor, version) -> fail("reached lookup")));
             assertThrows(ScopeChanged.class, () -> adapter.courier(courier, assignment,
                     (tx, actor, version) -> fail("reached work")));
         }

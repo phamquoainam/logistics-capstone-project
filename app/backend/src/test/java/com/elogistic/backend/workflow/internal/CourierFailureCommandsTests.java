@@ -188,6 +188,52 @@ class CourierFailureCommandsTests {
         verifyNoInteractions(retries);
     }
 
+    @Test void recordedLinkIsCheckedBeforeAndAfterAppendWithoutTheDispatcherCommand() {
+        var in = secondAttempt();
+        var flow = admission((scope, anchor, reject, verify) -> {
+            verify.run();
+            return true;
+        });
+        assertSame(receipt, flow.confirmReattempt(actor, site, in));
+        verify(retries, times(2)).requireRecordedSuccessor(actor, holder, site, original, next,
+                in.expectedHistory(), decision);
+        verifyNoMoreInteractions(retries);
+    }
+
+    @Test void recordedPathCannotAdmitFirstFailureMissingApprovalOrStaleDecision() {
+        when(actor.accountId()).thenReturn(driver);
+        for (int version : new int[]{1, 2, 4}) {
+            var bad = input(original, version);
+            assertThrows(ScopeChanged.class, () -> service.confirmReattempt(actor, site, proof, bad));
+        }
+        verifyNoInteractions(orders);
+        var in = input(next, 3);
+        for (Revision invalid : new Revision[]{null, ref(2)}) {
+            when(orders.confirm(any(), eq(in))).thenAnswer(call -> {
+                Authority bound = call.getArgument(0);
+                bound.requireReceipt(holder, next, key);
+                bound.requireLineage(holder, original, next, invalid);
+                return receipt;
+            });
+            assertThrows(ScopeChanged.class, () -> service.confirmReattempt(actor, site, proof, in));
+            reset(orders);
+        }
+        verifyNoInteractions(retries);
+    }
+
+    @Test void recordedReplayNeedsReceiptAuthorityButNeverResolvesAnotherLink() {
+        when(actor.accountId()).thenReturn(driver);
+        var in = input(next, 3);
+        when(orders.confirm(any(), eq(in))).thenAnswer(call -> {
+            Authority bound = call.getArgument(0);
+            bound.requireReceipt(holder, next, key);
+            return receipt;
+        });
+        assertSame(receipt, service.confirmReattempt(actor, site, proof, in));
+        verify(proof).requireReceipt(holder, next, key);
+        verifyNoInteractions(retries);
+    }
+
     @Test void exactSecondAttemptIsCheckedOnBothSidesOfTheAppend() {
         when(actor.accountId()).thenReturn(driver);
         var in = input(next, 3);

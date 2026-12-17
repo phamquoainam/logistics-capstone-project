@@ -27,7 +27,12 @@ public final class StationReceivingScope {
         PICKUP_CONFIRM("PICKUP_RECEIVING_READ", "PICKUP_RECEIVING_CONFIRM"),
         HANDBACK_READ("STATION_HANDBACK_READ"),
         HANDBACK_CONFIRM("STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"),
+        COURIER_HANDBACK_LOOKUP("DELIVERY_HANDBACK_CONFIRM"),
         COURIER_HANDBACK("DELIVERY_HANDBACK_CONFIRM");
+
+        public boolean courierHandback() {
+            return this == COURIER_HANDBACK_LOOKUP || this == COURIER_HANDBACK;
+        }
 
         public boolean courierTask() {
             return this == PICKUP_TASK_READ || this == PICKUP_TASK_CONFIRM;
@@ -68,7 +73,7 @@ public final class StationReceivingScope {
     public static StationReceivingScope ops(Operation operation, String environment, LinehaulHandover.OpsAccess access,
                                             Object resource, UUID site, Station station) {
         if (access == null || !valid(access.sessionId()) || !valid(access.requestId()) || access.securityVersion() < 1
-                || operation == null || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
+                || operation == null || operation.courierTask() || operation.courierHandback()) throw new ScopeChanged();
         return new StationReceivingScope(operation, environment, account(access, resource), site, station);
     }
 
@@ -86,6 +91,15 @@ public final class StationReceivingScope {
         if (operation == null || !operation.courierTask() || access == null || !valid(access.sessionId())
                 || !valid(access.requestId()) || access.securityVersion() < 1) throw new ScopeChanged();
         return new StationReceivingScope(operation, environment, account(access, resource), site, station);
+    }
+
+    /** Site admission for an immutable V93 lookup only. This scope cannot confirm a handback. */
+    public static StationReceivingScope courierLookup(String environment, DeliveryAssignments.CourierAccess access,
+                                                      Object resource, UUID site, Station station) {
+        if (access == null || !valid(access.sessionId()) || !valid(access.requestId()) || access.securityVersion() < 1)
+            throw new ScopeChanged();
+        return new StationReceivingScope(Operation.COURIER_HANDBACK_LOOKUP, environment,
+                account(access, resource), site, station);
     }
 
     public static StationReceivingScope courier(String environment, DeliveryAssignments.CourierAccess access,

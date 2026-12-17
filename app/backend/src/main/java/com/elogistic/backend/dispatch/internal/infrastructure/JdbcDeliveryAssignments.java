@@ -518,7 +518,18 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
             }
             public void requireSuccessor(CourierAccess courier, Object resource, UUID site, Request original,
                                          Release effective, Revision decision) {
-                checkSuccessor(available, courier, resource, site, original, effective, decision);
+                checkSuccessor(available, courier, resource, site, original.release(), effective, decision, () -> {
+                    if (!decision.id().equals(linkedDecision(effective.assignment().id(), original)))
+                        throw fail(PRECONDITION_STALE);
+                });
+            }
+
+            public void requireRecordedSuccessor(CourierAccess courier, Object resource, UUID site, Release original,
+                                                 Release effective, Revision history, Revision decision) {
+                checkSuccessor(available, courier, resource, site, original, effective, decision, () -> {
+                    if (history == null || history.version() != 3
+                            || !recordedLink(original, effective, history, decision)) throw fail(PRECONDITION_STALE);
+                });
             }
         };
     }
@@ -634,14 +645,13 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
     }
 
     private void checkSuccessor(BooleanSupplier available, CourierAccess courier, Object resource, UUID site,
-                                DeliveryReattempts.Request request, Release effective, Revision decision) {
+                                Release original, Release effective, Revision decision, Runnable verifyLink) {
         var tx = physical();
         try {
             if (resource != tx.holder()) throw fail(AUTHORITY_REQUIRED);
             requireFailureEnabled(available);
             id(site);
-            var original = request.release();
-            if (decision == null || decision.version() != 3 || effective == null
+            if (original == null || decision == null || decision.version() != 3 || effective == null
                     || effective.assignment().version() != 1
                     || effective.assignment().id().equals(original.assignment().id())
                     || !original.binding().equals(effective.binding())
@@ -656,9 +666,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
             var item = new Item(effective.binding(), effective.custodyVersion());
             if (assignment.version() != effective.assignment().version()
                     || !assignment.items().equals(List.of(item))) throw fail(PRECONDITION_STALE);
-            retainHolding(scope, available, item, effective, () -> {
-                if (!decision.id().equals(linkedDecision(assignment.id(), request))) throw fail(PRECONDITION_STALE);
-            });
+            retainHolding(scope, available, item, effective, verifyLink);
         } catch (RuntimeException | Error failure) {
             tx.holder().setRollbackOnly();
             if (failure instanceof DataAccessException sql) throw translate(sql);
@@ -699,6 +707,19 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
     private void requireFailureEnabled(BooleanSupplier available) {
         if (!("LOCAL".equals(environment) || "TEST".equals(environment)) || !available.getAsBoolean())
             throw fail(ASSIGNMENT_UNAVAILABLE);
+    }
+
+    // V94 binds the unique source and approval to the first attempt and Release
+    // operation at insert. Never ask the Courier for those private identifiers.
+    private boolean recordedLink(Release original, Release effective, Revision history, Revision decision) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (SELECT FROM dispatch.delivery_reattempt_link
+              WHERE assignment_id=? AND assignment_version=1 AND original_id=? AND original_version=?
+              AND shipment_id=? AND parcel_id=? AND source_id=? AND decision_id=?
+              AND movement_id=? AND custody_version=?)
+            """, Boolean.class, effective.assignment().id(), original.assignment().id(), original.assignment().version(),
+                original.binding().shipmentId(), original.binding().parcelId(), history.id(), decision.id(),
+                original.movementId(), original.custodyVersion()));
     }
 
     private UUID linkedDecision(UUID assignment, DeliveryReattempts.Request request) {

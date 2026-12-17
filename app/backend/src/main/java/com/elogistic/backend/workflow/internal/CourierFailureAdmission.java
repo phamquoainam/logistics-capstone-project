@@ -47,6 +47,11 @@ public final class CourierFailureAdmission {
         return commands.confirm(actor, site, new Proof(actor, site, input), input, predecessor);
     }
 
+    /** The second failure does not require the Dispatcher session or request. */
+    public Receipt confirmReattempt(CourierAccess actor, UUID site, FailureInput input) {
+        return commands.confirmReattempt(actor, site, new Proof(actor, site, input), input);
+    }
+
     public Receipt recover(CourierAccess actor, UUID site, FailureInput original) {
         return commands.recover(actor, site, new Proof(actor, site, original), original);
     }
