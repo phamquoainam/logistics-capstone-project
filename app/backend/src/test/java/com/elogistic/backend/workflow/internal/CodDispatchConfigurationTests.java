@@ -94,6 +94,26 @@ class CodDispatchConfigurationTests {
         }
     }
 
+    @Test void rejectsUnpersistablePolicyTimesBeforePublishingCodAvailability() {
+        for (String boundary : new String[]{"cod-policy-from", "cod-policy-until"}) {
+            try (var ctx = setup()) {
+                enable();
+                // Both windows include the test clock. Only the timestamp precision is invalid.
+                Instant invalid = boundary.endsWith("from") ? FROM.minusNanos(1) : UNTIL.plusNanos(1);
+                env.setProperty(PREFIX + boundary, invalid.toString());
+                assertThrows(BeansException.class, () -> start(ctx), boundary);
+            }
+        }
+        try (var ctx = setup()) {
+            enable();
+            env.setProperty(PREFIX + "cod-policy-from", FROM.minusNanos(1_000).toString());
+            env.setProperty(PREFIX + "cod-policy-until", UNTIL.plusNanos(1_000).toString());
+            start(ctx);
+            assertNotNull(ctx.getBean(CodDispatchChecks.class));
+        }
+        verifyNoInteractions(db);
+    }
+
     @Test void rejectsWrongEnvironmentDisabledSourceAndInvalidPolicy() {
         for (String key : new String[]{"environment", "current-delivery-facts-enabled", "delivery-restrictions-enabled",
                 "cod-policy-reference", "cod-policy-from", "cod-policy-until", "rollout", "prod"}) {

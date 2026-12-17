@@ -58,6 +58,9 @@ class CodDispatchConfiguration {
         var active = new Policy(Edition.BUSINESS_COD_CASH_V1,
                 Instant.parse(settings.getRequiredProperty(PREFIX + "cod-policy-from")),
                 Instant.parse(settings.getRequiredProperty(PREFIX + "cod-policy-until")));
+        // Quote snapshots and PostgreSQL require exact microseconds. Rounding could change eligibility.
+        if (active.from().getNano() % 1_000 != 0 || active.until().getNano() % 1_000 != 0)
+            throw new IllegalStateException("COD_POLICY_PRECISION_INVALID");
         if (!active.applies(clock.instant())) throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
         return active;
     }
