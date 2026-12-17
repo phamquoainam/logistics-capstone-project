@@ -2,6 +2,7 @@ package com.elogistic.backend.merchant.api;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.Function;
 
 /** Minimal current coverage for the issued OPS transaction; not a routing decision or authority. */
 public interface OperationsCoverageReads {
@@ -30,6 +31,47 @@ public interface OperationsCoverageReads {
     record PublishedService(BookedService booked, Validity validity) {}
 
     default PublishedService resolveBookedService(Access access, BookedService booked) {
+        throw new CoverageAdministration.Failure(CoverageAdministration.Code.SERVICE_UNAVAILABLE);
+    }
+
+    /** Issued for one resolved sender/assignment scope, never granted by an OPS read alone. */
+    interface PickupAccess extends Access {
+        void requireSlot(Object resource, BookedService route, UUID slotId, long revision);
+    }
+
+    /** Trusted V88 configuration. Capacity here is a limit, never proof of a vacancy. */
+    record PickupSlot(UUID id, long revision, UUID stationId, long stationVersion, String zone,
+                      Instant startsAt, Instant endsAt, Instant effectiveFrom, Instant effectiveTo,
+                      int capacity) {}
+    record PickupOffer(PublishedService publication, PickupSlot slot, Instant observedAt) {}
+
+    /** Discovery is advisory. Quote and Booking must acquire the exact slot lock separately. */
+    interface ScheduleAccess extends Access {
+        void requireService(Object resource, BookedService service);
+    }
+    record Schedule(PublishedService publication, java.util.List<PickupSlot> slots, Instant observedAt,
+                    boolean hasMore) {
+        public Schedule { slots = java.util.List.copyOf(slots); }
+    }
+
+    /** Order Network before the request lock, without requiring a still-saleable slot on replay. */
+    default void lockPickupNetwork(ScheduleAccess access, BookedService service, String environment) {
+        throw new CoverageAdministration.Failure(CoverageAdministration.Code.SERVICE_UNAVAILABLE);
+    }
+
+    default Schedule schedule(ScheduleAccess access, BookedService service, String environment, int page) {
+        throw new CoverageAdministration.Failure(CoverageAdministration.Code.SERVICE_UNAVAILABLE);
+    }
+
+    interface LockedPickupNetwork {
+        /** Only after the request lock for commands. The slot lock is held until transaction end. */
+        PickupOffer current(Object resource);
+    }
+
+    /** Acquires the V45/V56 shared Network lock before a request or slot lock.
+     * The caller retains its private IAM and Network candidate checks through commit. */
+    default <T> T withPickupNetwork(PickupAccess access, BookedService route, UUID slotId, long revision,
+                                   Function<LockedPickupNetwork,T> action) {
         throw new CoverageAdministration.Failure(CoverageAdministration.Code.SERVICE_UNAVAILABLE);
     }
 

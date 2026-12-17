@@ -1,6 +1,6 @@
-import type { BusinessQuote, DraftParcel, PilotCatalog, PilotQuote, PilotRoute } from './client';
+import type { BusinessQuote, DraftParcel, PilotCatalog, PilotQuote } from './client';
 
-export function matchesQuotedRoute(quote: Pick<PilotQuote, 'route'>, requested: PilotRoute | undefined) {
+export function matchesQuotedRoute(quote: Pick<PilotQuote, 'route'>, requested: PilotQuote['route'] | undefined) {
   const route = quote.route;
   return !!requested && route.originCode === requested.originCode && route.destinationCode === requested.destinationCode
     && route.dropOffCode === requested.dropOffCode && route.datasetVersion === requested.datasetVersion
@@ -17,7 +17,6 @@ export function quoteMatchesParcels(quote: Pick<PilotQuote, 'parcels'>, parcels:
   });
 }
 
-/** Explain an already-issued server fee only when the immutable tariff agrees. Never issues a price. */
 // Only usage and server time can change after a quote is issued. Compare typed facts,
 // including the per-parcel fee split, before exporting or accepting a Booking response.
 export function sameQuoteSnapshot(accepted: PilotQuote | BusinessQuote, current: PilotQuote | BusinessQuote) {
@@ -39,6 +38,7 @@ export function sameQuoteSnapshot(accepted: PilotQuote | BusinessQuote, current:
     });
 }
 
+/** Explain an already-issued server fee only when the immutable tariff agrees. Never issues a price. */
 export function quotedFeeBreakdown(quote: Pick<PilotQuote, 'tariffVersion' | 'route'>, line: PilotQuote['feeLines'][number], tariff: PilotCatalog['tariff']) {
   if (quote.tariffVersion !== tariff.version || line.chargeableGrams % tariff.stepGrams !== 0) return undefined;
   const base = quote.route.classification === 'INTRA' ? tariff.intraFirstVnd : tariff.interFirstVnd;

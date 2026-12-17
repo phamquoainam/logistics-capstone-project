@@ -47,6 +47,35 @@ class PilotLabelTests {
         }
     }
 
+    @Test void pickupLabelsKeepBarcodesAndNeverInferDropOffOrExposeSlot() throws Exception {
+        var s = shipment();
+        var q = s.quote();
+        var route = new PilotQuotes.Route(q.route().datasetVersion(), "SIM-A1", "SIM-A2", "INTRA", null);
+        var pickup = new com.elogistic.backend.pricing.api.PickupSelection(
+                UUID.randomUUID(), 1, "TEST", "SIM-A1", "ROAD_STANDARD", "Asia/Ho_Chi_Minh",
+                "2026-12-20T04:00:00.000000Z", "2026-12-20T05:00:00.000000Z",
+                UUID.randomUUID(), 1, UUID.randomUUID(), 1, "TEST_PICKUP_V1", 0L);
+        var selected = new PilotQuotes.Quote(q.id(), q.accountId(), q.draftId(), q.draftVersion(), q.tariffVersion(),
+                route, q.parcels(), q.feeLines(), q.totalVnd(), q.taxTreatment(), q.createdAt(), q.expiresAt(),
+                q.consumedBy(), pickup);
+        var booked = new PilotShipments.Shipment(s.id(), s.accountId(), s.code(), s.draftId(), s.draftVersion(),
+                s.bookingState(), s.carrierState(), s.input(), selected, s.totalVnd(), s.createdAt(), s.parcels());
+        var renderer = new PilotLabelRenderer();
+        for (var bytes : List.of(renderer.render(booked), renderer.render(s.code(),s.input(),route,s.parcels(),pickup))) {
+            try (var pdf = Loader.loadPDF(bytes)) {
+                var text = new PDFTextStripper().getText(pdf);
+                assertEquals(2, pdf.getNumberOfPages());
+                assertEquals(2, text.split("Lấy hàng tại địa chỉ người gửi", -1).length - 1);
+                for (String hidden : List.of("Drop-off", "null", pickup.slotId().toString(),
+                        pickup.stationId().toString(), pickup.startsAt(), pickup.policyVersion()))
+                    assertFalse(text.contains(hidden));
+                for (var p : s.parcels()) assertTrue(text.contains(PilotLabelRenderer.barcode(p.id())));
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),route,s.parcels()));
+        assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),q.route(),s.parcels(),pickup));
+    }
+
     @Test void bookedMultiParcelLabelsRenderVietnameseAndDecodeStableUniqueCode128()throws Exception{
         Path root=Path.of("target","pilot-label-visual");Files.createDirectories(root);Path run=Files.createTempDirectory(root,"run-");
         for(var example:examples()) {

@@ -5,7 +5,7 @@ import java.util.*;
 
 /** BSC-06: explicit Merchant ownership, never an organization UUID disguised as an account. */
 public interface BusinessQuotes {
-    interface Access {
+    interface Access extends PickupSelection.Access {
         UUID actorAccountId(); UUID requestId(); UUID organizationId();
         void requirePermission(String permission,UUID facilityId);
         void requireCurrent(); void meaningfulAction();
@@ -32,26 +32,57 @@ public interface BusinessQuotes {
     record Contract(UUID id,UUID organizationId,long version,String tariffVersion,String state,Instant effectiveFrom,Instant effectiveTo){}
     record Request(UUID preparationId,long preparationVersion,UUID facilityId,PilotQuotes.Route route,List<PilotQuotes.Parcel> parcels,boolean ordinaryGoodsConfirmed,
                    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                   Long codAmountVnd) {
+                   Long codAmountVnd,
+                   @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                   PickupSelection.Choice pickup) {
         public Request(UUID preparationId,long preparationVersion,UUID facilityId,PilotQuotes.Route route,
                        List<PilotQuotes.Parcel> parcels,boolean ordinaryGoodsConfirmed) {
-            this(preparationId,preparationVersion,facilityId,route,parcels,ordinaryGoodsConfirmed,null);
+            this(preparationId,preparationVersion,facilityId,route,parcels,ordinaryGoodsConfirmed,null,null);
         }
-        public Request { parcels=List.copyOf(parcels); }
+        public Request(UUID preparationId,long preparationVersion,UUID facilityId,PilotQuotes.Route route,
+                       List<PilotQuotes.Parcel> parcels,boolean ordinaryGoodsConfirmed, Long codAmountVnd) {
+            this(preparationId,preparationVersion,facilityId,route,parcels,ordinaryGoodsConfirmed,codAmountVnd,null);
+        }
+        public Request(UUID preparationId,long preparationVersion,UUID facilityId,PilotQuotes.Route route,
+                       List<PilotQuotes.Parcel> parcels,boolean ordinaryGoodsConfirmed, PickupSelection.Choice pickup) {
+            this(preparationId,preparationVersion,facilityId,route,parcels,ordinaryGoodsConfirmed,null,pickup);
+        }
+        public Request {
+            if (pickup != null && codAmountVnd != null) throw new IllegalArgumentException("COD_DROP_OFF_REQUIRED");
+            parcels=List.copyOf(parcels);
+        }
         @Override public String toString() { return "BusinessQuoteRequest[redacted]"; }
     }
     record Quote(UUID id,UUID organizationId,UUID facilityId,UUID creatorAccountId,UUID preparationId,long preparationVersion,
                  UUID contractId,long contractVersion,String tariffVersion,PilotQuotes.Route route,List<PilotQuotes.Parcel> parcels,
                  List<PilotQuotes.Line> feeLines,long totalVnd,String taxTreatment,Instant createdAt,Instant expiresAt,UUID consumedBy,
                  @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
-                 CodSelection codSelection) {
+                 CodSelection codSelection,
+                 @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+                 PickupSelection pickupSelection) {
         public Quote(UUID id,UUID organizationId,UUID facilityId,UUID creatorAccountId,UUID preparationId,long preparationVersion,
                      UUID contractId,long contractVersion,String tariffVersion,PilotQuotes.Route route,List<PilotQuotes.Parcel> parcels,
                      List<PilotQuotes.Line> feeLines,long totalVnd,String taxTreatment,Instant createdAt,Instant expiresAt,UUID consumedBy) {
             this(id,organizationId,facilityId,creatorAccountId,preparationId,preparationVersion,contractId,contractVersion,
-                    tariffVersion,route,parcels,feeLines,totalVnd,taxTreatment,createdAt,expiresAt,consumedBy,null);
+                    tariffVersion,route,parcels,feeLines,totalVnd,taxTreatment,createdAt,expiresAt,consumedBy,null,null);
         }
-        public Quote{parcels=List.copyOf(parcels);feeLines=List.copyOf(feeLines);}
+        public Quote(UUID id,UUID organizationId,UUID facilityId,UUID creatorAccountId,UUID preparationId,long preparationVersion,
+                     UUID contractId,long contractVersion,String tariffVersion,PilotQuotes.Route route,List<PilotQuotes.Parcel> parcels,
+                     List<PilotQuotes.Line> feeLines,long totalVnd,String taxTreatment,Instant createdAt,Instant expiresAt,UUID consumedBy, CodSelection cod) {
+            this(id,organizationId,facilityId,creatorAccountId,preparationId,preparationVersion,contractId,contractVersion,
+                    tariffVersion,route,parcels,feeLines,totalVnd,taxTreatment,createdAt,expiresAt,consumedBy,cod,null);
+        }
+        public Quote(UUID id,UUID organizationId,UUID facilityId,UUID creatorAccountId,UUID preparationId,long preparationVersion,
+                     UUID contractId,long contractVersion,String tariffVersion,PilotQuotes.Route route,List<PilotQuotes.Parcel> parcels,
+                     List<PilotQuotes.Line> feeLines,long totalVnd,String taxTreatment,Instant createdAt,Instant expiresAt,UUID consumedBy, PickupSelection pickup) {
+            this(id,organizationId,facilityId,creatorAccountId,preparationId,preparationVersion,contractId,contractVersion,
+                    tariffVersion,route,parcels,feeLines,totalVnd,taxTreatment,createdAt,expiresAt,consumedBy,null,pickup);
+        }
+        public Quote{
+            if (codSelection != null && (pickupSelection != null || route == null ||
+                    route.dropOffCode() == null || route.dropOffCode().isBlank()))
+                throw new IllegalArgumentException("COD_DROP_OFF_REQUIRED");
+            parcels=List.copyOf(parcels);feeLines=List.copyOf(feeLines);}
         @Override public String toString(){return "BusinessQuote[redacted]";}
     }
     Optional<Contract> contract(Access access);

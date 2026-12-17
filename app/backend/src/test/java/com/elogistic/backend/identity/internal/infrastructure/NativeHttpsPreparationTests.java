@@ -1,6 +1,8 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
+import com.elogistic.backend.dispatch.api.PickupStationReceiving.*;
+import com.elogistic.backend.orders.api.PickupRequestReads.Ref;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import java.nio.file.*;
 import java.time.Instant;
@@ -234,4 +236,256 @@ class NativeHttpsPreparationTests {
             else System.setProperty(key, original);
         }
     }
+
+    @Test void pickupStartupRequiresExplicitTestRosterRateAndOriginalPolicyWindow() {
+        var start = Instant.parse("2026-12-16T10:00:00Z");
+        var end = start.plusSeconds(1800);
+        var config = new HashMap<>(Map.of("cohort", "PERSONAL", "policy-version", "PICKUP-TEST-1", "tariff-version", "ROAD-1",
+                "surcharge-vnd", "0", "effective-from", start.toString(), "effective-to", end.toString(),
+                "courier-roster-json", "{\"environment\":\"TEST\",\"version\":1,\"shifts\":[{}]}"));
+        var flags = PickupNativeHttpsRuntime.settings(config, start, end);
+        assertEquals("TEST", flags.get("identity.courier-native.environment"));
+        assertEquals("TEST", flags.get("identity.admin-dashboard.environment"));
+        for (String required : List.of("identity.operations.enabled", "identity.admin-dashboard.enabled",
+                "dispatch.network-write.enabled", "merchant.network-coverage-write.enabled",
+                "shipping.pilot.station-inventory-enabled"))
+            assertEquals(true, flags.get(required), required);
+        assertEquals(true, flags.get("shipping.pilot.courier-pickup-handover-enabled"));
+        assertEquals(false, flags.get("shipping.pilot.business-intake-enabled"));
+        assertFalse(flags.containsKey("shipping.pilot.pickup-cohort"));
+        config.put("cohort", "BUSINESS");
+        var business = PickupNativeHttpsRuntime.settings(config, start, end);
+        var expected = new HashMap<>(flags);
+        expected.put("shipping.pilot.business-intake-enabled", true);
+        assertEquals(expected, business);
+        config.put("cohort", "UNSPECIFIED");
+        assertThrows(IllegalArgumentException.class, () -> PickupNativeHttpsRuntime.settings(config, start, end));
+        config.put("cohort", "PERSONAL");
+        assertEquals(flags, PickupNativeHttpsRuntime.settings(config, start, end));
+        assertEquals("0", flags.get("shipping.pilot.pickup-surcharge-vnd"));
+        assertEquals(true, flags.get("shipping.pilot.pickup-receiving-enabled"));
+        assertFalse(flags.containsKey("shipping.pilot.courier-pod-evidence-enabled"));
+        assertThrows(IllegalArgumentException.class, () -> PickupNativeHttpsRuntime.settings(config, start, end.plusSeconds(1)));
+        for (var key : config.keySet()) {
+            var missing = new HashMap<>(config);
+            missing.remove(key);
+            assertThrows(IllegalArgumentException.class, () -> PickupNativeHttpsRuntime.settings(missing, start, end));
+        }
+        config.put("surcharge-vnd", "1");
+        assertThrows(IllegalArgumentException.class, () -> PickupNativeHttpsRuntime.settings(config, start, end));
+        config.put("surcharge-vnd", "0");
+        config.put("courier-roster-json", "{\"environment\":\"LOCAL\",\"shifts\":[{}]}");
+        assertThrows(IllegalArgumentException.class, () -> PickupNativeHttpsRuntime.settings(config, start, end));
+        config.put("courier-roster-json", "{\"environment\":\"TEST\",\"shifts\":[]}");
+        assertThrows(IllegalArgumentException.class, () -> PickupNativeHttpsRuntime.settings(config, start, end));
+    }
+
+    @Test void pickupWebOnlyRelaysTheAssignedRequestThenTheVerifiedStationProof() throws Exception {
+        var station = new Ref(UUID.randomUUID(), 3);
+        var request = new Ref(UUID.randomUUID(), 1);
+        var assignment = new Ref(UUID.randomUUID(), 1);
+        var shipment = UUID.randomUUID();
+        var courier = UUID.randomUUID();
+        var parcels = Set.of(UUID.randomUUID(), UUID.randomUUID());
+        var selected = new Selection(station, request, assignment, new Ref(UUID.randomUUID(), 1), UUID.randomUUID());
+        var plan = new PickupNativeHttpsRuntime.Plan(station, request, shipment, courier, parcels);
+        var web = new PickupNativeHttpsRuntime.WebSteps(plan);
+        var assigned = new PickupNativeHttpsRuntime.Assigned(station, request, assignment, shipment, courier, parcels);
+        assertThrows(IllegalStateException.class, () -> plan.requireMatch(new PickupNativeHttpsRuntime.Assigned(
+                station, request, assignment, shipment, UUID.randomUUID(), parcels)));
+        assertThrows(IllegalArgumentException.class, () -> new PickupNativeHttpsRuntime.Plan(
+                station, request, shipment, courier, Set.of(UUID.randomUUID())));
+        var now = Instant.now();
+        var until = now.plusSeconds(60);
+        var batch = new Batch(selected, shipment, courier, now, 2, 0);
+        var detail = new Detail(batch, parcels.stream().map(p -> new Item(p, null, null)).toList(), true);
+        String base = "/api/v1/ops/sites/" + station.id();
+        String assign = base + "/pickup-requests/" + request.id() + "/assignments";
+        String receive = base + "/pickup-receiving/" + selected.proofId();
+        var assets = Files.createDirectories(root.resolve("dist-customer"));
+        Files.writeString(assets.resolve("index.html"), "<main>Pickup</main>");
+        try (var p = prepare();
+             var client = java.net.http.HttpClient.newBuilder().sslContext(p.tls()).build();
+             var host = CourierNativeOpsWebHost.pickup(p, root, until, web)) {
+            var backend = com.sun.net.httpserver.HttpsServer.create(
+                    new java.net.InetSocketAddress("127.0.0.1", p.origin.getPort()), 0);
+            backend.setHttpsConfigurator(new com.sun.net.httpserver.HttpsConfigurator(p.serverTls()));
+            var hits = new CopyOnWriteArrayList<String>();
+            backend.createContext("/", x -> {
+                try (x) {
+                    hits.add(x.getRequestURI().getRawPath());
+                    x.sendResponseHeaders(204, -1);
+                }
+            });
+            backend.start();
+            try {
+                host.start(() -> true);
+                class Browser implements PickupNativeHttpsRuntime.Journey {
+                    void post(String path, int expected) throws Exception {
+                        post(path, expected, Map.of());
+                    }
+                    void post(String path, int expected, Object body) throws Exception {
+                        var req = java.net.http.HttpRequest.newBuilder(host.origin().resolve(path))
+                                .timeout(java.time.Duration.ofSeconds(5))
+                                .header("Content-Type", "application/json")
+                                .header("If-Match", "\"1\"")
+                                .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body))).build();
+                        assertEquals(expected, client.send(req, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode());
+                    }
+                    public PickupNativeHttpsRuntime.Assigned assign(java.net.URI origin, Instant end) throws Exception {
+                        assertEquals(host.origin(), origin);
+                        post(assign.replace(station.id().toString(), UUID.randomUUID().toString()), 404);
+                        post(assign.replace(request.id().toString(), UUID.randomUUID().toString()), 404);
+                        post(assign + "/reassign", 404);
+                        post("/api/v1/admin/carrier-sites", 404);
+                        post("/api/v1/admin/network-coverage", 404);
+                        post(assign + "?other=1", 404);
+                        post(assign.replace("/assignments", "/%61ssignments"), 404);
+                        post(receive + "/confirm", 404);
+                        post(assign, 404, Map.of("stationVersion", 3, "courierId", UUID.randomUUID()));
+                        post(assign, 404, Map.of("stationVersion", 4, "courierId", courier));
+                        post(assign, 204, Map.of("stationVersion", 3, "courierId", courier));
+                        return assigned;
+                    }
+                    public void collectOnDevice(PickupNativeHttpsRuntime.Assigned a, Instant end) throws Exception {
+                        post(assign, 404);
+                        post(receive + "/scans", 404);
+                    }
+                    public Detail readPending(PickupNativeHttpsRuntime.Assigned a) { return detail; }
+                    public Receipt receiveAtStation(Detail observed) throws Exception {
+                        post(assign, 404);
+                        post(receive.replace(selected.proofId().toString(), UUID.randomUUID().toString()) + "/confirm", 404);
+                        var body = new HashMap<String, Object>();
+                        body.put("stationVersion", 3);
+                        body.put("request", request);
+                        body.put("attempt", selected.attempt());
+                        body.put("assignment", new Ref(UUID.randomUUID(), 1));
+                        post(receive + "/recovery", 404, body);
+                        body.put("assignment", assignment);
+                        post(receive + "/recovery", 204, body);
+                        var scan = new HashMap<>(body);
+                        var parcel = parcels.iterator().next();
+                        scan.put("shipmentId", UUID.randomUUID());
+                        scan.put("parcelId", parcel);
+                        scan.put("barcode", "AP-P-" + parcel.toString().replace("-", ""));
+                        post(receive + "/scans", 404, scan);
+                        scan.put("shipmentId", shipment);
+                        scan.put("parcelId", UUID.randomUUID());
+                        post(receive + "/scans", 404, scan);
+                        scan.put("parcelId", parcel);
+                        post(receive + "/scans", 204, scan);
+                        body.put("scanIds", List.of(UUID.randomUUID(), UUID.randomUUID()));
+                        post(receive + "/confirm", 204, body);
+                        throw new IllegalStateException("RESPONSE_LOST");
+                    }
+                    public tools.jackson.databind.JsonNode refreshOnDevice(PickupNativeHttpsRuntime.Assigned a,
+                                                                            Instant end) throws Exception {
+                        post(receive + "/scans", 404);
+                        var row = json.createObjectNode();
+                        row.put("assignmentId", assignment.id().toString());
+                        row.put("assignmentVersion", assignment.version());
+                        row.put("stationId", station.id().toString());
+                        var ids = row.putArray("parcelIds");
+                        parcels.forEach(id -> ids.add(id.toString()));
+                        row.put("collectedAt", now.toString());
+                        row.putNull("receiptId");
+                        row.putNull("receivedAt");
+                        return row;
+                    }
+                }
+                var browser = new Browser();
+                browser.post(assign, 404);
+                var lost = assertThrows(IllegalStateException.class, () ->
+                        PickupNativeHttpsRuntime.exchange(browser, host.origin(), until, () -> {}, web));
+                assertEquals("RESPONSE_LOST", lost.getMessage());
+                browser.post(receive + "/confirm", 404);
+                assertThrows(IllegalStateException.class, () -> web.assign(browser, host.origin(), until));
+                assertThrows(IllegalStateException.class, () -> web.receive(browser, detail));
+                assertEquals(List.of(assign, receive + "/recovery", receive + "/scans", receive + "/confirm"), hits);
+            } finally { backend.stop(0); }
+        }
+    }
+
+    @Test void pickupDeviceHandoffStopsBeforeStationOnChangedCohortOrExpiryAndChecksReceipt() throws Exception {
+        var origin = java.net.URI.create("https://127.0.0.1:41234");
+        var deadline = Instant.now().plusSeconds(60);
+        var station = new Ref(UUID.randomUUID(), 3);
+        var request = new Ref(UUID.randomUUID(), 1);
+        var assignment = new Ref(UUID.randomUUID(), 2);
+        var shipment = UUID.randomUUID();
+        var courier = UUID.randomUUID();
+        var parcel = UUID.randomUUID();
+        var selection = new Selection(station, request, assignment, new Ref(UUID.randomUUID(), 1), UUID.randomUUID());
+        var assigned = new PickupNativeHttpsRuntime.Assigned(station, request, assignment, shipment, courier, Set.of(parcel));
+        var now = Instant.now();
+        class Trace implements PickupNativeHttpsRuntime.Journey {
+            final List<String> steps = new ArrayList<>();
+            UUID pendingParcel = parcel, proof = selection.proofId(), driver = courier;
+            UUID receiptId = UUID.randomUUID();
+            boolean mismatch;
+            public PickupNativeHttpsRuntime.Assigned assign(java.net.URI actual, Instant until) {
+                assertEquals(origin, actual);
+                assertEquals(deadline, until);
+                steps.add("assign");
+                return assigned;
+            }
+            public void collectOnDevice(PickupNativeHttpsRuntime.Assigned actual, Instant until) {
+                assertSame(assigned, actual);
+                assertEquals(deadline, until);
+                steps.add("device");
+            }
+            public Detail readPending(PickupNativeHttpsRuntime.Assigned actual) {
+                steps.add("pending");
+                return new Detail(new Batch(selection, shipment, driver, now, 1, 0),
+                        List.of(new Item(pendingParcel, null, null)), true);
+            }
+            public Receipt receiveAtStation(Detail pending) {
+                steps.add("station");
+                return new Receipt(receiptId, proof, shipment, station.version(), now, 1);
+            }
+            public tools.jackson.databind.JsonNode refreshOnDevice(PickupNativeHttpsRuntime.Assigned actual, Instant until) {
+                assertEquals(deadline, until);
+                boolean received = steps.contains("station");
+                steps.add(received ? "received" : "pending-device");
+                var item = json.createObjectNode();
+                item.put("assignmentId", assignment.id().toString());
+                item.put("assignmentVersion", assignment.version());
+                item.put("stationId", station.id().toString());
+                item.putArray("parcelIds").add(parcel.toString());
+                item.put("collectedAt", now.toString());
+                if (received) {
+                    item.put("receiptId", (mismatch ? UUID.randomUUID() : receiptId).toString());
+                    item.put("receivedAt", now.toString());
+                } else {
+                    item.putNull("receiptId");
+                    item.putNull("receivedAt");
+                }
+                return item;
+            }
+        }
+        var trace = new Trace();
+        PickupNativeHttpsRuntime.exchange(trace, origin, deadline, () -> {});
+        assertEquals(List.of("assign", "device", "pending", "pending-device", "station", "received"), trace.steps);
+        var wrong = new Trace();
+        wrong.pendingParcel = UUID.randomUUID();
+        assertThrows(IllegalStateException.class, () -> PickupNativeHttpsRuntime.exchange(wrong, origin, deadline, () -> {}));
+        assertEquals(List.of("assign", "device", "pending"), wrong.steps);
+        var changed = new Trace();
+        changed.driver = UUID.randomUUID();
+        assertThrows(IllegalStateException.class, () -> PickupNativeHttpsRuntime.exchange(changed, origin, deadline, () -> {}));
+        assertFalse(changed.steps.contains("station"));
+        var stale = new Trace();
+        stale.proof = UUID.randomUUID();
+        assertThrows(IllegalStateException.class, () -> PickupNativeHttpsRuntime.exchange(stale, origin, deadline, () -> {}));
+        assertFalse(stale.steps.contains("received"));
+        var mismatch = new Trace();
+        mismatch.mismatch = true;
+        assertThrows(IllegalStateException.class, () -> PickupNativeHttpsRuntime.exchange(mismatch, origin, deadline, () -> {}));
+        var expired = new Trace();
+        assertThrows(IllegalStateException.class, () -> PickupNativeHttpsRuntime.exchange(expired, origin, deadline, () -> {
+            if (expired.steps.contains("device")) throw new IllegalStateException("CLOSED");
+        }));
+        assertEquals(List.of("assign", "device"), expired.steps);
+    }
+
 }

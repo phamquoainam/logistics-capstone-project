@@ -68,12 +68,17 @@ export function parseCourierDestination(value: unknown, requested: CourierComple
     if (address !== null) invalid();
     return { detail, deliveryAddress: null };
   }
+  return { detail, deliveryAddress: parseCourierAddress(address) };
+}
+
+/** Minimal Booking address for a single authorized detail read. */
+export function parseCourierAddress(address: unknown): CourierDeliveryAddress {
   exact(address, ['addressLine', 'locality', 'administrativeArea']);
-  return { detail, deliveryAddress: {
+  return {
     addressLine: addressText(address.addressLine, 500),
     locality: addressText(address.locality, 160),
     administrativeArea: addressText(address.administrativeArea, 160),
-  } };
+  };
 }
 
 export interface CourierCompletionReceipt { operationId: string; targetId: string; committedVersion: 1 | 2; replayed: boolean; recordedAt: string }

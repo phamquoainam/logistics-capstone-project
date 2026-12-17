@@ -32,6 +32,8 @@
     },
     "plugins": [
       "expo-secure-store",
+      "expo-asset",
+      "expo-sqlite",
       [
         "expo-camera",
         {
