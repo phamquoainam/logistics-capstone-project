@@ -193,11 +193,11 @@ test('incident and privacy screens keep missing sources honest and mobile layout
   await page.screenshot({ path: '../../../.demo/personnel-security-mobile.png', fullPage: true });
 });
 
-test('Workforce displays active and revoked transfer grants without hiding site access or allowing a second revocation', async ({ page, context }) => {
+async function workforceSites(context: BrowserContext) {
   await fixture(context);
   const path = '/api/v1/admin/workforce';
   const staff = { accountId: target, displayName: 'Điều phối thử nghiệm', maskedEmail: 'o•••@example.invalid', purpose: 'OPERATIONS', accountStatus: 'ACTIVE', version: 2 };
-  const items = ['SITE_READ', 'TRANSFER_INCIDENT_HANDLE', 'TRANSFER_REROUTE'].map((permission, index) => ({
+  const items = ['SITE_READ', 'TRANSFER_INCIDENT_HANDLE', 'TRANSFER_REROUTE', 'PICKUP_RECEIVING_READ', 'PICKUP_RECEIVING_CONFIRM'].map((permission, index) => ({
     id: '40000000-0000-4000-8000-00000000000' + (index + 1), accountId: target, siteId: other, permission,
     state: index === 2 ? 'REVOKED' : 'ACTIVE', version: index === 2 ? 2 : 1,
     effectiveFrom: new Date(Date.now() - 60000).toISOString(), effectiveTo: new Date(Date.now() + 3600000).toISOString(),
@@ -207,11 +207,86 @@ test('Workforce displays active and revoked transfer grants without hiding site 
     expect(request.method()).toBe('GET');
     const name = new URL(request.url()).pathname;
     const headers = { 'Cache-Control': 'no-store' };
-    if (name === path) return route.fulfill({ headers, json: { items: [staff], nextCursor: null } });
+    if (name === path) return route.fulfill({ headers, json: { items: new URL(request.url()).searchParams.get('purpose') === 'COURIER' ? [] : [staff], nextCursor: null } });
     if (name === path + '/' + target) return route.fulfill({ headers: { ...headers, ETag: '"v2"' }, json: staff });
     if (name === path + '/' + target + '/sites') return route.fulfill({ headers, json: { items } });
     return route.fallback();
   });
+  return staff;
+}
+
+test('Workforce prevents duplicate grants and limits the change preview to the selected site', async ({ page, context }) => {
+  await workforceSites(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + '/admin/security/staff?tab=workforce');
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  const site = page.locator('#workforce-site');
+  const submit = page.getByRole('button', { name: 'Cấp quyền địa điểm', exact: true });
+  await page.locator('#workforce-site-reason').fill('Kiểm tra điểm được phân công');
+  await site.fill(other);
+  await expect(submit).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('Chưa thể cấp trùng');
+  await page.getByLabel('Quyền được cấp').selectOption('TRANSFER_REROUTE');
+  await expect(submit).toBeEnabled();
+  const unchanged = page.locator('#workforce-grant-unchanged');
+  await expect(unchanged).toContainText('Xem địa điểm');
+  await expect(unchanged).not.toContainText('Đổi tuyến chuyến trung chuyển');
+  await site.fill(realm);
+  await expect(unchanged).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('#workforce-grant-summary')).toContainText(realm);
+});
+
+test('Workforce distinguishes retained grants from usable access after site read revocation', async ({ page, context }) => {
+  await workforceSites(context);
+  await page.goto(origin + '/admin/security/staff?tab=workforce');
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  const history = page.getByRole('table', { name: 'Lịch sử quyền địa điểm của Staff' });
+  await history.getByRole('row').filter({ hasText: 'Xem địa điểm' }).getByRole('button').click();
+  const unchanged = page.locator('#workforce-revoke-unchanged');
+  await expect(unchanged).toContainText('Xử lý sự cố chuyến');
+  await expect(unchanged).toContainText('Quét và xác nhận hàng lấy về trạm');
+  await expect(unchanged).not.toContainText('Đổi tuyến chuyến trung chuyển');
+  await expect(unchanged).not.toContainText('Xem địa điểm');
+  await expect(page.getByLabel('Lý do thu hồi', { exact: true })).toHaveAccessibleDescription(/cần quyền xem địa điểm/);
+  await page.getByRole('button', { name: 'Đóng thu hồi' }).click();
+  await expect(unchanged).toHaveCount(0);
+});
+
+test('Workforce isolates site changes from the previous staff filter', async ({ page, context }) => {
+  await workforceSites(context);
+  await page.goto(origin + '/admin/security/staff?tab=workforce');
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  await page.locator('#workforce-site').fill(other);
+  await page.locator('#workforce-site-reason').fill('Ca mới');
+  await page.getByRole('combobox', { name: 'Nhóm nghiệp vụ', exact: true }).selectOption('COURIER');
+  await expect(page.getByRole('heading', { name: 'Điều phối thử nghiệm' })).toHaveCount(0);
+  await expect(page.locator('#workforce-site')).toHaveCount(0);
+  await expect(page.getByText('Chưa có Staff phù hợp.', { exact: false })).toBeVisible();
+});
+
+test('Workforce previews the specific site, permission and recipient before granting', async ({ page, context }) => {
+  await workforceSites(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + '/admin/security/staff?tab=workforce');
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  await page.locator('#workforce-site').fill(realm);
+  await page.getByLabel('Quyền được cấp').selectOption('TRANSFER_READ');
+  const preview = page.locator('#workforce-grant-summary');
+  await expect(preview).toContainText('Điều phối thử nghiệm');
+  await expect(preview).toContainText(realm);
+  await expect(preview).toContainText('Xem chuyến trung chuyển');
+  await expect(page.getByLabel('Lý do cấp quyền')).toHaveAccessibleDescription(/Xem chuyến trung chuyển/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('#workforce-to').fill('2025-01-01T01:00');
+  await expect(page.getByRole('alert')).toContainText('Thời điểm kết thúc');
+  await expect(preview).toHaveCount(0);
+  await page.locator('#workforce-site').clear();
+  await expect(page.getByRole('button', { name: 'Cấp quyền địa điểm', exact: true })).toBeDisabled();
+});
+
+test('Workforce displays active and revoked transfer grants without hiding site access or allowing a second revocation', async ({ page, context }) => {
+  const staff = await workforceSites(context);
   await page.goto(origin + '/admin/security/staff?tab=workforce');
   await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
   const history = page.getByRole('table', { name: 'Lịch sử quyền địa điểm của Staff' });
@@ -222,6 +297,22 @@ test('Workforce displays active and revoked transfer grants without hiding site 
   await expect(revoked).toContainText('Đã thu hồi');
   await expect(revoked.getByRole('button')).toHaveCount(0);
   await expect(page.getByLabel('Quyền được cấp').locator('option[value="TRANSFER_REROUTE"]')).toHaveText('Đổi tuyến chuyến trung chuyển');
+  const pickup = history.getByRole('row').filter({ hasText: 'Quét và xác nhận hàng lấy về trạm' });
+  await expect(history.getByText('Xem hàng lấy về trạm và biên nhận')).toBeVisible();
+  await expect(page.getByLabel('Quyền được cấp').locator('option[value^="PICKUP_RECEIVING_"]')).toHaveCount(0);
+  const revoke = pickup.getByRole('button', { name: 'Thu hồi' });
+  await expect(revoke).toHaveAccessibleDescription('Quét và xác nhận hàng lấy về trạm ' + other);
+  await revoke.click();
+  const confirmation = page.locator('#workforce-revoke-summary');
+  await expect(page.getByLabel('Lý do thu hồi', { exact: true })).toHaveAccessibleDescription(/Quét và xác nhận hàng lấy về trạm/);
+  await expect(confirmation).toContainText(staff.displayName);
+  await expect(confirmation).toContainText(other);
+  await expect(page.getByRole('button', { name: 'Xác nhận thu hồi', exact: true })).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(confirmation).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Đóng thu hồi' }).click();
+  await expect(confirmation).toHaveCount(0);
 });
 
 // A lost response must not turn an unrelated receipt into a successful revocation.

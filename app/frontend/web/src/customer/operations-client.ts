@@ -13,6 +13,7 @@ import { parseRoutedHandoverPage, parseRoutedHandoverWorkspace, parseRoutedHando
 import type { RoutedHandoverCommand, HandoverOperation } from './linehaul-handover';
 import { parseRoutedIncomingPage, parseRoutedReceivingWorkspace, parseRoutedReceivingResult, validRoutedReceivingCommand } from './linehaul-receiving';
 import type { RoutedReceivingCommand as ReceivingCommand, ReceivingOperation } from './linehaul-receiving';
+import { createPickupClient } from './pickup-receiving';
 import { createStaffClient } from './staff-client';
 import { customerClient, CustomerApiError } from './client';
 import type { StationScan, CarrierStationView } from './client';
@@ -74,6 +75,9 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  pickup: createPickupClient(session.operationsRequest, code => sites.get(code)),
+  listPickupSites: async () => (await siteDirectory())
+    .filter(s => s.type === 'STATION' && s.capabilities.includes('SITE_READ')).map(s => ({ code: s.code })),
   siteCode: (id: string) => [...sites.entries()].find(([, siteId]) => siteId === id)?.[0],
   incidentSiteCode: (id: string) => operationsClient.siteCode(id),
   listIncidentCases: (code: string, after?: string, limit = 25) => {

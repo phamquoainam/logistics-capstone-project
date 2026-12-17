@@ -13,5 +13,25 @@ class ProductionWorkforceConfigurationTests {
         assertThrows(IllegalStateException.class,()->ProductionWorkforceConfiguration.enabled(valid().withProperty("customer.rollout","PUBLIC")));
         assertTrue(ProductionWorkforceConfiguration.enabled(valid()));
     }
+    @Test void stationGrantManagementRequiresSeparateOptInAndValidReceiving() {
+        var env = valid().withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("shipping.pilot.pickup-enabled", "true")
+                .withProperty("shipping.pilot.pickup-policy-version", "test-version")
+                .withProperty("shipping.pilot.pickup-receiving-enabled", "true");
+        assertFalse(ProductionWorkforceConfiguration.receivingGrants(env));
+        String switchName = "identity.workforce-management.pickup-receiving-enabled";
+        env.setProperty(switchName, "TRUE");
+        assertThrows(IllegalStateException.class, () -> ProductionWorkforceConfiguration.receivingGrants(env));
+        env.setProperty(switchName, "true");
+        assertTrue(ProductionWorkforceConfiguration.receivingGrants(env));
+        for (String flag : new String[]{"identity.workforce-management.enabled", "identity.admin-dashboard.enabled",
+                "shipping.pilot.pickup-enabled", "shipping.pilot.pickup-receiving-enabled", "server.ssl.enabled"}) {
+            env.setProperty(flag, "false");
+            assertThrows(IllegalStateException.class, () -> ProductionWorkforceConfiguration.receivingGrants(env));
+            env.setProperty(flag, "true");
+        }
+        env.setProperty("shipping.pilot.environment", "LOCAL");
+        assertThrows(IllegalStateException.class, () -> ProductionWorkforceConfiguration.receivingGrants(env));
+    }
     private MockEnvironment valid(){var env=new MockEnvironment().withProperty("identity.workforce-management.enabled","true").withProperty("identity.admin-dashboard.enabled","true").withProperty("identity.admin-dashboard.environment","TEST").withProperty("server.ssl.enabled","true").withProperty("customer.rollout","SANDBOX");env.setActiveProfiles("identity","postgres","customer");for(String purpose:new String[]{"staff","operations","courier-native"}){env.withProperty("identity."+purpose+".enabled","true").withProperty("identity."+purpose+".environment","TEST");}return env;}
 }

@@ -72,7 +72,12 @@ public class ProductionCourierConfiguration {
             for(byte[] key:verifiers.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            return ProductionCourierComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),clock,available,lifetime);
+            return ProductionCourierComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),clock,available,lifetime,
+                    () -> "TEST".equals(current) && current.equals(environment.getProperty("identity.courier-native.environment"))
+                            && current.equals(environment.getProperty("shipping.pilot.environment"))
+                            && "true".equals(environment.getProperty("shipping.pilot.pickup-team-read-enabled"))
+                            && "true".equals(environment.getProperty("shipping.pilot.pickup-enabled"))
+                            && enabled(environment) && available.getAsBoolean());
         }catch(Exception invalid){throw new IllegalStateException("COURIER_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }

@@ -37,7 +37,10 @@ public final class WorkforceSitesHttp {
             try{
                 JsonNode input=input(body,Set.of("siteId","permission","effectiveFrom","effectiveTo","reason"));UUID site=id(string(input,"siteId",36));String permission=string(input,"permission",32);Instant from=time(string(input,"effectiveFrom",40)),to=time(string(input,"effectiveTo",40));
                 var plan=commands.getObject().prepareScope(context,key,new WorkforceCommands.ScopeMutation(target,version,"GRANT_SITE",site,null,permission,from,to,string(input,"reason",500)));
-                if(!plan.receipt().replayed())assignments.grant(access(context,plan),new WorkforceSiteAssignments.GrantInput(site,permission,from,to));
+                var grant = new WorkforceSiteAssignments.GrantInput(site,permission,from,to);
+                if (!plan.receipt().replayed()) assignments.grant(access(context,plan),grant);
+                else if (WorkforceSiteAssignments.codPermission(permission))
+                    assignments.verifyCodReplay(access(context,plan),grant);
                 return ResponseEntity.status(201).body(plan.receipt());
             }finally{Arrays.fill(body,(byte)0);}
         });
