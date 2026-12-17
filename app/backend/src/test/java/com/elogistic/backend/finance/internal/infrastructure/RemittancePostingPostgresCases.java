@@ -391,6 +391,9 @@ public final class RemittancePostingPostgresCases {
             journal.add(new Item(requestScope, due.collectionId(), count));
         }
         var stale = CashierShiftSummary.prepare(current, original, journal);
+        var beforePending = readTx.execute(s ->
+                close.review(grants, issued, cashier, currentDesk, null, Map.of(), Map.of()));
+        assertEquals(stale.lines(), beforePending.lines());
         var pending = new Selection(courier, station, shift, 1, desk, 1, List.of(new Due(z, 4, 5000)));
         var next = tx.execute(s -> writes.submit(grants, issued, courier, randomUUID(), pending,
                 List.of(new Declaration(z, 5000))));
@@ -434,8 +437,52 @@ public final class RemittancePostingPostgresCases {
             if (!current.equals(checkedShift) || !line.item().scope().equals(nextScope)
                     || !line.item().collectionId().equals(z) || !possessionId.equals(proof)) throw new SecurityException();
         };
+        var holders = Map.of(z, new Pending(Holder.COURIER));
+        var prepared = readTx.execute(s -> close.review(grants, issued, cashier, currentDesk, witnessed, holders, proofs));
+        assertEquals(summary.lines(), prepared.lines());
+        assertEquals(current, prepared.shift());
+        assertEquals(230001, prepared.dueVnd());
+        assertEquals(225001, prepared.confirmedCountedVnd());
+        assertEquals(216001, prepared.acceptedVnd());
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                close.review(grants, issued, cashier, currentDesk, witnessed, Map.of(), proofs)));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                close.review(grants, issued, cashier, currentDesk, null, holders, proofs)));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                close.review(grants, issued, cashier, currentDesk, witnessed, holders, Map.of())));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                close.review(grants, issued, cashier, currentDesk, witnessed,
+                        Map.of(z, new Pending(Holder.UNKNOWN), x, new Pending(Holder.UNKNOWN)), Map.of())));
+        assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                close.review(grants, issued, cashier, currentDesk, witnessed, holders, Map.of(z, randomUUID()))));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                close.review(grants, (resource, actor, id) -> null, cashier, currentDesk, witnessed, holders, proofs)));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                close.review(grants, (resource, actor, id) -> records.get(x), cashier, currentDesk, witnessed, holders, proofs)));
+        assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                close.review(grants, issued, courier, currentDesk, witnessed, holders, proofs)));
+        var unresolved = readTx.execute(s -> close.review(grants, issued, cashier, currentDesk,
+                (resource, checked, line, proof) -> {
+                    assertSame(resource, TransactionSynchronizationManager.getResource(source));
+                    assertEquals(current, checked);
+                    assertEquals(z, line.item().collectionId());
+                    assertEquals(new Pending(Holder.UNKNOWN), line.item().evidence());
+                    assertNull(proof);
+                }, Map.of(z, new Pending(Holder.UNKNOWN)), Map.of()));
+        assertEquals(prepared.acceptedVnd(), unresolved.acceptedVnd());
+        assertEquals(1, unresolved.lines().stream().filter(line -> line.item().evidence() instanceof Pending).count());
+        readOnly.set(true);
+        assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                close.review(grants, issued, cashier, currentDesk, witnessed, holders, proofs)));
+        readOnly.set(false);
+        try {
+            assertThrows(SecurityException.class, () -> readTx.executeWithoutResult(s -> {
+                assertNotNull(close.review(grants, issued, cashier, currentDesk, witnessed, holders, proofs));
+                denied.set(true);
+            }));
+        } finally { denied.set(false); }
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
-                close.close(grants, witnessed, cashier, closeKey, stale, Map.of())));
+                close.close(grants, witnessed, cashier, closeKey, beforePending, Map.of())));
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
                 close.close(grants, null, cashier, closeKey, summary, proofs)));
         assertThrows(SecurityException.class, () -> tx.execute(s ->
@@ -459,7 +506,9 @@ public final class RemittancePostingPostgresCases {
         active.set(true);
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 queries.recoverClosing(grants, cashier, currentDesk, closeKey)));
-        var closed = tx.execute(s -> close.close(grants, witnessed, cashier, closeKey, summary, proofs));
+        var closed = tx.execute(s -> close.close(grants, witnessed, cashier, closeKey, prepared, proofs));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                close.review(grants, issued, cashier, currentDesk, witnessed, holders, proofs)));
         assertEquals(closed, readTx.execute(s -> legacyClose.recover(grants, cashier, closeKey, summary, proofs)));
         // The original key must not authenticate a different shift interval, even by one PG microsecond.
         for (var changed : List.of(

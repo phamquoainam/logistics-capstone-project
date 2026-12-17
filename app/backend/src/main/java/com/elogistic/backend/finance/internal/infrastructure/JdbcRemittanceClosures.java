@@ -2,6 +2,12 @@ package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
 import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.CashierRemittanceReads.Desk;
+import com.elogistic.backend.finance.api.RemittanceDeliveryEvidence;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Outstanding;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Scope;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Item;
 import com.elogistic.backend.finance.api.RemittanceAccess.Action;
 import com.elogistic.backend.finance.internal.domain.CashierShift;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Counted;
@@ -9,7 +15,10 @@ import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Holder;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Line;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Pending;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Summary;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -72,29 +81,117 @@ final class JdbcRemittanceClosures {
         return results;
     }
 
+    private record Posted(Entry entry, long deliveryVersion) {}
+
+    /** Separate read transaction. No authority to close or to infer possession from a pending request. */
+    Summary reviewVerified(RemittanceAccess access, RemittanceDeliveryEvidence orders, UUID cashier, Desk desk,
+                           Possession evidence, Map<UUID, Pending> pending, Map<UUID, UUID> proofs) {
+        var originals = new JdbcOriginalCodReceipts(source, environment);
+        return review(access, (resource, courier, collection) -> originals.remittance(resource, courier, collection,
+                () -> Action.CLOSE.requireScope(resource, access, cashier, desk.stationId()), orders),
+                cashier, desk, evidence, pending, proofs);
+    }
+
+    Summary review(RemittanceAccess access, JdbcRemittancePostings.CollectionProof originals,
+                   UUID cashier, Desk desk, Possession evidence, Map<UUID, Pending> pending, Map<UUID, UUID> proofs) {
+        var tx = new CodTransaction(source, false);
+        var resource = tx.requireCurrent();
+        try {
+            if (desk == null || originals == null) throw unavailable();
+            Action.CLOSE.requireScope(resource, access, cashier, desk.stationId());
+            var shift = shifts.forJournal(access, cashier, desk.stationId(), desk.shift(), desk.assignment());
+            if (!shift.start().equals(desk.start()) || !shift.end().equals(desk.end())) throw unavailable();
+            var waiting = new HashMap<>(Map.copyOf(pending));
+            var retained = Map.copyOf(proofs);
+            var rows = posted(shift, false);
+            var receipts = new ArrayList<Outstanding>();
+            var journal = new ArrayList<Item>();
+            for (var row : rows) {
+                var e = row.entry();
+                var scope = new Scope(new Reference(e.request(), 1), shift.shift(), shift.assignment(),
+                        shift.stationId(), e.courier());
+                if (cashier.equals(e.courier())) throw unavailable();
+                var original = originals.requireOriginal(tx.requireCurrent(), e.courier(), e.collection());
+                tx.requireCurrent();
+                if (original == null || !e.collection().equals(original.collectionId())
+                        || !e.courier().equals(original.original().delivery().courierId())
+                        || original.original().delivery().assignment().version() != row.deliveryVersion()
+                        || !"BUSINESS_COD_CASH_V1".equals(original.original().terms().policyVersion())
+                        || original.original().terms().expected().minorUnits() != e.due()) throw unavailable();
+                // V96 permits only first claims or an uncounted carry-over. Partial credits
+                // cannot be re-submitted. Use only the amount on the original collection.
+                receipts.add(new Outstanding(scope, original, 0, e.declared()));
+                if (e.receipt() == null) {
+                    var held = waiting.remove(e.collection());
+                    if (held == null || evidence == null) throw unavailable();
+                    journal.add(new Item(scope, e.collection(), held));
+                } else {
+                    journal.add(new Item(scope, e.collection(), new Counted(new Reference(e.receipt(), 1),
+                            e.countedBy(), e.counted(), e.accepted(),
+                            Optional.ofNullable(e.discrepancy()).map(id -> new Reference(id, 1)))));
+                }
+            }
+            if (!waiting.isEmpty()) throw unavailable();
+            var summary = CashierShiftSummary.prepare(shift, receipts, journal);
+            var entries = reviewed(summary, retained);
+            verifyEntries(rows, entries, false);
+            for (var line : summary.lines()) {
+                if (line.item().evidence() instanceof Pending) {
+                    evidence.requireCurrent(tx.requireCurrent(), shift, line, retained.get(line.item().collectionId()));
+                }
+            }
+            Action.CLOSE.requireScope(tx.requireCurrent(), access, cashier, desk.stationId());
+            tx.requireCurrent();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    tx.requireCurrent();
+                    if (!rows.equals(posted(shift, false))) throw unavailable();
+                }
+            });
+            return summary;
+        } catch (RuntimeException | Error failure) {
+            resource.setRollbackOnly();
+            throw failure;
+        }
+    }
+
     /** Load every request including those missing from a stale screen. No filter by client-provided line ids. */
-    private void verify(CashierShift shift, List<Entry> expected, boolean closed) {
+    private List<Posted> posted(CashierShift shift, boolean closed) {
         var actual = jdbc.query("""
                 SELECT r.id, r.courier_id, i.collection_id, i.due_vnd, i.declared_vnd,
                        c.id, c.cashier_id, k.counted_vnd, k.accepted_vnd, k.discrepancy_id,
-                       x.holder, x.holder_proof_id, r.shift_version, x.count_receipt_id
+                       x.holder, x.holder_proof_id, r.shift_version, x.count_receipt_id,
+                       i.delivery_assignment_version, r.item_count, count(i.collection_id) OVER (PARTITION BY r.id),
+                       c.environment
                   FROM finance.cod_remittance_request r
-                  JOIN finance.cod_remittance_item i ON i.request_id=r.id
+                  LEFT JOIN finance.cod_remittance_item i ON i.request_id=r.id
                   LEFT JOIN finance.cod_count_receipt c ON c.request_id=r.id
                   LEFT JOIN finance.cod_count_item k ON (k.request_id,k.collection_id)=(i.request_id,i.collection_id)
                   LEFT JOIN finance.cod_shift_close_item x ON (x.request_id,x.collection_id)=(i.request_id,i.collection_id)
                  WHERE r.environment=? AND r.shift_id=?
                 """, (rs, n) -> {
             var receipt = rs.getObject(6, UUID.class);
-            if (rs.getLong(13) != shift.shift().version()
+            if (rs.getLong(13) != shift.shift().version() || rs.getInt(16) != rs.getLong(17)
+                    || (receipt == null) != (rs.getObject(8) == null)
+                    || (receipt != null && !environment.equals(rs.getString(18)))
                     || closed != (rs.getString(11) != null)
                     || (closed && !java.util.Objects.equals(receipt, rs.getObject(14, UUID.class)))) throw unavailable();
-            return new Entry(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class),
+            var entry = new Entry(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class),
                     rs.getLong(4), rs.getLong(5), receipt, rs.getObject(7, UUID.class),
                     rs.getObject(8, Long.class), rs.getObject(9, Long.class), rs.getObject(10, UUID.class),
                     closed ? Holder.valueOf(rs.getString(11)) : null, rs.getObject(12, UUID.class));
+            return new Posted(entry, rs.getLong(15));
         }, environment, shift.shift().id());
-        actual.sort(java.util.Comparator.comparing(Entry::collection));
+        actual.sort(java.util.Comparator.comparing(row -> row.entry().collection()));
+        return actual;
+    }
+
+    private void verify(CashierShift shift, List<Entry> expected, boolean closed) {
+        verifyEntries(posted(shift, closed), expected, closed);
+    }
+
+    private void verifyEntries(List<Posted> rows, List<Entry> expected, boolean closed) {
+        var actual = rows.stream().map(Posted::entry).toList();
         if (actual.size() != expected.size()) throw unavailable();
         for (int i = 0; i < actual.size(); ++i) {
             var e = expected.get(i);
