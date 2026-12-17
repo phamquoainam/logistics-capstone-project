@@ -114,6 +114,7 @@ final class NetworkRegistryPostgresCases {
                 finally{db.ownerExecute("SET ROLE dispatch_network_writer;DROP TRIGGER reject_network_commit_test ON dispatch.network_command_audit;SET ROLE "+db.owner()+";DROP FUNCTION dispatch.reject_network_commit_test()");}
                 assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site WHERE code='ROLLBACK-A2'",Integer.class));
                 assertEquals(CarrierNetworkCommands.Code.RESOURCE_NOT_FOUND,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.receipt(c,failedKey))).code());
+                new HandbackStationsPostgresCases(source).exercise(authority, request, registry);
             }
         }
     }
