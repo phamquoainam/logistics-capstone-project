@@ -5,6 +5,68 @@ increment](../../specs/014-delivery-dispatch-and-route/design.md#owner-approved-
 This contract supplies DSP-01 and the assignment predicate for CUR-03/OPS-09.b.
 Actual Station Release, custody movement and Delivery/POD remain separate commands.
 
+## CUR-07 reattempt storage for isolated tests
+
+[V94](../../app/backend/src/test/resources/reattempt-migration/V94__delivery_reattempt_link.sql)
+is a separate TEST migration after [Orders V93](https://github.com/phamquoainam/logistics-capstone-project/blob/b192b29901c1618b53d011eff85f5ff2c5887522/app/backend/src/test/resources/failed-delivery-migration/V93__orders_failed_delivery_and_handback.sql).
+Keep both outside default Flyway locations. Use the existing migration owner
+and runtime role. V94 registers no endpoint, permission or activation flag.
+
+1. Admit the Dispatcher and verify current authority, Station, eligible non-COD
+   cohort, holder and restrictions. Lock the original request and call
+   `FailedDeliveryCommands.approveReattempt` for the first failed attempt
+   with history v2. A retry must first recover the original receipt and match
+   the original command, user, binding and key.
+2. On the first submission, use the same READ COMMITTED transaction, actor,
+   key and decision v3 for the new one-item CREATE at version 1. Write the
+   header, `dispatch.delivery_reattempt_link`, item and next ACTIVE revision
+   in that order. Roll back the whole transaction on any failure.
+3. Bind the new assignment to the exact original source, attempt, decision,
+   Ops confirmation key, release movement, Shipment, Parcel and held custody
+   version. Use the same Station and Courier before the exclusive 24-hour
+   deadline. For Business the Finance COD source must be available.
+4. Recheck authority and the retained evidence through commit. Read back
+   the successor by its own ID. Keep the original proof immutable and leave
+   all other parcels on their original history. Creating the successor
+   writes no receipt for a second Release, custody movement or delivery.
+
+The original RELEASED lookup remains bound to its own assignment. It cannot
+authorize a successor command. Use the separate lineage checks in
+[`DeliveryReattemptLink`](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/DeliveryReattemptLink.java)
+before enabling any second-attempt workflow.
+
+### Running the PostgreSQL probe with the Orders provider
+
+Use a disposable test checkout. On the PR144 base, include the V93 SQL,
+FailedDeliveryCommands, FailedDeliveryReads, FailedDeliveryLedger,
+JdbcFailedDelivery, JdbcCourierDeliveryCompletions, FailedDeliveryPolicy and
+StationDeliveryReleaseCommands from the linked Orders revision. Use the existing
+two-parcel `stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody`
+fixture with its HTTPS Web Intake prerequisite. Install V93 then V94 via the test
+migration connection with the fixture runtime role. Supply the same enabled
+JdbcFailedDelivery to the release workflow in that test only. Apply the
+[Orders release assertions](https://github.com/phamquoainam/logistics-capstone-project/blob/b192b29901c1618b53d011eff85f5ff2c5887522/app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/StationReleaseWorkflowPostgresCases.java)
+for both new rows and verify all other immutable snapshots.
+
+After a confirmed recipient reschedule on one released parcel, recover the
+first failure by original key and compare its receipt. Pass the native staff
+issuer, original assignment Station and a second eligible Courier to
+[DeliveryReattemptPostgresCases](../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/DeliveryReattemptPostgresCases.java).
+Bind the test Dispatcher to the supplied context on each invocation. Its
+actor ID must come from the context. Check the current admission, original
+Release and physical transaction holder on every callback.
+
+```java
+var expected = new Expected(release, receipt.attempt(), receipt.history());
+DeliveryReattemptPostgresCases.verify(data, issuer, site, binding, courier, other,
+    receipt.attempt(), (context, key) ->
+        store.approveReattempt(dispatcherFor(context), key, expected));
+```
+
+The probe supplies storage writes in the same transaction as the decision.
+It runs only when called by the combined fixture. It does not register an
+HTTP writer, assert Courier authorization or exercise Mobile.
+
 ## Public source and registration
 
 `dispatch.api.DeliveryAssignments` is the owning command/current-load port.

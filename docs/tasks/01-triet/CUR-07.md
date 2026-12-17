@@ -196,6 +196,35 @@ Xác nhận của Courier chưa chuyển custody. Trạm phải xác minh độc
 dùng nguồn thử trong tiến trình. Chưa đăng ký adapter lưu trữ, API, IAM hoặc mở quyền.
 Cần chỉ định bền vững của Orders, kiểm tra độc lập đến commit, giao dịch PostgreSQL và luồng Mobile cùng trạm trước nghiệm thu.
 
+### Giao lại từng kiện V94
+
+Triết · 17/12 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).
+[Hợp đồng và thứ tự ghi](../../../contracts/delivery-assignments/README.md#cur-07-reattempt-storage-for-isolated-tests)
+ghép với [Orders b192b299](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7795452161).
+V94 chỉ ở thư mục thử, sau V93. Không sửa V72–74, không mở endpoint hoặc cấp quyền trên target.
+
+PG18 cô lập, nhánh Personal với hai kiện. Edge thực hiện Intake, hai bên xác nhận
+Release qua workflow. Lượt đầu dừng vì phép so sánh toàn bộ Orders chưa tính hai dòng
+nguồn V93. Theo cách kiểm của Nam, đối chiếu cả hai dòng với movement và lệnh Release,
+giữ phép so sánh các nguồn khác. Bản sửa đạt 1/1 trong 299,7 giây, không bỏ qua.
+Sai Courier, quyết định, movement, khóa lệnh hoặc thiếu kiện đều bị chặn. Khi ép
+rollback, quyết định và phân công mới đều không tồn tại. Một lần ghi hợp lệ tạo
+một phân công mới cho đúng kiện, giữ nguyên người giữ hàng và phiên bản custody.
+SHA-256 log đã lọc `1AF905164270A2DEED3033E2418875E81329F84B69137CB3650950EC22F365B5`.
+
+Lượt cuối với [bộ kiểm giao lại](../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/DeliveryReattemptPostgresCases.java)
+đạt 1/1 sau 344,8 giây. Đối chiếu hai kiện, chỉ kiện cần giao lại chuyển sang phân công mới,
+khôi phục đúng quyết định bằng khóa gốc sau commit và chỉ có một quyết định, một liên kết.
+Không còn container của lượt thử, giữ 43/43 volume. SHA-256 log đã lọc
+`88A7940B55C020A7AF6C75309BD4A3BDB746E6CBF31A41E3FBEED4FD2F1F03E2`.
+Kiểm riêng PR144 đạt 51/51 Java gồm 24 ca kiến trúc. SHA-256 log
+`8D9477EDCA1261BC5664FF5C50E496688C77D3BBE30DBE5EA20F71F246C69B31`.
+
+Bằng chứng người giao xác nhận thất bại dùng fixture. Dispatcher dùng phiên Ops thật
+với callback kiểm duyệt thử, ghi trực tiếp qua JDBC để thử ràng buộc. Chưa xác nhận
+luồng ghi Mobile, quyền Dispatcher đến commit qua HTTP, Business non-COD với V91,
+bàn giao Station hoặc E2E. Dữ liệu thử không thay đổi Release hay ghi POD.
+
 ### BC-077 Trạm theo phân công hiện hành
 
 Triết · 17/12 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).
@@ -212,7 +241,7 @@ SOURCE/TEST đạt 51/51 Java gồm kiến trúc, 2/2 kiểm danh mục. Bản g
 với policy 0ed48055 và hai interface gốc đạt 48/48 Java, có kiểm mốc 24 giờ,
 đổi phiên bản trạm trước commit và thu hồi muộn. Hai bộ có ca trùng.
 SHA-256 log ghép `1CC611D33E0E2CF5CD154B1D9D3C81346B799BDFE51626B9BBC17BE53E99E44A`.
-Nguồn khóa dữ kiện và kiểm tra quyền dùng fixture. Còn thiếu provider V93,
+Nguồn khóa dữ kiện và kiểm tra quyền dùng fixture. Ở mốc này còn thiếu provider V93,
 adapter giao dịch thật, biên nhận vật lý và nghiệm thu Mobile cùng Station.
 Chưa thay đổi quyền, schema hoặc custody.
 
