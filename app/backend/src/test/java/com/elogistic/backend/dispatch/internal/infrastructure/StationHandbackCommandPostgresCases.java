@@ -4,6 +4,7 @@ import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Reattempt;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Target;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackScans;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback.Receipt;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback.Scan;
@@ -79,17 +80,36 @@ public final class StationHandbackCommandPostgresCases {
         var key = UUID.randomUUID();
         var scanKey = UUID.randomUUID();
         assertThrows(DataAccessException.class, () -> steps.scan(scanKey, one, two.barcode(), List.of()));
+        var binding = new Binding(one.parcelId(), one.shipmentId());
+        var digest = StationHandbackScans.digest(one.barcode());
+        // The NEW key is safe to submit only through the explicit command. Lookup must never create a scan.
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) ->
+                history.recoverScan(tx, actor, scope, target, scanKey, binding, digest, original, courier)));
         var first = steps.scan(scanKey, one, one.barcode(), List.of());
+        assertThrows(DataAccessException.class, () -> steps.recover(UUID.randomUUID(), first));
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) -> {
+            var stored = history.recoverScan(tx, actor, scope, target, scanKey, binding, digest, original, courier);
+            enabled.set(false);
+            return stored;
+        }));
+        assertFalse(enabled.get());
+        enabled.set(true);
         assertEquals(first, steps.recover(scanKey, first));
         assertEquals(first, steps.scan(scanKey, one, one.barcode(), List.of()));
         assertThrows(DataAccessException.class, () -> steps.confirm(key, List.of(first), true, false));
         var second = steps.scan(UUID.randomUUID(), two, two.barcode(), List.of(first));
         var scans = List.of(first, second);
+        assertThrows(DataAccessException.class, () -> steps.recover(scanKey, second));
         assertThrows(IllegalStateException.class, () -> steps.confirm(key, scans, false, false));
         steps.courierStillHoldsBoth();
         assertThrows(IllegalStateException.class, () -> steps.confirm(key, scans, true, true));
         assertFalse(enabled.get());
         enabled.set(true);
+        steps.courierStillHoldsBoth();
+        // After rollback a lost confirmation must remain unavailable, even with the complete original set.
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) ->
+                history.recover(tx, actor, scope, target, key, scans.stream().map(Scan::id).toList(),
+                        original, courier, scans)));
         steps.courierStillHoldsBoth();
         var receipt = steps.confirm(key, scans, true, false);
         assertEquals(receipt, steps.confirm(key, scans.reversed(), true, false));

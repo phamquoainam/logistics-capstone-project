@@ -483,3 +483,26 @@ The test retains independently committed observations across transactions.
 [Station history after restart](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7805496295)
 still needs an Orders history proof for the clerk. No new migration, grant,
 bean, HTTP route, shared activation or Web/Android acceptance.
+
+### Joined Dispatcher and Station commands
+
+[PG18 on 1777f298](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7805796369)
+also passed on a separate Personal shipment using the same command adapters,
+revocation checks and cleanup. Personal log SHA-256
+`62AC7BEB4A87CC8F636E49AA80DD86DC4DA3A373B34DE2F3522A895B393B36FB`.
+
+A fresh Business run then used [DispatcherReattemptCommands from #144](https://github.com/phamquoainam/logistics-capstone-project/commit/9ac203fff35441ad3aae4ef3fd417bbc0312db27)
+with the same Orders provider, Courier confirmation, Station commands and
+schema. Supply JdbcFailedDelivery directly to DeliveryReattemptPostgresCases.verifyCommand.
+The approved revision came from the persisted decision joined to its V94 link.
+After the rollback check, the Dispatcher committed one successor assignment.
+Recovery and replay preserved the assignment. The second failure on that parcel
+and a first failure on the other led to one request and one two-parcel movement.
+
+The test rejected a scan lookup before submission, a different scan key or parcel,
+a disabled gate before commit and a receipt lookup after rollback. Both actors
+recovered after movement and were denied after revocation. The two Station grants
+and one Courier grant were revoked and the private PostgreSQL server stopped.
+Business log SHA-256 `21BC4FB13A36CC4C878277ABF6DFD5FE83A445F83F5D3C5E3C2DFD4F4BBD5475`.
+These are isolated Java and PostgreSQL results using the test token verifier and
+server-side fixture inputs. The run did not exercise a process restart or a UI.
