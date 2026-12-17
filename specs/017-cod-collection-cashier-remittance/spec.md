@@ -35,6 +35,35 @@ Nam duyệt nghiệp vụ FIN-03, BC-281/284 ngày 17/12/2026 cho LOCAL/TEST. Fi
 - Mobile cho Courier xem ca, Station, các khoản, tổng, trạng thái, chênh lệch và lịch sử biên nhận trong phạm vi. Finance Web cho Cashier xem ca, danh sách, chi tiết, kiểm đếm, xác nhận, chênh lệch, lịch sử và tổng kết. Cả hai phải xử lý tải, rỗng, lỗi, thử lại an toàn, hết ca và mất quyền.
 - Nghiệm thu M5.3-02 trên cùng lô qua Mobile, Web, HTTPS và PostgreSQL. Kiểm nhiều Courier, nhiều khoản, sai trạm hoặc actor, tự xác nhận, ca thiếu, biên thời gian, đổi phân công, thu hồi quyền, thiếu/thừa, trùng, đóng ca cạnh tranh xác nhận, rollback, tra lệnh qua ca, bàn giao còn chờ và nguồn FIN-04. Không kích hoạt từ quyết định nghiệp vụ này.
 
+<a id="fin03-station-assignment"></a>
+### Chỉ định người phụ trách và mở ca
+
+Nam duyệt nghiệp vụ BC-281/284 ngày 17/12/2026 trong LOCAL/TEST.
+Đối chiếu [R19, R23 và R24](../../docs/portal/role-scenarios.md).
+Vai trò mô tả trách nhiệm. Mỗi thao tác vẫn cần quyền hiện hành trên đúng tài nguyên.
+
+1. Trên Carrier Operations, Station Manager (R19) chỉ định Cashier (R23)
+   tại đúng trạm còn hoạt động và đủ năng lực. Kiểm quyền quản lý, danh tính,
+   membership, năng lực và quyền của Cashier tại trạm cùng mọi trách nhiệm
+   chồng lấn. Không tự cấp quyền. Đối chiếu danh tính gốc xuyên phiên và vai trò.
+   Người đã phân ca không được tự nhận ca, kiểm đếm hoặc xác nhận tiền của ca đó.
+2. Chỉ định không mở ca. Trên Carrier Business & Finance, đúng Cashier được chỉ
+   định còn quyền phải chủ động mở ca trong khoảng hiệu lực. Chặn nộp và đếm
+   trước khi mở. Đóng ca không xác nhận tiền. R24 giám sát, đối soát, xử lý
+   chênh lệch và quyết toán theo quyền riêng, không duyệt từng phân công.
+3. Chỉ thay Cashier nếu chưa có bất kỳ khoản nộp **hoặc** hoạt động nhận tiền
+   nào. Không chỉ đếm đề nghị đang chờ. Thiếu căn cứ thì chặn. Khóa cùng ca
+   với lệnh nộp, đối chiếu phiên bản, ghi người đổi, lý do, thời điểm và lịch sử
+   bất biến. Cashier cũ mất quyền tác nghiệp ngay khi đổi. Cashier mới phải mở
+   ca bằng thao tác riêng. Không tự chuyển tiền hoặc trách nhiệm khi thu hồi quyền.
+4. Khi đã phát sinh hoạt động, phải đối chiếu, đóng ca hoặc xử lý ngoại lệ và
+   bàn giao có chứng từ theo chính sách. Kiểm quyền và nguồn đến commit, bảo đảm
+   nguyên tử, chỉ trả lại chứng từ đúng khóa và nội dung gốc sau khi kiểm lại quyền.
+
+[Đề xuất kỹ thuật](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7801840084)
+tách riêng khỏi quyết định nghiệp vụ. Không dùng quyền đọc, đếm, đóng ca hoặc
+quản trị chung để phân ca. Không suy ra ca đã mở từ một dòng chưa đóng.
+
 <a id="fin03-workforce"></a>
 ### Quyền nộp và kiểm đếm tại Station
 

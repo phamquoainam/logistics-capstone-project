@@ -1126,6 +1126,8 @@ REQUIRED[BASE + 'finance.internal.domain.CashierShiftTests'] = [
     'shiftAcceptsMultipleIndependentCouriersButNoSelfCounting',
     'closureOrNewAssignmentBeforeCommitInvalidatesEarlierReview',
     'concurrentCashierResponsibilitiesCannotOverlapAcrossStations',
+    'assignmentReservesResponsibilityButOnlyTheAssignedCashierCanOpen',
+    'reassignmentRequiresNoMoneyActivityAndANewOpening',
     'missingOrInvalidSourceCannotSupplyAuthority',
 ]
 

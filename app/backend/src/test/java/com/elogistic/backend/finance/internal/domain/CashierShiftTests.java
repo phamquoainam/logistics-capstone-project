@@ -60,6 +60,62 @@ class CashierShiftTests {
         active.requireNoConflict(List.of(new CashierShift(ref(), ref(), station, randomUUID(), start, end, true)));
     }
 
+    @Test void assignmentReservesResponsibilityButOnlyTheAssignedCashierCanOpen() {
+        var manager = randomUUID();
+        var planned = CashierShift.assign(shift.id(), assignment.id(), station, manager, cashier,
+                start, end, start.minusSeconds(1), List.of());
+        assertFalse(planned.open());
+        reject(() -> planned.requireSubmission(shift, assignment, station, courier, start));
+        reject(() -> planned.requireCount(request, cashier, start));
+        reject(() -> CashierShift.assign(randomUUID(), randomUUID(), station, manager, cashier,
+                start, end, start, List.of(planned)));
+        reject(() -> CashierShift.assign(shift.id(), assignment.id(), station, cashier, cashier,
+                start, end, start, List.of()));
+        reject(() -> planned.openBy(shift, assignment, station, manager, start, List.of(manager)));
+        reject(() -> planned.openBy(shift, assignment, station, cashier, start, List.of(manager, cashier)));
+        reject(() -> planned.openBy(shift, assignment, station, cashier, start, List.of()));
+        reject(() -> planned.openBy(shift, assignment, randomUUID(), cashier, start, List.of(manager)));
+        reject(() -> planned.openBy(shift, assignment, station, cashier, start.minusNanos(1), List.of(manager)));
+        reject(() -> planned.openBy(shift, assignment, station, cashier, end, List.of(manager)));
+        var opened = planned.openBy(shift, assignment, station, cashier, start, List.of(manager));
+        assertTrue(opened.open());
+        assertEquals(new Reference(shift.id(), 2), opened.shift());
+        assertEquals(assignment, opened.assignment());
+        opened.requireSubmission(opened.shift(), assignment, station, courier, start);
+        reject(() -> opened.openBy(opened.shift(), assignment, station, cashier, start, List.of(manager)));
+    }
+
+    @Test void reassignmentRequiresNoMoneyActivityAndANewOpening() {
+        var oldManager = randomUUID();
+        var manager = randomUUID();
+        var replacement = randomUUID();
+        var history = List.of(oldManager);
+        var empty = CashierShift.Activity.VERIFIED_EMPTY;
+        for (var activity : List.of(CashierShift.Activity.PRESENT, CashierShift.Activity.UNAVAILABLE))
+            reject(() -> active.reassign(shift, station, manager, replacement, "CHANGE", start, activity, history, List.of()));
+        reject(() -> active.reassign(shift, station, manager, replacement, "CHANGE", start, null, history, List.of()));
+        reject(() -> active.reassign(shift, station, manager, replacement, " ", start, empty, history, List.of()));
+        reject(() -> active.reassign(shift, station, manager, oldManager, "CHANGE", start, empty, history, List.of()));
+        reject(() -> active.reassign(shift, station, manager, manager, "CHANGE", start, empty, history, List.of()));
+        reject(() -> active.reassign(shift, randomUUID(), manager, replacement, "CHANGE", start, empty, history, List.of()));
+        reject(() -> active.reassign(ref(), station, manager, replacement, "CHANGE", start, empty, history, List.of()));
+        var pending = active.reassign(shift, station, manager, replacement, "CHANGE", start, empty, history, List.of());
+        assertEquals(new Reference(assignment.id(), 2), pending.assignment());
+        assertEquals(cashier, active.cashierId());
+        assertEquals(replacement, pending.cashierId());
+        assertFalse(pending.open());
+        reject(() -> pending.requireSubmission(pending.shift(), pending.assignment(), station, courier, start));
+        var managers = List.of(oldManager, manager);
+        reject(() -> pending.openBy(pending.shift(), pending.assignment(), station, cashier, start, managers));
+        reject(() -> pending.openBy(pending.shift(), assignment, station, replacement, start, managers));
+        var reopened = pending.openBy(pending.shift(), pending.assignment(), station, replacement, start, managers);
+        assertEquals(3, reopened.shift().version());
+        reject(() -> reopened.requireCount(request, cashier, start));
+        var scope = new Scope(ref(), reopened.shift(), reopened.assignment(), station, courier);
+        reject(() -> reopened.requireCount(scope, manager, start));
+        reopened.requireCount(scope, replacement, start);
+    }
+
     @Test void missingOrInvalidSourceCannotSupplyAuthority() {
         reject(() -> new CashierShift(shift, assignment, station, cashier, end, start, true));
         reject(() -> new CashierShift(shift, assignment, station, cashier, start, start, true));

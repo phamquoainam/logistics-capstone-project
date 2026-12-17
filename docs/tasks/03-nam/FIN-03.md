@@ -25,7 +25,7 @@ Hoàn thiện nộp cod và cashier kiểm đếm trong phạm vi Finance / Cash
 
 Dependency V2 tham chiếu (áp dụng theo output ở mục 2): [FIN-02](../03-nam/FIN-02.md). Có thể phát triển consumer với contract/test fixture trước khi producer sẵn sàng; chỉ tick DONE khi đã tích hợp dependency thật nếu task yêu cầu.
 
-**Actor nghiệm thu:** Courier, COD Cashier, Finance.
+**Actor nghiệm thu:** Station Manager, Courier, COD Cashier, Finance.
 
 **Không thuộc phạm vi / tránh dư thừa:** Không để Courier xác nhận tiền cashier đã nhận. Không tự mở rộng nghiệp vụ, không tạo module trùng.
 
@@ -43,9 +43,10 @@ Finance/ledger/payment owner là Nam theo Member01/Member03 hiện hành; Triế
 
 ## 3. Business workflow & rules
 
-1. Tổng hợp nghĩa vụ theo Courier/ca.
-2. Courier tạo đề nghị nộp, Cashier kiểm đếm và xác nhận thực nhận.
-3. Lưu chênh lệch, receipt và thời điểm.
+1. [Station Manager phân ca và Cashier mở ca](../../../specs/017-cod-collection-cashier-remittance/spec.md#fin03-station-assignment). Operations hiển thị ca của trạm, ứng viên đủ điều kiện, thao tác chỉ định hoặc đổi, lý do bị chặn và lịch sử.
+2. Cashier kiểm tra ca được giao và mở ca trên Finance. Tổng hợp nghĩa vụ theo Courier và ca.
+3. Courier tạo đề nghị nộp, Cashier kiểm đếm và xác nhận thực nhận.
+4. Lưu chênh lệch, biên nhận, thời điểm và đối chiếu trước khi đóng ca.
 
 **Ràng buộc hành vi:** Chênh lệch hiện rõ, xác nhận theo policy; tiền chưa nhận vẫn là nghĩa vụ.
 
@@ -141,6 +142,14 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 5. PR + required CI, merge hợp lệ, kiểm lại luồng bị ảnh hưởng trên actual develop. Không rebuild toàn bộ stack sau mỗi chỉnh sửa nhỏ nếu không cần.
 
 ## 9. Test cases — runtime acceptance
+
+Kiểm phân công đúng trạm và từ chối sai trạm, sai người quản lý, tự phân công
+kể cả qua phiên khác, Cashier không đủ điều kiện và thu hồi giữa giao dịch.
+Thử phân công cạnh tranh, sai phiên bản, mở ca trước giờ, đúng giờ và sai người.
+Đổi Cashier trước khoản đầu tiên rồi kiểm người cũ bị chặn và lịch sử còn nguyên.
+Thử đổi đồng thời với nộp, đổi khi có khoản đang chờ, đã đếm hoặc đã có hoạt động
+nhận tiền. Kiểm không tự chuyển trách nhiệm, không tính tiền hai lần, rollback,
+khôi phục biên nhận và chặn người phân ca kiểm tiền ca đó.
 
 **Dữ liệu:** test account đúng scope và account đối chứng; tạo upstream bằng luồng nghiệp vụ thật hoặc fixture chỉ cho scoped tests. Kịch bản U01 dưới đây giữ phạm vi liên module của V2; nếu có read-back downstream chưa sẵn sàng, kiểm output của task trước và kiểm downstream tại increment/milestone ghi ở mục 2. Không tick parent DONE nếu tiêu chí bắt buộc của parent còn thiếu.
 
