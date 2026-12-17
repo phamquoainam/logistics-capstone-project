@@ -1186,6 +1186,9 @@ REQUIRED[BASE + 'finance.internal.infrastructure.JdbcOriginalCodReceiptsTests'] 
     'refusesUnboundOrDisabledReceiptRecovery',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.JdbcCourierCodCollectionsTests'] = [
+    'recoveryCannotDiscloseProvisionalCashEvenThroughAnotherReader',
+    'readbackDuringWriterCallbackDoesNotAuthorizeNestedRecovery',
+    'remittanceRequiresCommittedCollectionBeforeCallingDeliveryEvidence',
     'recordsServerAmountAndTwoItemsOnceAcrossLostResponse',
     'sameKeyDifferentPayloadAndSecondKeyCannotCollectAgain',
     'existingBrokenReceiptCannotAuthorizeNewDelivery',
