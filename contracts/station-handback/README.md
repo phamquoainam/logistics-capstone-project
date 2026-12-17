@@ -814,7 +814,7 @@ of the feature flag 503. After receipt the page was empty and detail returned
 revocations denied access. The private cluster stopped. Log SHA-256
 `4C25E90A2CDE4FA230A224D43EF6EF0FDD8D54A612CF881BA6C7FAB656ED3431`.
 
-Still open are the combined host, browser transport, POST scans, confirmation
+At that revision the open items were the combined host, browser transport, POST scans, confirmation
 and read-only recovery using server-resolved evidence, second-clerk and
 multi-page tests, Android and integrated acceptance.
 
@@ -822,3 +822,92 @@ Triết's [compatibility check](https://github.com/phamquoainam/logistics-capsto
 matches the backend tree of 944d18f0 to 2e8fcbfe and the four failure
 modules to 36049746. Mobile service and client changes need their own
 integration checks.
+
+## Operations Web and HTTPS evidence
+
+Use the existing TEST Station queue settings above. Build the Operations
+bundle with `VITE_STATION_HANDBACK_ENABLED=true` for the isolated run.
+The menu and `/ops/handbacks` require a TEST operator. The flag defaults
+to off. A clerk can inspect a pending shipment and their own scan progress.
+Viewing or refreshing a record never transfers custody.
+
+### Business, 18 December 2026
+
+[Web f5d3152a](https://github.com/phamquoainam/logistics-capstone-project/commit/f5d3152aebc5ecb0d93c4a69cf35643c080a60b2)
+and [Station reads 854b5d97](https://github.com/phamquoainam/logistics-capstone-project/commit/854b5d97d6ec2acf90cb333cff10519a2fd7dd30)
+passed the two-parcel Business read in Edge over HTTPS on an isolated
+Spring host with PG18 V95.10. The host used the existing Station issuer,
+Orders c85a020d and the real Ops guard on the same DataSource. The test
+checked the temporary certificate and hostname, logged in as the assigned
+clerk, selected the Station, opened the expected shipment, verified two
+unscanned parcels, checked no-store and keyboard focus, and logged out.
+Neither HTTP route was intercepted. This run used a private test launcher.
+
+After that read the same cohort exercised scan and confirmation through
+the JDBC service. MockMvc checked disappearance from the queue and 404
+on the previous detail. A fresh JVM read the receipt. Revocation removed
+two Station grants and the Courier grant. Fresh sessions could no longer
+recover the prior result. The isolated server stopped. A Staff delivery
+worker warning occurred during setup. No email acceptance is inferred.
+
+| SHA-256 | Artifact |
+| --- | --- |
+| `D49FD95E925DFA6ADFDBAA6B17D951D1571030F440ECF783BC6721059FE3BB52` | Operations JavaScript |
+| `517471CB2607D1F3F336EF57644F03B2CEFFD852E748EBE98707AAC8710A96B2` | Filtered Edge report |
+| `78C795B34A5372D5D31D3F3BC1EFA75B7370D1C4F36752B3A921C7FD0AF4EF4E` | PG18 integration log |
+
+### Personal and repeatable browser check, 18 December 2026
+
+The Personal cohort used Web dabe74dd with the same two real GETs, guard,
+Station and Orders integration. It used the
+[checked-in browser helper](https://github.com/phamquoainam/logistics-capstone-project/commit/2b383788a95e1400c89cd71881f38ccad7c0d768)
+inside the isolated integration fixture. Edge recorded one pass and
+LOGGED_OUT. The input and temporary key store were removed. The report
+contains only test status and counts, so its digest matches Business.
+
+The service rejected mismatched labels and incomplete scans. After
+confirmation the two movements committed together. MockMvc verified
+removal. A fresh JVM recovered the original Station receipt and another
+recovered the Courier confirmation. Both actors were denied recovery
+after the fixture revoked the three temporary grants. PG18 stopped.
+
+| SHA-256 | Artifact |
+| --- | --- |
+| `13CA75D001DE92C6F62992A9C559F2B2A26A655A4221C04D1032D0313964A6BE` | Operations JavaScript |
+| `8B391B485375C9B81BB2459723303D85BC6F689192C75E7043E471B398886D5C` | PG18 integration log |
+
+To repeat the read, run `npm run build:customer` with the flag above
+in the Web project. Use the isolated two-parcel integration fixture,
+the existing private browser directory and the same TEST issuer as
+[the queue](#station-queue-http-reads). After Courier confirmation commits
+and before the first scan, call
+`S003CustomerBrowserRuntime.verifyStationHandback(source, issuer, orders, email, password, site, confirmation, shipment, until)`
+from the backend test directory outside a transaction. Supply the original
+deadline and a scoped TEST clerk. The helper starts a loopback host with
+`shipping.pilot.station-handback-enabled=true`. It creates no grant and
+never extends the deadline. The caller owns fixture setup and revocation.
+
+The read is verified on a joined test host. Remaining work includes Web
+scan, confirmation and lost-response recovery with server-resolved facts,
+multiple clerks and pages in PG18, service restart, Android and integrated
+acceptance on the agreed target. No browser write or Mobile completion
+is claimed here.
+
+### Client regressions
+
+The earlier millisecond comparison accepted a scan one microsecond before
+Courier confirmation. f5d3152a now uses the shared UTC nanosecond comparator.
+[Web dabe74dd](https://github.com/phamquoainam/logistics-capstone-project/commit/dabe74dd52d9915f250f87ba762ee18324ee06a9)
+also rejects a successful queue or detail response missing the no-store
+directive. The added tests reproduced both defects before correction.
+Ten client cases, 34 related authorization cases, TypeScript and targeted
+ESLint passed. Four Edge UI cases across 1280×900 and 390×900 with the flag
+on and off used intercepted responses. These covered page navigation over
+21 rows, clearing a selection on denial, missing cache policy, recovery,
+and hiding the menu when disabled. The build still warns about a main
+chunk over 500 kB.
+
+The first report validation found three failures among 196 cases.
+[697c339f](https://github.com/phamquoainam/logistics-capstone-project/commit/697c339f8dda71fd11f82a262e6814404f27e17d)
+updated the totals and multi-method fixture. The three failed cases passed
+on rerun. Required CI must be checked on the published revision.
