@@ -2,6 +2,7 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.GrantInput;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcWorkforceSiteAssignments;
+import com.elogistic.backend.finance.api.RemittanceAccess.Action;
 import com.elogistic.backend.identity.api.IdentitySessionCommands;
 import com.elogistic.backend.identity.api.StaffAdministration;
 import com.elogistic.backend.identity.api.WorkforceCommands;
@@ -22,10 +23,23 @@ import static java.util.UUID.randomUUID;
 /** Isolated Task C TEST only. Caller owns the database, SYSTEM admission and receiving Station. */
 public final class RemittanceWorkforceFixture {
     private RemittanceWorkforceFixture() {}
-    private record Grant(UUID account, UUID id) {}
+    private record Grant(UUID account, UUID id, String permission) {}
 
     public static void verify(DataSource source, StaffAdministration admin, InvitationProtection protection,
                               UUID request, UUID station, RemittanceIssuerFixture.Scenario scenario) throws Exception {
+        run(source, admin, protection, request, station, Objects.requireNonNull(scenario), false);
+    }
+
+    /** Run separately from a Finance scenario. Owns only the isolated actors it creates. */
+    public static void verifyCashierRevocation(DataSource source, StaffAdministration admin,
+                                                InvitationProtection protection, UUID request, UUID station)
+            throws Exception {
+        run(source, admin, protection, request, station, session -> {}, true);
+    }
+
+    private static void run(DataSource source, StaffAdministration admin, InvitationProtection protection,
+                            UUID request, UUID station, RemittanceIssuerFixture.Scenario scenario,
+                            boolean race) throws Exception {
         var jdbc = new JdbcTemplate(source);
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 || !Boolean.TRUE.equals(jdbc.queryForObject("""
@@ -63,7 +77,7 @@ public final class RemittanceWorkforceFixture {
                     var grant = admin.execute(request, actor, context -> {
                         var plan = commands.prepareScope(context, randomUUID(), input);
                         assignments.grant(grantAccess(context, plan), new GrantInput(station, permission, start, end));
-                        return new Grant(actor, plan.assignmentId());
+                        return new Grant(actor, plan.assignmentId(), permission);
                     });
                     grants.add(grant);
                     version++;
@@ -73,7 +87,41 @@ public final class RemittanceWorkforceFixture {
                  var f = login(source, IdentitySessionStorage.FINANCE, staffEmail, staffPassword)) {
                 if (!courier.equals(n.access().accountId()) || !cashier.equals(f.access().accountId()))
                     throw new IllegalStateException("ACTOR_MISMATCH");
-                RemittanceIssuerFixture.verify(source, n.access(), f.access(), station, scenario);
+                if (!race) {
+                    RemittanceIssuerFixture.verify(source, n.access(), f.access(), station, scenario);
+                    return;
+                }
+                class Withdrawal {
+                    RemittanceRevocationChecks.Revoke of(String permission) {
+                        var grant = grants.stream().filter(g -> g.account().equals(cashier)
+                                && permission.equals(g.permission())).findFirst().orElseThrow();
+                        return staged -> {
+                            admin.execute(request, cashier, context -> {
+                                var input = new WorkforceCommands.ScopeMutation(cashier, 1, "REVOKE_SITE",
+                                        null, grant.id(), null, null, null, "Concurrent FIN-03 revocation");
+                                var plan = commands.prepareScope(context, randomUUID(), input);
+                                var receipt = assignments.revoke(grantAccess(context, plan), 1);
+                                staged.run();
+                                return receipt;
+                            });
+                            // The worker joins before the next scenario or finally block.
+                            grants.remove(grant);
+                        };
+                    }
+                }
+                var withdrawal = new Withdrawal();
+                RemittanceIssuerFixture.verify(source, n.access(), f.access(), station, session ->
+                        RemittanceRevocationChecks.countFirst(session, withdrawal.of("COD_CASHIER_COUNT")));
+                try (var fresh = login(source, IdentitySessionStorage.FINANCE, staffEmail, staffPassword)) {
+                    RemittanceIssuerFixture.verify(source, n.access(), fresh.access(), station, session -> {
+                        RemittanceRevocationChecks.assertFresh(session, Action.COUNT);
+                        RemittanceRevocationChecks.revokeFirst(session, withdrawal.of("COD_CASHIER_CLOSE"));
+                    });
+                }
+                try (var last = login(source, IdentitySessionStorage.FINANCE, staffEmail, staffPassword)) {
+                    RemittanceIssuerFixture.verify(source, n.access(), last.access(), station, session ->
+                            RemittanceRevocationChecks.assertFresh(session, Action.COUNT, Action.CLOSE));
+                }
             }
         } finally {
             var failures = new ArrayList<RuntimeException>();
