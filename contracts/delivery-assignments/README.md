@@ -119,6 +119,30 @@ provider as `failures`. The probe verifies both rows before withdrawing the
 feature switch, then checks rollback, recovery, replay and unchanged custody.
 The lower-level storage probes still use their original callback.
 
+### Resolve the original assignment before the Orders lookup
+
+Use `JdbcDeliveryAssignments.reattemptOriginals(enabled).withOriginal` in
+the native Dispatcher transaction. Supply the original Station, command key,
+Shipment/Parcel binding and assignment revision. Hold the same assignment
+and reattempt switches as the write path. This scope takes the command lock
+before the Station and assignment locks. It checks current Site, read and write
+grants and keeps private checks through commit. The view expires at callback exit.
+
+- `CANDIDATE` means only that this actor has no recorded command at this Station
+  for that key. A recovery miss must stop here. For a new submission, resolve
+  the first failure with Orders and authorize the write using the original
+  transaction. An absent key alone cannot authorize a reattempt.
+- `RECORDED` requires a matching V94 link to the same original assignment,
+  version, Shipment and Parcel. Resolve the recorded Orders history and use
+  `recover`, including for a repeated submission. Never downgrade to a new write.
+- A different parcel, a command without a matching link, or incompatible
+  bindings fail closed. Propagate exceptions to the enclosing transaction.
+  No holder change, permission, migration or default registration is added.
+
+The Dispatcher scope can be verified separately from the Orders lookup with
+`verifyCommand`. Passing the original request in the fixture is not evidence
+of recovery from a fresh session.
+
 ### BC-074 Courier failure admission and successor verification
 
 Use the exact public Orders interfaces from [PR201, 712599b4](https://github.com/phamquoainam/logistics-capstone-project/blob/712599b4a9717fc34f9ff0dbd77eea19a285e4b1/app/backend/src/main/java/com/elogistic/backend/orders/api/FailedDeliveryCommands.java).

@@ -27,6 +27,15 @@ public interface DeliveryReattempts {
         void requireReceipt(Object resource, UUID site, UUID key, Request original);
     }
 
+    /** Admit the exact original assignment before consulting the first failure in Orders.
+     * A successor changes the active parcel revision, never the original assignment receipt. */
+    enum Lookup { CANDIDATE, RECORDED }
+    interface Originals {
+        DeliveryAssignments.Result withOriginal(DeliveryAssignments.OpsAccess actor, UUID station, UUID key,
+                com.elogistic.backend.orders.api.StationParcelReads.Binding binding, Revision assignment,
+                java.util.function.BiFunction<DeliveryAssignments.View, Lookup, DeliveryAssignments.Result> command);
+    }
+
     interface Approval extends Access {
         /** Resolve and verify the request, then call Orders.approveReattempt once in this transaction. */
         Revision approve(Object resource, UUID site, UUID key, Request original);

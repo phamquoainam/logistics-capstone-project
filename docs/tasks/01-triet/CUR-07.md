@@ -436,6 +436,30 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Kiểm phân công gốc trước khi đọc Orders
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Hợp đồng](../../../contracts/delivery-assignments/README.md#resolve-the-original-assignment-before-the-orders-lookup)
+· LOCAL/TEST. Dispatch khóa lệnh trước khi truy vấn Orders. Sau khi kiểm
+quyền đọc và ghi tại Station, Dispatch đối chiếu phiên bản phân công gốc
+và đúng cặp Shipment/Parcel. Khóa đã ghi cần liên kết V94 khớp và chỉ cho
+tra cứu. Khóa chưa ghi không tự tạo quyền duyệt. Quyền đọc dữ liệu gốc
+hết hiệu lực khi callback kết thúc.
+
+Business PostgreSQL 18, 1/1 trong 339,9 giây, trên cấu hình ở mục dưới.
+Sai trạm, sai Shipment, phiên bản cũ và dùng lại khóa với kiện khác
+trong cùng tải đều bị từ chối trước khi gọi phần đọc của Orders.
+Rút cờ trước commit hủy cả quyết định và liên kết. Khôi phục đúng khóa
+trả nguyên biên nhận. Giữ nguyên custody hai kiện và 43/43 volume,
+thu hồi bốn quyền TEST. SHA-256 log đã lọc
+`855C842D96D1EA01CC3B4F2D04B7CB52E32AADE10CDA8CDA9C9431FF5E3E9114`.
+
+Bộ thử còn giữ lệnh gốc. [FirstFailureReads](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7805572647)
+cần ghép với mã nguồn Orders để nghiệm thu phiên mới.
+[Hoàng đã kiểm cả hai lô qua lệnh Station](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7805796369)
+với Courier `8c026620` trên bản riêng `1777f298`. Hai lượt đó chưa bao gồm
+Dispatcher `9ac203ff`. Còn thiếu HTTP, Web, Android và khôi phục sau restart.
+
 ### Duyệt giao lại từ phiên Dispatcher
 
 CUR-07 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)

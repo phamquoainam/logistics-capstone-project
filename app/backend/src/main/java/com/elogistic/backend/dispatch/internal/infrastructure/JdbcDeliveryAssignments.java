@@ -523,6 +523,62 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         };
     }
 
+    private Runnable lockReattempt(Scope scope, UUID site, UUID key, BooleanSupplier available) {
+        lock("dispatch.delivery_assignment_command/v1:" + environment + ":" + scope.account + ":" + site + ":" + key, false);
+        scope.stabilize();
+        var read = grants(scope.account, site, READ);
+        if (!permittedSites(read, READ).contains(site)) throw fail(AUTHORITY_REQUIRED);
+        Runnable guard = () -> {
+            same(scope.physical);
+            if (!available.getAsBoolean()) throw fail(ASSIGNMENT_UNAVAILABLE);
+            if (!read.equals(grants(scope.account, site, READ))) throw fail(AUTHORITY_REQUIRED);
+        };
+        retain(guard);
+        guard.run();
+        return guard;
+    }
+
+    /** Acquire the normal command lock before any Orders read. Take the write lock up front
+     * to avoid upgrading concurrent shared Station locks on first submissions. */
+    public DeliveryReattempts.Originals reattemptOriginals(BooleanSupplier available) {
+        Objects.requireNonNull(available);
+        return (actor, site, key, binding, assignment, command) -> {
+            id(site);
+            id(key);
+            requireFailureEnabled(available);
+            var tx = physical();
+            try {
+                var scope = new Scope(actor, site, WRITE);
+                var guard = lockReattempt(scope, site, key, available);
+                siteLock(site, false);
+                var result = project(scope, assignment.id(), false, view -> {
+                    if (view.assignment().version() != assignment.version()) throw fail(PRECONDITION_STALE);
+                    view.requireAssigned(binding);
+                    guard.run();
+                    // Serialize retries before reading Orders. A known key may only take
+                    // the historical path, even if a repeated submission arrived as a write.
+                    var records = jdbc.query("""
+                        SELECT l.original_id=? AND l.original_version=? AND l.shipment_id=? AND l.parcel_id=?
+                          FROM dispatch.delivery_assignment h
+                          LEFT JOIN dispatch.delivery_reattempt_link l
+                            ON l.assignment_id=h.id AND l.assignment_version=h.version
+                         WHERE h.environment=? AND h.actor_id=? AND h.site_id=? AND h.operation_key=?
+                        """, (row, index) -> row.getBoolean(1), assignment.id(), assignment.version(),
+                            binding.shipmentId(), binding.parcelId(), environment, scope.account, site, key);
+                    if (!records.isEmpty() && !records.equals(List.of(true))) throw fail(IDEMPOTENCY_CONFLICT);
+                    return command.apply(view, records.isEmpty()
+                            ? DeliveryReattempts.Lookup.CANDIDATE : DeliveryReattempts.Lookup.RECORDED);
+                });
+                guard.run();
+                return Objects.requireNonNull(result);
+            } catch (RuntimeException | Error failure) {
+                tx.holder().setRollbackOnly();
+                if (failure instanceof DataAccessException sql) throw translate(sql);
+                throw failure;
+            }
+        };
+    }
+
     private record Successor(DeliveryReattempts.Request request, Revision decision) {}
 
     private Result reattempt(BooleanSupplier available, DeliveryReattempts.Access access, UUID site, UUID key,
@@ -534,16 +590,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         var physical = physical();
         try {
             Scope scope = new Scope(access, site, WRITE);
-            lock("dispatch.delivery_assignment_command/v1:" + environment + ":" + scope.account + ":" + site + ":" + key, false);
-            scope.stabilize();
-            var read = grants(scope.account, site, READ);
-            if (!permittedSites(read, READ).contains(site)) throw fail(AUTHORITY_REQUIRED);
-            Runnable guard = () -> {
-                same(physical);
-                if (!available.getAsBoolean()) throw fail(ASSIGNMENT_UNAVAILABLE);
-                if (!read.equals(grants(scope.account, site, READ))) throw fail(AUTHORITY_REQUIRED);
-            };
-            retain(guard);
+            var guard = lockReattempt(scope, site, key, available);
             var release = request.release();
             var item = new Item(release.binding(), release.custodyVersion());
             var courier = release.courierId();

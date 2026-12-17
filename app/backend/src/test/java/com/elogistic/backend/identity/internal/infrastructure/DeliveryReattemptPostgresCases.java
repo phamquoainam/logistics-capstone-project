@@ -79,6 +79,24 @@ final class DeliveryReattemptPostgresCases {
             public void requireCurrent(Object resource) { ops.requireCurrent(actor, resource); }
         }
         String token = "scoped-issued-ops";
+        var originals = assignments.reattemptOriginals(enabled::get);
+        var reference = original.assignment();
+        var sibling = before.stream().map(row -> (UUID) row.get("parcel_id"))
+                .filter(parcel -> !parcel.equals(binding.parcelId())).findFirst().orElseThrow();
+        var peer = new Binding(sibling, binding.shipmentId());
+        var calls = new AtomicInteger();
+        var escaped = new AtomicReference<DeliveryAssignments.View>();
+        BiFunction<DeliveryAssignments.View, DeliveryReattempts.Lookup, DeliveryAssignments.Result> forbidden =
+                (view, mode) -> { calls.incrementAndGet(); throw new AssertionError("unexpected Orders lookup"); };
+        assertEquals(DeliveryAssignments.Code.PRECONDITION_STALE, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> originals.withOriginal(new Native(c), site, key,
+                        binding, new Revision(reference.id(), reference.version() + 1), forbidden))).code());
+        assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> originals.withOriginal(new Native(c), site, key,
+                        new Binding(binding.parcelId(), randomUUID()), reference, forbidden))).code());
+        assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> originals.withOriginal(new Native(c), randomUUID(), key,
+                        binding, reference, forbidden))).code());
         assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND, assertThrows(DeliveryAssignments.Failure.class,
                 () -> ops.execute(token, randomUUID(), c -> port.recover(c, site, key, request))).code());
         assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED, assertThrows(DeliveryAssignments.Failure.class,
@@ -86,7 +104,10 @@ final class DeliveryReattemptPostgresCases {
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
         assertEquals(DeliveryAssignments.Code.ASSIGNMENT_UNAVAILABLE, assertThrows(DeliveryAssignments.Failure.class,
                 () -> ops.execute(token, randomUUID(), c -> {
-                    var result = port.submit(c, site, key, request);
+                    var result = originals.withOriginal(new Native(c), site, key, binding, reference, (view, mode) -> {
+                        assertEquals(DeliveryReattempts.Lookup.CANDIDATE, mode);
+                        return port.submit(c, site, key, request);
+                    });
                     assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
                     assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
                     enabled.set(false);
@@ -95,7 +116,11 @@ final class DeliveryReattemptPostgresCases {
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM orders.failed_delivery_disposition", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_reattempt_link", Integer.class));
         enabled.set(true);
-        var result = ops.execute(token, randomUUID(), c -> port.submit(c, site, key, request));
+        var result = ops.execute(token, randomUUID(), c -> originals.withOriginal(new Native(c), site, key,
+                binding, reference, (view, mode) -> {
+                    assertEquals(DeliveryReattempts.Lookup.CANDIDATE, mode);
+                    return port.submit(c, site, key, request);
+                }));
         assertFalse(result.receipt().replayed());
         assertEquals(key, result.receipt().operationKey());
         var next = result.assignment();
@@ -109,6 +134,20 @@ final class DeliveryReattemptPostgresCases {
         assertEquals(result.receipt().id(), recovered.receipt().id());
         assertEquals(next, recovered.assignment());
         assertEquals(recovered, ops.execute(token, randomUUID(), c -> port.submit(c, site, key, request)));
+        assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT, assertThrows(DeliveryAssignments.Failure.class,
+                () -> ops.execute(token, randomUUID(), c -> originals.withOriginal(new Native(c), site, key,
+                        peer, reference, forbidden))).code());
+        assertEquals(0, calls.get());
+        assertEquals(recovered, ops.execute(token, randomUUID(), c -> originals.withOriginal(new Native(c), site, key,
+                binding, reference, (view, mode) -> {
+                    assertEquals(DeliveryReattempts.Lookup.RECORDED, mode);
+                    assertEquals(reference.id(), view.assignment().id());
+                    escaped.set(view);
+                    return port.recover(c, site, key, request);
+                })));
+        assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED, assertThrows(DeliveryAssignments.Failure.class,
+                () -> escaped.get().assignment()).code());
+        System.out.println("CUR07 original assignment stale/mixed/foreign/sibling denied before lookup; recorded scope expired");
         var changed = new DeliveryReattempts.Request(original, randomUUID(), request.attempt(), request.history());
         assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT, assertThrows(DeliveryAssignments.Failure.class,
                 () -> ops.execute(token, randomUUID(), c -> port.recover(c, site, key, changed))).code());
