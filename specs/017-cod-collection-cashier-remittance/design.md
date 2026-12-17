@@ -450,9 +450,16 @@ trên V96.1. Mở thành công phải tải lại qua `current`. Không tái dù
 chờ mở cho sổ ca, nộp hoặc đếm.
 
 Trong giao dịch ghi, PostgreSQL có thể đọc ngay dòng vừa thêm. Finance đánh
-dấu đề nghị, biên nhận đếm và phiên bản đóng ca đang ghi trên tài nguyên giao
-dịch gốc. Writer chỉ tự đối chiếu đúng bản ghi của mình. Đường tra cứu của
-Courier và Cashier không được dùng kết quả tạm làm bằng chứng phục hồi.
+dấu phiên bản ca, đề nghị và biên nhận đếm đang ghi trên tài nguyên giao dịch
+gốc. Chỉ bên ghi được đối chiếu chính bản ghi tạm của mình. Không dùng chúng
+để mở sổ, lập phiếu, tra biên nhận hoặc xác nhận lại. Sổ và bản đối chiếu
+đóng ca tính tổng toàn ca, nên phải chặn cả khi bộ lọc ẩn dòng đang ghi.
+
+Các lệnh phân công, đổi, mở và đóng ca cùng khóa theo người thao tác và khóa
+lệnh gốc trước khi đọc chứng từ. Sau khi chờ, đọc lại bằng câu lệnh mới tại
+`READ_COMMITTED`. Hai lệnh đóng giống nhau chỉ nhận cùng biên nhận đã commit.
+Khóa ghi của ca phân định kiểm đếm với đóng ca. Nếu đóng trước, không được
+ghi nhận thêm tiền. Nếu kiểm đếm trước, bản đối chiếu cũ mất hiệu lực.
 Chỉ trả kết quả cho người dùng khi giao dịch thành công. Nếu mất phản hồi,
 tra lại trong giao dịch mới với quyền hiện hành và nội dung gốc.
 

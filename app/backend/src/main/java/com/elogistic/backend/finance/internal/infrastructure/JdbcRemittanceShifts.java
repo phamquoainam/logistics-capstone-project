@@ -124,6 +124,8 @@ final class JdbcRemittanceShifts {
             if (!correctActor || !candidate.shift().equals(shift) || !candidate.assignment().equals(assignment)
                     || candidate.state() == CashierShift.State.CLOSED) throw unavailable();
             var current = requireOpened(tx, candidate, authority);
+            if (action == Action.CLOSE || (action == Action.CASHIER_HISTORY && request == null))
+                JdbcRemittanceRequests.requireCommittedJournal(tx.requireCurrent(), shift.id());
             if (request != null) requirePendingOrSameKey(request, operationKey);
             action.requireScope(tx.requireCurrent(), access, actor, station);
             tx.requireCurrent();

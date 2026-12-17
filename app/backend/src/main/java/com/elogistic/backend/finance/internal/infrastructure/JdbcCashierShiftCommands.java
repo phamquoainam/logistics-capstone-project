@@ -39,7 +39,7 @@ final class JdbcCashierShiftCommands {
         @Override public String toString() { return "PendingShift[redacted]"; }
     }
 
-    private static void committed(CodTransaction tx, Reference revision) {
+    static void committed(CodTransaction tx, Reference revision) {
         var resource = tx.requireCurrent();
         for (var sync : TransactionSynchronizationManager.getSynchronizations())
             if (sync instanceof Pending pending && pending.resource() == resource
@@ -103,13 +103,18 @@ final class JdbcCashierShiftCommands {
         var prior = originalKey(actor, key, station);
         if (prior.isEmpty() || (shift != null && !prior.getFirst().id().equals(shift.id()))) throw unavailable();
         var id = prior.getFirst().id();
-        lock("shift", id);
+        lock(jdbc, "shift", id);
         return original(tx, proof, action, actor, station, cashier, shift, assignment, start, end, reason,
                 prior.getFirst(), history(station, id));
     }
 
+    // V96 uses a single original key per actor across all shift commands.
+    static void lockOriginalKey(JdbcTemplate jdbc, UUID actor, UUID key) {
+        lock(jdbc, "shift-key", actor + "/" + key);
+    }
+
     private List<Reference> originalKey(UUID actor, UUID key, UUID station) {
-        lock("shift-key", actor + "/" + key);
+        lockOriginalKey(jdbc, actor, key);
         var prior = jdbc.query("""
                 SELECT shift_id,revision FROM finance.cod_cashier_shift_revision
                 WHERE environment=? AND actor_id=? AND original_key=? AND station_id=?
@@ -159,7 +164,7 @@ final class JdbcCashierShiftCommands {
                 if (ids.size() != 1) throw unavailable();
                 id = ids.getFirst();
             }
-            lock("shift", id);
+            lock(jdbc, "shift", id);
             var rows = history(station, id);
             if (!prior.isEmpty()) return original(tx, proof, action, actor, station, cashier, shift, assignment,
                     start, end, reason, prior.getFirst(), rows);
@@ -169,9 +174,9 @@ final class JdbcCashierShiftCommands {
             } else requireBinding(rows.getLast().shift(), shift, assignment);
             proof.requireDistinct(tx.requireCurrent(), action, actor, station, cashier, actors);
             tx.requireCurrent();
-            lock("cashier", cashier);
+            lock(jdbc, "cashier", cashier);
             var assignmentId = assignment == null ? UUID.randomUUID() : assignment.id();
-            lock("assignment", assignmentId);
+            lock(jdbc, "assignment", assignmentId);
             var others = conflicts(cashier, id);
             var next = switch (action) {
                 case ASSIGN -> CashierShift.assign(id, assignmentId, station, actor, cashier, start, end, now(), others);
@@ -245,6 +250,7 @@ final class JdbcCashierShiftCommands {
         return (resource, env, locked) -> {
             var tx = new CodTransaction(source, false);
             if (tx.requireCurrent() != resource || !environment.equals(env)) throw unavailable();
+            committed(tx, locked.shift());
             var rows = history(locked.stationId(), locked.shift().id());
             var last = rows.getLast();
             var managers = managers(rows);
@@ -307,7 +313,7 @@ final class JdbcCashierShiftCommands {
         return Boolean.FALSE.equals(any) ? CashierShift.Activity.VERIFIED_EMPTY : CashierShift.Activity.PRESENT;
     }
 
-    private void lock(String kind, Object binding) {
+    private static void lock(JdbcTemplate jdbc, String kind, Object binding) {
         jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
                 (r,n) -> 0, "finance.remittance/v1/" + kind + "/" + binding);
     }

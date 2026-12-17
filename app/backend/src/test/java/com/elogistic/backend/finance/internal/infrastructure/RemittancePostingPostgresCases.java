@@ -414,6 +414,19 @@ public final class RemittancePostingPostgresCases {
         denied.set(false);
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
                 Integer.class, request));
+        // A provisional count may be read back by its writer only. Even a filtered journal
+        // exposes totals for the whole shift, and a closing preview must use durable receipts.
+        for (boolean journalRead : List.of(true, false)) {
+            tx.executeWithoutResult(status -> {
+                assertNotNull(writes.count(grants, authority, issued, cashier, station, request, countKey, counted));
+                status.setRollbackOnly();
+                if (journalRead) assertThrows(IllegalStateException.class, () ->
+                        queries.list(grants, cashier, currentDesk, Optional.of(randomUUID()), all, noId, 10));
+                else assertThrows(IllegalStateException.class, () ->
+                        new JdbcRemittanceClosures(source, "TEST", openings)
+                                .review(grants, issued, cashier, currentDesk, null, Map.of(), Map.of()));
+            });
+        }
         // A count outside the visible filter also invalidates the totals, even when the page stays empty.
         assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(s -> {
             var filtered = queries.list(grants, cashier, currentDesk, Optional.of(randomUUID()), all, noId, 10);
@@ -438,8 +451,22 @@ public final class RemittancePostingPostgresCases {
                         originals.recoverCount(grants, cashier, countKey, request, selection, "SIMULATED_VND_1", counted));
             });
         }
-        var receipt = raceSameKey(tx, grants, RemittanceAccess.Permission.COD_CASHIER_COUNT,
-                issuer -> writes.count(issuer, authority, issued, cashier, station, request, countKey, counted));
+        var close = new JdbcRemittanceClosures(source, "TEST", openings);
+        JdbcRemittanceClosures.Possession unverified = (resource, reviewed, line, proof) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source), resource);
+            assertEquals(currentDesk.shift(), reviewed.shift());
+            assertEquals(request, line.item().scope().request().id());
+            assertEquals(new Pending(Holder.UNKNOWN), line.item().evidence());
+            assertNull(proof);
+        };
+        var uncounted = readTx.execute(s -> close.review(grants, issued, cashier, currentDesk, unverified,
+                Map.of(x, new Pending(Holder.UNKNOWN), y, new Pending(Holder.UNKNOWN)), Map.of()));
+        // Count wins. A close cannot freeze the previously reviewed pending amounts.
+        var receipt = raceWithReplay(tx, jdbc,
+                () -> writes.count(grants, authority, issued, cashier, station, request, countKey, counted),
+                () -> close.close(grants, unverified, cashier, randomUUID(), uncounted, Map.of()));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_shift_close_item WHERE shift_id=?",
+                Integer.class, shift));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
                 Integer.class, request));
         assertNotNull(receipt);
@@ -501,7 +528,6 @@ public final class RemittancePostingPostgresCases {
                     ((collection_id=? AND accepted_vnd=91001 AND outstanding_vnd=9000 AND excess_vnd=0)
                     OR (collection_id=? AND accepted_vnd=125000 AND outstanding_vnd=0 AND excess_vnd=9000))
                 """, Integer.class, request, x, y));
-        var close = new JdbcRemittanceClosures(source, "TEST", openings);
         var legacyClose = new JdbcRemittanceClosures(source, "TEST");
         var closeKey = randomUUID();
         var assigned = new Reference(desk, 1);
@@ -527,6 +553,17 @@ public final class RemittancePostingPostgresCases {
                 close.review(grants, issued, cashier, currentDesk, null, Map.of(), Map.of()));
         assertEquals(stale.lines(), beforePending.lines());
         var pending = new Selection(courier, station, shift, 1, desk, 1, List.of(new Due(z, 4, 5000)));
+        for (boolean journalRead : List.of(true, false)) {
+            tx.executeWithoutResult(status -> {
+                var temporary = writes.submit(grants, issued, courier, randomUUID(), pending,
+                        List.of(new Declaration(z, 5000)));
+                status.setRollbackOnly();
+                if (journalRead) assertThrows(IllegalStateException.class, () ->
+                        queries.list(grants, cashier, currentDesk, noId, all, noId, 1));
+                else assertThrows(IllegalStateException.class, () ->
+                        writes.pendingCount(grants, cashier, station, temporary));
+            });
+        }
         var next = tx.execute(s -> writes.submit(grants, issued, courier, randomUUID(), pending,
                 List.of(new Declaration(z, 5000))));
         readTx.executeWithoutResult(s -> {
@@ -652,7 +689,7 @@ public final class RemittancePostingPostgresCases {
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 queries.recoverClosing(grants, cashier, currentDesk, closeKey)));
         // Lookup must not turn an uncommitted close into a historical receipt, even via a new reader.
-        for (var path : List.of("lookup", "history", "recovery")) {
+        for (var path : List.of("lookup", "history", "recovery", "replay")) {
             tx.executeWithoutResult(status -> {
                 var writing = close.close(grants, witnessed, cashier, closeKey, prepared, proofs);
                 var sameTx = new CashierRemittanceReads.Desk(station, writing, currentDesk.assignment(),
@@ -663,6 +700,7 @@ public final class RemittancePostingPostgresCases {
                         case "lookup" -> queries.recoverClosing(grants, cashier, currentDesk, closeKey);
                         case "history" -> queries.history(grants, cashier, sameTx, noId, all, noId, 10);
                         case "recovery" -> legacyClose.recover(grants, cashier, closeKey, prepared, proofs);
+                        case "replay" -> close.close(grants, witnessed, cashier, closeKey, prepared, proofs);
                         default -> fail("unexpected lookup");
                     }
                 }, path);
@@ -670,7 +708,19 @@ public final class RemittancePostingPostgresCases {
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_shift_close_item WHERE shift_id=?",
                     Integer.class, shift));
         }
-        var closed = tx.execute(s -> close.close(grants, witnessed, cashier, closeKey, prepared, proofs));
+        // Both contenders must actually be waiting on a database lock before the first
+        // close commits. A second close with the same key recovers the immutable receipt,
+        // while a late count cannot change this shift's pending line.
+        var closed = raceWithReplay(tx, jdbc,
+                () -> close.close(grants, witnessed, cashier, closeKey, prepared, proofs),
+                () -> writes.count(grants, authority, issued, cashier, station, next, randomUUID(),
+                        List.of(new Observed(z, 5000, List.of(new NoteCount(5000, 1))))));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM finance.cod_cashier_shift_revision
+                WHERE shift_id=? AND original_key=? AND closed
+                """, Integer.class, shift, closeKey));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
+                Integer.class, next));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 close.review(grants, issued, cashier, currentDesk, witnessed, holders, proofs)));
         assertEquals(closed, readTx.execute(s -> legacyClose.recover(grants, cashier, closeKey, summary, proofs)));
@@ -783,6 +833,49 @@ public final class RemittancePostingPostgresCases {
         denied.set(true);
         assertThrows(SecurityException.class, () -> tx.execute(s ->
                 close.recover(grants, cashier, closeKey, summary, proofs)));
+    }
+
+    private static <T> T raceWithReplay(TransactionTemplate tx, JdbcTemplate jdbc,
+                                        java.util.function.Supplier<T> command, Runnable conflicting) {
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var pids = new java.util.concurrent.ArrayBlockingQueue<Integer>(2);
+            var written = new CountDownLatch(1);
+            var replay = workers.submit(() -> {
+                await(written);
+                return tx.execute(s -> {
+                    pids.add(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    return command.get();
+                });
+            });
+            var late = workers.submit(() -> {
+                await(written);
+                assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(s -> {
+                    pids.add(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    conflicting.run();
+                }));
+            });
+            var original = tx.execute(s -> {
+                var result = command.get();
+                written.countDown();
+                long start = System.nanoTime();
+                while (System.nanoTime() - start < TimeUnit.SECONDS.toNanos(4)) {
+                    if (pids.size() == 2 && Boolean.TRUE.equals(jdbc.queryForObject("""
+                            SELECT count(DISTINCT pid)=2 FROM pg_catalog.pg_locks
+                            WHERE pid=ANY(?::int[]) AND NOT granted AND locktype='advisory'
+                            """, Boolean.class, (Object) pids.toArray(Integer[]::new)))) return result;
+                    java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+                }
+                throw new AssertionError("Replay and competing command did not contend on the shift");
+            });
+            late.get(10, TimeUnit.SECONDS);
+            assertEquals(original, replay.get(10, TimeUnit.SECONDS));
+            return original;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            throw new AssertionError(e);
+        }
     }
 
     // The first transaction cannot commit until the other has missed the original key

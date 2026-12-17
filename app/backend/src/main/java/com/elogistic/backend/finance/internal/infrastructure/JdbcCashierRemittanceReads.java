@@ -61,6 +61,7 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
             var before = candidate(cashier, station);
             jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))",
                     (r,n) -> 0, "finance.remittance/v1/shift/" + before.shift().id());
+            JdbcCashierShiftCommands.committed(tx, before.shift());
             var result = awaitingOpening(cashier, station, before);
             Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, station);
             tx.requireCurrent();

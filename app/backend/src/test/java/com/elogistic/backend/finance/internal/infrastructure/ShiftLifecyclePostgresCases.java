@@ -169,6 +169,7 @@ public final class ShiftLifecyclePostgresCases {
         assertEquals(desk, preview.execute(s -> queries.assigned(read, first, site)));
         tx.executeWithoutResult(s -> {
             shifts.open(opener, first, site, openKey, assigned.shift(), assigned.assignment());
+            assertThrows(IllegalStateException.class, () -> queries.current(read, first, site));
             assertThrows(IllegalStateException.class, () -> shifts.recoverOpening(opener, first, site,
                     openKey, assigned.shift(), assigned.assignment()));
             s.setRollbackOnly();
@@ -242,6 +243,7 @@ public final class ShiftLifecyclePostgresCases {
         tx.executeWithoutResult(s -> {
             shifts.reassign(replace, manager, site, second, changeKey,
                     before.shift(), before.assignment(), "STAFF_CHANGE");
+            assertThrows(IllegalStateException.class, () -> queries.assigned(read, second, site));
             assertThrows(IllegalStateException.class, () -> shifts.recoverReassignment(replace, manager, site,
                     second, changeKey, before.shift(), before.assignment(), "STAFF_CHANGE"));
             s.setRollbackOnly();
@@ -270,6 +272,7 @@ public final class ShiftLifecyclePostgresCases {
         revoked.set(false);
         assertEquals(State.ASSIGNED, next.state());
         assertEquals(2, next.assignment().version());
+        assertEquals(next.assignment(), preview.execute(s -> queries.assigned(read, second, site)).assignment());
         assertThrows(IllegalStateException.class, () -> preview.execute(s -> shifts.recoverOpening(opener, first, site,
                 openKey, assigned.shift(), next.assignment())));
         // Old receipt remains recoverable by its authorized actor. It never grants access to the new desk.

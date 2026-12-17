@@ -177,7 +177,7 @@ final class JdbcRemittancePostings {
             var balances = lockCollections(tx, proof, reviewed, null);
             var lines = CourierRemittanceReview.recheck(reviewed, shift, courier, now(), balances, submitted);
             var request = UUID.randomUUID();
-            JdbcRemittanceRequests.stage(holder, request, null);
+            JdbcRemittanceRequests.stage(holder, shift.shift().id(), request, null);
             Action.SUBMIT.requireScope(tx.requireCurrent(), access, courier, shift.stationId());
             tx.requireCurrent();
             one(jdbc.update("""
@@ -219,11 +219,11 @@ final class JdbcRemittancePostings {
         try {
             Action.CASHIER_HISTORY.requireScope(holder, access, cashier, station);
             tx.requireCurrent();
-            var lines = requestLines(cashier, station, request);
+            var lines = requestLines(tx, cashier, station, request);
             var scope = lines.getFirst().scope();
             shifts.forPreview(access, cashier, scope, staff);
             // Re-read after waiting for the shift. Original amounts come only from Finance.
-            if (!lines.equals(requestLines(cashier, station, request))) throw unavailable();
+            if (!lines.equals(requestLines(tx, cashier, station, request))) throw unavailable();
             Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, station);
             tx.requireCurrent();
             return originalForm(cashier, request, lines);
@@ -237,7 +237,7 @@ final class JdbcRemittancePostings {
     PendingCount originalCount(RemittanceAccess access, UUID cashier, UUID station, UUID request) {
         var tx = new CodTransaction(source, false);
         Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, station);
-        var lines = requestLines(cashier, station, request);
+        var lines = requestLines(tx, cashier, station, request);
         if (cashier.equals(lines.getFirst().scope().courierId())) throw unavailable();
         return originalForm(cashier, request, lines);
     }
@@ -271,7 +271,7 @@ final class JdbcRemittancePostings {
             tx.requireCurrent();
             Action.CASHIER_HISTORY.requireScope(holder, access, cashier, station);
             tx.requireCurrent();
-            var lines = requestLines(cashier, station, request);
+            var lines = requestLines(tx, cashier, station, request);
             var scope = lines.getFirst().scope();
             var selection = selection(scope, lines);
             // A confirmation must verify the original assigning actors even on replay.
@@ -289,7 +289,7 @@ final class JdbcRemittancePostings {
             }
             var review = CashierCountReview.compare(shift, now(), scope, cashier, expected, observed, denominations);
             var receipt = UUID.randomUUID();
-            JdbcRemittanceRequests.stage(holder, request, receipt);
+            JdbcRemittanceRequests.stage(holder, shift.shift().id(), request, receipt);
             Action.COUNT.requireScope(tx.requireCurrent(), access, cashier, station);
             tx.requireCurrent();
             one(jdbc.update("""
@@ -322,7 +322,8 @@ final class JdbcRemittancePostings {
         @Override public String toString() { return "RemittanceRequestLine[redacted]"; }
     }
 
-    private List<Item> requestLines(UUID cashier, UUID station, UUID request) {
+    private List<Item> requestLines(CodTransaction tx, UUID cashier, UUID station, UUID request) {
+        JdbcRemittanceRequests.committed(tx.requireCurrent(), request, true);
         var items = jdbc.query("""
                 SELECT r.courier_id,r.shift_id,r.shift_version,s.assignment_id,s.assignment_version,r.item_count,
                        i.collection_id,i.delivery_assignment_version,i.due_vnd,i.declared_vnd

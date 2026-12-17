@@ -286,7 +286,12 @@ final class JdbcRemittanceClosures {
             var proofs = Map.copyOf(pendingProofs);
             var entries = reviewed(summary, proofs);
             var version = new Reference(shift.shift().id(), Math.incrementExact(shift.shift().version()));
-            if (!allowClose) requireCommitted(holder, version);
+            // A retry through the command path must not acknowledge our own provisional close.
+            requireCommitted(holder, version);
+            // A concurrent copy can miss the receipt, wait on the shift and then see a
+            // closed shift. Serialize original keys first, then read in a fresh statement.
+            JdbcCashierShiftCommands.lockOriginalKey(jdbc, cashier, key);
+            tx.requireCurrent();
             if (!recorded(shift, key)) {
                 if (!allowClose) throw unavailable();
                 var current = shifts.forClose(access, cashier, shift.stationId(), shift.shift(), shift.assignment(), key);

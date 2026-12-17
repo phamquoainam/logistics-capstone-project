@@ -24,15 +24,22 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public final class JdbcRemittanceRequests implements CourierRemittanceHistory {
     // Mark the exact write before executing it. Writer readback is private to this transaction.
     // A recovery or history read must not expose these temporary receipts.
-    private record Posting(Object resource, UUID request, UUID count) implements TransactionSynchronization {
+    private record Posting(Object resource, UUID shift, UUID request, UUID count) implements TransactionSynchronization {
         @Override public String toString() { return "RemittancePosting[redacted]"; }
     }
 
-    static void stage(Object resource, UUID request, UUID count) {
-        TransactionSynchronizationManager.registerSynchronization(new Posting(resource, request, count));
+    static void stage(Object resource, UUID shift, UUID request, UUID count) {
+        TransactionSynchronizationManager.registerSynchronization(new Posting(resource, shift, request, count));
     }
 
-    private static void committed(Object resource, UUID request, boolean includeCount) {
+    // The journal and closing review include totals for the whole shift, even on an empty page.
+    static void requireCommittedJournal(Object resource, UUID shift) {
+        for (var sync : TransactionSynchronizationManager.getSynchronizations())
+            if (sync instanceof Posting posting && posting.resource() == resource && posting.shift().equals(shift))
+                throw unavailable();
+    }
+
+    static void committed(Object resource, UUID request, boolean includeCount) {
         for (var pending : TransactionSynchronizationManager.getSynchronizations()) {
             if (pending instanceof Posting write && write.resource() == resource && write.request().equals(request)
                     && (includeCount || write.count() == null)) throw unavailable();
@@ -89,7 +96,7 @@ public final class JdbcRemittanceRequests implements CourierRemittanceHistory {
             if (rows.isEmpty() || rows.getFirst().size() != rows.size()) throw unavailable();
             var header = rows.getFirst();
             if (inserted == null) committed(holder, header.request(), false);
-            else requireStaged(holder, header.request(), null, inserted);
+            else requireStaged(holder, reviewed.shiftId(), header.request(), null, inserted);
             var stored = new Selection(courier, station, header.shift(), header.version(), header.assignment(),
                     header.assignmentVersion(), rows.stream().map(Row::due).toList());
             CourierRemittanceReview.requireOriginalLines(reviewed, submitted, stored, rows.stream()
@@ -264,7 +271,7 @@ public final class JdbcRemittanceRequests implements CourierRemittanceHistory {
             var rows = counted(cashier, key, request, scope, policyVersion);
             if (rows.isEmpty() || rows.size() != rows.getFirst().size()) throw unavailable();
             if (inserted == null) committed(holder, request, true);
-            else requireStaged(holder, request, rows.getFirst().receipt(), inserted);
+            else requireStaged(holder, scope.shiftId(), request, rows.getFirst().receipt(), inserted);
             if (!scope.items().equals(rows.stream().map(CountLine::original)
                     .sorted(java.util.Comparator.comparing(Due::collectionId)).toList())) throw conflict();
             var counts = new HashMap<UUID, Observed>();
@@ -292,9 +299,9 @@ public final class JdbcRemittanceRequests implements CourierRemittanceHistory {
         }
     }
 
-    private static void requireStaged(Object resource, UUID request, UUID receipt, UUID inserted) {
+    private static void requireStaged(Object resource, UUID shift, UUID request, UUID receipt, UUID inserted) {
         if (!inserted.equals(receipt == null ? request : receipt)
-                || !TransactionSynchronizationManager.getSynchronizations().contains(new Posting(resource, request, receipt)))
+                || !TransactionSynchronizationManager.getSynchronizations().contains(new Posting(resource, shift, request, receipt)))
             throw unavailable();
     }
 
