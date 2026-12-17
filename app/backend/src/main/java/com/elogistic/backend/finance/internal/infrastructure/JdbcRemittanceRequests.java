@@ -8,7 +8,10 @@ import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Due;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Selection;
+import com.elogistic.backend.finance.internal.domain.CodCollectionCheck.Count;
+import java.time.Instant;
 import java.util.HashMap;
+import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -79,6 +82,92 @@ final class JdbcRemittanceRequests {
             holder.setRollbackOnly();
             throw failure;
         }
+    }
+
+    /** Own original receipt only. An absent count is pending, never a zero or a new demand for cash. */
+    record CourierReceipt(UUID requestId, Instant submittedAt, Selection reviewed, List<ReceiptLine> lines) {
+        CourierReceipt { lines = List.copyOf(lines); }
+        @Override public String toString() { return "CourierReceipt[redacted]"; }
+    }
+
+    record ReceiptLine(UUID collectionId, long declaredVnd, Optional<Allocation> count) {
+        @Override public String toString() { return "ReceiptLine[redacted]"; }
+    }
+
+    record Allocation(UUID receiptId, Instant countedAt, long countedVnd, long acceptedVnd,
+                      long outstandingVnd, long excessVnd, boolean discrepancy) {
+        @Override public String toString() { return "Allocation[redacted]"; }
+    }
+
+    CourierReceipt history(RemittanceAccess access, UUID originalKey, Selection reviewed, List<Declaration> submitted) {
+        var tx = new CodTransaction(source, false);
+        var holder = tx.requireCurrent();
+        try {
+            var request = recover(access, originalKey, reviewed, submitted);
+            // The scope and original command have been authenticated. Serialize with COUNT and CLOSE
+            // without imposing the current open revision on an immutable historical receipt.
+            jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))",
+                    (r, n) -> 0, "finance.remittance/v1/shift/" + reviewed.shiftId());
+            Action.COURIER_HISTORY.requireScope(tx.requireCurrent(), access, reviewed.courierId(), reviewed.stationId());
+            var result = readReceipt(request, reviewed);
+            Action.COURIER_HISTORY.requireScope(tx.requireCurrent(), access, reviewed.courierId(), reviewed.stationId());
+            tx.requireCurrent();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    tx.requireCurrent();
+                    if (!result.equals(readReceipt(request, reviewed))) throw unavailable();
+                }
+            });
+            return result;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private record Entry(Instant submittedAt, ReceiptLine line) {}
+
+    private CourierReceipt readReceipt(UUID request, Selection reviewed) {
+        var rows = jdbc.query("""
+                SELECT r.recorded_at submitted,i.collection_id,i.due_vnd,i.declared_vnd,
+                       c.id receipt,c.recorded_at counted,c.environment=cash.environment AND
+                       c.cashier_id=cash.cashier_id AND c.policy_version='SIMULATED_VND_1' valid,
+                       k.collection_id counted_item,k.counted_vnd,k.accepted_vnd,k.outstanding_vnd,k.excess_vnd,
+                       k.discrepancy_id IS NOT NULL discrepancy
+                  FROM finance.cod_remittance_request r
+                  JOIN finance.cod_cashier_shift_revision cash
+                    ON (cash.shift_id,cash.revision,cash.environment)=(r.shift_id,r.shift_version,r.environment)
+                  JOIN finance.cod_remittance_item i ON i.request_id=r.id
+                  LEFT JOIN finance.cod_count_receipt c ON c.request_id=r.id
+                  LEFT JOIN finance.cod_count_item k ON (k.request_id,k.collection_id)=(r.id,i.collection_id)
+                 WHERE r.id=? AND r.environment=? AND r.courier_id=? AND cash.station_id=?
+                 ORDER BY i.collection_id
+                """, (rs, n) -> {
+            var submitted = rs.getTimestamp("submitted").toInstant();
+            var collection = rs.getObject("collection_id", UUID.class);
+            var declared = rs.getLong("declared_vnd");
+            var receipt = rs.getObject("receipt", UUID.class);
+            var item = rs.getObject("counted_item", UUID.class);
+            if ((receipt == null) != (item == null)) throw unavailable();
+            if (receipt == null) return new Entry(submitted, new ReceiptLine(collection, declared, Optional.empty()));
+            var counted = rs.getTimestamp("counted").toInstant();
+            var comparison = new Count(rs.getLong("due_vnd"), rs.getLong("counted_vnd"));
+            long accepted = rs.getLong("accepted_vnd");
+            boolean discrepancy = comparison.discrepancy() || comparison.countedVnd() != declared;
+            if (!rs.getBoolean("valid") || counted.isBefore(submitted)
+                    || accepted != comparison.dueVnd() - comparison.outstandingVnd()
+                    || comparison.outstandingVnd() != rs.getLong("outstanding_vnd")
+                    || comparison.unallocatedVnd() != rs.getLong("excess_vnd")
+                    || discrepancy != rs.getBoolean("discrepancy")) throw unavailable();
+            return new Entry(submitted, new ReceiptLine(collection, declared,
+                    Optional.of(new Allocation(receipt, counted, comparison.countedVnd(), accepted,
+                            comparison.outstandingVnd(), comparison.unallocatedVnd(), discrepancy))));
+        }, request, environment, reviewed.courierId(), reviewed.stationId());
+        if (rows.isEmpty() || rows.size() != reviewed.items().size()) throw unavailable();
+        var lines = rows.stream().map(Entry::line).sorted(java.util.Comparator.comparing(ReceiptLine::collectionId)).toList();
+        for (int i = 0; i < lines.size(); i++)
+            if (!lines.get(i).collectionId().equals(reviewed.items().get(i).collectionId())) throw unavailable();
+        return new CourierReceipt(request, rows.getFirst().submittedAt(), reviewed, lines);
     }
 
     private record Row(UUID request, int size, UUID shift, long version, UUID assignment,

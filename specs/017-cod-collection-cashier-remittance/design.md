@@ -418,6 +418,26 @@ Theo [quyền tại trạm](spec.md#fin03-workforce), workflow chọn thao tác 
 
 Tra biên nhận kiểm đếm qua `recoverCount` đòi hỏi quyền tra lịch sử của đúng Cashier, khóa xác nhận riêng, đề nghị nộp gốc, phiên bản ca và phân công, Station, Courier và tập khoản Finance đã chốt. Đối chiếu từng khoản theo phiên bản chính sách, số đếm và số tờ. Đổi cơ cấu mệnh giá dù cùng tổng, thiếu hoặc trùng dòng đều bị từ chối. Đảo thứ tự các dòng không thay đổi nội dung. Kết quả nội bộ chỉ là định danh biên nhận đã tồn tại. Khi chưa xác minh được, giữ trạng thái cần đối chiếu và không ghi lại giao dịch.
 
+<a id="fin03-courier-receipt"></a>
+
+**Courier tra lại kết quả nộp theo lệnh gốc.** Trong SOURCE/TEST, dùng
+[JdbcRemittanceRequests.history](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcRemittanceRequests.java)
+với `COURIER_HISTORY` của phiên hiện hành và ba đối số `originalKey`,
+`reviewed`, `submitted` do [Mobile](https://github.com/phamquoainam/logistics-capstone-project/blob/b064de0bdaa4b9751e7980ba2b0545d72f121b74/app/frontend/mobile/src/features/delivery/courierRemittanceOriginal.ts)
+giữ. Đối chiếu toàn bộ lệnh với chứng từ thật trước khi lấy khóa chia sẻ trên ca,
+kể cả khi đã chuyển ca. Máy chủ kiểm lại đúng người, trạm và giao dịch, giữ
+bằng chứng đến commit. Không dùng ca mới thay cho phiên bản gốc.
+
+- `CourierReceipt` trả mã và giờ nộp, lựa chọn đã xác minh và từng dòng
+  theo `collectionId` với số Courier khai. Không công bố danh tính Cashier,
+  bảng mệnh giá, mã hồ sơ nội bộ hay dữ liệu POD.
+- Dòng chưa có xác nhận kiểm đếm có `count` rỗng. Hiển thị “Chờ kiểm đếm”.
+  Không gán số thực đếm bằng 0, suy ra ai đang giữ tiền hoặc yêu cầu nộp lại.
+- Khi đã đếm, `count` trả mã biên nhận đếm, giờ UTC, số đếm, số chấp nhận,
+  còn thiếu, thừa và chỉ báo chênh lệch. Hiển thị riêng từng khoản. Không lấy
+  số thừa bù số thiếu. Từ chối khi thiếu một dòng hoặc số liệu không khớp.
+  Kết quả chỉ phản ánh chứng từ gốc, không xác nhận đã đối soát hay quyết toán.
+
 <a id="fin03-courier-preview"></a>
 <a id="fin03-courier-admission"></a>
 

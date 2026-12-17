@@ -243,6 +243,26 @@ public final class RemittancePostingPostgresCases {
             denied.set(true);
         }));
         denied.set(false);
+        var originals = new JdbcRemittanceRequests(source, "TEST");
+        var awaiting = readTx.execute(s -> originals.history(grants, key, selection, amounts.reversed()));
+        assertEquals(request, awaiting.requestId());
+        assertEquals(selection, awaiting.reviewed());
+        assertEquals(2, awaiting.lines().size());
+        assertTrue(awaiting.lines().stream().allMatch(line -> line.count().isEmpty()));
+        assertThrows(UnsupportedOperationException.class, awaiting.lines()::clear);
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                originals.history(grants, randomUUID(), selection, amounts)));
+        var foreign = new Selection(courier, randomUUID(), shift, 1, desk, 1, selection.items());
+        assertThrows(SecurityException.class, () -> readTx.execute(s -> originals.history(grants, key, foreign, amounts)));
+        var other = new Selection(randomUUID(), station, shift, 1, desk, 1, selection.items());
+        assertThrows(SecurityException.class, () -> readTx.execute(s -> originals.history(grants, key, other, amounts)));
+        assertThrows(IllegalArgumentException.class, () -> readTx.execute(s ->
+                originals.history(grants, key, selection, List.of(new Declaration(x, 100000), new Declaration(y, 125001)))));
+        assertThrows(SecurityException.class, () -> readTx.executeWithoutResult(s -> {
+            assertEquals(awaiting, originals.history(grants, key, selection, amounts));
+            denied.set(true);
+        }));
+        denied.set(false);
         var preview = readTx.execute(s -> writes.pendingCount(grants, cashier, station, request));
         assertNotNull(preview);
         assertEquals(request, preview.requestId());
@@ -278,12 +298,34 @@ public final class RemittancePostingPostgresCases {
         denied.set(false);
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
                 Integer.class, request));
+        // Reading a pending receipt then counting it in this very transaction must invalidate the read.
+        assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(s -> {
+            assertEquals(awaiting, originals.history(grants, key, selection, amounts));
+            assertNotNull(writes.count(grants, issued, cashier, station, request, countKey, counted));
+        }));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
+                Integer.class, request));
         var receipt = raceSameKey(tx, grants, RemittanceAccess.Permission.COD_CASHIER_COUNT,
                 issuer -> writes.count(issuer, issued, cashier, station, request, countKey, counted));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
                 Integer.class, request));
         assertNotNull(receipt);
         readOnly.set(true);
+        var historical = readTx.execute(s -> originals.history(grants, key, selection, amounts));
+        assertEquals(awaiting.submittedAt(), historical.submittedAt());
+        assertEquals(request, historical.requestId());
+        assertEquals(2, historical.lines().size());
+        for (var line : historical.lines()) {
+            boolean shortItem = x.equals(line.collectionId());
+            var item = line.count().orElseThrow();
+            assertEquals(receipt, item.receiptId());
+            assertTrue(item.discrepancy());
+            assertEquals(shortItem ? 91001 : 134000, item.countedVnd());
+            assertEquals(shortItem ? 91001 : 125000, item.acceptedVnd());
+            assertEquals(shortItem ? 9000 : 0, item.outstandingVnd());
+            assertEquals(shortItem ? 0 : 9000, item.excessVnd());
+        }
+        assertFalse(historical.toString().contains(request.toString()));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 writes.pendingCount(grants, cashier, station, request)));
         assertEquals(receipt, tx.execute(s ->
@@ -377,6 +419,7 @@ public final class RemittancePostingPostgresCases {
                 Integer.class, shift));
         var closed = tx.execute(s -> close.close(grants, witnessed, cashier, closeKey, summary, proofs));
         assertEquals(new Reference(shift, 2), closed);
+        assertEquals(historical, readTx.execute(s -> originals.history(grants, key, selection, amounts)));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s -> queries.current(grants, cashier, station)));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 queries.list(grants, cashier, currentDesk, noId, all, noId, 10)));
