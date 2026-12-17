@@ -331,7 +331,30 @@ API. Chỉ thao tác nhận của Station đã kiểm quyền mới được g�
 Binding trong đúng tập chỉ định còn hiệu lực, dùng nhãn Booking nguyên gốc
 hoặc SHA-256 hex thường của UTF-8 nhãn đã ghi. Không tra cứu toàn cục, không
 trả nhãn, không suy ra đã quét, đã nhận hoặc đã chuyển custody từ việc khớp mã.
-Hợp đồng chưa cung cấp lưu trữ, chỉ định thực tế hay quyền ghi.
+V93 chỉ có trong SOURCE/TEST cô lập. Chưa cấp quyền ghi vận hành.
+
+<a id="bc077-original-designation"></a>
+**BC-077 · Tra lại xác nhận của Courier.** Khi tra biên nhận đã ghi,
+adapter của Dispatch kiểm quyền hiện hành của Courier tại đúng trạm, khóa
+lệnh gốc và yêu cầu theo hợp đồng V95. Chỉ tiếp tục nếu có chứng từ V95
+khớp cả hai khóa và nguồn non-COD độc lập. Trong cùng giao dịch READ COMMITTED,
+gọi `HandbackRequestReads.History.original(receiptAccess, operationKey, expected)`.
+Workflow cấp `ReceiptAccess.requireRecorded` cho đúng actor, trạm, lệnh, yêu cầu,
+phiên bản và tập kiện đã kiểm. Giữ kiểm tra quyền riêng đến commit, không giữ
+callback công khai sau khi nó hết hạn. Không dùng khóa tạo yêu cầu V93 thay khóa
+xác nhận Courier V95.
+
+Orders đọc độc lập yêu cầu, đầy đủ các dòng, nguồn lúc Release, lần giao thất bại
+và quyết định HANDBACK bất biến. Lấy phân công của **lần thất bại**, movement và
+phiên bản custody lúc xuất, phiên bản lịch sử sau quyết định. Sai khác dù chỉ
+một dòng, thiếu chứng từ hoặc sai môi trường thì chặn. Dùng kết quả để đối chiếu
+`StoredConfirmation.bind(expected, designated, verifiedNonCod)`. Giữ nguyên
+thời điểm PostgreSQL đến microsecond. Không yêu cầu Courier vẫn giữ hàng khi
+tra lại biên nhận cũ. Thay đổi người giữ sau khi trạm nhận không làm mất lịch sử.
+
+Kết quả lịch sử không cung cấp `Current`, quyền quét hoặc quyền ghi.
+Không dùng để tạo xác nhận mới, làm phương án thay thế khi nguồn hiện hành
+không khả dụng, hoặc suy ra trạm đã nhận. Không có endpoint hoặc bean mới.
 
 ### DES-BC-299
 

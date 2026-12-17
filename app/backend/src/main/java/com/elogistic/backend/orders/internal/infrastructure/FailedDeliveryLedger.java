@@ -69,6 +69,39 @@ final class FailedDeliveryLedger {
 
     private static UUID id(ResultSet r,String key) throws SQLException { return r.getObject(key,UUID.class); }
 
+    /** Immutable request as designated, even if restrictions or possession have since changed. */
+    HandbackRequestReads.Designation originalDesignation(Revision request) {
+        record Row(Revision station, UUID courier, UUID shipment, int count, HandbackRequestReads.Item item) {}
+        var rows=jdbc.query("""
+                SELECT r.station_id,r.station_version,r.shipment_id,r.courier_id,r.item_count,
+                       i.parcel_id,i.source_id,i.attempt_id,a.assignment_id,a.assignment_version,
+                       s.movement_id,s.custody_version,d.revision
+                  FROM orders.handback_request r
+                  JOIN orders.handback_request_item i ON i.request_id=r.id
+                  JOIN orders.failed_delivery_source s ON s.id=i.source_id
+                  JOIN orders.failed_delivery_attempt a ON a.id=i.attempt_id AND a.source_id=s.id
+                  JOIN orders.failed_delivery_disposition d ON d.request_id=r.id AND d.source_id=s.id
+                       AND d.attempt_id=a.id AND d.attempt_history=a.history_version AND d.kind='HANDBACK'
+                 WHERE r.id=? AND r.revision=? AND s.environment=?
+                   AND s.policy_reference=? AND s.policy_version=?
+                 ORDER BY i.parcel_id
+                """,(r,n)->{
+            var shipment=id(r,"shipment_id");
+            var courier=id(r,"courier_id");
+            var release=new Release(new Binding(id(r,"parcel_id"),shipment),
+                    new Revision(id(r,"assignment_id"),r.getLong("assignment_version")),
+                    courier,id(r,"movement_id"),r.getLong("custody_version"));
+            var item=new HandbackRequestReads.Item(release,new Revision(id(r,"attempt_id"),1),
+                    new Revision(id(r,"source_id"),r.getLong("revision")));
+            return new Row(new Revision(id(r,"station_id"),r.getLong("station_version")),
+                    courier,shipment,r.getInt("item_count"),item);
+        },request.id(),request.version(),environment,POLICY.reference(),POLICY.version());
+        if (rows.isEmpty() || rows.size()!=rows.getFirst().count()) throw invalid();
+        var head=rows.getFirst();
+        return new HandbackRequestReads.Designation(request,head.station(),head.shipment(),head.courier(),
+                rows.stream().map(Row::item).toList());
+    }
+
     Optional<State> state(Binding item) {
         return jdbc.query("""
                 SELECT s.*,a.id attempt,a.assignment_id effective_id,a.assignment_version effective_version,

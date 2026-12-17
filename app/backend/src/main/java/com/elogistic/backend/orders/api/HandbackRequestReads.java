@@ -70,6 +70,20 @@ public interface HandbackRequestReads {
         public Unavailable { Objects.requireNonNull(reason); }
     }
 
+    /**
+     * Internal recovery of an existing Courier confirmation only. The issuing workflow
+     * binds the V95 receipt, original key, actor, exact Station and non-COD scope to
+     * this transaction and retains private authorization checks until commit.
+     */
+    interface ReceiptAccess {
+        void requireRecorded(Object resource, UUID operationKey, Designation expected);
+    }
+
+    interface History {
+        /** Match independently persisted V93 facts. Never a Current, scan or write proof. */
+        Designation original(ReceiptAccess access, UUID operationKey, Designation expected);
+    }
+
     interface Access {
         /** Issued operation, identity, site and exact request scope on this transaction. */
         void requireCurrent(Object resource, Revision request);

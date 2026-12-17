@@ -20,7 +20,8 @@ import static com.elogistic.backend.orders.internal.infrastructure.FailedDeliver
 
 /** V93 explicit SOURCE/TEST composition. No HTTP binding or runtime bean.
  * Issuers retain private commit checks. Public admission and designation callbacks never escape. */
-public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedDeliveryReads, HandbackRequestReads {
+public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedDeliveryReads, HandbackRequestReads,
+        HandbackRequestReads.History {
     private final DataSource data;
     private final BooleanSupplier policyEnabled;
     private final JdbcTemplate jdbc;
@@ -286,6 +287,24 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
     private record Designated(ConnectionHolder holder,State before,State after) implements TransactionSynchronization {}
 
     private static Revision next(Revision ref) { return new Revision(ref.id(),Math.incrementExact(ref.version())); }
+
+    @Override public Designation original(ReceiptAccess access, UUID operationKey, Designation expected) {
+        var tx=new Scope();
+        if (operationKey==null || operationKey.equals(new UUID(0,0)) || expected==null) throw invalid();
+        access.requireRecorded(tx.resource,operationKey,expected);
+        tx.check();
+        ledger.lock(expected.items().stream().map(item->item.release().binding()).toList());
+        access.requireRecorded(tx.resource,operationKey,expected);
+        tx.check();
+        var stored=ledger.originalDesignation(expected.request());
+        if (!stored.equals(expected)) throw invalid();
+        tx.retain(()->{
+            if (!stored.equals(ledger.originalDesignation(stored.request()))) throw invalid();
+        });
+        access.requireRecorded(tx.resource,operationKey,stored);
+        tx.check();
+        return stored;
+    }
 
     private HandbackRequestReads.Result load(Revision request) {
         record Row(Revision station,UUID courier,Binding binding,int count) {}

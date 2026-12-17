@@ -311,6 +311,7 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         assertEquals(2,count("handback_request_item"));
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(stations(items,station,station),UUID.randomUUID(),items)));
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(stations(items,station,station),key,List.of(one))));
+        verifyOriginalDesignation(request);
         var escaped=new AtomicReference<HandbackRequestReads.View>();
         var access=new HandbackRequestReads.Access() {
             public void requireCurrent(Object resource,Revision ref) {current(resource);assertEquals(request.request(),ref);}
@@ -333,6 +334,54 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         assertEquals("2",StationReleaseNativePostgresCases.scalar(fixture,
                 "SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='COURIER' AND current_movement_id='"
                 +held.movementId()+"'"));
+    }
+
+    private void verifyOriginalDesignation(HandbackRequestReads.Designation expected) {
+        var key=UUID.randomUUID();
+        HandbackRequestReads.History history=store;
+        HandbackRequestReads.ReceiptAccess issued=(resource,operation,designation)->{
+            current(resource);
+            if (!key.equals(operation) || !expected.equals(designation)) throw new SecurityException();
+        };
+        var stored=tx.execute(s->history.original(issued,key,expected));
+        assertEquals(expected,stored);
+        assertNotSame(expected,stored);
+        assertThrows(IllegalStateException.class,()->history.original(issued,key,expected));
+        assertThrows(SecurityException.class,()->tx.execute(s->history.original(issued,UUID.randomUUID(),expected)));
+        var calls=new AtomicInteger();
+        assertThrows(SecurityException.class,()->tx.execute(s->history.original((resource,operation,designation)->{
+            issued.requireRecorded(resource,operation,designation);
+            if (calls.incrementAndGet()==3) throw new SecurityException();
+        },key,expected)));
+        // Even a permissive test issuer cannot substitute other V93 facts for this receipt.
+        HandbackRequestReads.ReceiptAccess scoped=(resource,operation,designation)->current(resource);
+        var ref=expected.request();
+        var station=expected.station();
+        var shipment=expected.shipmentId();
+        var courier=expected.courierId();
+        var items=expected.items();
+        var changed=new ArrayList<>(items);
+        var item=items.getFirst();
+        changed.set(0,new HandbackRequestReads.Item(item.release(),item.attempt(),
+                new Revision(item.history().id(),item.history().version()-1)));
+        for (var wrong:List.of(
+                new HandbackRequestReads.Designation(new Revision(ref.id(),2),station,shipment,courier,items),
+                new HandbackRequestReads.Designation(new Revision(UUID.randomUUID(),1),station,shipment,courier,items),
+                new HandbackRequestReads.Designation(ref,new Revision(station.id(),station.version()+1),shipment,courier,items),
+                new HandbackRequestReads.Designation(ref,new Revision(UUID.randomUUID(),1),shipment,courier,items),
+                new HandbackRequestReads.Designation(ref,station,shipment,courier,List.of(item)),
+                new HandbackRequestReads.Designation(ref,station,shipment,courier,changed)))
+            assertThrows(IllegalStateException.class,()->tx.execute(s->history.original(scoped,key,wrong)));
+        try {
+            assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+                history.original(issued,key,expected);
+                enabled.set(false);
+            }));
+        } finally { enabled.set(true); }
+        assertEquals(expected,tx.execute(s->history.original(issued,key,expected)));
+        assertEquals(1,count("handback_request"));
+        assertEquals(2,count("handback_request_item"));
+        assertEquals(3,count("failed_delivery_disposition"));
     }
 
     private static <T> List<T> concurrent(Callable<T> first,Callable<T> second) throws Exception {
