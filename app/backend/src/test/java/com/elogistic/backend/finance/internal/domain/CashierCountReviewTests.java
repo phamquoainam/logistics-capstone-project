@@ -7,12 +7,12 @@ import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Holder;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Item;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Pending;
 import java.util.Optional;
+import java.util.Set;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-import static com.elogistic.backend.finance.internal.domain.CashierCountReview.compare;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,7 +24,7 @@ class CashierCountReviewTests {
     private final Scope scope = new Scope(request, shift, assignmentRef, station, courier);
     private final Recorded a = receipt(randomUUID(), ref()), b = receipt(randomUUID(), ref());
     private final Outstanding first = new Outstanding(scope, a, 25000, 100000), second = new Outstanding(scope, b, 0, 125000);
-    private final Observed x = new Observed(a.collectionId(), 100000), y = new Observed(b.collectionId(), 125000);
+    private final Observed x = observed(a.collectionId(), 100000), y = observed(b.collectionId(), 125000);
 
     @Test void reversedCountsStillMatchTheExactOutstandingReceipts() {
         var result = compare(active, Instant.EPOCH, scope, cashier, List.of(first, second), List.of(y, x));
@@ -49,7 +49,7 @@ class CashierCountReviewTests {
 
     @Test void identicalBatchTotalsCannotHideAShortageAndAnExcess() {
         var result = compare(active, Instant.EPOCH, scope, cashier, List.of(first, second), List.of(
-                new Observed(x.collectionId(), 91000), new Observed(y.collectionId(), 134000)));
+                observed(x.collectionId(), 91000), observed(y.collectionId(), 134000)));
         assertEquals(result.dueVnd(), result.countedVnd());
         assertEquals(216000, result.allocatableVnd());
         assertEquals(9000, result.outstandingVnd());
@@ -59,12 +59,12 @@ class CashierCountReviewTests {
     }
 
     @Test void zeroCountPreservesDebtAndOverflowsCannotProduceAReview() {
-        var result = compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(new Observed(x.collectionId(), 0)));
+        var result = compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(observed(x.collectionId(), 0)));
         assertEquals(0, result.allocatableVnd());
         assertEquals(100000, result.outstandingVnd());
-        assertThrows(IllegalArgumentException.class, () -> new Observed(x.collectionId(), -1));
+        assertThrows(IllegalArgumentException.class, () -> observed(x.collectionId(), -1));
         assertThrows(ArithmeticException.class, () -> compare(active, Instant.EPOCH, scope, cashier, List.of(first, second),
-                List.of(x, new Observed(y.collectionId(), Long.MAX_VALUE))));
+                List.of(x, observed(y.collectionId(), Long.MAX_VALUE))));
     }
 
     @Test void rejectsMissingExtraRepeatedOrSubstitutedCountsBeforeAllocation() {
@@ -80,7 +80,7 @@ class CashierCountReviewTests {
         for (var duplicate : List.of(receipt(a.original().terms().shipmentId(), ref()),
                 receipt(randomUUID(), a.original().terms().obligation()))) {
             reject(() -> compare(active, Instant.EPOCH, scope, cashier, List.of(first, new Outstanding(scope, duplicate, 0, 125000)),
-                    List.of(x, new Observed(duplicate.collectionId(), 125000))));
+                    List.of(x, observed(duplicate.collectionId(), 125000))));
         }
     }
 
@@ -167,6 +167,47 @@ class CashierCountReviewTests {
         reject(() -> CashierShiftSummary.prepare(active, List.of(first, second), List.of(one, two)));
         reject(() -> CashierShiftSummary.prepare(active, List.of(new Outstanding(scope, a, 25000, 0)), List.of(one)));
         reject(() -> new Counted(ref, cashier, 1, 2, Optional.of(ref())));
+    }
+
+    private static Review compare(CashierShift shift, Instant time, Scope scope, UUID actor,
+                                  List<Outstanding> expected, List<Observed> counts) {
+        // Unit fixture only. A one-unit denomination exercises the exact long boundaries.
+        return CashierCountReview.compare(shift, time, scope, actor, expected, counts, Set.of(1L));
+    }
+
+    private static Observed observed(UUID id, long amount) {
+        return new Observed(id, amount, amount > 0 ? List.of(new NoteCount(1, amount)) : List.of());
+    }
+
+    @Test void denominationBreakdownIsCanonicalAndMatchesExplicitConfirmation() {
+        var large = new NoteCount(50000, 1);
+        var small = new NoteCount(10000, 5);
+        var notes = new java.util.ArrayList<>(List.of(large, small));
+        var count = new Observed(x.collectionId(), 100000, notes);
+        notes.clear();
+        var result = CashierCountReview.compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(count),
+                Set.of(10000L, 50000L));
+        assertEquals(List.of(small, large), result.lines().getFirst().notes());
+        assertEquals(100000, result.countedVnd());
+        assertEquals(count, new Observed(x.collectionId(), 100000, List.of(small, large)));
+        assertThrows(UnsupportedOperationException.class, count.notes()::clear);
+        assertFalse(count.notes().toString().contains("50000"));
+        reject(() -> CashierCountReview.compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(count), Set.of(50000L)));
+        reject(() -> CashierCountReview.compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(count), Set.of()));
+        reject(() -> CashierCountReview.compare(active, Instant.EPOCH, scope, cashier, List.of(first), List.of(count), null));
+    }
+
+    @Test void denominationErrorsCannotBeHiddenByTheSubmittedTotal() {
+        var id = x.collectionId();
+        reject(() -> new Observed(id, 0, null));
+        reject(() -> new Observed(id, 1, List.of()));
+        reject(() -> new Observed(id, 100000, List.of(new NoteCount(50000, 1))));
+        reject(() -> new Observed(id, 100000, List.of(new NoteCount(50000, 1), new NoteCount(50000, 1))));
+        reject(() -> new NoteCount(1000, 0));
+        reject(() -> new NoteCount(-1, 1));
+        assertThrows(ArithmeticException.class, () -> new Observed(id, 0, List.of(new NoteCount(2, Long.MAX_VALUE))));
+        assertThrows(ArithmeticException.class, () -> new Observed(id, 0,
+                List.of(new NoteCount(1, Long.MAX_VALUE), new NoteCount(2, 1))));
     }
 
     private static void reject(Runnable call) { assertThrows(IllegalArgumentException.class, call::run); }

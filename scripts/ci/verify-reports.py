@@ -1141,6 +1141,8 @@ REQUIRED[BASE + 'finance.internal.domain.CashierCountReviewTests'] = [
     'closeKeepsShortageAndExcessAcrossTwoCouriers',
     'closeRequiresExactLockedSetAndOriginalShiftVersion',
     'closeRejectsUnexplainedAmountsAndConflictingReceipts',
+    'denominationBreakdownIsCanonicalAndMatchesExplicitConfirmation',
+    'denominationErrorsCannotBeHiddenByTheSubmittedTotal',
 ]
 
 REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [
