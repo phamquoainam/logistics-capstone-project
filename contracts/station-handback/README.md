@@ -721,3 +721,45 @@ Use the preceding Business sequence with these changes.
 These tests ran the Mobile serialization code in Node with a servlet fixture.
 They leave device login, HTTPS routing, the Station Web flow, service restart
 and shared runtime acceptance open.
+
+## Station pending queue
+
+[BC077-STATION-WEB-1](../../specs/016-returns-reverse-logistics/spec.md#bc077-station-web-1--nhận-lại-kiện-tại-trạm-trong-test-cô-lập)
+is limited to isolated TEST. [Source c68d7b4f](https://github.com/phamquoainam/logistics-capstone-project/commit/c68d7b4f6d3cbad5b924708fcd59e8903961de3f)
+adds V95.10 in test resources after V95.9. Retain the same Runtime entry point
+`dispatch.station_handback_read`. The older reader is private. No new role,
+privilege or table is required. The index orders confirmations by Station,
+version and confirmation ID. This increment registers no bean or HTTP route.
+
+Within the existing Identity transaction, issue the HANDBACK_CONFIRM scope
+for the active receiving Station. Invoke `JdbcStationHandbackQueue.pending`
+with the previous page's cursor or null and a limit from 1 to 20.
+Use `detail` with that Station and the selected Courier confirmation ID.
+Only the current clerk's committed scans appear. Never serialize SQL rows.
+The Java adapter resolves each private request version with Orders and
+requires current undelivered evidence for every designated parcel before
+projecting the response. An unavailable source fails the read. The journal
+repeats the guarded query before commit and rejects a changed snapshot.
+
+### Reproduction and limits
+
+Use the preceding Mobile payload sequence with Orders c85a020d,
+Spring Reporting 2e8fcbfe, Mobile codec 36049746 and Booking 3323aca1.
+Include V95.10 and invoke `StationHandbackCommandPostgresCases.verify`
+with the same authenticated two-parcel cohort. Keep reads in independent
+transactions. Check a single pending confirmation, invalid page size,
+wrong cursor version, extra fields and an unknown confirmation. Verify
+zero scans after rollback, then one and two committed scans. A failed
+final confirmation leaves the row pending. Committing the complete set
+removes it, closes detail and preserves receipt recovery.
+
+- Business, PostgreSQL 18. The SQL checks above passed on V95.10.
+  Log SHA-256 `C68C598C3E45DF3C0E27FD544ACB19BA9E0B0CFA55FC56C4CB66CBCB75079CDD`.
+- Personal, PostgreSQL 18. The same SQL checks plus the typed adapter,
+  Orders evidence and disabling the feature after reading but before commit
+  passed. Log SHA-256 `4C7EE1A34F2C6182A5EB3BD8B8AE2A0C68826B31F70E3CB29A496B5BE5035361`.
+- Both runs recovered the original receipts in fresh JVMs, revoked the
+  temporary grants, denied access after revocation and stopped PostgreSQL.
+  The Business run predates the typed adapter. Multi-page and second-clerk
+  integration, the HTTP endpoints, Web, Android and shared target acceptance
+  remain open. No activation or change to T14.
