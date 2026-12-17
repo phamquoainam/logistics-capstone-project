@@ -6,6 +6,7 @@ import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.ReturnHandoverReads;
 import com.elogistic.backend.orders.api.ReturnHandoverReads.Current;
 import com.elogistic.backend.orders.api.ReturnHandoverReads.Decision;
+import com.elogistic.backend.orders.api.ReturnHandoverReads.DropOff;
 import com.elogistic.backend.orders.api.ReturnHandoverReads.Origin;
 import com.elogistic.backend.orders.api.ReturnHandoverReads.Recipient;
 import java.util.List;
@@ -31,8 +32,12 @@ final class ReturnHandoverReview {
 
     record Observation(Possession presented, Possession locked, Clearance holds,
                        Clearance restrictions, Clearance disputes) {
-        private Item verified() {
+        private Item verified(Origin origin) {
             if (presented == null || !presented.equals(locked))
+                throw new IllegalStateException("RETURN_POSSESSION_CHANGED");
+            // A Pickup origin identifies a request, not a Station. Only compare like identifiers.
+            if (origin instanceof DropOff dropOff && locked.kind() == HolderKind.SITE
+                    && !dropOff.originalStation().id().equals(locked.holderId()))
                 throw new IllegalStateException("RETURN_POSSESSION_CHANGED");
             if (holds != Clearance.CLEAR || restrictions != Clearance.CLEAR || disputes != Clearance.CLEAR)
                 throw new IllegalStateException("RETURN_CLEARANCE_REQUIRED");
@@ -74,7 +79,8 @@ final class ReturnHandoverReview {
             if (!current.decision().equals(actual.original()) || !current.recipient().equals(actual.recipient()))
                 throw new SecurityException("RETURN_HANDOVER_MISMATCH");
 
-            var parcels = actual.observations().stream().map(Observation::verified).map(Item::binding).toList();
+            var origin = current.decision().booking().origin();
+            var parcels = actual.observations().stream().map(row -> row.verified(origin).binding()).toList();
             view.requireExact(resource, actual.point(), actual.recipient().accountId(), parcels);
             evidence.requireUnchanged(resource, actual);
             view.requireCurrent(resource);

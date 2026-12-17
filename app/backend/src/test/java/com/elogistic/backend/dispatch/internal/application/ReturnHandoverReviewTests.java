@@ -166,6 +166,11 @@ class ReturnHandoverReviewTests implements Evidence, ReturnHandoverReads {
             actual = physical(approved, original, List.of(observe(second), new Observation(first, other, CLEAR, CLEAR, CLEAR)));
             assertThrows(IllegalStateException.class, this::verify);
         }
+        // Both observations agree, but one parcel is still held at another site.
+        var elsewhere = new Possession(first.parcel(), HolderKind.SITE, randomUUID(), first.movementId());
+        actual = physical(approved, original, List.of(observe(second), observe(elsewhere)));
+        assertThrows(IllegalStateException.class, this::verify);
+        assertEquals(0, rechecks);
         assertThrows(IllegalArgumentException.class, () -> new Possession(first.parcel(), first.kind(), station, new UUID(0, 0)));
     }
 
