@@ -20,15 +20,56 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class ShipmentNoticePersistencePostgresCases {
     private final PostgreSQLContainer pg;
     public ShipmentNoticePersistencePostgresCases(PostgreSQLContainer pg){this.pg=pg;}
-    private static String snapshot(AdminDashboardPostgresCases f){
+    // Project only the two changes to V62 objects in the reviewed V90 Station Receiving migration:
+    // revoke the exact owner-issued runtime ACL item and pin the invoker tracking trigger's search_path.
+    private static String snapshot(AdminDashboardPostgresCases f, boolean projectStationReceiving){
         return f.jdbc.queryForObject("""
-            SELECT jsonb_build_object('tables',(SELECT jsonb_object_agg(c.oid::text,jsonb_build_array(c.relowner,c.relacl))
+            SELECT jsonb_build_object('tables',(SELECT jsonb_object_agg(c.oid::text,jsonb_build_array(
+                c.relowner, CASE WHEN ? AND c.oid='dispatch.pilot_custody'::regclass THEN
+                    array_remove(c.relacl, makeaclitem(current_user::regrole::oid, c.relowner, 'SELECT,INSERT', false))
+                ELSE c.relacl END))
               FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN
               ('identity','merchant','orders','pricing','warehouse','dispatch','finance','routing','notification') AND c.relkind IN ('r','p')),
-              'functions',(SELECT jsonb_object_agg(p.oid::text,jsonb_build_array(p.proowner,p.proacl,p.prosecdef,p.proconfig))
+              'functions',(SELECT jsonb_object_agg(p.oid::text,jsonb_build_array(p.proowner,p.proacl,p.prosecdef,
+                CASE WHEN ? AND p.oid='orders.require_complete_pilot_tracking()'::regprocedure
+                     THEN ARRAY['search_path=pg_catalog'] ELSE p.proconfig END))
               FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN
               ('identity','merchant','orders','pricing','warehouse','dispatch','finance','routing','notification')))::text
-            """,String.class);
+            """,String.class,projectStationReceiving,projectStationReceiving);
+    }
+    // V90 Station Receiving replaces the runtime table grants with these exact column grants.
+    // No other grantee, grant option or inherited access may expose pickup proof or scan IDs.
+    private static void assertCustodyGrants(AdminDashboardPostgresCases f) {
+        var insert = Set.of("acceptance_id", "parcel_id", "scan_id", "shipment_id",
+                "station_code", "actor_id", "occurred_at");
+        var select = new HashSet<>(insert);
+        select.addAll(Set.of("current_holder_kind", "current_site_code", "current_courier_id",
+                "custody_version", "current_movement_id"));
+        var expected = new TreeSet<String>();
+        insert.forEach(column -> expected.add("INSERT:" + column));
+        select.forEach(column -> expected.add("SELECT:" + column));
+        var direct = f.jdbc.queryForList("""
+                SELECT CASE WHEN a.grantor = c.relowner AND a.grantee = current_user::regrole::oid
+                                 AND NOT a.is_grantable THEN a.privilege_type ELSE 'UNEXPECTED' END
+                       || ':' || col.attname
+                FROM pg_class c JOIN pg_attribute col ON col.attrelid = c.oid
+                CROSS JOIN LATERAL aclexplode(col.attacl) a
+                WHERE c.oid='dispatch.pilot_custody'::regclass AND col.attnum>0 AND NOT col.attisdropped
+                """, String.class);
+        assertEquals(expected, new TreeSet<>(direct));
+        assertEquals(expected.size(), direct.size());
+        assertFalse(f.jdbc.queryForObject("""
+                SELECT has_table_privilege(current_user, 'dispatch.pilot_custody',
+                    'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                """, Boolean.class));
+        var effective = f.jdbc.queryForList("""
+                SELECT p.privilege || ':' || col.attname
+                FROM pg_attribute col
+                CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','REFERENCES']) p(privilege)
+                WHERE col.attrelid='dispatch.pilot_custody'::regclass AND col.attnum>0 AND NOT col.attisdropped
+                  AND has_column_privilege(current_user, col.attrelid, col.attnum, p.privilege)
+                """, String.class);
+        assertEquals(expected, new TreeSet<>(effective));
     }
     private static String facts(AdminDashboardPostgresCases f){
         StringBuilder result=new StringBuilder();
@@ -66,14 +107,22 @@ public final class ShipmentNoticePersistencePostgresCases {
             // Reuse existing genuine domain Booking fixture, not new business row DML.
             // Its provisioned admission is a component fixture, not runtime acceptance.
             f.businessAndPersonalBookingsShareFactsWithoutMerchantMembershipSubstitution();
-            String old=snapshot(f),before=facts(f);
+            boolean stationReceiving = ReviewedMigrationBaseline.VERSIONS.contains("90")
+                    && getClass().getResource("/db/migration/V90__pickup_station_receiving.sql") != null;
+            String old=snapshot(f, stationReceiving),before=facts(f);
             String roles=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class);
             String memberships=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class);
             assertEquals(ReviewedMigrationBaseline.pendingAfter("62"),f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertTrue(f.jdbc.queryForObject("SELECT count(*)>0 AND bool_and(pickup_selection IS NULL AND drop_off_code IS NOT NULL) FROM pricing.pilot_quote",Boolean.class));
             assertEquals(before,facts(f));
-            // Every pre-existing object keeps its exact owner/ACL/security config.
-            assertTrue(f.jdbc.queryForObject("SELECT (?::jsonb->'tables') <@ (?::jsonb->'tables') AND (?::jsonb->'functions') <@ (?::jsonb->'functions')",Boolean.class,old,snapshot(f),old,snapshot(f)));
+            // Compare each old object by OID and exact value. JSON containment alone allows extra ACLs.
+            String current = snapshot(f, false);
+            assertEquals(List.of(), f.jdbc.queryForList("""
+                    SELECT section.key || ':' || obj.key
+                    FROM jsonb_each(?::jsonb) section CROSS JOIN LATERAL jsonb_each(section.value) obj
+                    WHERE (?::jsonb -> section.key -> obj.key) IS DISTINCT FROM obj.value
+                    """, String.class, old, current));
+            if (stationReceiving) assertCustodyGrants(f);
             assertEquals(roles,f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class));
             assertEquals(memberships,f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class));
             for(String permission:List.of("SELECT","INSERT"))assertTrue(f.jdbc.queryForObject("SELECT has_table_privilege(current_user,'notification.shipment_notice',?)",Boolean.class,permission));
