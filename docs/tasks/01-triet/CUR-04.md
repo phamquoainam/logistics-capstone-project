@@ -462,6 +462,29 @@ Không thêm lưu trữ, POST hoặc tự gửi lại.
 - Còn thiếu nguồn mở ca và quyền thật qua HTTPS, nộp và kiểm đếm trên cùng
   lô Android. Không suy trạng thái mở ca từ V96 cũ. Chưa ghi nhận nộp quỹ.
 
+### 7.16. Tra biên nhận khi mất tiêu điểm Android
+
+FIN-02 · LOCAL/TEST SOURCE/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).
+Khi màn hình bị che hoặc ứng dụng chạy nền,
+[CourierCodRecovery](../../../app/frontend/mobile/src/features/delivery/CourierCodRecovery.tsx)
+ẩn số lệnh đang chờ và dừng trước lệnh tra kế tiếp. Nút cũ không được
+dùng lại. Khi trở về, chỉ đọc danh sách đã mã hóa trên máy sau khi yêu cầu
+đang xử lý đã kết thúc. Nếu biên nhận đầu khớp trong lúc bị che, chỉ lệnh
+còn lại được đưa ra để Courier chủ động tra. Không tự thu lại hoặc gửi lại.
+
+[Kiểm tra Mobile](../../../app/frontend/mobile/__tests__/CourierCodCollection.test.tsx)
+tái hiện hai lỗi khi mất tiêu điểm và một lỗi khi phản hồi về muộn.
+Trước sửa, lượt đối chiếu tiếp tục gọi hai lần dù màn hình đã bị che.
+Sau sửa, chỉ gọi một lần và giữ nguyên lệnh chưa xác minh.
+Typecheck và ESLint đạt. Jest 523/523, gồm bốn ca mới. SHA-256 log
+`11C28741AB82E7F1FE7305562A2A9549A71D75B08510C99F65C1A14B5097B2AC`.
+Còn cần APK và HTTPS thật. Không thay đổi định dạng lưu trữ hay quyền.
+
+[FIN-03 với nguồn 558a40b1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7805646988)
+đạt 28/28 ca Java gồm kiểm qua Mobile với ca đã mở v5 và phân công v3.
+Đây là bằng chứng ở tầng nghiệp vụ. Còn thiếu cấp quyền thực, nộp và kiểm
+đếm trên cùng khoản thu.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

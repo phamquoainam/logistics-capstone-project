@@ -959,6 +959,69 @@ describe('online collection with device-bound receipt recovery', () => {
     expect(ui.queryByText(/biên nhận thu hộ/)).toBeNull();
   });
 
+  async function pendingStation(two = false) {
+    const listeners = jest.mocked(AppState.addEventListener);
+    listeners.mockClear();
+    const fixture = mobileCod(courierCodJournal);
+    const { service, lookup, snapshot } = fixture;
+    await courierCodJournal.reserve(owner, lookup.original.request);
+    if (two) await courierCodJournal.reserve(owner, { ...wire().submit(id(71)).request, shipmentId: id(72) });
+    const ui = await render(<CourierCodRecovery courierId={courierId} station={snapshot.sites[0]} service={service} />);
+    const action = { name: 'Đối chiếu biên nhận tại Destination' };
+    const previous = (await ui.findByRole('button', action)).props.onClick;
+    const event = (type: 'blur' | 'focus' | 'change') => listeners.mock.calls.find(([name]) => name === type)?.[1];
+    return { ...fixture, event, ui, previous, action };
+  }
+
+  it('retires a receipt button across an active-background-active cycle', async () => {
+    const { previous, event, ui, fetchImpl, action } = await pendingStation();
+    await act(() => { event('change')!('background'); event('change')!('active'); });
+    await ui.findByRole('button', action);
+    await act(() => previous());
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await courierCodJournal.pending(owner)).toHaveLength(1);
+    await fireEvent.press(ui.getByRole('button', action));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires focus as well as foreground before a Station receipt check', async () => {
+    const { previous, event, ui, fetchImpl, action } = await pendingStation();
+    await act(() => { event('blur')?.('active'); event('change')!('active'); });
+    expect(ui.queryByText(/lệnh chưa rõ kết quả/)).toBeNull();
+    await act(() => { event('focus')?.('active'); });
+    await ui.findByRole('button', action);
+    await act(() => previous());
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await courierCodJournal.pending(owner)).toHaveLength(1);
+  });
+
+  it('stops a receipt batch at Android blur and never resumes the second lookup on focus', async () => {
+    const { event, ui, fetchImpl, action, response } = await pendingStation(true);
+    fetchImpl.mockImplementationOnce(async () => { event('blur')?.('active'); return response(); });
+    await fireEvent.press(ui.getByRole('button', action));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(ui.queryByText(/biên nhận/)).toBeNull();
+    await act(() => { event('focus')?.('active'); });
+    expect(await ui.findByText(/Còn 1 lệnh chưa rõ kết quả/)).toBeOnTheScreen();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect((await courierCodJournal.pending(owner))[0].shipmentId).toBe(id(72));
+  });
+
+  it('reopens the local list after a late match without offering a duplicate lookup', async () => {
+    const { event, ui, fetchImpl, action, response } = await pendingStation(true);
+    let finish!: (receipt: Response) => void;
+    const late = new Promise<Response>(resolve => { finish = resolve; });
+    fetchImpl.mockImplementationOnce(() => late);
+    await fireEvent.press(ui.getByRole('button', action));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await act(() => { event('blur')!('active'); event('focus')!('active'); });
+    expect(ui.queryByRole('button', action)).toBeNull();
+    await act(async () => { finish(response()); await late; });
+    expect(await ui.findByText(/Còn 1 lệnh chưa rõ kết quả/)).toBeOnTheScreen();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await courierCodJournal.pending(owner)).toHaveLength(1);
+  });
+
   it('keeps an unknown command and reloads local state without a second network request', async () => {
     const { service, lookup, fetchImpl, snapshot, response } = mobileCod(courierCodJournal);
     await courierCodJournal.reserve(owner, lookup.original.request);
