@@ -653,6 +653,36 @@ Camera và HTTP dùng mô phỏng. Còn kiểm APK qua HTTPS, ảnh quét sạch
 và biên nhận thu đúng lô theo [điểm nối của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7811252711)
 và [cấu hình của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7811285018).
 
+### 7.22. APK thử nghiệm thu hộ cả đơn
+
+17/12 · FIN-02 LOCAL/TEST · [Bàn giao APK trên PR220](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7812903073).
+
+Bản ghép riêng dùng 1b31002d, [diff 09 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7812004624),
+phần Mobile cần thiết từ PR144 `65b88d72` và bộ kiểm sau Station Release.
+Commit TEST cục bộ `80d8c4ee9ea15160d609f3ec9b6fbcbf0589647c`,
+cây Git `29cfaf7a3e1d081c9cc4e606b7b62dcdf7f4d2fb`.
+[Bộ kiểm và JAR](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7812165393)
+đạt 75/75 JUnit và 5/5 ca Python kiểm điều khiển, chưa dùng thiết bị.
+
+Gradle tạo được APK debug x86_64. SHA-256 của APK là
+`27d30ba6a2627352ae0d10cfb8cec6b4b595523d330c22f7bfbb59e4d27051c5`.
+Chữ ký v2 hợp lệ. Đã kiểm quyền camera, CameraX, ZXing, Expo Camera
+và chứng thư TEST trong APK. Cấu hình PREPARED khớp mã nguồn, helper
+và JAR. Bước kiểm READY từ chối đúng vì chưa có phiên.
+
+Expo Dev Client cần Metro từ cùng mã nguồn. Bản kiểm riêng bật
+`EXPO_PUBLIC_COURIER_COLLECTION_MODE` và `EXPO_PUBLIC_COURIER_COD_RECEIPTS`
+bằng `1`, dùng địa chỉ từ cấu hình TEST. Đã kiểm nút mở kiện kế,
+xác nhận cả đơn và nhánh tra `/cod/receipt` trong bundle debug.
+Hermes biên dịch thành công, SHA-256 của bytecode kiểm riêng là
+`b9c718eea1e75c48f7940804762891237f890a78ca5421d9cde0f52503a60a29`.
+APK không chứa bytecode này.
+
+Còn chờ lượt Android sau Pickup và kiểm lại CI, quyền, hạn chứng thư.
+Trên cùng lô Business cần đối chiếu Release, hai ảnh camera CLEAN,
+một lần thu cho cả đơn, Tracking và Notice. Kiểm riêng mất phản hồi
+bằng lệnh gốc, không tự thu lại. Chưa nghiệm thu FIN-02 trên thiết bị.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
