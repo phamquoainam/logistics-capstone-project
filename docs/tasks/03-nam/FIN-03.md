@@ -93,7 +93,8 @@ Mobile Remittance có tổng phải nộp, list khoản và nút gửi đề ngh
 
 ## 5. Backend & API
 
-Courier dùng [kiểm ca, đề nghị nộp](../../../specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-submission-http)
+Courier dùng [chọn ca và khoản thu](../../../specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-selection-http),
+[kiểm ca, đề nghị nộp](../../../specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-submission-http)
 và [tra biên nhận](../../../specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-history-http) trong SOURCE/TEST cô lập.
 Xác minh riêng quyền nộp khi gửi trùng và quyền đọc khi khôi phục sau đóng ca.
 

@@ -6,6 +6,10 @@ import com.elogistic.backend.finance.api.CourierRemittanceHistory;
 import com.elogistic.backend.finance.api.CourierRemittanceHistory.*;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.api.CourierRemittanceSubmissions;
+import com.elogistic.backend.finance.api.CourierRemittanceSelections;
+import com.elogistic.backend.finance.api.CourierRemittanceSelections.Choice;
+import com.elogistic.backend.finance.api.CourierRemittanceSelections.OpenShift;
+import com.elogistic.backend.finance.api.CourierRemittanceSelections.Page;
 import com.elogistic.backend.finance.api.CourierRemittanceSubmissions.Amount;
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
@@ -103,7 +107,7 @@ class CourierRemittanceReceiptHttpTests {
         assertEquals(status, result.getStatus());
         assertEquals("no-store", result.getHeader("Cache-Control"));
         var value = result.getContentAsString();
-        if (status != 200 || !url.equals(root + "/review")) {
+        if (status != 200 || !url.equals(root + "/review") && !url.equals(root + "/selection")) {
             assertFalse(value.contains(shift.toString()));
             assertFalse(value.contains(desk.toString()));
         }
@@ -326,6 +330,98 @@ class CourierRemittanceReceiptHttpTests {
         }
         env.withProperty("identity.courier-native.environment", "LOCAL");
         assertThrows(IllegalStateException.class, this::commands);
+    }
+
+    private final String selectPath = root + "/selection";
+    private final String browse = "{\"shift\":null,\"after\":null}";
+    private final String chosen = browse.replace("\"shift\":null",
+            "\"shift\":" + body.substring(0, body.indexOf(",\n")) + "}");
+    private final Choice choice = new Choice(new Reference(shift, 2), new Reference(desk, 1));
+    private final OpenShift open = new OpenShift(choice, now, now.plusSeconds(600));
+
+    private MockMvc picker(CourierRemittanceSelections source) {
+        expectedAction = RemittanceStations.Action.SUBMIT;
+        return standaloneSetup(new CourierRemittanceSelectionHttp(requests, workflow, source, env)).build();
+    }
+
+    @Test void selectionSeparatesShiftDiscoveryFromOwnedItemsAndPreservesCursor() throws Exception {
+        var ids = java.util.stream.Stream.generate(UUID::randomUUID).limit(25).toList();
+        var mvc = picker((access, who, target, selected, after) -> {
+            RemittanceAccess.Action.SUBMIT.requireScope(resource, access, who, target);
+            if (selected.isEmpty()) return new Page(List.of(open), List.of(), Optional.empty());
+            assertEquals(choice, selected.get());
+            if (after.isEmpty()) return new Page(List.of(open), ids, Optional.of(ids.getLast()));
+            assertEquals(ids.getLast(), after.get());
+            return new Page(List.of(open), List.of(item), Optional.empty());
+        });
+        var json = JsonMapper.builder().build();
+        var list = json.readTree(send(mvc, selectPath, browse, 200));
+        assertEquals(Set.of("shifts", "collectionIds", "next"), list.propertyNames());
+        assertTrue(list.get("collectionIds").isEmpty() && list.get("next").isNull());
+        var offered = list.get("shifts").get(0);
+        assertEquals(Set.of("shiftId","shiftVersion","shiftAssignmentId","shiftAssignmentVersion","startsAt","endsAt"),
+                offered.propertyNames());
+        assertEquals(now.toString(), offered.get("startsAt").asString());
+        assertEquals(now.plusSeconds(600).toString(), offered.get("endsAt").asString());
+        assertEquals(shift.toString(), offered.get("shiftId").asString());
+        assertEquals(desk.toString(), offered.get("shiftAssignmentId").asString());
+        assertEquals(Set.of("SITE_READ","COD_REMITTANCE_READ","COD_REMITTANCE_SUBMIT"), required);
+        var first = json.readTree(send(mvc, selectPath, chosen, 200));
+        assertEquals(25, first.get("collectionIds").size());
+        assertEquals(ids.getLast().toString(), first.get("next").asString());
+        var more = chosen.replace("null", "\"" + ids.getLast() + "\"");
+        var last = json.readTree(send(mvc, selectPath, more, 200));
+        assertTrue(last.get("next").isNull());
+        assertEquals(item.toString(), last.get("collectionIds").get(0).asString());
+        denied = "COD_REMITTANCE_SUBMIT";
+        send(mvc, selectPath, more, 403);
+        denied = null;
+        late = true;
+        send(mvc, selectPath, chosen, 403);
+    }
+
+    @Test void selectionRejectsForgedFieldsInvalidCursorAndForeignPage() throws Exception {
+        var mvc = picker((access, who, station, selected, after) -> {
+            calls++;
+            return new Page(List.of(), List.of(), Optional.empty());
+        });
+        send(mvc, selectPath + "?courierId=x", browse, 400);
+        send(mvc, selectPath, browse, 400, key.toString());
+        for (var bad : List.of("{}", browse+browse, body, chosen.replace(":2,", ":0,"),
+                chosen.replace("\"shiftId\"", "\"cashierOpened\":true,\"shiftId\""),
+                browse.replace("null}", "\"bad\"}"), "{\"courierId\":1," + browse.substring(1)))
+            send(mvc, selectPath, bad, 400);
+        assertEquals(0, calls);
+        send(mvc, selectPath, browse, 200);
+        send(mvc, selectPath, chosen, 503);
+        for (var page : List.of(new Page(List.of(open), List.of(item), Optional.empty()),
+                new Page(List.of(open,open), List.of(), Optional.empty()),
+                new Page(List.of(open), List.of(), Optional.of(item))))
+            send(picker((a,b,c,d,e) -> page), selectPath, browse, 503);
+        send(picker((a,b,c,d,e) -> new Page(List.of(open), List.of(item,item), Optional.empty())),
+                selectPath, chosen, 503);
+        send(picker((a,b,c,d,e) -> new Page(List.of(open), List.of(item), Optional.empty())),
+                selectPath, chosen.replace(":2,", ":3,"), 503);
+    }
+
+    @Test void selectionRequiresSeparateExplicitOptInInTestOnly() {
+        for (int mask = 0; mask < 9; mask++) {
+            try (var ctx = new AnnotationConfigApplicationContext()) {
+                env.setActiveProfiles("customer", "identity", "postgres", "test");
+                if (mask == 8) env.addActiveProfile("production");
+                int flags = mask == 8 ? 7 : mask;
+                env.withProperty("shipping.pilot.courier-remittance-history-enabled", String.valueOf((flags & 1) != 0));
+                env.withProperty("shipping.pilot.courier-remittance-submission-enabled", String.valueOf((flags & 2) != 0));
+                env.withProperty("shipping.pilot.courier-remittance-selection-enabled", String.valueOf((flags & 4) != 0));
+                ctx.setEnvironment(env);
+                ctx.registerBean("courierRequests", StaffRequestContext.class, () -> requests);
+                ctx.registerBean(RemittanceWorkflow.class, () -> workflow);
+                ctx.registerBean(CourierRemittanceSelections.class, () -> (a,b,c,d,e) -> fail());
+                ctx.register(CourierRemittanceSelectionHttp.class);
+                ctx.refresh();
+                assertEquals(mask == 7 ? 1 : 0, ctx.getBeansOfType(CourierRemittanceSelectionHttp.class).size());
+            }
+        }
     }
 
     @Test void endpointRequiresIsolatedExplicitOptIn() {

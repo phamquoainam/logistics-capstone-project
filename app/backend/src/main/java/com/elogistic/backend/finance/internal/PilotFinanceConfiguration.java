@@ -49,6 +49,21 @@ public class PilotFinanceConfiguration {
                 source, orders, "TEST", env.getRequiredProperty("shipping.pilot.cashier-denomination-policy"));
     }
 
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = {"shipping.pilot.courier-remittance-history-enabled",
+            "shipping.pilot.courier-remittance-submission-enabled", "shipping.pilot.courier-remittance-selection-enabled"},
+            havingValue = "true")
+    com.elogistic.backend.finance.api.CourierRemittanceSelections courierRemittanceSelections(
+            DataSource source, com.elogistic.backend.finance.api.CourierRemittanceSubmissions submissions,
+            Environment env) {
+        if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("REMITTANCE_SELECTION_UNAVAILABLE");
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcCourierRemittanceSelections(
+                source, "TEST", submissions);
+    }
+
     @Bean com.elogistic.backend.finance.api.BusinessObligations businessObligations(DataSource source,Environment env,@Qualifier("identityHttpClock")Clock clock){boolean enabled=Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));return new com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessObligations(source,clock,enabled);}
     @Bean PilotObligations pilotObligations(DataSource source,Environment env,@Qualifier("identityHttpClock")Clock clock){boolean enabled=Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));return new JdbcPilotObligations(source,clock,enabled);}
 

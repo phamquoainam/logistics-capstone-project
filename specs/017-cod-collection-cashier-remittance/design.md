@@ -609,6 +609,58 @@ trên cùng DataSource. Gọi ngoài giao dịch, action cố định `COURIER_H
 Kiểm `SITE_READ` và `COD_REMITTANCE_READ` đúng trạm đến commit. Không lấy
 quyền từ HTTP verb. Cờ lịch sử đứng riêng chỉ cho phép tra cứu.
 
+<a id="fin03-courier-selection-http"></a>
+
+**[FIN03-COURIER-SELECTION-HTTP-1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7813540283) · tìm lại ca và khoản chưa nộp**
+
+Sau đăng nhập, lấy trạm ứng viên từ `GET /api/v1/courier/sites`. Người dùng chọn
+Station. Không lấy trạm giao hoặc quyền đọc site làm căn cứ nộp tiền. Trong
+SOURCE/TEST cô lập, bật thêm `shipping.pilot.courier-remittance-selection-enabled=true`
+trên [cấu hình nộp](#fin03-courier-submission-http). Cả ba cờ mặc định tắt.
+[POST /api/v1/courier/sites/{stationId}/remittances/selection](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierRemittanceSelectionHttp.java)
+chỉ đọc, yêu cầu `SUBMIT` hiện hành tại trạm, cùng bảo vệ Native HTTPS, giới hạn,
+`no-store` và bảng lỗi như `/review`. Không gửi query hoặc `Idempotency-Key`.
+
+- Đọc ca với `{"shift":null,"after":null}`. Ví dụ phản hồi khi có một ca mở.
+
+```json
+{
+  "shifts":[{
+    "shiftId":"10000000-0000-4000-8000-000000000001","shiftVersion":2,
+    "shiftAssignmentId":"10000000-0000-4000-8000-000000000002","shiftAssignmentVersion":1,
+    "startsAt":"2026-12-17T01:00:00Z","endsAt":"2026-12-17T09:00:00Z"
+  }],
+  "collectionIds":[], "next":null
+}
+```
+
+- Nếu không có ca, cả hai danh sách rỗng. Hiển thị thời gian ca và mã tham chiếu
+  để chọn rõ, kể cả khi nhiều ca có cùng khung giờ. Không suy ra ca duy nhất từ
+  trang đầu. Sau khi chọn, gửi cùng POST với đúng bốn trường định danh và phiên bản.
+
+```json
+{
+  "shift":{
+    "shiftId":"10000000-0000-4000-8000-000000000001","shiftVersion":2,
+    "shiftAssignmentId":"10000000-0000-4000-8000-000000000002","shiftAssignmentVersion":1
+  },
+  "after":null
+}
+```
+
+Phản hồi giữ đúng ca đã chọn trong `shifts`, `collectionIds` chỉ chứa mã các khoản
+thu của Courier trong phiên chưa có đề nghị nộp. [Finance](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcCourierRemittanceSelections.java)
+kiểm ca OPEN theo giờ máy chủ trong khoảng [bắt đầu, kết thúc), phiên bản mới nhất,
+rồi dùng lại nguồn kiểm tra của `/review` cho các khoản V91. Không trả tiền,
+khóa gốc, danh tính Cashier, Merchant hoặc POD. Khoản đã khai kể cả đang chờ đếm
+hay có chênh lệch không được đề nghị nộp lần đầu lần nữa.
+
+Mỗi trang có tối đa 25 ca hoặc 25 khoản. Nếu còn trang, `next` là UUID cuối của
+trang hiện tại dùng cho `after` ở cùng bước, trạm, ca và phiên. Nếu không còn
+trang, `next` là null. Đổi ngữ cảnh hoặc nguồn không còn hợp lệ thì bỏ trang cũ,
+kiểm lại từ đầu. Con trỏ chỉ định vị trong tập được phép đọc. Không dùng danh sách
+này thay cho chứng từ lệnh đã gửi. Chọn khoản rồi gọi `/review` để kiểm tra lại.
+
 <a id="fin03-courier-submission-http"></a>
 
 **[FIN03-COURIER-SUBMISSION-HTTP-1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7813151320) · kiểm tra ca và đề nghị nộp v1**
@@ -618,8 +670,9 @@ Native HTTPS, JSON, giới hạn, bảo mật, `no-store` và bảng lỗi của
 [tra cứu](#fin03-courier-history-http). Mỗi lần kiểm tra và mỗi lệnh nộp dùng
 giao dịch mới qua `RemittanceWorkflow.courier` với `SUBMIT`. Giữ cả ba quyền
 `SITE_READ`, `COD_REMITTANCE_READ`, `COD_REMITTANCE_SUBMIT` tại đúng Station
-đến commit, kể cả khi gửi trùng. Không liệt kê ca hoặc khoản thu. Nếu thiếu
-đầu vào gốc đã xác minh thì dừng để đối chiếu.
+đến commit, kể cả khi gửi trùng. Nếu thiếu đầu vào cho đề nghị mới, dùng
+[/selection](#fin03-courier-selection-http) khi được bật. Nếu thiếu lệnh gốc
+sau khi gửi, dừng để đối chiếu.
 
 1. POST `/review` chỉ đọc, không gửi `Idempotency-Key`. Ví dụ yêu cầu và kết quả 200
    cho ca đã mở khi có đủ quyền và nguồn. Ghép các khoản theo ID, không theo thứ tự.

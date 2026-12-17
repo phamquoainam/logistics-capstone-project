@@ -1,6 +1,8 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CashierRemittanceReads;
+import com.elogistic.backend.finance.api.CourierRemittanceSelections;
+import com.elogistic.backend.finance.api.CourierRemittanceSelections.Choice;
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary;
@@ -165,6 +167,35 @@ public final class ShiftLifecyclePostgresCases {
         }));
         revoked.set(false);
         var before = opened.shift();
+        var finder = new JdbcCourierRemittanceSelections(source, "TEST", new JdbcCourierRemittanceSubmissions(
+                source, (proof, owner, shipment, attempt, obligation) -> fail("Unexpected delivery lookup"),
+                "TEST", "SIMULATED_VND_1"));
+        var lost = new AtomicBoolean();
+        RemittanceAccess submitAccess = (resource, audience, actor, station, permission) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source), resource);
+            if (lost.get() || !site.equals(station) || !courier.equals(actor)
+                    || audience != RemittanceAccess.Audience.COURIER) throw new SecurityException();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (lost.get()) throw new SecurityException();
+                }
+            });
+        };
+        var oldChoice = new Choice(before.shift(), before.assignment());
+        var firstPage = preview.execute(s -> finder.select(submitAccess, courier, site, Optional.empty(), Optional.empty()));
+        assertEquals(List.of(oldChoice), firstPage.shifts().stream().map(row -> row.choice()).toList());
+        assertTrue(firstPage.collectionIds().isEmpty());
+        assertThrows(SecurityException.class, () -> preview.executeWithoutResult(s -> {
+            finder.select(submitAccess, courier, site, Optional.empty(), Optional.empty());
+            lost.set(true);
+        }));
+        assertThrows(SecurityException.class, () -> preview.execute(s ->
+                finder.select(submitAccess, courier, site, Optional.of(oldChoice), Optional.empty())));
+        lost.set(false);
+        assertThrows(SecurityException.class, () -> preview.execute(s ->
+                finder.select(submitAccess, courier, randomUUID(), Optional.empty(), Optional.empty())));
+        assertThrows(IllegalStateException.class, () -> preview.execute(s ->
+                finder.select(submitAccess, courier, site, Optional.empty(), Optional.of(randomUUID()))));
         var replace = new Proof(source, Action.REASSIGN, site, manager, second, List.of(manager), revoked);
         assertThrows(IllegalStateException.class, () -> tx.execute(s -> shifts.reassign(replace, manager, site, second,
                 randomUUID(), assigned.shift(), assigned.assignment(), "STAFF_CHANGE")));
@@ -174,6 +205,10 @@ public final class ShiftLifecyclePostgresCases {
         var changed = tx.execute(s -> shifts.reassign(replace, manager, site, second, changeKey,
                 before.shift(), before.assignment(), "STAFF_CHANGE"));
         var next = changed.shift();
+        assertTrue(preview.execute(s -> finder.select(submitAccess, courier, site, Optional.empty(), Optional.empty()))
+                .shifts().isEmpty());
+        assertThrows(IllegalStateException.class, () -> preview.execute(s ->
+                finder.select(submitAccess, courier, site, Optional.of(oldChoice), Optional.empty())));
         assertEquals(changed, preview.execute(s -> shifts.recoverReassignment(replace, manager, site, second,
                 changeKey, before.shift(), before.assignment(), "STAFF_CHANGE")));
         assertThrows(IllegalStateException.class, () -> preview.execute(s -> shifts.recoverReassignment(replace,
@@ -218,7 +253,30 @@ public final class ShiftLifecyclePostgresCases {
                 changeKey, before.shift(), before.assignment(), "STAFF_CHANGE")));
         assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM finance.cod_cashier_shift_revision WHERE station_id=?",
                 Integer.class, site));
+        assertThrows(IllegalStateException.class, () -> preview.execute(s ->
+                finder.select(submitAccess, courier, site, Optional.of(oldChoice), Optional.empty())));
         verifyCounting(source, tx, jdbc, shifts, current, manager, courier, collection);
+        // Multiple eligible desks must be offered explicitly, never merged or silently reduced to the first.
+        var expected = new java.util.HashSet<Choice>();
+        for (int index = 0; index <= CourierRemittanceSelections.PAGE_SIZE; index++) {
+            var cashier = randomUUID();
+            var authorized = new Proof(source, Action.ASSIGN, site, manager, cashier, List.of(), revoked);
+            var plan = tx.execute(s -> shifts.assign(authorized, manager, site, cashier, randomUUID(), start, end)).shift();
+            var opening = new Proof(source, Action.OPEN, site, cashier, cashier, List.of(manager), revoked);
+            var ready = tx.execute(s -> shifts.open(opening, cashier, site, randomUUID(), plan.shift(), plan.assignment())).shift();
+            assertTrue(expected.add(new Choice(ready.shift(), ready.assignment())));
+        }
+        var page = preview.execute(s -> finder.select(submitAccess, courier, site, Optional.empty(), Optional.empty()));
+        assertEquals(CourierRemittanceSelections.PAGE_SIZE, page.shifts().size());
+        assertEquals(page.shifts().getLast().choice().shift().id(), page.next().orElseThrow());
+        var rest = preview.execute(s -> finder.select(submitAccess, courier, site, Optional.empty(), page.next()));
+        assertTrue(rest.next().isEmpty());
+        assertTrue(page.collectionIds().isEmpty() && rest.collectionIds().isEmpty());
+        var seen = new java.util.HashSet<Choice>();
+        for (var chunk : List.of(page, rest))
+            for (var row : chunk.shifts()) assertTrue(seen.add(row.choice()));
+        assertEquals(expected, seen);
+        assertEquals(1, rest.shifts().size());
     }
 
     private static void verifyCounting(DataSource source, TransactionTemplate tx, JdbcTemplate jdbc,

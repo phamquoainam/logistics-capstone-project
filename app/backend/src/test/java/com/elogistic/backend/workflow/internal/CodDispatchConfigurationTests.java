@@ -64,6 +64,48 @@ class CodDispatchConfigurationTests {
             .withProperty(PREFIX + "cod-policy-until", UNTIL.toString());
     }
 
+    @Test void remittanceRequiresTestHostAndVerifiedOrdersSource() {
+        for (var mode : java.util.List.of("missing-source", "missing-policy", "enabled"))
+            new CodDispatchConfigurationTests().verifyRemittanceHost(mode);
+    }
+
+    private void verifyRemittanceHost(String mode) {
+        try (var ctx = setup()) {
+            enable();
+            env.addActiveProfile("postgres");
+            env.addActiveProfile("test");
+            env.withProperty(PREFIX + "courier-remittance-history-enabled", "true")
+                    .withProperty(PREFIX + "courier-remittance-submission-enabled", "true")
+                    .withProperty(PREFIX + "courier-remittance-selection-enabled", "true")
+                    .withProperty(PREFIX + "courier-pod-evidence-policy-reference", "M4-COURIER-POD-LOCAL-20261206")
+                    .withProperty(PREFIX + "courier-pod-evidence-policy-version", "1")
+                    .withProperty("identity.courier-native.enabled", "true")
+                    .withProperty("identity.courier-native.environment", "TEST");
+            if (!mode.equals("missing-source")) env.withProperty(PREFIX + "delivery-completed-source-enabled", "true");
+            if (!mode.equals("missing-policy")) env.withProperty(PREFIX + "cashier-denomination-policy", "SIMULATED_VND_1");
+            ctx.registerBean("courierRequests", com.elogistic.backend.identity.api.staff.StaffRequestContext.class,
+                    () -> mock(com.elogistic.backend.identity.api.staff.StaffRequestContext.class));
+            ctx.registerBean(RemittanceWorkflow.class, () -> mock(RemittanceWorkflow.class));
+            ctx.register(com.elogistic.backend.orders.internal.CourierDeliveryCompletionConfiguration.class,
+                    com.elogistic.backend.workflow.internal.web.CourierRemittanceReceiptHttp.class,
+                    com.elogistic.backend.workflow.internal.web.CourierRemittanceSubmissionHttp.class,
+                    com.elogistic.backend.workflow.internal.web.CourierRemittanceSelectionHttp.class);
+            if (!mode.equals("enabled")) {
+                assertThrows(BeansException.class, () -> start(ctx), mode);
+                verifyNoInteractions(db);
+                return;
+            }
+            start(ctx);
+            assertNotNull(ctx.getBean(com.elogistic.backend.finance.api.CourierRemittanceSelections.class));
+            assertNotNull(ctx.getBean(com.elogistic.backend.finance.api.CourierRemittanceSubmissions.class));
+            assertNotNull(ctx.getBean(com.elogistic.backend.finance.api.CourierRemittanceHistory.class));
+            assertNotNull(ctx.getBean(com.elogistic.backend.workflow.internal.web.CourierRemittanceSelectionHttp.class));
+            assertNotNull(ctx.getBean(com.elogistic.backend.workflow.internal.web.CourierRemittanceSubmissionHttp.class));
+            assertNotNull(ctx.getBean(com.elogistic.backend.workflow.internal.web.CourierRemittanceReceiptHttp.class));
+        }
+        verifyNoInteractions(db);
+    }
+
     @Test void defaultOffKeepsLegacyConsumers() {
         try (var ctx = setup()) {
             start(ctx);

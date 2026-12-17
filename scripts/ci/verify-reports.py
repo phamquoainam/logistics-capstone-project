@@ -1225,6 +1225,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
 REQUIRED[BASE + 'workflow.internal.CodDispatchConfigurationTests'] = [
     'collectionRequiresIndependentOptInCurrentPolicyAndAllIssuers',
     'receiptLookupRequiresPostgresIndependentFlagAndStationAuthority',
+    'remittanceRequiresTestHostAndVerifiedOrdersSource',
     'defaultOffKeepsLegacyConsumers',
     'bindsOneProducerToThreeConsumersWithoutOpeningDatabase',
     'rejectsWrongEnvironmentDisabledSourceAndInvalidPolicy',
@@ -2184,6 +2185,9 @@ REQUIRED[BASE + 'workflow.internal.web.CourierRemittanceReceiptHttpTests'] = [
     'submitAdmissionProtectsPreviewAndReplayEvenWithOriginalKey',
     'incompleteForeignOrUnsafePreviewIsNeverDisclosed',
     'submissionRequiresBothFlagsAndIsolatedNativeProfile',
+    'selectionSeparatesShiftDiscoveryFromOwnedItemsAndPreservesCursor',
+    'selectionRejectsForgedFieldsInvalidCursorAndForeignPage',
+    'selectionRequiresSeparateExplicitOptInInTestOnly',
 ]
 REQUIRED[BASE + 'workflow.internal.web.CourierCodSubmissionTests'] = [
     'merchantCanProposeOnlyAnIntegralAmountAtQuotation',
