@@ -273,6 +273,43 @@ biên nhận thật sau xác nhận Courier, quét đúng tập và Station đ�
 mới chuyển custody, đồng bộ inventory và audit nguyên tử. [T14](../016-returns-reverse-logistics/design.md#t14-orders)
 dùng đích gửi gốc ở bước khác. Policy chưa cấp quyền ghi, schema hoặc IAM.
 
+<a id="orders-failed-delivery-v93"></a>
+**BC-074 và BC-077 · Lịch sử giao thất bại và chỉ định trả trạm.** Ngày 17/12/2026
+Nam duyệt [V93](../../app/backend/src/test/resources/failed-delivery-migration/V93__orders_failed_delivery_and_handback.sql)
+riêng cho PostgreSQL SOURCE/TEST cô lập. Chỉ test cấu hình Flyway với cả
+`classpath:db/migration` và `classpath:failed-delivery-migration`. Không thêm vào
+classpath runtime, không sửa V74, không tạo quyền ghi API, không cài lên target chung.
+Runtime hiện hữu chỉ SELECT/INSERT trên năm bảng mới. Guard INVOKER bảo vệ
+dữ liệu và ràng buộc liên kết. Quyền INSERT không thay cho bằng chứng do
+workflow cấp.
+
+- Ghép [JdbcFailedDelivery](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcFailedDelivery.java)
+  với [FailedDeliveryCommands](../../app/backend/src/main/java/com/elogistic/backend/orders/api/FailedDeliveryCommands.java),
+  `FailedDeliveryReads` và `HandbackRequestReads` trong cùng giao dịch READ COMMITTED,
+  cùng thread, DataSource, ConnectionHolder và connection. Chỉ ghép vào quy trình
+  mới Personal/Business non-COD đủ điều kiện. Bên cấp kiểm quyền, scope, policy,
+  phân công, lineage và holder đến commit. Không tin xác nhận từ client.
+- `StationDeliveryReleaseCommands` khởi tạo `failed_delivery_source` phiên bản 1
+  cho từng kiện đúng lúc xác nhận hai phía sinh movement mới. Mọi ghi nhận phải
+  rollback cùng Release. Không khởi tạo từ replay, GET hoặc cohort cũ.
+- `confirm` ghi `failed_delivery_attempt` theo kiện, bản gốc và bằng chứng có
+  cấu trúc. Máy chủ xác minh phân loại và ghi giờ. `recover` chỉ đọc theo khóa
+  gốc, đúng Courier và toàn bộ nội dung sau kiểm tra quyền. Sai nội dung thì
+  xung đột. Không coi mất phản hồi là được ghi lần mới.
+- Lịch sử từng kiện tăng một sau mỗi lần thất bại và mỗi quyết định.
+  `failed_delivery_disposition` khóa duy nhất một quyết định cho mỗi lần thất bại.
+  Giao lại cần phân công mới, cùng Courier và movement, đủ điều kiện trước
+  24 giờ. Không dùng phân công đã thất bại cho POD thành công.
+- Đối với trả trạm, Workflow gọi `HandbackStations.with` trước khóa holder.
+  Trong callback, `request` nhận danh sách `Expected` gồm Release, attempt và
+  lịch sử trước lệnh. Đọc trạm từ phân công và xác minh Network đúng một lần.
+  Lưu `handback_request` và `handback_request_item` trong cùng giao dịch.
+  Trả designation với lịch sử sau lệnh. Khôi phục bằng tập gốc, không phụ thuộc
+  thứ tự. Bên cấp giữ kiểm tra riêng đến commit sau khi callback đóng.
+  Đọc `NoDecision` trong bằng chứng của yêu cầu này nghĩa là chưa duyệt giao
+  lại hoặc hoàn hàng. Luôn kiểm chính yêu cầu đã lưu trước khi nhận hàng.
+  Không thay đổi custody, không tạo biên nhận Station, Return hoặc giao dịch tiền.
+
 **BC-077 · Nguồn chỉ định trạm cho CUR-07 ngày 15/12.** [HandbackRequestReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/HandbackRequestReads.java)
 là hợp đồng đọc nội bộ của Orders. Chỉ nguồn yêu cầu trả thực sự còn hiệu lực
 mới cung cấp ID và phiên bản yêu cầu, ID và phiên bản trạm chỉ định, vận đơn,

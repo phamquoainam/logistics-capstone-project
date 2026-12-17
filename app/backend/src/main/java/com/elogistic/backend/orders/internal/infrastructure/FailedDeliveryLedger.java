@@ -1,0 +1,160 @@
+package com.elogistic.backend.orders.internal.infrastructure;
+
+import com.elogistic.backend.orders.api.*;
+import com.elogistic.backend.orders.api.FailedDeliveryCommands.*;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.*;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.sql.*;
+import java.time.Instant;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Only accessed inside the owning transaction after locking in V74 order. */
+final class FailedDeliveryLedger {
+    private final JdbcTemplate jdbc;
+    private final String environment;
+    static final DeliveryRestrictionReads.Policy POLICY = new DeliveryRestrictionReads.Policy("CUR-07","2026-12-15");
+    FailedDeliveryLedger(JdbcTemplate jdbc,String environment) {
+        this.jdbc=jdbc;
+        this.environment=environment;
+    }
+
+    void lock(List<Binding> bindings) {
+        var ordered = bindings.stream().map(Binding::parcelId).distinct().sorted().toList();
+        if (ordered.isEmpty() || ordered.size()!=bindings.size()) throw invalid();
+        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock(5279420865908921433)",(r,n)->0);
+        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)",(r,n)->0);
+        for(var id:ordered) jdbc.query("""
+                SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(
+                  'orders.delivery_restriction_revision/v1:'||?::text,0))
+                """,(r,n)->0,id);
+        for(var id:ordered) jdbc.query("""
+                SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+                  'orders.terminal_delivery_revision/v1:'||?::text,0))
+                """,(r,n)->0,id);
+    }
+
+    static IllegalStateException invalid() { return new IllegalStateException("FAILED_DELIVERY_NOT_CURRENT"); }
+
+    void initialize(UUID operation, Release item) {
+        jdbc.update("""
+                INSERT INTO orders.failed_delivery_source(shipment_id,parcel_id,environment,assignment_id,
+                  assignment_version,courier_id,release_operation_id,movement_id,custody_version,policy_reference,policy_version)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """,item.binding().shipmentId(),item.binding().parcelId(),environment,item.assignment().id(),
+                item.assignment().version(),item.courierId(),operation,item.movementId(),item.custodyVersion(),
+                POLICY.reference(),POLICY.version());
+    }
+
+    record State(Release original, Release effective, Source source, AttemptEvidence evidence,
+                 UUID handback, DeliveryRestrictionReads.Available restrictions) {
+        Result result() { return evidence==null ? new NoFailure(original,source,0) : evidence.failure(); }
+        void require(Expected expected) {
+            if (!effective.equals(expected.release()) || evidence==null
+                    || !source.history().equals(expected.history()) || !evidence.failure().attempt().equals(expected.attempt()))
+                throw invalid();
+        }
+        Revision predecessor(Release proposed) {
+            if (evidence==null) {
+                if (!original.equals(proposed)) throw invalid();
+                return null;
+            }
+            if (!(evidence.failure().disposition() instanceof Decision d) || d.kind()!=Kind.REATTEMPT_APPROVED
+                    || !effective.binding().equals(proposed.binding()) || !effective.courierId().equals(proposed.courierId())
+                    || !effective.movementId().equals(proposed.movementId()) || effective.custodyVersion()!=proposed.custodyVersion()
+                    || effective.assignment().id().equals(proposed.assignment().id())) throw invalid();
+            return d.reference();
+        }
+    }
+
+    private static UUID id(ResultSet r,String key) throws SQLException { return r.getObject(key,UUID.class); }
+
+    Optional<State> state(Binding item) {
+        return jdbc.query("""
+                SELECT s.*,a.id attempt,a.assignment_id effective_id,a.assignment_version effective_version,
+                       a.attempt_number,a.history_version,a.reason,a.contact_outcome,a.site_verification,
+                       a.courier_confirmed,a.failed_at,d.id decision,d.kind,d.revision decision_version,d.request_id,
+                       f.source_reference restriction_source,f.revision restriction_version
+                  FROM orders.failed_delivery_source s
+                  JOIN orders.terminal_delivery_revision t ON t.parcel_id=s.parcel_id AND t.shipment_id=s.shipment_id
+                  JOIN orders.terminal_delivery_source catalog ON catalog.reference=t.source_reference
+                  JOIN LATERAL (SELECT * FROM orders.delivery_restriction_revision fr
+                    WHERE fr.parcel_id=s.parcel_id AND fr.shipment_id=s.shipment_id ORDER BY revision DESC LIMIT 1) f ON true
+                  LEFT JOIN LATERAL (SELECT * FROM orders.failed_delivery_attempt ar
+                    WHERE ar.source_id=s.id ORDER BY attempt_number DESC LIMIT 1) a ON true
+                  LEFT JOIN orders.failed_delivery_disposition d ON d.attempt_id=a.id
+                 WHERE s.parcel_id=? AND s.shipment_id=? AND s.environment=?
+                   AND s.policy_reference=? AND s.policy_version=?
+                   AND catalog.environment=s.environment AND catalog.revision=1
+                   AND catalog.policy_reference='M4-CURRENT-DELIVERY-FACTS-20261206' AND catalog.policy_version='1'
+                   AND catalog.schema_version='TERMINAL_DELIVERY_SOURCE_1' AND t.revision=1 AND t.observation='NONE'
+                   AND f.policy_reference='M3-OPS09A-LOCAL-20261204' AND f.policy_version='1'
+                   AND f.restriction_disposition='CLEAR' AND f.hold_disposition='CLEAR'
+                   AND f.cancellation_disposition='CLEAR' AND f.return_disposition='CLEAR'
+                   AND NOT EXISTS (SELECT FROM orders.terminal_delivery_revision WHERE parcel_id=s.parcel_id AND revision<>1)
+                   AND NOT EXISTS (SELECT FROM orders.delivery_attempt WHERE parcel_id=s.parcel_id)
+                   AND NOT EXISTS (SELECT FROM orders.delivery_pod_evidence WHERE parcel_id=s.parcel_id)
+                """,(r,n)->decode(r,item),item.parcelId(),item.shipmentId(),environment,
+                POLICY.reference(),POLICY.version()).stream().findFirst();
+    }
+
+    private State decode(ResultSet r,Binding item) throws SQLException {
+        var original = new Release(item,new Revision(id(r,"assignment_id"),r.getLong("assignment_version")),
+                id(r,"courier_id"),id(r,"movement_id"),r.getLong("custody_version"));
+        var clear = new DeliveryRestrictionReads.Check(DeliveryRestrictionReads.Disposition.CLEAR,DeliveryRestrictionReads.Reason.NONE);
+        var verified = new DeliveryRestrictionReads.Available(new DeliveryRestrictionReads.Snapshot(item,
+                id(r,"restriction_source"),r.getLong("restriction_version"),
+                new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1"),clear,clear,clear,clear));
+        UUID attempt=id(r,"attempt"), request=id(r,"request_id");
+        long version = attempt==null ? 1 : r.getLong("history_version");
+        if (id(r,"decision")!=null) version=r.getLong("decision_version");
+        var source = new Source(new Revision(id(r,"id"),version),POLICY,2);
+        if (attempt==null) return new State(original,original,source,null,null,verified);
+        var effective=new Release(item,new Revision(id(r,"effective_id"),r.getLong("effective_version")),
+                original.courierId(),original.movementId(),original.custodyVersion());
+        var ref=new Revision(attempt,1);
+        Disposition decision = request!=null || id(r,"decision")==null ? new NoDecision()
+                : new Decision(new Revision(id(r,"decision"),version),ref,Kind.valueOf(r.getString("kind")));
+        var failed=new Failed(effective,source,r.getInt("attempt_number"),ref,decision);
+        var contact=VerifiedContact.verify(ContactOutcome.valueOf(r.getString("contact_outcome")),
+                SiteVerification.valueOf(r.getString("site_verification")));
+        return new State(original,effective,source,new AttemptEvidence(failed,Reason.valueOf(r.getString("reason")),
+                contact,r.getBoolean("courier_confirmed"),r.getTimestamp("failed_at").toInstant()),request,verified);
+    }
+
+    Optional<Receipt> original(FailureInput input) {
+        var release=input.release();
+        return jdbc.query("""
+                SELECT a.*,s.movement_id,s.custody_version FROM orders.failed_delivery_attempt a
+                JOIN orders.failed_delivery_source s ON s.id=a.source_id
+                WHERE s.environment=? AND a.courier_id=? AND a.original_key=?
+                """,(r,n)->{
+            var actual=new Release(new Binding(id(r,"parcel_id"),id(r,"shipment_id")),
+                    new Revision(id(r,"assignment_id"),r.getLong("assignment_version")),
+                    id(r,"courier_id"),id(r,"movement_id"),r.getLong("custody_version"));
+            var expected=new Revision(id(r,"source_id"),r.getLong("history_version")-1);
+            if (!actual.equals(release) || !expected.equals(input.expectedHistory())
+                    || input.completionVersion()!=r.getLong("completion_version")
+                    || !input.reason().name().equals(r.getString("reason"))
+                    || !input.contact().name().equals(r.getString("contact_outcome"))
+                    || !input.site().name().equals(r.getString("site_verification"))
+                    || input.courierConfirmed()!=r.getBoolean("courier_confirmed"))
+                throw new IllegalArgumentException("IDEMPOTENCY_CONFLICT");
+            return new Receipt(id(r,"receipt_id"),new Revision(id(r,"id"),1),
+                    new Revision(expected.id(),expected.version()+1),r.getTimestamp("failed_at").toInstant());
+        },environment,release.courierId(),input.originalKey()).stream().findFirst();
+    }
+
+    void append(FailureInput input,State current) {
+        var release=input.release();
+        int ordinal=current.evidence()==null?1:current.evidence().failure().confirmedAttempts()+1;
+        jdbc.update("""
+                INSERT INTO orders.failed_delivery_attempt(original_key,source_id,shipment_id,parcel_id,courier_id,
+                  assignment_id,assignment_version,attempt_number,history_version,completion_version,reason,
+                  contact_outcome,site_verification,courier_confirmed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,input.originalKey(),input.expectedHistory().id(),release.binding().shipmentId(),release.binding().parcelId(),
+                release.courierId(),release.assignment().id(),release.assignment().version(),ordinal,
+                input.expectedHistory().version()+1,input.completionVersion(),input.reason().name(),
+                input.contact().name(),input.site().name(),input.courierConfirmed());
+    }
+}

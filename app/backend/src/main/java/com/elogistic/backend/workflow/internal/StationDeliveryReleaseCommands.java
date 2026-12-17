@@ -16,9 +16,17 @@ public final class StationDeliveryReleaseCommands {
     private final DestinationPhysicalChecks routing;
     private final DestinationRestrictionChecks restrictions;
     private final TerminalDeliveryFacts terminal;
+    private final Optional<FailedDeliveryCommands> failures;
     public StationDeliveryReleaseCommands(StationDeliveryRelease release,DeliveryAssignments assignments,
             StationParcelReads parcels,StationParcelRoutingReads routing,DeliveryRestrictionReads restrictions,
             DeliveryRestrictionReads.Policy policy,TerminalDeliveryFacts terminal) {
+        this(release,assignments,parcels,routing,restrictions,policy,terminal,Optional.empty());
+    }
+    /** Explicit composition only for the qualified non-COD cohort. No automatic registration. */
+    public StationDeliveryReleaseCommands(StationDeliveryRelease release,DeliveryAssignments assignments,
+            StationParcelReads parcels,StationParcelRoutingReads routing,DeliveryRestrictionReads restrictions,
+            DeliveryRestrictionReads.Policy policy,TerminalDeliveryFacts terminal,Optional<FailedDeliveryCommands> failures) {
+        this.failures=Objects.requireNonNull(failures);
         this.release=Objects.requireNonNull(release);this.assignments=Objects.requireNonNull(assignments);
         this.loads=new DeliveryAssignmentLoadReads(assignments,Objects.requireNonNull(parcels));
         this.routing=new DestinationPhysicalChecks(routing);this.restrictions=new DestinationRestrictionChecks(restrictions,policy);
@@ -99,7 +107,26 @@ public final class StationDeliveryReleaseCommands {
                     }
                 };
                 validation.requireCurrent(resource[0]);selected.forEach(validation::requireItem);
-                return pending.commit(validation);
+                var result = pending.commit(validation);
+                if (failures.isPresent() && result.workspace().completed() != null) {
+                    if (result.receipt().replayed() || command.operation()!=StationDeliveryRelease.Operation.CONFIRM
+                            || !load.equals(result.workspace().load())) throw fail(STATE_CONFLICT);
+                    var revision = new FailedDeliveryReads.Revision(load.reference().assignmentId(),
+                            load.reference().assignmentVersion());
+                    var moved = selected.stream().map(item -> new FailedDeliveryReads.Release(item.binding(),
+                            revision,load.courierId(),result.workspace().completed().movementId(),
+                            Math.incrementExact(item.custodyVersion()))).toList();
+                    failures.get().initialize(new FailedDeliveryCommands.NewRelease() {
+                        public void requireCurrent(Object actual) {
+                            if (!live[0] || thread != Thread.currentThread() || actual != resource[0])
+                                throw fail(AUTHORITY_REQUIRED);
+                            pending.requireCurrent(actual);
+                        }
+                        public UUID operationId() { return result.receipt().operationId(); }
+                        public List<FailedDeliveryReads.Release> items() { return moved; }
+                    });
+                }
+                return result;
             });
         }finally{live[0]=false;}
     }
