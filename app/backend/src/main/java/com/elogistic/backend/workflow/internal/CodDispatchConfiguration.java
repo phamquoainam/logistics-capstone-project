@@ -121,4 +121,25 @@ class CodDispatchConfiguration {
                 new CourierCodPending(stations, bookings, pending, attempts),
                 new CourierCodConfirmation(recovery, bookings, attempts, collections), receipts, current);
     }
+
+    private Policy bookingPolicy() {
+        if (!enabled("cod-booking") || !policy.equals(currentPolicy()))
+            throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
+        return policy;
+    }
+
+    @Bean
+    @Profile("postgres & !prod & !production & !migration & !demo")
+    @ConditionalOnProperty(name = PREFIX + "cod-booking-enabled", havingValue = "true")
+    BusinessQuotes.CodPolicy businessCodQuotePolicy() {
+        return BusinessCodQuotePolicy.pricing(environment, this::bookingPolicy);
+    }
+
+    @Bean
+    @Profile("postgres & !prod & !production & !migration & !demo")
+    @ConditionalOnProperty(name = PREFIX + "cod-booking-enabled", havingValue = "true")
+    BusinessCodBooking businessCodBooking(FreshDeliveryBaselineWorkflow baselines, BusinessObligations.CodBookings finance,
+                                           BusinessQuotes.CodPolicy pricing) {
+        return new BusinessCodBooking(environment, this::bookingPolicy, clock, baselines, finance, pricing);
+    }
 }

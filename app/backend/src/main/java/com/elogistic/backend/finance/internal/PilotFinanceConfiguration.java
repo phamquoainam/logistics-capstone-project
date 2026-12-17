@@ -50,4 +50,16 @@ public class PilotFinanceConfiguration {
             throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
         return new com.elogistic.backend.finance.internal.infrastructure.JdbcCourierCodCollections(source, environment);
     }
+
+    /** Only the fresh Booking workflow can supply the one-use Orders proof. */
+    @Bean
+    @Profile("identity & postgres & !prod & !production & !migration & !demo")
+    @ConditionalOnProperty(name = {"shipping.pilot.cod-dispatch-enabled", "shipping.pilot.cod-booking-enabled"},
+            havingValue = "true")
+    BusinessObligations.CodBookings businessCodBookings(DataSource source, Environment settings) {
+        String mode = settings.getRequiredProperty("shipping.pilot.environment");
+        if (!Set.of("LOCAL", "TEST").contains(mode) || !"SANDBOX".equals(settings.getProperty("customer.rollout")))
+            throw new IllegalStateException("COD_POLICY_UNAVAILABLE");
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessCodBookings(source, mode);
+    }
 }

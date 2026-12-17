@@ -14,6 +14,7 @@ import com.elogistic.backend.pricing.api.BusinessQuotes;
 import com.elogistic.backend.pricing.api.BusinessQuotes.Quote;
 import com.elogistic.backend.pricing.api.PilotQuotes;
 import java.time.Instant;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -347,5 +348,40 @@ class BusinessCodQuotePolicyTests {
         assertThrows(IllegalStateException.class, () -> atQuote(access, quote, null, 1, now));
         var active = new Policy(policy.edition(), now, now.plusSeconds(1500));
         assertThrows(IllegalStateException.class, () -> atQuote(access, quote, active, 1, quote.expiresAt()));
+    }
+
+    @Test void bookingRequiresConsumedSnapshotAndSamePolicyThroughCommit() {
+        var original = booked(shipmentId, 1, load);
+        var live = new java.util.concurrent.atomic.AtomicReference<>(policy);
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        var flow = new BusinessCodBooking("TEST", live::get, java.time.Clock.fixed(now, java.time.ZoneOffset.UTC),
+                verifiedBaseline(new Receipt()), proof -> {
+                    writes.incrementAndGet();
+                    assertEquals(key, proof.requireCurrent(resource, obligation).operationKey());
+                    return terms(125000, List.of(first,second));
+                }, pricing("TEST", live::get));
+        assertEquals(10_000_000L, flow.maximumVnd());
+        assertEquals(125000, flow.quotedVnd(access, original.quote()));
+        access.denied = "shipment.finance.read";
+        assertThrows(SecurityException.class, () -> flow.quotedVnd(access, original.quote()));
+        access.denied = null;
+        assertThrows(IllegalStateException.class, () -> flow.initialize(key, original.quote(), original, access));
+        assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThrows(IllegalStateException.class, () -> flow.initialize(key, quote, original, access));
+            assertEquals(0, writes.get());
+            flow.initialize(key, original.quote(), original, access);
+            assertEquals(1, writes.get());
+            var guards = TransactionSynchronizationManager.getSynchronizations();
+            assertEquals(1, guards.size());
+            guards.getFirst().beforeCommit(false);
+            live.set(new Policy(policy.edition(), policy.from(), policy.until().plusSeconds(1)));
+            assertThrows(IllegalStateException.class, () -> guards.getFirst().beforeCommit(false));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
     }
 }

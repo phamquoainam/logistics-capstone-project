@@ -1233,6 +1233,7 @@ REQUIRED[BASE + 'workflow.internal.CourierCodDeliveryTests'] = [
     'rejectsForeignTransactionAndRevocationDuringLastPodRead',
 ]
 REQUIRED[BASE + 'workflow.internal.BusinessCodQuotePolicyTests'] = [
+    'bookingRequiresConsumedSnapshotAndSamePolicyThroughCommit',
     'pricingFreezesIssuedAmountAndRefusesStaleOrForeignPolicy',
     'quoteSnapshotsKeepCodInternalAndLegacyFingerprintInputStable',
     'freshCodMatchesEveryBookedParcelAndTheFrozenAmountOnly',
@@ -2133,6 +2134,7 @@ REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.web.CourierCodSubmissionTests'] = [
+    'merchantCanProposeOnlyAnIntegralAmountAtQuotation',
     'nativeAmountAndCollectionRejectExtraFieldsAndNeverReturnBeforeCommit',
     'nativeLookupRequiresExactOriginalSubmissionAndSuccessfulAdmissionCommit',
     'bindsServerLoadAndAcceptedPodsWithIndependentAttestations',

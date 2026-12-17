@@ -101,6 +101,18 @@ lại tới commit. Reader xác định điều kiện giao non-COD vẫn từ c
 COD. Hai nhánh dùng chung cước và quy trình tạo Shipment, không chuyển đổi
 đơn thường thành đơn thu hộ. Các constructor hiện hành mặc định tắt COD.
 
+Trên nhánh FIN-02, cấu hình `shipping.pilot.cod-booking-enabled` mặc định tắt,
+độc lập với cờ thu tiền. Cần PostgreSQL, Identity, sandbox LOCAL/TEST, cấu hình
+Dispatch COD và policy hợp lệ. Catalog Business cung cấp `codMaximumVnd` khi
+khả dụng. Chỉ POST báo giá Business Drop-off nhận `codAmountVnd` tùy chọn.
+Khi chọn thu hộ, phản hồi riêng của báo giá trả số VND đã chốt ngoài snapshot
+sau kiểm tra đúng người tạo và quyền trên cơ sở. Không đưa số COD vào cước.
+Thay số tiền hoặc bỏ thu hộ cần báo giá mới. Booking chỉ nhận `quoteId`.
+[BusinessCodBooking](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/BusinessCodBooking.java)
+khớp báo giá đã sử dụng với snapshot, khởi tạo cùng biên nhận và kiểm lại
+phiên bản policy đến commit. Lệnh được phục hồi qua biên nhận cũ không tạo
+nguồn hay nghĩa vụ mới.
+
 ### Ghi nghĩa vụ và đọc khoản chờ thu
 
 Với Booking COD mới, sau khi kiểm tra replay và ghi cước, gọi

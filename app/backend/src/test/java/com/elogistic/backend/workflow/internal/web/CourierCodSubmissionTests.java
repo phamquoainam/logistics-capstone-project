@@ -273,4 +273,20 @@ class CourierCodSubmissionTests {
         verify(ops, times(3)).confirm(any(), eq(ref), eq(shipment), any());
         verifyNoMoreInteractions(ops);
     }
+
+    @Test void merchantCanProposeOnlyAnIntegralAmountAtQuotation() throws Exception {
+        String fields = "\"originCode\":\"A\",\"destinationCode\":\"B\",\"ordinaryGoodsConfirmed\":true";
+        java.util.function.Function<String,MockHttpServletRequest> body = extra -> {
+            var r = request("{" + fields + extra + "}");
+            r.setContentType("application/json");
+            return r;
+        };
+        assertFalse(BusinessShippingHttp.quoteBody(body.apply("")).has("codAmountVnd"));
+        assertEquals(10000000L, BusinessShippingHttp.quoteBody(body.apply(",\"codAmountVnd\":10000000"))
+                .get("codAmountVnd").longValue());
+        for (String bad : List.of("null","0","-1","1.5","true","\"1\"","99999999999999999999999",
+                "1,\"codAmountVnd\":2","1,\"currency\":\"VND\"","1,\"policyVersion\":1"))
+            assertThrows(CustomerProfileHttp.HttpProblem.class,
+                    () -> BusinessShippingHttp.quoteBody(body.apply(",\"codAmountVnd\":" + bad)));
+    }
 }
