@@ -281,3 +281,32 @@ trạm mất khả năng nhận, thu hồi và replay thu hồi. Còn 0 grant AC
 SHA256 log `082AF6E7A15F6C69BAAFDC236142859AA4F8A007B25B9EA262163E178A4E6224`.
 Cấp quyền chưa xác nhận giao dịch nộp tiền. Còn kiểm issuer với phiên, CSRF theo
 V57, phiên bản quyền và ca của Finance trong cùng transaction đến commit.
+
+#### Ghép issuer với Finance
+
+Dùng [RemittanceAccess của Nam](https://github.com/phamquoainam/logistics-capstone-project/blob/78391414da1603b99765cc6a833a9a84e0da1559/app/backend/src/main/java/com/elogistic/backend/finance/api/RemittanceAccess.java)
+nguyên bản. Khi ghép nhánh đã có file này, giữ đúng một bản. Chỉ dùng trong
+fixture SOURCE/TEST, không thêm bean tự bật hay endpoint.
+
+1. Giữ nguyên `JdbcCourierAdmission` và transport COURIER. Với FINANCE dùng
+   verifier của Finance, `JdbcIdentityBrowserState` FINANCE và
+   `ProductionStaffRequestAdmission.finance(browser, origin)` trên request đó.
+   Truyền `requests::authorizeCashier` cho `JdbcFinanceChargesAdmission.cashier`.
+   Bắt buộc HTTPS, Origin và CSRF gắn đúng phiên kể cả tra biên nhận.
+   Dùng POST cho ghi. Không dùng quyền đọc cước để cấp quyền trạm.
+2. Ghép `JdbcStationReceivingScope.remittanceStations(source, enabled)` và hai
+   admission vào `RemittanceWorkflow`. Tất cả dùng cùng DataSource và cùng
+   ConnectionHolder READ_COMMITTED. Mỗi operation chọn hằng Action nội bộ.
+   Gọi `courier` hoặc `cashier` rồi chuyển actor và proof trong callback cho
+   Finance kiểm bằng `Action.requireScope`. Không lưu proof sau callback.
+3. Finance vẫn phải kiểm ca, phân công, version, người, khoản thu và khóa gốc
+   đến commit. Chỉ công bố kết quả sau khi giao dịch ngoài trả về thành công.
+
+Đã kiểm 51 ca Station, Workforce, COD và 3 ca Finance, hai ca kiểm kê CI.
+PG18 V96 thử hai phiên thật với tài khoản tổng hợp, token tách audience và
+CSRF có bản ghi, servlet request mô phỏng. Cả năm Action đạt tới requireScope.
+Đã chặn nhầm audience, actor, trạm, resource, tái dùng proof và dùng COUNT
+thay CLOSE hoặc ngược lại. Mất CSRF hay tắt cờ trước commit đều bị chặn.
+Trạm mất khả năng nhận chặn cả năm Action. Thu hồi xong còn 0 ACTIVE và đã
+dừng PG. SHA256 log `5B8B6E06EE2B6AA266BACA2BB1670E3F1D678CD990CD2B5A88A6ED42CFB8DF21`.
+Chưa chạy ghi sổ Finance, xác nhận ca, Android, HTTP thật hoặc M5.3-02.

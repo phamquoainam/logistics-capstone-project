@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.CourierSites;
+import com.elogistic.backend.dispatch.api.RemittanceStations;
 import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
@@ -247,7 +248,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
 
     /** Command recovery, including original-key replay, needs the original confirm permission. */
     public <T> T operations(LinehaulHandover.OpsAccess ops, UUID site, Operation operation, Work<T> work) {
-        if (operation == null || operation.cod() || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
+        if (operation == null || operation.finiteStation() || operation.courierTask() || operation == Operation.COURIER_HANDBACK) throw new ScopeChanged();
         return with(ops, site, operation, (resource, station) ->
                 StationReceivingScope.ops(operation, environment, ops, resource, site, station), work);
     }
@@ -325,6 +326,48 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
         };
     }
 
+    /** Explicit opt-in for FIN03-WORKFORCE-ISOLATED-1 only. No Spring registration. */
+    public static RemittanceStations remittanceStations(DataSource source, BooleanSupplier enabled) {
+        var gate = new JdbcStationReceivingScope(source, "TEST", enabled);
+        return gate::remittance;
+    }
+
+    private <T> T remittance(RemittanceStations.Actor access, UUID site, RemittanceStations.Action requested,
+                             java.util.function.Function<RemittanceStations.Proof, T> work) {
+        if (requested == null || work == null) throw new ScopeChanged();
+        var operation = Operation.valueOf(requested.name());
+        return with(access, site, operation, (resource, station) ->
+                StationReceivingScope.remittance(operation, environment, access, resource, site, station),
+                (resource, actor, scope) -> {
+                    var original = physical(false);
+                    var key = AdmissionKey.current(access);
+                    var cashier = access.cashier();
+                    final class Bound implements RemittanceStations.Proof {
+                        private boolean live = true;
+                        public void requireCurrent(Object bound, RemittanceStations.Action action, UUID who,
+                                                   UUID station, String permission) {
+                            if (!live || Thread.currentThread() != original.thread()) throw new ScopeChanged();
+                            try {
+                                if (bound != resource || requested != action || !actor.equals(who)
+                                        || !site.equals(station) || cashier != access.cashier()) throw new ScopeChanged();
+                                same(original);
+                                key.requireSame(access, resource);
+                                scope.requireRemittancePermission(permission);
+                                scope.requireUnchanged(read(actor, site, true));
+                                same(original);
+                                key.requireSame(access, resource);
+                            } catch (RuntimeException | Error failure) {
+                                original.holder().setRollbackOnly();
+                                throw failure;
+                            }
+                        }
+                    }
+                    var proof = new Bound();
+                    try { return work.apply(proof); }
+                    finally { proof.live = false; }
+                });
+    }
+
     private <T> T cod(LinehaulPlanning.CourierAccess access, UUID site, CourierSites.CodOperation requested,
                       java.util.function.Function<CourierSites.CodStation, T> work) {
         if (requested == null || work == null || access instanceof LinehaulHandover.OpsAccess) throw new ScopeChanged();
@@ -398,7 +441,7 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
             jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)", (row, index) -> 0);
             same(original);
             admitted.requireSame(access, original.holder());
-            var station = read(actor, site, operation.cod());
+            var station = read(actor, site, operation.finiteStation());
             var scope = admission.check(original.holder(), station);
             scope.require(operation, actor, site, station.version());
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -406,14 +449,14 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
                     // Public Identity callbacks have expired. Re-read private Station facts on the same connection.
                     if (readOnly) throw new ScopeChanged();
                     same(original);
-                    scope.requireUnchanged(read(actor, site, operation.cod()));
+                    scope.requireUnchanged(read(actor, site, operation.finiteStation()));
                 }
             });
             same(original);
             admitted.requireSame(access, original.holder());
             var result = work.apply(original.holder(), actor, scope);
             same(original);
-            scope.requireUnchanged(read(actor, site, operation.cod()));
+            scope.requireUnchanged(read(actor, site, operation.finiteStation()));
             admitted.requireSame(access, original.holder());
             return result;
         } catch (RuntimeException | Error failure) {
@@ -431,6 +474,8 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
                         new AdmissionKey(ops.accountId(), ops.sessionId(), ops.securityVersion(), ops.requestId());
                 case LinehaulPlanning.CourierAccess courier ->
                         new AdmissionKey(courier.accountId(), courier.sessionId(), courier.securityVersion(), courier.requestId());
+                case RemittanceStations.Actor staff ->
+                        new AdmissionKey(staff.accountId(), staff.sessionId(), staff.securityVersion(), staff.requestId());
                 default -> throw new ScopeChanged();
             };
         }
@@ -487,7 +532,9 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
               AND ((? AND 'LINEHAUL_RECEIVING'=ANY(v.capabilities)
                     AND isfinite(a.effective_from) AND isfinite(a.effective_to)
                     AND a.permission IN ('SITE_READ','DELIVERY_ASSIGNMENT_READ','DELIVERY_CONFIRM',
-                                         'COD_COLLECTION_READ','COD_COLLECTION_CONFIRM'))
+                                         'COD_COLLECTION_READ','COD_COLLECTION_CONFIRM',
+                                         'COD_REMITTANCE_READ','COD_REMITTANCE_SUBMIT','COD_CASHIER_READ',
+                                         'COD_CASHIER_COUNT','COD_CASHIER_CLOSE'))
                    OR (NOT ? AND a.permission IN ('SITE_READ','PICKUP_RECEIVING_READ','PICKUP_RECEIVING_CONFIRM',
                                   'PICKUP_ASSIGNMENT_READ','PICKUP_ASSIGNMENT_WRITE','PICKUP_TASK_READ','PICKUP_CONFIRM',
                                     'STATION_HANDBACK_READ','STATION_HANDBACK_CONFIRM','DELIVERY_HANDBACK_CONFIRM')))

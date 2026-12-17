@@ -1,6 +1,7 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
+import com.elogistic.backend.identity.api.finance.CashierAdmission;
 import com.elogistic.backend.identity.api.finance.FinanceChargesAdmission;
 import com.elogistic.backend.identity.internal.application.IdentityAccessRules;
 import com.elogistic.backend.identity.internal.application.port.CustomerAccessVerifier;
@@ -33,7 +34,10 @@ public final class JdbcFinanceChargesAdmission implements FinanceChargesAdmissio
 
     private record Row(UUID id, Scope scope, Permission permission, long version, Instant from, Instant until) {}
 
+    private enum Use { CHARGES, TRANSPORT, CASHIER }
+
     private final class State implements Context {
+        final Use use;
         final UUID request, realm;
         final CustomerAccessVerifier.Claim claim;
         final IdentityAccount account;
@@ -44,7 +48,8 @@ public final class JdbcFinanceChargesAdmission implements FinanceChargesAdmissio
         final String version;
 
         State(UUID request, UUID realm, CustomerAccessVerifier.Claim claim, IdentityAccount account,
-                IdentitySession session, List<Row> rows) {
+                IdentitySession session, List<Row> rows, Use use) {
+            this.use = use;
             this.request = request; this.realm = realm; this.claim = claim;
             this.account = account; this.session = session; this.rows = List.copyOf(rows);
             resource = TransactionSynchronizationManager.getResource(source);
@@ -98,15 +103,39 @@ public final class JdbcFinanceChargesAdmission implements FinanceChargesAdmissio
     }
 
     @Override public <T> T execute(String encodedAccess, UUID request, Function<Context, T> work) {
-        return execute(encodedAccess, request, work, true);
+        return execute(encodedAccess, request, work, Use.CHARGES);
     }
 
     /** Transport authentication never substitutes for the Finance owner's row-level check. */
     public UUID authenticate(String encodedAccess, UUID request) {
-        return execute(encodedAccess, request, Context::accountId, false);
+        return execute(encodedAccess, request, Context::accountId, Use.TRANSPORT);
     }
 
-    private <T> T execute(String encodedAccess, UUID request, Function<Context, T> work, boolean audit) {
+    /** Explicit TEST composition only. The admission must verify Finance Origin and session-bound CSRF. */
+    public static CashierAdmission cashier(DataSource source, CustomerAccessVerifier verifier,
+            CustomerRequestAdmission cashierRequests, Clock clock) {
+        var issuer = new JdbcFinanceChargesAdmission(source, verifier, cashierRequests, clock, "TEST");
+        return new CashierAdmission() {
+            @Override public <T> T execute(String encoded, UUID request, Function<Session, T> work) {
+                Objects.requireNonNull(work);
+                return issuer.execute(encoded, request, context -> {
+                    var state = issuer.current.get();
+                    return work.apply(new Session() {
+                        public UUID accountId() { return context.accountId(); }
+                        public UUID sessionId() { return context.sessionId(); }
+                        public UUID requestId() { context.requireCurrent(); return request; }
+                        public long securityVersion() {
+                            context.requireCurrent();
+                            return state.claim.authVersion();
+                        }
+                        public void requireCurrent(Object resource) { issuer.requireCurrent(context, resource); }
+                    });
+                }, Use.CASHIER);
+            }
+        };
+    }
+
+    private <T> T execute(String encodedAccess, UUID request, Function<Context, T> work, Use use) {
         if (request == null || request.equals(new UUID(0, 0)) || work == null || current.get() != null
                 || TransactionSynchronizationManager.isActualTransactionActive()
                 || TransactionSynchronizationManager.isSynchronizationActive()
@@ -123,15 +152,15 @@ public final class JdbcFinanceChargesAdmission implements FinanceChargesAdmissio
                 IdentityAccessRules.admit(claim, account, session, clock.instant());
                 UUID realm = jdbc.queryForObject("SELECT identity.workforce_realm(?)", UUID.class, environment);
                 if (realm == null) throw failure(Code.SESSION_INVALID);
-                var rows = rows(account.id(), realm);
-                if (rows.isEmpty()) throw failure(Code.AUTHORITY_REQUIRED);
-                var state = new State(request, realm, claim, account, session, rows); current.set(state);
+                var rows = use == Use.CASHIER ? List.<Row>of() : rows(account.id(), realm);
+                if (use != Use.CASHIER && rows.isEmpty()) throw failure(Code.AUTHORITY_REQUIRED);
+                var state = new State(request, realm, claim, account, session, rows, use); current.set(state);
                 try {
                     TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                         @Override public void beforeCommit(boolean readOnly) { verify(state); }
                     });
                     requireCurrent(state); T value = work.apply(state); requireCurrent(state);
-                    if (audit) jdbc.query("SELECT identity.audit_finance_charge_admission(?,?,?,?)", row -> {},
+                    if (use == Use.CHARGES) jdbc.query("SELECT identity.audit_finance_charge_admission(?,?,?,?)", row -> {},
                         request, account.id(), session.id(), state.version);
                     return value;
                 } finally { current.remove(); }
@@ -163,7 +192,7 @@ public final class JdbcFinanceChargesAdmission implements FinanceChargesAdmissio
                AND s.absolute_expires_at>? AND s.idle_expires_at>? AND s.created_at<=? AND s.last_activity_at<=?)
             """, Boolean.class, environment, environment, state.account.id(), environment, state.realm,
                 state.session.id(), state.account.id(), state.claim.authVersion(), stamp, stamp, stamp, stamp);
-        if (!Boolean.TRUE.equals(admitted) || !state.rows.equals(rows(state.account.id(), state.realm)))
+        if (!Boolean.TRUE.equals(admitted) || state.use != Use.CASHIER && !state.rows.equals(rows(state.account.id(), state.realm)))
             throw failure(Code.SESSION_INVALID);
     }
 

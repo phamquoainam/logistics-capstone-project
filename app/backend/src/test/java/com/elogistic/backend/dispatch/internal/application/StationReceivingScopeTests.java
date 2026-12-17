@@ -57,6 +57,59 @@ class StationReceivingScopeTests {
         return StationReceivingScope.ops(PICKUP_CONFIRM, "TEST", ops, resource, site, current);
     }
 
+    private class RemitActor extends Session implements com.elogistic.backend.dispatch.api.RemittanceStations.Actor {
+        private final boolean cashier;
+        RemitActor(boolean cashier) { this.cashier = cashier; }
+        public UUID accountId() { return cashier ? clerk : driver; }
+        public boolean cashier() { return cashier; }
+    }
+
+    @Test void cashierCountAndCloseAreIndependentAndDoNotRequireChargesOrCourierSiteRead() {
+        var actor = new RemitActor(true);
+        var view = grant(clerk, "COD_CASHIER_READ");
+        var count = grant(clerk, "COD_CASHIER_COUNT");
+        var close = grant(clerk, "COD_CASHIER_CLOSE");
+        var all = station(view, count, close);
+        for (var op : List.of(COUNT, CLOSE)) {
+            var write = op == COUNT ? count : close;
+            var other = op == COUNT ? close : count;
+            var proof = StationReceivingScope.remittance(op, "TEST", actor, resource, site, all);
+            proof.requireRemittancePermission(write.permission());
+            proof.requireUnchanged(station(view, write));
+            assertThrows(ScopeChanged.class, () -> proof.requireRemittancePermission(other.permission()));
+            assertThrows(ScopeChanged.class, () -> proof.requireUnchanged(station(write)));
+            assertThrows(ScopeChanged.class, () -> proof.requireUnchanged(station(view, other)));
+            assertThrows(ScopeChanged.class, () -> proof.requireUnchanged(station(view, grant(clerk, write.permission()))));
+            assertThrows(ScopeChanged.class, () -> StationReceivingScope.ops(op, "TEST", ops, resource, site, all));
+            assertThrows(ScopeChanged.class, () -> StationReceivingScope.remittance(op, "LOCAL", actor, resource, site, all));
+        }
+        var history = StationReceivingScope.remittance(CASHIER_HISTORY, "TEST", actor, resource, site, station(view));
+        assertThrows(ScopeChanged.class, () -> history.requireRemittancePermission(count.permission()));
+        assertThrows(ScopeChanged.class, () -> history.requireRemittancePermission(close.permission()));
+    }
+
+    @Test void courierRemittanceRequiresItsOwnFiniteGrantsThroughCommit() {
+        var actor = new RemitActor(false);
+        var base = grant(driver, "SITE_READ");
+        var view = grant(driver, "COD_REMITTANCE_READ");
+        var submit = grant(driver, "COD_REMITTANCE_SUBMIT");
+        var all = station(base, view, submit);
+        var proof = StationReceivingScope.remittance(SUBMIT, "TEST", actor, resource, site, all);
+        proof.requireUnchanged(all);
+        for (var missing : all.grants()) {
+            var reduced = new Station("TEST", site, 2, start, all.grants().stream().filter(g -> g != missing).toList());
+            assertThrows(ScopeChanged.class, () -> proof.requireUnchanged(reduced));
+        }
+        assertThrows(ScopeChanged.class, () -> proof.requireUnchanged(station(base, view, grant(driver, "COD_COLLECTION_CONFIRM"))));
+        assertThrows(ScopeChanged.class, () -> proof.requireUnchanged(new Station("TEST", site, 3, start, all.grants())));
+        assertThrows(ScopeChanged.class, () -> proof.requireUnchanged(new Station("TEST", site, 2, end, all.grants())));
+        var history = StationReceivingScope.remittance(COURIER_HISTORY, "TEST", actor, resource, site, station(base, view));
+        assertThrows(ScopeChanged.class, () -> history.requireRemittancePermission(submit.permission()));
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.remittance(SUBMIT, "TEST", new RemitActor(true), resource, site, all));
+        revoked = true;
+        assertThrows(ScopeChanged.class, () -> StationReceivingScope.remittance(SUBMIT, "TEST", actor, resource, site, all));
+    }
+
     @Test void codReadAndConfirmRequireTheExactCumulativeCourierGrants() {
         var siteRead = grant(driver, "SITE_READ");
         var assignments = grant(driver, "DELIVERY_ASSIGNMENT_READ");

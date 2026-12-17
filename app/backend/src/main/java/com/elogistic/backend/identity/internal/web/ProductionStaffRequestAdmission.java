@@ -35,6 +35,18 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         current.set(new State(new Request(request,access),session,http));return current::remove;
     }
     @Override public Request current(){State state=current.get();if(state==null)throw invalid();return state.request();}
+    /** The isolated Cashier issuer requires the Finance cookie even for receipt lookups. */
+    public void authorizeCashier(UUID request, UUID session) {
+        if (!"__Host-argopost.finance.csrf".equals(csrfCookie)) throw invalid();
+        authorize(request, session);
+        var http = current.get().http();
+        if ("GET".equals(http.getMethod())) {
+            if (!Collections.list(http.getHeaders("Origin")).equals(java.util.List.of(origin))) throw invalid();
+            browser.verify(ProductionAuthenticationHttp.cookie(http, csrfCookie),
+                    ProductionAuthenticationHttp.single(http, "X-CSRF-Token"), session, false);
+        } else if (!"POST".equals(http.getMethod())) throw invalid();
+    }
+
     @Override public void authorize(UUID request,UUID session) {
         State state=current.get();if(state==null || !state.request().requestId().equals(request) || !state.session().equals(session))throw invalid();
         var http=state.http();boolean mutation=!http.getMethod().equals("GET");
