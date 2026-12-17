@@ -910,6 +910,7 @@ REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
 REQUIRED[BASE + 'workflow.internal.CashierJournalWorkflowConfigurationTests'] = [
     'createsExactlyOneWorkflowOnlyOnExplicitSandboxTestProfile',
     'countAndJournalShareOnlyTheStationIssuer',
+    'openingCannotEnableJournalOrCountAndAllThreeCanCoexist',
 ]
 FINANCE_CHARGES_PG_REQUIRED = [
     'financeWorkforceSmtpActivationAndPurposeIsolation',

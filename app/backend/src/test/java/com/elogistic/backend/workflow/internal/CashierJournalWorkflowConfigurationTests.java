@@ -41,7 +41,22 @@ class CashierJournalWorkflowConfigurationTests {
         verifyBeans(env, expected, 0);
     }
 
+    @Test void openingCannotEnableJournalOrCountAndAllThreeCanCoexist() {
+        var env = new MockEnvironment().withProperty("shipping.pilot.cashier-opening-enabled", "true");
+        env.setActiveProfiles("customer", "identity", "postgres", "test");
+        verifyBeans(env, 0, 0, 1);
+        env.withProperty("shipping.pilot.cashier-journal-enabled", "true")
+                .withProperty("shipping.pilot.cashier-count-enabled", "true");
+        verifyBeans(env, 1, 1, 1);
+        env.addActiveProfile("migration");
+        verifyBeans(env, 0, 0, 0);
+    }
+
     private static void verifyBeans(MockEnvironment env, int expected, int count) {
+        verifyBeans(env, expected, count, 0);
+    }
+
+    private static void verifyBeans(MockEnvironment env, int expected, int count, int opening) {
         try (var ctx = new AnnotationConfigApplicationContext()) {
             ctx.setEnvironment(env);
             var source = mock(DataSource.class);
@@ -51,11 +66,14 @@ class CashierJournalWorkflowConfigurationTests {
             ctx.registerBean(CashierAdmission.Count.class, () -> mock(CashierAdmission.Count.class));
             var people = com.elogistic.backend.identity.api.finance.CashierShiftPeople.class;
             ctx.registerBean(people, () -> mock(people));
-            ctx.register(CashierJournalConfiguration.class, CashierJournalWorkflowConfiguration.class,
+            ctx.registerBean(CashierAdmission.Opening.class, () -> mock(CashierAdmission.Opening.class));
+            ctx.register(CashierOpeningConfiguration.class, CashierJournalConfiguration.class, CashierJournalWorkflowConfiguration.class,
                     CashierCountConfiguration.class);
             ctx.refresh();
             assertEquals(Math.max(expected, count), ctx.getBeansOfType(RemittanceStations.class).size());
             assertEquals(count, ctx.getBeansOfType(CashierCountWorkflow.class).size());
+            assertEquals(opening, ctx.getBeansOfType(CashierOpeningWorkflow.class).size());
+            assertEquals(opening, ctx.getBeansOfType(com.elogistic.backend.dispatch.api.CashierShiftStations.class).size());
             assertEquals(expected, ctx.getBeansOfType(RemittanceWorkflow.class).size());
             verifyNoInteractions(source);
         }

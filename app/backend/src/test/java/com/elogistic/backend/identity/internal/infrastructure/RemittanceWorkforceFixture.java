@@ -136,7 +136,12 @@ public final class RemittanceWorkforceFixture {
         run(source, admin, protection, request, station, null, false, null, Browser.JOURNAL);
     }
 
-    private enum Browser { NONE, JOURNAL, COUNT }
+    private enum Browser { NONE, JOURNAL, COUNT, OPENING }
+
+    public static void verifyOpening(DataSource source, StaffAdministration admin, InvitationProtection protection,
+                                     UUID request, UUID station) throws Exception {
+        run(source, admin, protection, request, station, null, false, null, Browser.OPENING);
+    }
 
     public static void verifyCount(DataSource source, StaffAdministration admin, InvitationProtection protection,
                                    UUID request, UUID station) throws Exception {
@@ -162,7 +167,7 @@ public final class RemittanceWorkforceFixture {
         var cashier = activate(source, protection, invitations, request, staffEmail, staffPassword, WorkforceCommands.Purpose.FINANCE);
         String managerEmail = "manager-" + randomUUID() + "@example.invalid";
         String managerPassword = PostgresTestcontainersSupport.password();
-        var manager = shift == null && browser != Browser.COUNT ? null : activate(source, protection, invitations, request, managerEmail,
+        var manager = shift == null && browser != Browser.COUNT && browser != Browser.OPENING ? null : activate(source, protection, invitations, request, managerEmail,
                 managerPassword, WorkforceCommands.Purpose.OPERATIONS);
         var grants = new ArrayList<Grant>();
         var start = Instant.now().truncatedTo(ChronoUnit.MICROS);
@@ -187,7 +192,15 @@ public final class RemittanceWorkforceFixture {
                     version++;
                 }
             }
+            if (browser == Browser.OPENING) {
+                com.elogistic.backend.identity.internal.web.CashierJournalPostgresCases.verifyOpening(
+                        source, protection, station, cashier, manager, staffEmail, staffPassword, start, end, true);
+                return;
+            }
             if (browser == Browser.COUNT) {
+                // Same two finite grants as the existing count scenario. No CLOSE, so even current is denied.
+                com.elogistic.backend.identity.internal.web.CashierJournalPostgresCases.verifyOpening(
+                        source, protection, station, cashier, manager, staffEmail, staffPassword, start, end, false);
                 com.elogistic.backend.identity.internal.web.CashierJournalPostgresCases.verifyCount(
                         source, protection, station, cashier, manager, staffEmail, staffPassword, start, end);
                 return;

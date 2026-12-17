@@ -6,6 +6,8 @@ import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition;
 import com.elogistic.backend.identity.internal.infrastructure.*;
 import com.elogistic.backend.workflow.internal.RemittanceWorkflow;
+import com.elogistic.backend.workflow.internal.CashierOpeningWorkflow;
+import com.elogistic.backend.workflow.internal.CashierOpeningConfiguration;
 import com.elogistic.backend.workflow.internal.CashierCountWorkflow;
 import com.elogistic.backend.workflow.internal.CashierCountConfiguration;
 import com.elogistic.backend.finance.api.CashierShiftAccess;
@@ -40,13 +42,19 @@ public final class CashierJournalPostgresCases {
     private String access;
 
     private CashierJournalPostgresCases(DataSource source, InvitationProtection protection, boolean count) throws Exception {
+        this(source, protection, count, false);
+    }
+
+    private CashierJournalPostgresCases(DataSource source, InvitationProtection protection,
+                                        boolean count, boolean opening) throws Exception {
         this.source = source;
         byte[] secret = new byte[32];
         new SecureRandom().nextBytes(secret);
         services = ProductionFinanceChargesComposition.create(source, RemittanceIssuerFixture.tokens("FINANCE"),
                 protection, new JdbcIdentityRateLimiter(source, secret), mock(SmtpCustomerDelivery.class),
-                ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && enabled.get(), () -> count && enabled.get());
-        workflow = count ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
+                ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && enabled.get(),
+                () -> count && enabled.get(), () -> opening && enabled.get());
+        workflow = count || opening ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
                 JdbcStationReceivingScope.remittanceStations(source, enabled::get));
     }
 
@@ -147,6 +155,93 @@ public final class CashierJournalPostgresCases {
         }, withdraw == null ? 200 : 503);
         assertTrue(entered.get());
         assertEquals(withdraw != null, rolledBack.get());
+    }
+
+    public static void verifyOpening(DataSource source, InvitationProtection protection, UUID station, UUID cashier,
+                                     UUID manager, String email, String password, Instant from, Instant until,
+                                     boolean complete) throws Exception {
+        var session = new CashierJournalPostgresCases(source, protection, false, true);
+        assertNull(session.services.journal());
+        assertNull(session.services.count());
+        var people = new IsolatedCashierShiftPeople(source);
+        people.append(UUID.randomUUID(), new IsolatedCashierShiftPeople.Membership(UUID.randomUUID(), 1, cashier,
+                station, IsolatedCashierShiftPeople.Role.R23, from, until, false));
+        people.append(UUID.randomUUID(), new IsolatedCashierShiftPeople.Membership(UUID.randomUUID(), 1,
+                manager, station, IsolatedCashierShiftPeople.Role.R19, from, until, false));
+        var opening = new CashierOpeningConfiguration().cashierOpeningWorkflow(session.services.opening(),
+                JdbcStationReceivingScope.cashierShiftStations(source, session.enabled::get), people);
+        session.signIn("login", JSON.writeValueAsBytes(Map.of("email", email, "password", password)), cashier);
+        try {
+            if (!complete) {
+                session.openRoute(opening, station, cashier, manager, "current", "missing-grant");
+                return;
+            }
+            session.openRoute(opening, station, cashier, manager, "current", "same-actor");
+            session.openRoute(opening, station, cashier, manager, "current", "omitted-history");
+            session.openRoute(opening, station, cashier, manager, "current", "accepted");
+            session.signIn("refresh", null, cashier);
+            session.openRoute(opening, station, cashier, manager, "confirm", "accepted");
+            session.openRoute(opening, station, cashier, manager, "receipt", "accepted");
+            session.openRoute(opening, station, cashier, manager, "confirm", "changed-key");
+        } finally {
+            session.exchange(session.post(AUTH + "logout"), STOP, 204);
+        }
+    }
+
+    private void openRoute(CashierOpeningWorkflow opening, UUID station, UUID cashier, UUID manager,
+                           String route, String scenario) throws Exception {
+        var http = post("/api/v1/finance-operations/sites/" + station + "/remittances/opening/" + route);
+        http.addHeader("Authorization", "Bearer " + access);
+        http.setContent(JSON.writeValueAsBytes(Map.of()));
+        var key = UUID.randomUUID();
+        if (!route.equals("current")) http.addHeader("Idempotency-Key", key.toString());
+        var entered = new AtomicBoolean();
+        var rolledBack = new AtomicBoolean();
+        var completed = new AtomicBoolean();
+        exchange(http, (q, r) -> {
+            var request = services.requests().current();
+            String token = request.encodedAccess();
+            UUID id = request.requestId();
+            CashierOpeningWorkflow.Work<Void> verify = (actor, staff) -> {
+                entered.set(true);
+                assertEquals(cashier, actor);
+                var tx = TransactionSynchronizationManager.getResource(source);
+                var op = CashierShiftAccess.Action.OPEN;
+                staff.requireCurrent(tx, op, actor, station, actor);
+                if (!scenario.equals("omitted-history"))
+                    staff.requireDistinct(tx, op, actor, station, actor,
+                            List.of(scenario.equals("same-actor") ? cashier : manager));
+                if (scenario.equals("changed-key")) TransactionSynchronizationManager.registerSynchronization(
+                        new TransactionSynchronization() {
+                            @Override public int getOrder() { return Integer.MIN_VALUE; }
+                            @Override public void beforeCommit(boolean readOnly) {
+                                http.removeHeader("Idempotency-Key");
+                                http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
+                            }
+                            @Override public void afterCompletion(int status) {
+                                rolledBack.set(status == STATUS_ROLLED_BACK);
+                            }
+                        });
+                return null;
+            };
+            assertThrows(FinanceChargesAdmission.Failure.class, () ->
+                    opening.current(token, id, UUID.randomUUID(), verify));
+            assertThrows(FinanceChargesAdmission.Failure.class, () ->
+                    opening.confirm(token, id, station, UUID.randomUUID(), verify));
+            if (route.equals("confirm"))
+                assertThrows(FinanceChargesAdmission.Failure.class, () -> opening.receipt(token, id, station, key, verify));
+            assertFalse(entered.get());
+            switch (route) {
+                case "current" -> opening.current(token, id, station, verify);
+                case "confirm" -> opening.confirm(token, id, station, key, verify);
+                case "receipt" -> opening.receipt(token, id, station, key, verify);
+                default -> throw new AssertionError();
+            }
+            completed.set(true);
+        }, scenario.equals("accepted") ? 200 : scenario.equals("changed-key") ? 403 : 503);
+        assertEquals(!scenario.equals("missing-grant"), entered.get());
+        assertEquals(scenario.equals("accepted"), completed.get());
+        assertEquals(scenario.equals("changed-key"), rolledBack.get());
     }
 
     private void signIn(String endpoint, byte[] body, UUID actor) throws Exception {
