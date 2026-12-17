@@ -412,3 +412,36 @@ Sau đó ASSIGN, tra biên nhận, OPEN, tra lại và phát lại OPEN chỉ t�
 Đã kiểm thu hồi và dừng PG. SHA-256 `873D6A2BF7A6A377809C8D279A13D0CC40526F18F0986B3A5487F7BABF816FEA`.
 Chưa chứng minh lệnh đổi người bằng Finance JDBC, kiểm đếm tiền, thiết bị, HTTP hay
 bằng chứng danh tính sau khi khởi động lại. Không dùng fixture thay cho Workforce lưu bền.
+
+### FIN03-CASHIER-JOURNAL-HTTP-1
+
+[Phạm vi #229](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7814779484)
+và [mã Identity/Dispatch](https://github.com/phamquoainam/logistics-capstone-project/commit/2dd2f45964a2e1ed0ac1e2983fcc9e476ac7bac7).
+Chỉ SOURCE/TEST cô lập. Cần cấu hình Workforce và Finance HTTPS hiện hành,
+profile customer, identity, postgres, test, customer.rollout=SANDBOX,
+identity.finance-charges.enabled=true, identity.finance-charges.environment=TEST,
+shipping.pilot.environment=TEST và shipping.pilot.cashier-journal-enabled=true.
+Cờ cuối mặc định tắt. Không có migration, ACL hay quyền mới.
+
+Chỉ POST JSON `/api/v1/finance-operations/sites/{stationId}/remittances/journal`.
+UUID dạng chuẩn chữ thường. Same-origin HTTPS, FINANCE bearer và CSRF, no-store.
+Không query, Idempotency-Key hay If-Match. Login và refresh trả accountId.
+Không lấy quyền sổ ca từ /me hoặc từ quyền cước.
+
+Controller của Finance dùng `@Qualifier("financeRequests") StaffRequestContext`
+và bean RemittanceWorkflow duy nhất trên cùng DataSource. Lấy request hiện hành rồi gọi
+`workflow.cashier(request.encodedAccess(), request.requestId(), stationId, RemittanceAccess.Action.CASHIER_HISTORY, work)`.
+Trong work, Finance xác minh proof, ca OPEN và phân công hiện hành khi đọc current/list,
+kiểm lại tới commit. Trả kết quả sau khi workflow kết thúc. Xử lý từ chối Station
+trước khi trả dữ liệu. Không khởi tạo giao dịch ngoài, không gọi COUNT/CLOSE hoặc
+giữ proof sau callback. Phía Web không dùng /me làm điều kiện mở sổ.
+
+Ngày 18/12, 6/6 JUnit và kiểm tra số ca bắt buộc ở cả hai chế độ đạt.
+Gọi RemittanceWorkforceFixture.verifyJournal trên PostgreSQL 18 cô lập, dùng servlet
+request/response mô phỏng với guard, cookie, CSRF, login, refresh, phiên, grant và
+giao dịch thật. Chỉ cấp một COD_CASHIER_READ hữu hạn tại Station. Cả hai lần
+đọc tới proof đạt, /me và charges trả 403. Chặn đổi trạm trong callback, COUNT,
+CLOSE. Tắt cờ ở beforeCommit trả 403 và xác minh STATUS_ROLLED_BACK. Logout,
+thu hồi, không còn phiên hoặc grant của fixture, không ghi Finance, cluster đã dừng.
+SHA-256 log `A130CB034D38240CDA6AECA1C8F5F54CF681035EFC48D906C8391069292D8336`.
+Chưa kiểm controller/list, phân công ca trên trình duyệt, TLS thật hoặc E2E.
