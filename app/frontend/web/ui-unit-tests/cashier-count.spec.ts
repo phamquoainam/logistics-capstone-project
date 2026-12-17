@@ -203,3 +203,54 @@ test('Rút phiếu chưa gửi khi nhận trạng thái ca đã đóng', async (
   await expect(page.locator('.cc-notes')).toHaveCount(0);
   await expect(page.locator('body')).not.toHaveAttribute('data-writes', '1');
 });
+
+test('Đúng phân công, mở một lần rồi tải sổ mới, không dùng lại phiên bản cũ', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openSheet(page, 'journal-open-ready');
+  await expect(page.getByText(/Trạm Bình Minh/)).toBeVisible();
+  await expect(page.getByText(/GMT\+7/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Mở ca' }).press('Enter');
+  await page.getByRole('button', { name: 'Tải sổ ca' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-opens', '1');
+  await expect(page.locator('body')).toHaveAttribute('data-refreshed', 'yes');
+  await expect(page.locator('body')).not.toHaveAttribute('data-listed', 'yes');
+});
+
+for (const mode of ['lost', 'resume']) {
+  test('Tra cứu mở ca khi ' + (mode === 'lost' ? 'mất phản hồi' : 'khôi phục phiên'), async ({ page }) => {
+    await openSheet(page, 'journal-open-' + mode);
+    if (mode === 'lost') await page.getByRole('button', { name: 'Mở ca' }).click();
+    for (let i = 1; i <= 3; i++) {
+      await page.getByRole('button', { name: 'Tra cứu mở ca' }).click();
+      await expect(page.locator('body')).toHaveAttribute('data-lookups', String(i));
+    }
+    await expect(page.getByRole('button', { name: 'Tải sổ ca' })).toBeVisible();
+    expect(await page.locator('body').getAttribute('data-opens')).toBe(mode === 'lost' ? '1' : null);
+    await expect(page.locator('body')).not.toHaveAttribute('data-listed', 'yes');
+  });
+}
+
+test('Chặn phiên cũ, thu hồi quyền hoặc hết ca, không đọc sổ', async ({ page }) => {
+  await openSheet(page, 'journal-open-stale');
+  await expect(page.getByRole('status')).toContainText('chưa mở');
+  await expect(page.getByRole('button')).toHaveCount(0);
+  for (const mode of ['denied', 'expired']) {
+    await openSheet(page, 'journal-open-' + mode);
+    await page.getByRole('button', { name: 'Mở ca' }).click();
+    await expect(page.locator('body')).not.toContainText('Trạm Bình Minh');
+    await expect(page.getByRole('alert')).toContainText(mode === 'denied' ? 'không còn quyền' : 'hết hiệu lực');
+    await expect(page.getByRole('button')).toHaveCount(0);
+    await expect(page.locator('body')).not.toHaveAttribute('data-listed', 'yes');
+  }
+});
+
+test('Tải sổ lỗi chỉ cho tải lại, không mở ca lần nữa', async ({ page }) => {
+  await openSheet(page, 'journal-open-offline');
+  await page.getByRole('button', { name: 'Mở ca' }).click();
+  await page.getByRole('button', { name: 'Tải sổ ca' }).click();
+  await expect(page.getByRole('alert')).toContainText('chưa tải được sổ');
+  await page.getByRole('button', { name: 'Tải sổ ca' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-opens', '1');
+  await expect(page.getByRole('button', { name: 'Mở ca' })).toHaveCount(0);
+});

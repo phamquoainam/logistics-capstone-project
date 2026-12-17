@@ -61,11 +61,14 @@ export function scopeKey(scope: CashierScope) {
   return JSON.stringify([scope.environment, scope.cashierId, scope.sessionVersion, scope.state, scope.canCount, deskKey(scope.desk)]);
 }
 
+export function withinDesk(desk: ShiftDesk, value: string) {
+  return instant(value) && orderedTime(value) >= orderedTime(desk.start) && orderedTime(value) < orderedTime(desk.end);
+}
+
 function matchesRow(scope: CashierScope, row: JournalRequest, query: JournalQuery): boolean {
   if (!row || !financeUuid(row.requestId) || row.requestId === query.after || !financeUuid(row.courierId)
       || row.courierId === scope.cashierId || (query.courier && query.courier !== row.courierId)
-      || !instant(row.recordedAt) || orderedTime(row.recordedAt) < orderedTime(scope.desk.start)
-      || orderedTime(row.recordedAt) >= orderedTime(scope.desk.end)
+      || !withinDesk(scope.desk, row.recordedAt)
       || !positive(row.collections) || !positive(row.dueVnd) || !natural(row.declaredVnd))
     return false;
   const count = row.count;

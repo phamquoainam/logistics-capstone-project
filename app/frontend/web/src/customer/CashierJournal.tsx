@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
+import CashierOpening, { type Opening } from './CashierOpening';
 import CashierCountSheet, { type CashierCountActions } from './CashierCountSheet';
 import type { CashDesk } from './cashier-count-data';
 import { matchesPage, matchesPending, scopeKey, usableScope } from './cashier-journal-data';
@@ -11,6 +12,7 @@ export type CashierJournalSource = Readonly<{
   list: (query: JournalQuery) => Promise<JournalPage | Failure>;
   pending: (id: string) => Promise<CashDesk | Failure>;
   actions: CashierCountActions;
+  opening?: Opening;
 }>;
 type Props = { scope: CashierScope; source: CashierJournalSource };
 const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
@@ -19,9 +21,8 @@ const initial: JournalQuery = { filter: 'ALL', courier: null, after: null, limit
 
 export default function CashierJournal({ scope, source }: Props) {
   if (!usableScope(scope)) return <p role="alert">Chưa xác minh được ca thu ngân.</p>;
-  if (scope.state === 'ASSIGNED') return <p role="status">
-    {scope.stationName} · Ca đã phân công, chưa mở. Chỉ thu ngân được phân công mới có thể mở ca.
-  </p>;
+  if (scope.state === 'ASSIGNED') return <CashierOpening
+    key={scopeKey(scope)} scope={scope} command={source.opening} />;
   return <Journal key={scopeKey(scope)} scope={scope} source={source} />;
 }
 

@@ -42,7 +42,7 @@ const actions: CashierCountActions = {
   },
 };
 const shift: CashierScope = {
-  state: scenario === 'journal-assigned' ? 'ASSIGNED' : scenario === 'journal-closed' ? 'CLOSED' : 'OPEN',
+  state: scenario === 'journal-assigned' || scenario?.startsWith('journal-open-') ? 'ASSIGNED' : scenario === 'journal-closed' ? 'CLOSED' : 'OPEN',
   desk: { stationId: desk.stationId, shift: { id: desk.shiftId, version: desk.shiftVersion },
     assignment: { id: desk.shiftAssignmentId, version: desk.shiftAssignmentVersion },
     start: '2026-12-17T01:00:00Z', end: '2026-12-17T09:00:00Z' },
@@ -58,7 +58,35 @@ const recorded: JournalRequest = {
   count: { receiptId: id(11), recordedAt: '2026-12-17T02:03:00Z', countedVnd: 225001,
     acceptedVnd: 216001, outstandingVnd: 9000, excessVnd: 9000, discrepancies: 2 },
 };
+const result = {
+  originalKey: id(30), cashierId: shift.cashierId, recordedAt: '2026-12-17T01:25:00Z',
+  desk: { ...shift.desk, shift: { ...shift.desk.shift, version: shift.desk.shift.version + 1 } },
+};
+let opened = 0;
+let recovered = 0;
 const journal: CashierJournalSource = {
+  opening: scenario?.startsWith('journal-open-') ? {
+    mode: scenario === 'journal-open-resume' ? 'recover' : 'ready',
+    scope: scenario === 'journal-open-stale' ? { ...shift, sessionVersion: 'old' } : shift,
+    originalKey: result.originalKey,
+    async open() {
+      document.body.dataset.opens = String(++opened);
+      if (scenario === 'journal-open-lost') throw Error('CONNECTION_LOST');
+      if (scenario === 'journal-open-denied') return 'denied' as const;
+      if (scenario === 'journal-open-expired') return 'expired' as const;
+      return result;
+    },
+    async recover() {
+      document.body.dataset.lookups = String(++recovered);
+      if (recovered === 1) return { ...result, desk: { ...result.desk, assignment: { id: id(20), version: 1 } } };
+      if (recovered === 2) return { ...result, recordedAt: shift.desk.end };
+      return result;
+    },
+    async refresh() {
+      if (scenario === 'journal-open-offline') throw Error('OFFLINE');
+      document.body.dataset.refreshed = 'yes';
+    },
+  } : undefined,
   actions,
   async list(query) {
     document.body.dataset.listed = 'yes';

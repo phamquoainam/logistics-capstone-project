@@ -428,6 +428,13 @@ phân công trước khi trả và trước commit. Chỉ chấp nhận ASSIGN h
 trên V96.1. Mở thành công phải tải lại qua `current`. Không tái dùng phiên bản
 chờ mở cho sổ ca, nộp hoặc đếm.
 
+[CashierOpening](../../app/frontend/web/src/customer/CashierOpening.tsx) dùng nguồn nội bộ
+của sổ ca. Chỉ hiển thị thao tác khi nguồn cấp lệnh cho đúng phiên và phân công.
+Adapter phải lưu liên kết khóa gốc trước gửi và chỉ cấp tra cứu khi chưa rõ kết quả.
+Kiểm biên nhận theo khóa, người, trạm, phân công, giờ ghi và phiên bản ca kế tiếp.
+Tải lại sổ qua nguồn hiện hành trước khi hiển thị khoản nộp. Không phát lại lệnh
+khi tra cứu hoặc tải sổ lỗi. Chưa cấp adapter HTTP hoặc lưu khóa trên thiết bị.
+
 **FIN03-PG-ISOLATED-1** · [V96](../../app/backend/src/test/resources/cod-remittance-migration/V96__cod_cashier_remittance.sql) chỉ chạy trong PostgreSQL thử riêng sau nguồn thu V91. [Phạm vi đã duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7797558577) cho phép ứng dụng đọc và thêm trên đúng sáu bảng Finance. Không cài vào đường dẫn Flyway mặc định, không bật API, cấp IAM hay dùng dữ liệu thật.
 
 - `cod_cashier_shift_revision` lưu ca, phân công và tổng khi đóng. `cod_shift_close_item` cố định từng dòng theo bằng chứng tại thời điểm đóng.
