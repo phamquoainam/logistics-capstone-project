@@ -1137,6 +1137,10 @@ REQUIRED[BASE + 'finance.internal.domain.CashierCountReviewTests'] = [
     'duplicateObligationOrShipmentUnderAnotherReceiptIsRejected',
     'rejectsSelfCountingAndForeignCourierStationShiftOrRequestVersion',
     'alreadyCreditedOrInvalidBalanceRejectsWholeBatch',
+    'closingSeparatesUnconfirmedPossessionFromAcceptedMoney',
+    'closeKeepsShortageAndExcessAcrossTwoCouriers',
+    'closeRequiresExactLockedSetAndOriginalShiftVersion',
+    'closeRejectsUnexplainedAmountsAndConflictingReceipts',
 ]
 
 REQUIRED[BASE + 'finance.internal.domain.CodCollectionCheckTests'] = [

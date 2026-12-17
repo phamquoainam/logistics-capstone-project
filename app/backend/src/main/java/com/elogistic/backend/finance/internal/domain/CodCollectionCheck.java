@@ -44,11 +44,13 @@ public final class CodCollectionCheck {
                 || cashierId == null || cashierId.equals(new UUID(0, 0))
                 || cashierId.equals(receipt.original().delivery().courierId()))
             throw new IllegalArgumentException("COD_COUNT_SCOPE_INVALID");
+        return new Count(remainingVnd(receipt, creditedVnd), countedVnd);
+    }
+
+    static long remainingVnd(Recorded receipt, long creditedVnd) {
         long collected = receipt.original().terms().expected().minorUnits();
-        if (creditedVnd < 0 || creditedVnd >= collected || countedVnd < 0)
-            throw new IllegalArgumentException("COD_COUNT_INVALID");
-        long due = collected - creditedVnd;
-        return new Count(due, countedVnd);
+        if (creditedVnd < 0 || creditedVnd >= collected) throw new IllegalArgumentException("COD_COUNT_INVALID");
+        return collected - creditedVnd;
     }
 
     public record Count(long dueVnd, long countedVnd) {

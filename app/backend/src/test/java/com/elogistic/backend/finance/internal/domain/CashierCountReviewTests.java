@@ -2,6 +2,11 @@ package com.elogistic.backend.finance.internal.domain;
 
 import com.elogistic.backend.finance.api.CourierCodCollections.*;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.*;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Counted;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Holder;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Item;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Pending;
+import java.util.Optional;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -95,6 +100,73 @@ class CashierCountReviewTests {
         for (long credited : List.of(-1L, 125000L, 125001L)) {
             reject(() -> compare(active, Instant.EPOCH, scope, cashier, List.of(first, new Outstanding(scope, b, credited, 125000)), List.of(x, y)));
         }
+    }
+
+    @Test void closingSeparatesUnconfirmedPossessionFromAcceptedMoney() {
+        var paid = new Item(scope, x.collectionId(), new Counted(ref(), cashier, 100000, 100000, Optional.empty()));
+        for (var holder : Holder.values()) {
+            var pending = new Item(scope, y.collectionId(), new Pending(holder));
+            var summary = CashierShiftSummary.prepare(active, List.of(first, second), List.of(pending, paid));
+            assertEquals(225000, summary.dueVnd());
+            assertEquals(225000, summary.declaredVnd());
+            assertEquals(100000, summary.confirmedCountedVnd());
+            assertEquals(100000, summary.acceptedVnd());
+            assertEquals(125000, summary.outstandingVnd());
+            assertEquals(0, summary.unallocatedVnd());
+            assertEquals(List.of(pending), summary.lines().stream()
+                    .filter(CashierShiftSummary.Line::needsReview).map(CashierShiftSummary.Line::item).toList());
+            assertThrows(UnsupportedOperationException.class, summary.lines()::clear);
+        }
+    }
+
+    @Test void closeKeepsShortageAndExcessAcrossTwoCouriers() {
+        var other = new CashierCountReviewTests();
+        var secondScope = new Scope(ref(), shift, assignmentRef, station, other.courier);
+        var due = new Outstanding(secondScope, other.b, 0, 125000);
+        var shortLine = new Item(scope, x.collectionId(), new Counted(ref(), cashier, 91000, 91000, Optional.of(ref())));
+        var over = new Item(secondScope, other.b.collectionId(),
+                new Counted(ref(), cashier, 134000, 125000, Optional.of(ref())));
+        var result = CashierShiftSummary.prepare(active, List.of(first, due), List.of(shortLine, over));
+        assertEquals(225000, result.confirmedCountedVnd());
+        assertEquals(216000, result.acceptedVnd());
+        assertEquals(9000, result.outstandingVnd());
+        assertEquals(9000, result.unallocatedVnd());
+        assertTrue(result.lines().stream().allMatch(CashierShiftSummary.Line::needsReview));
+        var reused = new Item(secondScope, other.b.collectionId(), shortLine.evidence());
+        reject(() -> CashierShiftSummary.prepare(active, List.of(first, due), List.of(shortLine, reused)));
+    }
+
+    @Test void closeRequiresExactLockedSetAndOriginalShiftVersion() {
+        var row = new Item(scope, x.collectionId(), new Pending(Holder.UNKNOWN));
+        var changed = new CashierShift(new Reference(shift.id(), 2), assignmentRef, station, cashier,
+                active.start(), active.end(), true);
+        var closed = new CashierShift(shift, assignmentRef, station, cashier, active.start(), active.end(), false);
+        for (var wrong : List.of(changed, closed))
+            reject(() -> CashierShiftSummary.prepare(wrong, List.of(first), List.of(row)));
+        reject(() -> CashierShiftSummary.prepare(active, List.of(first, second), List.of(row)));
+        reject(() -> CashierShiftSummary.prepare(active, List.of(first, second), List.of(row, row)));
+        reject(() -> CashierShiftSummary.prepare(active, List.of(second), List.of(row)));
+        var stale = new Scope(new Reference(request.id(), 2), shift, assignmentRef, station, courier);
+        var other = new Item(stale, y.collectionId(), new Pending(Holder.CASHIER));
+        reject(() -> CashierShiftSummary.prepare(active, List.of(first, new Outstanding(stale, b, 0, 125000)),
+                List.of(row, other)));
+    }
+
+    @Test void closeRejectsUnexplainedAmountsAndConflictingReceipts() {
+        var ref = ref();
+        for (var bad : List.of(new Counted(ref, courier, 100000, 100000, Optional.empty()),
+                new Counted(ref, cashier, 90000, 90000, Optional.empty()),
+                new Counted(ref, cashier, 100000, 0, Optional.empty()),
+                new Counted(ref, cashier, 120000, 120000, Optional.of(ref())))) {
+            var row = new Item(scope, x.collectionId(), bad);
+            reject(() -> CashierShiftSummary.prepare(active, List.of(first), List.of(row)));
+        }
+        var one = new Item(scope, x.collectionId(), new Counted(ref, cashier, 100000, 100000, Optional.empty()));
+        var two = new Item(scope, y.collectionId(),
+                new Counted(new Reference(ref.id(), 2), cashier, 125000, 125000, Optional.empty()));
+        reject(() -> CashierShiftSummary.prepare(active, List.of(first, second), List.of(one, two)));
+        reject(() -> CashierShiftSummary.prepare(active, List.of(new Outstanding(scope, a, 25000, 0)), List.of(one)));
+        reject(() -> new Counted(ref, cashier, 1, 2, Optional.of(ref())));
     }
 
     private static void reject(Runnable call) { assertThrows(IllegalArgumentException.class, call::run); }
