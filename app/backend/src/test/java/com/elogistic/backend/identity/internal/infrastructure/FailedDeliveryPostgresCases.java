@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.*;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.junit.jupiter.api.Assertions.*;
@@ -91,6 +92,48 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         };
     }
 
+    // Fixture issuer only. Orders may call a public proof only inside its issuing callback.
+    private Authority receiptProof(FailureInput input, int revokeAt, AtomicBoolean allowed) {
+        return new Authority() {
+            int checks;
+            public void requireReceipt(Object resource, Release effective, UUID key) {
+                current(resource);
+                assertEquals(input.release(),effective);
+                assertEquals(input.originalKey(),key);
+                if (++checks==revokeAt) throw new SecurityException("receipt revoked at "+checks);
+                if (checks==1) {
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override public void beforeCommit(boolean readOnly) {
+                            current(resource);
+                            if (!allowed.get()) throw new SecurityException("issuer revoked before commit");
+                        }
+                    });
+                }
+            }
+            public void requireCurrent(Object resource, Release effective) {
+                assertEquals(0,revokeAt,"recovery must check receipt scope independently");
+                current(resource);
+                assertEquals(input.release(),effective);
+            }
+            public void requireLineage(Object resource, Release first, Release effective, Revision previous) {
+                requireCurrent(resource,effective);
+                assertEquals(first,effective);
+                assertNull(previous);
+            }
+        };
+    }
+
+    private void rejectRevokedReceipt(FailureInput input) {
+        for (boolean recover:List.of(false,true)) {
+            for (int at:List.of(1,2,3)) {
+                var proof=receiptProof(input,at,new AtomicBoolean(true));
+                var denied=assertThrows(SecurityException.class,()->tx.execute(s->
+                        recover ? store.recover(proof,input) : store.confirm(proof,input)));
+                assertEquals("receipt revoked at "+at,denied.getMessage());
+            }
+        }
+    }
+
     private int count(String table) {
         return jdbc.queryForObject("SELECT count(*) FROM orders."+table,Integer.class);
     }
@@ -145,6 +188,13 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
             }));
         } finally {enabled.set(true);}
         assertEquals(0,count("failed_delivery_attempt"));
+        var permitted=new AtomicBoolean(true);
+        var revoked=assertThrows(SecurityException.class,()->tx.executeWithoutResult(s->{
+            store.confirm(receiptProof(input,0,permitted),input);
+            permitted.set(false);
+        }));
+        assertEquals("issuer revoked before commit",revoked.getMessage());
+        assertEquals(0,count("failed_delivery_attempt"));
         Receipt receipt=issuer.execute("assignment-courier",UUID.randomUUID(),c->store.confirm(new Authority() {
             boolean verified;
             public void requireCurrent(Object resource,Release actual) {
@@ -170,6 +220,7 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
                 }
             }
         },input));
+        rejectRevokedReceipt(input);
         assertEquals(receipt,tx.execute(s->store.recover(actor,input)));
         assertEquals(receipt,tx.execute(s->store.confirm(actor,input)));
         assertEquals(1,count("failed_delivery_attempt"));
