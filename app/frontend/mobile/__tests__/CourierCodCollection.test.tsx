@@ -3,6 +3,9 @@ import { AppState } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { CourierDeliveryCompletionPanel } from '../src/features/delivery/CourierDeliveryCompletionPanel';
 import type { CodReviewSource } from '../src/features/delivery/CourierCodReview';
+import { createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
+import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
+import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import { checkCourierCash, checkCourierCodPending, checkCourierCollectionReceipt,
   parseCourierCodDetail, parseCourierCodReceipt, prepareCourierCodSubmission,
   reconcileCourierCod } from '../src/features/delivery/courierCodCollection';
@@ -233,6 +236,94 @@ function wire() {
   };
   return { read, submit, detail, headers, receipt, details, release };
 }
+
+function recovery() {
+  const { receipt, submit } = wire();
+  const original = submit();
+  const origin = 'https://courier.example.test';
+  const lookup = { origin, requested: original.intent, original };
+  const url = origin + '/api/v1/courier/delivery-assignments/' + assignment.id + '/shipments/' + shipmentId + '/cod/receipt';
+  const response = (status = 200, cache = 'no-store', body: unknown = receipt) => ({
+    status, url, headers: { get: (name: string) => name.toLowerCase() === 'cache-control' ? cache : null },
+    json: jest.fn(async () => body),
+  } as unknown as Response);
+  const fetchImpl = jest.fn(async (_url: string, _init: RequestInit) => response());
+  const api = createCourierNativeApiClient({ baseUrl: origin, fetchImpl: fetchImpl as typeof fetch });
+  const snapshot: CourierAuthSnapshot = { status: 'AUTHENTICATED', accountId: courierId, notice: null,
+    subject: { accountId: courierId, displayName: 'Courier', securityVersion: 1 },
+    sites: [{ id: siteId, code: 'DEST', name: 'Destination', type: 'STATION', version: 1 }] };
+  let publish = (_value: CourierAuthSnapshot) => {};
+  const service = new CourierDeliveryAssignmentService(api, {
+    getSnapshot: () => snapshot,
+    subscribe: listener => { publish = listener; return () => {}; },
+    runAuthenticated: async <T,>(request: (token: string) => Promise<T>) => request('native'),
+  });
+  return { lookup, receipt, url, fetchImpl, response, service, snapshot, publish: () => publish(snapshot) };
+}
+
+it('looks up the immutable original at the Native read-only route without another delivery or cash write', async () => {
+  const { service, lookup, receipt, fetchImpl, url } = recovery();
+  await expect(service.recoverCodReceipt(lookup)).resolves.toStrictEqual({
+    state: 'MATCHED', collectionId: receipt.collectionId, collectedAt,
+  });
+  expect(fetchImpl.mock.calls).toStrictEqual([[url, {
+    method: 'POST', credentials: 'omit', redirect: 'error',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer native',
+      'Cache-Control': 'no-store', ...lookup.original.request.headers },
+    body: lookup.original.request.body,
+  }]]);
+});
+
+it('blocks mismatched origin, header, body, path, key, Courier and Station before transmitting evidence', async () => {
+  const { service, lookup, fetchImpl, snapshot } = recovery();
+  const { original } = lookup;
+  const { request } = original;
+  for (const altered of [{ ...request, body: request.body + ' ' }, { ...request, assignmentId: assignment.id + '?key=x' },
+    { ...request, headers: Object.freeze({ ...request.headers, 'If-Match': '"2"' as const }) }]) {
+    const changed = Object.freeze({ ...original, request: Object.freeze(altered) });
+    await expect(service.recoverCodReceipt({ ...lookup, original: changed })).rejects.toThrow('VALIDATION_FAILED');
+  }
+  await expect(service.recoverCodReceipt({ ...lookup, origin: 'https://another.example.test' })).rejects.toThrow();
+  await expect(service.recoverCodReceipt({ ...lookup, original: wire().submit(id(75)) })).rejects.toThrow();
+  snapshot.accountId = snapshot.subject!.accountId = id(53);
+  await expect(service.recoverCodReceipt(lookup)).rejects.toThrow();
+  snapshot.accountId = snapshot.subject!.accountId = courierId;
+  snapshot.sites = [];
+  await expect(service.recoverCodReceipt(lookup)).rejects.toThrow();
+  expect(fetchImpl).not.toHaveBeenCalled();
+});
+
+it('keeps the same lookup after conflict, denial, unknown, outage or lost response and never retries cash', async () => {
+  const { service, lookup, fetchImpl, response } = recovery();
+  for (const status of [400, 401, 403, 404, 409, 412, 428, 503]) {
+    fetchImpl.mockResolvedValueOnce(response(status, 'no-store', { code: 'private' }));
+    await expect(service.recoverCodReceipt(lookup)).rejects.toMatchObject({ status, code: expect.not.stringContaining('private') });
+  }
+  fetchImpl.mockRejectedValueOnce(new Error('private'));
+  await expect(service.recoverCodReceipt(lookup)).rejects.toThrow('SOURCE_UNAVAILABLE');
+  await expect(service.recoverCodReceipt(lookup)).resolves.toMatchObject({ state: 'MATCHED' });
+  expect(fetchImpl).toHaveBeenCalledTimes(10);
+  for (const call of fetchImpl.mock.calls) expect(call).toStrictEqual(fetchImpl.mock.calls[0]);
+});
+
+it('requires HTTP 200, exact no-store and a bound receipt, and suppresses results after transient revocation', async () => {
+  const { service, lookup, fetchImpl, response, receipt, publish, snapshot } = recovery();
+  for (const bad of [response(201), Object.assign(response(), { redirected: true }),
+    Object.assign(response(), { url: 'https://another.example.test' }), response(200, 'public, no-store'), response(200, ''),
+    response(200, 'no-store', { ...receipt, attemptVersion: 3 }),
+    response(200, 'no-store', { ...receipt, receivedVnd: 1 }), response(200, 'no-store', null)]) {
+    fetchImpl.mockResolvedValueOnce(bad);
+    await expect(service.recoverCodReceipt(lookup)).rejects.toMatchObject({ status: 502 });
+    if (bad.status !== 200 || bad.headers.get('Cache-Control') !== 'no-store') expect(bad.json).not.toHaveBeenCalled();
+  }
+  const result = service.recoverCodReceipt(lookup);
+  const sites = snapshot.sites;
+  snapshot.sites = [];
+  publish();
+  snapshot.sites = sites;
+  publish();
+  await expect(result).rejects.toThrow('SESSION_CHANGED');
+});
 
 function reviewSource() {
   const { detail, headers, details, release } = wire();

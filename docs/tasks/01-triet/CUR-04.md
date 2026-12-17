@@ -207,6 +207,23 @@ JSON do TypeScript tạo cho hai kiện. Ca bổ sung đảo POD bị từ chố
 Tổng 9/9 ca đọc yêu cầu và kiểm tra phân công qua. Chưa kết nối HTTP, ghi
 tiền hay nghiệm thu Android COD. Giữ nguyên phạm vi nghiệm thu non-COD M4.
 
+### 7.6. Tra lệnh gốc từ Mobile
+
+Triết · 17/12 · M5 LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Spec017 trên revision 0ff19dae](https://github.com/phamquoainam/logistics-capstone-project/blob/0ff19dae6d2b1cf8f52935c512e94d631c690820/specs/017-cod-collection-cashier-remittance/design.md#tra-lệnh-gốc-từ-courier-mobile).
+Sau khi mất phản hồi, gọi `CourierDeliveryAssignmentService.recoverCodReceipt`
+với origin, ý định và lệnh ban đầu còn trong bộ nhớ. Mobile kiểm lại phiên,
+Courier và Station, gửi POST chỉ đọc đến `cod/receipt` với nguyên JSON,
+If-Match và Idempotency-Key. Không cần phân công còn mở. Chỉ nhận biên nhận
+khớp lệnh từ HTTP 200 có no-store. Khi gặp xung đột, lỗi hoặc mất quyền,
+giữ nguyên lệnh để đối chiếu. Không gọi thu lại hoặc suy ra đã nộp tiền.
+
+SOURCE/TEST dùng phản hồi HTTP giả lập. TypeScript và ESLint đạt, 455/455
+Jest gồm [29 ca COD](../../../app/frontend/mobile/__tests__/CourierCodCollection.test.tsx).
+SHA-256 log `BDDD352C05718C13F6752E75DEB89B7D4206F3F919A2F04743C51B1152216194`.
+Chờ API đọc khoản và ghi thu của Nam để nối UI, khôi phục sau restart và
+kiểm chứng bằng Android HTTPS cùng PostgreSQL 18. Chưa bật cờ hoặc thu tiền.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

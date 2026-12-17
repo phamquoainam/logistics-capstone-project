@@ -1,6 +1,7 @@
 import { CourierApiError, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import type { CourierDeliveryLoad, CourierDeliveryPage } from './courierDeliveryAssignments';
+import type { CourierCodLookup } from './courierCodCollection';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
 
@@ -53,6 +54,22 @@ export class CourierDeliveryAssignmentService {
       throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     }
     return value;
+  }
+  recoverCodReceipt(lookup: CourierCodLookup) {
+    const saved = Object.freeze({ ...lookup });
+    const { courierId, siteId } = saved.requested.facts;
+    const generation = this.generation;
+    // A session refresh may re-enter this callback. Check scope before every transmission.
+    return this.read(token => {
+      const current = this.session.getSnapshot();
+      if (this.generation !== generation || current.status !== 'AUTHENTICATED'
+        || current.accountId !== courierId || current.subject?.accountId !== courierId
+        || !current.sites.some(site => site.id === siteId && site.type === 'STATION'))
+        throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
+      if (!this.api.recoverCourierCodReceipt)
+        throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+      return this.api.recoverCourierCodReceipt(token, saved, courierId, siteId);
+    }, () => [{ courierId, siteId }]);
   }
   list(params?: { after?: string; limit?: number }): Promise<CourierDeliveryPage> {
     const operation = this.api.getCourierDeliveryAssignments;

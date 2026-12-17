@@ -1,4 +1,5 @@
 import { courierOrigin } from './courierOrigin';
+import { originalCodRequest, parseCourierCodReceipt, type CourierCodLookup } from '../../features/delivery/courierCodCollection';
 import { parseCourierIncidentContextPage, type CourierIncidentContextPage } from '../../features/incidents/courierIncidentContexts';
 import { incidentVersion, validIncidentInput, parseCourierIncidentHistory, parseCourierIncidentResult,
   type CourierIncidentInput, type CourierIncidentHistory, type CourierIncidentResult } from '../../features/incidents/courierLinehaulIncidents';
@@ -278,6 +279,8 @@ export class CourierApiError extends Error {
 }
 
 export interface CourierNativeApiClient {
+  recoverCourierCodReceipt?(accessToken: string, lookup: CourierCodLookup, actor: string, station: string):
+    Promise<ReturnType<typeof parseCourierCodReceipt>>;
   getCourierPickupAssignments?(accessToken: string, after?: string, limit?: number): Promise<PickupPage>;
   getPickupTeam?(accessToken: string, stationId: string): Promise<PickupTeam>;
   getCourierPickupHandovers?(accessToken: string, stationId: string, state: HandoverState,
@@ -763,6 +766,40 @@ export function createCourierNativeApiClient(config: {
         if (response.status !== 200) throw await parseRejectedError(response);
         try { return parseCourierAcceptedPod(await response.json(),key,podId); } catch { throw new CourierApiError({status:502,code:'INVALID_RESPONSE'}); }
       } finally { body.fill(0); }
+    },
+    recoverCourierCodReceipt: async (accessToken, lookup, actor, station) => {
+      const { origin, requested, original } = lookup;
+      if (origin !== baseUrl || requested.facts.courierId !== actor || requested.facts.siteId !== station)
+        throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
+      let request: ReturnType<typeof originalCodRequest>;
+      try { request = originalCodRequest(lookup); }
+      catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+      const url = `${baseUrl}/api/v1/courier/delivery-assignments/${request.assignmentId}/shipments/${request.shipmentId}/cod/receipt`;
+      let response: Response;
+      try {
+        // Read only. The command helper would stringify the already serialized body and accept 201.
+        response = await fetchFn(url, {
+          method: 'POST', credentials: 'omit', redirect: 'error',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`, 'Cache-Control': 'no-store',
+            'Idempotency-Key': request.headers['Idempotency-Key'], 'If-Match': request.headers['If-Match'] },
+          body: request.body,
+        });
+      } catch { throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' }); }
+      if (response.redirected || response.url && response.url !== url)
+        throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+      if (response.status >= 400) {
+        // Never echo an error payload containing payment evidence. Even 404 preserves the original.
+        const status = response.status;
+        const code = status === 409 ? 'IDEMPOTENCY_CONFLICT' : status === 403 ? 'AUTHORITY_REQUIRED'
+          : status === 401 ? 'SESSION_INVALID' : status === 503 ? 'SOURCE_UNAVAILABLE' : `HTTP_${status}`;
+        throw new CourierApiError({ status, code, fromHttpResponse: true });
+      }
+      try {
+        const cacheControl = response.headers.get('Cache-Control');
+        if (response.status !== 200 || cacheControl?.trim().toLowerCase() !== 'no-store') throw new Error();
+        return parseCourierCodReceipt(await response.json(), { cacheControl }, requested, original, actor, station);
+      } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     },
     completeCourierDelivery: async (accessToken, reference, key, completionVersion, input) => {
       if (!validCompletionReference(reference) || !deliveryUuid(key) || completionVersion !== 1 || !input || Object.keys(input).length !== 2

@@ -139,6 +139,24 @@ function collectionRequest(intent: ReturnType<typeof checkCourierCash>, received
   return Object.freeze({ assignmentId: assignment.id, shipmentId: intent.facts.shipmentId, headers, body });
 }
 
+export type CourierCodLookup = Readonly<{
+  origin: string;
+  requested: ReturnType<typeof checkCourierCash>;
+  original: ReturnType<typeof prepareCourierCodSubmission>;
+}>;
+
+// Only a previously prepared, immutable command can be used for this read.
+// Never derive a replacement key, POD or amount from the current load.
+export function originalCodRequest({ requested, original }: CourierCodLookup) {
+  const { facts, key } = requested;
+  requireFact(Object.isFrozen(requested) && Object.isFrozen(facts) && Object.isFrozen(original)
+    && Object.isFrozen(original.request) && Object.isFrozen(original.request.headers)
+    && deliveryUuid(facts.assignment.id) && deliveryUuid(facts.shipmentId) && deliveryUuid(key)
+    && releaseVersion(facts.obligation.version) && facts.policyVersion === 'BUSINESS_COD_CASH_V1'
+    && matchesOriginal(requested, original));
+  return original.request;
+}
+
 function matchesOriginal(requested: ReturnType<typeof checkCourierCash>,
   sent: ReturnType<typeof prepareCourierCodSubmission>) {
   if (requested.key !== sent.intent.key || !sameFacts(requested.facts, sent.intent.facts)) return false;
