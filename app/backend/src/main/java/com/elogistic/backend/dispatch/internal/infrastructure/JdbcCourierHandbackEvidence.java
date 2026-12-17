@@ -2,9 +2,12 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts.ActiveAssignment;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.api.DeliveryReattemptLink;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.KeyState;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback;
+import com.elogistic.backend.orders.api.FailedDeliveryReads;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Item;
@@ -56,6 +59,8 @@ public final class JdbcCourierHandbackEvidence {
         Stored stored();
         /** Orders ReceiptAccess method reference for a historical read in this callback only. */
         void requireRecorded(Object resource, UUID operationKey, Designation expected);
+        /** New confirmation only. Prove the entire original Release privately, even for a one-item successor. */
+        void requireOriginalRelease(Object resource, DeliveryReattemptLink link, AttemptEvidence second);
         Committed original();
         UUID record(StationHandback.Request checked, Instant observedAt);
     }
@@ -166,6 +171,62 @@ public final class JdbcCourierHandbackEvidence {
 
         public KeyState state() { current(); return saved == null ? KeyState.VERIFIED_UNUSED : KeyState.RECORDED; }
         public Instant observedAt() { current(); return observed; }
+
+        public void requireOriginalRelease(Object resource, DeliveryReattemptLink link, AttemptEvidence second) {
+            current();
+            try {
+                if (resource != tx.holder() || saved != null || link == null || second == null) throw unavailable();
+                var prior = link.approvalEvidence();
+                var first = prior.failure();
+                var release = first.release();
+                var failure = second.failure();
+                var effective = failure.release();
+                var assigned = effective.assignment();
+                var active = new ActiveAssignment(assigned.id(), original.courierId(),
+                        original.station().id(), assigned.version());
+                if (!(first.disposition() instanceof FailedDeliveryReads.Decision approval)
+                        || !approval.attempt().equals(first.attempt())
+                        || first.source().history().version() != approval.reference().version()
+                        || !first.source().history().id().equals(failure.source().history().id())
+                        || !failure.source().policy().equals(DeliveryReattemptLink.POLICY)
+                        || failure.source().maxAttempts() != DeliveryReattemptLink.MAX_ATTEMPTS
+                        || failure.confirmedAttempts() != 2 || !(failure.disposition() instanceof FailedDeliveryReads.NoDecision)
+                        || first.attempt().version() != 1 || first.attempt().id().equals(failure.attempt().id())
+                        || !active.equals(link.next()) || !original.courierId().equals(effective.courierId())
+                        || !release.binding().equals(effective.binding()) || !release.movementId().equals(effective.movementId())
+                        || release.custodyVersion() != effective.custodyVersion()
+                        || !original.items().contains(new Item(effective, failure.attempt(), failure.source().history()))
+                        || link.assignedAt().isAfter(second.failedAt()) || second.failedAt().isAfter(observed)
+                        || prior.failedAt().getNano() % 1000 != 0 || second.failedAt().getNano() % 1000 != 0
+                        || link.assignedAt().getNano() % 1000 != 0) throw unavailable();
+                var facts = JSON.createObjectNode();
+                facts.put("parcel", release.binding().parcelId().toString());
+                facts.put("original", release.assignment().id().toString());
+                facts.put("version", release.assignment().version());
+                facts.put("releaseKey", link.originalOpsConfirmationKey().toString());
+                facts.put("firstAttempt", first.attempt().id().toString());
+                facts.put("approval", approval.reference().id().toString());
+                facts.put("revision", approval.reference().version());
+                facts.put("firstReason", prior.reason().name());
+                facts.put("secondReason", second.reason().name());
+                facts.put("firstAt", prior.failedAt().toString());
+                facts.put("assignedAt", link.assignedAt().toString());
+                facts.put("secondAt", second.failedAt().toString());
+                var query = JSON.writeValueAsString(Map.of("key", key, "command", payload(original),
+                        "stored", true, "originalRelease", facts));
+                var site = original.station().id();
+                if (!snapshot.equals(read(tx, site, query))) throw unavailable();
+                current();
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void beforeCommit(boolean readOnly) {
+                        if (readOnly || !snapshot.equals(read(tx, site, query))) throw unavailable();
+                    }
+                });
+            } catch (RuntimeException | Error failure) {
+                tx.holder().setRollbackOnly();
+                throw failure;
+            }
+        }
 
         public void requireRecorded(Object resource, UUID operationKey, Designation expected) {
             current();

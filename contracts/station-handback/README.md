@@ -32,10 +32,10 @@ a Courier confirmation or a scan alone never changes custody.
 
 ## Closed interfaces for integration
 
-V95.1 through V95.5 are **isolated TEST migrations** only. Select the matching
+V95.1 through V95.7 are **isolated TEST migrations** only. Select the matching
 V91.1 owner profile described above for a fresh database. Both functions
-remain off the normal application path. Courier confirmation and Station scans are available for
-integration. Station confirmation is still rejected.
+remain off the normal application path. The isolated path includes Courier confirmation,
+Station scans and a final Station receipt.
 
 Use the existing V90 actor/session/security version/TEST/Station binding. Only these
 two functions have Runtime EXECUTE in the isolated location. No public execution, new roles,
@@ -58,9 +58,9 @@ Station version through commit. Never reuse a callback past its scope.
 ### Courier key and receipt
 
 Use V95.1 (reader), V95.2 (command), V95.3 (stored fields),
-V95.4 (historical non-COD verification) and V95.5 (Station scan) in order
-after V95. Both signatures are fixed. No shared target, Station confirmation
-or custody movement is enabled.
+V95.4 (historical non-COD verification), V95.5 (Station scan), V95.6 (Station
+receipt) and V95.7 (original Release proof) in order after V95. Both signatures
+are fixed. No shared target is enabled.
 
 In a single READ COMMITTED transaction, use the verified Courier actor, session,
 security version, environment TEST and exact designated Station. Call the read
@@ -179,8 +179,6 @@ var history = CourierHandback.recordedHistory(scope, resource, command, confirma
 return CourierHandback.recover(scope, command, history, resource);
 ```
 
-
-
 ### Station scan
 
 [V95.5](../../app/backend/src/test/resources/handback-migration/V95_5__station_handback_scan.sql)
@@ -205,6 +203,49 @@ Courier to hold the designated parcels under the effective assignments.
    A replay returns the initial ID even if a new candidate ID was supplied.
 4. Disclose only the ID after commit. Scans never transfer custody, issue a
    Station receipt, authorize another clerk, or count as sender delivery.
+
+### Failed second attempt
+
+Only a fresh Courier confirmation can ask for the proof of an earlier
+Release. Resolve the designation on the server. Acquire the original command
+key via `JdbcCourierHandbackEvidence.withKey` before Station scope. Use the
+issued connection throughout. On RECORDED use the historical read alone.
+On VERIFIED_UNUSED, read the current Orders designation. For each second
+failure obtain the original approval from Orders, and the effective
+Assignment and immutable link from Dispatch. Call
+
+```java
+locked.requireOriginalRelease(resource, link, second);
+```
+
+Here `link` is the DeliveryReattemptLink with the first approval, and
+`second` is the exact current FailedDeliveryReads.AttemptEvidence. Require
+the physical holder, assignment and terminal checks separately. Never fetch
+a second Release using the successor ID. Never require unrelated parcels to
+remain with that Courier. The TEST owner compares the full immutable V73 load,
+versions, scan set, command receipt and audit with V93 and V94. The read
+returns the same key state, without disclosing the original manifest.
+An unavailable proof aborts the transaction. The private guard repeats
+before commit. This proof grants no right to record POD or move custody.
+
+### Station receipt
+
+Use the same clerk and the same approved Station version throughout.
+The `STATION_RECEIPT` read takes `{key, command}`. The exact command contains
+confirmation, request, requestVersion, stationVersion, shipment, scanIds
+(sorted ascending by canonical UUID text) and confirmed=true. The scan set
+must match the full designated subset for that clerk. Neither an outbound
+manifest nor a scan from another clerk supplies an item.
+
+After a VERIFIED_UNUSED result, keep the key lock and run the current
+Station review. Only after explicit confirmation and EXACT_SET submit
+`HANDBACK_CONFIRM` with that command. Station confirmation, receipt, item
+versions, audit and the STATION_HANDBACK movement are one transaction.
+The existing unique movement_id links to the receipt. Every parcel moves
+from the original Release version to the next version at the designated
+Station. Only publish after commit. On a lost response read with the same
+key and selection, and return the recorded receipt. Never assume the write
+failed or infer an authorization to redeliver or return to sender.
 
 ## Recovery after commit
 
@@ -264,7 +305,7 @@ unchanged Courier custody, revoke and a fresh login after revocation passed.
 The owned cluster stopped. Log SHA-256
 `74B8FE020E95DBE04B7C4F0C91119A9F078EAF3658734E9B531812FE02CA5583`.
 
-This is source integration only. A different active Station with sufficient
+At V95.4 this was source integration only. A different active Station with sufficient
 grants, Business, post-movement recovery, Station receipt,
 the production workflow composition, HTTPS and Android are still pending.
 
@@ -276,8 +317,7 @@ A forced rollback left the key unused. A successful replay returned the same
 scan ID and timestamp. Both parcels remained with the Courier. The two Station
 grants and the Courier confirmation grant were revoked and PG18 stopped.
 Log SHA-256 `EDDB2634BCB6BDAF6D535A9A1798D1B95D66200EBB3FC686B138CA11BCD01F59`.
-This test exercised the SQL and admission path. The Station application store,
-final receipt, movement and Web/Android acceptance are pending.
+This test exercised the SQL and admission path before the final Station command.
 
 [Combined historical lookup](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7802503375)
 with PR144 `34b2f849`, PR201 `c328c4a7` and the JDBC Station binding from
@@ -286,3 +326,30 @@ original confirmation from persistent storage. A different transaction
 resource, another key and a callback used after return were refused. Custody
 remained with the Courier. Temporary grants were revoked and PG18 stopped.
 Log SHA-256 `D0283BFFD3ECBF3EEF1B1B7D29D0F9E7F24814A62F951726B004130F9743B2CF`.
+
+### V95.6 and V95.7 integrated TEST
+
+PG18 on a fresh two-parcel Personal shipment, one actual V94 successor,
+V93 history revisions 3 and 5. Joined Orders c328c4a7, the Station scope
+from c9def06f, and [Courier recovery at 047713ce](https://github.com/phamquoainam/logistics-capstone-project/commit/047713ce1c58faf7ba98c1461c6c025e9c41228e)
+(unchanged at dd1fa2a9). The combined fixture used isolated test admissions
+and the persisted history of the original assignment.
+
+- Supply the retained first approval and second evidence to
+  [verifyReattempt](../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/CourierHandbackPostgresCases.java).
+  The original load and receipt passed, and a different Ops key, a foreign
+  transaction resource and substituting the first failure for the second failed.
+- Use the two committed scan IDs with the [Station fixture](../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/infrastructure/StationHandbackReceiptPostgresCases.java).
+  Incomplete, foreign and duplicate scans and absent consent failed. Forced
+  rollback left both parcels with the Courier and the key unused. On commit
+  both moved to the designated Station. Replay returned the same receipt and
+  movement. Another key could not take the same set again.
+- In a fresh transaction, JdbcCourierHandbackRecovery returned the same
+  Courier confirmation after movement. A fresh login after revocation failed.
+  Two Station grants and one Courier grant were revoked and the cluster stopped.
+
+Log SHA-256 `8285F71173E5A751BA34679B8473352A9CB582CB946B5E5BDC2E3216E3DDFD14`.
+The [Business two-Station check](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7803666287)
+covers the earlier V95.4 boundary. Business receipt and movement, the complete
+Station application adapter, the joined live Orders and Courier command,
+HTTP, Web, Android and shared acceptance remain unverified.

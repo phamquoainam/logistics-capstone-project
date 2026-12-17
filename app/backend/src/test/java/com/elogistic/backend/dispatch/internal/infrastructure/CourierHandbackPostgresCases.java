@@ -1,6 +1,8 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
+import com.elogistic.backend.dispatch.api.DeliveryReattemptLink;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.KeyState;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
@@ -34,9 +36,37 @@ public final class CourierHandbackPostgresCases {
         @Override public String toString() { return "HandbackReceipt[redacted]"; }
     }
 
+    /** Supply both real attempts from the same Orders fixture and the actual V94 successor. */
+    public static Receipt verifyReattempt(DataSource source, Transactions calls, Designation original,
+            StationHandback.Request checked, DeliveryReattemptLink link, AttemptEvidence second) throws Exception {
+        var evidence = new JdbcCourierHandbackEvidence(source, () -> true);
+        var key = UUID.randomUUID();
+        var altered = new DeliveryReattemptLink(link.next(), link.assignedAt(), UUID.randomUUID(), link.approvalEvidence());
+        assertThrows(DataAccessException.class, () -> calls.execute(actor -> evidence.withKey(actor, key, original, true, locked -> {
+            locked.requireOriginalRelease(TransactionSynchronizationManager.getResource(source), altered, second);
+            return key;
+        })));
+        assertThrows(IllegalStateException.class, () -> calls.execute(actor -> evidence.withKey(actor, key, original, true, locked -> {
+            locked.requireOriginalRelease(new Object(), link, second);
+            return key;
+        })));
+        assertThrows(IllegalStateException.class, () -> calls.execute(actor -> evidence.withKey(actor, key, original, true, locked -> {
+            locked.requireOriginalRelease(TransactionSynchronizationManager.getResource(source), link, link.approvalEvidence());
+            return key;
+        })));
+        return verify(source, calls, original, checked, locked ->
+                locked.requireOriginalRelease(TransactionSynchronizationManager.getResource(source), link, second));
+    }
+
     /** Run once on a fresh V93 designation. The fixture neither provisions nor retains authority. */
     public static Receipt verify(DataSource source, Transactions calls, Designation original,
                                  StationHandback.Request checked) throws Exception {
+        return verify(source, calls, original, checked, locked -> {});
+    }
+
+    private static Receipt verify(DataSource source, Transactions calls, Designation original,
+            StationHandback.Request checked, java.util.function.Consumer<JdbcCourierHandbackEvidence.Locked> verifyRelease)
+            throws Exception {
         var gate = new AtomicBoolean(true);
         var evidence = new JdbcCourierHandbackEvidence(source, gate::get);
         var escaped = new AtomicReference<JdbcCourierHandbackEvidence.Locked>();
@@ -47,6 +77,7 @@ public final class CourierHandbackPostgresCases {
                     escaped.set(locked);
                     if (locked.state() == KeyState.RECORDED) return locked.original().confirmed().id();
                     assertEquals(KeyState.VERIFIED_UNUSED, locked.state());
+                    verifyRelease.accept(locked);
                     var observed = locked.observedAt();
                     var id = locked.record(checked, observed);
                     var recovered = locked.original();
