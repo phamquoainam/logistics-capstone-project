@@ -491,6 +491,26 @@ khi đưa APK xuống nền và khi quay lại qua HTTPS.
 Đây là bằng chứng ở tầng nghiệp vụ. Còn thiếu cấp quyền thực, nộp và kiểm
 đếm trên cùng khoản thu.
 
+### 7.17. Đối chiếu biên nhận kiểm đếm theo từng khoản
+
+FIN-03 · LOCAL/TEST SOURCE/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).
+[Bộ đọc Mobile](../../../app/frontend/mobile/src/features/delivery/courierRemittanceHistory.ts)
+đối chiếu [kiểu nội bộ của Finance](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7802420078)
+với đúng khóa, trạm, Courier, phiên bản ca, phân công quầy và từng khoản gốc.
+Phải kiểm lại phiên sau phản hồi. Chỉ nguồn Finance có quyền COURIER_HISTORY
+trong giao dịch mới được xác minh kết quả sau commit. Không tự nộp lại.
+
+Với [Finance 034046a1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7807660122),
+bộ ghép riêng tạo CourierReceipt và Allocation bằng kiểu Java thật với dữ liệu
+thử. TypeScript giữ hai khoản chờ khi chưa đếm. Khi đã đếm, một khoản
+thiếu 9.000 đồng và một khoản thừa 9.000 đồng vẫn tách riêng. Mất quyền
+trong khi chờ thì loại kết quả. Không kết luận đã quyết toán.
+Java 29/29, TypeScript và ESLint đạt, Jest 534/534. SHA-256 log Java và Jest
+`903061657C95794D30666D9A190991295C97E73E4508DE850905CF2A98AE762D`
+và `EBAF8A7621F98C8D58D563931F387136AE8FC21887655260FD34D17A0D53FCBD`.
+Chưa gọi JDBC history hay HTTP trong lượt này. Chưa thêm lưu trữ hoặc giao
+diện tài chính. Còn ghép nguồn nộp và kiểm đếm thật trên cùng khoản thu.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

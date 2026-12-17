@@ -1,3 +1,4 @@
+import { readCourierRemittanceHistory } from '../src/features/delivery/courierRemittanceHistory';
 import { bindRemittanceOriginal } from '../src/features/delivery/courierRemittanceOriginal';
 import { reviewCourierRemittance, recheckCourierRemittance } from '../src/features/delivery/courierRemittanceReview';
 
@@ -90,6 +91,67 @@ describe('FIN-03 original remittance arguments in the current session', () => {
   const active = () => true;
   const bind = (session = active) => bindRemittanceOriginal(origin, key,
     reviewCourierRemittance(scope, selection, entries), scope, selection, session);
+
+  const submittedAt = '2026-12-17T12:00:00.000000002Z';
+  const countedAt = '2026-12-17T12:00:00.000000003Z';
+  const first = { ...entries[1], count: { receiptId: id(92), countedAt, countedVnd: 116000,
+    acceptedVnd: 116000, outstandingVnd: 9000, excessVnd: 0, discrepancy: true } };
+  const second = { ...entries[0], count: { receiptId: id(92), countedAt, countedVnd: 59000,
+    acceptedVnd: 50000, outstandingVnd: 0, excessVnd: 9000, discrepancy: true } };
+  const counted = { requestId: id(91), submittedAt, reviewed: { ...selection, items: [b, a] }, lines: [second, first] };
+
+  it('checks the original command on both sides of a single history read, even after close', async () => {
+    const lookup = bind();
+    const source = jest.fn(async () => counted);
+    const result = await readCourierRemittanceHistory(lookup, reader, key, source);
+    expect(source).toHaveBeenCalledTimes(1);
+    expect(source).toHaveBeenCalledWith(lookup(reader, key));
+    expect(result.lines).toEqual([{ ...first, dueVnd: a.dueVnd }, { ...second, dueVnd: b.dueVnd }]);
+    expect(Object.isFrozen(result.lines[0].count)).toBe(true);
+    expect(result).not.toHaveProperty('settled');
+  });
+
+  it('preserves a verified pending count and rejects missing, partial or mixed count receipts', async () => {
+    const lines = counted.lines.map(row => ({ ...row, count: null }));
+    const pending = await readCourierRemittanceHistory(bind(), reader, key, async () => ({ ...counted, lines }));
+    expect(pending.lines.map(row => row.count)).toEqual([null, null]);
+    for (const changed of [[first, lines[0]], [first, first], [second],
+      [first, { ...second, count: undefined }], [first, { ...second, count: { ...second.count, receiptId: id(94) } }],
+      [first, { ...second, count: { ...second.count, countedAt: '2026-12-17T12:00:01Z' } }]]) {
+      await expect(readCourierRemittanceHistory(bind(), reader, key,
+        async () => ({ ...counted, lines: changed as typeof counted.lines }))).rejects.toThrow();
+    }
+  });
+
+  it('denies wrong assignment lineage, reallocated due, altered declaration or inconsistent Finance amounts', async () => {
+    for (const reviewed of [{ ...selection, stationId: id(77) }, { ...selection, shiftAssignmentVersion: 1 },
+      { ...selection, items: [{ ...a, assignmentVersion: 10 }, b] },
+      { ...selection, items: [{ ...a, dueVnd: 120000 }, { ...b, dueVnd: 55000 }] }]) {
+      await expect(readCourierRemittanceHistory(bind(), reader, key, async () => ({ ...counted, reviewed }))).rejects.toThrow();
+    }
+    for (const line of [{ ...first, declaredVnd: 99999 }, ...[
+      { countedVnd: 0 }, { acceptedVnd: 115999 }, { outstandingVnd: 0 }, { excessVnd: 9000 }, { discrepancy: false },
+      { countedAt: '2026-12-17T12:00:00.000000001Z' },
+    ].map(change => ({ ...first, count: { ...first.count, ...change } }))]) {
+      await expect(readCourierRemittanceHistory(bind(), reader, key,
+        async () => ({ ...counted, lines: [line, second] }))).rejects.toThrow();
+    }
+  });
+
+  it('rejects a late reply after revocation and never retries an unavailable history read', async () => {
+    let current = true;
+    const lookup = bind(() => current);
+    const read = jest.fn(async () => { current = false; return counted; });
+    await expect(readCourierRemittanceHistory(lookup, reader, key, read)).rejects.toThrow();
+    current = true;
+    await expect(readCourierRemittanceHistory(lookup, reader, key, read)).rejects.toThrow();
+    expect(read).toHaveBeenCalledTimes(1);
+    const failed = jest.fn(async () => { throw new Error('unavailable'); });
+    await expect(readCourierRemittanceHistory(bind(), reader, id(33), failed)).rejects.toThrow();
+    expect(failed).not.toHaveBeenCalled();
+    await expect(readCourierRemittanceHistory(bind(), reader, key, failed)).rejects.toThrow();
+    expect(failed).toHaveBeenCalledTimes(1);
+  });
 
   it('requires explicit opening and independent submission admission before binding the command', () => {
     const review = reviewCourierRemittance(scope, selection, entries);
