@@ -3,7 +3,7 @@ import { CustomerApiError } from './client';
 import { operationsClient } from './operations-client';
 import { assignmentUuid } from './delivery-assignments';
 import type { CourierPage, OpenPickup, PickupPage, PickupStation, PoolCursor } from './pickup-dispatch';
-import { dismissPickupCommand, sendPickup, usePickupCommand } from './pickup-command';
+import { dismissPickupCommand, leavePickupDispatch, restorePickupReceipt, sendPickup, usePickupCommand } from './pickup-command';
 import './station-inventory.css';
 import './station-pickup-dispatch.css';
 
@@ -171,6 +171,7 @@ function Directory({ retry }: { retry: () => void }) {
     let live = true;
     void operationsClient.listPickupDispatchStations().then(result => {
       if (!live) return;
+      void restorePickupReceipt(result);
       setSites(result);
       if (result.length) setFilters({ station: result[0], date: '', requestId: '', cursors: [undefined] });
     }).catch(reason => { if (live) setError(failure(reason)); });
@@ -201,7 +202,8 @@ function Directory({ retry }: { retry: () => void }) {
         <p>{station.name} · {progress.receipt.parcelCount} kiện · {new Date(progress.receipt.assignedAt).toLocaleString('vi-VN')}</p>
         <p>Mã phân công · phiên bản {progress.receipt.assignmentVersion}<code>{progress.receipt.assignmentId}</code></p></div>
         : state === 'rejected' ? <p role="alert">{progress.message}</p>
-        : state === 'checking' || state === 'sending' ? <p role="status">{state === 'sending' ? 'Đang gửi phân công…' : 'Đang tra biên nhận…'}</p>
+        : state === 'checking' || state === 'sending' || state === 'locked' || state === 'rechecking'
+          ? <p role="status">{state === 'sending' ? 'Đang gửi phân công…' : 'Đang tra biên nhận…'}</p>
         : <><p role="alert">{state === 'unknown' ? 'Chưa rõ kết quả. Tra biên nhận trước khi gửi lại.'
           : 'Chưa tìm thấy biên nhận. Bạn có thể gửi lại đúng yêu cầu ban đầu.'}</p>
           <div className="pd-actions">
@@ -241,7 +243,7 @@ export default function StationPickupDispatch() {
   const [revision, setRevision] = useState(0);
   const [visible, setVisible] = useState(!document.hidden);
   useEffect(() => {
-    const hide = () => { setVisible(false); setRevision(v => v + 1); };
+    const hide = () => { leavePickupDispatch(); setVisible(false); setRevision(v => v + 1); };
     const sync = () => { if (document.hidden) hide(); else setVisible(true); };
     document.addEventListener('visibilitychange', sync);
     window.addEventListener('pagehide', hide);
@@ -250,6 +252,7 @@ export default function StationPickupDispatch() {
       document.removeEventListener('visibilitychange', sync);
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('pageshow', sync);
+      leavePickupDispatch();
     };
   }, []);
   return <section className="si-page pd-list ap-panel" aria-labelledby="pd-title">
