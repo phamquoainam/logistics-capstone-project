@@ -398,6 +398,20 @@ Khi chưa rõ kết quả ghi, chỉ tra lệnh gốc và kiểm toàn bộ mệ
 
 Theo [quyền tại trạm](spec.md#fin03-workforce), workflow chọn thao tác trong [`finance.api.RemittanceAccess`](../../app/backend/src/main/java/com/elogistic/backend/finance/api/RemittanceAccess.java). Workforce xác minh phiên, Station hoạt động, hạn, phiên bản quyền và thu hồi. Finance đối chiếu phân công V96, phiên bản ca, từng khoản và người nộp trên cùng kết nối. Khóa trước khi ghi. Mỗi bên giữ kiểm tra riêng tới commit, kể cả khi callback đã kết thúc. Không dùng quyền hoặc hành động do client khai, không dựng bảng ca bên Identity. Chỉ thử cô lập cho tới khi có issuer và quyền kích hoạt tương ứng.
 
+**FIN03-SHIFT-ISOLATED-2** · [V96.1](../../app/backend/src/test/resources/cod-remittance-migration/V96_1__cod_cashier_assignment.sql)
+nối tiếp V96 trên sáu bảng thử, giữ nguyên ACL. Phiên bản ca tăng từng thao tác
+`ASSIGN`, `REASSIGN`, `OPEN`, `CLOSE`. Chỉ đổi Cashier mới tăng phiên bản phân công
+và phải có mã lý do. Mọi đề nghị đã ghi đều chặn đổi, kể cả sau kiểm đếm.
+Dòng cũ thiếu thao tác chỉ giữ làm lịch sử, không được mở hoặc nộp tiếp.
+
+[CashierShiftAccess](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CashierShiftAccess.java)
+kiểm quyền trước đọc. Sau khóa ca, Finance cung cấp toàn bộ người phân công
+theo thứ tự phiên bản, giữ cả lần lặp. Chỉ phân công đầu tiên có lịch sử rỗng.
+Identity đối chiếu từng người và cả quản lý đang phân công với người nhận ca
+qua định danh gốc. Kiểm đếm cần đồng thời hai bằng chứng COUNT của
+CashierShiftAccess và RemittanceAccess. Mỗi bên giữ kiểm tra riêng tới commit
+trên cùng giao dịch, không dùng lại callback đã hết hiệu lực.
+
 **FIN03-PG-ISOLATED-1** · [V96](../../app/backend/src/test/resources/cod-remittance-migration/V96__cod_cashier_remittance.sql) chỉ chạy trong PostgreSQL thử riêng sau nguồn thu V91. [Phạm vi đã duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7797558577) cho phép ứng dụng đọc và thêm trên đúng sáu bảng Finance. Không cài vào đường dẫn Flyway mặc định, không bật API, cấp IAM hay dùng dữ liệu thật.
 
 - `cod_cashier_shift_revision` lưu ca, phân công và tổng khi đóng. `cod_shift_close_item` cố định từng dòng theo bằng chứng tại thời điểm đóng.

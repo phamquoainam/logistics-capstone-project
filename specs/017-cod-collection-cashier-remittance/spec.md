@@ -60,9 +60,12 @@ Vai trò mô tả trách nhiệm. Mỗi thao tác vẫn cần quyền hiện hà
    bàn giao có chứng từ theo chính sách. Kiểm quyền và nguồn đến commit, bảo đảm
    nguyên tử, chỉ trả lại chứng từ đúng khóa và nội dung gốc sau khi kiểm lại quyền.
 
-[Đề xuất kỹ thuật](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7801840084)
-tách riêng khỏi quyết định nghiệp vụ. Không dùng quyền đọc, đếm, đóng ca hoặc
-quản trị chung để phân ca. Không suy ra ca đã mở từ một dòng chưa đóng.
+Nam duyệt **FIN03-SHIFT-ISOLATED-2** theo [Finance](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7801840084)
+và [Identity](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7802061541)
+cho SOURCE/TEST cô lập. Chỉ thử danh tính gốc và membership có phiên bản bằng
+nguồn tổng hợp bên Identity. Thiếu liên kết, sai trạm, hết hạn hoặc thu hồi thì chặn.
+Không dùng quyền đọc, đếm, đóng ca hoặc quản trị chung để phân ca. Không suy ra
+ca đã mở từ một dòng chưa đóng. Chưa cấp grant, bật API hoặc tích hợp vào runtime chung.
 
 <a id="fin03-workforce"></a>
 ### Quyền nộp và kiểm đếm tại Station
@@ -74,6 +77,8 @@ Nam duyệt [FIN03-WORKFORCE-ISOLATED-1](https://github.com/phamquoainam/logisti
 | Courier xem khoản của mình, tra đề nghị gốc | Phiên COURIER, `SITE_READ` và `COD_REMITTANCE_READ` |
 | Courier nộp mới | Toàn bộ điều kiện đọc, thêm `COD_REMITTANCE_SUBMIT` và ca mở |
 | Cashier xem ca hoặc tra chứng từ được giao | Phiên FINANCE và CSRF theo V57, đúng phân công và phiên bản, `COD_CASHIER_READ` |
+| Station Manager chỉ định hoặc thay Cashier | Phiên OPS, `SITE_READ` và `COD_CASHIER_ASSIGN` hữu hạn tại đúng Station, kiểm điều kiện của người nhận ca |
+| Cashier mở ca | Phiên FINANCE, đúng ca và trạm, đồng thời có `COD_CASHIER_READ`, `COD_CASHIER_COUNT` và `COD_CASHIER_CLOSE` |
 | Cashier kiểm đếm | Toàn bộ điều kiện đọc, thêm `COD_CASHIER_COUNT` và ca mở |
 | Cashier đóng ca | Toàn bộ điều kiện đọc, thêm `COD_CASHIER_CLOSE` và ca mở |
 

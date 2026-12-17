@@ -99,6 +99,83 @@ final class RemittanceProof {
             assertTrue(r.next());assertEquals(expected,r.getInt(1));
         }
     }
+    UUID unverifiedAssignment() throws SQLException {
+        var legacy=randomUUID();
+        transaction(c -> write(c,OPEN,legacy,station,randomUUID(),randomUUID()));
+        return legacy;
+    }
+
+    void verifyHistorical(UUID legacy) throws SQLException {
+        try(var c=db.runtimeConnection();var s=c.createStatement();
+                var rs=s.executeQuery("SELECT count(*),count(shift_action),count(change_reason_code) FROM finance.cod_cashier_shift_revision")) {
+            assertTrue(rs.next());
+            assertTrue(rs.getInt(1)>1);
+            assertEquals(0,rs.getInt(2));
+            assertEquals(0,rs.getInt(3));
+        }
+        denied("23514",c -> write(c,REQUEST,randomUUID(),legacy,1,courier,randomUUID(),1));
+        denied("23514",c -> write(c,OPEN,randomUUID(),station,randomUUID(),randomUUID()));
+        denied("23514",c -> write(c,TRANSITION,"OPEN",null,legacy));
+        denied("23514",c -> write(c,REPLACE,randomUUID(),randomUUID(),"STAFF_CHANGE",legacy));
+    }
+
+    private static final String ASSIGN="""
+            INSERT INTO finance.cod_cashier_shift_revision
+              (shift_id,revision,environment,station_id,cashier_id,assignment_id,assignment_version,
+               starts_at,ends_at,closed,actor_id,original_key,audit_id,shift_action)
+            VALUES (?,1,'TEST',?,?,?,1,clock_timestamp()-interval '10 minutes',clock_timestamp()+interval '1 hour',
+                    false,?,gen_random_uuid(),gen_random_uuid(),'ASSIGN')
+            """;
+    private static final String TRANSITION="""
+            INSERT INTO finance.cod_cashier_shift_revision
+              (shift_id,revision,environment,station_id,cashier_id,assignment_id,assignment_version,
+               starts_at,ends_at,closed,actor_id,original_key,audit_id,shift_action,change_reason_code)
+            SELECT shift_id,revision+1,environment,station_id,cashier_id,assignment_id,assignment_version,
+                   starts_at,ends_at,false,cashier_id,gen_random_uuid(),gen_random_uuid(),?,?
+              FROM finance.cod_cashier_shift_revision WHERE shift_id=? ORDER BY revision DESC LIMIT 1
+            """;
+    private static final String REPLACE="""
+            INSERT INTO finance.cod_cashier_shift_revision
+              (shift_id,revision,environment,station_id,cashier_id,assignment_id,assignment_version,
+               starts_at,ends_at,closed,actor_id,original_key,audit_id,shift_action,change_reason_code)
+            SELECT shift_id,revision+1,environment,station_id,?,assignment_id,assignment_version+1,
+                   starts_at,ends_at,false,?,gen_random_uuid(),gen_random_uuid(),'REASSIGN',?
+              FROM finance.cod_cashier_shift_revision WHERE shift_id=? ORDER BY revision DESC LIMIT 1
+            """;
+
+    void verifyShiftLifecycle() throws Exception {
+        var manager=randomUUID();
+        var replacement=randomUUID();
+        denied("23514",c -> write(c,ASSIGN,shift,station,cashier,desk,cashier));
+        transaction(c -> write(c,ASSIGN,shift,station,cashier,desk,manager));
+        denied("23514",c -> write(c,REQUEST,request,shift,1,courier,key,1));
+        denied("23514",c -> write(c,TRANSITION,"OPEN","EXTRA",shift));
+        denied("23514",c -> write(c,TRANSITION.replace("false,cashier_id","false,gen_random_uuid()"),"OPEN",null,shift));
+        denied("23514",c -> write(c,TRANSITION.replace("revision+1","revision+2"),"OPEN",null,shift));
+        transaction(c -> write(c,TRANSITION,"OPEN",null,shift));
+        denied("23514",c -> write(c,TRANSITION,"OPEN",null,shift));
+        denied("23514",c -> write(c,REPLACE,replacement,manager,null,shift));
+        denied("23514",c -> write(c,REPLACE,replacement,manager,"",shift));
+        denied("23514",c -> write(c,REPLACE,manager,randomUUID(),"STAFF_CHANGE",shift));
+        transaction(c -> write(c,REPLACE,replacement,manager,"STAFF_CHANGE",shift));
+        denied("23514",c -> write(c,REQUEST,request,shift,2,courier,key,1));
+        denied("23514",c -> write(c,REQUEST,request,shift,3,courier,key,1));
+        transaction(c -> write(c,TRANSITION,"OPEN",null,shift));
+        transaction(c -> {
+            write(c,REQUEST,request,shift,4,courier,key,1);
+            write(c,ITEM,request,a,100001,100001);
+        });
+        denied("23514",c -> write(c,REPLACE,randomUUID(),manager,"STAFF_CHANGE",shift));
+        denied("23514",c -> write(c,RECEIPT,receipt,request,cashier,countKey));
+        transaction(c -> {
+            write(c,RECEIPT,receipt,request,replacement,countKey);
+            write(c,COUNT,request,a,"{1,0,0,0,0,0,0,1,0,0}",100001,100001,0,null);
+        });
+        denied("23514",c -> write(c,REPLACE,randomUUID(),manager,"STAFF_CHANGE",shift));
+        assertRows("cod_cashier_shift_revision",4);
+        assertRows("cod_count_receipt",1);
+    }
+
     void verify()throws Exception{
         denied("23514",c->write(c,OPEN.replace("+interval '1 hour'","-interval '1 minute'"),
                 shift,station,cashier,desk));

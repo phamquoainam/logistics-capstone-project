@@ -26,12 +26,33 @@ final class CodRemittancePostgresCases {
         proof.install();
         verifyUpgrade(sample);
         proof.verify();
+        // An unclosed revision from V96 is deliberately not an opening.
+        var legacy = proof.unverifiedAssignment();
+        var next = isolated(sample);
+        try (var c=sample.migrationConnection(); var s=c.createStatement()) {
+            s.execute("SET ROLE "+sample.owner());
+            var before=CourierCompletionStoragePostgresCases.inventory(c);
+            assertEquals(1,next.migrate().migrationsExecuted);
+            assertEquals(before,CourierCompletionStoragePostgresCases.inventory(c));
+            assertEquals("96.1",next.info().current().getVersion().toString());
+            assertTrue(next.validateWithResult().validationSuccessful);
+            assertEquals(0,next.migrate().migrationsExecuted);
+        }
+        proof.verifyHistorical(legacy);
+
+        var fresh=PostgresTestcontainersSupport.database(pg);
+        fresh.flyway("latest").migrate();
+        var lifecycle=new RemittanceProof(fresh);
+        lifecycle.install();
+        verifyFresh(fresh);
+        lifecycle.verifyShiftLifecycle();
     }
 
     static void verifyUpgrade(Database db) throws Exception {
         var old = db.flyway("latest");
         var baseline = Arrays.stream(old.info().applied()).map(m -> m.getChecksum()).toList();
-        var next = isolated(db);
+        // Preserve all original V96 checks on the pre-upgrade schema.
+        var next = Flyway.configure().configuration(isolated(db).getConfiguration()).target("96").load();
         try (var c=db.migrationConnection(); var s=c.createStatement()) {
             s.execute("SET ROLE "+db.owner());
             var before=CourierCompletionStoragePostgresCases.inventory(c);
@@ -65,6 +86,7 @@ final class CodRemittancePostgresCases {
     static void verifyFresh(Database db) throws Exception {
         var next=isolated(db);
         next.migrate();
+        assertEquals("96.1",next.info().current().getVersion().toString());
         checkPrivileges(db);
         assertTrue(next.validateWithResult().validationSuccessful);
         assertEquals(0,next.migrate().migrationsExecuted);
