@@ -1,5 +1,6 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.CourierRemittanceHistory;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess.Action;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
@@ -20,7 +21,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Internal V96 lookup only. No bean, HTTP route, authorization issuer or submission fallback. */
-final class JdbcRemittanceRequests {
+public final class JdbcRemittanceRequests implements CourierRemittanceHistory {
     // Mark the exact write before executing it. Writer readback is private to this transaction.
     // A recovery or history read must not expose these temporary receipts.
     private record Posting(Object resource, UUID request, UUID count) implements TransactionSynchronization {
@@ -42,7 +43,7 @@ final class JdbcRemittanceRequests {
     private final JdbcTemplate jdbc;
     private final String environment;
 
-    JdbcRemittanceRequests(DataSource source, String environment) {
+    public JdbcRemittanceRequests(DataSource source, String environment) {
         if (!"TEST".equals(environment) && !"LOCAL".equals(environment)) throw unavailable();
         this.source = source;
         this.jdbc = new JdbcTemplate(source);
@@ -114,13 +115,17 @@ final class JdbcRemittanceRequests {
         @Override public String toString() { return "CourierReceipt[redacted]"; }
     }
 
-    record ReceiptLine(UUID collectionId, long declaredVnd, Optional<Allocation> count) {
-        @Override public String toString() { return "ReceiptLine[redacted]"; }
-    }
-
-    record Allocation(UUID receiptId, Instant countedAt, long countedVnd, long acceptedVnd,
-                      long outstandingVnd, long excessVnd, boolean discrepancy) {
-        @Override public String toString() { return "Allocation[redacted]"; }
+    /** Only the issuing workflow supplies actor and Station. Do not return the internal selection. */
+    @Override public Receipt lookup(RemittanceAccess access, UUID courier, UUID station, UUID originalKey,
+                                    Original original) {
+        if (original == null) throw unavailable();
+        var shift = original.shift();
+        var desk = original.shiftAssignment();
+        var reviewed = new Selection(courier, station, shift.id(), shift.version(), desk.id(), desk.version(),
+                original.items().stream().map(i -> new Due(i.collectionId(), i.assignmentVersion(), i.dueVnd())).toList());
+        var declared = original.items().stream().map(i -> new Declaration(i.collectionId(), i.declaredVnd())).toList();
+        var result = history(access, originalKey, reviewed, declared);
+        return new Receipt(result.requestId(), result.submittedAt(), result.lines());
     }
 
     CourierReceipt history(RemittanceAccess access, UUID originalKey, Selection reviewed, List<Declaration> submitted) {

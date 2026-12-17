@@ -532,17 +532,24 @@ Tra biên nhận kiểm đếm qua `recoverCount` đòi hỏi quyền tra lịch
 
 <a id="fin03-courier-receipt"></a>
 
-**Courier tra lại kết quả nộp theo lệnh gốc.** Trong SOURCE/TEST, dùng
-[JdbcRemittanceRequests.history](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcRemittanceRequests.java)
-với `COURIER_HISTORY` của phiên hiện hành và ba đối số `originalKey`,
-`reviewed`, `submitted` do [Mobile](https://github.com/phamquoainam/logistics-capstone-project/blob/b064de0bdaa4b9751e7980ba2b0545d72f121b74/app/frontend/mobile/src/features/delivery/courierRemittanceOriginal.ts)
-giữ. Đối chiếu toàn bộ lệnh với chứng từ thật trước khi lấy khóa chia sẻ trên ca,
-kể cả khi đã chuyển ca. Máy chủ kiểm lại đúng người, trạm và giao dịch, giữ
-bằng chứng đến commit. Không dùng ca mới thay cho phiên bản gốc.
+**Courier tra lại kết quả nộp theo lệnh gốc.** Trong SOURCE/TEST, workflow
+gọi [CourierRemittanceHistory.lookup](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CourierRemittanceHistory.java)
+trong giao dịch READ COMMITTED mới. Dùng `COURIER_HISTORY` với Courier từ
+phiên hiện hành và đúng trạm nộp đã được issuer xác minh. Truyền khóa gốc và
+`Original` gồm hai reference của ca và phân công ca, cùng đủ các dòng gốc.
+Mỗi dòng ghép theo `collectionId` từ `reviewed` và `submitted` mà
+[Mobile](https://github.com/phamquoainam/logistics-capstone-project/blob/f2685e43807a64f79493076a255eb8eb775c9f59/app/frontend/mobile/src/features/delivery/courierRemittanceOriginal.ts)
+giữ. `assignmentVersion` ở từng dòng thuộc phân công giao hàng.
 
-- `CourierReceipt` trả mã và giờ nộp, lựa chọn đã xác minh và từng dòng
-  theo `collectionId` với số Courier khai. Không công bố danh tính Cashier,
-  bảng mệnh giá, mã hồ sơ nội bộ hay dữ liệu POD.
+[JdbcRemittanceRequests](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcRemittanceRequests.java)
+dùng lại `history` để đối chiếu toàn bộ lệnh, khóa chia sẻ ca và giữ kiểm tra
+đến commit. Không dùng ca mới thay cho phiên bản gốc. Chỉ chuyển kết quả cho
+consumer sau commit. Không tự gửi lại khi tra cứu thất bại.
+
+- `Receipt` trả mã và giờ nộp, từng dòng theo `collectionId` với số Courier
+  khai và kết quả đếm. Mobile ghép với `reviewed` của lệnh đã gắn đúng phiên.
+  Không xuất lựa chọn nội bộ, khóa, danh tính Cashier, mệnh giá, mã hồ sơ
+  chênh lệch hay dữ liệu POD.
 - Dòng chưa có xác nhận kiểm đếm có `count` rỗng. Hiển thị “Chờ kiểm đếm”.
   Không gán số thực đếm bằng 0, suy ra ai đang giữ tiền hoặc yêu cầu nộp lại.
 - Khi đã đếm, `count` trả mã biên nhận đếm, giờ UTC, số đếm, số chấp nhận,

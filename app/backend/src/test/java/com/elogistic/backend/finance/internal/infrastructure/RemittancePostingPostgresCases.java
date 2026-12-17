@@ -11,6 +11,7 @@ import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
 import com.elogistic.backend.finance.api.CourierCodCollections.ReleasedParcel;
 import com.elogistic.backend.finance.api.CourierCodCollections.Terms;
 import com.elogistic.backend.finance.api.CashierRemittanceReads;
+import com.elogistic.backend.finance.api.CourierRemittanceHistory;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.NoteCount;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
@@ -273,6 +274,32 @@ public final class RemittancePostingPostgresCases {
         assertEquals(2, awaiting.lines().size());
         assertTrue(awaiting.lines().stream().allMatch(line -> line.count().isEmpty()));
         assertThrows(UnsupportedOperationException.class, awaiting.lines()::clear);
+        CourierRemittanceHistory mobile = new JdbcRemittanceRequests(source, "TEST");
+        var observed = selection.items().reversed().stream().map(due -> new CourierRemittanceHistory.Item(
+                due.collectionId(), due.assignmentVersion(), due.dueVnd(), amounts.stream()
+                        .filter(a -> a.collectionId().equals(due.collectionId())).findFirst().orElseThrow().declaredVnd())).toList();
+        var observedCommand = new CourierRemittanceHistory.Original(shiftRef, assignmentRef, observed);
+        var waiting = readTx.execute(s -> mobile.lookup(grants, courier, station, key, observedCommand));
+        assertEquals(request, waiting.requestId());
+        assertEquals(awaiting.submittedAt(), waiting.submittedAt());
+        assertEquals(awaiting.lines(), waiting.lines());
+        assertThrows(UnsupportedOperationException.class, waiting.lines()::clear);
+        assertThrows(IllegalArgumentException.class, () -> new CourierRemittanceHistory.Original(shiftRef,
+                assignmentRef, List.of(observed.getFirst(), observed.getFirst())));
+        assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                mobile.lookup(grants, courier, station, randomUUID(), observedCommand)));
+        assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                mobile.lookup(grants, randomUUID(), station, key, observedCommand)));
+        assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                mobile.lookup(grants, courier, randomUUID(), key, observedCommand)));
+        var wrongDeskRevision = new CourierRemittanceHistory.Original(shiftRef, new Reference(desk, 2), observed);
+        assertThrows(IllegalArgumentException.class, () -> readTx.execute(s ->
+                mobile.lookup(grants, courier, station, key, wrongDeskRevision)));
+        assertThrows(SecurityException.class, () -> readTx.executeWithoutResult(s -> {
+            assertEquals(waiting, mobile.lookup(grants, courier, station, key, observedCommand));
+            denied.set(true);
+        }));
+        denied.set(false);
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 originals.history(grants, randomUUID(), selection, amounts)));
         var foreign = new Selection(courier, randomUUID(), shift, 1, desk, 1, selection.items());
@@ -366,6 +393,10 @@ public final class RemittancePostingPostgresCases {
             assertEquals(shortItem ? 0 : 9000, item.excessVnd());
         }
         assertFalse(historical.toString().contains(request.toString()));
+        var countedHistory = readTx.execute(s -> mobile.lookup(grants, courier, station, key, observedCommand));
+        assertEquals(historical.lines(), countedHistory.lines());
+        assertEquals(waiting.submittedAt(), countedHistory.submittedAt());
+        assertFalse(countedHistory.toString().contains(request.toString()));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 writes.pendingCount(grants, cashier, station, request)));
         assertEquals(receipt, tx.execute(s ->
@@ -627,6 +658,8 @@ public final class RemittancePostingPostgresCases {
         }));
         denied.set(false);
         assertEquals(historical, readTx.execute(s -> originals.history(grants, key, selection, amounts)));
+        assertEquals(countedHistory, readTx.execute(s -> new JdbcRemittanceRequests(source, "TEST")
+                .lookup(grants, courier, station, key, observedCommand)));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s -> queries.current(grants, cashier, station)));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 queries.list(grants, cashier, currentDesk, noId, all, noId, 10)));
