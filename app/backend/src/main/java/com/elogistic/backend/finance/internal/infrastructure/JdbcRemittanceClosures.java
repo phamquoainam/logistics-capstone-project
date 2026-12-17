@@ -106,7 +106,8 @@ final class JdbcRemittanceClosures {
 
     private boolean recorded(CashierShift shift, UUID key) {
         var found = jdbc.query("""
-                SELECT shift_id,revision,station_id,cashier_id,assignment_id,assignment_version,closed
+                SELECT shift_id,revision,station_id,cashier_id,assignment_id,assignment_version,closed,
+                       starts_at,ends_at
                   FROM finance.cod_cashier_shift_revision
                  WHERE environment=? AND actor_id=? AND original_key=?
                 """, (rs, n) -> rs.getBoolean(7)
@@ -115,7 +116,10 @@ final class JdbcRemittanceClosures {
                         && shift.stationId().equals(rs.getObject(3, UUID.class))
                         && shift.cashierId().equals(rs.getObject(4, UUID.class))
                         && shift.assignment().id().equals(rs.getObject(5, UUID.class))
-                        && shift.assignment().version() == rs.getLong(6), environment, shift.cashierId(), key);
+                        && shift.assignment().version() == rs.getLong(6)
+                        && shift.start().equals(rs.getTimestamp("starts_at").toInstant())
+                        && shift.end().equals(rs.getTimestamp("ends_at").toInstant()),
+                environment, shift.cashierId(), key);
         if (found.isEmpty()) return false;
         if (found.size() != 1 || !found.getFirst()) throw unavailable();
         return true;

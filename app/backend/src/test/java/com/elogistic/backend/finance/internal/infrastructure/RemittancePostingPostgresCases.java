@@ -438,6 +438,18 @@ public final class RemittancePostingPostgresCases {
         active.set(true);
         var closed = tx.execute(s -> close.close(grants, witnessed, cashier, closeKey, summary, proofs));
         assertEquals(closed, readTx.execute(s -> legacyClose.recover(grants, cashier, closeKey, summary, proofs)));
+        // The original key must not authenticate a different shift interval, even by one PG microsecond.
+        for (var changed : List.of(
+                new CashierShift(originalShift, assigned, station, cashier,
+                        current.start().minusNanos(1000), current.end(), true),
+                new CashierShift(originalShift, assigned, station, cashier,
+                        current.start(), current.end().plusNanos(1000), true))) {
+            var mismatched = CashierShiftSummary.prepare(changed, original, journal);
+            assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                    legacyClose.recover(grants, cashier, closeKey, mismatched, proofs)));
+            assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                    close.close(grants, witnessed, cashier, closeKey, mismatched, proofs)));
+        }
         assertEquals(new Reference(shift, 2), closed);
         assertEquals(historical, readTx.execute(s -> originals.history(grants, key, selection, amounts)));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s -> queries.current(grants, cashier, station)));
