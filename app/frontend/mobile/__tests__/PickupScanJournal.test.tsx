@@ -86,6 +86,28 @@ it('rolls back a failed update and never replaces an inaccessible or tampered jo
   expect(dump()).toBe(damaged);
 });
 
+it('never treats a missing encrypted pickup row as an empty queue while its key survives', async () => {
+  const { lookup } = await save();
+  const original = mockDb.prepare('SELECT scope, sealed FROM scans').get() as { scope: string; sealed: string };
+  const keys = [...mockKeys.entries()];
+  mockDb.exec('DELETE FROM scans');
+  const reopened = new PickupScanQueue(pickupScanJournal);
+  await expect(reopened.list(owner)).rejects.toThrow('PICKUP_QUEUE_UNAVAILABLE');
+  await expect(save()).rejects.toThrow('PICKUP_QUEUE_UNAVAILABLE');
+  expect(dump()).toBe('[]');
+  expect([...mockKeys.entries()]).toEqual(keys);
+  mockDb.prepare('INSERT INTO scans(scope,sealed) VALUES (?,?)').run(original.scope, original.sealed);
+  await expect(reopened.list(owner)).resolves.toMatchObject([{ lookup, attempts: 0, outcome: { state: 'PENDING_SYNC' } }]);
+});
+
+it('does not create an orphan key on a rejected first operation', async () => {
+  await expect(pickupScanJournal.change(owner, () => { throw new Error('selection changed'); }))
+    .rejects.toThrow('selection changed');
+  expect(mockKeys.size).toBe(0);
+  expect(dump()).toBe('[]');
+  await expect(save()).resolves.toMatchObject({ attempts: 0, outcome: { state: 'PENDING_SYNC' } });
+});
+
 it('refuses a noncanonical encoding without rewriting the stored envelope', async () => {
   await save();
   mockDb.exec("UPDATE scans SET sealed=sealed || '===='");

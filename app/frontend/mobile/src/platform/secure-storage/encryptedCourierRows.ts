@@ -42,14 +42,11 @@ export async function encryptedCourierRows<Row, T>(owner: Partition, work: (rows
         return;
       }
       if (!row || (!inserted.changes && !row.sealed)) unavailable(cod);
-      // A retained device key with no row could mean a lost in-flight collection.
-      // Keep the partition closed. Never infer an empty ledger from a missing database.
-      if (cod && inserted.changes && secret !== null) unavailable(cod);
+      // Losing ciphertext must not authorize a fresh scan or collection.
+      if (inserted.changes && secret !== null) unavailable(cod);
       if (secret === null) {
         if (row.sealed !== null) unavailable(cod);
         secret = await (await Crypto.AESEncryptionKey.generate(Crypto.AESKeySize.AES256)).encoded('base64');
-        await SecureStore.setItemAsync(location, secret, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
-        if (secret !== await SecureStore.getItemAsync(location)) unavailable(cod);
       }
       const key = await Crypto.AESEncryptionKey.import(secret, 'base64');
       const before = row.sealed === null ? '[]' : new TextDecoder().decode(
@@ -63,6 +60,12 @@ export async function encryptedCourierRows<Row, T>(owner: Partition, work: (rows
       const sealed = await Crypto.aesEncryptAsync(new TextEncoder().encode(after), key, { additionalData });
       const saved = await tx.runAsync(`UPDATE ${table} SET sealed=? WHERE scope=?`, await sealed.combined('base64'), scope);
       if (saved.changes !== 1) unavailable(cod);
+      // Keep the exclusive lock until the first key is durable. A rejected
+      // operation or failed SQL update must not create a key without a row.
+      if (inserted.changes) {
+        await SecureStore.setItemAsync(location, secret, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
+        if (secret !== await SecureStore.getItemAsync(location)) unavailable(cod);
+      }
     });
     return result;
   } finally { await db.closeAsync(); }

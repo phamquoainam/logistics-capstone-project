@@ -164,6 +164,29 @@ Triết · 16/12 · CUR-08.b LOCAL/TEST SOURCE/TEST. **Quét để gửi sau** c
 
 [Hai ca kiểm tra](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx) thất bại trước sửa. Sau sửa TypeScript, ESLint và Jest 417/417 đạt. SHA-256 log `fa68ba9ea4e4aea9a6369aaa64904f83c8983cd7af69cb10d2ed7125c2a06147`. HTTP và camera mô phỏng, còn kiểm Android thật.
 
+### Khôi phục hàng đợi qua phiên bản
+
+17/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · CUR-08.b / CUR-05 · LOCAL/TEST SOURCE/TEST.
+Hai ca [SQLite Pickup](../../../app/frontend/mobile/__tests__/PickupScanJournal.test.tsx) thất bại trước sửa.
+Khi còn khóa thiết bị mà mất dòng dữ liệu, Mobile chặn đọc và thêm lượt quét,
+giữ khóa, không coi hàng đợi trống. Khi thao tác đầu bị từ chối, không để lại khóa
+mới. Giao dịch độc quyền chỉ kết thúc sau khi kiểm lại khóa. Giữ định dạng
+mã hóa, tên kho và cách tách từng tài khoản, origin. Không thay đổi quyền SCAN.
+
+Kiểm riêng với [PR217 eb6277b4](https://github.com/phamquoainam/logistics-capstone-project/commit/eb6277b4f482fdfc33bb64cfb6dd59e4cf8f5e74).
+Journal bản cũ ghi một lượt chờ. Bản mới đọc đúng dữ liệu, giữ nguyên bản mã
+khi chỉ đọc. Sau một lần tra thấy biên nhận, không gọi ghi SCAN. Mở lại bằng
+journal cũ đọc được ACK với cùng khóa. Harness cô lập sử dụng Node SQLite và
+AES-GCM, mô phỏng Expo, keystore và máy chủ. SHA-256 harness
+`62DA07E2AD5D87732FF7059CC8852CB719A838F231F3DCDC1388F5F56CFDB77C`.
+
+Jest 491/491, TypeScript, ESLint và 47/47 ca Python driver đạt.
+SHA-256 log Jest `410861D4BDED200F8971C9E3B1C18EF459E26F7DCB8E8532A51B9FF4F0EE665B`.
+Hermes Android debug với Pickup READ, COMMAND, OFFLINE và HANDOVER
+`0ABB9DF9428856D2386564712BD01DE35F08FA51AE6AA96B5C26CEC869948438`.
+Còn kiểm restart, reconnect, thu hồi quyền, CameraX và biên nhận Station
+trên APK cùng lô. Không dùng gói Hermes làm bằng chứng cài APK.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
