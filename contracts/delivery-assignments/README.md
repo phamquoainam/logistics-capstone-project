@@ -143,6 +143,28 @@ The Dispatcher scope can be verified separately from the Orders lookup with
 `verifyCommand`. Passing the original request in the fixture is not evidence
 of recovery from a fresh session.
 
+### Select the held parcel before reporting a failure
+
+Inside the issuing Courier transaction use
+`JdbcDeliveryAssignments.failureSelections(enabled).withCurrent(actor, site, parcel, assignment, work)`.
+Supply the exact Shipment/Parcel binding, assignment ID and version. Resolve the
+Station server-side. Retain the assignment switch and the independent failure
+switch until commit. The selection only supplies the physical facts for the
+command. It cannot authorize a write or a receipt.
+
+- The first assignment must match current custody after one physical Release.
+  The selected parcel must have no V94 link. Use the immutable initial revision
+  from Orders for the original failure input.
+- A reattempt must match a one-item assignment at the same custody version
+  and movement, with its V94 source at v3. Use the selected effective Release
+  and approval revision with `confirmReattempt` or exact-command `recover`.
+- Never send history, movement or holder proof to the client. Missing custody,
+  a stale version, another Courier, mixed bindings and unavailable sources
+  cannot enter the callback. Private checks survive callback expiry.
+- In an isolated two-parcel test call `verifySelection` with the original
+  Release before the first attempt. `verifySuccessor` checks both the new
+  selection and denial of the original assignment after reallocation.
+
 ### Read the original failure from Orders
 
 Use `DispatcherFirstFailure` inside the native staff callback. Bind
@@ -173,6 +195,19 @@ Only the original server designation can be used with the temporary History.
 V95 must prove RECORDED before History verifies the designation. No fallback
 to confirmation, no clerk key or Station scans. The returned evidence stays
 internal. Propagate denial to roll back and publish only after commit.
+
+The Dispatch JDBC writer registers a Spring transaction synchronization before
+issuing the confirmation. Both public recovery paths reject that transaction,
+including lookup by request before entering Orders. Only the original writer
+may verify its own provisional result through the live locked callback. Publish
+after commit and retry a read in a fresh transaction. The marker belongs to
+the transaction, expires on rollback or commit, and stores no identifiers.
+The guard applies to writes through the Dispatch adapter. Existing Station SQL
+functions and database privileges remain unchanged.
+
+Run `DeliveryReattemptPostgresCases.verifyPendingLookup` before the successful
+Courier confirmation on a fresh TEST cohort. The two negative cases must
+observe a staged result, abort recovery, then prove the original key is unused.
 
 No extra bean, endpoint, SQL privilege, migration or environment activation.
 

@@ -2362,11 +2362,18 @@ REQUIRED[BASE + 'dispatch.internal.domain.PickupAssignmentPolicyTests'] = [
     'onlyVerifiedLocalOrTestPickupCanEnterThePool',
 ]
 
+REQUIRED[BASE + 'dispatch.internal.infrastructure.CourierHandbackTransactionTests'] = [
+    'recoveryCannotReadTheIssuingTransactionsProvisionalConfirmation',
+    'aNewTransactionOnTheSameThreadDoesNotInheritAWrite',
+]
+
 REQUIRED[BASE + 'dispatch.internal.infrastructure.DeliveryReattemptsTests'] = [
     'onlyFirstFailureAndExactHistoryAreAccepted',
     'requiresLocalTestBothGatesAndAnExistingTransaction',
     'invalidKeyOrSiteCannotReachApprovalOrReceipt',
     'rejectsChangedReleaseFactsBeforeConsultingTheCourierOrReadingTheDatabase',
+    'onlyVerifiedApprovalRevisionCanSelectTheSecondFailure',
+    'selectionRequiresNativeCallerAndActiveLocalTestFlags',
     'failurePermissionRejectsNonNativeTransactionsEvenWithTheGateEnabled',
     'deniedNativeContextMarksThePhysicalTransactionRollbackOnly',
 ]

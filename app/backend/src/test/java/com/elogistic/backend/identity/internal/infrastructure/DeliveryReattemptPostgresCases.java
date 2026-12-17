@@ -3,6 +3,13 @@ package com.elogistic.backend.identity.internal.infrastructure;
 import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.DeliveryReattempts;
+import com.elogistic.backend.dispatch.internal.application.CourierHandback;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.KeyState;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCourierHandbackConfirmation;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCourierHandbackEvidence;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCourierHandbackLookup;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCourierHandbackRecovery;
+import com.elogistic.backend.orders.api.HandbackRequestReads;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignments;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
@@ -42,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * V94 component probe for an isolated, two-item V93 cohort. Call after the first failure
@@ -286,6 +294,81 @@ final class DeliveryReattemptPostgresCases {
         UUID run(java.util.function.Function<DeliveryAssignments.CourierAccess, UUID> work);
     }
 
+    /** Probe before the successful confirmation. Each write must roll back, leaving its key unused. */
+    static void verifyPendingLookup(DataSource data, CourierCall owner, JdbcCourierHandbackConfirmation writer,
+                                    CourierHandback.Command command, HandbackRequestReads.History history) {
+        var lookup = new JdbcCourierHandbackLookup(data, "TEST", () -> true, new HandbackRequestReads.CourierRecovery() {
+            public <T> T withOriginal(HandbackRequestReads.CourierLookupAccess proof, Revision request, UUID station,
+                                      UUID courier, UUID key, java.util.function.BiFunction<HandbackRequestReads.Designation,
+                                      HandbackRequestReads.History, T> projection) {
+                return fail("pending receipt reached Orders");
+            }
+        });
+        var recovery = new JdbcCourierHandbackRecovery(data, "TEST", () -> true, history);
+        var reference = command.original();
+        for (boolean fresh : List.of(true, false)) {
+            var issued = new AtomicBoolean();
+            var failure = assertThrows(IllegalStateException.class, () -> owner.run(actor -> {
+                var pending = writer.confirm(actor, command);
+                assertEquals(reference, pending.original());
+                assertNotNull(pending.confirmed().id());
+                issued.set(true);
+                var result = fresh ? lookup.recover(actor, reference.station().id(), reference.request(), command.key())
+                                   : recovery.recover(actor, command);
+                return result.confirmed().id();
+            }));
+            assertTrue(issued.get());
+            assertEquals("COURIER_HANDBACK_UNAVAILABLE", failure.getMessage());
+            var evidence = new JdbcCourierHandbackEvidence(data, () -> true);
+            assertEquals(command.key(), owner.run(actor -> evidence.withKey(actor, command.key(), reference, true,
+                    locked -> {
+                        assertEquals(KeyState.VERIFIED_UNUSED, locked.state());
+                        return command.key();
+                    })));
+        }
+    }
+
+    /** Only for the current released Courier, before reporting the selected failure. */
+    static void verifySelection(DataSource data, UUID site, CourierCall owner, CourierCall foreign,
+                                Release expected, java.util.Optional<Revision> approval) {
+        var enabled = new AtomicBoolean(true);
+        var source = new JdbcDeliveryAssignments(data, "TEST", () -> true).failureSelections(enabled::get);
+        var ref = expected.assignment();
+        var parcel = expected.binding();
+        var result = owner.run(actor -> source.withCurrent(actor, site, parcel, ref, physical -> {
+            assertEquals(expected, physical.effective());
+            assertEquals(approval, physical.approval());
+            return physical.effective().movementId();
+        }));
+        assertEquals(expected.movementId(), result);
+        var reached = new AtomicBoolean();
+        class Probe {
+            void denied(CourierCall caller, UUID station, Binding item, Revision assignment) {
+                assertThrows(DeliveryAssignments.Failure.class, () -> caller.run(actor ->
+                        source.withCurrent(actor, station, item, assignment, ignored -> {
+                            reached.set(true);
+                            return randomUUID();
+                        })));
+                assertFalse(reached.get());
+            }
+        }
+        var probe = new Probe();
+        // This second Courier has assignment read but no failure grant at the Station.
+        assertThrows(CourierSites.ScopeChanged.class, () -> foreign.run(actor ->
+                source.withCurrent(actor, site, parcel, ref, ignored -> fail("unauthorized Courier"))));
+        probe.denied(owner, randomUUID(), parcel, ref);
+        probe.denied(owner, site, new Binding(parcel.parcelId(), randomUUID()), ref);
+        probe.denied(owner, site, new Binding(randomUUID(), parcel.shipmentId()), ref);
+        probe.denied(owner, site, parcel, new Revision(ref.id(), ref.version() + 1));
+        var gateLost = assertThrows(DeliveryAssignments.Failure.class, () -> owner.run(actor ->
+                source.withCurrent(actor, site, parcel, ref, selected -> {
+                    enabled.set(false);
+                    return selected.effective().movementId();
+                })));
+        assertFalse(enabled.get());
+        assertEquals(DeliveryAssignments.Code.ASSIGNMENT_UNAVAILABLE, gateLost.code());
+    }
+
     /** Both Stations must admit the same native Courier. Only the Assignment may
      * designate the return Station, including on replay of the original Orders key.
      * Run before and after the successful request on the assigned Station. */
@@ -361,6 +444,11 @@ final class DeliveryReattemptPostgresCases {
                 });
             }
         }
+        verifySelection(data, site, owner, other, effective, java.util.Optional.of(history));
+        var selection = new JdbcDeliveryAssignments(data, "TEST", () -> true).failureSelections(() -> true);
+        assertEquals(DeliveryAssignments.Code.PRECONDITION_STALE, assertThrows(DeliveryAssignments.Failure.class,
+                () -> owner.run(actor -> selection.withCurrent(actor, site, binding, original.assignment(),
+                        ignored -> fail("superseded assignment")))).code());
         var recorded = new Recorded();
         recorded.verify(owner, history, decision);
         assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED, assertThrows(DeliveryAssignments.Failure.class,

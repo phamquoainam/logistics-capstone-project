@@ -3,6 +3,7 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.Code;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments.Failure;
+import com.elogistic.backend.dispatch.api.DeliveryFailureAccess;
 import com.elogistic.backend.dispatch.api.DeliveryReattempts;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
@@ -106,6 +107,54 @@ class DeliveryReattemptsTests {
             }
             assertTrue(holder.isRollbackOnly());
             verifyNoInteractions(actor, source);
+        } finally {
+            TransactionSynchronizationManager.unbindResource(source);
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
+    @Test void onlyVerifiedApprovalRevisionCanSelectTheSecondFailure() {
+        assertEquals("FailureSelection[redacted]", new DeliveryFailureAccess.Selection(
+                release, java.util.Optional.empty()).toString());
+        var approved = new Revision(history.id(), 3);
+        assertEquals(approved, new DeliveryFailureAccess.Selection(
+                release, java.util.Optional.of(approved)).approval().orElseThrow());
+        for (long version : new long[]{1, 2, 4, 5})
+            assertThrows(IllegalArgumentException.class, () -> new DeliveryFailureAccess.Selection(
+                    release, java.util.Optional.of(new Revision(history.id(), version))));
+    }
+
+    @Test void selectionRequiresNativeCallerAndActiveLocalTestFlags() throws Exception {
+        var courier = mock(CourierAccess.class);
+        var current = new JdbcDeliveryAssignments(source, "TEST", () -> true);
+        rejects(Code.ASSIGNMENT_UNAVAILABLE, () -> current.failureSelections(() -> true)
+                .withCurrent(courier, site, release.binding(), release.assignment(), ignored -> fail()));
+        var connection = mock(Connection.class);
+        var holder = new ConnectionHolder(connection);
+        when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.bindResource(source, holder);
+        try {
+            for (var selection : java.util.List.of(
+                    new JdbcDeliveryAssignments(source, "PRODUCTION", () -> true).failureSelections(() -> true),
+                    new JdbcDeliveryAssignments(source, "TEST", () -> false).failureSelections(() -> true),
+                    current.failureSelections(() -> false))) {
+                rejects(Code.ASSIGNMENT_UNAVAILABLE, () -> selection.withCurrent(
+                        courier, site, release.binding(), release.assignment(), ignored -> fail()));
+            }
+            var selection = current.failureSelections(() -> true);
+            rejects(Code.VALIDATION_FAILED, () -> selection.withCurrent(
+                    courier, site, null, release.assignment(), ignored -> fail()));
+            verifyNoInteractions(source, courier);
+            doThrow(new Failure(Code.AUTHORITY_REQUIRED)).when(courier).requireCurrent(holder);
+            rejects(Code.AUTHORITY_REQUIRED, () -> selection.withCurrent(
+                    courier, site, release.binding(), release.assignment(), ignored -> fail()));
+            assertTrue(holder.isRollbackOnly());
+            verify(courier).requireCurrent(holder);
+            verifyNoMoreInteractions(courier);
+            verifyNoInteractions(source);
         } finally {
             TransactionSynchronizationManager.unbindResource(source);
             TransactionSynchronizationManager.clearSynchronization();

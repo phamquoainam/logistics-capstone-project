@@ -65,11 +65,28 @@ public final class JdbcCourierHandbackEvidence {
         UUID record(StationHandback.Request checked, Instant observedAt);
     }
 
+    /** A fresh public lookup must never observe this transaction's provisional receipt.
+     * The writer verifies its own snapshot through its original Locked object only.
+     * Spring suspends and discards synchronizations with the transaction. */
+    private static final class PendingWrite implements TransactionSynchronization {}
+
+    static void requireSeparateTransaction() {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()
+                || TransactionSynchronizationManager.getSynchronizations().stream().anyMatch(PendingWrite.class::isInstance))
+            throw unavailable();
+    }
+
+    static void beginWrite() {
+        requireSeparateTransaction();
+        TransactionSynchronizationManager.registerSynchronization(new PendingWrite());
+    }
+
     public <T> T withKey(DeliveryAssignments.CourierAccess actor, UUID key, Designation original,
                          boolean confirmed, Function<Locked, T> work) {
         if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
             throw unavailable();
         try {
+            requireSeparateTransaction();
             if (!confirmed || actor == null || key == null || original == null || work == null) throw unavailable();
             actor.requireCurrent(holder);
             if (!original.courierId().equals(actor.accountId())) throw unavailable();
@@ -251,6 +268,7 @@ public final class JdbcCourierHandbackEvidence {
             current();
             try {
                 if (saved != null || !observed.equals(observedAt) || !request(original).equals(checked)) throw unavailable();
+                beginWrite();
                 var raw = jdbc.queryForObject("""
                         SELECT dispatch.station_handback_command(?,?,?,?,'TEST',?,?,
                             'HANDBACK_COURIER_CONFIRM',?::jsonb)::text

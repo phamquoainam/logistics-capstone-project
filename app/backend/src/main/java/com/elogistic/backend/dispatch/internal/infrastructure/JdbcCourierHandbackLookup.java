@@ -33,6 +33,7 @@ public final class JdbcCourierHandbackLookup {
     public Committed recover(CourierAccess actor, UUID site, Revision request, UUID key) {
         if (request == null || key == null || key.equals(new UUID(0, 0))) throw new ScopeChanged();
         return stations.courierLookup(actor, site, (resource, courier, scope) -> {
+            JdbcCourierHandbackEvidence.requireSeparateTransaction();
             var thread = Thread.currentThread();
             class Bound implements CourierLookupAccess {
                 boolean active = true;

@@ -436,6 +436,49 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Chọn kiện và kiểm tra quyền trước khi báo thất bại
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Cách ghép](../../../contracts/delivery-assignments/README.md#select-the-held-parcel-before-reporting-a-failure).
+Dispatch lấy movement và phiên bản custody theo đúng phân công,
+Shipment, kiện, trạm và Courier đang giữ. Lần đầu phải có đúng một lần
+Release kể từ khi phân công. Lần giao lại giữ nguyên custody và cần
+liên kết V94 khớp. Không dùng dữ liệu lịch sử do Mobile cung cấp.
+
+Java 172/172. Bộ kiểm báo cáo từ chối 40/40 biến thể thiếu hoặc bỏ qua
+ca trong hai nhóm. Log Java SHA-256
+`6D90338B4DF847C870E3A474816A9B255D06BF7407B2821E9387C07F78E873FE`.
+
+Khi ghi xác nhận Courier, Dispatch chỉ cho writer tự đối chiếu kết quả
+tạm trong giao dịch. Cả tra cứu theo yêu cầu và theo lệnh gốc đều cần
+giao dịch riêng. Phạm vi bảo vệ là đường ghi qua adapter Java của Dispatch.
+
+Business non-COD trên PostgreSQL 18 TEST cô lập, V93, V94 và V95.7.
+Lượt đầu kiểm chọn kiện và quyền đạt 1/1 (337,3 giây). Lượt bổ sung
+kiểm tra trước commit đạt 1/1 (367,1 giây). Trên cùng lô hai kiện v3/v5,
+cả hai cách tra ngay sau ghi đều bị từ chối. Sau mỗi rollback khóa vẫn
+chưa dùng. Ghi thành công rồi tra từ JVM mới khớp ID và giờ. JVM khác
+đăng nhập sau thu hồi bị chặn. Cả hai kiện vẫn ở Courier. Đã thu hồi
+quyền thử. SHA-256 log lọc của lượt sau
+`A586D17E2DF7E924AB736B9BAEE17E988C16A157C541AD12F0F261C0145500F3`.
+Hai lượt này dùng bộ ghép TEST riêng để lấy đầu vào lịch sử lần đầu.
+
+**Đối chiếu với Hoàng**. [Personal trên V95.8](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7807024824)
+đã ghép PR144 `202664d6` với Station cục bộ `d1f77d83`. Hai kiện v3/v5
+về trạm qua một movement. Sau đó, đăng nhập lại Courier và Station từ
+JVM riêng khớp biên nhận mỗi bên. Thu hồi quyền chặn cả hai.
+[Business V95.9](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7807303207)
+kiểm tra riêng việc từ chối chứng từ tạm phía Station.
+
+Bản ghép Java có cả chặn kết quả tạm đạt 259/259, không bỏ qua ca nào.
+Giữ COD và quyền xác nhận Pickup từ #217 `c9def06f`, ghép tra cứu
+Courier, Station #219 `77345fc4` và API Orders #201 `eb7742a0`. SHA-256 log
+`9316871A690B8423A71B97032F0B3DA3F7B90E4504797F96880D152AC1FFB373`.
+
+[Nguồn v1 của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7807624839)
+`31e6367d` cần kiểm riêng với consumer. Chưa nghiệm thu khởi động lại dịch vụ
+hoặc DB, HTTPS, Web và Android cùng lô.
+
 ### Tra biên nhận từ giao dịch mới
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
