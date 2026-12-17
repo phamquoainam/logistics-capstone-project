@@ -436,6 +436,57 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Tra xác nhận V95
+
+Triết · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·
+17/12 · BC-077 · TEST cô lập.
+Dùng nguyên tệp `JdbcCourierHandbackEvidence` của
+[Hoàng 34af9128](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7802019750)
+và `HandbackRequestReads.History` của [Nam c328c4a7](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7801580108).
+Không đăng ký bean, tạo endpoint hoặc thêm migration vào đường khởi động.
+
+**Cách ghép**
+
+1. Dùng DB Task C mới với V91 ở mục Workforce, sinh đúng một V91.1 từ
+   `failure-workforce.py --task-c --handback` ở 4af849b9.
+   SHA-256 `C8C92B5A855F59723A37B81939C33163AE32A9ED840516B7E56DD40785CBEA3B`.
+   Giữ V92, thêm V93, V94 rồi V95 đến V95.4 theo thứ tự từ
+   [profile riêng](https://github.com/phamquoainam/logistics-capstone-project/blob/34af91281153e8942622fa014e63c76e840976bc/contracts/station-handback/README.md).
+   Không ghép biến thể nộp quỹ hoặc Team.
+2. Trên hai kiện Business đã Release, kết thúc giao dịch của lần báo
+   thất bại trước khi lập yêu cầu trả hàng. Nếu gộp hai bước, kiểm tra
+   phiên bản lịch sử vào lúc commit của Orders sẽ chặn với
+   `FAILED_DELIVERY_NOT_CURRENT`. Đọc lại từng biên nhận với khóa gốc.
+   Xác minh phân công kế nhiệm, quyền Mobile, trạm nhận, holder và movement.
+3. Dùng `CourierHandbackPostgresCases.verify` từ #219 với issuer Native,
+   chỉ định V93 và tập kiện. Khi mất phản hồi, gọi
+   [JdbcCourierHandbackRecovery.recover](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcCourierHandbackRecovery.java)
+   trong giao dịch READ_COMMITTED mới của chính Courier. Truyền khóa
+   xác nhận Courier và chỉ định gốc từ máy chủ. V95 lấy khóa Identity
+   trước Network. V93 kiểm lại toàn bộ lịch sử độc lập. Chỉ trả kết quả
+   khi commit thành công. Không tự ghi lại khi chưa có chứng từ.
+
+135/135 ca Java chọn lọc, gồm 22 ca bàn giao. Kiểm báo cáo H2 và PostgreSQL
+chặn đủ tám biến thể bỏ qua hoặc thiếu hai ca mới. Kiểm sai lệch một
+microgiây và từ chối tạo xác nhận khi tra khóa chưa dùng.
+
+**Kết quả Business**
+
+PostgreSQL 18.6 cô lập · 1/1 · 315,4 giây. Hai kiện có lịch sử V93 lần lượt
+v3 và v5, một kiện đã giao lại theo V94. Xác nhận bằng hai khóa cạnh tranh
+chỉ có một kết quả. Tắt nguồn ngay trước commit chặn kết quả đọc. Tra hai
+lần dưới quyền hiện hành trả cùng ID và thời điểm xác nhận. Từ chối Courier
+khác và phiên mới sau thu hồi. Đúng một yêu cầu trả hàng, cả hai kiện vẫn
+do Courier giữ. Đã thu hồi hai quyền thử, không còn container mới,
+giữ 43/43 volume. SHA-256 log lọc
+`CBAC8412EA45126576C4F4A9898FD6AC4FF9CFBA96FF285785D37F8EB83775A7`.
+
+Lượt đầu bị chặn do gộp lệnh như mục 2, không tính vào PASS. Bằng chứng
+[Personal của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7802503375)
+kiểm cùng `recordedHistory` với issuer riêng. Business dùng issuer Native
+và writer trong ca tích hợp của #219, không có thao tác người dùng trên APK.
+Còn kiểm hai trạm hợp lệ, tiếp nhận thật, tra sau chuyển giữ, HTTPS và Android.
+
 ### Booking và trả hàng
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·

@@ -10,6 +10,8 @@ import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Grant;
 import com.elogistic.backend.dispatch.internal.application.CourierHandback.*;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.*;
 import com.elogistic.backend.dispatch.internal.domain.StationHandback;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCourierHandbackEvidence;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCourierHandbackRecovery;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions.Detail;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions.Reference;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts.State;
@@ -258,6 +260,56 @@ class CourierHandbackTests {
 
     private StoredConfirmation stored(Revision receivingStation, int count) {
         return new StoredConfirmation(confirmation, request, shipment, driver, receivingStation, count, "TEST", key, now);
+    }
+
+    private final class RecordedLock implements JdbcCourierHandbackEvidence.Locked {
+        KeyState state = KeyState.RECORDED;
+        boolean stale;
+        public KeyState state() { return state; }
+        public Instant observedAt() { return fail("no write clock"); }
+        public UUID record(StationHandback.Request checked, Instant at) { return fail("receipt only"); }
+        public JdbcCourierHandbackEvidence.Stored stored() {
+            return new JdbcCourierHandbackEvidence.Stored(confirmation, request, shipment, driver, station,
+                    selected.items().size(), "TEST", key, now);
+        }
+        public void requireRecorded(Object resource, UUID operation, Designation expected) {
+            assertSame(tx, resource);
+            if (!key.equals(operation) || !selected.equals(expected)) throw new ScopeChanged();
+        }
+        public Committed original() {
+            var receipt = store.saved.courier();
+            if (!stale) return receipt;
+            return new Committed(selected, true, new StationHandback.Confirmation(confirmation,
+                    receipt.confirmed().request(), driver, now.plusNanos(1_000)));
+        }
+    }
+
+    @Test void lockedHistoryRequiresRecordedStateAndNeverCreatesAConfirmation() {
+        var row = new RecordedLock();
+        row.state = KeyState.VERIFIED_UNUSED;
+        assertThrows(ScopeChanged.class, () -> JdbcCourierHandbackRecovery.recoverLocked(
+                courier, tx, command(), row, (access, op, d) -> fail("absent V95")));
+        assertThrows(ScopeChanged.class, () -> new JdbcCourierHandbackRecovery(null, "LOCAL", () -> true, null));
+        assertEquals(0, store.writes);
+    }
+
+    @Test void lockedHistoryReconcilesTheExactDatabaseInstantAndAllItemsAfterMovement() {
+        designateBoth();
+        var saved = confirm();
+        locked = null;
+        var row = new RecordedLock();
+        HandbackRequestReads.History history = (access, op, d) -> {
+            access.requireRecorded(tx, op, d);
+            return selected;
+        };
+        assertEquals(saved, JdbcCourierHandbackRecovery.recoverLocked(courier, tx, command(), row, history));
+        assertThrows(ScopeChanged.class, () -> JdbcCourierHandbackRecovery.recoverLocked(courier, tx,
+                new Command(randomUUID(), selected, true), row, history));
+        row.stale = true;
+        assertThrows(ScopeChanged.class, () ->
+                JdbcCourierHandbackRecovery.recoverLocked(courier, tx, command(), row, history));
+        assertEquals(1, store.writes);
+        assertEquals(1, reads);
     }
 
     private final class Recorded implements ConfirmationSource {

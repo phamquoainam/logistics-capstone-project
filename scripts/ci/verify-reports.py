@@ -2182,6 +2182,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
 REQUIRED[BASE + 'dispatch.internal.application.CourierHandbackTests'] = [
     'onlyDesignatedFailureReachesStationAndStillRequiresStationScans',
     'originalKeyReadsAfterCustodyChangeButNeverWithChangedHistoryActorOrKey',
+    'lockedHistoryRequiresRecordedStateAndNeverCreatesAConfirmation',
+    'lockedHistoryReconcilesTheExactDatabaseInstantAndAllItemsAfterMovement',
     'originalLookupAfterStationReceiptUsesCourierKeyAndExpires',
     'originalLookupCannotSkipProofOrChangeTransactionOperationOrDesignation',
     'missingConfirmationWrongStationAndUnverifiedModeStopBeforeOrders',
