@@ -333,6 +333,23 @@ hoặc SHA-256 hex thường của UTF-8 nhãn đã ghi. Không tra cứu toàn 
 trả nhãn, không suy ra đã quét, đã nhận hoặc đã chuyển custody từ việc khớp mã.
 V93 chỉ có trong SOURCE/TEST cô lập. Chưa cấp quyền ghi vận hành.
 
+<a id="bc077-undelivered"></a>
+**BC-077 · Kiểm trước khi Courier xác nhận trả trạm.** Trong nhánh khóa
+`VERIFIED_UNUSED`, tại callback `HandbackRequestReads.read` với đúng yêu cầu,
+gọi `view.requireUndelivered(resource, item)` trên từng dòng đã đối chiếu.
+Orders kiểm phiên bản hiện hành, terminal NONE có nguồn, chưa có POD hoặc
+lần giao thành công và không có restriction chặn. Trả `current()` của lần
+thất bại đã chỉ định. Với lần đầu (lịch sử 3), `approval()` rỗng. Với lần thứ
+hai (lịch sử 5), bắt buộc có `AttemptEvidence` lần đầu cùng nguồn ở lịch sử 3
+với quyết định REATTEMPT_APPROVED. Thiếu bằng chứng thì chặn. Orders giữ
+kiểm tra riêng đến commit. Không chuyển bằng chứng liên hệ ra ngoài backend.
+
+Dispatch kiểm V94, phiên bản phân công kế tiếp và người giữ kiện. Operations
+đối chiếu tập xuất gốc, biên nhận và movement của lần xuất đầu. Không tra
+V73 RELEASED bằng ID phân công lần hai, không tạo lần xuất mới. Kiểm lại
+`view.requireCurrent(resource)` sau khi ghép. Không dùng kết quả sao chép
+để ghi sau callback. Vẫn cần xác nhận nhận thực tế tại trạm để đổi custody.
+
 <a id="bc077-original-designation"></a>
 **BC-077 · Tra lại xác nhận của Courier.** Khi tra biên nhận đã ghi,
 adapter của Dispatch kiểm quyền hiện hành của Courier tại đúng trạm, khóa

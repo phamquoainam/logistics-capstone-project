@@ -345,7 +345,14 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
             if (!state.equals(load(request))) throw invalid();
         };
         tx.retain(verify);
-        return HandbackRequestView.project(tx.resource,access,request,state,verify,projection);
+        return HandbackRequestView.project(tx.resource,access,request,state,verify,item -> {
+            tx.check();
+            var proof=ledger.undelivered(request,item);
+            tx.retain(()->{
+                if (!proof.equals(ledger.undelivered(request,item))) throw invalid();
+            });
+            return proof;
+        },projection);
     }
 
     @Override public <T> T read(FailedDeliveryReads.Access access,Release release,

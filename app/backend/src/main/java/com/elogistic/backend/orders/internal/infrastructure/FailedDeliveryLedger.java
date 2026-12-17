@@ -103,6 +103,28 @@ final class FailedDeliveryLedger {
     }
 
     Optional<State> state(Binding item) {
+        return state(item, false);
+    }
+
+    HandbackRequestReads.Undelivered undelivered(Revision request, HandbackRequestReads.Item item) {
+        var binding = item.release().binding();
+        var latest = state(binding).orElseThrow(FailedDeliveryLedger::invalid);
+        if (!request.id().equals(latest.handback()) || !item.release().equals(latest.effective())
+                || !item.history().equals(latest.source().history()) || latest.evidence() == null
+                || !item.attempt().equals(latest.evidence().failure().attempt())) throw invalid();
+        if (latest.evidence().failure().confirmedAttempts() == 1) {
+            if (!latest.original().equals(latest.effective()) || item.history().version() != 3) throw invalid();
+            return new HandbackRequestReads.Undelivered(latest.evidence(), Optional.empty());
+        }
+        var first = state(binding, true).orElseThrow(FailedDeliveryLedger::invalid);
+        if (!first.original().equals(latest.original()) || !first.effective().equals(latest.original())
+                || first.evidence() == null || first.handback() != null) throw invalid();
+        first.predecessor(latest.effective());
+        return new HandbackRequestReads.Undelivered(latest.evidence(), Optional.of(first.evidence()));
+    }
+
+    /** Reuse the terminal, POD, restriction and policy predicates for the immutable first decision. */
+    private Optional<State> state(Binding item, boolean firstOnly) {
         return jdbc.query("""
                 SELECT s.*,a.id attempt,a.assignment_id effective_id,a.assignment_version effective_version,
                        a.attempt_number,a.history_version,a.reason,a.contact_outcome,a.site_verification,
@@ -114,7 +136,7 @@ final class FailedDeliveryLedger {
                   JOIN LATERAL (SELECT * FROM orders.delivery_restriction_revision fr
                     WHERE fr.parcel_id=s.parcel_id AND fr.shipment_id=s.shipment_id ORDER BY revision DESC LIMIT 1) f ON true
                   LEFT JOIN LATERAL (SELECT * FROM orders.failed_delivery_attempt ar
-                    WHERE ar.source_id=s.id ORDER BY attempt_number DESC LIMIT 1) a ON true
+                    WHERE ar.source_id=s.id AND (NOT ? OR ar.attempt_number=1) ORDER BY attempt_number DESC LIMIT 1) a ON true
                   LEFT JOIN orders.failed_delivery_disposition d ON d.attempt_id=a.id
                  WHERE s.parcel_id=? AND s.shipment_id=? AND s.environment=?
                    AND s.policy_reference=? AND s.policy_version=?
@@ -127,7 +149,7 @@ final class FailedDeliveryLedger {
                    AND NOT EXISTS (SELECT FROM orders.terminal_delivery_revision WHERE parcel_id=s.parcel_id AND revision<>1)
                    AND NOT EXISTS (SELECT FROM orders.delivery_attempt WHERE parcel_id=s.parcel_id)
                    AND NOT EXISTS (SELECT FROM orders.delivery_pod_evidence WHERE parcel_id=s.parcel_id)
-                """,(r,n)->decode(r,item),item.parcelId(),item.shipmentId(),environment,
+                """,(r,n)->decode(r,item),firstOnly,item.parcelId(),item.shipmentId(),environment,
                 POLICY.reference(),POLICY.version()).stream().findFirst();
     }
 

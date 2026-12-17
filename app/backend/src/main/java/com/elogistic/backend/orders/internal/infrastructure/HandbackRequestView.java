@@ -19,10 +19,13 @@ final class HandbackRequestView implements View {
     private final Revision request;
     private final Result result;
     private final Runnable verifySource;
+    private final Function<Item,Undelivered> proofs;
     private boolean open = true;
     private boolean checkedLabel;
 
-    private HandbackRequestView(Object resource, Access access, Revision request, Result result, Runnable verifySource) {
+    private HandbackRequestView(Object resource, Access access, Revision request, Result result,
+                                Runnable verifySource, Function<Item,Undelivered> proofs) {
+        this.proofs = Objects.requireNonNull(proofs);
         this.resource = Objects.requireNonNull(resource);
         this.access = Objects.requireNonNull(access);
         this.request = Objects.requireNonNull(request);
@@ -34,7 +37,13 @@ final class HandbackRequestView implements View {
 
     static <T> T project(Object resource, Access access, Revision request, Result result, Runnable verifySource,
                          Function<View,T> projection) {
-        var view = new HandbackRequestView(resource, access, request, result, verifySource);
+        return project(resource, access, request, result, verifySource,
+                item -> { throw new IllegalStateException("HANDBACK_PROOF_UNAVAILABLE"); }, projection);
+    }
+
+    static <T> T project(Object resource, Access access, Revision request, Result result, Runnable verifySource,
+                         Function<Item,Undelivered> proofs, Function<View,T> projection) {
+        var view = new HandbackRequestView(resource, access, request, result, verifySource, proofs);
         try {
             view.requireCurrent(resource);
             T projected = projection.apply(view);
@@ -60,6 +69,17 @@ final class HandbackRequestView implements View {
     @Override public Result result() {
         requireCurrent(resource);
         return result;
+    }
+
+    @Override public Undelivered requireUndelivered(Object physical, Item expected) {
+        requireCurrent(physical);
+        if (!(result instanceof Current current) || expected == null || !current.designation().items().contains(expected))
+            throw new IllegalStateException("HANDBACK_ITEM_MISMATCH");
+        var proof = proofs.apply(expected);
+        if (proof == null || !proof.current().equals(current.evidence().get(expected.release().binding())))
+            throw new IllegalStateException("HANDBACK_PROOF_UNAVAILABLE");
+        requireCurrent(physical);
+        return proof;
     }
 
     @Override public void requireStationScan(Object physical, Binding expected, String barcode) {

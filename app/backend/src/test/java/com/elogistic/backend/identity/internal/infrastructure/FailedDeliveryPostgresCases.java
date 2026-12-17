@@ -324,9 +324,46 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
             escaped.set(view);
             var result=assertInstanceOf(HandbackRequestReads.Current.class,view.result());
             assertEquals(2,result.evidence().size());
+            var resource=TransactionSynchronizationManager.getResource(data);
+            for(var member:request.items()) {
+                var proof=view.requireUndelivered(resource,member);
+                assertEquals(result.evidence().get(member.release().binding()),proof.current());
+                if (member.release().equals(first)) {
+                    assertTrue(proof.approval().isEmpty());
+                    assertThrows(IllegalArgumentException.class,()->new HandbackRequestReads.Undelivered(
+                            proof.current(),Optional.of(proof.current())));
+                } else {
+                    assertEquals(successor,member.release());
+                    var initial=proof.approval().orElseThrow();
+                    assertEquals(second,initial.failure().release());
+                    assertEquals(absent.attempt(),initial.failure().attempt());
+                    assertEquals(approval,assertInstanceOf(Decision.class,initial.failure().disposition()).reference());
+                    assertEquals(afterApproval,initial.failure().source().history());
+                    assertEquals(2,proof.current().failure().confirmedAttempts());
+                    assertThrows(IllegalArgumentException.class,()->new HandbackRequestReads.Undelivered(
+                            proof.current(),Optional.empty()));
+                }
+                var stale=new HandbackRequestReads.Item(member.release(),member.attempt(),
+                        new Revision(member.history().id(),member.history().version()-1));
+                assertThrows(IllegalStateException.class,()->view.requireUndelivered(resource,stale));
+                var actual=member.release();
+                var wrong=new Release(actual.binding(),actual.assignment(),actual.courierId(),UUID.randomUUID(),
+                        actual.custodyVersion());
+                assertThrows(IllegalStateException.class,()->view.requireUndelivered(resource,
+                        new HandbackRequestReads.Item(wrong,member.attempt(),member.history())));
+                assertThrows(IllegalStateException.class,()->view.requireUndelivered(new Object(),member));
+            }
             return result;
         }));
         assertThrows(IllegalStateException.class,()->escaped.get().result());
+        assertThrows(IllegalStateException.class,()->escaped.get().requireUndelivered(null,request.items().getFirst()));
+        try {
+            assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+                store.read(access,request.request(),view->view.requireUndelivered(
+                        TransactionSynchronizationManager.getResource(data),request.items().getFirst()));
+                enabled.set(false);
+            }));
+        } finally {enabled.set(true);}
         CourierCompletionWriterPostgresCases.requireFailedAssignmentCannotReserve(source,issuer,released,ref,first.binding(),store);
         assertEquals(0,count("delivery_pod_reservation"));
         assertEquals(0,count("delivery_attempt"));
