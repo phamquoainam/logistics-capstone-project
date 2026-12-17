@@ -82,5 +82,23 @@ class CodStationConfigurationTests {
         assertFalse(binding.current(env, Clock.fixed(START.plusSeconds(60), ZoneOffset.UTC)));
         assertThrows(IllegalStateException.class, () -> new CodStationConfiguration()
                 .codStations(mock(DataSource.class), sandbox("PRODUCTION").withProperty(ENABLED, "true"), CLOCK));
+
+        // A window may contain now but have boundaries the original Quote cannot persist.
+        var start = "shipping.pilot.cod-policy-from";
+        var end = "shipping.pilot.cod-policy-until";
+        for (var mode : List.of("LOCAL", "TEST")) {
+            var valid = sandbox(mode).withProperty(ENABLED, "true")
+                    .withProperty(start, START.minusNanos(1_000).toString())
+                    .withProperty(end, START.plusNanos(1_000).toString());
+            assertEquals(1, beans(valid));
+            for (var boundary : List.of(start, end)) {
+                var invalid = sandbox(mode).withProperty(ENABLED, "true")
+                        .withProperty(boundary, (boundary.equals(start) ? START.minusNanos(1) : START.plusNanos(1)).toString());
+                var source = mock(DataSource.class);
+                assertThrows(IllegalStateException.class, () -> new CodStationConfiguration()
+                        .codStations(source, invalid, CLOCK), boundary);
+                verifyNoInteractions(source);
+            }
+        }
     }
 }
