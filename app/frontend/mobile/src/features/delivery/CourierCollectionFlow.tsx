@@ -7,7 +7,7 @@ import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignme
 import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
 import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
 import type { CourierDeliveryItem, CourierDeliveryLoad } from './courierDeliveryAssignments';
-import type { CourierCompletionDetail } from './courierDeliveryCompletion';
+import { parseCourierCompletionDetail, type CourierCompletionDetail } from './courierDeliveryCompletion';
 import { parseCourierCodDetail, type CourierCodLookup } from './courierCodCollection';
 import type { CodReviewSource } from './CourierCodReview';
 import { CourierFailureReview } from './CourierFailureReview';
@@ -20,6 +20,7 @@ interface Props {
   load: CourierDeliveryLoad;
   binding: CourierDeliveryItem['binding'];
   onClose(): void;
+  onOpenParcel?(parcelId: string): void;
   revealPod?: (panel: React.RefObject<View | null>) => void;
 }
 
@@ -27,7 +28,7 @@ type Turn = { id: symbol; sending: boolean; interrupted: boolean; parcel: boolea
 
 type Stage = { kind: 'loading' | 'nonCod' | 'posting' | 'done' | 'unknown' }
   | { kind: 'blocked'; message: string }
-  | { kind: 'photos'; due: string; total: number; missing: number }
+  | { kind: 'photos'; due: string; total: number; otherMissing: number; next?: () => void }
   | { kind: 'review'; source: CodReviewSource }
   | { kind: 'confirm'; turn: symbol; lookup: CourierCodLookup; query: CourierCodQuery; due: string; total: number };
 
@@ -44,7 +45,7 @@ function explain(error: unknown) {
 }
 
 /** Enable only on a delivery profile that exposes the owning collection-mode contract. */
-export function CourierCollectionFlow({ assignments, releases, service, load, binding, onClose, revealPod }: Props) {
+export function CourierCollectionFlow({ assignments, releases, service, load, binding, onClose, onOpenParcel, revealPod }: Props) {
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [revision, refresh] = useState(0);
   const turn = useRef<Turn | null>(null);
@@ -78,7 +79,11 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       const details: CourierCompletionDetail[] = [];
       for (const item of items) {
         if (!live()) return;
-        if (item.binding.shipmentId === selected.shipmentId) details.push(await service.detail(load, item.binding));
+        if (item.binding.shipmentId !== selected.shipmentId) continue;
+        const value = await service.detail(load, item.binding);
+        details.push(parseCourierCompletionDetail(value, {
+          assignmentId: id, assignmentVersion: version, ...item.binding,
+        }));
       }
       if (!live()) return;
       if (details.some(item => item.state !== 'NONE')) throw new Error('STATE_CONFLICT');
@@ -89,8 +94,16 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       const total = result.pending.terms.bookedParcelIds.length;
       const due = String(result.pending.terms.expected.minorUnits).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' VND';
       if (result.state === 'AWAITING_POD') {
+        // The open panel owns the selected parcel's newer upload and recovery results.
+        const others = details.filter(item => item.parcelId !== selected.parcelId && !item.acceptedPodId);
+        const nextId = others[0]?.parcelId;
+        const next = nextId && onOpenParcel ? () => {
+          if (!live() || !foreground.current || !focused.current) return;
+          scope.interrupted = true;
+          onOpenParcel(nextId);
+        } : undefined;
         scope.parcel = true;
-        setStage({ kind: 'photos', due, total, missing: details.filter(item => !item.acceptedPodId).length });
+        setStage({ kind: 'photos', due, total, otherMissing: others.length, next });
         return;
       }
       if (await service.pending()) throw new Error('POD_PENDING');
@@ -125,7 +138,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
         ? 'Kiểm tra lại đơn sau khi trở về ứng dụng.' : explain(error) });
     });
     return () => { turn.current = null; subscription.remove(); blur.remove(); focus.remove(); };
-  }, [assignments, releases, service, load, binding, revision]);
+  }, [assignments, releases, service, load, binding, onOpenParcel, revision]);
 
   async function send() {
     const scope = turn.current;
@@ -156,14 +169,8 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       assignments={assignments} service={service} load={load} binding={binding} onClose={onClose} revealPod={revealPod} />;
   }
   if (stage.kind === 'nonCod' || stage.kind === 'photos') {
-    return <>
-      {stage.kind === 'photos' && <Text style={styles.text} accessibilityLiveRegion="polite">
-        {stage.missing ? `Còn ${stage.missing} kiện cần ảnh giao hàng. Sau mỗi ảnh, quay lại danh sách để chọn kiện tiếp theo.`
-          : 'Đã có đủ ảnh. Chờ máy chủ xác nhận lần giao trước khi thu hộ.'}
-      </Text>}
-      <CourierDeliveryCompletionPanel service={service} load={load} binding={binding} onClose={onClose}
-        revealPod={revealPod} codEvidence={stage.kind === 'photos' ? { ...stage, refresh: reload } : undefined} />
-    </>;
+    return <CourierDeliveryCompletionPanel service={service} load={load} binding={binding} onClose={onClose}
+      revealPod={revealPod} codEvidence={stage.kind === 'photos' ? { ...stage, refresh: reload } : undefined} />;
   }
   if (stage.kind === 'review') return <CourierDeliveryCompletionPanel cod={stage.source} onClose={onClose} />;
   return <View style={styles.section}>

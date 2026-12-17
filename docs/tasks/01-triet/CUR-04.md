@@ -622,6 +622,37 @@ Admission, nguồn tra và kho lệnh trong ca ghép dùng dữ liệu thử.
 [PG18 sau Release của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7810816818)
 là lượt riêng. Còn thiếu APK, HTTPS, POD và thu hộ trên cùng lô.
 
+### 7.21. Ảnh giao hàng theo từng kiện COD
+
+17/12 · FIN-02 LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Bản ghép sau Release](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7811111010).
+
+Trước sửa, số kiện thiếu ảnh được tính lúc mở đơn. Sau khi máy chủ nhận
+ảnh, số đó có thể vẫn tính cả kiện vừa chụp. Nay màn chi tiết dùng kết quả
+máy chủ mới nhất của kiện đang mở và số ảnh còn thiếu ở các kiện khác
+trong cùng Shipment. Ảnh xem trước và lần gửi đang chờ chưa được tính.
+Khi đã nhận ảnh, **Mở kiện tiếp theo cần ảnh** chuyển sang đúng kiện
+và kiểm lại quyền, chế độ thu, Release và chi tiết trước khi mở camera.
+Nếu bị từ chối, không hiện lại số tiền hoặc camera. Đủ ảnh vẫn phải
+**Kiểm tra ảnh của cả đơn** để lấy lần giao và số tiền từ máy chủ.
+Không xác nhận giao lẻ hoặc tự thu tiền.
+
+Bốn ca đỏ trước sửa. Hai bộ COD và POD đạt 131/131, gồm điều hướng từ
+danh sách và từ chối 403 trên kiện thứ hai. Lượt Jest toàn bộ đầu tiên
+bị ngắt, chạy lại đạt 559/559 trên 21 bộ. TypeScript và ESLint đạt.
+SHA-256 log Jest và Hermes Android debug với hai cờ COD
+`63CD33BC088C7EDFC95D1E218C924AB0591592769DE858250EFDEEA1D2269B2B`
+và `9335970B0FAE9FB13AE226A677159D604B565C0F292BB4431798AEECBAAFC37E`.
+
+Ghép riêng năm tệp Mobile trên cây 37e85e55 của 1b31002d, giữ màn giao
+lẻ của bản tích hợp. Cây mới `08b6bf14ffbdf2ec1bfc3834f6471b9ae1d7a029`,
+Mobile `e5c9b9b2202809395ca83c0e04dd7f3572aaa688`. TypeScript, ESLint
+và Jest 498/498 đạt. SHA-256 log
+`38473F09DCCD9F5D9508D0CDDF5AFD2CB91FF3EFCBF1DCDD1BEDE564E4B9D72E`.
+Camera và HTTP dùng mô phỏng. Còn kiểm APK qua HTTPS, ảnh quét sạch
+và biên nhận thu đúng lô theo [điểm nối của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7811252711)
+và [cấu hình của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7811285018).
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

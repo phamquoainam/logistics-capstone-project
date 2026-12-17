@@ -826,6 +826,78 @@ describe('released shipment collection mode', () => {
     expect(ui.queryByLabelText(field)).toBeNull();
   });
 
+  it.each([200, 403])('rechecks the next parcel through the assignment screen before showing its photo controls (%i)', async code => {
+    const { assignments, service, status, reads, releases, fetchImpl, amount, origin } = setup();
+    const sites = [{ id: siteId, code: 'DEST', name: 'Destination', type: 'STATION' as const, version: 1 }];
+    jest.spyOn(assignments, 'list').mockResolvedValue({
+      items: [{ ...load.assignment, parcelCount: items.length }], nextAfter: null,
+    });
+    jest.spyOn(assignments, 'detail').mockResolvedValue(load);
+    const missing = { ...details[1], acceptedPodId: null };
+    reads.mockImplementation(async (_load, item) => item.parcelId === binding.parcelId ? details[0] : missing);
+    const waiting = { ...detail, attemptId: null, attemptVersion: null };
+    const nextUrl = origin + modePath.replace(binding.parcelId, missing.parcelId);
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount(waiting))
+      .mockResolvedValueOnce({ ...status({ ...mode, parcelId: missing.parcelId }, code), url: nextUrl } as Response);
+    if (code === 200) fetchImpl.mockResolvedValueOnce(amount(waiting));
+    const ui = await render(<CourierDeliveryAssignmentsPanel accountId={courierId} securityVersion={1}
+      service={assignments} sites={sites} refreshSequence={0} completionService={service}
+      releaseService={{ ...releases, pending: async () => null } as unknown as CourierDeliveryReleaseService} />);
+    await fireEvent.press(await ui.findByText('Xem danh sách kiện'));
+    await fireEvent.press(await ui.findByText('Xem chi tiết kiện 1'));
+    await fireEvent.press(await ui.findByText('Mở kiện tiếp theo cần ảnh'));
+    if (code === 200) {
+      await ui.findByText('Mở camera chụp ảnh POD');
+      expect(ui.getByText('label-1')).toBeOnTheScreen();
+      expect(ui.getByText('Đã nhận ảnh của 1/2 kiện')).toBeOnTheScreen();
+      expect(ui.queryByText('Mở kiện tiếp theo cần ảnh')).toBeNull();
+      expect(reads).toHaveBeenLastCalledWith(load, items[1].binding);
+    } else {
+      await ui.findByText(/không còn quyền thực hiện/);
+      expect(ui.queryByText('Mở camera chụp ảnh POD')).toBeNull();
+      expect(ui.queryByText('125.000 VND')).toBeNull();
+      expect(reads).toHaveBeenCalledTimes(3);
+    }
+    expect(ui.queryByText('label-0')).toBeNull();
+    expect(ui.queryByLabelText(field)).toBeNull();
+    expect(fetchImpl.mock.calls[2][0]).toBe(nextUrl);
+    expect(fetchImpl.mock.calls.every(([, init]) => init.method === 'GET')).toBe(true);
+  });
+
+  it('uses the latest selected POD and opens only the next missing parcel from this shipment', async () => {
+    const { panel, status, fetchImpl, amount, reads } = setup();
+    const open = jest.fn();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount({ ...detail, attemptId: null, attemptVersion: null }));
+    // The selected parcel acquires an accepted POD between the group read and the panel read.
+    reads.mockResolvedValueOnce({ ...details[0], acceptedPodId: null })
+      .mockResolvedValueOnce({ ...details[1], acceptedPodId: null });
+    const ui = await render(React.cloneElement(panel, { onOpenParcel: open }));
+    const next = await ui.findByRole('button', { name: 'Mở kiện tiếp theo cần ảnh' });
+    expect(ui.getByText('Đã nhận ảnh của 1/2 kiện')).toBeOnTheScreen();
+    expect(ui.queryByText(/Còn 2 kiện cần ảnh/)).toBeNull();
+    expect(ui.queryByLabelText(field)).toBeNull();
+    const press = next.props.onClick;
+    await fireEvent.press(next);
+    await act(() => press());
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(details[1].parcelId);
+    expect(reads.mock.calls.map(([, item]) => item.shipmentId)).toEqual([shipmentId, shipmentId, shipmentId]);
+    expect(fetchImpl.mock.calls.every(([, init]) => init.method === 'GET')).toBe(true);
+  });
+
+  it('rejects a wrong parcel in the group photo read before giving directions', async () => {
+    const { panel, status, fetchImpl, amount, reads } = setup();
+    const open = jest.fn();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount({ ...detail, attemptId: null, attemptVersion: null }));
+    reads.mockResolvedValueOnce(details[0]).mockResolvedValueOnce({ ...details[1], parcelId: id(15), acceptedPodId: null });
+    const ui = await render(React.cloneElement(panel, { onOpenParcel: open }));
+    await ui.findByText('Kiểm tra lại đơn');
+    expect(ui.queryByText('Mở kiện tiếp theo cần ảnh')).toBeNull();
+    expect(ui.queryByText('125.000 VND')).toBeNull();
+    expect(open).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('shows an amount before all PODs and does not offer a single-parcel completion', async () => {
     const { panel, status, fetchImpl, amount, reads } = setup();
     fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount({ ...detail, attemptId: null, attemptVersion: null }));

@@ -305,6 +305,37 @@ it('reveals the parcel and POD actions when the camera or preview opens, without
   expect(f.service.complete).not.toHaveBeenCalled();
 });
 
+it.each([0, 1])('updates COD progress from the accepted photo without completing the parcel (%i others missing)', async otherMissing => {
+  const f = fixture(2);
+  const next = jest.fn(), refresh = jest.fn();
+  const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding}
+    captureFactory={f.captureFactory} onClose={() => undefined}
+    codEvidence={{ due: '125.000 VND', total: 2, otherMissing, next, refresh }} />);
+  await ui.findByText(`Đã nhận ảnh của ${1 - otherMissing}/2 kiện`);
+  expect(ui.queryByText('Mở kiện tiếp theo cần ảnh')).toBeNull();
+  await fireEvent.press(ui.getByText('Mở camera chụp ảnh POD'));
+  await fireEvent(await ui.findByTestId('delivery-pod-camera'), 'cameraReady');
+  await fireEvent.press(ui.getByText('Chụp ảnh POD'));
+  await ui.findByTestId('delivery-pod-preview');
+  expect(ui.queryByText('Mở kiện tiếp theo cần ảnh')).toBeNull();
+  await fireEvent.press(ui.getByText('Gửi ảnh POD này'));
+  await ui.findByText(`Đã nhận ảnh của ${2 - otherMissing}/2 kiện`);
+  expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
+  expect(ui.queryByText('Xác nhận giao hàng và thu hộ')).toBeNull();
+  expect(f.service.complete).not.toHaveBeenCalled();
+  expect(f.service.sendPhoto).toHaveBeenCalledTimes(1);
+  if (otherMissing) {
+    await fireEvent.press(ui.getByText('Mở kiện tiếp theo cần ảnh'));
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+  } else {
+    expect(ui.queryByText('Mở kiện tiếp theo cần ảnh')).toBeNull();
+    await fireEvent.press(ui.getByText('Kiểm tra ảnh của cả đơn'));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(next).not.toHaveBeenCalled();
+  }
+});
+
 async function interruptedUpload() {
   const f = fixture();
   const reference = { assignmentId: ASSIGNMENT, assignmentVersion: 3, ...f.binding };

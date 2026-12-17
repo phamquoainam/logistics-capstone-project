@@ -145,7 +145,8 @@ function AssignmentPanel({ accountId, service, releaseService, completionService
         {completionService && selectedParcel && detail.assignment.items.filter(item => item.binding.parcelId === selectedParcel).map(({ binding }) => {
           const props = { service: completionService, load: detail, binding, onClose: () => setSelectedParcel(null), revealPod };
           return service?.routesCollections
-            ? <CourierCollectionFlow key={selectedParcel} {...props} assignments={service} releases={releaseService} />
+            ? <CourierCollectionFlow key={selectedParcel} {...props} assignments={service} releases={releaseService}
+                onOpenParcel={setSelectedParcel} />
             : <CourierDeliveryCompletionPanel key={selectedParcel} {...props} />;
         })}
         {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>

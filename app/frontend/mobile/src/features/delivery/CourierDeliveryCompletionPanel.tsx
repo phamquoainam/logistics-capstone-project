@@ -134,7 +134,7 @@ interface ParcelProps {
   service: CourierDeliveryCompletionService;
   /** Absent until a current, scoped failure source is available. */
   failureReview?: FailureReview;
-  codEvidence?: { due: string; total: number; refresh(): void };
+  codEvidence?: { due: string; total: number; otherMissing: number; next?(): void; refresh(): void };
   load: CourierDeliveryLoad;
   binding: CourierDeliveryItem['binding'];
   onClose(): void;
@@ -363,6 +363,9 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
       } }} onCancel={closeDraft} />
     </View>
   );
+  const codProgress = codEvidence && detail?.state === 'NONE' && sameCompletionReference(detail, selected)
+    && !busy && !pending && !error && !cleanupPending && !failedStage
+    ? codEvidence.total - codEvidence.otherMissing - (detail.acceptedPodId ? 0 : 1) : null;
   const status = detail && <Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>;
   const policy = <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>;
   // Keep the parcel, media and controls together even before the ScrollView can reveal the expanded panel.
@@ -374,6 +377,9 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
     {codEvidence && !capturing && <View style={styles.destination}>
       <Text style={styles.heading}>Thu hộ cả đơn · {codEvidence.total} kiện</Text>
       <Text style={styles.heading}>{codEvidence.due}</Text>
+      {codProgress !== null && <Text accessibilityLiveRegion="polite" style={styles.action}>
+        Đã nhận ảnh của {codProgress}/{codEvidence.total} kiện
+      </Text>}
       <Text style={styles.text}>Tiền mặt mô phỏng. Chỉ xác nhận thu một lần sau khi đủ ảnh của tất cả kiện.</Text>
     </View>}
     {!capturing && status}
@@ -443,10 +449,15 @@ function ParcelCompletion({service,load,binding,onClose,captureFactory=createExp
       {capturing && status}
       {capturing && policy}
     </>}
-    {codEvidence && detail?.state === 'NONE' && detail.acceptedPodId && !pending &&
-      <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={codEvidence.refresh}>
-        <Text style={styles.action}>Kiểm tra ảnh của cả đơn</Text>
+    {codEvidence && codProgress !== null && detail?.acceptedPodId && !capturing && <>
+      {codEvidence.otherMissing > 0 && codEvidence.next && <Pressable accessibilityRole="button"
+        style={[styles.button, styles.primary]} onPress={codEvidence.next}>
+        <Text style={styles.primaryText}>Mở kiện tiếp theo cần ảnh</Text>
       </Pressable>}
+      <Pressable accessibilityRole="button" style={styles.button} onPress={codEvidence.refresh}>
+        <Text style={styles.action}>Kiểm tra ảnh của cả đơn</Text>
+      </Pressable>
+    </>}
     {!codEvidence&&detail?.state==='NONE'&&detail.acceptedPodId&&!pending&&<>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked,disabled:busy}} disabled={busy} style={styles.button} onPress={()=>setChecked(value=>!value)}><Text style={styles.text}>{checked?'☑':'☐'} Tôi đã trao kiện này cho người nhận</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityState={{disabled:busy||!checked}} disabled={busy||!checked} style={[styles.button,styles.primary,(!checked||busy)&&styles.disabled]} onPress={()=>void run(()=>service.complete(load,binding,detail,true))}><Text style={styles.primaryText}>Xác nhận đã giao kiện</Text></Pressable>
