@@ -45,10 +45,19 @@ describe('FIN-03 Courier remittance review', () => {
       expect(review.lines[0].assignmentVersion).toBe(a.assignmentVersion);
       expect(() => reviewCourierRemittance(scope, fresh, entries)).toThrow(unavailable);
       expect(() => recheckCourierRemittance(review, scope, fresh)).toThrow(unavailable);
+      expect(() => recheckCourierRemittance(review, changed, selection)).toThrow(unavailable);
       expect(() => recheckCourierRemittance(review, changed, fresh)).toThrow(unavailable);
     });
 
   it('refuses missing shift assignment facts even if both sources omit them', () => {
+    const review = reviewCourierRemittance(scope, selection, entries);
+    for (const field of ['shiftAssignmentId', 'shiftAssignmentVersion'] as const) {
+      const incomplete = JSON.parse(JSON.stringify(scope));
+      delete incomplete[field];
+      expect(() => recheckCourierRemittance(review, incomplete, selection)).toThrow(unavailable);
+      expect(() => recheckCourierRemittance(review, scope, { ...incomplete, items: selection.items })).toThrow(unavailable);
+      expect(() => reviewCourierRemittance(incomplete, { ...incomplete, items: selection.items }, entries)).toThrow(unavailable);
+    }
     for (const change of [{ shiftAssignmentId: '' }, { shiftAssignmentVersion: 0 },
       { shiftAssignmentVersion: Number.NaN }]) {
       expect(() => reviewCourierRemittance({ ...scope, ...change }, { ...selection, ...change }, entries)).toThrow(unavailable);

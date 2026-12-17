@@ -355,7 +355,18 @@ chặn đủ chín ca. SHA-256 log đã lọc
 `06CD8C5E6715CEF33A78FAEB5710A421D4CFAE7DA4A002DD043E41024FA9E17F`.
 
 PR144 đạt TypeScript, lint và Jest 502/502 trên 21 bộ kiểm, gồm 11 ca FIN-03.
-SHA-256 log Jest `F67436F1722D375F23D91DB6B21726758FE413799B51FA2F08F73D1276EB1D7F`.
+Đã tái hiện [hai lỗi phân công ca](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7797400428)
+trên 5123e33d và kiểm lại 4ada9eab với dữ liệu thử cùng cấu trúc. Ca v7,
+phân công ca v8, hai phân công giao v4 và v6. Bản cũ không chặn 10 biến thể.
+Bản sửa chặn 2 thay đổi ở dữ liệu mới, 2 ở ngữ cảnh, 2 ở cả hai và
+4 trường hợp JSON thiếu một trường. Không suy từ dữ liệu của lần giao.
+SHA-256 log so sánh `95B5D8187B28FB5A39161EE9BCF49DF0E97DBDF61DE0F840E6E95B92BE6FA028`.
+Đã bổ sung các biến thể vào bộ kiểm, Jest 502/502. SHA-256 log
+`E166F07F644E148C8189E2A85E9BE46FA63A6E507977B7C6396D43E6BA065C66`.
+[Nam xác nhận tích hợp Java và TypeScript](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7797450133)
+bằng JSON từ Finance cục bộ 7f535b6b và Mobile 4ada9eab. Hai ca trước đó
+đều bị chặn, thêm 13 biến thể đạt. Nguồn Finance này chưa được đẩy vào lúc kiểm.
+
 Chỉ kiểm dữ liệu trong bộ nhớ. Còn chờ Finance cấp hợp đồng đọc, gửi và
 tra theo khóa gốc, quyền Station và ca hiện hành. Chưa đăng ký màn hình,
 gửi lệnh, lưu lệnh nộp quỹ hoặc xác nhận thực nhận. Cần kiểm riêng mất phản hồi,

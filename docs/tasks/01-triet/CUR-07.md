@@ -270,7 +270,7 @@ tra bằng đúng trạm, khóa và lệnh ban đầu. Chưa đăng ký API ghi 
 [Business có nguồn Finance V91](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7796842683)
 đã được Nam kiểm trên PG18, 1/1 trong 286,3 giây. Chỉ một kiện đổi phân công,
 hai kiện vẫn ở Courier, không có lần giao thành công. Lượt này dùng helper
-ghi trực tiếp phiên bản 016b6e9c. Cần kiểm riêng lệnh Dispatcher cho Business.
+ghi trực tiếp phiên bản 016b6e9c. Triết đã kiểm riêng lệnh Dispatcher bên dưới.
 
 Personal dùng fixture `stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody`
 với V93 của Orders, V94 và `verifyCommand` sau Release. PostgreSQL 18 đạt 1/1
@@ -288,6 +288,30 @@ PR144 đạt 92/92 Java, gồm 24 ca kiến trúc. SHA-256 log
 Ca từ chối ngữ cảnh dùng test double. Xác nhận giao thất bại và callback
 kiểm chứng của workflow vẫn dùng fixture. Chưa kiểm thu hồi quyền thật
 sát commit, Dispatcher và Courier qua HTTPS, APK hoặc biên nhận Station.
+
+### Business có V91 qua lệnh Dispatcher
+
+Triết · 17/12 · LOCAL/TEST SOURCE/TEST · [bộ ghi f26de1b6](https://github.com/phamquoainam/logistics-capstone-project/commit/f26de1b684658a2cd160c5944acec474b90fd0b2).
+Chạy lại `stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts`
+trên PG18 riêng. Dùng V88–90 và [JdbcStationInventory của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/blob/490561da4d1416ec49dd5383cedcd7bd3cc3261b/app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcStationInventory.java).
+Ghép V91 theo [hướng dẫn của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7796842683),
+SHA-256 `7CA32337CA889606A4DE754D2212721B7E6FD62EFB1B95AE4301928DE4A981A0`,
+V92 từ `contracts/pickup-collection/reassignment.sql`, sau đó V93 và V94 thử như Personal.
+Trước `verifyCommand` kiểm chủ đơn BUSINESS và 0 nghĩa vụ trong
+`finance.cod_obligation` theo đúng Shipment. Dùng dữ liệu thử của lần giao thất bại.
+
+Ba lượt đầu dừng ở kiểm số migration, quyền đọc cột custody và danh sách
+phiên bản được kiểm. Bản ghép riêng liệt kê đúng 90 migration đến V92,
+kiểm ba tên tệp bổ sung và dùng projection giới hạn cột của Hoàng thay cho
+`c.*`. Không sửa ACL, migration cũ hay danh sách của nhánh chính.
+
+Lượt cuối đạt 1/1 trong 370,7 giây, không bỏ qua. Cùng bộ kiểm với Personal
+xác nhận rollback, một quyết định, một liên kết, biên nhận khớp khi gửi trùng
+và tra lại, giữ phân công kiện còn lại. Custody giữ nguyên 2/2, không ghi giao
+thành công. Cả bốn lượt đã tự dọn, giữ 43/43 volume. SHA-256 log đã lọc
+`850C1AD7CA64B50E1BB4210F7FA7F4E3AFCB671DC5AC389FC11AFC728D3C8915`.
+Vẫn cần quyền và bằng chứng workflow thực, HTTP, Android và nhận trả tại trạm.
+Không áp dụng chính sách này cho giao thất bại COD.
 
 ### BC-077 Trạm theo phân công hiện hành
 
