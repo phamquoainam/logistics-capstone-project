@@ -530,6 +530,81 @@ Lệnh đóng kiểm lại quyền và tập dòng sau khi lấy khóa ghi. Ch�
 
 Tra biên nhận kiểm đếm qua `recoverCount` đòi hỏi quyền tra lịch sử của đúng Cashier, khóa xác nhận riêng, đề nghị nộp gốc, phiên bản ca và phân công, Station, Courier và tập khoản Finance đã chốt. Đối chiếu từng khoản theo phiên bản chính sách, số đếm và số tờ. Đổi cơ cấu mệnh giá dù cùng tổng, thiếu hoặc trùng dòng đều bị từ chối. Đảo thứ tự các dòng không thay đổi nội dung. Kết quả nội bộ chỉ là định danh biên nhận đã tồn tại. Khi chưa xác minh được, giữ trạng thái cần đối chiếu và không ghi lại giao dịch.
 
+<a id="fin03-courier-history-http"></a>
+
+**FIN03-COURIER-HISTORY-HTTP-1 · tra cứu v1 sau mất phản hồi.**
+Chỉ SOURCE/TEST cô lập. Dùng phiên Native Courier hiện hành qua HTTPS, không
+cookie, Origin hoặc query. Gửi đúng một header `Idempotency-Key` là UUID
+của lệnh nộp gốc và JSON dưới đây (ví dụ tổng hợp). Không ghi header, token
+hay nội dung vào log, tracing hoặc lưu trên thiết bị.
+
+`POST /api/v1/courier/sites/{stationId}/remittances/receipt`
+
+```json
+{
+  "shiftId": "10000000-0000-4000-8000-000000000001",
+  "shiftVersion": 2,
+  "shiftAssignmentId": "10000000-0000-4000-8000-000000000002",
+  "shiftAssignmentVersion": 1,
+  "items": [
+    {"collectionId":"10000000-0000-4000-8000-000000000003","assignmentVersion":9,"dueVnd":50000,"declaredVnd":50000}
+  ]
+}
+```
+
+Gửi toàn bộ các khoản, mỗi khoản một lần. Các trường so khớp với lệnh gốc,
+không cấp quyền hoặc quyết định số dư. UUID chữ thường, khác nil, phiên bản
+và số phải nộp là số nguyên dương, số khai có thể bằng 0. Giới hạn số nguyên
+an toàn của Mobile và giới hạn JSON 65.536 byte của adapter Courier. Thiếu
+lệnh gốc trong bộ nhớ thì dừng để đối chiếu, không tự tạo khóa mới.
+
+HTTP 200 sau commit, `Cache-Control: no-store`. Ví dụ một khoản thiếu tiền.
+
+```json
+{
+  "requestId":"10000000-0000-4000-8000-000000000004",
+  "submittedAt":"2026-12-17T00:00:00Z",
+  "lines":[{
+    "collectionId":"10000000-0000-4000-8000-000000000003",
+    "declaredVnd":50000,
+    "count":{
+      "receiptId":"10000000-0000-4000-8000-000000000005",
+      "countedAt":"2026-12-17T00:01:00Z",
+      "countedVnd":49000,
+      "acceptedVnd":49000,
+      "outstandingVnd":1000,
+      "excessVnd":0,
+      "discrepancy":true
+    }
+  }]
+}
+```
+
+`count: null` chỉ dùng khi xác minh được đề nghị đang chờ đếm. Ghép
+`reviewed` từ lệnh gốc trên Mobile. Luôn đối chiếu lại phiên và tập khoản
+sau khi nhận phản hồi. Lỗi controller chỉ có `code` và không lưu cache.
+
+| HTTP | code | Xử lý |
+| --- | --- | --- |
+| 400 | VALIDATION_FAILED | Kiểm định dạng và khóa gốc. |
+| 401 | SESSION_INVALID | Dừng, xác minh phiên. |
+| 403 | AUTHORITY_REQUIRED | Dừng khi không đủ quyền tại trạm. |
+| 503 | SOURCE_UNAVAILABLE | Chưa xác định kết quả. Bao gồm khóa lạ, sai người, sai nội dung hoặc thiếu nguồn. |
+
+Lớp bảo vệ Native có thể từ chối sớm theo hợp đồng hiện hành. Mọi lỗi, mất
+kết nối hoặc phản hồi không khớp đều không cho phép tự gửi lại lệnh nộp.
+
+[Controller](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierRemittanceReceiptHttp.java)
+mặc định tắt. Chỉ cấu hình host kiểm thử cô lập với profiles `customer,identity,postgres,test`,
+`customer.rollout=SANDBOX`, `shipping.pilot.environment=TEST`,
+`identity.courier-native.enabled=true`, `identity.courier-native.environment=TEST`
+và `shipping.pilot.courier-remittance-history-enabled=true`. Host phải ghép
+[RemittanceWorkflow](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/RemittanceWorkflow.java)
+với issuer Identity và Station [của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7808574564)
+trên cùng DataSource. Gọi ngoài giao dịch, action cố định `COURIER_HISTORY`.
+Kiểm `SITE_READ` và `COD_REMITTANCE_READ` đúng trạm đến commit. Không lấy
+quyền từ HTTP verb. Không đăng ký đường ghi hoặc bật trên môi trường chung.
+
 <a id="fin03-courier-receipt"></a>
 
 **Courier tra lại kết quả nộp theo lệnh gốc.** Trong SOURCE/TEST, workflow

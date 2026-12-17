@@ -658,6 +658,13 @@ public final class RemittancePostingPostgresCases {
         }));
         denied.set(false);
         assertEquals(historical, readTx.execute(s -> originals.history(grants, key, selection, amounts)));
+        // Both connections must read the committed receipt while the other's shared lock is still held.
+        assertEquals(request, raceSameKey(readTx, grants, RemittanceAccess.Permission.COD_REMITTANCE_READ,
+                proof -> {
+                    var lookup = mobile.lookup(proof, courier, station, key, observedCommand);
+                    assertEquals(countedHistory, lookup);
+                    return lookup.requestId();
+                }));
         assertEquals(countedHistory, readTx.execute(s -> new JdbcRemittanceRequests(source, "TEST")
                 .lookup(grants, courier, station, key, observedCommand)));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s -> queries.current(grants, cashier, station)));

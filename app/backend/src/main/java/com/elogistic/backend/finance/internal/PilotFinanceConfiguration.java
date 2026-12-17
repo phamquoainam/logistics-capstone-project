@@ -25,6 +25,17 @@ public class PilotFinanceConfiguration {
         return new JdbcCourierCodPending(source, environment);
     }
 
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = "shipping.pilot.courier-remittance-history-enabled", havingValue = "true")
+    com.elogistic.backend.finance.api.CourierRemittanceHistory courierRemittanceHistory(
+            DataSource source, Environment env) {
+        if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("REMITTANCE_HISTORY_UNAVAILABLE");
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcRemittanceRequests(source, "TEST");
+    }
+
     @Bean com.elogistic.backend.finance.api.BusinessObligations businessObligations(DataSource source,Environment env,@Qualifier("identityHttpClock")Clock clock){boolean enabled=Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));return new com.elogistic.backend.finance.internal.infrastructure.JdbcBusinessObligations(source,clock,enabled);}
     @Bean PilotObligations pilotObligations(DataSource source,Environment env,@Qualifier("identityHttpClock")Clock clock){boolean enabled=Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));return new JdbcPilotObligations(source,clock,enabled);}
 
