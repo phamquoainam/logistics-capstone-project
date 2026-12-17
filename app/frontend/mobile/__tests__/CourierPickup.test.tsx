@@ -464,6 +464,10 @@ describe('CUR-05 actions on the selected assignment', () => {
 });
 
 describe('CUR-08.a · team workload', () => {
+  const initialAppState = AppState.currentState;
+  beforeEach(() => { AppState.currentState = 'active'; });
+  afterEach(() => { AppState.currentState = initialAppState; });
+
   const task = { assignmentId: id(77), parcelCount: 2, slot: selected.slot };
   const first = { displayName: 'Lan', openCount: 1, overdueCount: 1, tasks: [task] };
   const second = { displayName: 'Mai', openCount: 0, overdueCount: 0, tasks: [] };
@@ -476,6 +480,57 @@ describe('CUR-08.a · team workload', () => {
       sites={auth.getSnapshot().sites} subject={auth.getSnapshot().subject} pickup={service} />;
     return { api, auth, service, home, fetchImpl };
   };
+
+  it('keeps team data hidden when focus returns before the app is active', async () => {
+    const existingMock = jest.isMockFunction(AppState.addEventListener);
+    const listeners = jest.spyOn(AppState, 'addEventListener');
+    try {
+      const { home, fetchImpl } = setup();
+      const screen = await render(home());
+      await fireEvent.press(screen.getByRole('tab', { name: 'Đội lấy hàng' }));
+      await screen.findByText('Lan');
+      const event = (type: 'blur' | 'focus' | 'change') =>
+        listeners.mock.calls.find(([name]) => name === type)![1];
+      await act(async () => { event('change')('background'); event('focus')('active'); });
+      await fireEvent.press(screen.getByText('Station · A'));
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText('Lan')).toBeNull();
+      await act(async () => { event('change')('active'); });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      await fireEvent.press(screen.getByText('Station · A'));
+      await screen.findByText('Lan');
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      await screen.unmount();
+    } finally { if (!existingMock) listeners.mockRestore(); }
+  });
+
+  it('blocks a queued station press while obscured and ignores the old response even after focus returns', async () => {
+    const existingMock = jest.isMockFunction(AppState.addEventListener);
+    const listeners = jest.spyOn(AppState, 'addEventListener');
+    try {
+      const { home, fetchImpl } = setup();
+      let resolve!: (value: Response) => void;
+      const pending = new Promise<Response>(done => { resolve = done; });
+      fetchImpl.mockImplementationOnce(() => pending);
+      const screen = await render(home());
+      await fireEvent.press(screen.getByRole('tab', { name: 'Đội lấy hàng' }));
+      await screen.findByText('Đang kiểm tra ca làm việc…');
+      const event = (type: 'blur' | 'focus' | 'change') =>
+        listeners.mock.calls.find(([name]) => name === type)![1];
+      await act(async () => { event('blur')('active'); event('change')('active'); });
+      await fireEvent.press(screen.getByText('Station · A'));
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      await act(async () => { event('focus')('active'); resolve(await client(team).fetchImpl()); });
+      expect(screen.queryAllByText(/Đội T-1|Lan|Mai|Phân công|quá hạn/)).toHaveLength(0);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      fetchImpl.mockImplementationOnce(client(rejected('AUTHORITY_REQUIRED'), 'no-store', '"1"', 403).fetchImpl);
+      await fireEvent.press(screen.getByText('Station · A'));
+      await screen.findByText(/không có quyền xem đội/);
+      expect(screen.queryAllByText(/Đội T-1|Lan|Mai|Phân công|quá hạn/)).toHaveLength(0);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      await screen.unmount();
+    } finally { if (!existingMock) listeners.mockRestore(); }
+  });
 
   it('removes visible team rows on transient authorization changes until explicitly reloaded', async () => {
     const { home, auth, fetchImpl } = setup();

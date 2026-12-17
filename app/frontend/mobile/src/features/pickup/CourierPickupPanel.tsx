@@ -370,7 +370,14 @@ export function PickupTeamPanel({ service, sites }: Props) {
       ? { state: 'hidden' } : { state: single ? 'loading' : 'choose' });
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const generation = useRef(0);
+  // Android can report active while the notification shade still obscures the app.
+  const focused = useRef(true);
+  const active = useRef(AppState.currentState === 'active');
   const read = useCallback(async (stationId: string) => {
+    if (!focused.current || !active.current) {
+      setView({ state: 'hidden' });
+      return;
+    }
     const turn = ++generation.current;
     try {
       const team = await service.team(stationId);
@@ -392,11 +399,14 @@ export function PickupTeamPanel({ service, sites }: Props) {
     function clear() { generation.current++; service.dismiss(); }
     function hide() { clear(); setView({ state: 'hidden' }); }
     const unsubscribe = service.onScopeChange(hide);
-    const state = AppState.addEventListener('change', value => { if (value !== 'active') hide(); });
-    const blur = AppState.addEventListener('blur', hide);
-    if (service.showTeam && single && AppState.currentState !== 'background' && AppState.currentState !== 'inactive')
-      void read(single);
-    return () => { unsubscribe(); clear(); state.remove(); blur.remove(); };
+    const state = AppState.addEventListener('change', value => {
+      active.current = value === 'active';
+      if (!active.current) hide();
+    });
+    const blur = AppState.addEventListener('blur', () => { focused.current = false; hide(); });
+    const focus = AppState.addEventListener('focus', () => { focused.current = true; });
+    if (service.showTeam && single) void read(single);
+    return () => { unsubscribe(); clear(); state.remove(); blur.remove(); focus.remove(); };
   }, [read, service, single]);
 
   if (!service.showTeam) return null;

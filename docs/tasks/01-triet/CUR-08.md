@@ -122,6 +122,30 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+### Ẩn đội khi Android mất tiêu điểm
+
+Triết · 17/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·
+SOURCE/TEST trên Mobile. Dùng lại [hợp đồng IAM 1c5db61f](https://github.com/phamquoainam/logistics-capstone-project/pull/225#issuecomment-7778001975).
+Endpoint, cờ và dữ liệu trả về giữ nguyên.
+
+Trước sửa, sau khi nhận `blur` trong lúc đang tải, một lần chọn trạm
+đến muộn tạo GET thứ hai dù Android chưa trả tiêu điểm. Kiểm riêng
+trạng thái hoạt động và tiêu điểm tại [màn hình đội](../../../app/frontend/mobile/src/features/pickup/CourierPickupPanel.tsx).
+Sau khi bị che, yêu cầu cũ hết hiệu lực. Chỉ chọn lại trạm khi đủ cả hai
+điều kiện mới đọc lại. Không tự tải khi trở về màn hình.
+
+- Đã có dữ liệu, sau đó vào nền. Có lại tiêu điểm trước khi ứng dụng hoạt động
+  vẫn ẩn tên và chặn GET. Khi ứng dụng hoạt động, chọn lại trạm mới thấy dữ liệu.
+- Đang tải thì mất tiêu điểm. Dù trạng thái hoạt động được báo trước, thao tác
+  đến muộn vẫn bị chặn. Bỏ phản hồi cũ kể cả khi tiêu điểm đã trở lại.
+  Nếu lần chọn mới trả 403 thì không hiện đội, thành viên hay mã phân công.
+
+[Kiểm thử Mobile](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx)
+dùng sự kiện và HTTP mô phỏng. TypeScript và ESLint đạt, Jest 508/508 trên
+21 bộ, gồm 7 ca Team. SHA-256 log
+`020F12B1EE28BC0A5D2BAFE5B81AEC5FC2371FF54321F14979ACD6C90EDEC377`.
+Cần kiểm trên APK và HTTPS cùng ca thật với quyền bị thu hồi.
+
 ### Trưởng đội xem việc lấy hàng
 
 Triết · [CUR-08.a, BC-244](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7776995236) · LOCAL/TEST SOURCE/TEST. R14 trong [ma trận V2](https://github.com/phamquoainam/logistics-capstone-project/blob/c1d6211953c52eb85476c52611b1146e8f9c8a4b/docs/portal/role-scenarios.md) tương ứng R24 cũ. Chỉ đọc Pickup non-COD. Không ghi thay Courier, phân công, xem địa chỉ, thông tin liên hệ, POD hay tiền. Mốc chạy camera riêng vẫn là 6c6d725f.
