@@ -122,6 +122,24 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+### Thời điểm thử lại từng lượt quét
+
+18/12 · CUR-08.b và CUR-05 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· SOURCE/TEST Mobile trên nền `9b3ecc623`.
+
+Hàng đợi dùng cùng thời điểm thử lại với bộ đối soát. Sau lỗi, ứng dụng
+hiện giờ có thể thử lại và tạm khóa nút của đúng lượt quét. Courier vẫn
+có thể xử lý kiện khác. Hết thời gian chờ chỉ mở lại nút. Courier phải
+bấm để tra biên nhận, kể cả khi đã nối mạng. Với xung đột, chỉ tra
+biên nhận gốc. Giữ nguyên kiểm quyền và phiên bản ở máy chủ.
+
+Đã kiểm TypeScript, ESLint và 586/586 ca Jest. Khi lần tra đầu mất kết nối,
+nút còn khóa ở 999 ms và mở ở 1.000 ms. Không phát sinh yêu cầu khi
+hết giờ hoặc sau khi rời hàng đợi. Lần bấm tiếp theo đọc đúng biên nhận
+và dừng. Với hai kiện, lỗi ở kiện thứ hai giữ nút của kiện đầu khả dụng.
+Còn kiểm trên Android sau khi ghép với bản Pickup của Hoàng, gồm đọc
+nhãn thật, mất mạng, khởi động lại, đổi tài khoản và thu hồi quyền.
+
 ### Đối soát SCAN sau khi mất phản hồi
 
 17/12 · CUR-08.b và CUR-05 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)

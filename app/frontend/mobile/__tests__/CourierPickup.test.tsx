@@ -300,6 +300,20 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(screen.getAllByText('Kiểm tra và đồng bộ')).toHaveLength(2);
     expect(screen.queryByTestId('pickup-sync-single')).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+    jest.useFakeTimers();
+    try {
+      fetchImpl.mockRejectedValueOnce(new TypeError('Network request failed'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Kiểm tra và đồng bộ, lượt quét 2' }));
+      expect(screen.getByRole('button', { name: 'Kiểm tra và đồng bộ, lượt quét 1' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Kiểm tra và đồng bộ, lượt quét 2' })).toBeDisabled();
+      await fireEvent.press(screen.getByText('Tải lại lịch lấy hàng'));
+      const sent = fetchImpl.mock.calls.length;
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(fetchImpl).toHaveBeenCalledTimes(sent);
+      expect(screen.queryByText(/Có thể thử lại lúc/)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('keeps an offline label pending until explicit sync returns its exact receipt', async () => {
@@ -324,6 +338,37 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(screen.queryByTestId('pickup-sync-single')).toBeNull();
     expect(screen.queryByText('Kiểm tra và đồng bộ')).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(5);
+  });
+
+  it('shows the retry wait on the affected scan without sending on a timer', async () => {
+    const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
+    await fireEvent.press(screen.getByText('Quét để gửi sau'));
+    await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+    mockLabels.mockResolvedValueOnce([label(5)]);
+    await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+    await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
+    await screen.findByText('Kiểm tra và đồng bộ');
+    jest.useFakeTimers();
+    try {
+      fetchImpl.mockRejectedValueOnce(new TypeError('Network request failed'));
+      await fireEvent.press(screen.getByText('Kiểm tra và đồng bộ'));
+      const button = () => screen.getByRole('button', { name: /Kiểm tra và đồng bộ.*lượt quét 1/i });
+      expect(button()).toBeDisabled();
+      expect(screen.getByText(/Có thể thử lại lúc/)).toBeOnTheScreen();
+      await fireEvent.press(button());
+      await act(async () => { jest.advanceTimersByTime(999); });
+      expect(button()).toBeDisabled();
+      await act(async () => { jest.advanceTimersByTime(1); });
+      expect(button()).toBeEnabled();
+      expect(screen.queryByText(/Có thể thử lại lúc/)).toBeNull();
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+      fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+      await fireEvent.press(button());
+      expect(screen.getByText(/Máy chủ đã ghi nhận quét lúc/)).toBeOnTheScreen();
+      expect(fetchImpl).toHaveBeenCalledTimes(4);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('keeps the conflict but hides parcel and operation references when sync loses access', async () => {

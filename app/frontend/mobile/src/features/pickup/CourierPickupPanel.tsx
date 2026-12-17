@@ -6,7 +6,7 @@ import type { PickupCommand, PickupDetail, PickupLookup, PickupPage, PickupRecei
   HandoverState, PickupHandover, PickupHandovers, PickupTeam } from './courierPickup';
 import type { CourierPickupService } from './courierPickupService';
 import { failureLabels, PickupActions } from './PickupActions';
-import type { ScanStatus } from './pickupScanQueue';
+import { scanRetryAt, type ScanStatus } from './pickupScanQueue';
 
 const conflicts = {
   CHANGED: 'Phân công hoặc kiện đã thay đổi.',
@@ -43,10 +43,37 @@ function failureMessage(error: unknown) {
   return 'Chưa tải được nhiệm vụ lấy hàng. Kiểm tra kết nối rồi thử lại.';
 }
 
-function Action({ title, onPress, testID }: { title: string; onPress: () => void; testID?: string }) {
-  return <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-    <Text style={styles.link}>{title}</Text>
+function Action({ title, onPress, testID, disabled, label }: {
+  title: string; onPress: () => void; testID?: string; disabled?: boolean; label?: string;
+}) {
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
+    disabled={disabled} accessibilityState={{ disabled: !!disabled }} onPress={onPress}
+    style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+    <Text style={disabled ? styles.unavailable : styles.link}>{title}</Text>
   </Pressable>;
+}
+
+function ScanAction({ row, number, single, onPress }: {
+  row: ScanStatus; number: number; single: boolean; onPress: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const retryAt = scanRetryAt(row);
+  const waiting = now < retryAt;
+  useEffect(() => {
+    if (now >= retryAt) return;
+    // Refresh only the button. A new sync always requires an explicit press.
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(60_000, Math.max(0, retryAt - Date.now())));
+    return () => clearTimeout(timer);
+  }, [now, retryAt]);
+  const title = row.outcome.state === 'CONFLICT' ? 'Tra biên nhận gốc' : 'Kiểm tra và đồng bộ';
+  const hint = retryAt - now > 60_000 ? 'Kiểm tra ngày giờ trên thiết bị.'
+    : 'Có thể thử lại lúc ' + new Date(Math.ceil(retryAt / 1000) * 1000).toLocaleTimeString('vi-VN') + '.';
+  return <>
+    {waiting && <Text style={styles.text}>{hint}</Text>}
+    <Action title={title} disabled={waiting} label={title + ', lượt quét ' + number}
+      testID={single && row.outcome.state === 'PENDING_SYNC' && row.attempts === 0 ? 'pickup-sync-single' : undefined}
+      onPress={onPress} />
+  </>;
 }
 
 function HandoverRow({ item }: { item: PickupHandover }) {
@@ -155,7 +182,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
         catch (failure) {
           if (failure instanceof CourierApiError && [401, 403].includes(failure.status)) throw failure;
           error = failure instanceof Error && failure.message === 'PICKUP_RETRY_LATER'
-            ? 'Vui lòng đợi tối đa một phút rồi thử lại.'
+            ? 'Lượt quét này chưa đến giờ thử lại.'
             : 'Chưa đối soát được. Kiểm tra kết nối và tra biên nhận trước khi thử lại.';
         }
       }
@@ -274,10 +301,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
         {row.outcome.state === 'CONFLICT'
           ? <Text accessibilityRole="alert" style={styles.error}>{conflicts[row.outcome.reason]} Giữ lại để đối soát với trạm.</Text>
           : <Text style={styles.text}>Chờ đồng bộ · Máy chủ chưa xác nhận.</Text>}
-        <Action title={row.outcome.state === 'CONFLICT' ? 'Tra biên nhận gốc' : 'Kiểm tra và đồng bộ'}
-          testID={view.rows.length === 1 && row.outcome.state === 'PENDING_SYNC' && row.attempts === 0
-            ? 'pickup-sync-single' : undefined}
-          onPress={() => void queueView(row)} />
+        <ScanAction row={row} number={index + 1} single={view.rows.length === 1} onPress={() => void queueView(row)} />
       </>}
     </View>)}
   </View>;
@@ -464,6 +488,7 @@ const styles = StyleSheet.create({
   code: { fontSize: 14, lineHeight: 20, color: '#485a72', flexShrink: 1 },
   action: { justifyContent: 'center', minHeight: minimumTouchSize, paddingHorizontal: 4 },
   link: { color: colors.action, fontSize: 16, fontWeight: '700', textDecorationLine: 'underline' },
+  unavailable: { color: colors.ink, fontSize: 16, fontWeight: '600' },
   pressed: { backgroundColor: colors.canvas },
   paging: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   error: { color: '#a32922', fontSize: 16, lineHeight: 22 },
