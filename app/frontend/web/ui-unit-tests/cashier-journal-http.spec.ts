@@ -189,7 +189,7 @@ test('Đếm theo phiếu đã xác minh và tra lệnh gốc sau khi mất ph�
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
 
-for (const failure of ['lost', 'expired', 'stale', 'closed', 'revoked']) {
+for (const failure of ['lost', 'expired', 'stale', 'closed', 'revoked', 'hidden', 'switched']) {
   test('Mở ca theo phân công và tra đúng chứng từ · ' + failure, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const now = Date.now();
@@ -198,7 +198,7 @@ for (const failure of ['lost', 'expired', 'stale', 'closed', 'revoked']) {
     const opened = { ...assigned, shift: { id: id(2), version: 2 } };
     const receipt = { shift: opened.shift, assignment: assigned.assignment, recordedAt: new Date(now).toISOString() };
     const prefix = path.replace(/journal$/, 'opening/');
-    let writes = 0, lookups = 0, reads = 0, current = 0, original = '', key = '';
+    let refreshes = 0, writes = 0, lookups = 0, reads = 0, current = 0, original = '', key = '';
     await page.route(origin + '/**', async route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -210,7 +210,8 @@ for (const failure of ['lost', 'expired', 'stale', 'closed', 'revoked']) {
       const json = (payload: unknown, status = 200) => route.fulfill({ contentType: 'application/json',
         status, headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(payload) });
       if (api.endsWith('/csrf')) return json({ csrfToken: 'synthetic-cashier-challenge' });
-      if (api.endsWith('/refresh')) return json({ accountId: id(6), accessToken: 'f'.repeat(128),
+      if (api.endsWith('/refresh')) return json({
+        accountId: id(++refreshes > 1 && failure === 'switched' ? 8 : 6), accessToken: 'f'.repeat(128),
         expiresAt: new Date(now + 900000).toISOString() });
       expect(request.method()).toBe('POST');
       expect(url.search).toBe('');
@@ -260,6 +261,22 @@ for (const failure of ['lost', 'expired', 'stale', 'closed', 'revoked']) {
     if (failure === 'revoked') {
       await expect(button('Kiểm tra lại ca')).toBeVisible();
       expect([writes, lookups]).toEqual([1, 0]);
+      return;
+    }
+    if (failure === 'hidden' || failure === 'switched') {
+      await expect(button('Tra cứu mở ca')).toBeEnabled();
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await button('Kiểm tra lại ca').click();
+      if (failure === 'switched') {
+        await expect(page.getByRole('alert')).toHaveText('Bạn không có quyền xem sổ tại trạm này.');
+        await expect(page.getByText('Tổng toàn ca')).toHaveCount(0);
+        await expect(button('Mở ca')).toHaveCount(0);
+      } else {
+        await expect(page.getByText('Tổng toàn ca')).toBeVisible();
+      }
+      expect([refreshes, current, writes, lookups, reads]).toEqual(
+        failure === 'switched' ? [2, 1, 1, 0, 1] : [2, 1, 1, 1, 2]);
+      expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
       return;
     }
     await button('Tra cứu mở ca').click();
