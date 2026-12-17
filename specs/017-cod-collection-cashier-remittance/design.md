@@ -705,6 +705,10 @@ dùng HTTPS cùng origin, không query, phản hồi `no-store` dưới
   `collectionId`, `declaredVnd`, `count` với `receiptId`, `countedAt` UTC,
   `countedVnd`, `acceptedVnd`, `outstandingVnd`, `excessVnd`, `discrepancy`.
   Thiếu và thừa giữ theo từng khoản. Không tự đối soát hay chi.
+  Khi xác nhận hoặc tra lại, Web đối chiếu thời điểm đếm với thời điểm gửi đề nghị
+  và khoảng hiệu lực của ca gốc, giữ độ chính xác của PostgreSQL. Chỉ nhận thời điểm
+  từ lúc gửi đề nghị đến trước giờ kết ca. Nếu phiên thay đổi, kiểm lại đúng người
+  và trạm trước khi tra. Không gửi lại lệnh ghi khi chưa xác minh được biên nhận.
 
 Lỗi đầu vào trả 400, phiên 401, quyền 403, xung đột nội dung đã xác minh 409,
 nguồn không xác minh được 503. Mất phản hồi phải **Tra biên nhận** bằng lệnh

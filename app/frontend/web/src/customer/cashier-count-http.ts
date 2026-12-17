@@ -1,7 +1,7 @@
 import { CustomerApiError } from './client';
 import { financeUuid } from './finance-charges-data';
 import { usableDesk, type CashDesk, type CountOrder, type CountReadback } from './cashier-count-data';
-import type { CashierScope } from './cashier-journal-data';
+import { validCountTime, type CashierScope, type ShiftDesk } from './cashier-journal-data';
 
 function exact(value: unknown, fields: string): value is Record<string, unknown> {
   const keys = fields.split(' ');
@@ -47,7 +47,7 @@ export function countBody({ desk, counts }: CountOrder) {
 }
 
 // Only a verified original-key lookup or committed confirmation can return this allocation set.
-export function countReadback(order: CountOrder, value: unknown): CountReadback {
+export function countReadback(order: CountOrder, shift: ShiftDesk, requestedAt: string, value: unknown): CountReadback {
   if (!exact(value, 'requestId lines') || value.requestId !== order.desk.requestId
       || !Array.isArray(value.lines) || value.lines.length !== order.desk.lines.length) return invalid();
   const remaining = new Map(order.desk.lines.map(line => [line.collectionId, line]));
@@ -60,7 +60,7 @@ export function countReadback(order: CountOrder, value: unknown): CountReadback 
     if (!item || item.declaredVnd !== row.declaredVnd || amount === undefined) return invalid();
     const c = row.count;
     if (typeof c.receiptId !== 'string' || !financeUuid(c.receiptId) || (receiptId && receiptId !== c.receiptId)
-        || typeof c.countedAt !== 'string' || !c.countedAt.endsWith('Z') || !Number.isFinite(Date.parse(c.countedAt))
+        || typeof c.countedAt !== 'string' || !validCountTime(shift, requestedAt, c.countedAt)
         || (time && time !== c.countedAt) || c.countedVnd !== amount || c.acceptedVnd !== Math.min(amount, item.dueVnd)
         || c.outstandingVnd !== Math.max(0, item.dueVnd - amount) || c.excessVnd !== Math.max(0, amount - item.dueVnd)
         || c.discrepancy !== (amount !== item.dueVnd || amount !== item.declaredVnd)) return invalid();

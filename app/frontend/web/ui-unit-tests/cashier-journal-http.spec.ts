@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
@@ -121,18 +121,25 @@ test('Cashier chỉ đọc đúng trạm, bỏ sổ khi đổi ca hoặc mất q
   await expect(page.getByRole('button', { name: 'Đăng nhập' })).toBeVisible();
 });
 
-test('Đếm theo phiếu đã xác minh và tra lệnh gốc sau khi mất phản hồi', async ({ page }) => {
+test('Đếm theo phiếu đã xác minh và tra lệnh gốc sau khi mất phản hồi', ({ page }) => recoverCount(page, 'lost'));
+test('Kiểm lại thời điểm đếm khi quay về sổ sau gián đoạn', ({ page }) => recoverCount(page, 'hidden'));
+test('Đổi thu ngân không được tra phiếu đếm đang chờ', ({ page }) => recoverCount(page, 'switched'));
+
+async function recoverCount(page: Page, mode: 'lost' | 'hidden' | 'switched') {
   const time = Date.now(), csrf = 'synthetic-cashier-challenge';
   const shift = { id: id(2), version: 3 }, assignment = { id: id(3), version: 1 };
   const desk = { shift, assignment, start: new Date(time - 3600000).toISOString(), end: new Date(time + 3600000).toISOString() };
   const totals = { collections: 1, pending: 1, discrepancies: 0, dueVnd: 50000, declaredVnd: 50000,
     pendingVnd: 50000, countedVnd: 0, acceptedVnd: 0, shortageVnd: 0, excessVnd: 0 };
-  const row = { requestId: id(4), courierId: id(5), recordedAt: new Date(time).toISOString(),
+  const requested = new Date(time).toISOString().replace('Z', '001Z');
+  const row = { requestId: id(4), courierId: id(5), recordedAt: requested,
     collections: 1, dueVnd: 50000, declaredVnd: 50000, count: null };
   const items = [{ collectionId: id(7), assignmentVersion: 5, dueVnd: 50000, declaredVnd: 50000 }];
   const original = { shiftId: shift.id, shiftVersion: 3, shiftAssignmentId: assignment.id, shiftAssignmentVersion: 1, items };
   const prefix = path.replace(/journal$/, 'count/');
-  let key = '', sent = '', writes = 0, lookups = 0;
+  // Correct money alone cannot prove a receipt. The second response precedes submission by one microsecond.
+  const stamps = [requested, new Date(time).toISOString(), desk.end, '2026-02-30T12:00:00Z', requested];
+  let key = '', sent = '', writes = 0, lookups = 0, refreshes = 0, journals = 0;
   await page.route(origin + '/**', async route => {
     const req = route.request(), url = new URL(req.url()), api = url.pathname;
     if (!api.startsWith('/api/')) {
@@ -145,10 +152,17 @@ test('Đếm theo phiếu đã xác minh và tra lệnh gốc sau khi mất ph�
     expect(req.method()).toBe('POST');
     expect(req.headers()['x-csrf-token']).toBe(csrf);
     expect(url.search).toBe('');
-    if (api === '/api/v1/finance-auth/refresh') return json({ accountId: id(6),
+    if (api === '/api/v1/finance-auth/refresh') return json({
+      accountId: id(++refreshes > 1 && mode === 'switched' ? 9 : 6),
       accessToken: 'f'.repeat(128), expiresAt: new Date(time + 900000).toISOString() });
     expect(req.headers().authorization).toBe('Bearer ' + 'f'.repeat(128));
-    if (api === path) return json({ desk, requests: [row], totals, nextAfter: null });
+    if (api === path) {
+      journals++;
+      if (journals === 1) return json({ desk, requests: [row], totals, nextAfter: null });
+      return json({ desk, requests: [{ ...row, count: { receiptId: id(8), recordedAt: requested, countedVnd: 50000,
+        acceptedVnd: 50000, outstandingVnd: 0, excessVnd: 0, discrepancies: 0 } }],
+        totals: { ...totals, pending: 0, pendingVnd: 0, countedVnd: 50000, acceptedVnd: 50000 }, nextAfter: null });
+    }
     if (api === prefix + 'preview') {
       expect(req.headers()['idempotency-key']).toBeUndefined();
       expect(req.postDataJSON()).toEqual({ requestId: id(4), shiftId: shift.id, shiftVersion: 3,
@@ -171,7 +185,8 @@ test('Đếm theo phiếu đã xác minh và tra lệnh gốc sau khi mất ph�
     expect(req.postData()).toBe(sent);
     lookups++;
     return json({ requestId: row.requestId, lines: [{ collectionId: id(7), declaredVnd: 50000,
-      count: { receiptId: id(8), countedAt: row.recordedAt, countedVnd: 50000, acceptedVnd: lookups === 1 ? 1 : 50000,
+      count: { receiptId: id(8), countedAt: mode === 'hidden' ? (lookups === 1 ? desk.end : requested) : stamps[lookups - 1],
+        countedVnd: 50000, acceptedVnd: mode === 'lost' && lookups === 1 ? 1 : 50000,
         outstandingVnd: 0, excessVnd: 0, discrepancy: false } }] });
   });
   await page.goto(origin + '/finance/cashier');
@@ -180,14 +195,37 @@ test('Đếm theo phiếu đã xác minh và tra lệnh gốc sau khi mất ph�
   await page.getByRole('button', { name: 'Kiểm tra trước khi ghi' }).click();
   await page.getByRole('button', { name: 'Xác nhận số thực đếm' }).click();
   const recover = page.getByRole('button', { name: 'Tra biên nhận' });
-  await recover.click();
-  await expect.poll(() => lookups).toBe(1);
-  await expect(page.getByText(id(8))).toHaveCount(0);
+  if (mode !== 'lost') {
+    await expect(recover).toBeEnabled();
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    const retry = page.getByRole('button', { name: 'Kiểm tra lại ca' });
+    await retry.click();
+    if (mode === 'switched') {
+      await expect(page.getByRole('alert')).toContainText('không có quyền');
+      expect([refreshes, writes, lookups, journals]).toEqual([2, 1, 0, 1]);
+    } else {
+      await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+      expect([refreshes, writes, lookups, journals]).toEqual([2, 1, 1, 1]);
+      await retry.click();
+      await expect(page.getByText('Tổng toàn ca')).toBeVisible();
+      expect([refreshes, writes, lookups, journals]).toEqual([3, 1, 2, 2]);
+    }
+    await expect(page.getByRole('button', { name: 'Xem phiếu đếm' })).toHaveCount(0);
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+    return;
+  }
+  for (let n = 1; n < stamps.length; n++) {
+    await recover.click();
+    await expect.poll(() => lookups).toBe(n);
+    await expect(page.getByRole('region', { name: 'Kiểm đếm COD' })).toHaveAttribute('aria-busy', 'false');
+    await expect(page.getByText(id(8))).toHaveCount(0);
+    await expect(recover).toBeEnabled();
+  }
   await recover.click();
   await expect(page.getByText(id(8))).toBeVisible();
-  expect([writes, lookups]).toEqual([1, 2]);
+  expect([writes, lookups]).toEqual([1, stamps.length]);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
-});
+}
 
 for (const failure of ['lost', 'expired', 'stale', 'closed', 'revoked', 'hidden', 'switched']) {
   test('Mở ca theo phân công và tra đúng chứng từ · ' + failure, async ({ page }) => {

@@ -70,6 +70,12 @@ export function withinDesk(desk: ShiftDesk, value: string) {
   return instant(value) && orderedTime(value) >= orderedTime(desk.start) && orderedTime(value) < orderedTime(desk.end);
 }
 
+// Apply the same server-time bounds to the journal and to a recovered count, even after shift expiry.
+export function validCountTime(desk: ShiftDesk, requestedAt: string, countedAt: string) {
+  return withinDesk(desk, requestedAt) && withinDesk(desk, countedAt)
+    && orderedTime(countedAt) >= orderedTime(requestedAt);
+}
+
 function matchesRow(scope: CashierScope, row: JournalRequest, query: JournalQuery): boolean {
   if (!row || !financeUuid(row.requestId) || row.requestId === query.after || !financeUuid(row.courierId)
       || row.courierId === scope.cashierId || (query.courier && query.courier !== row.courierId)
@@ -78,9 +84,7 @@ function matchesRow(scope: CashierScope, row: JournalRequest, query: JournalQuer
     return false;
   const count = row.count;
   if (count === null) return query.filter === 'ALL' || query.filter === 'PENDING';
-  if (!count || !financeUuid(count.receiptId) || !instant(count.recordedAt)
-      || orderedTime(count.recordedAt) < orderedTime(row.recordedAt)
-      || orderedTime(count.recordedAt) >= orderedTime(scope.desk.end)
+  if (!count || !financeUuid(count.receiptId) || !validCountTime(scope.desk, row.recordedAt, count.recordedAt)
       || !natural(count.discrepancies) || count.discrepancies > row.collections
       || !natural(count.countedVnd) || !natural(count.acceptedVnd) || !natural(count.outstandingVnd) || !natural(count.excessVnd)
       || count.acceptedVnd + count.outstandingVnd !== row.dueVnd

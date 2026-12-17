@@ -10,7 +10,7 @@ import './finance-charges.css';
 
 type Failure = 'denied' | 'expired' | 'unavailable';
 export type CashierJournalSource = Readonly<{
-  reviewCount?: { preview: (id: string) => Promise<CashDesk | Failure>; actions: CashierCountActions };
+  reviewCount?: { preview: (id: string) => Promise<CashDesk | Failure>; actions: (request: JournalRequest) => CashierCountActions };
   list: (query: JournalQuery) => Promise<JournalPage | Failure>;
   history?: (query: JournalQuery) => Promise<JournalPage | Failure>;
   opening?: Opening;
@@ -135,7 +135,7 @@ function Journal({ scope, source }: Props) {
     <button className="ap-secondary" onClick={() => show({ ...query, after: null }, [])}>Tải lại danh sách</button>
   </div>;
   if (data && 'lines' in data) {
-    const actions = source.readOnly ? source.reviewCount?.actions : source.actions;
+    const actions = source.readOnly ? selected && source.reviewCount?.actions(selected) : source.actions;
     if (!actions) return <p role="alert">Chưa xác minh được quyền kiểm đếm.</p>;
     return <CashierCountSheet view={{ status: 'ready', desk: data, actions }}
       onExit={() => show({ ...query }, pages)} />;
