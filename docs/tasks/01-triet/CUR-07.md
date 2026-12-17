@@ -436,6 +436,31 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Ghi xác nhận Courier
+
+BC-077 · [PR144, 8c026620](https://github.com/phamquoainam/logistics-capstone-project/commit/8c026620d63c6ac221bd401011ea0f85fbd5eada)
+· [Biên bản ghép JDBC trên PR219](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7805211727).
+Ngày 17/12/2026, kiểm riêng hai cơ sở PostgreSQL 18 mới với cấu hình
+[Orders, Dispatch và Station](#xác-minh-chưa-giao) bên dưới. Giữ nguyên
+quyền và dữ liệu của các môi trường dùng chung.
+
+| Lượt IdentityGrantApplicationTests | Kết quả | Thời gian | SHA-256 log đã lọc |
+|---|---|---|---|
+| stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody | Personal 1/1 | 352,6 s | `2C453FD3A443931550731866097AA65D73CB8F0E75C3ECAF74237185AB26CCFF` |
+| stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts | Business 1/1 | 363,4 s | `4FC95B10C9DC24931EAE23F895A3437554421F026667B720B185F22B987D0521` |
+
+Mỗi lượt có hai kiện non-COD, lịch sử v3 và v5, cùng yêu cầu trả trạm.
+JdbcCourierHandbackConfirmation kiểm Booking từng kiện. Khi tắt cờ trước
+commit, giao dịch bị hủy và khóa vẫn chưa dùng. Lặp đúng lệnh trả nguyên
+biên nhận. Đổi khóa gây xung đột. Tra cứu khôi phục khớp mã và giờ ghi.
+Trạm thứ hai có quyền vẫn bị từ chối. Thu hồi đủ bốn quyền thử mỗi lượt,
+kiểm tra lại bị từ chối, giữ nguyên 43/43 volume.
+
+Cả hai kiện vẫn do Courier giữ. Bước duyệt giao lại còn dùng bộ nối thử
+từ phiên Dispatcher đến Orders. Cần kiểm HTTP, Android và Station nhận
+đúng hai kiện cùng lô. [Lượt Station riêng của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7804569165)
+chưa chứng minh phần nối này.
+
 ### Xác minh chưa giao
 
 BC-077 · SOURCE/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).
