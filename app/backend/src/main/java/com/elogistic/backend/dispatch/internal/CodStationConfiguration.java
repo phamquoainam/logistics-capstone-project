@@ -32,6 +32,12 @@ public class CodStationConfiguration {
     }
 
     record Binding(String mode, Instant from, Instant until) {
+        Binding {
+            // Match the exact microsecond boundaries of persisted COD quotes.
+            if (from.getNano() % 1_000 != 0 || until.getNano() % 1_000 != 0)
+                throw new IllegalStateException("COD_STATION_CONFIGURATION_INVALID");
+        }
+
         static Binding from(Environment env) {
             try {
                 return new Binding(env.getProperty(PILOT + "environment", ""),
