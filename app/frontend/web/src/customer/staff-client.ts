@@ -31,6 +31,11 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     let response: Response;
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
+    // The Station queue contains custody data. A no-store request does not guarantee a private response.
+    if (response.ok && purpose === 'OPERATIONS' && method === 'GET'
+      && /^ops\/sites\/[^/]+\/handbacks(?:[/?]|$)/.test(path)
+      && !response.headers.get('Cache-Control')?.split(',').some(d => d.trim().toLowerCase() === 'no-store'))
+      throw invalid();
     let value: unknown;
     try { const text = await response.text(); if (text.length > 1048576) throw invalid(); if (response.status === 204) { if (text) throw invalid(); } else { const contentType = response.headers.get('Content-Type')?.split(';', 1)[0];if (contentType !== 'application/json' && !(purpose === 'OPERATIONS' && headers.Accept === 'application/vnd.argopost.station-cargo.v2+json' && contentType === headers.Accept)) throw invalid(); value = JSON.parse(text); } }
     catch {

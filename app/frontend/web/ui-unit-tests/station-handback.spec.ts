@@ -4,6 +4,8 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   await page.setViewportSize({width,height:900});
   let status = 200;
   let empty = false;
+  let paginated = false;
+  let cacheSafe = true;
   let calls = 0;
   // Intercepted UI fixture only. The integrated host has a separate acceptance run.
   const errors: string[] = [];
@@ -11,7 +13,7 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   const item = { confirmation: id(2), shipment: id(3), confirmedAt: '2026-12-17T12:00:01Z', count: 2 };
   await page.route('**/api/v1/**', async route => {
     const req = route.request(), path = new URL(req.url()).pathname;
-    const reply = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
+    const reply = (value: unknown, status = 200) => route.fulfill({ status, headers: cacheSafe ? { 'Cache-Control': 'no-store' } : {}, contentType: 'application/json', body: JSON.stringify(value) });
     if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-ops-csrf-token' });
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: id(26), expiresAt: new Date(Date.now()+900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: id(26), displayName: 'Nhân viên thử nghiệm', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
@@ -20,6 +22,15 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
       calls++;
       expect(req.method()).toBe('GET');
       if (status !== 200) return reply({code: status===403?'AUTHORITY_REQUIRED':'HANDBACK_QUEUE_UNAVAILABLE'},status);
+      if (path.endsWith('/handbacks') && paginated) {
+        const query = new URL(req.url()).search;
+        if (query) {
+          expect(query).toBe('?after=' + id(29) + '&stationVersion=3');
+          return reply({ stationVersion: 3, items: [{ ...item, confirmation: id(30), shipment: id(130) }], next: null });
+        }
+        const items = Array.from({length:20}, (_, i) => ({ ...item, confirmation: id(10 + i), shipment: id(110 + i) }));
+        return reply({ stationVersion: 3, items, next: { after: id(29), stationVersion: 3 } });
+      }
       if (path.endsWith('/handbacks')) return reply({ stationVersion: 3, items: empty ? [] : [item], next: null });
       if (path.endsWith('/'+id(2))) return reply({stationVersion:3,summary:item,parcels:[{parcel:id(4),scan:id(6),scannedAt:'2026-12-17T12:04:00Z'},{parcel:id(5),scan:null,scannedAt:null}]});
     }
@@ -43,6 +54,23 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
 
   await page.getByRole('button',{name:'Đóng chi tiết'}).click();
   await expect(view).toBeFocused();
+  cacheSafe = false;
+  await view.click();
+  await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+  await expect(page.getByText(id(3))).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Kiện trong lô'})).toHaveCount(0);
+  cacheSafe = true;
+  paginated = true;
+  await page.getByRole('button',{name:'Tải lại danh sách'}).click();
+  await expect(view).toHaveCount(20);
+  await page.getByRole('button',{name:'Trang sau'}).click();
+  await expect(page.getByText(id(130))).toBeVisible();
+  await expect(view).toHaveCount(1);
+  await expect(page.getByRole('button',{name:'Trang sau'})).toBeDisabled();
+  await page.getByRole('button',{name:'Trang trước'}).click();
+  await expect(view).toHaveCount(20);
+  await expect(page.getByText(id(130))).toHaveCount(0);
+  paginated = false;
   status=503;
   await page.getByRole('button',{name:'Tải lại danh sách'}).click();
   await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
@@ -58,6 +86,6 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   await view.click();
   await expect(page.getByRole('alert')).toContainText('không có quyền');
   await expect(view).toHaveCount(0);
-  expect(calls).toBe(6);
+  expect(calls).toBe(10);
   expect(errors).toEqual([]);
 });

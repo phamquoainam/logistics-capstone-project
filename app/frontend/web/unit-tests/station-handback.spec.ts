@@ -44,6 +44,7 @@ test('scan order follows the original confirmation to PostgreSQL precision', () 
 
 test('only an authenticated TEST operator can read a canonical queue path without write headers', async () => {
   for (const environment of ['TEST', 'LOCAL']) {
+    let policy: string | undefined = 'no-store';
     const calls: string[] = [];
     const client = createStaffClient({ now: () => Date.parse(confirmedAt), lock: async work => work(), fetch: async (url, init) => {
       const path = String(url);
@@ -57,7 +58,7 @@ test('only an authenticated TEST operator can read a canonical queue path withou
       const body = path.endsWith('/csrf') ? { csrfToken: 'synthetic-csrf-token' }
         : path.endsWith('/login') ? { accessToken: 'o'.repeat(128), accountId: id(7), expiresAt: new Date(Date.parse(confirmedAt) + 900000).toISOString() }
           : path.endsWith('/me') ? { accountId: id(7), displayName: 'Test Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment } : {};
-      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', ...(policy ? { 'Cache-Control': policy } : {}) } });
     } }, 'OPERATIONS');
     await client.login('ops@example.invalid', 'synthetic-password');
     if (environment === 'TEST') {
@@ -67,6 +68,14 @@ test('only an authenticated TEST operator can read a canonical queue path withou
       await client.handbackRead(id(3), id(4), v => v);
       await expect(client.handbackRead(id(3), id(4) + '/confirm', v => v)).rejects.toThrow('VALIDATION_FAILED');
       expect(calls).toEqual([root, root + '?after=' + id(4) + '&stationVersion=5', root + '/' + id(4)]);
+      for (const invalid of [undefined, 'private', 'max-age=120', 'x-no-store']) {
+        policy = invalid;
+        let parsed = false;
+        await expect(client.handbackRead(id(3), undefined, () => { parsed = true; })).rejects.toThrow('RESPONSE_INVALID');
+        expect(parsed).toBe(false);
+      }
+      policy = 'private, no-store';
+      await client.handbackRead(id(3), id(4), v => v);
     } else {
       await expect(client.handbackRead(id(3), undefined, v => v)).rejects.toThrow('AUTHORITY_REQUIRED');
       expect(calls).toEqual([]);
