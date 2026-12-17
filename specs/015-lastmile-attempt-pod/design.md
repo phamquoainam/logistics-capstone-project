@@ -254,6 +254,25 @@ và phân trang hoàn tất trước và sau khi B thành công. Đối chiếu 
 PostgreSQL, số lần giao, từng biên nhận, movement và lịch sử sau restart.
 
 <a id="bc077-handback-designation"></a>
+**BC-077 · Chỉ định trạm tự động.** Nam duyệt ngày 17/12/2026 cho lô mới
+Personal/Business non-COD LOCAL/TEST. Chỉ khi disposition yêu cầu trả,
+Orders dùng [bằng chứng hiện hành](../../app/backend/src/main/java/com/elogistic/backend/orders/api/HandbackDesignationEvidence.java)
+để lấy đúng Station của phân công đang hiệu lực. Kiểm phiên bản, nguồn Network,
+năng lực nhận, Shipment, tập Parcel, Courier, người giữ, movement xuất và
+lineage khi đổi phân công. Không lấy trạm từ lần xuất, địa chỉ, trạm gần nhất
+hoặc lựa chọn client. Không cần Dispatcher duyệt thêm khi đủ căn cứ.
+
+[FailedDeliveryPolicy.designate](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/domain/FailedDeliveryPolicy.java)
+chỉ tính đề xuất trong giao dịch có khóa. Thiếu, sai, cũ, có hạn chế hoặc
+xung đột thì chặn và chuyển xác minh. Chống cạnh tranh với giao lại trên
+cùng lịch sử từng kiện. Bên cấp bằng chứng phải giữ kiểm tra riêng tới
+commit. Đúng 24 giờ đã hết thời hạn. Không suy vắng mặt từ không nghe máy.
+
+Chỉ định không ghi nhận tiếp nhận, movement, tồn, Return hay tiền. Chỉ
+biên nhận thật sau xác nhận Courier, quét đúng tập và Station đủ quyền
+mới chuyển custody, đồng bộ inventory và audit nguyên tử. [T14](../016-returns-reverse-logistics/design.md#t14-orders)
+dùng đích gửi gốc ở bước khác. Policy chưa cấp quyền ghi, schema hoặc IAM.
+
 **BC-077 · Nguồn chỉ định trạm cho CUR-07 ngày 15/12.** [HandbackRequestReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/HandbackRequestReads.java)
 là hợp đồng đọc nội bộ của Orders. Chỉ nguồn yêu cầu trả thực sự còn hiệu lực
 mới cung cấp ID và phiên bản yêu cầu, ID và phiên bản trạm chỉ định, vận đơn,

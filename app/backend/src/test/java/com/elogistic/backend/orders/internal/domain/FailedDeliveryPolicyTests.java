@@ -10,6 +10,8 @@ import com.elogistic.backend.orders.api.TerminalDeliveryFacts.State;
 import com.elogistic.backend.orders.api.HandbackRequestReads;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Item;
+import com.elogistic.backend.orders.api.HandbackDesignationEvidence;
+import static org.mockito.Mockito.*;
 import java.util.List;
 import java.util.Map;
 import java.time.Instant;
@@ -420,5 +422,63 @@ class FailedDeliveryPolicyTests {
         for (var invalid : List.of(old, approved))
             assertInstanceOf(HandbackRequestReads.Unavailable.class, handback(request, station,
                     designation(handbackItem(invalid)), Map.of(parcel, evidence(invalid, Reason.RECIPIENT_ABSENT))));
+    }
+
+    private HandbackDesignationEvidence scope(Object tx, Failed failed) {
+        var proof = mock(HandbackDesignationEvidence.class);
+        when(proof.requireAssignedStation(tx, failed.release(), failed.attempt(), failed.source().history()))
+                .thenReturn(station);
+        return proof;
+    }
+
+    @Test void automaticDesignationAtExactCutoffBindsOnlyTheCurrentAssignmentStation() {
+        var tx = new Object();
+        var failed = currentFailure(1);
+        var proof = scope(tx, failed);
+        var input = Map.of(parcel, new Candidate(failed, evidence(failed, Reason.RECIPIENT_ABSENT), restrictions));
+        var cutoff = failedAt.plusSeconds(86400);
+        assertThrows(IllegalStateException.class, () -> designate(tx, request, input, proof, cutoff.minusNanos(1)));
+        verify(proof, never()).requireAssignedStation(any(), any(), any(), any());
+        assertEquals(designation(handbackItem(failed)), designate(tx, request, input, proof, cutoff));
+        verify(proof).requireReceivingStation(tx, station);
+        var changed = new Failed(release, failed.source(), 1, attempt,
+                new Decision(revision(), attempt, Kind.REATTEMPT_APPROVED));
+        assertThrows(IllegalStateException.class, () -> designate(tx, request,
+                Map.of(parcel, new Candidate(changed, evidence(changed, Reason.RECIPIENT_ABSENT), restrictions)),
+                proof, cutoff));
+    }
+
+    @Test void refusesUnavailableStationRestrictionStaleHistoryAndLateRevocation() {
+        var tx = new Object();
+        var failed = currentFailure(1);
+        var refused = evidence(failed, Reason.REFUSED);
+        var input = Map.of(parcel, new Candidate(failed, refused, restrictions));
+        var proof = scope(tx, failed);
+        assertEquals(station, designate(tx, request, input, proof, failedAt).station());
+        assertThrows(IllegalStateException.class, () -> designate(tx, request, input, scope(tx, currentFailure(1)), failedAt));
+        var blocked = facts(parcel, new Check(DeliveryRestrictionReads.Disposition.BLOCKING,
+                DeliveryRestrictionReads.Reason.ACTIVE_HOLD));
+        assertThrows(IllegalStateException.class, () -> designate(tx, request,
+                Map.of(parcel, new Candidate(failed, refused, blocked)), proof, failedAt));
+        doThrow(SecurityException.class).when(proof).requireReceivingStation(tx, station);
+        assertThrows(SecurityException.class, () -> designate(tx, request, input, proof, failedAt));
+        var revoked = scope(tx, failed);
+        doNothing().doThrow(SecurityException.class).when(revoked).requireCurrent(tx);
+        assertThrows(SecurityException.class, () -> designate(tx, request, input, revoked, failedAt));
+    }
+
+    @Test void secondAttemptKeepsMovementAndMixedStationVersionsCannotFormOneHandback() {
+        var tx = new Object();
+        var another = new Binding(randomUUID(), parcel.shipmentId());
+        var second = new Release(another, revision(), release.courierId(), release.movementId(), 2);
+        var a = currentFailure(1);
+        var b = new Failed(second, currentFailure(2).source(), 2, revision(), new NoDecision());
+        var proof = scope(tx, a);
+        when(proof.requireAssignedStation(tx, second, b.attempt(), b.source().history())).thenReturn(station,
+                new Revision(station.id(), station.version() + 1));
+        var input = Map.of(parcel, new Candidate(a, evidence(a, Reason.REFUSED), restrictions),
+                another, new Candidate(b, evidence(b, Reason.RECIPIENT_RESCHEDULED), facts(another, clear)));
+        assertEquals(designation(handbackItem(a), handbackItem(b)), designate(tx, request, input, proof, failedAt));
+        assertThrows(IllegalStateException.class, () -> designate(tx, request, input, proof, failedAt));
     }
 }

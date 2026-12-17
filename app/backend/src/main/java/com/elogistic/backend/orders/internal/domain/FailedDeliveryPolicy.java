@@ -10,6 +10,9 @@ import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads;
+import com.elogistic.backend.orders.api.HandbackDesignationEvidence;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.util.List;
 import java.util.Map;
 import java.time.Duration;
 import java.time.Instant;
@@ -114,11 +117,54 @@ public final class FailedDeliveryPolicy {
     private static Review reviewRestrictions(DeliveryRestrictionReads.Result restrictions) {
         if (!(restrictions instanceof DeliveryRestrictionReads.Available available)) return Review.BLOCKED;
         var facts = available.snapshot();
+        return restrictionsClear(facts) ? Review.REATTEMPT_REVIEW : Review.BLOCKED;
+    }
+
+    private static boolean restrictionsClear(DeliveryRestrictionReads.Snapshot facts) {
         return clear(facts.restriction()) && clear(facts.hold()) && clear(facts.cancellation())
-                && clear(facts.returnDisposition()) ? Review.REATTEMPT_REVIEW : Review.BLOCKED;
+                && clear(facts.returnDisposition());
     }
 
     private static boolean clear(DeliveryRestrictionReads.Check check) {
         return check.disposition() == DeliveryRestrictionReads.Disposition.CLEAR;
+    }
+
+    /** Locked Orders observations. Neither a copied candidate nor a station ID authorizes a write. */
+    public record Candidate(Failed current, AttemptEvidence evidence, DeliveryRestrictionReads.Result restrictions) {}
+
+    /** Only the Orders writer can allocate the next request revision. It must serialize with
+     * reattempt approval and recheck all sources through commit. No Station selector is accepted. */
+    public static HandbackRequestReads.Designation designate(Object resource, Revision request,
+            Map<Binding, Candidate> locked, HandbackDesignationEvidence proof, Instant serverNow) {
+        if (resource == null || request == null || locked == null || locked.isEmpty() || proof == null)
+            throw new IllegalStateException("HANDBACK_SOURCE_REQUIRED");
+        proof.requireCurrent(resource);
+        var observed = Map.copyOf(locked);
+        List<Binding> ordered = observed.keySet().stream()
+                .sorted(java.util.Comparator.comparing(Binding::parcelId)).toList();
+        var items = new java.util.ArrayList<HandbackRequestReads.Item>();
+        Revision station = null;
+        for (var binding : ordered) {
+            var candidate = observed.get(binding);
+            var failed = candidate.current();
+            if (failed == null || !binding.equals(failed.release().binding())
+                    || reviewCurrent(failed, candidate.evidence(), candidate.restrictions(), serverNow)
+                            != Review.HAND_BACK_REQUEST_ONLY
+                    || !(candidate.restrictions() instanceof DeliveryRestrictionReads.Available available)
+                    || !restrictionsClear(available.snapshot()))
+                throw new IllegalStateException("HANDBACK_NOT_AUTHORIZED");
+            var item = new HandbackRequestReads.Item(failed.release(), failed.attempt(), failed.source().history());
+            var site = proof.requireAssignedStation(resource, item.release(), item.attempt(), item.history());
+            if (site == null || station != null && !station.equals(site))
+                throw new IllegalStateException("HANDBACK_STATION_UNAVAILABLE");
+            station = site;
+            items.add(item);
+        }
+        proof.requireReceivingStation(resource, station);
+        var first = items.getFirst().release();
+        var designation = new HandbackRequestReads.Designation(request, station, first.binding().shipmentId(),
+                first.courierId(), items);
+        proof.requireCurrent(resource);
+        return designation;
     }
 }

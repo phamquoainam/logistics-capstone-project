@@ -640,6 +640,9 @@ REQUIRED[BASE + 'orders.internal.domain.FailedDeliveryPolicyTests'] = [
     'handbackRetainsOnlyTheDesignatedSubsetAndRejectsMixedBindings',
     'handbackRejectsReplacedAttemptsHistoryMovementOrAssignment',
     'handbackNeverUpgradesLegacyPolicyOrReusesAReattemptApproval',
+    'automaticDesignationAtExactCutoffBindsOnlyTheCurrentAssignmentStation',
+    'refusesUnavailableStationRestrictionStaleHistoryAndLateRevocation',
+    'secondAttemptKeepsMovementAndMixedStationVersionsCannotFormOneHandback',
 ]
 
 REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests'] = [
