@@ -56,6 +56,18 @@ public final class CourierFailureAdmission {
         return commands.recover(actor, site, new Proof(actor, site, original), original);
     }
 
+    /** Revalidate the original released parcel for the V93 source lookup.
+     * The same live grants, Station and non-COD proof are required on recovery. */
+    void verifyInitialScope(CourierAccess actor, UUID site, Object resource, Release release) {
+        Runnable current = () -> {
+            actor.requireCurrent(resource);
+            if (!release.courierId().equals(actor.accountId())) throw new ScopeChanged();
+        };
+        current.run();
+        verifyNonCod(booking, environment, actor, resource, release, current,
+                () -> access.require(actor, resource, site, release));
+    }
+
     private final class Proof implements FailedDeliveryCommands.Authority {
         private final CourierAccess actor;
         private final UUID site;
@@ -85,9 +97,8 @@ public final class CourierFailureAdmission {
         }
 
         @Override public void requireCurrent(Object resource, Release release) {
-            current(resource, release);
-            verifyNonCod(booking, environment, actor, resource, release, () -> current(resource, release),
-                    () -> access.require(actor, resource, site, release));
+            if (!input.release().equals(release)) throw new ScopeChanged();
+            verifyInitialScope(actor, site, resource, release);
         }
     }
 

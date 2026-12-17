@@ -436,6 +436,37 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Báo thất bại từ phân công đang giữ
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Hợp đồng hai POST](../../../contracts/delivery-assignments/README.md#cur-07-courier-failure-and-receipt)
+· [Orders 31e6367d](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7807624839).
+Phạm vi LOCAL/TEST SOURCE/TEST, mặc định tắt. Courier xác nhận quan sát
+cho đúng kiện non-COD. Khi mất phản hồi chỉ dùng khóa và nội dung gốc
+để tra biên nhận. Chỉ trả mã lần giao và thời điểm sau commit. Không
+lưu thêm trên máy. Không đổi custody, DB hay IAM.
+
+Java 189/189, gồm 8 ca workflow, 3 ca cấu hình Spring và 6 ca controller
+mới. Kiểm thử cấu hình dùng các cổng giả lập. Thiếu cờ thì không đăng
+ký. Bật với nguồn đọc tách rời nguồn ghi hoặc sai môi trường thì chặn.
+Bộ kiểm báo cáo H2 và PostgreSQL từ chối 68/68 biến thể thiếu hoặc bỏ
+qua ca. SHA-256 log Java và log bộ kiểm
+`7D7AA6D362ED9EF4A0EC3EDDF8FC9ECFF5863BB044666B35267810F0BF632BD1`
+và `86EA29F95FEE9C2A16FABC20BD99CC5E229B9BF710217641473BCE9DB11849DB`.
+
+Business non-COD đạt 1/1 trên PostgreSQL 18 TEST cô lập (434,6 giây).
+Bộ ghép TEST gọi workflow trên cùng JdbcFailedDelivery của Nam với
+V93, V94 và V95.7. Sau Release, tra v1 từ Orders rồi xác nhận lần đầu.
+Lặp đúng lệnh vẫn một attempt. Đổi bằng chứng hoặc tra khóa lạ bị chặn.
+Lần hai lấy v3 từ V94. Hai kiện v3/v5 giữ nguyên ở Courier. Hai đường
+tra biên nhận bàn giao trước commit bị từ chối. Sau commit tra từ JVM
+mới khớp mã và giờ. Thu hồi quyền thì JVM mới bị chặn. Đã gỡ quyền thử
+và dừng container. SHA-256 log lọc
+`5D8ED9A12E15E82D500FE36FD775829D21862BFE6F7BFE307BAD79705CE44D12`.
+
+Còn ghép các nguồn vào host có quyền, kiểm HTTPS, Android, Web Station
+và đối chiếu sau bàn giao trong cùng lô. Giữ cờ tắt trên target chung.
+
 ### Chọn kiện và kiểm tra quyền trước khi báo thất bại
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)

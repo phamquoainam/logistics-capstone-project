@@ -5,6 +5,43 @@ increment](../../specs/014-delivery-dispatch-and-route/design.md#owner-approved-
 This contract supplies DSP-01 and the assignment predicate for CUR-03/OPS-09.b.
 Actual Station Release, custody movement and Delivery/POD remain separate commands.
 
+## CUR-07 Courier failure and receipt
+
+LOCAL/TEST SOURCE/TEST only, default off. Both routes require native
+Courier admission. The host must supply current Dispatch selections,
+failure access, reattempts and a BookingCheck that calls the verified
+mode provider. Bind both Orders interfaces to the same JdbcFailedDelivery
+from [31e6367d](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7807624839).
+The profiles are `customer & identity & postgres`. Registration requires
+`shipping.pilot.courier-failure-enabled=true` plus an explicit
+`shipping.pilot.environment` of LOCAL or TEST. No default producer, IAM
+grant, shared target activation or schema change is included.
+
+Under `/api/v1/courier/delivery-assignments/{assignmentId}/parcels/{parcelId}`:
+
+* `POST /failures` confirms one non-COD observation.
+* `POST /failures/receipt` only checks the original command in a fresh
+  top-level transaction. No automatic resubmission or new key on timeout.
+
+Both require JSON, a single UUID `Idempotency-Key`, and a single quoted
+assignment version in `If-Match`. Send exactly `siteId` and `shipmentId`
+(UUID), `completionVersion` (integer 1), `reason`, `contactOutcome`,
+`siteVerification` (exact Orders enums) and `confirmed` (boolean true).
+No query, free text, media, private proof, actor, history or custody
+input. Preserve all original fields and headers for receipt lookup.
+The operation does not authorize additional persistent client storage.
+
+The issuer verifies SITE_READ, DELIVERY_ASSIGNMENT_READ and
+DELIVERY_FAILURE_CONFIRM for the current Courier, Station, assignment,
+version and held parcel. Resolve v1 in the same READ COMMITTED transaction
+as first confirmation or lookup. Only a verified V94 link supplies v3.
+Orders checks the reason against contact and on-site evidence.
+No answer alone cannot establish absence. A successful response is 200,
+`Cache-Control: no-store`, with only `attemptId` and `recordedAt` (UTC)
+after commit. Never use the internal receipt UUID as the attempt ID.
+A conflict, unavailable source or unverified lookup leaves the outcome
+unresolved. No failure response establishes permission to issue a new command.
+
 ## CUR-07 reattempt storage for isolated tests
 
 [V94](../../app/backend/src/test/resources/reattempt-migration/V94__delivery_reattempt_link.sql)

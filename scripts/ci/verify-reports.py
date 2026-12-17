@@ -2405,6 +2405,32 @@ REQUIRED[BASE + 'workflow.internal.DispatcherReattemptCommandsTests'] = [
     'missingReceiptCheckWrongKeyAndFreshWriteOnRecoveryAreDenied',
     'unissuedContextAndProductionCannotStartWork',
 ]
+REQUIRED[BASE + 'workflow.internal.CourierFailureReportingTests'] = [
+    'missingConfirmationOrInvalidVersionNeverReachesTheProvider',
+    'revocationAfterTheOrdersReadBlocksSubmissionAndExpiresItsProof',
+    'aDifferentMovementOrCustodyVersionCannotAuthorizeEvenRecovery',
+    'firstFailureUsesTheExactReleaseAndExpiresItsSourceProof',
+    'recoveryNeverConfirmsEvenWhenTheReceiptIsUnknown',
+    'secondFailureUsesTheRecordedApprovalForBothOperations',
+    'substitutedCourierAssignmentOrShipmentCannotReachOrders',
+    'missingProofChangedTransactionOrWrongRevisionNeverAdmitsAnAttempt',
+]
+
+REQUIRED[BASE + 'workflow.internal.CourierFailureConfigurationTests'] = [
+    'defaultContextRegistersNeitherReportingNorHttp',
+    'enabledLocalAndTestUseOneOrdersProviderAndOneController',
+    'rejectsOtherEnvironmentsAndAnUnrelatedRootReader',
+]
+
+REQUIRED[BASE + 'workflow.internal.web.CourierFailureHttpTests'] = [
+    'onlyTheAttemptAndServerTimeLeaveTheCommittedCommand',
+    'recoveryAlwaysUsesTheSameObservationAndCannotFallBackToSubmission',
+    'rejectsClientHistoryFreeTextAndAmbiguousOrMissingEvidence',
+    'bothRoutesRejectDuplicateHeadersQueryAndMissingPreconditions',
+    'invalidSessionAndAmbientTransactionNeverReachEitherCommand',
+    'commitFailureSuppressesBothProvisionalResults',
+]
+
 REQUIRED[BASE + 'workflow.internal.CourierFailureCommandsTests'] = [
     'bookingRequiresExplicitNonCodAndAnAuthorizedRelease',
     'bookingScopeExpiresAndCannotSwitchParcelThreadOrTransaction',
