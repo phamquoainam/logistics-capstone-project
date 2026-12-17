@@ -52,13 +52,18 @@ public final class CourierHandback {
     public record StoredConfirmation(UUID id, Revision request, UUID shipmentId, UUID courierId,
                                      Revision station, int itemCount, String environment,
                                      UUID operationKey, Instant confirmedAt) {
-        public Saved bind(Command expected, Designation designated, boolean verifiedNonCod) {
-            require(expected != null && expected.original().equals(designated) && verifiedNonCod
-                    && "TEST".equals(environment) && valid(id) && expected.key().equals(operationKey)
+        private void requireHeader(Command expected) {
+            var designated = expected.original();
+            require("TEST".equals(environment) && valid(id) && expected.key().equals(operationKey)
                     && designated.request().equals(request) && request.version() == 1
                     && designated.shipmentId().equals(shipmentId) && designated.courierId().equals(courierId)
                     && designated.station().equals(station) && designated.items().size() == itemCount
                     && confirmedAt != null && confirmedAt.getNano() % 1_000 == 0);
+        }
+
+        public Saved bind(Command expected, Designation designated, boolean verifiedNonCod) {
+            require(expected != null && expected.original().equals(designated) && verifiedNonCod);
+            requireHeader(expected);
             var receipt = new StationHandback.Confirmation(id, CourierHandback.request(designated), courierId, confirmedAt);
             return new Saved(operationKey, new Committed(designated, verifiedNonCod, receipt));
         }
@@ -70,6 +75,63 @@ public final class CourierHandback {
     public interface History {
         void requireCurrent(Object resource, Command command);
         Saved original(Command command);
+    }
+
+    /**
+     * Private V95 issuer. Match the original command receipt as well as its confirmation.
+     * Retain admission, Station, command, confirmation and independent non-COD checks
+     * through commit. A missing source or an unverified mode cannot return a row.
+     */
+    public interface ConfirmationSource {
+        StoredConfirmation requireRecorded(Object resource, Command command);
+        boolean verifiedNonCod(Object resource, Command command);
+    }
+
+    /** Recovery only. No lookup of present custody and no use as a Current or scan proof. */
+    public static History recordedHistory(StationReceivingScope scope, Object resource, Command command,
+                                          ConfirmationSource confirmations, HandbackRequestReads.History orders) {
+        require(scope != null && resource != null && command != null && confirmations != null && orders != null);
+        var thread = Thread.currentThread();
+        return new History() {
+            private StoredConfirmation recorded;
+            private boolean verifiedNonCod;
+
+            public void requireCurrent(Object actual, Command target) {
+                require(thread == Thread.currentThread() && resource == actual && command.equals(target));
+                var expected = command.original();
+                scope.require(StationReceivingScope.Operation.COURIER_HANDBACK, expected.courierId(),
+                        expected.station().id(), expected.station().version());
+                var row = confirmations.requireRecorded(resource, command);
+                require(row != null && (recorded == null || recorded.equals(row)));
+                row.requireHeader(command);
+                verifiedNonCod = confirmations.verifiedNonCod(resource, command);
+                require(verifiedNonCod);
+                recorded = row;
+            }
+
+            public Saved original(Command target) {
+                requireCurrent(resource, target);
+                class Lookup implements HandbackRequestReads.ReceiptAccess {
+                    boolean open = true;
+                    boolean checked;
+                    public void requireRecorded(Object actual, UUID key, Designation expected) {
+                        require(open && command.key().equals(key) && command.original().equals(expected));
+                        requireCurrent(actual, target);
+                        checked = true;
+                    }
+                }
+                var lookup = new Lookup();
+                Designation designation;
+                try {
+                    designation = orders.original(lookup, command.key(), command.original());
+                } finally {
+                    lookup.open = false;
+                }
+                require(lookup.checked);
+                requireCurrent(resource, target);
+                return recorded.bind(command, designation, verifiedNonCod);
+            }
+        };
     }
 
     /** Read under lock, including current effective assignment, terminal state and original movement.

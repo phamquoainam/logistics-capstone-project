@@ -1,0 +1,117 @@
+package com.elogistic.backend.workflow.internal;
+
+import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
+import com.elogistic.backend.dispatch.api.DeliveryFailureAccess;
+import com.elogistic.backend.dispatch.api.DeliveryReattempts;
+import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
+import com.elogistic.backend.orders.api.FailedDeliveryCommands;
+import com.elogistic.backend.orders.api.FailedDeliveryCommands.FailureInput;
+import com.elogistic.backend.orders.api.FailedDeliveryCommands.Receipt;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/** BC-074. Explicit composition inside the originating native transaction.
+ * Dispatch retains the current holder, assignment and grants. Orders retains
+ * the Booking, policy, restrictions, terminal and absence of accepted POD.
+ * Neither selection nor authorization is supplied by the Mobile observations. */
+public final class CourierFailureAdmission {
+    /** Adapt PendingCodBookings.Modes.verifyMode at composition. Only an explicit
+     * NON_COD result with the live released-parcel callback can authorize a write. */
+    @FunctionalInterface
+    public interface BookingCheck {
+        boolean nonCod(CourierDeliveryCompletions.Access admission, Binding anchor,
+                       Runnable rejectCodLoad, Runnable verifyReleasedParcel);
+    }
+
+    private final String environment;
+    private final BookingCheck booking;
+    private final DeliveryFailureAccess access;
+    private final CourierFailureCommands commands;
+
+    public CourierFailureAdmission(String environment, BookingCheck booking, FailedDeliveryCommands orders,
+                                   DeliveryFailureAccess access, DeliveryReattempts reattempts) {
+        if (!"TEST".equals(environment) && !"LOCAL".equals(environment)) throw new ScopeChanged();
+        this.environment = environment;
+        this.booking = Objects.requireNonNull(booking);
+        this.access = Objects.requireNonNull(access);
+        this.commands = new CourierFailureCommands(orders, access, reattempts);
+    }
+
+    public Receipt confirm(CourierAccess actor, UUID site, FailureInput input,
+                           Optional<DeliveryReattempts.Request> predecessor) {
+        return commands.confirm(actor, site, new Proof(actor, site, input), input, predecessor);
+    }
+
+    public Receipt recover(CourierAccess actor, UUID site, FailureInput original) {
+        return commands.recover(actor, site, new Proof(actor, site, original), original);
+    }
+
+    private final class Proof implements FailedDeliveryCommands.Authority {
+        private final CourierAccess actor;
+        private final UUID site;
+        private final FailureInput input;
+
+        Proof(CourierAccess actor, UUID site, FailureInput input) {
+            this.actor = Objects.requireNonNull(actor);
+            this.site = Objects.requireNonNull(site);
+            this.input = Objects.requireNonNull(input);
+        }
+
+        private void current(Object resource, Release release) {
+            actor.requireCurrent(resource);
+            if (!input.release().equals(release) || !release.courierId().equals(actor.accountId()))
+                throw new ScopeChanged();
+        }
+
+        @Override public void requireReceipt(Object resource, Release release, UUID key) {
+            // Orders matches the entire original request. A lookup cannot open a new attempt.
+            if (!input.originalKey().equals(key)) throw new ScopeChanged();
+            current(resource, release);
+        }
+
+        @Override public void requireLineage(Object resource, Release original, Release effective, Revision decision) {
+            // CourierFailureCommands has already verified the V94 successor, if any.
+            current(resource, effective);
+        }
+
+        @Override public void requireCurrent(Object resource, Release release) {
+            current(resource, release);
+            var thread = Thread.currentThread();
+            class Check implements CourierDeliveryCompletions.Access {
+                boolean live = true;
+                boolean released;
+                boolean rejected;
+                @Override public void requireCurrent(Object actual) {
+                    if (!live || thread != Thread.currentThread() || actual != resource || rejected)
+                        throw new ScopeChanged();
+                    current(resource, release);
+                }
+                public UUID accountId() { requireCurrent(resource); return actor.accountId(); }
+                public UUID sessionId() { requireCurrent(resource); return actor.sessionId(); }
+                public long securityVersion() { requireCurrent(resource); return actor.securityVersion(); }
+                public UUID requestId() { requireCurrent(resource); return actor.requestId(); }
+                public String environment() { requireCurrent(resource); return environment; }
+                void reject() { rejected = true; throw new ScopeChanged(); }
+                void verify() {
+                    requireCurrent(resource);
+                    access.require(actor, resource, site, release);
+                    requireCurrent(resource);
+                    released = true;
+                }
+            }
+            var check = new Check();
+            try {
+                if (!booking.nonCod(check, release.binding(), check::reject, check::verify) || !check.released)
+                    throw new ScopeChanged();
+                check.requireCurrent(resource);
+            } finally {
+                check.live = false;
+            }
+        }
+    }
+}

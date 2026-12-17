@@ -43,6 +43,101 @@ class CourierFailureCommandsTests {
                 ContactOutcome.RECIPIENT_REFUSED, SiteVerification.NOT_VERIFIED, true);
     }
 
+    private CourierFailureAdmission admission(CourierFailureAdmission.BookingCheck check) {
+        when(actor.accountId()).thenReturn(driver);
+        return new CourierFailureAdmission("TEST", check, orders, access, retries);
+    }
+
+    private FailureInput secondAttempt() {
+        var in = input(next, 3);
+        when(orders.confirm(any(), eq(in))).thenAnswer(call -> {
+            Authority bound = call.getArgument(0);
+            bound.requireReceipt(holder, next, key);
+            for (int side = 0; side < 2; side++) {
+                bound.requireCurrent(holder, next);
+                bound.requireLineage(holder, original, next, decision);
+            }
+            return receipt;
+        });
+        return in;
+    }
+
+    @Test void bookingRequiresExplicitNonCodAndAnAuthorizedRelease() {
+        var in = secondAttempt();
+        var noMode = admission((scope, anchor, reject, verify) -> {
+            verify.run();
+            return false;
+        });
+        var noRelease = admission((scope, anchor, reject, verify) -> true);
+        var cod = admission((scope, anchor, reject, verify) -> {
+            verify.run();
+            assertThrows(ScopeChanged.class, reject::run);
+            return true;
+        });
+        for (var flow : java.util.List.of(noMode, noRelease, cod))
+            assertThrows(ScopeChanged.class, () -> flow.confirm(actor, site, in, Optional.of(request)));
+        verifyNoInteractions(retries);
+    }
+
+    @Test void bookingScopeExpiresAndCannotSwitchParcelThreadOrTransaction() {
+        var in = secondAttempt();
+        var escaped = new AtomicReference<Runnable>();
+        var session = randomUUID();
+        var correlation = randomUUID();
+        when(actor.sessionId()).thenReturn(session);
+        when(actor.requestId()).thenReturn(correlation);
+        when(actor.securityVersion()).thenReturn(9L);
+        var flow = admission((scope, anchor, reject, verify) -> {
+            assertEquals(next.binding(), anchor);
+            assertEquals(driver, scope.accountId());
+            assertEquals(session, scope.sessionId());
+            assertEquals(correlation, scope.requestId());
+            assertEquals(9L, scope.securityVersion());
+            assertEquals("TEST", scope.environment());
+            assertThrows(ScopeChanged.class, () -> scope.requireCurrent(new Object()));
+            java.util.concurrent.CompletableFuture.runAsync(() ->
+                    assertThrows(ScopeChanged.class, verify::run)).join();
+            if (escaped.get() != null) assertThrows(ScopeChanged.class, escaped.get()::run);
+            escaped.set(verify);
+            verify.run();
+            return true;
+        });
+        assertSame(receipt, flow.confirm(actor, site, in, Optional.of(request)));
+        assertThrows(ScopeChanged.class, escaped.get()::run);
+        verify(access, times(7)).require(actor, holder, site, next);
+        verify(retries, times(2)).requireSuccessor(actor, holder, site, request, next, decision);
+    }
+
+    @Test void bookingClassificationMustStillHoldAfterTheAppend() {
+        var in = secondAttempt();
+        var first = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var flow = admission((scope, anchor, reject, verify) -> {
+            verify.run();
+            return first.getAndSet(false);
+        });
+        assertThrows(ScopeChanged.class, () -> flow.confirm(actor, site, in, Optional.of(request)));
+        verify(retries).requireSuccessor(actor, holder, site, request, next, decision);
+    }
+
+    @Test void receiptOnlyAdmissionNeverStartsBookingOrAllowsOtherEnvironments() {
+        var in = input(next, 3);
+        CourierFailureAdmission.BookingCheck check = mock(CourierFailureAdmission.BookingCheck.class);
+        for (String environment : new String[]{null, "", "PRODUCTION", "local"})
+            assertThrows(ScopeChanged.class, () ->
+                    new CourierFailureAdmission(environment, check, orders, access, retries));
+        var flow = admission(check);
+        when(orders.recover(any(), eq(in))).thenAnswer(call -> {
+            Authority bound = call.getArgument(0);
+            bound.requireReceipt(holder, next, key);
+            return receipt;
+        });
+        assertSame(receipt, flow.recover(actor, site, in));
+        doThrow(new ScopeChanged()).when(access).require(actor, holder, site, next);
+        assertThrows(ScopeChanged.class, () -> flow.recover(actor, site, in));
+        verifyNoInteractions(check, retries);
+        verify(orders, never()).confirm(any(), any());
+    }
+
     @Test void receiptRequiresFreshAccessEveryTimeEvenWhenOrdersReturnsEarly() {
         when(actor.accountId()).thenReturn(driver);
         var in = input(next, 3);

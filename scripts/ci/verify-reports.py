@@ -2182,6 +2182,10 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
 REQUIRED[BASE + 'dispatch.internal.application.CourierHandbackTests'] = [
     'onlyDesignatedFailureReachesStationAndStillRequiresStationScans',
     'originalKeyReadsAfterCustodyChangeButNeverWithChangedHistoryActorOrKey',
+    'originalLookupAfterStationReceiptUsesCourierKeyAndExpires',
+    'originalLookupCannotSkipProofOrChangeTransactionOperationOrDesignation',
+    'missingConfirmationWrongStationAndUnverifiedModeStopBeforeOrders',
+    'originalLookupRechecksConfirmationModeAndGrantsAfterOrders',
     'otherAuthorizedStationOrRevisionCannotSubstituteForTheDesignatedStation',
     'confirmationHeaderAndImmutableHistoryMustBothMatchBeforeReadback',
     'readbackRequiresTheOriginalServerMicrosecondAndIdentity',
@@ -2357,6 +2361,10 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.DeliveryReattemptsTests'] = [
 ]
 
 REQUIRED[BASE + 'workflow.internal.CourierFailureCommandsTests'] = [
+    'bookingRequiresExplicitNonCodAndAnAuthorizedRelease',
+    'bookingScopeExpiresAndCannotSwitchParcelThreadOrTransaction',
+    'bookingClassificationMustStillHoldAfterTheAppend',
+    'receiptOnlyAdmissionNeverStartsBookingOrAllowsOtherEnvironments',
     'receiptRequiresFreshAccessEveryTimeEvenWhenOrdersReturnsEarly',
     'revocationBetweenLookupAndReceiptSuppressesBothRecoveryAndReplay',
     'exactSecondAttemptIsCheckedOnBothSidesOfTheAppend',

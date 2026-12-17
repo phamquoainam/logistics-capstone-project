@@ -260,6 +260,90 @@ class CourierHandbackTests {
         return new StoredConfirmation(confirmation, request, shipment, driver, receivingStation, count, "TEST", key, now);
     }
 
+    private final class Recorded implements ConfirmationSource {
+        StoredConfirmation row = stored(station, selected.items().size());
+        boolean nonCod = true;
+        public StoredConfirmation requireRecorded(Object resource, Command target) {
+            identity.requireCurrent(resource);
+            assertEquals(command(), target);
+            return row;
+        }
+        public boolean verifiedNonCod(Object resource, Command target) {
+            identity.requireCurrent(resource);
+            assertEquals(command(), target);
+            return nonCod;
+        }
+    }
+
+    private Committed readRecorded(Recorded issuer, HandbackRequestReads.History original) {
+        var history = CourierHandback.recordedHistory(courier, tx, command(), issuer, original);
+        return CourierHandback.recover(courier, command(), history, tx);
+    }
+
+    @Test void originalLookupAfterStationReceiptUsesCourierKeyAndExpires() {
+        designateBoth();
+        locked = new Locked(now, false, Map.of(), Map.of());
+        var escaped = new java.util.concurrent.atomic.AtomicReference<HandbackRequestReads.ReceiptAccess>();
+        var receipt = readRecorded(new Recorded(), (access, operation, original) -> {
+            escaped.set(access);
+            assertEquals(key, operation);
+            assertEquals(selected, original);
+            access.requireRecorded(tx, operation, original);
+            return original;
+        });
+        assertEquals(confirmation, receipt.confirmed().id());
+        assertEquals(2, receipt.confirmed().request().items().size());
+        assertThrows(IllegalStateException.class, () -> escaped.get().requireRecorded(tx, key, selected));
+        assertEquals(0, requests.stationChecks);
+        assertEquals(0, reads);
+        assertEquals(0, store.writes);
+    }
+
+    @Test void originalLookupCannotSkipProofOrChangeTransactionOperationOrDesignation() {
+        var source = new Recorded();
+        var changed = designation(evidence, revision());
+        for (HandbackRequestReads.History bad : List.<HandbackRequestReads.History>of(
+                (access, op, d) -> d,
+                (access, op, d) -> { access.requireRecorded(new Object(), op, d); return d; },
+                (access, op, d) -> { access.requireRecorded(tx, request.id(), d); return d; },
+                (access, op, d) -> { access.requireRecorded(tx, op, changed); return d; },
+                (access, op, d) -> { access.requireRecorded(tx, op, d); return changed; }))
+            assertThrows(IllegalStateException.class, () -> readRecorded(source, bad));
+        assertEquals(0, store.writes);
+    }
+
+    @Test void missingConfirmationWrongStationAndUnverifiedModeStopBeforeOrders() {
+        var source = new Recorded();
+        HandbackRequestReads.History forbidden = (access, op, d) -> fail("V93 must not be queried");
+        source.row = null;
+        assertThrows(IllegalStateException.class, () -> readRecorded(source, forbidden));
+        source.row = stored(revision(), 1);
+        assertThrows(IllegalStateException.class, () -> readRecorded(source, forbidden));
+        source.row = stored(station, 1);
+        source.nonCod = false;
+        assertThrows(IllegalStateException.class, () -> readRecorded(source, forbidden));
+    }
+
+    @Test void originalLookupRechecksConfirmationModeAndGrantsAfterOrders() {
+        var source = new Recorded();
+        assertThrows(IllegalStateException.class, () -> readRecorded(source, (access, op, d) -> {
+            access.requireRecorded(tx, op, d);
+            source.row = new StoredConfirmation(randomUUID(), request, shipment, driver, station, 1, "TEST", key, now);
+            return d;
+        }));
+        assertThrows(IllegalStateException.class, () -> readRecorded(source, (access, op, d) -> {
+            access.requireRecorded(tx, op, d);
+            source.nonCod = false;
+            return d;
+        }));
+        source.nonCod = true;
+        assertThrows(ScopeChanged.class, () -> readRecorded(source, (access, op, d) -> {
+            access.requireRecorded(tx, op, d);
+            revoked = true;
+            return d;
+        }));
+    }
+
     @Test void otherAuthorizedStationOrRevisionCannotSubstituteForTheDesignatedStation() {
         var committed = confirm();
         locked = null; // Receipt lookup after the movement must not depend on possession.

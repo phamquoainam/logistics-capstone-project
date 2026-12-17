@@ -436,6 +436,64 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Booking và trả hàng
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·
+17/12 · LOCAL/TEST · BC-074 và BC-077 · SOURCE_READY.
+
+**Báo thất bại trên phân công đã Release**
+
+Dùng hai ca Station Release và cấu hình Workforce BC-074 ở trên. Giữ V91,
+91.1 và 92, chỉ ghép V93 và V94 trong DB thử mới. Thêm
+`PendingCodBookings`, `BusinessQuotes` và `JdbcDeliveryRestrictionReads` từ
+[PR220 tại 3323aca1](https://github.com/phamquoainam/logistics-capstone-project/commit/3323aca1872b682f7e577d53655169288dc0338e).
+Cấp `CourierFailureAdmission` trong giao dịch Native của đúng Courier.
+Dùng cổng `failureAccess` và `reattempts` của cùng Dispatch, không lấy
+Station, Release hoặc tiền nhiệm từ dữ liệu tự khai. Ghép BookingCheck như sau.
+
+```java
+CourierFailureAdmission.BookingCheck check = (access, binding, rejectCod, verifyRelease) ->
+    modes.verifyMode(access, binding, rejectCod, verifyRelease) == PendingCodBookings.Mode.NON_COD;
+```
+
+Chỉ chấp nhận NON_COD tường minh và callback kiểm quyền trên kiện đã xuất.
+Lệnh ghi kiểm lại cả hai phía của lần ghi. Tra biên nhận chỉ dùng lệnh gốc
+và kiểm quyền hiện hành. Khi tắt nguồn policy trước lệnh, không tạo attempt.
+Khi tắt sau khi thấy một attempt trong giao dịch, commit thất bại và số dòng
+về 0. Bật lại nguồn, ghi lần đầu, tra biên nhận, chạy `verifyCommand`,
+`verifySuccessor` và `raceFailureRevocation` với cùng adapter cho kiện còn lại.
+Mỗi lô có 12 lượt phân loại thành công, một lần thất bại thứ hai đã ghi,
+sáu trường hợp bị chặn ở bước giao lại. Workforce và Courier lần lượt chờ khóa.
+Thu hồi có hiệu lực với phiên cũ và phiên đăng nhập mới. Vẫn đọc được phân công,
+không phát sinh attempt ở kiện còn lại, không đổi custody.
+
+| PostgreSQL 18.6 cô lập | Orders | Kết quả | SHA-256 log lọc |
+| --- | --- | --- | --- |
+| Personal | e6fd9dd9 | 1/1 · 370,1 giây | `BF3F1F444A0E32012452FEBB19BAB703D3775AB4C4ED3FA76CCC726C265963F6` |
+| Business | c328c4a7 | 1/1 · 328,3 giây | `AEFF1D1D093C3B3ADA2F027DC8417AD76E327E9AC9EEE34E56C97E7B531217CA` |
+
+Hai lượt Personal trước đó không tính vào kết quả. Một lượt bị gián đoạn,
+lượt kế thiếu bundle Web khi chuẩn bị HTTPS. Sau khi bổ sung Web, cả hai lô
+hoàn tất riêng. Giữ 43/43 volume, không còn container mới hay quyền báo
+thất bại thử. Phần phê duyệt của Dispatcher còn dùng proof thử. Chưa có
+HTTP, đăng ký bean tự động hay nghiệm thu APK cho luồng này.
+
+**Tra biên nhận Courier sau bàn giao**
+
+Tái sử dụng nguyên hợp đồng [Orders c328c4a7](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7801580108).
+Gọi `CourierHandback.recordedHistory(scope, resource, command, confirmations, orders)`
+từ adapter xác nhận đã ghi trong giao dịch READ_COMMITTED. Nguồn V95 phải
+kiểm chứng từ lệnh, người dùng, quyền Station, phiên bản và non-COD độc lập
+đến commit. Orders đọc chỉ định V93 bằng khóa xác nhận Courier và tập kiện
+gốc. Cấm dùng khóa tạo yêu cầu thay thế. Đối chiếu lại chứng từ sau khi đọc.
+Callback hết hiệu lực khi thoát. Lịch sử không cấp quyền scan, ghi hay đổi holder.
+
+133/133 Java chọn lọc gồm 20 ca CourierHandback và 10 ca CourierFailureCommands.
+Hai chế độ kiểm báo cáo chặn đủ 32 biến thể thiếu hoặc bỏ qua tám ca mới.
+BC-077 dùng cổng thử, chưa có ghi và đọc lại chứng từ V95 thật trong hai lượt
+PG18 trên. Chờ Hoàng ghép nguồn V95, quyền và Station, sau đó kiểm HTTP,
+Android và custody sau nhận trạm trên cùng kiện.
+
 ### Tranh khóa với thu hồi quyền BC-074
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·
