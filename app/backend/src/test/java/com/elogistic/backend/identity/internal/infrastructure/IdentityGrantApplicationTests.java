@@ -4895,4 +4895,9 @@ class IdentityGrantApplicationTests {
         new NetworkRegistryPostgresCases(POSTGRES,new FailedDeliveryPostgresCases())
                 .genuineStationReleaseWorkflowFromFreshCleanReceiving();
     }
+
+    @Test void failedDeliveryBusinessRecoversOriginalHandbackWithoutRepeatingDisposition() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES,new FailedDeliveryPostgresCases())
+                .genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving();
+    }
 }

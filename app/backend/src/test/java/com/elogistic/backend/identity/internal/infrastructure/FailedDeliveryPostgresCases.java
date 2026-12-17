@@ -241,6 +241,21 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
                 ()->tx.execute(s->store.request(stations(items,station,station),key,List.of(two,one))));
         var request=results.getFirst();
         assertEquals(request,results.getLast());
+        // Response lost after commit. Original payload uses v2/v4. Dispatch must observe v3/v5.
+        var restored=tx.execute(s->store.request(stations(items,station,station),key,items));
+        assertEquals(request,restored);
+        assertEquals(Set.of(3L,5L),restored.items().stream().map(i->i.history().version())
+                .collect(java.util.stream.Collectors.toSet()));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(stations(items,station,station),
+                key,List.of(one,one))));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(stations(items,station,station),
+                key,List.of(one,new Expected(unknown,two.attempt(),two.history())))));
+        assertThrows(IllegalArgumentException.class,()->tx.execute(s->store.request(stations(items,station,station),
+                key,List.of(one,new Expected(second,two.attempt(),two.history())))));
+        assertThrows(IllegalArgumentException.class,()->tx.execute(s->store.request(stations(items,station,station),
+                key,List.of(new Expected(first,one.attempt(),new Revision(one.history().id(),3)),two))));
+        assertThrows(SecurityException.class,()->tx.execute(s->store.request(stations(List.of(),station,station),key,items)));
+        assertEquals(3,count("failed_delivery_disposition"));
         assertEquals(1,count("handback_request"));
         assertEquals(2,count("handback_request_item"));
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(stations(items,station,station),UUID.randomUUID(),items)));
