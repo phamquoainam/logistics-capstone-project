@@ -1,66 +1,8 @@
+import { mockDb, mockKeys } from '../test-support/encryptedSqlite';
 import { pickupScanJournal } from '../src/platform/secure-storage/pickupScanJournal';
 import { PickupScanQueue } from '../src/features/pickup/pickupScanQueue';
 import { CourierApiError } from '../src/platform/api/courierNativeApi';
 import type { PickupSelection } from '../src/features/pickup/courierPickup';
-
-// Execute the production SQL and AES-GCM round-trip on Node. Expo bindings and
-// the platform keystore still require separate Android acceptance.
-const mockSqlite = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
-const mockDb = new mockSqlite.DatabaseSync(':memory:');
-const mockKeys = new Map<string, string>();
-jest.mock('expo-sqlite', () => ({
-  openDatabaseAsync: async () => ({
-    execAsync: (sql: string) => mockDb.exec(sql),
-    closeAsync: async () => {},
-    withExclusiveTransactionAsync: async (task: (tx: unknown) => Promise<void>) => {
-      mockDb.exec('BEGIN');
-      try {
-        await task({
-          runAsync: (sql: string, ...values: string[]) => mockDb.prepare(sql).run(...values),
-          getFirstAsync: (sql: string, ...values: string[]) => mockDb.prepare(sql).get(...values),
-        });
-        mockDb.exec('COMMIT');
-      } catch (error) { mockDb.exec('ROLLBACK'); throw error; }
-    },
-  }),
-}));
-jest.mock('expo-secure-store', () => ({
-  isAvailableAsync: async () => true,
-  getItemAsync: async (name: string) => mockKeys.get(name) ?? null,
-  setItemAsync: async (name: string, key: string) => { mockKeys.set(name, key); },
-  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device',
-}));
-jest.mock('expo-crypto', () => {
-  const crypto = jest.requireActual<typeof import('node:crypto')>('node:crypto');
-  return {
-    randomUUID: crypto.randomUUID,
-    CryptoDigestAlgorithm: { SHA256: 'sha256' },
-    digestStringAsync: async (algorithm: string, text: string) => crypto.createHash(algorithm).update(text).digest('hex'),
-    AESKeySize: { AES256: 256 },
-    AESEncryptionKey: {
-      generate: async (bits: number) => ({ encoded: async () => crypto.randomBytes(bits / 8).toString('base64') }),
-      import: async (encoded: string) => Buffer.from(encoded, 'base64'),
-    },
-    // expo-crypto 57 Android passes this argument to a Kotlin ByteArray.
-    AESSealedData: { fromCombined: (value: Uint8Array) => {
-      if (!(value instanceof Uint8Array)) throw new TypeError('Android requires Uint8Array');
-      return Buffer.from(value);
-    } },
-    aesEncryptAsync: async (value: Uint8Array, key: Buffer, options: { additionalData: Uint8Array }) => {
-      const nonce = crypto.randomBytes(12);
-      const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
-      cipher.setAAD(options.additionalData);
-      const sealed = Buffer.concat([nonce, cipher.update(value), cipher.final(), cipher.getAuthTag()]);
-      return { combined: async () => sealed.toString('base64') };
-    },
-    aesDecryptAsync: async (value: Buffer, key: Buffer, options: { additionalData: Uint8Array }) => {
-      const decipher = crypto.createDecipheriv('aes-256-gcm', key, value.subarray(0, 12));
-      decipher.setAAD(options.additionalData);
-      decipher.setAuthTag(value.subarray(-16));
-      return Buffer.concat([decipher.update(value.subarray(12, -16)), decipher.final()]);
-    },
-  };
-});
 
 const id = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const owner = { accountId: id(1), origin: 'https://native.example.test' };
@@ -142,6 +84,28 @@ it('rolls back a failed update and never replaces an inaccessible or tampered jo
   const damaged = dump();
   await expect(save()).rejects.toThrow();
   expect(dump()).toBe(damaged);
+});
+
+it('never treats a missing encrypted pickup row as an empty queue while its key survives', async () => {
+  const { lookup } = await save();
+  const original = mockDb.prepare('SELECT scope, sealed FROM scans').get() as { scope: string; sealed: string };
+  const keys = [...mockKeys.entries()];
+  mockDb.exec('DELETE FROM scans');
+  const reopened = new PickupScanQueue(pickupScanJournal);
+  await expect(reopened.list(owner)).rejects.toThrow('PICKUP_QUEUE_UNAVAILABLE');
+  await expect(save()).rejects.toThrow('PICKUP_QUEUE_UNAVAILABLE');
+  expect(dump()).toBe('[]');
+  expect([...mockKeys.entries()]).toEqual(keys);
+  mockDb.prepare('INSERT INTO scans(scope,sealed) VALUES (?,?)').run(original.scope, original.sealed);
+  await expect(reopened.list(owner)).resolves.toMatchObject([{ lookup, attempts: 0, outcome: { state: 'PENDING_SYNC' } }]);
+});
+
+it('does not create an orphan key on a rejected first operation', async () => {
+  await expect(pickupScanJournal.change(owner, () => { throw new Error('selection changed'); }))
+    .rejects.toThrow('selection changed');
+  expect(mockKeys.size).toBe(0);
+  expect(dump()).toBe('[]');
+  await expect(save()).resolves.toMatchObject({ attempts: 0, outcome: { state: 'PENDING_SYNC' } });
 });
 
 it('refuses a noncanonical encoding without rewriting the stored envelope', async () => {

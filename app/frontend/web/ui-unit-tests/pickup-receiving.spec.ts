@@ -8,9 +8,11 @@ const station = ref(1), proofId = id(2), shipmentId = id(3), accountId = id(4);
 const time = '2026-12-10T07:00:00Z', barcode = 'AP-P-' + id(21).replaceAll('-', '');
 const selection = { station, proofId, request: ref(5), assignment: ref(6), attempt: ref(7) };
 
-test(enabled ? 'Station scan feedback applies only to the last submitted parcel' : 'Receiving stays hidden by default', async ({ page }) => {
+test(enabled ? 'Station recovers lost scan and confirmation responses with their own keys' : 'Receiving stays hidden by default', async ({ page }) => {
   let scans = 0, reads = 0, lookups = 0, confirms = 0;
-  let lostKey = '';
+  let lostKey = '', confirmKey = '';
+  const original = { stationVersion: station.version, request: selection.request, assignment: selection.assignment, attempt: selection.attempt };
+  const receipt = { receiptId: id(40), proofId, shipmentId, stationVersion: station.version, confirmedAt: time, parcelCount: 2 };
   const batch = () => ({ selection, shipmentId, courierId: id(9), recordedAt: time, expected: 2, scanned: scans });
   await page.route('**/api/v1/**', route => {
     const request = route.request(), path = new URL(request.url()).pathname;
@@ -21,7 +23,17 @@ test(enabled ? 'Station scan feedback applies only to the last submitted parcel'
     if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: station.id, code: 'TEST-STATION', name: 'Trạm kiểm thử',
       type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ'], effectiveFrom: time, effectiveTo: null }] });
     const root = '/api/v1/ops/sites/' + station.id + '/pickup-receiving';
-    if (path === root + '/' + proofId + '/confirm') { confirms++; return route.abort(); }
+    if (path === root + '/' + proofId + '/confirm') {
+      confirms++;
+      expect(request.method()).toBe('POST');
+      expect(request.postDataJSON()).toEqual({ ...original, scanIds: [id(31), id(32)] });
+      confirmKey = request.headers()['idempotency-key'];
+      return route.abort();
+    }
+    if (path === root + '/' + proofId + '/receipt') {
+      expect(request.method()).toBe('GET');
+      return reply(receipt);
+    }
     if (path === root) {
       reads++;
       return reply({ items: [batch()], nextAfter: null });
@@ -42,6 +54,12 @@ test(enabled ? 'Station scan feedback applies only to the last submitted parcel'
     if (path === root + '/' + proofId + '/recovery') {
       lookups++;
       expect(request.method()).toBe('POST');
+      if (confirmKey) {
+        expect(request.headers()['idempotency-key']).toBe(confirmKey);
+        expect(request.postDataJSON()).toEqual(original);
+        // An unrelated receipt must leave the original command recoverable.
+        return reply(lookups === 2 ? { ...receipt, shipmentId: id(41) } : receipt);
+      }
       expect(request.headers()['idempotency-key']).toBe(lostKey);
       expect(request.postDataJSON()).not.toHaveProperty('barcode');
       return reply({ scanId: id(32), parcel: { parcelId: id(22), shipmentId }, observedAt: time });
@@ -96,5 +114,22 @@ test(enabled ? 'Station scan feedback applies only to the last submitted parcel'
   await expect(recover).toHaveCount(0);
   expect(confirms).toBe(0);
   expect(lookups).toBe(1);
+
+  // The Station may have committed custody before the connection was lost.
+  await page.keyboard.press('Enter');
+  await expect(recover).toBeFocused();
+  expect(confirmKey).toBeTruthy();
+  expect(confirmKey).not.toBe(lostKey);
+  await recover.click();
+  await expect(recover).toBeFocused();
+  await expect(page.getByText(receipt.receiptId, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 2 kiện' })).toBeDisabled();
+  await recover.click();
+  await expect(page.getByText(receipt.receiptId, { exact: true })).toBeVisible();
+  await expect(recover).toHaveCount(0);
+  await page.getByRole('button', { name: 'Kiểm tra lại biên nhận' }).click();
+  await expect(page.getByText('Đã đối chiếu biên nhận tại trạm.')).toBeVisible();
+  expect(confirms).toBe(1);
+  expect(lookups).toBe(3);
   expect(scans).toBe(2);
 });
