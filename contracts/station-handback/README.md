@@ -566,3 +566,27 @@ The joined test uses the existing Identity test token verifier and a private
 launcher. The separate Maven run on this branch passed 87 tests, including
 architecture, role boundaries, handback and return review. The isolated
 source check does not enable any shared service or prove physical receiving.
+
+### Personal upgrade and recovery by both actors
+
+[Joined result](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7807024824)
+on d1f77d83 with Orders eb7742a0 and [Dispatcher and Courier from #144](https://github.com/phamquoainam/logistics-capstone-project/commit/202664d664e85aa5ed741019ab5a5cad4fdafd27).
+The private Personal fixture validated V95.7, applied V95.8 once and applied
+zero changes on the next migration. Use the binding and assignment revision
+overload of DeliveryReattemptPostgresCases.verifyCommand, with JdbcFailedDelivery
+for both Orders ports. At history v5, verifyRecorded matched the original
+Dispatcher decision. Repeated submission returned that decision and an unknown
+recovery key failed. One handback request covered both parcels.
+
+After Station receipt, run each lookup in its own fresh JVM with a new login.
+The clerk recovered the same receipt, movement and item count. For the Courier
+use JdbcCourierHandbackLookup.recover with the assigned Station, request revision
+and the original Courier key. The stored confirmation ID matched after custody
+moved. Neither side received the other actor's key. After revoking the original
+two Station grants and one Courier grant, two more fresh JVMs were denied.
+The clients logged out and PostgreSQL stopped. Log SHA-256
+`07D2294E188871B43E85D66C5A2C045607E15CE769B55FA68E273DDF9D4346D4`.
+
+The test still used [fixture input for the first failure](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7806843602).
+It did not restart the server or database, run the Web or Android flow, or
+enable any shared environment.
