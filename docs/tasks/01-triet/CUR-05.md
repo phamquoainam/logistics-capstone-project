@@ -113,6 +113,30 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 [Hoàng xác nhận tích hợp CUR-05 với OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7774549878) trên PR144 `86d3c3b2` và PR217 `2e5eea40`. PostgreSQL 18.6 cô lập, lô Business. Người cũ nhận 409 cho khóa chưa dùng, người khác nhận 404. Courier mới quét và xác nhận đủ hai kiện ở custody v1. Station nhận thiếu bị chặn, nhận đủ chuyển cả hai sang SITE v2. Phát lại giữ biên nhận, một sự kiện AT_STATION và hai sự kiện kiện hàng. Hết grant thử. Còn HTTPS, camera APK, Notice, Inventory và hậu kiểm trên bản tích hợp.
 
+### Tra lệnh sau khi làm mới phiên
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· LOCAL/TEST SOURCE_READY · [Hợp đồng](../../../contracts/pickup-collection/README.md#lệnh-trực-tuyến-sau-khi-làm-mới-phiên).
+Trên `2c8c76f4`, cả ba lệnh trực tuyến SCAN, COLLECT và FAIL gửi lại
+POST khi lần đầu nhận 401 và lấy được token mới. Đã tái hiện bốn ca lỗi
+với trình quản lý phiên Mobile và HTTP giả lập.
+
+Sau sửa, mỗi lần bấm chỉ gửi một POST. Kiểm GET theo khóa ban đầu sau
+khi làm mới phiên, 404 rồi tra lại, mất quyền trạm tạm thời và trường hợp
+màn hình khác đã xử lý xong. Giao diện chỉ báo đã lấy khi khớp biên nhận.
+Bảy ca mới chạy cùng 22 bộ Jest, đạt 597/597. TypeScript, ESLint và biên
+dịch Hermes Android debug đã qua.
+
+Ghép riêng ba tệp Mobile vào [PR217](https://github.com/phamquoainam/logistics-capstone-project/pull/217)
+tại `c9def06f`. TypeScript, ESLint và 417/417 ca Jest trên 19 bộ đã qua.
+Không thay đổi API, quyền, dữ liệu hàng đợi hay phiên TEST. Còn kiểm
+Android và HTTPS trên cùng lô với Station.
+
+- Git blob `courierPickupService.ts` trên PR144 là `5573d45ca52bcd6e87a87c788fff64c6ba4e046b`.
+- SHA-256 log Jest PR144 `972BEDE2E179CF7BBD36A912717CBD2F1F359423FCE12ECFC4FEBFF98A243C1D`.
+- SHA-256 bytecode Hermes PR144 `BDD18C0888106794650D44854671923784BD73CF70C39C83E57B5C34C10C9B07`.
+- SHA-256 log Jest ghép PR217 `EFC33B72162C281DF02C79B9A87E1D7B62800F0BB6560DCACF4642D42B1367CD`.
+
 ### Khôi phục lệnh khi đã đổi Courier
 
 Triết · 16/12 · LOCAL/TEST SOURCE/TEST. [Quy tắc tra lệnh gốc](../../../contracts/pickup-collection/README.md#tra-lệnh-của-courier-sau-khi-đổi-người). Trước đây khi Dispatcher đổi người ngay trước SCAN và thiết bị mất phản hồi, 404 khiến Courier cũ không thể mở việc tiếp theo. Nay chỉ khi máy chủ xác nhận lệnh không thể đã ghi, ứng dụng mới bỏ khóa đó, thông báo và cho tải lại danh sách. Không suy ra thành công.

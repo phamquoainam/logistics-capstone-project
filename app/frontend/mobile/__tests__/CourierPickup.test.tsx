@@ -87,6 +87,17 @@ function session() {
     replace: (next: CourierAuthSnapshot) => { snapshot = next; listeners.forEach(listener => listener(snapshot)); } };
 }
 
+function refreshOnce(auth: ReturnType<typeof session>, after401: () => void | Promise<void> = () => {}) {
+  auth.runAuthenticated = async <T,>(request: (token: string) => Promise<T>) => {
+    try { return await request('expired'); }
+    catch (error) {
+      if (!(error instanceof CourierApiError) || error.status !== 401) throw error;
+      await after401();
+      return request('refreshed');
+    }
+  };
+}
+
 describe('CUR-05 Home and private task detail', () => {
   const first = { items: [selected], nextAfter: null };
   const location = 'Synthetic, Ward, Province';
@@ -435,6 +446,26 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(await screen.findByText('Đã xác nhận lấy hàng')).toBeOnTheScreen();
     expect(screen.queryByText(/đã nhận tại trạm/i)).toBeNull();
     expect(mockStorage.size).toBe(0);
+  });
+
+  it('offers receipt lookup when the refreshed COLLECT returns unknown, without claiming a changed assignment', async () => {
+    const { screen, fetchImpl, auth } = await mount(full);
+    refreshOnce(auth);
+    await fireEvent.press(screen.getByRole('checkbox'));
+    fetchImpl.mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl)
+      .mockImplementationOnce(client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404).fetchImpl);
+    await fireEvent.press(screen.getByText('Xác nhận đã lấy'));
+    expect(await screen.findByText(/Chưa tìm thấy biên nhận/)).toBeOnTheScreen();
+    expect(screen.queryByText('Xác nhận đã lấy')).toBeNull();
+    expect(screen.queryByText('Đã xác nhận lấy hàng')).toBeNull();
+    expect(mockStorage.size).toBe(1);
+    fetchImpl.mockImplementationOnce(client({ ...base, kind: 'COLLECT' }).fetchImpl);
+    await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
+    expect(await screen.findByText('Đã xác nhận lấy hàng')).toBeOnTheScreen();
+    expect(mockStorage.size).toBe(0);
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+    for (const i of [4, 5]) expect(fetchImpl).toHaveBeenNthCalledWith(i, expect.stringContaining('/commands/' + base.operationKey),
+      expect.objectContaining({ method: 'GET' }));
   });
 
   it('keeps the unresolved operation without a new POST or address when permission is revoked', async () => {
@@ -1120,20 +1151,7 @@ describe('CUR-05 command receipts', () => {
     await expect(online.submit(selected, response(), scan, scanInput)).resolves.toEqual(scanned);
   });
 
-  function refreshOnce(auth: ReturnType<typeof session>, after401: () => void | Promise<void> = () => {}) {
-    auth.runAuthenticated = async <T,>(request: (token: string) => Promise<T>) => {
-      try { return await request('expired'); }
-      catch (error) {
-        if (!(error instanceof CourierApiError) || error.status !== 401) throw error;
-        await after401();
-        return request('refreshed');
-      }
-    };
-  }
-
-  it('uses the session manager refresh once and revalidates the live task before the first POST', async () => {
-    jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
-    const { api, fetchImpl } = client(response());
+  async function rotatingSession(api: ReturnType<typeof client>['api']) {
     const { sites, subject } = session().getSnapshot();
     if (!subject) throw new Error('test requires Courier');
     const tokens = (accessToken: string) => ({ accountId: subject.accountId, accessToken, refreshToken: 'test-rotation',
@@ -1147,6 +1165,86 @@ describe('CUR-05 command receipts', () => {
         clearRefreshToken: async () => { saved = null; } },
     });
     await manager.login('courier@example.test', 'synthetic');
+    return { manager, refresh };
+  }
+
+  it.each(['SCAN', 'COLLECT', 'FAIL'] as const)('reconciles online %s after rotation without a second POST', async kind => {
+    const receipt = kind === 'SCAN' ? scanned : { ...(kind === 'COLLECT' ? collect : failure), recordedAt };
+    const { api, fetchImpl } = client(receipt);
+    const { manager, refresh } = await rotatingSession(api);
+    const service = new CourierPickupService(api, manager, true);
+    fetchImpl.mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl);
+    const detail = response();
+    if (kind === 'COLLECT') detail.parcels[1].scanId = id(8);
+    const command = kind === 'SCAN' ? scanInput : kind === 'COLLECT'
+      ? { kind, body: { received: true as const, scanIds: [id(6), id(8)] } }
+      : { kind, body: { reason: failure.reason } };
+    await expect(service.perform(selected, detail, command, false)).resolves.toEqual(receipt);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl).toHaveBeenNthCalledWith(1, expect.any(String), expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer first', 'Idempotency-Key': base.operationKey }),
+    }));
+    expect(fetchImpl).toHaveBeenLastCalledWith(path + '/commands/' + base.operationKey, expect.objectContaining({
+      method: 'GET', headers: expect.objectContaining({ Authorization: 'Bearer renewed' }),
+    }));
+    expect(mockStorage.size).toBe(0);
+    manager.dispose();
+  });
+
+  it('stops an online rotation if another screen already resolved the saved command', async () => {
+    const { api, fetchImpl } = client(scanned);
+    const auth = session();
+    refreshOnce(auth, async () => {
+      await expect(new CourierPickupService(api, session()).recoverPending()).resolves.toEqual(scanned);
+    });
+    fetchImpl.mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl);
+    await expect(new CourierPickupService(api, auth).submit(selected, response(), scan, scanInput))
+      .rejects.toThrow('PICKUP_PENDING_CHANGED');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(mockStorage.size).toBe(0);
+  });
+
+  it('retains the online original when the station is revoked and restored during rotation', async () => {
+    const { api, fetchImpl } = client(scanned);
+    const auth = session();
+    const initial = auth.getSnapshot();
+    refreshOnce(auth, () => {
+      auth.replace({ ...initial, sites: [] });
+      auth.replace(initial);
+    });
+    fetchImpl.mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl);
+    await expect(new CourierPickupService(api, auth).submit(selected, response(), scan, scanInput))
+      .rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(mockStorage.size).toBe(1);
+  });
+
+  it('keeps the online key after 401 then 404 until an explicit retry of the same intent', async () => {
+    const { api, fetchImpl } = client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404);
+    const { manager } = await rotatingSession(api);
+    const service = new CourierPickupService(api, manager, true);
+    fetchImpl.mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl);
+    await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ code: 'PICKUP_OUTCOME_UNKNOWN' });
+    expect(mockStorage.size).toBe(1);
+    await expect(service.retry(selected, response(), scanInput)).rejects.toThrow('PICKUP_RECOVERY_REQUIRED');
+    await expect(service.resume()).resolves.toMatchObject({ unresolved: { lookup: scan } });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    for (const i of [2, 3]) expect(fetchImpl).toHaveBeenNthCalledWith(i, path + '/commands/' + scan.operationKey,
+      expect.objectContaining({ method: 'GET' }));
+    fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+    await expect(service.retry(selected, response(), scanInput)).resolves.toEqual(scanned);
+    expect(fetchImpl).toHaveBeenLastCalledWith(path + '/scans', expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ 'Idempotency-Key': scan.operationKey }),
+    }));
+    expect(mockStorage.size).toBe(0);
+    manager.dispose();
+  });
+
+  it('uses the session manager refresh once and revalidates the live task before the first POST', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const { api, fetchImpl } = client(response());
+    const { manager, refresh } = await rotatingSession(api);
     const service = new CourierPickupService(api, manager, true, new PickupScanQueue(journal().store));
     await service.detail(selected);
     await service.queueScan(selected, scanInput);

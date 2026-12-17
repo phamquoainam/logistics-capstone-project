@@ -18,6 +18,18 @@ Lệnh nội bộ đi qua `PickupAssignmentWorkflow.execute` và `PickupAssignme
 - Giữ một BOOK và chuỗi ASSIGN. Mỗi bản có `entry_id = assignment_id` mới, phiên bản tăng đúng một, cùng yêu cầu, Shipment, Station và toàn bộ kiện. Chỉ bản cuối cùng còn tính suất và cấp quyền xem nhiệm vụ. Sau commit, người cũ không còn quyền xem chi tiết hay quét. Không chuyển custody khi đổi người.
 - Mất phản hồi thì dùng đúng khóa và đầu vào cũ với `submit=false`. Không gửi lý do trong URL hoặc nhật ký. Tra lại phân công lịch sử không mở quyền hiện hành. Đổi lý do dưới cùng khóa là xung đột. OPS-10 nối đúng ID và phiên bản trên proof COLLECT. Phiên bản phân công độc lập với phiên bản custody.
 
+## Lệnh trực tuyến sau khi làm mới phiên
+
+Khi POST của Courier trả 401 và phiên được làm mới, ứng dụng chỉ được
+tra lệnh đã gửi. So sánh bản gốc trong kho bảo mật, kiểm lại tài khoản,
+trạm và quyền trong phiên rồi dùng GET theo đúng phân công và khóa lệnh.
+Áp dụng cho SCAN, COLLECT và FAIL. Không tạo thêm khóa hay tự ghi lại.
+
+Nếu GET trả 404, giữ bản gốc. Courier bấm **Tải lại danh sách lấy hàng**
+để tra lại. Chỉ đề nghị thử lại sau khi tra vẫn chưa rõ kết quả và người
+dùng xác nhận lại đúng nội dung. Áp dụng quy tắc bên dưới khi Dispatcher
+đã đổi người. Cơ chế này không thay đổi hàng đợi SCAN ngoại tuyến.
+
 ## Tra lệnh của Courier sau khi đổi người
 
 GET `/api/v1/courier/pickup-assignments/{assignmentId}/commands/{operationKey}` chỉ đối soát, không gửi lại. Tra đúng Courier gốc, phiên, Station, quyền đọc và xác nhận Pickup. Kiểm lại định danh dưới khóa CHANGE rồi đối chiếu Booking, mã băm, tập kiện, phiên bản và khóa lệnh của Courier.

@@ -224,8 +224,11 @@ export class CourierPickupService {
         await savePickup(pending, retry, beforeCreate);
         stored = pending;
       } else {
-        // The session manager may refresh once on 401. Do not start a second operation.
+        // Re-entry after token rotation is read-only. Compare the pending
+        // intent under the storage lock before looking up this exact key.
         await savePickup(stored, true, beforeCreate);
+        check();
+        return this.reconcile(token, stored, check);
       }
       check();
       let value: PickupReceipt;
@@ -256,24 +259,33 @@ export class CourierPickupService {
       throw new CourierApiError({ status: 409, code: 'PICKUP_SELECTION_CHANGED' });
     if (!pending) return null;
     return this.atStation(turn, pending.stationId, async (token, check) => {
-      let receipt: PickupReceipt;
-      try { receipt = await this.lookup(token, pending.lookup); }
+      try { return await this.reconcile(token, pending, check); }
       catch (error) {
         check();
+        // Only explicit recovery can offer the original intent for review.
         if (error instanceof CourierApiError && !error.fromHttpResponse
           && error.status === 404 && error.code === 'PICKUP_OUTCOME_UNKNOWN')
           this.unknown = pending;
-        if (error instanceof CourierApiError && error.fromHttpResponse
-          && error.status === 409 && error.code === 'STATE_CONFLICT') {
-          await clearPickup(pending);
-          throw new CourierApiError({ status: 409, code: 'PICKUP_COMMAND_CLOSED' });
-        }
         throw error;
       }
-      check();
-      await clearPickup(pending);
-      return receipt;
     });
+  }
+
+  private async reconcile(token: string, pending: PendingPickup, check: () => void) {
+    let receipt: PickupReceipt;
+    try { receipt = await this.lookup(token, pending.lookup); }
+    catch (error) {
+      check();
+      if (error instanceof CourierApiError && error.fromHttpResponse
+        && error.status === 409 && error.code === 'STATE_CONFLICT') {
+        await clearPickup(pending);
+        throw new CourierApiError({ status: 409, code: 'PICKUP_COMMAND_CLOSED' });
+      }
+      throw error;
+    }
+    check();
+    await clearPickup(pending);
+    return receipt;
   }
 
   async recover(selection: PickupSelection, lookup: PickupLookup): Promise<PickupReceipt> {
