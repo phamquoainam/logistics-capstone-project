@@ -224,6 +224,23 @@ SHA-256 log `BDDD352C05718C13F6752E75DEB89B7D4206F3F919A2F04743C51B1152216194`.
 Chờ API đọc khoản và ghi thu của Nam để nối UI, khôi phục sau restart và
 kiểm chứng bằng Android HTTPS cùng PostgreSQL 18. Chưa bật cờ hoặc thu tiền.
 
+### 7.7. Đọc và xác nhận COD qua Native client
+
+Triết · 17/12 · M5 LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+ghép [hợp đồng HTTP của Nam 9d7b1da6](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7795627648).
+`CourierDeliveryAssignmentService.codDetail` đọc theo phiên bản phân công, đối chiếu
+đúng trạm, Courier, Shipment, tập kiện, ETag nghĩa vụ và từng POD. Thiếu cặp phiên bản
+lần giao thì chưa thể xác nhận. `collectCod` dùng lệnh tám trường và khóa gốc.
+Sau khi gửi, cùng phiên dịch vụ chỉ cho tra biên nhận, kể cả nếu bấm đồng thời,
+làm mới phiên hoặc mất phản hồi. Thu hồi quyền trong lúc chờ làm mất hiệu lực
+kết quả. Không suy ra đã nộp quỹ.
+
+TypeScript và ESLint các tệp đổi đạt. Jest 461/461 qua, 20 bộ, gồm 35 ca COD.
+SHA-256 log `846A577152DDF0C9F615A66E94FAED444E771AC2293FA2AC44A7E707746C8F7E`.
+SOURCE/TEST với HTTP mô phỏng. Chưa bật UI thu tiền. Còn cần phân luồng COD từ
+dữ liệu máy chủ, khôi phục sau restart, Android HTTPS và PostgreSQL cùng lô với FIN-03.
+Không thay đổi phạm vi M4 non-COD.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

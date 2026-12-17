@@ -521,3 +521,94 @@ it('rejects altered receipts, impossible UTC, private fields and foreign reader 
   expect(() => parse(receipt, 'no-store', id(71))).toThrow();
   expect(() => parse(receipt, 'no-store', courierId, id(72))).toThrow();
 });
+
+function mobileCod() {
+  const base = recovery();
+  const { release, details, detail } = wire();
+  const selected = { ...reference, shipmentId, parcelId: details[0].parcelId };
+  const query = { origin: base.lookup.origin, selected, release, details };
+  const collect = base.url.replace(/\/receipt$/, '');
+  const get = collect + '?assignmentVersion=' + reference.assignmentVersion;
+  const amount = (body: unknown = detail, etag = '"1"') => ({
+    ...base.response(200, 'no-store', body), url: get,
+    headers: { get: (name: string) => name === 'ETag' ? etag : 'no-store' },
+  } as unknown as Response);
+  return { ...base, query, collect, get, amount, detail };
+}
+
+it('reads the released shipment with the exact version and withholds collection until every POD is bound', async () => {
+  const { service, query, detail, amount, fetchImpl, get } = mobileCod();
+  fetchImpl.mockResolvedValueOnce(amount({ ...detail, attemptId: null, attemptVersion: null }));
+  await expect(service.codDetail({ ...query, details: [] })).resolves.toMatchObject({ state: 'AWAITING_POD' });
+  expect(fetchImpl).toHaveBeenCalledWith(get, { method: 'GET', credentials: 'omit', redirect: 'error',
+    headers: { Accept: 'application/json', Authorization: 'Bearer native', 'Cache-Control': 'no-store' } });
+  fetchImpl.mockResolvedValueOnce(amount());
+  await expect(service.codDetail(query)).resolves.toMatchObject({ state: 'POD_BOUND' });
+  fetchImpl.mockResolvedValueOnce(amount());
+  await expect(service.codDetail({ ...query, details: query.details.slice(1) })).rejects.toThrow('INVALID_RESPONSE');
+});
+
+it('rejects cross-shipment reads, changed authority, incomplete sets, weak ETags and mismatched URLs', async () => {
+  const { service, query, detail, amount, fetchImpl, response } = mobileCod();
+  await expect(service.codDetail({ ...query, selected: { ...query.selected, parcelId: id(15) } })).rejects.toThrow();
+  await expect(service.codDetail({ ...query, origin: 'https://other.example.test' })).rejects.toThrow();
+  expect(fetchImpl).not.toHaveBeenCalled();
+  for (const invalid of [amount({ ...detail, parcelIds: detail.parcelIds.slice(1) }), amount(detail, 'W/"1"'), response()]) {
+    fetchImpl.mockResolvedValueOnce(invalid);
+    await expect(service.codDetail(query)).rejects.toThrow('INVALID_RESPONSE');
+  }
+});
+
+it('posts the eight-field original without query once and binds the compact receipt', async () => {
+  const { service, fetchImpl, collect, lookup, response, receipt } = mobileCod();
+  fetchImpl.mockResolvedValueOnce({ ...response(), url: collect } as Response);
+  await expect(service.collectCod(lookup)).resolves.toMatchObject({ state: 'MATCHED', collectionId: receipt.collectionId });
+  expect(fetchImpl).toHaveBeenCalledWith(collect, { method: 'POST', credentials: 'omit', redirect: 'error',
+    headers: { Accept: 'application/json', Authorization: 'Bearer native', 'Cache-Control': 'no-store',
+      'Content-Type': 'application/json', ...lookup.original.request.headers }, body: lookup.original.request.body });
+  await expect(service.collectCod(lookup)).rejects.toThrow('COD_RECEIPT_REQUIRED');
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});
+
+it('preserves the original after a lost POST response and allows only receipt recovery', async () => {
+  const { service, fetchImpl, collect, lookup, url } = mobileCod();
+  fetchImpl.mockRejectedValueOnce(new Error('lost'));
+  await expect(service.collectCod(lookup)).rejects.toThrow('SOURCE_UNAVAILABLE');
+  const other = wire().submit(id(72));
+  await expect(service.collectCod({ ...lookup, requested: other.intent, original: other })).rejects.toThrow('COD_RECEIPT_REQUIRED');
+  await expect(service.recoverCodReceipt(lookup)).resolves.toMatchObject({ state: 'MATCHED' });
+  expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([collect, url]);
+  for (const [, init] of fetchImpl.mock.calls) expect(init.body).toBe(lookup.original.request.body);
+});
+
+it('does not resubmit after a 401 refresh or overlapping confirmation', async () => {
+  const { lookup, fetchImpl, snapshot, response, collect } = mobileCod();
+  const api = createCourierNativeApiClient({ baseUrl: lookup.origin, fetchImpl: fetchImpl as typeof fetch });
+  fetchImpl.mockResolvedValueOnce({ ...response(401), url: collect } as Response);
+  const session = {
+    getSnapshot: () => snapshot, subscribe: () => () => {},
+    runAuthenticated: async <T,>(request: (token: string) => Promise<T>) => {
+      try { return await request('native'); }
+      catch (error) {
+        if ((error as { status: number }).status === 401) return request('refreshed');
+        throw error;
+      }
+    },
+  };
+  const service = new CourierDeliveryAssignmentService(api, session);
+  const attempts = await Promise.allSettled([service.collectCod(lookup), service.collectCod(lookup)]);
+  for (const result of attempts) expect(result).toMatchObject({ status: 'rejected', reason: { code: 'COD_RECEIPT_REQUIRED' } });
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});
+
+it('drops a late collection receipt after station revocation and denies the next read', async () => {
+  const { service, lookup, fetchImpl, snapshot, publish, response, collect, query } = mobileCod();
+  fetchImpl.mockImplementationOnce(async () => {
+    snapshot.sites = [];
+    publish();
+    return { ...response(), url: collect } as Response;
+  });
+  await expect(service.collectCod(lookup)).rejects.toThrow('SESSION_CHANGED');
+  await expect(service.codDetail(query)).rejects.toThrow('COD_CONTEXT_CHANGED');
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});

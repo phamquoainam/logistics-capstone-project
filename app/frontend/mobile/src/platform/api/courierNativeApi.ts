@@ -1,5 +1,5 @@
 import { courierOrigin } from './courierOrigin';
-import { originalCodRequest, parseCourierCodReceipt, type CourierCodLookup } from '../../features/delivery/courierCodCollection';
+import { originalCodRequest, parseCourierCodDetail, parseCourierCodReceipt, type CourierCodLookup } from '../../features/delivery/courierCodCollection';
 import { parseCourierIncidentContextPage, type CourierIncidentContextPage } from '../../features/incidents/courierIncidentContexts';
 import { incidentVersion, validIncidentInput, parseCourierIncidentHistory, parseCourierIncidentResult,
   type CourierIncidentInput, type CourierIncidentHistory, type CourierIncidentResult } from '../../features/incidents/courierLinehaulIncidents';
@@ -278,7 +278,18 @@ export class CourierApiError extends Error {
   }
 }
 
+export type CourierCodQuery = Readonly<{
+  origin: string;
+  selected: CourierCompletionReference;
+  release: CourierReleaseWorkspace;
+  details: readonly CourierCompletionDetail[];
+}>;
+
 export interface CourierNativeApiClient {
+  getCourierCodDetail?(accessToken: string, query: CourierCodQuery, actor: string, station: string):
+    Promise<{ body: unknown; headers: { cacheControl: string; etag: string | null }; state: 'AWAITING_POD' | 'POD_BOUND' }>;
+  collectCourierCod?(accessToken: string, lookup: CourierCodLookup, actor: string, station: string):
+    Promise<ReturnType<typeof parseCourierCodReceipt>>;
   recoverCourierCodReceipt?(accessToken: string, lookup: CourierCodLookup, actor: string, station: string):
     Promise<ReturnType<typeof parseCourierCodReceipt>>;
   getCourierPickupAssignments?(accessToken: string, after?: string, limit?: number): Promise<PickupPage>;
@@ -424,6 +435,45 @@ export function createCourierNativeApiClient(config: {
 }): CourierNativeApiClient {
   const baseUrl = normalizeBaseUrl(config.baseUrl);
   const fetchFn = config.fetchImpl ?? globalThis.fetch;
+
+  async function codResponse(url: string, init: RequestInit) {
+    let response: Response;
+    try {
+      response = await fetchFn(url, { ...init, credentials: 'omit', redirect: 'error' });
+    } catch { throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' }); }
+    if (response.redirected || response.url && response.url !== url)
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    if (response.status >= 400) {
+      // Never echo an error payload containing payment evidence. Even 404 preserves the original.
+      const status = response.status;
+      const code = status === 409 ? (init.method === 'GET' ? 'COD_INCOMPLETE_DELIVERY' : 'IDEMPOTENCY_CONFLICT') : status === 403 ? 'AUTHORITY_REQUIRED'
+        : status === 401 ? 'SESSION_INVALID' : status === 503 ? 'SOURCE_UNAVAILABLE' : `HTTP_${status}`;
+      throw new CourierApiError({ status, code, fromHttpResponse: true });
+    }
+    try {
+      const cacheControl = response.headers.get('Cache-Control');
+      if (response.status !== 200 || cacheControl?.trim().toLowerCase() !== 'no-store') throw new Error();
+      const body: unknown = await response.json();
+      return { body, headers: { cacheControl, etag: response.headers.get('ETag') } };
+    } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+  }
+
+  async function codCommand(accessToken: string, lookup: CourierCodLookup, actor: string, station: string, recover: boolean) {
+    const { origin, requested, original } = lookup;
+    if (origin !== baseUrl || requested.facts.courierId !== actor || requested.facts.siteId !== station)
+      throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
+    let request: ReturnType<typeof originalCodRequest>;
+    try { request = originalCodRequest(lookup); }
+    catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+    const url = `${baseUrl}/api/v1/courier/delivery-assignments/${request.assignmentId}/shipments/${request.shipmentId}/cod${recover ? '/receipt' : ''}`;
+    const { body, headers } = await codResponse(url, {
+      method: 'POST', body: request.body,
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`, 'Cache-Control': 'no-store', ...request.headers },
+    });
+    try { return parseCourierCodReceipt(body, headers, requested, original, actor, station); }
+    catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+  }
 
   async function postJson<TResponse>(
     path: string,
@@ -767,40 +817,30 @@ export function createCourierNativeApiClient(config: {
         try { return parseCourierAcceptedPod(await response.json(),key,podId); } catch { throw new CourierApiError({status:502,code:'INVALID_RESPONSE'}); }
       } finally { body.fill(0); }
     },
-    recoverCourierCodReceipt: async (accessToken, lookup, actor, station) => {
-      const { origin, requested, original } = lookup;
-      if (origin !== baseUrl || requested.facts.courierId !== actor || requested.facts.siteId !== station)
+    getCourierCodDetail: async (accessToken, query, actor, station) => {
+      const { selected, release, details } = query;
+      if (query.origin !== baseUrl || actor !== release.load.courierId || station !== release.load.siteId)
         throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
-      let request: ReturnType<typeof originalCodRequest>;
-      try { request = originalCodRequest(lookup); }
-      catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
-      const url = `${baseUrl}/api/v1/courier/delivery-assignments/${request.assignmentId}/shipments/${request.shipmentId}/cod/receipt`;
-      let response: Response;
+      if (!validCompletionReference(selected) || !release.completed
+        || selected.assignmentId !== release.load.reference.assignmentId
+        || selected.assignmentVersion !== release.load.reference.assignmentVersion
+        || !release.load.items.some(({ binding }) => binding.shipmentId === selected.shipmentId && binding.parcelId === selected.parcelId))
+        throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const { assignmentId, assignmentVersion, shipmentId } = selected;
+      const url = `${baseUrl}/api/v1/courier/delivery-assignments/${assignmentId}/shipments/${shipmentId}/cod?assignmentVersion=${assignmentVersion}`;
+      const { body, headers } = await codResponse(url, {
+        method: 'GET', headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}`, 'Cache-Control': 'no-store' },
+      });
       try {
-        // Read only. The command helper would stringify the already serialized body and accept 201.
-        response = await fetchFn(url, {
-          method: 'POST', credentials: 'omit', redirect: 'error',
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json',
-            Authorization: `Bearer ${accessToken}`, 'Cache-Control': 'no-store',
-            'Idempotency-Key': request.headers['Idempotency-Key'], 'If-Match': request.headers['If-Match'] },
-          body: request.body,
-        });
-      } catch { throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' }); }
-      if (response.redirected || response.url && response.url !== url)
-        throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
-      if (response.status >= 400) {
-        // Never echo an error payload containing payment evidence. Even 404 preserves the original.
-        const status = response.status;
-        const code = status === 409 ? 'IDEMPOTENCY_CONFLICT' : status === 403 ? 'AUTHORITY_REQUIRED'
-          : status === 401 ? 'SESSION_INVALID' : status === 503 ? 'SOURCE_UNAVAILABLE' : `HTTP_${status}`;
-        throw new CourierApiError({ status, code, fromHttpResponse: true });
-      }
-      try {
-        const cacheControl = response.headers.get('Cache-Control');
-        if (response.status !== 200 || cacheControl?.trim().toLowerCase() !== 'no-store') throw new Error();
-        return parseCourierCodReceipt(await response.json(), { cacheControl }, requested, original, actor, station);
+        const parsed = parseCourierCodDetail(body, headers, release, actor, station, shipmentId, details);
+        if (parsed.pending.delivery.assignment.id !== assignmentId
+          || parsed.pending.delivery.assignment.version !== assignmentVersion
+          || !parsed.pending.terms.bookedParcelIds.includes(selected.parcelId)) throw new Error();
+        return { body, headers, state: parsed.state };
       } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     },
+    collectCourierCod: (token, lookup, actor, station) => codCommand(token, lookup, actor, station, false),
+    recoverCourierCodReceipt: (token, lookup, actor, station) => codCommand(token, lookup, actor, station, true),
     completeCourierDelivery: async (accessToken, reference, key, completionVersion, input) => {
       if (!validCompletionReference(reference) || !deliveryUuid(key) || completionVersion !== 1 || !input || Object.keys(input).length !== 2
         || !deliveryUuid(input.podId) || input.delivered !== true) throw new CourierApiError({status:400,code:'VALIDATION_FAILED'});
