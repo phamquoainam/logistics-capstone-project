@@ -734,6 +734,16 @@ chối 403 sau khi thu hồi quyền. SHA-256 log
 Nguồn quyền và khoản dùng fixture. Chưa nghiệm thu HTTPS hay Android.
 Chưa bật kiểm tra đề nghị hoặc gửi nộp quỹ trên Mobile.
 
+Cập nhật [Mobile e0e80bf0](https://github.com/phamquoainam/logistics-capstone-project/commit/e0e80bf088bc92c65efb609aaf68f40c6cfed9b4)
+sửa lỗi vẫn thấy khoản đã chọn hoặc nhận trang cũ khi phiên thay đổi
+dù Courier và trạm giữ nguyên. Hai ca này đều thất bại trước khi sửa.
+Khi nhận 401, app bỏ con trỏ cũ kể cả khi làm mới phiên thành công.
+Nếu phiên bị thu hồi, app xóa thông tin đăng nhập và danh sách trạm.
+Đã qua TypeScript, ESLint và 585/585 Jest trên 22 bộ, gồm bốn ca mới
+dùng trình quản lý phiên của app với phản hồi HTTP mô phỏng.
+[Bằng chứng PG18 của Hoàng và Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7814645334)
+thuộc lượt ghép riêng. Chưa nghiệm thu cùng lô trên Android.
+
 ### 7.25. Bộ chạy Android thu hộ độc lập
 
 18/12 · FIN-02 LOCAL/TEST · [Bàn giao APK 57](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7814432426).
