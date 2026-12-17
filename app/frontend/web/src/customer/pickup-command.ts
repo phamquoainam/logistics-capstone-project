@@ -6,6 +6,7 @@ import type { AssignmentAttempt, PickupReceipt, PickupStation } from './pickup-d
 type Command = { actor: string; station: PickupStation; attempt: AssignmentAttempt };
 type Result = { state: 'sending' | 'checking' | 'unknown' | 'absent' }
   | { state: 'rejected'; message: string }
+  | { state: 'locked' | 'rechecking'; receipt: PickupReceipt }
   | { state: 'confirmed'; receipt: PickupReceipt };
 type Progress = Command & Result;
 
@@ -34,6 +35,44 @@ export function usePickupCommand() {
 
 export function dismissPickupCommand(progress: Progress) {
   if (progress === active && (progress.state === 'confirmed' || progress.state === 'rejected')) update();
+}
+
+export function leavePickupDispatch() {
+  if (!active) return;
+  if (active.state === 'confirmed' || active.state === 'rechecking') {
+    // Replacement lookup needs the private reason, already discarded on confirmation.
+    update(active.receipt.assignmentVersion === 1 ? { ...active, state: 'locked' } : undefined);
+  } else if (active.state === 'sending' || active.state === 'checking' || active.state === 'absent') {
+    // Detach late responses and require a new lookup before any retry.
+    update({ ...active, state: 'unknown' });
+  }
+}
+
+export async function restorePickupReceipt(sites: readonly PickupStation[]) {
+  if (active?.state !== 'locked') return;
+  const { actor, station, attempt, receipt } = active;
+  if (operator() !== actor || !sites.some(s => s.id === station.id && s.code === station.code && s.version === station.version)) {
+    update();
+    return;
+  }
+  const check: Progress = { ...active, state: 'rechecking' };
+  update(check);
+  let message = 'Không thể xác minh lại biên nhận. Hãy kiểm tra lịch sử phân công trước khi tiếp tục.';
+  try {
+    // SITE_READ alone does not authorize the receipt. A confirmed write can never become retryable.
+    const fresh = await operationsClient.pickupDispatch.assignment(station, attempt, 'GET');
+    if (active !== check) return;
+    if (fresh.assignmentId === receipt.assignmentId && fresh.assignedAt === receipt.assignedAt
+      && fresh.assignmentVersion === receipt.assignmentVersion && fresh.parcelCount === receipt.parcelCount) {
+      update({ actor, station, attempt, state: 'confirmed', receipt: fresh });
+      return;
+    }
+  } catch (error) {
+    if (error instanceof CustomerApiError && (error.status === 401 || error.status === 403)) {
+      message = 'Không đủ quyền xác minh phân công tại trạm này.';
+    }
+  }
+  if (active === check) update({ actor, station, attempt, state: 'rejected', message });
 }
 
 export async function sendPickup(command: Command, method: 'POST' | 'GET', previous?: Progress) {

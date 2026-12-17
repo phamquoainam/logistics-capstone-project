@@ -12,7 +12,8 @@ const replacementEnabled = process.env.VITE_PICKUP_REASSIGNMENT === '1';
 async function prepare(page: Page) {
   const calls: URL[] = [];
   const state = { status: 200, extra: false, directory: 200, empty: false, lost: false, missing: false,
-    keys: [] as string[], reads: 0, assigned: false, changes: [] as string[], checks: [] as string[] };
+    keys: [] as string[], reads: 0, assigned: false, changes: [] as string[], checks: [] as string[],
+    denied: false, receiptId: other };
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
     const reply = (json: unknown, status = 200) => route.fulfill({ status, json });
@@ -67,11 +68,12 @@ async function prepare(page: Page) {
         expect(path).toBe(target + '/assignments/commands/' + state.keys[0]);
         expect(url.searchParams.get('courierId')).toBe(courier);
         expect(headers['idempotency-key']).toBeUndefined();
+        if (state.denied) return reply({ code: 'AUTHORITY_REQUIRED' }, 403);
         if (state.missing) return reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
       }
       state.assigned = true;
       return reply({ stationId: site, stationVersion: 1, requestId: id, requestVersion: 4, courierId: courier,
-        operationKey: state.keys[0], assignmentId: other, assignmentVersion: 1, parcelCount: 2, assignedAt: '2026-12-16T00:00:00Z' });
+        operationKey: state.keys[0], assignmentId: state.receiptId, assignmentVersion: 1, parcelCount: 2, assignedAt: '2026-12-16T00:00:00Z' });
     }
     if (path.endsWith('/pickup-requests')) {
       calls.push(url);
@@ -192,6 +194,62 @@ if (enabled) for (const width of [390,1280]) test('choose, confirm and recover t
   await expect(page.getByText(/Không có yêu cầu chờ/)).toBeVisible();
 });
 
+async function returnToDispatch(page: Page) {
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await expect(page.locator('.pd-choice')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+}
+
+if (enabled) for (const result of ['denied', 'missing', 'different', 'same']) test('receipt on return with SITE_READ and ' + result, async ({ page }) => {
+  const { state } = await prepare(page);
+  await page.getByRole('button', { name: /Phân công yêu cầu/ }).click();
+  await page.getByRole('radio', { name: /Nguyễn An/ }).check();
+  await page.getByRole('button', { name: 'Xác nhận phân công' }).click();
+  await expect(page.getByText(other)).toBeVisible();
+  state.denied = result === 'denied';
+  state.missing = result === 'missing';
+  if (result === 'different') state.receiptId = changedId;
+  await returnToDispatch(page);
+  if (result === 'same') {
+    await expect(page.getByText(other)).toBeVisible();
+  } else {
+    await expect(page.getByRole('alert')).toContainText(result === 'denied' ? 'quyền' : 'biên nhận');
+    await expect(page.getByText(other)).toHaveCount(0);
+    await expect(page.getByText(changedId)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Đổi nhân viên' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Gửi lại yêu cầu' })).toHaveCount(0);
+  }
+  expect(state.keys).toHaveLength(1);
+  expect(state.reads).toBe(1);
+});
+
+if (enabled) test('a late write response and a previous 404 cannot authorize a retry after leaving', async ({ page }) => {
+  const { state } = await prepare(page);
+  let resume!: () => void;
+  const gate = new Promise<void>(done => { resume = done; });
+  await page.route('**/assignments', async route => { await gate; await route.fallback(); });
+  await page.getByRole('button', { name: /Phân công yêu cầu/ }).click();
+  await page.getByRole('radio', { name: /Nguyễn An/ }).check();
+  try {
+    const sent = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/assignments'));
+    await page.getByRole('button', { name: 'Xác nhận phân công' }).click();
+    await sent;
+    await returnToDispatch(page);
+  } finally { resume(); }
+  await expect.poll(() => state.keys.length).toBe(1);
+  state.missing = true;
+  await page.getByRole('button', { name: 'Tra biên nhận' }).click();
+  await expect(page.getByRole('button', { name: 'Gửi lại yêu cầu' })).toBeVisible();
+  await returnToDispatch(page);
+  state.missing = false;
+  await expect(page.getByRole('button', { name: 'Tra biên nhận' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Gửi lại yêu cầu' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tra biên nhận' }).click();
+  await expect(page.getByText(other)).toBeVisible();
+  expect(state.keys).toHaveLength(1);
+  expect(state.reads).toBe(2);
+});
+
 if (enabled) for (const width of [390, 1280]) test('replacement requires a reason and recovers the exact new key at ' + width, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 860 });
   const { state } = await prepare(page);
@@ -233,6 +291,11 @@ if (enabled) for (const width of [390, 1280]) test('replacement requires a reaso
   expect(state.checks).toEqual([state.changes[0]]);
   expect(state.changes).toHaveLength(state.missing ? 2 : 1);
   expect(new Set(state.changes).size).toBe(1);
+  await returnToDispatch(page);
+  await expect(page.getByText(/Không có yêu cầu chờ/)).toBeVisible();
+  await expect(page.getByText(changedId)).toHaveCount(0);
+  expect(state.checks).toEqual([state.changes[0]]);
+  expect(state.reads).toBe(0);
 });
 
 if (enabled) test('empty schedule, revoked assignment permission and stale request never offer a write', async ({ page }) => {

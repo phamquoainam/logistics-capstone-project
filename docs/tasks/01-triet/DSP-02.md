@@ -132,6 +132,24 @@ Triết · 16/12 · PR144 · LOCAL/TEST SOURCE/TEST. PostgreSQL 18 cô lập tr�
 
 Đã tích hợp [guard của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7773207011) từ `8a2f77ad` và cập nhật danh sách test bắt buộc. Bản ghép đạt 328/328 ca Java ngoài PostgreSQL, gồm 24 ca kiến trúc và kiểm riêng danh sách và tổng số test 2/2. Còn kiểm qua HTTPS và APK trên cùng lô.
 
+### Kiểm quyền khi quay lại màn hình
+
+Triết · 17/12 · [PR #144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · LOCAL/TEST SOURCE/TEST.
+Khi rời màn hình, ứng dụng ẩn biên nhận và bỏ qua phản hồi đến muộn.
+Khi quay lại, quyền xem trạm chỉ cho tải danh sách trạm. Với lần phân công đầu,
+ứng dụng tra biên nhận bằng khóa gốc sau khi kiểm trạm và phiên bản. Chỉ hiển thị
+khi máy chủ xác nhận quyền và trả đúng biên nhận. Mất quyền, mất nguồn, 404 hoặc
+biên nhận khác đều không mở lại thao tác gửi đối với lệnh đã xác nhận.
+Biên nhận đổi người đã xác nhận không mở lại vì ứng dụng đã bỏ lý do riêng tư.
+Nếu lệnh chưa rõ kết quả, kể cả khi từng nhận 404 trước khi rời màn hình,
+phải tra lại trước khi cho gửi cùng khóa và nội dung.
+
+[Ca hồi quy Edge](../../../app/frontend/web/ui-unit-tests/pickup-dispatch.spec.ts) trên
+nền 8a2edcec tái hiện 4/4 lỗi trước sửa. Sau sửa, 16/16 ca đạt trên nhánh và
+trên bản ghép cô lập với develop 154456b9, thêm 19/19 ca kiểm client trên bản ghép.
+Các ca dùng dữ liệu thử được chặn tại trình duyệt. Còn kiểm thu hồi thật
+sau phân công khi tài khoản vẫn còn SITE_READ, đối chiếu DB và nghiệm thu cùng Android.
+
 ### Tra và đổi người từ biên nhận
 
 Triết · 16/12 · LOCAL/TEST SOURCE/TEST. [Màn hình Điều phối](../../../app/frontend/web/src/customer/StationPickupDispatch.tsx) cần cả `VITE_PICKUP_DISPATCH=1` và `VITE_PICKUP_REASSIGNMENT=1` để hiện nút đổi người. Từ biên nhận đang mở, kiểm lại danh sách người mới còn suất. GET couriers nhận thêm đúng cặp previousAssignmentId và previousAssignmentVersion. Loại người cũ, chặn khi đã quét, giữ nguyên giới hạn ID và tên hiển thị. Không lấy lại địa chỉ khi đã phân công.
