@@ -762,6 +762,32 @@ Hermes riêng đã kiểm. Chỉ PREPARED. APK này không gồm phần chọn c
 FIN-03. Còn lịch Android, kiểm CI và tài nguyên trước lượt Business
 hai kiện. Chưa có kết quả thu hộ, ảnh hay đối chiếu khách hàng cùng lô.
 
+### 7.26. Kiểm tra Android và lỗi kết nối nội bộ trên Windows
+
+18/12 · FIN-02 LOCAL/TEST · [Đóng lượt 59](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7815958257) · [Đối chứng Tomcat](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7816077076).
+
+Bản ghép TEST cục bộ `cf29026e1276eeb379f016d58f3015efbe020e22`
+dùng nền PR220 `1b31002da`. Đã kiểm 79/79 ca Java, 10/10 ca điều khiển,
+13/13 ca kiểm danh sách và 51 lớp hỗ trợ. Bản debug chạy qua Metro,
+đã đối chiếu SHA-256 APK cài trên Android và đọc được màn hình đăng nhập.
+Mã băm APK là
+`6630fee3acd7168c7df1b1e4677311fb9e36587688c434fffbd76996d70c9b2c`.
+
+PostgreSQL 18 đã chạy migration. Host Customer dừng trước Booking tại
+`UnixDomainSockets.connect0`. Chưa có Shipment, quyền thu hộ, POD
+hay giao dịch COD. Đã dừng PostgreSQL và các tiến trình của lượt thử,
+kiểm tra không còn cổng bị giữ, không còn khóa riêng TEST và giữ đủ
+43/43 volume gốc. ClamAV trả PONG, nhận mẫu sạch và phát hiện mẫu thử
+trực tiếp. Cần kiểm tra lại lỗi healthcheck của image trước lượt kế.
+
+Cùng máy và JDK 21.0.13, cấu hình mặc định lỗi 120/120 lần mở Selector
+và 120/120 lần mở Poller của Tomcat 11.0.24. Khi đặt riêng
+`-Djdk.net.unixdomain.tmpdir` vào thư mục ngắn giới hạn quyền, kết nối
+UNIX, 120/120 Selector và 120/120 Poller đều đạt. JVM con với cùng
+danh sách biến môi trường cho phép đạt thêm 120/120 Poller.
+Còn kiểm host thật, luồng Business hai kiện, Release, POD, thu đúng
+một lần, biên nhận, thu hồi quyền và đối chiếu cùng lô.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
