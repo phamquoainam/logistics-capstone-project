@@ -68,6 +68,34 @@ final class JdbcStationHandbackJournal {
                 locked -> locked.acknowledge(resource, shipment, orders));
     }
 
+    // V95.5 locks the operation key before the handback request. STATION_DETAIL takes
+    // the request lock, so take the same key lock first even for a lost response.
+    void lockScanKey(Object resource, OpsAccess actor, StationReceivingScope scope,
+                     UUID station, long stationVersion, UUID key) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
+                || resource != holder) throw unavailable();
+        var tx = new Physical(holder, holder.getConnection(), Thread.currentThread());
+        verify(tx);
+        actor.requireCurrent(resource);
+        var clerk = actor.accountId();
+        scope.require(StationReceivingScope.Operation.HANDBACK_CONFIRM, clerk, station, stationVersion);
+        jdbc.query("""
+                SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+                    'dispatch.station_command_receipt/v1:'||?::text||':'||?::text||':'||?::text,0))
+                """, (row, index) -> 0, clerk, station, key);
+        verify(tx);
+        actor.requireCurrent(resource);
+        if (!clerk.equals(actor.accountId())) throw unavailable();
+    }
+
+    Scan lookupScan(Object resource, OpsAccess actor, StationReceivingScope scope, Target target,
+                    UUID key, Binding binding, String digest) {
+        return run(resource, actor, scope, target, key, null, binding.shipmentId(), null, binding, digest, locked -> {
+            locked.requireCommitted();
+            return locked.scan(key);
+        });
+    }
+
     /** Queue reads retain the exact same private transaction guard as receipt recovery. */
     <T> T queue(Object resource, OpsAccess actor, StationReceivingScope scope, UUID station, boolean detail,
                 Map<String, Object> input, java.util.function.BiFunction<JsonNode, Runnable, T> projection) {
@@ -134,7 +162,7 @@ final class JdbcStationHandbackJournal {
                 command.put("confirmed", true);
                 command.put("scanIds", ids.stream().map(UUID::toString).sorted().toList());
             } else {
-                if (ids != null || digest == null || !facts.designation().shipmentId().equals(parcel.shipmentId()))
+                if (ids != null || digest == null || !command.get("shipment").equals(parcel.shipmentId()))
                     throw unavailable();
                 command.put("parcel", parcel.parcelId());
                 command.put("labelSha256", digest);
@@ -200,7 +228,7 @@ final class JdbcStationHandbackJournal {
             this.parcel = parcel;
             request = new Request(tx, target.clerk(), actor.sessionId(), actor.securityVersion(),
                     actor.requestId(), target.station(), parcel == null ? "STATION_RECEIPT" : "SCAN_RECEIPT",
-                    JSON.writeValueAsString(facts == null
+                    JSON.writeValueAsString(facts == null && parcel == null
                             ? Map.of("key", key, "command", command, "stored", true)
                             : Map.of("key", key, "command", command)));
         }

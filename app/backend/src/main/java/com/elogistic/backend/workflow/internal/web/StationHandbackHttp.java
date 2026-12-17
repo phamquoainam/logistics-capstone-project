@@ -10,7 +10,9 @@ import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.workflow.internal.LinehaulHandoverWorkflow;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -21,7 +23,7 @@ import org.springframework.web.bind.annotation.*;
 import static com.elogistic.backend.workflow.internal.web.CustomerProfileHttp.problem;
 import static com.elogistic.backend.workflow.internal.web.StationSortingHttp.*;
 
-/** BC-077. Only the two Station queue reads, behind the Operations browser guard. */
+/** BC-077. Station queue and read-only scan recovery behind the Operations browser guard. */
 @RestController
 @Profile("customer & identity & postgres & test & !production & !prod & !demo & !migration")
 @ConditionalOnProperty(name = "shipping.pilot.station-handback-enabled", havingValue = "true")
@@ -61,6 +63,26 @@ public final class StationHandbackHttp {
         });
     }
 
+    @PostMapping("/recovery")
+    public ResponseEntity<Map<String, UUID>> recover(@PathVariable String siteId,
+            HttpServletRequest request) {
+        return admitted(actor -> {
+            var key = uuid(single(request, "Idempotency-Key"));
+            try {
+                var input = body(request, Set.of("operation", "stationVersion", "confirmation", "shipment",
+                        "parcel", "label"), 1024);
+                var label = text(input.get("label"));
+                if (!"SCAN".equals(text(input.get("operation"))) || !label.matches("AP-P-[0-9a-f]{32}"))
+                    throw problem(400, "VALIDATION_FAILED");
+                var lookup = new ScanLookup(number(input.get("stationVersion")), uuid(text(input.get("confirmation"))),
+                        uuid(text(input.get("shipment"))), uuid(text(input.get("parcel"))), key, label);
+                return Map.of("scan", inbox.recoverScan(actor, uuid(siteId), lookup));
+            } catch (IOException unreadable) {
+                throw problem(400, "VALIDATION_FAILED");
+            }
+        });
+    }
+
     private static void query(HttpServletRequest request, Set<String> fields) {
         closed(request, fields);
         try {
@@ -94,7 +116,7 @@ public final class StationHandbackHttp {
                     throw switch (first) {
                         case "ERROR: SESSION_INVALID" -> problem(401, "SESSION_INVALID");
                         case "ERROR: AUTHORITY_REQUIRED" -> problem(403, "AUTHORITY_REQUIRED");
-                        case "ERROR: HANDBACK_CONFIRMATION_REQUIRED" -> problem(404, "RESOURCE_NOT_FOUND");
+                        case "ERROR: HANDBACK_CONFIRMATION_REQUIRED", "ERROR: HANDBACK_SCAN_MISMATCH", "ERROR: IDEMPOTENCY_CONFLICT" -> problem(404, "RESOURCE_NOT_FOUND");
                         case "ERROR: VALIDATION_FAILED" -> problem(400, "VALIDATION_FAILED");
                         default -> unavailable();
                     };

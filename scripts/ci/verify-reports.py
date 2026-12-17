@@ -1205,7 +1205,7 @@ REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
-    'handbackQueueRequiresExplicitTestFlagAndOnlyAdmitsTwoReads',
+    'handbackRequiresTestFlagAndOnlyAdmitsQueueAndRecovery',
 ]
 REQUIRED[BASE + 'dispatch.internal.StationHandbackConfigurationTests'] = [
     'noDefaultBeanAndNoFallbackWhenEitherOwnerIsMissing',
@@ -1215,6 +1215,7 @@ REQUIRED[BASE + 'workflow.internal.web.StationHandbackHttpTests'] = [
     'selectionRequiresPairedCanonicalCursorAndNoOtherInput',
     'selectionBindsCurrentOpsAndExpiresAccessOnReturn',
     'detailWireExposesOnlyClerkProjectionAndNeverCaches',
+    'scanRecoveryRequiresExactLocatorAndReturnsOnlyCommittedId',
     'lateRevocationAndMissingEvidenceNeverReturnSuccessfulEmptyPage',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [

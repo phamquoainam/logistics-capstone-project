@@ -68,8 +68,10 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
                     var result=staff.execute(encoded,requestId,c->Map.of("accountId",c.actor().accountId(),"displayName",c.actor().displayName(),"principalType","STAFF","purpose","OPERATIONS","environment",environment));
                     response.setStatus(200);response.setContentType("application/json;charset=UTF-8");response.getWriter().write(JSON.writeValueAsString(result));return;
                 }
-                boolean inbox = "TEST".equals(environment) && request.getMethod().equals("GET")
-                        && path.matches(SITE_PATH + "/handbacks(?:/" + PATH_UUID + ")?") && handbackReads.getAsBoolean();
+                boolean inbox = "TEST".equals(environment)
+                        && (request.getMethod().equals("GET") && path.matches(SITE_PATH + "/handbacks(?:/" + PATH_UUID + ")?")
+                            || request.getMethod().equals("POST") && path.matches(SITE_PATH + "/handbacks/recovery"))
+                        && handbackReads.getAsBoolean();
                 if(!inbox && !operationsOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
                 staff.execute(encoded,requestId,OperationalStaffAdmission.Context::actor);
                 var security=SecurityContextHolder.createEmptyContext();security.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(requests.current(),"",List.of()));SecurityContextHolder.setContext(security);

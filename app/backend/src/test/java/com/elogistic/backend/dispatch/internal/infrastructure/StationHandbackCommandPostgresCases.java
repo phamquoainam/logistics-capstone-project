@@ -191,6 +191,14 @@ public final class StationHandbackCommandPostgresCases {
         assertThrows(DataAccessException.class, () -> steps.scan(scanKey, one, two.barcode(), List.of()));
         var binding = new Binding(one.parcelId(), one.shipmentId());
         var digest = StationHandbackScans.digest(one.barcode());
+        class PendingLookup {
+            Object read(UUID operation, Binding selected, String label) {
+                return calls.execute((tx, actor, scope) -> inbox.recoverPendingScan(tx, actor, scope,
+                        target.station(), target.stationVersion(), target.confirmationId(), selected, operation, label));
+            }
+        }
+        var pending = new PendingLookup();
+        assertThrows(IllegalStateException.class, () -> pending.read(scanKey, binding, one.barcode()));
         // The NEW key is safe to submit only through the explicit command. Lookup must never create a scan.
         assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) ->
                 history.recoverScan(tx, actor, scope, target, scanKey, binding, digest, original, courier)));
@@ -205,6 +213,29 @@ public final class StationHandbackCommandPostgresCases {
         steps.detail(List.of());
         steps.courierStillHoldsBoth();
         var first = steps.scan(scanKey, one, one.barcode(), List.of());
+        steps.detail(List.of(first));
+        assertThrows(com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged.class,
+                () -> calls.execute((tx, actor, scope) -> inbox.recoverPendingScan(tx, actor, scope,
+                        target.station(), target.stationVersion() + 1, target.confirmationId(), binding, scanKey, one.barcode())));
+        assertThrows(DataAccessException.class, () -> calls.execute((tx, actor, scope) ->
+                inbox.recoverPendingScan(tx, actor, scope, target.station(), target.stationVersion(),
+                        UUID.randomUUID(), binding, scanKey, one.barcode())));
+        assertEquals(first.id(), pending.read(scanKey, binding, one.barcode()));
+        assertThrows(DataAccessException.class, () -> pending.read(UUID.randomUUID(), binding, one.barcode()));
+        assertThrows(DataAccessException.class, () -> pending.read(scanKey, binding, two.barcode()));
+        assertThrows(IllegalStateException.class, () -> pending.read(scanKey,
+                new Binding(two.parcelId(), two.shipmentId()), two.barcode()));
+        assertThrows(IllegalStateException.class, () -> pending.read(scanKey,
+                new Binding(one.parcelId(), UUID.randomUUID()), one.barcode()));
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) -> {
+            var saved = inbox.recoverPendingScan(tx, actor, scope, target.station(), target.stationVersion(),
+                    target.confirmationId(), binding, scanKey, one.barcode());
+            assertEquals(first.id(), saved);
+            enabled.set(false);
+            return saved;
+        }));
+        assertFalse(enabled.get());
+        enabled.set(true);
         steps.detail(List.of(first));
         afterFirstScan.accept(first.binding().parcelId());
         assertThrows(DataAccessException.class, () -> steps.recover(UUID.randomUUID(), first));
@@ -263,6 +294,7 @@ public final class StationHandbackCommandPostgresCases {
         var receipt = steps.confirm(key, scans, true, false);
         steps.pending(0);
         afterReceipt.run();
+        assertThrows(DataAccessException.class, () -> pending.read(scanKey, binding, one.barcode()));
         assertThrows(DataAccessException.class, () -> steps.detail(scans));
         verifyLookup(data, calls, orders, target, key, shipment, ids, receipt);
         assertEquals(receipt, steps.confirm(key, scans.reversed(), true, false));

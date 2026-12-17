@@ -10,6 +10,12 @@ public interface StationHandbackInbox {
     Page pending(OpsAccess actor, UUID station, Cursor cursor, int limit);
     Detail detail(OpsAccess actor, UUID station, UUID confirmation);
 
+    UUID recoverScan(OpsAccess actor, UUID station, ScanLookup lookup);
+
+    record ScanLookup(long stationVersion, UUID confirmation, UUID shipment, UUID parcel, UUID key, String label) {
+        @Override public String toString() { return "StationScanLookup[redacted]"; }
+    }
+
     record Cursor(UUID after, long stationVersion) {
         public Cursor {
             if (after == null || after.equals(new UUID(0, 0)) || stationVersion < 1) throw new IllegalArgumentException("VALIDATION_FAILED");

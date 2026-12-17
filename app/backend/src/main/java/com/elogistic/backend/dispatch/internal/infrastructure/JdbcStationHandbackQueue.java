@@ -4,6 +4,9 @@ import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
 import com.elogistic.backend.dispatch.api.StationHandbackInbox;
 import com.elogistic.backend.dispatch.api.StationHandbackInbox.*;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Target;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackScans;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
@@ -30,6 +33,11 @@ public final class JdbcStationHandbackQueue {
             public Page pending(OpsAccess actor, UUID station, Cursor cursor, int limit) {
                 return issuer.receive(actor, station, (tx, scope) -> JdbcStationHandbackQueue.this
                         .pending(tx, actor, scope, station, cursor, limit));
+            }
+            public UUID recoverScan(OpsAccess actor, UUID station, ScanLookup lookup) {
+                return issuer.receive(actor, station, (tx, scope) -> recoverPendingScan(tx, actor, scope,
+                        station, lookup.stationVersion(), lookup.confirmation(),
+                        new Binding(lookup.parcel(), lookup.shipment()), lookup.key(), lookup.label()));
             }
             public Detail detail(OpsAccess actor, UUID station, UUID confirmation) {
                 return issuer.receive(actor, station, (tx, scope) -> JdbcStationHandbackQueue.this
@@ -76,6 +84,30 @@ public final class JdbcStationHandbackQueue {
     }
 
     public Detail detail(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station, UUID confirmation) {
+        return withDetail(tx, actor, scope, station, confirmation, (view, request) -> view);
+    }
+
+    /** Only while pending. No client-supplied Orders revision or Courier proof. */
+    UUID recoverPendingScan(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station,
+            long stationVersion, UUID confirmation, Binding parcel, UUID key, String label) {
+        if (key == null || key.equals(new UUID(0, 0)) || stationVersion < 1 || parcel == null
+                || label == null || label.isBlank()) throw invalid();
+        journal.lockScanKey(tx, actor, scope, station, stationVersion, key);
+        return withDetail(tx, actor, scope, station, confirmation, (view, request) -> {
+            if (view.stationVersion() != stationVersion || !view.summary().shipment().equals(parcel.shipmentId()))
+                throw unavailable();
+            var scanned = view.parcels().stream().filter(p -> p.parcel().equals(parcel.parcelId()) && p.scan() != null)
+                    .findFirst().orElseThrow(JdbcStationHandbackQueue::unavailable);
+            var target = new Target(station, stationVersion, actor.accountId(), request, confirmation);
+            var saved = journal.lookupScan(tx, actor, scope, target, key, parcel, StationHandbackScans.digest(label));
+            if (!scanned.scan().equals(saved.id()) || !scanned.scannedAt().equals(saved.scannedAt()))
+                throw unavailable();
+            return saved.id();
+        });
+    }
+
+    private <T> T withDetail(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station,
+            UUID confirmation, java.util.function.BiFunction<Detail, Revision, T> work) {
         if (confirmation == null || confirmation.equals(new UUID(0, 0))) throw invalid();
         return journal.queue(tx, actor, scope, station, true, Map.of("confirmation", confirmation), (root, current) -> {
             var rows = root.get("items");
@@ -83,12 +115,17 @@ public final class JdbcStationHandbackQueue {
             var row = rows.get(0);
             exact(row, "confirmation", "request", "requestVersion", "shipment", "count", "confirmedAt", "parcels");
             if (!confirmation.equals(uuid(row, "confirmation"))) throw unavailable();
-            return verified(tx, station, version(root.get("stationVersion")), row, current, true);
+            var result = verified(tx, station, version(root.get("stationVersion")), row, current, true);
+            return work.apply(result, requestOf(row));
         });
     }
 
+    private static Revision requestOf(JsonNode row) {
+        return new Revision(uuid(row, "request"), version(row.get("requestVersion")));
+    }
+
     private Detail verified(Object tx, UUID station, long revision, JsonNode row, Runnable current, boolean detail) {
-        var request = new Revision(uuid(row, "request"), version(row.get("requestVersion")));
+        var request = requestOf(row);
         var summary = new Summary(uuid(row, "confirmation"), uuid(row, "shipment"),
                 Math.toIntExact(version(row.get("count"))), Instant.parse(row.get("confirmedAt").asString()));
         class Access implements HandbackRequestReads.Access {

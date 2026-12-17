@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class StationHandbackHttpTests {
     private final UUID site = UUID.randomUUID(), confirmation = UUID.randomUUID(), actor = UUID.randomUUID();
@@ -125,6 +126,47 @@ class StationHandbackHttpTests {
             assertFalse(response.getContentAsString().contains("hidden"));
             assertFalse(response.getContentAsString().contains("items"));
         }
+    }
+
+    @Test void scanRecoveryRequiresExactLocatorAndReturnsOnlyCommittedId() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(http).setControllerAdvice(new OnboardingHttpErrors()).build();
+        var key = UUID.randomUUID();
+        var shipment = UUID.randomUUID();
+        var parcel = UUID.randomUUID();
+        var label = "AP-P-" + parcel.toString().replace("-", "");
+        var scan = UUID.randomUUID();
+        var locator = new ScanLookup(4, confirmation, shipment, parcel, key, label);
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var body = json.writeValueAsString(Map.of("operation", "SCAN", "confirmation", confirmation,
+                "stationVersion", 4, "shipment", shipment, "parcel", parcel, "label", label));
+        String endpoint = path + "/recovery";
+        for (var malformed : List.of(body.replace("SCAN", "CONFIRM"), body + "{}",
+                body.replace("{", "{\"clerk\":1,"), body.replace("{", "{\"operation\":\"SCAN\","),
+                body.replace(label, "bad"), body + " ".repeat(1025))) {
+            var result = mvc.perform(post(endpoint).secure(true).contentType("application/json")
+                    .header("Idempotency-Key", key).content(malformed)).andReturn().getResponse();
+            assertEquals(400, result.getStatus());
+            assertFalse(result.getContentAsString().contains(label));
+        }
+        for (var rejected : List.of(post(endpoint), post(endpoint).header("Idempotency-Key", key, key),
+                post(endpoint).header("Idempotency-Key", key).param("request", request.toString()))) {
+            assertEquals(400, mvc.perform(rejected.secure(true).contentType("application/json")
+                    .content(body)).andReturn().getResponse().getStatus());
+        }
+        verifyNoInteractions(inbox);
+        assertFalse(locator.toString().contains(label));
+        when(inbox.recoverScan(any(), eq(site), eq(locator))).thenReturn(scan);
+        for (boolean expired : List.of(false, true)) {
+            ops.revoke = expired;
+            var result = mvc.perform(post(endpoint).secure(true).contentType("application/json")
+                    .header("Idempotency-Key", key).content(body)).andReturn().getResponse();
+            assertEquals(expired ? 401 : 200, result.getStatus());
+            assertEquals("no-store", result.getHeader("Cache-Control"));
+            if (expired) assertFalse(result.getContentAsString().contains(scan.toString()));
+            else assertEquals(json.valueToTree(Map.of("scan", scan.toString())), json.readTree(result.getContentAsString()));
+        }
+        verify(inbox, times(2)).recoverScan(any(), eq(site), eq(locator));
+        verifyNoMoreInteractions(inbox);
     }
 
     private static void invalid(Runnable call) {
