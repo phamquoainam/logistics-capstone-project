@@ -1,6 +1,8 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
+import com.elogistic.backend.dispatch.api.StationHandbackInbox;
+import com.elogistic.backend.dispatch.api.StationHandbackInbox.*;
 import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads;
@@ -14,20 +16,26 @@ import static com.elogistic.backend.dispatch.internal.infrastructure.JdbcStation
 
 /** Read-only BC-077 projection. No client-selected assignments or reusable custody proofs. */
 public final class JdbcStationHandbackQueue {
-    public record Cursor(UUID after, long stationVersion) {
-        public Cursor {
-            if (after == null || after.equals(new UUID(0, 0)) || stationVersion < 1) throw invalid();
-        }
+    /** Bound by the shared Station issuer. Never accept a scope or a grant from the Web. */
+    public interface Admission {
+        <T> T receive(OpsAccess actor, UUID station, Work<T> work);
     }
-    public record Summary(UUID confirmation, UUID shipment, int count, Instant confirmedAt) {}
-    public record Parcel(UUID parcel, UUID scan, Instant scannedAt) {}
-    public record Detail(long stationVersion, Summary summary, List<Parcel> parcels) {
-        public Detail { parcels = List.copyOf(parcels); }
-        @Override public String toString() { return "HandbackDetail[redacted]"; }
+    public interface Work<T> {
+        T apply(Object tx, StationReceivingScope scope);
     }
-    public record Page(long stationVersion, List<Summary> items, Cursor next) {
-        public Page { items = List.copyOf(items); }
-        @Override public String toString() { return "HandbackPage[redacted]"; }
+
+    public StationHandbackInbox bind(Admission issuer) {
+        Objects.requireNonNull(issuer);
+        return new StationHandbackInbox() {
+            public Page pending(OpsAccess actor, UUID station, Cursor cursor, int limit) {
+                return issuer.receive(actor, station, (tx, scope) -> JdbcStationHandbackQueue.this
+                        .pending(tx, actor, scope, station, cursor, limit));
+            }
+            public Detail detail(OpsAccess actor, UUID station, UUID confirmation) {
+                return issuer.receive(actor, station, (tx, scope) -> JdbcStationHandbackQueue.this
+                        .detail(tx, actor, scope, station, confirmation));
+            }
+        };
     }
 
     private final JdbcStationHandbackJournal journal;

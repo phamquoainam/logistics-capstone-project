@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
+import com.elogistic.backend.dispatch.api.StationHandbackInbox;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Reattempt;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Target;
@@ -69,7 +70,7 @@ public final class StationHandbackCommandPostgresCases {
                 });
             }
             void pending(int expected) {
-                var page = (JdbcStationHandbackQueue.Page) calls.execute((tx, actor, scope) ->
+                var page = (StationHandbackInbox.Page) calls.execute((tx, actor, scope) ->
                         inbox.pending(tx, actor, scope, target.station(), null, 20));
                 assertEquals(expected, page.items().size());
                 assertEquals(target.stationVersion(), page.stationVersion());
@@ -97,13 +98,13 @@ public final class StationHandbackCommandPostgresCases {
                 }
             }
             void detail(List<Scan> committed) {
-                var view = (JdbcStationHandbackQueue.Detail) calls.execute((tx, actor, scope) ->
+                var view = (StationHandbackInbox.Detail) calls.execute((tx, actor, scope) ->
                         inbox.detail(tx, actor, scope, target.station(), target.confirmationId()));
                 assertEquals(target.stationVersion(), view.stationVersion());
                 assertEquals(original.shipmentId(), view.summary().shipment());
                 assertEquals(2, view.parcels().size());
                 assertEquals(committed.stream().map(Scan::id).sorted().toList(), view.parcels().stream()
-                        .map(JdbcStationHandbackQueue.Parcel::scan).filter(java.util.Objects::nonNull).sorted().toList());
+                        .map(StationHandbackInbox.Parcel::scan).filter(java.util.Objects::nonNull).sorted().toList());
                 var rows = queue("STATION_DETAIL", Map.of("confirmation", target.confirmationId())).get("items");
                 assertEquals(1, rows.size());
                 assertEquals(7, rows.get(0).size());

@@ -832,7 +832,8 @@ for _anchor, _methods in BASELINE_PG_INSERTIONS:
 REQUIRED[IDENTITY_MIGRATION][0:0] = ['nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary']
 BASELINE_UNIT_REQUIRED = {
     BASE + 'identity.internal.ProductionOperationsConfigurationTests': [
-        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout'],
+        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout',
+        'handbackRequiresExplicitTestFlagBothEnvironmentsAndLiveProfile'],
     BASE + 'merchant.internal.infrastructure.MerchantViewCursorTests': [
         'cursorBindsCurrentActorRealmAuthorityQuerySourceSizeAndDeadline'],
     BASE + 'merchant.internal.infrastructure.OrganizationCasePolicyTests': [
@@ -1204,6 +1205,17 @@ REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
+    'handbackQueueRequiresExplicitTestFlagAndOnlyAdmitsTwoReads',
+]
+REQUIRED[BASE + 'dispatch.internal.StationHandbackConfigurationTests'] = [
+    'noDefaultBeanAndNoFallbackWhenEitherOwnerIsMissing',
+    'bothTestBindingsAndLiveSandboxAreRequired',
+]
+REQUIRED[BASE + 'workflow.internal.web.StationHandbackHttpTests'] = [
+    'selectionRequiresPairedCanonicalCursorAndNoOtherInput',
+    'selectionBindsCurrentOpsAndExpiresAccessOnReturn',
+    'detailWireExposesOnlyClerkProjectionAndNeverCaches',
+    'lateRevocationAndMissingEvidenceNeverReturnSuccessfulEmptyPage',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
     'unknownDuplicatePaginationAndBodyQueriesNeverReachOwner',

@@ -89,4 +89,36 @@ final class ProductionOperationalGuardTests {
         response=new MockHttpServletResponse();chain=new MockFilterChain();revoked.guard.doFilter(revoked.request("GET",BASE+"/transfers"),response,chain);
         assertEquals(401,response.getStatus());assertNull(chain.getRequest());assertThrows(IdentityCommandFailure.class,revoked.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
+
+    @Test void handbackQueueRequiresExplicitTestFlagAndOnlyAdmitsTwoReads() throws Exception {
+        var flag = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var f = new Fixture(true);
+        var path = BASE + "/handbacks";
+        for (String mode : List.of("TEST", "LOCAL")) {
+            var guard = new ProductionOperationalGuard(f.tokens, f.requests, f.staff,
+                    mock(ProductionAuthenticationHttp.class), mock(StaffInvitationActivation.class), f.browser,
+                    mock(IdentityRateLimiter.class), ORIGIN, mode, () -> true, flag::get);
+            for (boolean enabled : List.of(false, true, false)) {
+                flag.set(enabled);
+                for (var route : List.of(new String[]{"GET", path}, new String[]{"GET", path + "/" + TRIP},
+                        new String[]{"POST", path}, new String[]{"GET", path + "/" + TRIP + "/scans"},
+                        new String[]{"GET", path + "/unknown"}, new String[]{"GET", path + "/"},
+                        new String[]{"POST", path + "/" + TRIP + "/confirm"})) {
+                    var chain = new MockFilterChain();
+                    var response = new MockHttpServletResponse();
+                    guard.doFilter(f.request(route[0], route[1]), response, chain);
+                    boolean accepted = enabled && mode.equals("TEST") && route[0].equals("GET")
+                            && (route[1].equals(path) || route[1].equals(path + "/" + TRIP));
+                    assertEquals(accepted, chain.getRequest() != null, Arrays.toString(route));
+                    assertEquals(accepted ? 200 : 403, response.getStatus());
+                    assertEquals("no-store", response.getHeader("Cache-Control"));
+                    assertThrows(IdentityCommandFailure.class, f.requests::current);
+                    assertNull(SecurityContextHolder.getContext().getAuthentication());
+                }
+            }
+        }
+        var response = new MockHttpServletResponse();
+        f.guard.doFilter(f.request("GET", path), response, new MockFilterChain());
+        assertEquals(403, response.getStatus());
+    }
 }
