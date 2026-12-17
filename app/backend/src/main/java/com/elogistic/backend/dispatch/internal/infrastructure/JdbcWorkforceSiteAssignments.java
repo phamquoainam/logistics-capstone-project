@@ -21,7 +21,7 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
     private final boolean pickupReceiving;
     private final boolean pickupCollection;
     private final boolean codCollection;
-    private final boolean deliveryFailure;
+    private final Set<String> isolatedPermissions;
     private static final Set<String> LEGACY_SITE_PERMISSIONS = Set.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","LINEHAUL_TRIP_READ","TRANSFER_HANDOVER","LINEHAUL_HANDOVER","LINEHAUL_TRANSPORT","RECEIVING_READ","RECEIVING_CONFIRM","DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE","DELIVERY_LOAD_CONFIRM","DELIVERY_CONFIRM","LINEHAUL_INCIDENT_REPORT","TRANSFER_INCIDENT_READ","TRANSFER_INCIDENT_HANDLE","TRANSFER_REROUTE");
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -40,17 +40,22 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
     }
     public JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving, boolean pickupCollection,
                                         boolean codCollection) {
-        this(source, pickupReceiving, pickupCollection, codCollection, false);
+        this(source, pickupReceiving, pickupCollection, codCollection, Set.of());
     }
 
     /** No Spring flag or profile enables BC-074 grants. */
     public static JdbcWorkforceSiteAssignments forDeliveryFailure(DataSource source) {
-        return new JdbcWorkforceSiteAssignments(source, false, false, false, true);
+        return new JdbcWorkforceSiteAssignments(source, false, false, false, Set.of("DELIVERY_FAILURE_CONFIRM"));
+    }
+
+    public static JdbcWorkforceSiteAssignments forHandback(DataSource source) {
+        return new JdbcWorkforceSiteAssignments(source, false, false, false,
+                Set.of("DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM"));
     }
 
     private JdbcWorkforceSiteAssignments(DataSource source, boolean pickupReceiving, boolean pickupCollection,
-            boolean codCollection, boolean deliveryFailure) {
-        this.deliveryFailure = deliveryFailure;
+            boolean codCollection, Set<String> isolatedPermissions) {
+        this.isolatedPermissions = Set.copyOf(isolatedPermissions);
         this.codCollection = codCollection;
         this.pickupCollection = pickupCollection;
         this.source = Objects.requireNonNull(source);
@@ -67,7 +72,10 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
             case "PICKUP_ASSIGNMENT_READ", "PICKUP_ASSIGNMENT_WRITE" ->
                     pickupCollection && "OPERATIONS".equals(access.purpose());
             case "PICKUP_TASK_READ", "PICKUP_CONFIRM" -> pickupCollection && "COURIER".equals(access.purpose());
-            case "DELIVERY_FAILURE_CONFIRM" -> deliveryFailure && "COURIER".equals(access.purpose());
+            case "DELIVERY_FAILURE_CONFIRM" -> isolatedPermissions.contains(permission) && "COURIER".equals(access.purpose());
+            case "DELIVERY_HANDBACK_CONFIRM", "STATION_HANDBACK_READ", "STATION_HANDBACK_CONFIRM" ->
+                    isolatedPermissions.contains(permission) && "TEST".equals(access.environment())
+                    && ("DELIVERY_HANDBACK_CONFIRM".equals(permission) ? "COURIER" : "OPERATIONS").equals(access.purpose());
             default -> codCollection && WorkforceSiteAssignments.codPermission(permission)
                     && "COURIER".equals(access.purpose());
         };
@@ -137,7 +145,7 @@ public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignme
                 JOIN dispatch.carrier_site s ON s.id=a.site_id
                 JOIN dispatch.carrier_site_version v ON v.site_id=s.id CROSS JOIN observed
                 WHERE a.id=? AND a.account_id=? AND a.site_id=? AND a.permission=?
-                  AND (a.permission<>'DELIVERY_FAILURE_CONFIRM'
+                  AND (a.permission IN ('COD_COLLECTION_READ','COD_COLLECTION_CONFIRM')
                        OR (a.state='ACTIVE' AND a.version=1 AND a.effective_to>stamp))
                   AND isfinite(a.effective_from) AND isfinite(a.effective_to)
                   AND a.effective_from=? AND a.effective_to=?

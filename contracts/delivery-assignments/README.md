@@ -231,3 +231,25 @@ Chỉ chấp nhận owner_[a-f0-9]{32} là chủ DB thực. Tên DB vẫn dùng 
 cô lập có quy ước tên Task C, không chạy Testcontainers. Đã áp dụng, chạy
 lại không đổi, kiểm grant, replay, admission, revoke như trên và thu hồi hết.
 SHA256 log `5C2323C850B567150E440F7673400B72B03F08910E5C669129258F6FD70AA4E6`.
+
+### BC-077 · Cấp và thu hồi quyền nhận trả trong TEST
+
+Chỉ dùng khi thử giao lại hoặc nhận trả. Tạo một file duy nhất với
+`python contracts/delivery-assignments/failure-workforce.py --task-c --handback <output>`
+tại vị trí tạm đã mô tả ở trên trước V92. Không áp dụng chồng hai file.
+SHA256 `C8C92B5A855F59723A37B81939C33163AE32A9ED840516B7E56DD40785CBEA3B`.
+Hai biến thể BC-074 cũ giữ nguyên SHA256. Dùng hai factory `forHandback`
+riêng trong fixture. Cả hai vẫn tắt trong ứng dụng. Dùng `forDeliveryFailure`
+riêng cho cấp quyền báo thất bại. Một quyền không bao hàm quyền còn lại.
+
+Courier cần SITE_READ và DELIVERY_HANDBACK_CONFIRM. Ops cần SITE_READ và
+STATION_HANDBACK_READ, thêm STATION_HANDBACK_CONFIRM khi quét và chốt.
+Giữ nguyên Station hoạt động đúng khả năng nhận, thời hạn hữu hạn và xử lý
+thu hồi ngay cả khi trạm mất khả năng nhận.
+
+26 kiểm thử Java đạt. PostgreSQL 18 tạm với V91, bổ sung trên, V93/V94
+và bốn bảng private V95 đang phát triển. Đã kiểm cấp đúng vai trò, từ chối
+trạm sai, phát lại nguyên bản, từ chối cả ba quyền khi trạm mất khả năng
+nhận, thu hồi và phát lại thu hồi. Còn 0 quyền ACTIVE. Không kiểm chuyển
+custody hoặc tích hợp Mobile trong ca này. SHA256 log
+`BF0E72A62047375377EFE1593191A4A709383763805F48299ABDC97FB4B5180B`.

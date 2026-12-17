@@ -240,6 +240,19 @@ class PickupWorkforceGrantTests {
         assertEquals(WorkforceSiteAssignments.Code.VALIDATION_FAILED, failure.code());
     }
 
+    @Test void handbackIsTestOnlyAndRechecksPurposeOnReplay() throws SQLException {
+        var enabled=JdbcWorkforceCommands.forHandback(source,authority,protection);
+        var legacy=new JdbcWorkforceCommands(source,authority,protection,()->true,true,true,true);
+        for (var p : List.of("STATION_HANDBACK_READ","STATION_HANDBACK_CONFIRM","DELIVERY_HANDBACK_CONFIRM")) {
+            when(context.environment()).thenReturn("TEST");
+            rejectIdentity(legacy,p);
+            rejectIdentity(JdbcWorkforceCommands.forDeliveryFailure(source,authority,protection),p);
+            when(context.environment()).thenReturn("LOCAL");
+            rejectIdentity(enabled,p);
+            checkReplay(p,p.startsWith("STATION_") ? "OPERATIONS" : "COURIER",enabled);
+        }
+    }
+
     @Test void codReplayRechecksTheStationAtCommitWithoutReusingTheClosedAdmission() throws SQLException {
         checkStationRevision(false);
     }

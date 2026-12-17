@@ -38,7 +38,7 @@ END $bound$;
 """
 
 
-def build(*, task_c=False):
+def build(*, task_c=False, handback=False):
     sql = BASE.read_text(encoding="utf-8")
     if hashlib.sha256(sql.encode()).hexdigest() != DIGEST:
         raise ValueError("Review the changed V91 Workforce baseline first")
@@ -49,6 +49,18 @@ def build(*, task_c=False):
         raise ValueError("Unexpected Workforce permission lists")
     body = sql[sql.index("DO $owners$"):]
     body = body.replace(pair, pair + ",'DELIVERY_FAILURE_CONFIRM'")
+    if handback:
+        # Both Station permissions follow the same site and lifetime checks,
+        # but never the Courier-only purpose lists (intent, grant and replay).
+        courier = pair + ",'DELIVERY_FAILURE_CONFIRM'"
+        common = courier + ",'DELIVERY_HANDBACK_CONFIRM'"
+        ops = ",'STATION_HANDBACK_READ','STATION_HANDBACK_CONFIRM'"
+        rows = body.splitlines(keepends=True)
+        courier_only = ("CASE WHEN p_input->>'permission'", "sp.purpose='COURIER' AND p_input")
+        if sum(line.count(courier) for line in rows if any(k in line for k in courier_only)) != 3:
+            raise ValueError("Review the V91 purpose checks")
+        body = "".join(line.replace(courier, common if any(k in line for k in courier_only)
+                                    else common + ops) for line in rows)
     preflight = PREFLIGHT
     if task_c:
         # The Task C bootstrap uses an independent 32-hex role suffix.
@@ -64,9 +76,10 @@ def build(*, task_c=False):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    task_c = len(args) == 2 and args[0] == "--task-c"
-    if (not task_c and len(args) != 1) or args[-1].startswith("-"):
-        raise SystemExit("Expected [--task-c] <new isolated SQL output path>")
-    sql = build(task_c=task_c)
+    options = args[:-1]
+    if (not args or args[-1].startswith("-") or len(options) != len(set(options))
+            or set(options) - {"--task-c", "--handback"}):
+        raise SystemExit("Expected [--task-c] [--handback] <new isolated SQL output path>")
+    sql = build(task_c="--task-c" in options, handback="--handback" in options)
     with Path(args[-1]).open("xb") as output:
         output.write(sql.encode())
