@@ -788,6 +788,33 @@ danh sách biến môi trường cho phép đạt thêm 120/120 Poller.
 Còn kiểm host thật, luồng Business hai kiện, Release, POD, thu đúng
 một lần, biên nhận, thu hồi quyền và đối chiếu cùng lô.
 
+### 7.27. Lượt 61 và đối chứng tạo Station
+
+18/12 · FIN-02 LOCAL/TEST · [Cài APK](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7816462793) · [Đóng lượt](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7816622736) · [Đối chứng](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7816742620).
+
+Giữ bản ghép TEST riêng `cf29026e`. APK debug x86_64 cài trên Android
+có SHA-256
+`bb07136a31635dc13591abd6e5f370d4b10a4d28b251f8c632a2ef2d760db0b4`.
+Đã kiểm chữ ký, chứng thư mới, 51 lớp hỗ trợ, 2.892 tệp trong JAR
+và ba lần đọc màn hình đăng nhập qua Metro. ClamAV nhận mẫu sạch và
+phát hiện mẫu thử qua IPv4. Healthcheck của image qua localhost thất bại.
+
+PostgreSQL 18.6 đã chạy 39 + 50 migration đến V91. Tạo Station đầu
+tiên trả `SERVICE_UNAVAILABLE` tại `NetworkRegistryPostgresCases:309`
+trước host Customer. Chưa kiểm được bản sửa socket trong luồng đầy đủ.
+Không phát sinh Booking, quyền thu hộ, POD hay thu tiền. Đã xác minh
+đóng phiên, PostgreSQL, scanner và Android, không còn khóa riêng,
+cổng hay tiến trình giữ lại. AVD gốc và 43/43 volume còn nguyên.
+
+Hai ca PostgreSQL độc lập cùng fixture tạo Station trong 476 ms và
+473 ms, đọc lại đúng biên nhận. Ca thứ hai giữ khóa giao dịch để
+kiểm tra timeout, thu được `55P03` và `SERVICE_UNAVAILABLE`.
+Mốc hiệu lực đã qua trả `23514` và `VALIDATION_FAILED`. Sau khi nhả
+khóa, Hub hợp lệ tạo thành công. Cả hai cụm đều đã dừng.
+Lượt 61 không lưu SQLSTATE của lệnh lỗi nên chưa kết luận nguyên nhân.
+Còn kiểm luồng Business hai kiện trên thiết bị, biên nhận, thu hồi
+quyền và đối chiếu cùng Shipment.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
