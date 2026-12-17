@@ -42,13 +42,14 @@ const actions: CashierCountActions = {
   },
 };
 const shift: CashierScope = {
-  state: scenario === 'journal-assigned' || scenario?.startsWith('journal-open-') ? 'ASSIGNED' : scenario === 'journal-closed' ? 'CLOSED' : 'OPEN',
+  state: scenario === 'journal-assigned' || scenario?.startsWith('journal-open-') ? 'ASSIGNED' : scenario?.startsWith('journal-closed') ? 'CLOSED' : 'OPEN',
   desk: { stationId: desk.stationId, shift: { id: desk.shiftId, version: desk.shiftVersion },
     assignment: { id: desk.shiftAssignmentId, version: desk.shiftAssignmentVersion },
     start: '2026-12-17T01:00:00Z', end: '2026-12-17T09:00:00Z' },
   stationName: desk.stationName, environment: 'TEST', timeZone: 'Asia/Ho_Chi_Minh', sessionVersion: 'first',
   cashierId: desk.cashierId, canCount: scenario !== 'journal-read',
 };
+const closedDesk = { ...shift.desk, shift: { ...shift.desk.shift, version: shift.desk.shift.version + 1 } };
 const pending: JournalRequest = {
   requestId: desk.requestId, recordedAt: '2026-12-17T02:10:00Z', courierId: desk.courierId,
   collections: 2, dueVnd: 225001, declaredVnd: 225001, count: null,
@@ -88,6 +89,12 @@ const journal: CashierJournalSource = {
     },
   } : undefined,
   actions,
+  history: scenario === 'journal-closed-missing' ? undefined : async query => {
+    document.body.dataset.history = 'yes';
+    if (scenario === 'journal-closed-offline') throw Error('OFFLINE');
+    return { desk: scenario === 'journal-closed-stale' ? shift.desk : closedDesk,
+      requests: query.filter === 'PENDING' ? [pending] : [pending, recorded], nextAfter: null };
+  },
   async list(query) {
     document.body.dataset.listed = 'yes';
     if (scenario === 'journal-stale') return { desk: { ...shift.desk, stationId: id(12) }, requests: [pending], nextAfter: null };
@@ -107,7 +114,8 @@ function Fixture() {
   const [retry, setRetry] = useState(false);
   return <div className="iw-app"><div className="iw-content"><main className="iw-main">
     {scenario?.startsWith('journal') ? <CashierJournal
-      scope={scenario === 'journal-close' && version === 3 ? { ...shift, state: 'CLOSED', canCount: false } : shift}
+      scope={shift.state === 'CLOSED' || (scenario === 'journal-close' && version === 3)
+        ? { ...shift, desk: closedDesk, state: 'CLOSED', canCount: version !== 3 } : shift}
       source={scenario === 'journal-open-rotate' && version === 3 && journal.opening
         ? { ...journal, opening: { ...journal.opening, originalKey: id(32) } } : journal} />
       : <CashierCountSheet view={scenario === 'offline' && !retry

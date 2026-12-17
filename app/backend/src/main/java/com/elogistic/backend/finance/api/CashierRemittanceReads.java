@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Internal read model for one currently assigned desk. Never a close summary or a write permit. */
+/** Internal read model for one authorized desk. Never a close summary or a write permit. */
 public interface CashierRemittanceReads {
     enum Filter { ALL, PENDING, MATCHED, DISCREPANCY }
 
@@ -35,6 +35,10 @@ public interface CashierRemittanceReads {
 
     /** Resolve from the authorized actor and Station. A missing or ambiguous open shift is unavailable. */
     Desk current(RemittanceAccess access, UUID cashier, UUID station);
+
+    /** Exact closing revision from the receipt. A current desk is never a fallback. */
+    Page history(RemittanceAccess access, UUID cashier, Desk closed, Optional<UUID> courier,
+                 Filter filter, Optional<UUID> after, int limit);
 
     /** Start with an empty cursor. A changed shift, assignment or invalid cursor requires a fresh read. */
     Page list(RemittanceAccess access, UUID cashier, Desk desk, Optional<UUID> courier,

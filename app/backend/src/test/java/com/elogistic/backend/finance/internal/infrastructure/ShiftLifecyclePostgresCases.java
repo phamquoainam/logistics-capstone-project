@@ -1,5 +1,11 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.CashierRemittanceReads;
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary;
+import java.util.Map;
+import java.util.Optional;
 import com.elogistic.backend.finance.api.CashierShiftAccess;
 import com.elogistic.backend.finance.api.CashierShiftAccess.Action;
 import com.elogistic.backend.finance.api.RemittanceAccess;
@@ -287,5 +293,28 @@ public final class ShiftLifecyclePostgresCases {
                         current.shift(), current.assignment(), "STAFF_CHANGE")));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
                 Integer.class, request));
+        var scope = new CashierCountReview.Scope(new Reference(request, 1), current.shift(), current.assignment(),
+                site, courier);
+        var summary = CashierShiftSummary.prepare(current,
+                List.of(new CashierCountReview.Outstanding(scope, original, 0, 125000)),
+                List.of(new CashierShiftSummary.Item(scope, collection,
+                        new CashierShiftSummary.Counted(new Reference(count, 1), cashier, 125000, 125000, Optional.empty()))));
+        var closure = new JdbcRemittanceClosures(source, "TEST", shifts.openings());
+        var closed = tx.execute(s -> closure.close(access, null, cashier, randomUUID(), summary, Map.of()));
+        var desk = new CashierRemittanceReads.Desk(site, closed, current.assignment(), current.start(), current.end());
+        var historical = new JdbcCashierRemittanceReads(source, "TEST");
+        var read = new TransactionTemplate(new DataSourceTransactionManager(source));
+        read.setReadOnly(true);
+        RemittanceAccess reader = (resource, audience, actor, station, permission) -> {
+            assertEquals(RemittanceAccess.Permission.COD_CASHIER_READ, permission);
+            assertEquals(RemittanceAccess.Audience.FINANCE, audience);
+            assertSame(TransactionSynchronizationManager.getResource(source), resource);
+        };
+        var result = read.execute(s -> historical.history(reader, cashier, desk, Optional.empty(),
+                CashierRemittanceReads.Filter.MATCHED, Optional.empty(), 10));
+        assertEquals(desk, result.desk());
+        assertEquals(count, result.requests().getFirst().count().orElseThrow().receiptId());
+        assertThrows(IllegalStateException.class, () -> read.execute(s -> historical.history(reader, manager, desk,
+                Optional.empty(), CashierRemittanceReads.Filter.ALL, Optional.empty(), 10)));
     }
 }

@@ -10,6 +10,7 @@ import './finance-charges.css';
 type Failure = 'denied' | 'expired' | 'unavailable';
 export type CashierJournalSource = Readonly<{
   list: (query: JournalQuery) => Promise<JournalPage | Failure>;
+  history?: (query: JournalQuery) => Promise<JournalPage | Failure>;
   pending: (id: string) => Promise<CashDesk | Failure>;
   actions: CashierCountActions;
   opening?: Opening;
@@ -48,7 +49,9 @@ function Journal({ scope, source }: Props) {
           const detail = await source.pending(selected.requestId);
           if (current) setData(typeof detail === 'string' || matchesPending(scope, selected, detail) ? detail : 'unavailable');
         } else {
-          const page = await source.list(query);
+          const page = scope.state === 'CLOSED'
+            ? await source.history?.(query) ?? 'unavailable'
+            : await source.list(query);
           if (current) setData(typeof page === 'string' || matchesPage(scope, page, query) ? page : 'unavailable');
         }
       } catch {
@@ -70,7 +73,9 @@ function Journal({ scope, source }: Props) {
   }
   if (data === 'denied' || data === 'expired') return <CashierCountSheet view={{ status: data }} />;
   if (typeof data === 'string') return <div>
-    <p role="alert">Không thể xác minh đề nghị trong ca này. Kiểm tra lại danh sách trước khi đếm.</p>
+    <p role="alert">{scope.state === 'CLOSED'
+      ? 'Chưa xác minh được lịch sử ca đã đóng. Hãy tải lại để đối chiếu biên nhận.'
+      : 'Không thể xác minh đề nghị trong ca này. Kiểm tra lại danh sách trước khi đếm.'}</p>
     <button className="ap-secondary" onClick={() => show({ ...query, after: null }, [])}>Tải lại danh sách</button>
   </div>;
   if (data && 'lines' in data) return <CashierCountSheet

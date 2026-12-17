@@ -451,6 +451,30 @@ public final class RemittancePostingPostgresCases {
                     close.close(grants, witnessed, cashier, closeKey, mismatched, proofs)));
         }
         assertEquals(new Reference(shift, 2), closed);
+        var closedDesk = new CashierRemittanceReads.Desk(station, closed, assigned, current.start(), current.end());
+        var history = new JdbcCashierRemittanceReads(source, "TEST");
+        readTx.executeWithoutResult(s -> {
+            var prior = history.history(grants, cashier, closedDesk, noId, all, noId, 1);
+            assertEquals(closedDesk, prior.desk());
+            assertEquals(next, prior.requests().getFirst().requestId());
+            assertTrue(prior.requests().getFirst().count().isEmpty());
+            var older = history.history(grants, cashier, closedDesk, noId, all, prior.nextAfter(), 1);
+            assertEquals(receipt, older.requests().getFirst().count().orElseThrow().receiptId());
+            assertEquals(older, history.history(grants, cashier, closedDesk, Optional.of(courier), discrepancies, noId, 10));
+        });
+        for (var wrong : List.of(currentDesk,
+                new CashierRemittanceReads.Desk(station, closed, new Reference(desk, 2), current.start(), current.end()),
+                new CashierRemittanceReads.Desk(station, closed, assigned, current.start(), current.end().plusNanos(1000)))) {
+            assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
+                    history.history(grants, cashier, wrong, noId, all, noId, 10)));
+        }
+        assertThrows(SecurityException.class, () -> readTx.execute(s ->
+                history.history(grants, courier, closedDesk, noId, all, noId, 10)));
+        assertThrows(SecurityException.class, () -> readTx.executeWithoutResult(s -> {
+            assertNotNull(history.history(grants, cashier, closedDesk, noId, all, noId, 10));
+            denied.set(true);
+        }));
+        denied.set(false);
         assertEquals(historical, readTx.execute(s -> originals.history(grants, key, selection, amounts)));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s -> queries.current(grants, cashier, station)));
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->

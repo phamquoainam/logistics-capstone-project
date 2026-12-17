@@ -112,21 +112,62 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
 
     @Override public Page list(RemittanceAccess access, UUID cashier, Desk desk, Optional<UUID> courier,
                                Filter filter, Optional<UUID> after, int limit) {
+        return read(access, cashier, desk, courier, filter, after, limit, false);
+    }
+
+    @Override public Page history(RemittanceAccess access, UUID cashier, Desk closed, Optional<UUID> courier,
+                                  Filter filter, Optional<UUID> after, int limit) {
+        return read(access, cashier, closed, courier, filter, after, limit, true);
+    }
+
+    // V96 and V96.1 preserve both revisions. The journal belongs to the predecessor,
+    // while the caller must present the exact, immutable closing receipt revision.
+    private long historicalVersion(RemittanceAccess access, UUID cashier, Desk closed, CodTransaction tx) {
+        Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, closed.stationId());
+        tx.requireCurrent();
+        if (closed.shift() == null || closed.assignment() == null) throw unavailable();
+        var revisions = jdbc.query("""
+                SELECT s.revision,c.starts_at,c.ends_at
+                  FROM finance.cod_cashier_shift_revision c
+                  JOIN finance.cod_cashier_shift_revision s
+                    ON s.shift_id=c.shift_id AND s.revision=c.revision-1 AND NOT s.closed
+                   AND (s.environment,s.station_id,s.cashier_id,s.assignment_id,s.assignment_version,s.starts_at,s.ends_at)
+                     = (c.environment,c.station_id,c.cashier_id,c.assignment_id,c.assignment_version,c.starts_at,c.ends_at)
+                 WHERE c.environment=? AND c.station_id=? AND c.cashier_id=? AND c.actor_id=c.cashier_id
+                   AND c.shift_id=? AND c.revision=? AND c.closed AND c.assignment_id=? AND c.assignment_version=?
+                """, (rs, n) -> {
+            if (!rs.getTimestamp(2).toInstant().equals(closed.start())
+                    || !rs.getTimestamp(3).toInstant().equals(closed.end())) throw unavailable();
+            return rs.getLong(1);
+        }, environment, closed.stationId(), cashier, closed.shift().id(), closed.shift().version(),
+                closed.assignment().id(), closed.assignment().version());
+        if (revisions.size() != 1) throw unavailable();
+        return revisions.getFirst();
+    }
+
+    private Page read(RemittanceAccess access, UUID cashier, Desk desk, Optional<UUID> courier,
+                      Filter filter, Optional<UUID> after, int limit, boolean history) {
         var tx = new CodTransaction(source, false);
         var holder = tx.requireCurrent();
         try {
             if (desk == null || courier == null || after == null || filter == null || limit < 1 || limit > 100
                     || courier.filter(new UUID(0, 0)::equals).isPresent()) throw unavailable();
-            var actual = shifts.forJournal(access, cashier, desk.stationId(), desk.shift(), desk.assignment());
-            if (!desk(actual).equals(desk)) throw unavailable();
-            var result = rows(desk, courier.orElse(null), filter, after.orElse(null), limit);
+            long version;
+            if (history) {
+                version = historicalVersion(access, cashier, desk, tx);
+            } else {
+                var actual = shifts.forJournal(access, cashier, desk.stationId(), desk.shift(), desk.assignment());
+                if (!desk(actual).equals(desk)) throw unavailable();
+                version = actual.shift().version();
+            }
+            var result = rows(desk, version, courier.orElse(null), filter, after.orElse(null), limit);
             Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, desk.stationId());
             tx.requireCurrent();
-            // The shared shift lock blocks other transactions. Also reject our own later writes.
+            // Open shifts are locked, closed revisions are immutable. Also reject our own later writes.
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {
                     tx.requireCurrent();
-                    if (!result.equals(rows(desk, courier.orElse(null), filter, after.orElse(null), limit)))
+                    if (!result.equals(rows(desk, version, courier.orElse(null), filter, after.orElse(null), limit)))
                         throw unavailable();
                 }
             });
@@ -137,7 +178,7 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
         }
     }
 
-    private Page rows(Desk desk, UUID courier, Filter filter, UUID after, int limit) {
+    private Page rows(Desk desk, long version, UUID courier, Filter filter, UUID after, int limit) {
         // Include the cursor itself to prove it still belongs to this desk and result set.
         var rows = jdbc.query("""
                 WITH selected AS (
@@ -166,7 +207,7 @@ public final class JdbcCashierRemittanceReads implements CashierRemittanceReads 
                   LEFT JOIN finance.cod_count_item k ON (k.request_id,k.collection_id)=(i.request_id,i.collection_id)
                  GROUP BY s.id,s.recorded_at,s.courier_id,s.item_count,s.receipt,s.counted_at
                  ORDER BY s.recorded_at DESC,s.id DESC
-                """, (rs, n) -> request(rs), environment, desk.shift().id(), desk.shift().version(),
+                """, (rs, n) -> request(rs), environment, desk.shift().id(), version,
                 courier, courier, after, after, filter.name(), filter.name(), limit + (after == null ? 1 : 2));
         if (after != null) {
             if (rows.isEmpty() || !rows.getFirst().requestId().equals(after)) throw unavailable();

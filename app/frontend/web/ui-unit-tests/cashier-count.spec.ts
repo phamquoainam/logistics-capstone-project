@@ -189,10 +189,23 @@ test('Ca chưa mở không đọc sổ hoặc cho đếm dù có quyền', async
 
 test('Ca đã đóng chỉ đọc lịch sử, kể cả khi quyền đếm còn hiệu lực', async ({ page }) => {
   await openSheet(page, 'journal-closed');
+  await expect(page.locator('body')).toHaveAttribute('data-history', 'yes');
+  await expect(page.locator('body')).not.toHaveAttribute('data-listed', 'yes');
   await expect(page.getByText(/Ca đã đóng/)).toBeVisible();
   await expect(page.locator('.cc-mismatch')).toContainText('Thừa 9.000');
   await expect(page.getByRole('button', { name: 'Kiểm đếm' })).toHaveCount(0);
 });
+
+for (const problem of ['missing', 'stale', 'offline']) {
+  test(`Lịch sử ca đóng không chuyển sang sổ đang mở khi lỗi ${problem}`, async ({ page }) => {
+    await openSheet(page, `journal-closed-${problem}`);
+    await expect(page.getByRole('alert')).toContainText('Chưa xác minh được lịch sử');
+    await page.getByRole('button', { name: 'Tải lại danh sách' }).click();
+    await expect(page.getByRole('alert')).toContainText('Chưa xác minh được lịch sử');
+    await expect(page.locator('body')).not.toHaveAttribute('data-listed', 'yes');
+    await expect(page.getByRole('table')).toHaveCount(0);
+  });
+}
 
 test('Rút phiếu chưa gửi khi nhận trạng thái ca đã đóng', async ({ page }) => {
   await openSheet(page, 'journal-close');
