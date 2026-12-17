@@ -183,6 +183,12 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
 
+### Đối chiếu trạm và giao hoàn
+
+Khi Orders yêu cầu trả trạm, gọi [HandbackStations.with](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/HandbackStations.java) trong giao dịch đã kiểm quyền, trước khi khóa người giữ. Triết cung cấp `Assignments` từ phân công hiệu lực và chứng cứ từng kiện theo [BC-077](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7794756610). Trong callback, chuyển proof cho Orders để chỉ định trạm. [JdbcHandbackStations](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcHandbackStations.java) kiểm cùng Station và phiên bản, trạng thái hoạt động, SITE_READ và LINEHAUL_RECEIVING tại thời điểm kiểm và trước commit. Mỗi bên giữ kiểm tra riêng đến commit. Không lấy trạm từ lần xuất hoặc từ client.
+
+[ReturnHandoverReview](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/ReturnHandoverReview.java) chỉ dùng sau quyết định hoàn thật theo [T14](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7794607155). Đối chiếu Booking, điểm gốc, người nhận, tập kiện, hai nguồn bằng chứng giữ kiện và từng điều kiện chặn. Thiếu nguồn thì dừng. Bước này không chuyển custody, đóng Return, cộng tồn WMS hoặc thay biên nhận.
+
 ## 12. Common gotchas
 
 > [!TIP]
