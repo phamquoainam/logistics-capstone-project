@@ -1,13 +1,32 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
-import com.elogistic.backend.finance.api.CourierCodCollections.*;
+import com.elogistic.backend.finance.api.CourierCodCollections.CashAcknowledgement;
+import com.elogistic.backend.finance.api.CourierCodCollections.Confirmation;
+import com.elogistic.backend.finance.api.CourierCodCollections.Delivery;
+import com.elogistic.backend.finance.api.CourierCodCollections.Evidence;
+import com.elogistic.backend.finance.api.CourierCodCollections.Money;
+import com.elogistic.backend.finance.api.CourierCodCollections.ParcelPod;
+import com.elogistic.backend.finance.api.CourierCodCollections.Recorded;
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.api.CourierCodCollections.ReleasedParcel;
+import com.elogistic.backend.finance.api.CourierCodCollections.Terms;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.NoteCount;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Due;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Selection;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Outstanding;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Scope;
+import com.elogistic.backend.finance.internal.domain.CashierShift;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Counted;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Holder;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Item;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Pending;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -29,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class RemittancePostingPostgresCases {
     private RemittancePostingPostgresCases() {}
 
-    public static void verify(DataSource source, UUID courier, UUID station, UUID x, UUID y, String open) {
+    public static void verify(DataSource source, UUID courier, UUID station, UUID x, UUID y, UUID z, String open) {
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         var jdbc = new JdbcTemplate(source);
         var cashier = randomUUID();
@@ -40,7 +59,7 @@ public final class RemittancePostingPostgresCases {
         var denied = new AtomicBoolean();
         var readOnly = new AtomicBoolean();
         assertEquals(1, jdbc.update(open, shift, station, cashier, desk));
-        var records = Map.of(x, read(jdbc, x, courier), y, read(jdbc, y, courier));
+        var records = Map.of(x, read(jdbc, x, courier), y, read(jdbc, y, courier), z, read(jdbc, z, courier));
         JdbcRemittancePostings.CollectionProof issued = (resource, owner, id) -> {
             assertSame(resource, TransactionSynchronizationManager.getResource(source));
             assertEquals(courier, owner);
@@ -131,6 +150,82 @@ public final class RemittancePostingPostgresCases {
                     ((collection_id=? AND accepted_vnd=91001 AND outstanding_vnd=9000 AND excess_vnd=0)
                     OR (collection_id=? AND accepted_vnd=125000 AND outstanding_vnd=0 AND excess_vnd=9000))
                 """, Integer.class, request, x, y));
+        var close = new JdbcRemittanceClosures(source, "TEST");
+        var closeKey = randomUUID();
+        var assigned = new Reference(desk, 1);
+        var originalShift = new Reference(shift, 1);
+        var current = jdbc.queryForObject("""
+                SELECT starts_at,ends_at FROM finance.cod_cashier_shift_revision WHERE shift_id=? AND revision=1
+                """, (rs, n) -> new CashierShift(originalShift, assigned, station, cashier,
+                rs.getTimestamp(1).toInstant(), rs.getTimestamp(2).toInstant(), true), shift);
+        var requestScope = new Scope(new Reference(request, 1), originalShift, assigned, station, courier);
+        var original = new ArrayList<Outstanding>();
+        var journal = new ArrayList<Item>();
+        for (var due : selection.items()) {
+            original.add(new Outstanding(requestScope, records.get(due.collectionId()), 0, due.dueVnd()));
+            var count = jdbc.queryForObject("""
+                    SELECT counted_vnd,accepted_vnd,discrepancy_id FROM finance.cod_count_item
+                    WHERE request_id=? AND collection_id=?
+                    """, (rs, n) -> new Counted(new Reference(receipt, 1), cashier, rs.getLong(1), rs.getLong(2),
+                        Optional.of(new Reference(rs.getObject(3, UUID.class), 1))), request, due.collectionId());
+            journal.add(new Item(requestScope, due.collectionId(), count));
+        }
+        var stale = CashierShiftSummary.prepare(current, original, journal);
+        var pending = new Selection(courier, station, shift, 1, desk, 1, List.of(new Due(z, 4, 5000)));
+        var next = tx.execute(s -> writes.submit(grants, issued, courier, randomUUID(), pending,
+                List.of(new Declaration(z, 5000))));
+        var nextScope = new Scope(new Reference(next, 1), originalShift, assigned, station, courier);
+        original.add(new Outstanding(nextScope, records.get(z), 0, 5000));
+        journal.add(new Item(nextScope, z, new Pending(Holder.COURIER)));
+        var summary = CashierShiftSummary.prepare(current, original, journal);
+        var possessionId = randomUUID();
+        var proofs = Map.of(z, possessionId);
+        JdbcRemittanceClosures.Possession witnessed = (resource, checkedShift, line, proof) -> {
+            assertSame(resource, TransactionSynchronizationManager.getResource(source));
+            if (!current.equals(checkedShift) || !line.item().scope().equals(nextScope)
+                    || !line.item().collectionId().equals(z) || !possessionId.equals(proof)) throw new SecurityException();
+        };
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                close.close(grants, witnessed, cashier, closeKey, stale, Map.of())));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                close.close(grants, null, cashier, closeKey, summary, proofs)));
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                close.close(grants, witnessed, cashier, closeKey, summary, Map.of(z, randomUUID()))));
+        assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
+            assertNotNull(close.close(grants, witnessed, cashier, closeKey, summary, proofs));
+            denied.set(true);
+        }));
+        denied.set(false);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_shift_close_item WHERE shift_id=?",
+                Integer.class, shift));
+        var closed = tx.execute(s -> close.close(grants, witnessed, cashier, closeKey, summary, proofs));
+        assertEquals(new Reference(shift, 2), closed);
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM finance.cod_cashier_shift_revision
+                WHERE shift_id=? AND closed AND item_count=3 AND pending_count=1 AND discrepancy_count=2
+                    AND due_vnd=230001 AND declared_vnd=230001 AND counted_vnd=225001 AND accepted_vnd=216001
+                """, Integer.class, shift));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM finance.cod_shift_close_item
+                WHERE shift_id=? AND collection_id=? AND holder='COURIER' AND holder_proof_id=?
+                  AND count_receipt_id IS NULL
+                """, Integer.class, shift, z, possessionId));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                writes.count(grants, issued, cashier, station, next, randomUUID(),
+                        List.of(new Observed(z, 5000, List.of(new NoteCount(5000, 1)))))));
+        readOnly.set(true);
+        assertEquals(receipt, tx.execute(s -> writes.count(grants, issued, cashier, station, request, countKey, counted)));
+        assertEquals(request, tx.execute(s -> writes.submit(grants, issued, courier, key, selection, amounts)));
+        assertEquals(closed, tx.execute(s -> close.close(grants, null, cashier, closeKey, summary, proofs)));
+        tx.setReadOnly(true);
+        assertEquals(closed, tx.execute(s -> close.recover(grants, cashier, closeKey, summary, proofs)));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                close.recover(grants, cashier, randomUUID(), summary, proofs)));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                close.recover(grants, cashier, closeKey, summary, Map.of(z, randomUUID()))));
+        denied.set(true);
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                close.recover(grants, cashier, closeKey, summary, proofs)));
     }
 
     // The first transaction cannot commit until the other has missed the original key

@@ -12,7 +12,7 @@ final class RemittanceProof {
     private final Database db;
     private final UUID station=randomUUID(), desk=randomUUID(), cashier=randomUUID(), courier=randomUUID();
     private final UUID shift=randomUUID(), a=randomUUID(), b=randomUUID(), pending=randomUUID(), uncertain=randomUUID();
-    private final UUID x=randomUUID(), y=randomUUID();
+    private final UUID x=randomUUID(), y=randomUUID(), z=randomUUID();
     private final UUID request=randomUUID(), key=randomUUID(), countKey=randomUUID(), receipt=randomUUID();
     private final UUID otherCourier=randomUUID(), waiting=randomUUID();
     private static final String OPEN="""
@@ -69,7 +69,7 @@ final class RemittanceProof {
             GRANT SELECT ON finance.cod_collection TO """+" "+db.runtime());
         try(var c=db.migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+db.owner());
-            for(var id:new UUID[]{a,b,pending,uncertain,x,y}) {
+            for(var id:new UUID[]{a,b,pending,uncertain,x,y,z}) {
                 write(c,"INSERT INTO finance.cod_collection (id,environment,courier_id,received_vnd,cash_confirmed,method,collected_at) VALUES (?,'TEST',?,?,true,'SIMULATED_CASH',clock_timestamp())",
                       id,id.equals(pending)||id.equals(uncertain)?otherCourier:courier,
                       id.equals(a)||id.equals(x)?100001:id.equals(b)||id.equals(y)?125000:id.equals(pending)?4000:5000);
@@ -192,7 +192,7 @@ final class RemittanceProof {
         assertRows("cod_cashier_shift_revision",5);
         closeRequiresCurrentShift();
         com.elogistic.backend.finance.internal.infrastructure.RemittancePostingPostgresCases.verify(
-                source,courier,station,x,y,OPEN);
+                source,courier,station,x,y,z,OPEN);
     }
 
     private void closeRequiresCurrentShift() throws SQLException {
