@@ -14,7 +14,16 @@ public interface StationInventory {
     }
     /** Site/code are current holder; acceptance/scan/time/provenance remain initial intake history. */
     record Held(UUID parcelId, UUID shipmentId, UUID siteId, String stationCode,
-                UUID acceptanceId, UUID scanId, Instant occurredAt, String provenance) {}
+                UUID acceptanceId, UUID scanId, Instant occurredAt, String provenance, boolean pickup) {
+        public Held(UUID parcelId, UUID shipmentId, UUID siteId, String stationCode,
+                    UUID acceptanceId, UUID scanId, Instant occurredAt, String provenance) {
+            this(parcelId, shipmentId, siteId, stationCode, acceptanceId, scanId, occurredAt, provenance, false);
+        }
+    }
+    /** Inventory display only. Intake, sorting and manifest readers keep their original source set. */
+    default <T> T readForDisplay(Access access, UUID siteId, Function<View,T> work) {
+        return read(access, siteId, work);
+    }
     record Page(List<Held> items, long total, UUID nextAfter) {
         public Page { items=List.copyOf(items); }
     }

@@ -32,3 +32,17 @@ test('Inventory keyset and exact search reject duplicates stale boundaries and i
   expect(() => parseInventoryPage(page, site, code, 25, parcel)).toThrow('RESPONSE_INVALID');
   expect(() => parseInventoryPage(page, site, code, 25, undefined, item.barcode)).toThrow('RESPONSE_INVALID');
 });
+
+test('Pickup shows only collection time at the holding Station and shares the inventory cursor', () => {
+  const origin = { kind: 'PICKUP', occurredAt: '2026-12-03T01:30:00Z' };
+  const pickup = { ...another, lastCustody: origin };
+  const page = { siteId: site, items: [item, pickup], total: 2, nextAfter: null };
+  expect(parseInventoryPage(page, site, code, 2)).toEqual(page);
+  expect(parseInventoryPage({ ...page, items: [pickup] }, site, code, 1, parcel).items).toEqual([pickup]);
+  expect(parseInventoryItem(pickup, site, code, second)).toEqual(pickup);
+  expect(() => parseInventoryItem(pickup, shipment, code)).toThrow();
+  for (const extra of [
+    { kind: 'RECEIVING' }, { occurredAt: 'invalid' }, { proofId: second }, { scanId: parcel },
+    { actorId: site }, { receiptId: second }, { ...item.lastCustody },
+  ]) expect(() => parseInventoryItem({ ...pickup, lastCustody: { ...origin, ...extra } }, site, code)).toThrow();
+});
