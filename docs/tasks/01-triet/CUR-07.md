@@ -463,6 +463,31 @@ Java 103/103. Hai giao dịch được tuần tự hóa. Lần ghi đầu rollba
 nguồn tắt. Tại thời điểm đó Workforce vẫn chờ khóa. Bằng chứng này chỉ
 áp dụng cho Personal với token và proof nghiệp vụ bổ sung của fixture.
 
+### Đối chiếu chứng từ Courier với chỉ định gốc
+
+Triết · 17/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· SOURCE/TEST theo [V95 e45a5cf0](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7799537462),
+[phản hồi của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7799873690)
+và [đối chiếu của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7799916633).
+
+Trong [CourierHandback](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/CourierHandback.java),
+adapter History.original dùng StoredConfirmation từ chứng từ V95, gọi
+`bind(expected, designated, verifiedNonCod)` với toàn bộ chỉ định V93
+đọc độc lập và bằng chứng non-COD. Giữ nguyên khóa gốc và thời điểm PostgreSQL.
+Không lấy dữ liệu chứng từ từ lệnh, đồng hồ thiết bị hoặc holder hiện hành.
+Bước này chỉ kiểm kết quả đọc nội bộ. Phiên, quyền, khóa và giao dịch vẫn do
+nguồn kiểm đến commit. Chỉ công bố sau commit.
+
+[Ca hồi quy](../../../app/backend/src/test/java/com/elogistic/backend/dispatch/internal/application/CourierHandbackTests.java)
+từ chối Station khác dù đủ quyền, cùng Station sai phiên bản, sai số kiện
+hoặc lịch sử, sai nguồn và thời điểm đọc lại lệch một microsecond. Tra lại
+đúng bản sau khi không còn dựa vào holder vẫn trả cùng chứng từ, không ghi lại.
+Java 125/125 gồm 16 ca CourierHandback và 24 kiến trúc. Hai kiểm kê CI đạt,
+12/12 ca thiếu hoặc bỏ qua ba kiểm thử mới bị chặn trong H2 và PostgreSQL.
+SHA-256 log Java `47BD2BEB62429F4A972F7491149E441458A00926DD777F14366436EE8B30CDDA`.
+Nguồn đọc mô phỏng. Còn ghép hai hàm của Hoàng, kiểm khóa và rollback trên PG18,
+biên nhận sau chuyển custody, HTTPS và Mobile. Chưa đổi schema hoặc quyền.
+
 ### BC-077 Trạm theo phân công hiện hành
 
 Triết · 17/12 · LOCAL/TEST · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).

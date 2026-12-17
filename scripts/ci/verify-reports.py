@@ -2182,6 +2182,9 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
 REQUIRED[BASE + 'dispatch.internal.application.CourierHandbackTests'] = [
     'onlyDesignatedFailureReachesStationAndStillRequiresStationScans',
     'originalKeyReadsAfterCustodyChangeButNeverWithChangedHistoryActorOrKey',
+    'otherAuthorizedStationOrRevisionCannotSubstituteForTheDesignatedStation',
+    'confirmationHeaderAndImmutableHistoryMustBothMatchBeforeReadback',
+    'readbackRequiresTheOriginalServerMicrosecondAndIdentity',
     'unconfirmedUnknownKeyOrMissingReceiptCannotBeginANewConfirmation',
     'changedDesignationOrMissingIndependentContactEvidenceBlocksConfirmation',
     'neverConfirmCodDeliveredForeignOrIncompletePossession',

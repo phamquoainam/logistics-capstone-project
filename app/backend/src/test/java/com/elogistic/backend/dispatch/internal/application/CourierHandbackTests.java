@@ -75,9 +75,13 @@ class CourierHandbackTests {
     }
 
     private StationReceivingScope.Station grant(UUID actor, String... permissions) {
-        var grants = List.of(permissions).stream().map(name -> new Grant(randomUUID(), actor, site, name, "ACTIVE",
+        return grantAt(actor, station, permissions);
+    }
+
+    private StationReceivingScope.Station grantAt(UUID actor, Revision at, String... permissions) {
+        var grants = List.of(permissions).stream().map(name -> new Grant(randomUUID(), actor, at.id(), name, "ACTIVE",
                 now.minusSeconds(120), now.plusSeconds(120), 1)).toList();
-        return new StationReceivingScope.Station("TEST", site, 3, now, grants);
+        return new StationReceivingScope.Station("TEST", at.id(), at.version(), now, grants);
     }
 
     private Release release(ActiveAssignment assignment) {
@@ -199,8 +203,8 @@ class CourierHandbackTests {
             assertTrue(requests.inside);
             assertEquals(now, at);
             assertEquals(1, ++writes);
-            var result = new StationHandback.Confirmation(confirmation, request, driver, at);
-            saved = new Saved(target.key(), new Committed(target.original(), true, result));
+            saved = stored(station, request.items().size()).bind(target, selected, true);
+            assertEquals(request, saved.courier().confirmed().request());
             state = KeyState.RECORDED;
             afterWrite.run();
             return confirmation;
@@ -249,6 +253,64 @@ class CourierHandbackTests {
         revoked = true;
         assertThrows(ScopeChanged.class, this::confirm);
         assertEquals(1, reads);
+        assertEquals(1, store.writes);
+    }
+
+    private StoredConfirmation stored(Revision receivingStation, int count) {
+        return new StoredConfirmation(confirmation, request, shipment, driver, receivingStation, count, "TEST", key, now);
+    }
+
+    @Test void otherAuthorizedStationOrRevisionCannotSubstituteForTheDesignatedStation() {
+        var committed = confirm();
+        locked = null; // Receipt lookup after the movement must not depend on possession.
+        for (var other : List.of(new Revision(randomUUID(), 3), new Revision(site, 4))) {
+            var grants = grantAt(driver, other, "SITE_READ", "DELIVERY_HANDBACK_CONFIRM");
+            var alternate = new ActiveAssignment(initial.id(), driver, other.id(), initial.version());
+            var scope = StationReceivingScope.courier("TEST", identity, tx, alternate, grants);
+            var wrong = new Command(key, new Designation(request, other, shipment, driver, selected.items()), true);
+            assertThrows(ScopeChanged.class, () -> CourierHandback.recover(scope, command(), store, tx));
+            assertThrows(IllegalStateException.class, () -> CourierHandback.recover(scope, wrong, store, tx));
+            assertThrows(IllegalStateException.class, () -> stored(other, 1).bind(command(), selected, true));
+            assertThrows(IllegalStateException.class, () -> stored(other, 1).bind(wrong, selected, true));
+        }
+        assertEquals(committed, CourierHandback.recover(courier, command(), store, tx));
+        assertEquals(1, store.writes);
+        assertEquals(1, reads);
+    }
+
+    @Test void confirmationHeaderAndImmutableHistoryMustBothMatchBeforeReadback() {
+        designateBoth();
+        var target = command();
+        var row = stored(station, 2);
+        assertEquals("StoredConfirmation[redacted]", row.toString());
+        assertThrows(IllegalStateException.class, () -> row.bind(target, selected, false));
+        assertThrows(IllegalStateException.class, () -> row.bind(new Command(randomUUID(), selected, true), selected, true));
+        assertThrows(IllegalStateException.class, () -> row.bind(target, null, true));
+        for (int count : List.of(0, 1, 3))
+            assertThrows(IllegalStateException.class, () -> stored(station, count).bind(target, selected, true));
+        var first = selected.items().getFirst();
+        var differentHistory = new Designation(request, station, shipment, driver, List.of(
+                new Item(first.release(), first.attempt(), revision()), selected.items().getLast()));
+        assertThrows(IllegalStateException.class, () -> row.bind(target, differentHistory, true));
+        var bound = row.bind(target, selected, true);
+        assertEquals(2, bound.courier().confirmed().request().items().size());
+        assertEquals(selected, bound.courier().original());
+        assertEquals(0, store.writes);
+    }
+
+    @Test void readbackRequiresTheOriginalServerMicrosecondAndIdentity() {
+        for (var row : List.of(
+                new StoredConfirmation(null, request, shipment, driver, station, 1, "TEST", key, now),
+                new StoredConfirmation(confirmation, revision(), shipment, driver, station, 1, "TEST", key, now),
+                new StoredConfirmation(confirmation, request, randomUUID(), driver, station, 1, "TEST", key, now),
+                new StoredConfirmation(confirmation, request, shipment, randomUUID(), station, 1, "TEST", key, now),
+                new StoredConfirmation(confirmation, request, shipment, driver, station, 1, "LOCAL", key, now),
+                new StoredConfirmation(confirmation, request, shipment, driver, station, 1, "TEST", key, null),
+                new StoredConfirmation(confirmation, request, shipment, driver, station, 1, "TEST", key, now.plusNanos(1))))
+            assertThrows(IllegalStateException.class, () -> row.bind(command(), selected, true));
+        store.afterWrite = () -> store.saved = new StoredConfirmation(confirmation, request, shipment, driver,
+                station, 1, "TEST", key, now.plusNanos(1_000)).bind(command(), selected, true);
+        assertThrows(IllegalStateException.class, this::confirm);
         assertEquals(1, store.writes);
     }
 

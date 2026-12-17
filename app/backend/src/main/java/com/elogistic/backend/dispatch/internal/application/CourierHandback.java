@@ -12,6 +12,7 @@ import com.elogistic.backend.dispatch.internal.domain.StationHandback;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Item;
@@ -41,6 +42,27 @@ public final class CourierHandback {
     /** The key and immutable designation are retained even after Station receipt. */
     public record Saved(UUID key, Committed courier) {
         @Override public String toString() { return "CourierHandbackSaved[redacted]"; }
+    }
+
+    /**
+     * Independent scalars from the V95 confirmation, never populated from the command.
+     * The adapter supplies the full immutable V93 designation from its own source.
+     * A valid Network Station FK alone does not bind this receipt to that designation.
+     */
+    public record StoredConfirmation(UUID id, Revision request, UUID shipmentId, UUID courierId,
+                                     Revision station, int itemCount, String environment,
+                                     UUID operationKey, Instant confirmedAt) {
+        public Saved bind(Command expected, Designation designated, boolean verifiedNonCod) {
+            require(expected != null && expected.original().equals(designated) && verifiedNonCod
+                    && "TEST".equals(environment) && valid(id) && expected.key().equals(operationKey)
+                    && designated.request().equals(request) && request.version() == 1
+                    && designated.shipmentId().equals(shipmentId) && designated.courierId().equals(courierId)
+                    && designated.station().equals(station) && designated.items().size() == itemCount
+                    && confirmedAt != null && confirmedAt.getNano() % 1_000 == 0);
+            var receipt = new StationHandback.Confirmation(id, CourierHandback.request(designated), courierId, confirmedAt);
+            return new Saved(operationKey, new Committed(designated, verifiedNonCod, receipt));
+        }
+        @Override public String toString() { return "StoredConfirmation[redacted]"; }
     }
 
     /** Bind current native admission, Station grants, exact owner/key and thread to the transaction.
