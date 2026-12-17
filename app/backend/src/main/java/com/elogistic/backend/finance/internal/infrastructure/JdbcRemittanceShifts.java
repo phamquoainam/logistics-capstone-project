@@ -1,12 +1,14 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.api.CashierShiftAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess.Action;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Scope;
 import com.elogistic.backend.finance.internal.domain.CashierShift;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Selection;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,7 +28,14 @@ final class JdbcRemittanceShifts {
     }
 
     record Opening(Reference shift, Reference assignment, UUID stationId, UUID openedBy,
-                   Instant openedAt, UUID auditId) {
+                   Instant openedAt, UUID auditId, List<UUID> managers) {
+        Opening { managers = List.copyOf(managers); }
+
+        Opening(Reference shift, Reference assignment, UUID stationId, UUID openedBy,
+                Instant openedAt, UUID auditId) {
+            this(shift, assignment, stationId, openedBy, openedAt, auditId, List.of());
+        }
+
         @Override public String toString() { return "CashierOpening[redacted]"; }
     }
 
@@ -48,49 +57,52 @@ final class JdbcRemittanceShifts {
 
     CashierShift forCourierReview(RemittanceAccess access, UUID courier, UUID station,
                                   Reference shift, Reference assignment) {
-        return lock(access, Action.COURIER_HISTORY, courier, station, shift, assignment, null, null);
+        return lock(access, Action.COURIER_HISTORY, courier, station, shift, assignment, null, null, null);
     }
 
     CashierShift forSubmission(RemittanceAccess access, UUID courier, Selection selection) {
         if (selection == null || courier == null || !courier.equals(selection.courierId())) throw unavailable();
         return lock(access, Action.SUBMIT, courier, selection.stationId(),
                 new Reference(selection.shiftId(), selection.shiftVersion()),
-                new Reference(selection.shiftAssignmentId(), selection.shiftAssignmentVersion()), null, null);
+                new Reference(selection.shiftAssignmentId(), selection.shiftAssignmentVersion()), null, null, null);
     }
 
     /** Request scope must be loaded by Finance from the original request. */
-    CashierShift forCount(RemittanceAccess access, UUID cashier, Scope scope) {
-        return forCount(access, cashier, scope, null);
-    }
-
-    CashierShift forCount(RemittanceAccess access, UUID cashier, Scope scope, UUID countKey) {
+    CashierShift forCount(RemittanceAccess access, CashierShiftAccess authority, UUID cashier, Scope scope,
+                          UUID countKey) {
         if (scope == null || scope.courierId().equals(cashier)) throw unavailable();
-        return lock(access, Action.COUNT, cashier, scope.stationId(), scope.shift(), scope.assignment(), scope, countKey);
+        return lock(access, Action.COUNT, cashier, scope.stationId(), scope.shift(), scope.assignment(),
+                scope, countKey, authority);
     }
 
     CashierShift forJournal(RemittanceAccess access, UUID cashier, UUID station, Reference shift, Reference assignment) {
-        return lock(access, Action.CASHIER_HISTORY, cashier, station, shift, assignment, null, null);
+        return lock(access, Action.CASHIER_HISTORY, cashier, station, shift, assignment, null, null, null);
     }
 
     CashierShift forPreview(RemittanceAccess access, UUID cashier, Scope scope) {
         if (scope == null || scope.courierId().equals(cashier)) throw unavailable();
         return lock(access, Action.CASHIER_HISTORY, cashier, scope.stationId(),
-                scope.shift(), scope.assignment(), scope, null);
+                scope.shift(), scope.assignment(), scope, null, null);
     }
 
     CashierShift forClose(RemittanceAccess access, UUID cashier, UUID station, Reference shift,
                           Reference assignment, UUID closeKey) {
         if (closeKey == null || closeKey.equals(new UUID(0, 0))) throw unavailable();
-        return lock(access, Action.CLOSE, cashier, station, shift, assignment, null, closeKey);
+        return lock(access, Action.CLOSE, cashier, station, shift, assignment, null, closeKey, null);
     }
 
     private CashierShift lock(RemittanceAccess access, Action action, UUID actor, UUID station,
-                              Reference shift, Reference assignment, Scope request, UUID operationKey) {
+                              Reference shift, Reference assignment, Scope request, UUID operationKey,
+                              CashierShiftAccess authority) {
         boolean preview = action == Action.CASHIER_HISTORY || action == Action.COURIER_HISTORY;
         var tx = new CodTransaction(source, !preview);
         var holder = tx.requireCurrent();
         try {
             action.requireScope(holder, access, actor, station);
+            if (action == Action.COUNT) {
+                if (authority == null) throw new SecurityException("COD_SHIFT_ACCESS_REQUIRED");
+                authority.requireCurrent(tx.requireCurrent(), CashierShiftAccess.Action.COUNT, actor, station, actor);
+            }
             tx.requireCurrent();
             if (shift == null || assignment == null) throw unavailable();
             // Derive the advisory key only from a row in the admitted Station.
@@ -111,7 +123,7 @@ final class JdbcRemittanceShifts {
                     ? !candidate.cashierId().equals(actor) : candidate.cashierId().equals(actor);
             if (!correctActor || !candidate.shift().equals(shift) || !candidate.assignment().equals(assignment)
                     || candidate.state() == CashierShift.State.CLOSED) throw unavailable();
-            var current = requireOpened(tx, candidate);
+            var current = requireOpened(tx, candidate, authority);
             if (request != null) requirePendingOrSameKey(request, operationKey);
             action.requireScope(tx.requireCurrent(), access, actor, station);
             tx.requireCurrent();
@@ -133,7 +145,7 @@ final class JdbcRemittanceShifts {
         }
     }
 
-    private CashierShift requireOpened(CodTransaction tx, CashierShift locked) {
+    private CashierShift requireOpened(CodTransaction tx, CashierShift locked, CashierShiftAccess authority) {
         var opening = openings.requireCurrent(tx.requireCurrent(), environment, locked);
         tx.requireCurrent();
         var observed = jdbc.queryForObject("SELECT clock_timestamp()", (r, n) -> r.getTimestamp(1).toInstant());
@@ -143,6 +155,12 @@ final class JdbcRemittanceShifts {
                 || opening.openedAt() == null || opening.openedAt().isBefore(locked.start())
                 || !opening.openedAt().isBefore(locked.end()) || opening.openedAt().isAfter(observed)
                 || opening.auditId() == null || new UUID(0, 0).equals(opening.auditId())) throw unavailable();
+        if (authority != null) {
+            if (opening.managers().isEmpty() || opening.managers().contains(locked.cashierId())) throw unavailable();
+            authority.requireDistinct(tx.requireCurrent(), CashierShiftAccess.Action.COUNT, locked.cashierId(),
+                    locked.stationId(), locked.cashierId(), opening.managers());
+            tx.requireCurrent();
+        }
         return new CashierShift(locked.shift(), locked.assignment(), locked.stationId(), locked.cashierId(),
                 locked.start(), locked.end(), CashierShift.State.OPEN);
     }

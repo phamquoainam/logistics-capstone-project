@@ -84,6 +84,8 @@ public final class RemittancePostingPostgresCases {
         var legacy = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1");
         var active = new AtomicBoolean(true);
         var audit = randomUUID();
+        var manager = randomUUID();
+        var authority = ShiftLifecyclePostgresCases.countProof(source, station, cashier, List.of(manager));
         JdbcRemittanceShifts.OpeningSource openings = (resource, env, locked) -> {
             assertEquals(CashierShift.State.ASSIGNED, locked.state());
             assertSame(resource, TransactionSynchronizationManager.getResource(source));
@@ -95,7 +97,7 @@ public final class RemittancePostingPostgresCases {
                 }
             });
             return new JdbcRemittanceShifts.Opening(new Reference(shift, 1), new Reference(desk, 1),
-                    station, cashier, locked.start(), audit);
+                    station, cashier, locked.start(), audit, List.of(manager));
         };
         var writes = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1", openings);
         var selection = new Selection(courier, station, shift, 1, desk, 1,
@@ -201,8 +203,10 @@ public final class RemittancePostingPostgresCases {
         var excess = new Observed(y, 134000, List.of(new NoteCount(2000, 2), new NoteCount(10000, 1),
                 new NoteCount(20000, 1), new NoteCount(100000, 1)));
         var counted = List.of(shortLine, excess);
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                writes.count(grants, null, issued, cashier, station, request, countKey, counted)));
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
-                legacy.count(grants, issued, cashier, station, request, countKey, counted)));
+                legacy.count(grants, authority, issued, cashier, station, request, countKey, counted)));
         assertThrows(IllegalStateException.class, () -> previewTx.execute(s ->
                 legacy.pendingCount(grants, cashier, station, request)));
         var readTx = new TransactionTemplate(new DataSourceTransactionManager(source));
@@ -287,16 +291,16 @@ public final class RemittancePostingPostgresCases {
         }));
         denied.set(false);
         assertThrows(SecurityException.class, () -> tx.execute(s ->
-                writes.count(grants, issued, cashier, station, request, countKey, counted)));
+                writes.count(grants, authority, issued, cashier, station, request, countKey, counted)));
         readOnly.set(false);
         assertThrows(SecurityException.class, () -> tx.execute(s ->
-                writes.count(grants, issued, courier, station, request, countKey, counted)));
+                writes.count(grants, authority, issued, courier, station, request, countKey, counted)));
         assertThrows(SecurityException.class, () -> tx.execute(s ->
-                writes.count(grants, issued, cashier, randomUUID(), request, countKey, counted)));
+                writes.count(grants, authority, issued, cashier, randomUUID(), request, countKey, counted)));
         assertThrows(IllegalArgumentException.class, () -> tx.execute(s ->
-                writes.count(grants, issued, cashier, station, request, countKey, List.of(shortLine))));
+                writes.count(grants, authority, issued, cashier, station, request, countKey, List.of(shortLine))));
         assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
-            assertNotNull(writes.count(grants, issued, cashier, station, request, countKey, counted));
+            assertNotNull(writes.count(grants, authority, issued, cashier, station, request, countKey, counted));
             denied.set(true);
         }));
         denied.set(false);
@@ -305,12 +309,12 @@ public final class RemittancePostingPostgresCases {
         // Reading a pending receipt then counting it in this very transaction must invalidate the read.
         assertThrows(IllegalStateException.class, () -> tx.executeWithoutResult(s -> {
             assertEquals(awaiting, originals.history(grants, key, selection, amounts));
-            assertNotNull(writes.count(grants, issued, cashier, station, request, countKey, counted));
+            assertNotNull(writes.count(grants, authority, issued, cashier, station, request, countKey, counted));
         }));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
                 Integer.class, request));
         var receipt = raceSameKey(tx, grants, RemittanceAccess.Permission.COD_CASHIER_COUNT,
-                issuer -> writes.count(issuer, issued, cashier, station, request, countKey, counted));
+                issuer -> writes.count(issuer, authority, issued, cashier, station, request, countKey, counted));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
                 Integer.class, request));
         assertNotNull(receipt);
@@ -333,17 +337,17 @@ public final class RemittancePostingPostgresCases {
         assertThrows(IllegalStateException.class, () -> readTx.execute(s ->
                 writes.pendingCount(grants, cashier, station, request)));
         assertEquals(receipt, tx.execute(s ->
-                writes.count(grants, issued, cashier, station, request, countKey, counted.reversed())));
+                writes.count(grants, authority, issued, cashier, station, request, countKey, counted.reversed())));
         var differentNotes = new Observed(y, 134000, List.of(new NoteCount(1000, 134)));
         assertThrows(IllegalArgumentException.class, () -> tx.execute(s ->
-                writes.count(grants, issued, cashier, station, request, countKey, List.of(shortLine, differentNotes))));
+                writes.count(grants, authority, issued, cashier, station, request, countKey, List.of(shortLine, differentNotes))));
         denied.set(true);
         assertThrows(SecurityException.class, () -> tx.execute(s ->
-                writes.count(grants, issued, cashier, station, request, countKey, counted)));
+                writes.count(grants, authority, issued, cashier, station, request, countKey, counted)));
         denied.set(false);
         readOnly.set(false);
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
-                writes.count(grants, issued, cashier, station, request, randomUUID(), counted)));
+                writes.count(grants, authority, issued, cashier, station, request, randomUUID(), counted)));
         assertEquals(2, jdbc.queryForObject("""
                 SELECT count(DISTINCT discrepancy_id) FROM finance.cod_count_item WHERE request_id=? AND
                     ((collection_id=? AND accepted_vnd=91001 AND outstanding_vnd=9000 AND excess_vnd=0)
@@ -450,10 +454,10 @@ public final class RemittancePostingPostgresCases {
                   AND count_receipt_id IS NULL
                 """, Integer.class, shift, z, possessionId));
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
-                writes.count(grants, issued, cashier, station, next, randomUUID(),
+                writes.count(grants, authority, issued, cashier, station, next, randomUUID(),
                         List.of(new Observed(z, 5000, List.of(new NoteCount(5000, 1)))))));
         readOnly.set(true);
-        assertEquals(receipt, tx.execute(s -> writes.count(grants, issued, cashier, station, request, countKey, counted)));
+        assertEquals(receipt, tx.execute(s -> writes.count(grants, authority, issued, cashier, station, request, countKey, counted)));
         assertEquals(request, tx.execute(s -> writes.submit(grants, issued, courier, key, selection, amounts)));
         assertEquals(closed, tx.execute(s -> close.close(grants, null, cashier, closeKey, summary, proofs)));
         tx.setReadOnly(true);
@@ -506,7 +510,7 @@ public final class RemittancePostingPostgresCases {
         }
     }
 
-    private static Recorded read(JdbcTemplate jdbc, UUID id, UUID courier) {
+    static Recorded read(JdbcTemplate jdbc, UUID id, UUID courier) {
         return jdbc.queryForObject("""
                 SELECT obligation_id, attempt_id, original_key, received_vnd, collected_at
                 FROM finance.cod_collection WHERE id=? AND courier_id=? AND environment='TEST'

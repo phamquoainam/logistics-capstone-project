@@ -174,6 +174,9 @@ final class RemittanceProof {
         denied("23514",c -> write(c,REPLACE,randomUUID(),manager,"STAFF_CHANGE",shift));
         assertRows("cod_cashier_shift_revision",4);
         assertRows("cod_count_receipt",1);
+        com.elogistic.backend.finance.internal.infrastructure.ShiftLifecyclePostgresCases.verify(
+                new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                        db.url(), db.runtime(), db.runtimePassword()), courier, b);
     }
 
     void verify()throws Exception{

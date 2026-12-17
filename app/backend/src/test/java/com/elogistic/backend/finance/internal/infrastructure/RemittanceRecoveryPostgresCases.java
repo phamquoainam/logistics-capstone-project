@@ -34,7 +34,7 @@ public final class RemittanceRecoveryPostgresCases {
             assertSame(TransactionSynchronizationManager.getResource(source), resource);
             assertEquals("TEST", env);
             return new JdbcRemittanceShifts.Opening(new Reference(shift, 1), new Reference(desk, 1),
-                    station, cashier, locked.start(), audit);
+                    station, cashier, locked.start(), audit, List.of(desk));
         });
     }
 
@@ -43,6 +43,7 @@ public final class RemittanceRecoveryPostgresCases {
                                   UUID shift, UUID desk, UUID cashier, UUID id, UUID second) {
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         var store = shifts(source, station, cashier, shift, desk);
+        var authority = ShiftLifecyclePostgresCases.countProof(source, station, cashier, List.of(desk));
         var selection = new Selection(courier, station, shift, 1, desk, 1, List.of(new Due(id, 4, 100001), new Due(second, 4, 125000)));
         var ref = new Reference(shift, 1);
         var assignment = new Reference(desk, 1);
@@ -60,18 +61,18 @@ public final class RemittanceRecoveryPostgresCases {
         };
         assertThrows(IllegalStateException.class, () -> store.forSubmission(issuer, courier, selection));
         assertEquals(cashier, tx.execute(s -> store.forSubmission(issuer, courier, selection)).cashierId());
-        assertEquals(cashier, tx.execute(s -> store.forCount(issuer, cashier, scope)).cashierId());
-        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, randomUUID(), scope)));
-        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, cashier,
-                new Scope(new Reference(randomUUID(), 1), ref, assignment, station, courier))));
-        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, cashier,
-                new Scope(scope.request(), ref, new Reference(desk, 2), station, courier))));
-        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, cashier,
-                new Scope(scope.request(), ref, assignment, station, randomUUID()))));
+        assertEquals(cashier, tx.execute(s -> store.forCount(issuer, authority, cashier, scope, null)).cashierId());
+        assertThrows(SecurityException.class, () -> tx.execute(s -> store.forCount(issuer, authority, randomUUID(), scope, null)));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, authority, cashier,
+                new Scope(new Reference(randomUUID(), 1), ref, assignment, station, courier), null)));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, authority, cashier,
+                new Scope(scope.request(), ref, new Reference(desk, 2), station, courier), null)));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forCount(issuer, authority, cashier,
+                new Scope(scope.request(), ref, assignment, station, randomUUID()), null)));
         assertThrows(SecurityException.class, () -> tx.execute(s -> store.forClose(issuer, cashier,
                 randomUUID(), ref, assignment, randomUUID())));
         assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
-            store.forCount(issuer, cashier, scope);
+            store.forCount(issuer, authority, cashier, scope, null);
             revoked.set(true);
         }));
         assertTrue(revoked.get());

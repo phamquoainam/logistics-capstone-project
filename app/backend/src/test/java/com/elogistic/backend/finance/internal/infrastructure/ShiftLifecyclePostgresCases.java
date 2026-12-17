@@ -1,0 +1,216 @@
+package com.elogistic.backend.finance.internal.infrastructure;
+
+import com.elogistic.backend.finance.api.CashierShiftAccess;
+import com.elogistic.backend.finance.api.CashierShiftAccess.Action;
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.internal.domain.CashierShift.State;
+import com.elogistic.backend.finance.internal.domain.CashierShift;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.NoteCount;
+import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
+import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
+import java.util.concurrent.CountDownLatch;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Isolated owner transactions. The issuer is a test double, not Workforce admission. */
+public final class ShiftLifecyclePostgresCases {
+    private ShiftLifecyclePostgresCases() {}
+
+    static CashierShiftAccess countProof(DataSource source, UUID station, UUID cashier, List<UUID> managers) {
+        return new Proof(source, Action.COUNT, station, cashier, cashier, managers, new AtomicBoolean());
+    }
+
+    private record Proof(DataSource source, Action expected, UUID station, UUID actor, UUID target,
+                         List<UUID> history, AtomicBoolean revoked) implements CashierShiftAccess {
+        @Override public void requireCurrent(Object resource, Action action, UUID actorId, UUID stationId, UUID cashier) {
+            if (revoked.get() || action != expected || !station.equals(stationId) || !actor.equals(actorId)
+                    || !target.equals(cashier) || resource != TransactionSynchronizationManager.getResource(source))
+                throw new SecurityException();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (revoked.get()) throw new SecurityException();
+                }
+            });
+        }
+
+        @Override public void requireDistinct(Object resource, Action action, UUID actorId, UUID stationId,
+                                              UUID cashier, List<UUID> managers) {
+            requireCurrent(resource, action, actorId, stationId, cashier);
+            if (!history.equals(managers) || managers.contains(cashier)) throw new SecurityException();
+            assertThrows(UnsupportedOperationException.class, () -> managers.add(randomUUID()));
+        }
+    }
+
+    public static void verify(DataSource source, UUID courier, UUID collection) throws Exception {
+        var shifts = new JdbcCashierShiftCommands(source, "TEST");
+        var store = new JdbcRemittanceShifts(source, "TEST", shifts.openings());
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        var jdbc = new JdbcTemplate(source);
+        var site = randomUUID();
+        var manager = randomUUID();
+        var first = randomUUID();
+        var second = randomUUID();
+        var key = randomUUID();
+        var now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        var start = now.minusSeconds(60);
+        var end = now.plusSeconds(3600);
+        var revoked = new AtomicBoolean();
+        var assign = new Proof(source, Action.ASSIGN, site, manager, first, List.of(), revoked);
+        assertThrows(IllegalStateException.class, () -> shifts.assign(assign, manager, site, first, key, start, end));
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                shifts.assign(assign, manager, randomUUID(), first, key, start, end)));
+        assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
+            shifts.assign(assign, manager, site, first, key, start, end);
+            revoked.set(true);
+        }));
+        revoked.set(false);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_cashier_shift_revision WHERE station_id=?",
+                Integer.class, site));
+        // Simultaneous copies of the same command return one receipt and one shift.
+        var barrier = new CyclicBarrier(2);
+        java.util.concurrent.Callable<JdbcCashierShiftCommands.Receipt> submit = () -> {
+            barrier.await(10, TimeUnit.SECONDS);
+            return tx.execute(s -> shifts.assign(assign, manager, site, first, key, start, end));
+        };
+        JdbcCashierShiftCommands.Receipt original;
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var a = pool.submit(submit);
+            var b = pool.submit(submit);
+            original = a.get(15, TimeUnit.SECONDS);
+            assertEquals(original, b.get(15, TimeUnit.SECONDS));
+        }
+        var assigned = original.shift();
+        assertEquals(State.ASSIGNED, assigned.state());
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                shifts.assign(assign, manager, site, first, key, start, end.plusSeconds(1))));
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(s ->
+                shifts.assign(assign, manager, site, first, randomUUID(), start, end)));
+        RemittanceAccess read = (resource, audience, actor, station, permission) -> {
+            if (!site.equals(station) || permission != RemittanceAccess.Permission.COD_CASHIER_READ)
+                throw new SecurityException();
+        };
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                store.forJournal(read, first, site, assigned.shift(), assigned.assignment())));
+        var opener = new Proof(source, Action.OPEN, site, first, first, List.of(manager), revoked);
+        var openKey = randomUUID();
+        var opened = tx.execute(s -> shifts.open(opener, first, site, openKey, assigned.shift(), assigned.assignment()));
+        assertEquals(State.OPEN, opened.shift().state());
+        assertEquals(opened, tx.execute(s -> shifts.open(opener, first, site, openKey,
+                assigned.shift(), assigned.assignment())));
+        var before = opened.shift();
+        var replace = new Proof(source, Action.REASSIGN, site, manager, second, List.of(manager), revoked);
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> shifts.reassign(replace, manager, site, second,
+                randomUUID(), assigned.shift(), assigned.assignment(), "STAFF_CHANGE")));
+        var changeKey = randomUUID();
+        var next = tx.execute(s -> shifts.reassign(replace, manager, site, second, changeKey,
+                before.shift(), before.assignment(), "STAFF_CHANGE")).shift();
+        assertEquals(State.ASSIGNED, next.state());
+        assertEquals(2, next.assignment().version());
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> shifts.reassign(replace, manager, site, second,
+                changeKey, before.shift(), before.assignment(), "OTHER")));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forJournal(read, first, site,
+                before.shift(), before.assignment())));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.forJournal(read, second, site,
+                next.shift(), next.assignment())));
+        var incomplete = new Proof(source, Action.OPEN, site, second, second, List.of(manager), revoked);
+        assertThrows(SecurityException.class, () -> tx.execute(s -> shifts.open(incomplete, second, site, randomUUID(),
+                next.shift(), next.assignment())));
+        var qualified = new Proof(source, Action.OPEN, site, second, second, List.of(manager, manager), revoked);
+        var current = tx.execute(s -> shifts.open(qualified, second, site, randomUUID(),
+                next.shift(), next.assignment())).shift();
+        assertEquals(current, tx.execute(s -> store.forJournal(read, second, site,
+                current.shift(), current.assignment())));
+        assertEquals(original, tx.execute(s -> shifts.assign(assign, manager, site, first, key, start, end)));
+        assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM finance.cod_cashier_shift_revision WHERE station_id=?",
+                Integer.class, site));
+        verifyCounting(source, tx, jdbc, shifts, current, manager, courier, collection);
+    }
+
+    private static void verifyCounting(DataSource source, TransactionTemplate tx, JdbcTemplate jdbc,
+                                       JdbcCashierShiftCommands shifts, CashierShift current,
+                                       UUID manager, UUID courier, UUID collection) throws Exception {
+        var site = current.stationId();
+        var cashier = current.cashierId();
+        var managers = List.of(manager, manager);
+        var authority = countProof(source, site, cashier, managers);
+        var writer = new JdbcRemittancePostings(source, "TEST", "SIMULATED_VND_1", shifts.openings());
+        var original = RemittancePostingPostgresCases.read(jdbc, collection, courier);
+        JdbcRemittancePostings.CollectionProof receipt = (resource, actor, id) -> {
+            assertSame(resource, TransactionSynchronizationManager.getResource(source));
+            assertEquals(courier, actor);
+            assertEquals(collection, id);
+            return original;
+        };
+        RemittanceAccess access = (resource, audience, actor, station, permission) -> {
+            assertSame(resource, TransactionSynchronizationManager.getResource(source));
+            assertEquals(site, station);
+            assertEquals(audience == RemittanceAccess.Audience.COURIER ? courier : cashier, actor);
+        };
+        var selection = tx.execute(s -> writer.preview(access, receipt, courier, site, current.shift(),
+                current.assignment(), List.of(collection)));
+        var declarations = List.of(new Declaration(collection, 125000));
+        var posted = new CountDownLatch(1);
+        var entered = new CountDownLatch(1);
+        var replacement = randomUUID();
+        var change = new Proof(source, Action.REASSIGN, site, manager, replacement, managers, new AtomicBoolean());
+        UUID request;
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var competing = worker.submit(() -> {
+                assertTrue(posted.await(10, TimeUnit.SECONDS));
+                return assertThrows(IllegalArgumentException.class, () -> tx.execute(s -> {
+                    entered.countDown();
+                    return shifts.reassign(change, manager, site, replacement, randomUUID(),
+                            current.shift(), current.assignment(), "STAFF_CHANGE");
+                }));
+            });
+            request = tx.execute(s -> {
+                var id = writer.submit(access, receipt, courier, randomUUID(), selection, declarations);
+                posted.countDown();
+                try {
+                    assertTrue(entered.await(10, TimeUnit.SECONDS));
+                } catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(failure);
+                }
+                return id;
+            });
+            assertEquals("COD_SHIFT_BINDING_INVALID", competing.get(15, TimeUnit.SECONDS).getMessage());
+        }
+        var counts = List.of(new Observed(collection, 125000, List.of(
+                new NoteCount(100000, 1), new NoteCount(20000, 1), new NoteCount(5000, 1))));
+        var key = randomUUID();
+        var partial = countProof(source, site, cashier, List.of(manager));
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                writer.count(access, partial, receipt, cashier, site, request, key, counts)));
+        var revoked = new AtomicBoolean();
+        var late = new Proof(source, Action.COUNT, site, cashier, cashier, managers, revoked);
+        assertThrows(SecurityException.class, () -> tx.executeWithoutResult(s -> {
+            assertNotNull(writer.count(access, late, receipt, cashier, site, request, key, counts));
+            revoked.set(true);
+        }));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
+                Integer.class, request));
+        var count = tx.execute(s -> writer.count(access, authority, receipt, cashier, site, request, key, counts));
+        assertNotNull(count);
+        assertEquals(count, tx.execute(s -> writer.count(access, null, receipt, cashier, site, request, key, counts)));
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(s ->
+                shifts.reassign(change, manager, site, replacement, randomUUID(),
+                        current.shift(), current.assignment(), "STAFF_CHANGE")));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_count_receipt WHERE request_id=?",
+                Integer.class, request));
+    }
+}

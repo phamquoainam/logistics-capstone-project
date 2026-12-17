@@ -2,6 +2,7 @@ package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CourierCodCollections.Recorded;
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.api.CashierShiftAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess.Action;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview;
@@ -148,9 +149,10 @@ final class JdbcRemittancePostings {
         }, courier, key, reviewed, declarations);
     }
 
-    UUID countVerified(RemittanceAccess access, RemittanceDeliveryEvidence orders, UUID cashier, UUID station,
+    UUID countVerified(RemittanceAccess access, CashierShiftAccess authority, RemittanceDeliveryEvidence orders,
+                       UUID cashier, UUID station,
                        UUID request, UUID key, List<Observed> counts) {
-        return count(access, (resource, owner, collection) -> {
+        return count(access, authority, (resource, owner, collection) -> {
             if (cashier.equals(owner)) throw unavailable();
             return new JdbcOriginalCodReceipts(source, environment).remittance(resource, owner, collection,
                     () -> Action.COUNT.requireScope(resource, access, cashier, station), orders);
@@ -233,13 +235,17 @@ final class JdbcRemittancePostings {
                 scope.assignment().id(), scope.assignment().version(), lines.stream().map(Item::due).toList());
     }
 
-    UUID count(RemittanceAccess access, CollectionProof proof, UUID cashier, UUID station,
+    UUID count(RemittanceAccess access, CashierShiftAccess authority, CollectionProof proof, UUID cashier, UUID station,
                UUID request, UUID key, List<Observed> counts) {
         var tx = new CodTransaction(source, true);
         var holder = tx.requireCurrent();
         try {
             requireKey(key);
             var observed = List.copyOf(counts);
+            // Existing receipts use history admission only. Never accept a new count without both proofs.
+            if (authority != null)
+                authority.requireCurrent(holder, CashierShiftAccess.Action.COUNT, cashier, station, cashier);
+            tx.requireCurrent();
             Action.CASHIER_HISTORY.requireScope(holder, access, cashier, station);
             tx.requireCurrent();
             var lines = requestLines(cashier, station, request);
@@ -247,7 +253,7 @@ final class JdbcRemittancePostings {
             var selection = selection(scope, lines);
             if (hasKey(tx, cashier, key, true))
                 return originals.recoverCount(access, cashier, key, request, selection, policy, observed);
-            var shift = shifts.forCount(access, cashier, scope, key);
+            var shift = shifts.forCount(access, authority, cashier, scope, key);
             if (hasKey(tx, cashier, key, true))
                 return originals.recoverCount(access, cashier, key, request, selection, policy, observed);
             var balances = lockCollections(tx, proof, selection, request);

@@ -412,6 +412,16 @@ qua định danh gốc. Kiểm đếm cần đồng thời hai bằng chứng CO
 CashierShiftAccess và RemittanceAccess. Mỗi bên giữ kiểm tra riêng tới commit
 trên cùng giao dịch, không dùng lại callback đã hết hiệu lực.
 
+[JdbcCashierShiftCommands](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcCashierShiftCommands.java)
+gắn khóa gốc với môi trường và actor. Chỉ định dùng khoảng giờ UTC chính xác đến
+microsecond. Đổi người hoặc mở ca dùng đúng hai phiên bản ca và phân công.
+Đọc lại sau khi khóa theo ca, Cashier và phân công. Khóa trùng chỉ trả biên nhận
+gốc sau khi kiểm quyền và nội dung. Lệnh nộp dùng cùng khóa ca nên nếu đã có
+đề nghị thì đổi người bị từ chối. Mọi chứng từ nhận tiền trong V96 đều cần đề nghị.
+`openings()` lấy bằng chứng mở từ phiên bản hiện hành dưới khóa ca. Đọc lại
+biên nhận kiểm đếm cũ vẫn chỉ yêu cầu quyền đọc hiện hành và nội dung gốc.
+Không dùng biên nhận đó làm quyền ghi.
+
 **FIN03-PG-ISOLATED-1** · [V96](../../app/backend/src/test/resources/cod-remittance-migration/V96__cod_cashier_remittance.sql) chỉ chạy trong PostgreSQL thử riêng sau nguồn thu V91. [Phạm vi đã duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7797558577) cho phép ứng dụng đọc và thêm trên đúng sáu bảng Finance. Không cài vào đường dẫn Flyway mặc định, không bật API, cấp IAM hay dùng dữ liệu thật.
 
 - `cod_cashier_shift_revision` lưu ca, phân công và tổng khi đóng. `cod_shift_close_item` cố định từng dòng theo bằng chứng tại thời điểm đóng.
