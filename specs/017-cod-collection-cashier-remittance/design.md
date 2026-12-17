@@ -377,6 +377,10 @@ Khi tạo nghĩa vụ mới, gọi [BusinessCodQuotePolicy.requireFreshTerms](..
 
 ### FIN-03 · Kiểm đếm theo từng khoản
 
+[Phiếu kiểm đếm](../../app/frontend/web/src/customer/CashierCountSheet.tsx) nhận đề nghị đã được Finance xác minh. [Dữ liệu đối chiếu](../../app/frontend/web/src/customer/cashier-count-data.ts) gắn từng khoản vào ca, phân công, Courier và chứng từ thu. Thu ngân nhập số tờ, phần lẻ hoặc xác nhận rõ số 0. Bảng giữ riêng thiếu và thừa ngay cả khi tổng khớp. Đổi phiên bản ca hoặc thay tập khoản phải nhập lại.
+
+Khi chưa rõ kết quả ghi, chỉ tra lệnh gốc và kiểm toàn bộ mệnh giá theo từng khoản. Đổi thứ tự dòng không đổi nội dung. Sai khóa, số lượng hoặc mệnh giá đều chặn báo thành công. Khi bị từ chối hoặc hết ca, ẩn dữ liệu. Thành phần này chỉ giữ lệnh trong bộ nhớ khi đang mở. Adapter phải giữ lệnh gốc trước khi gửi, khôi phục sau gián đoạn và kiểm quyền hiện tại khi tra. [Kiểm thử Edge](../../app/frontend/web/ui-unit-tests/cashier-count.spec.ts) dùng dữ liệu thử cô lập. Chưa nối menu, API hoặc mở quyền ghi.
+
 [CashierDenominations](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CashierDenominations.java) áp dụng [quy tắc mệnh giá](spec.md#fin03-simulated-vnd-1) sau khi kiểm tổng. Khi lưu, giữ đúng mười số lượng nguyên theo thứ tự mệnh giá tăng dần, bắt đầu bằng phần lẻ, điền 0 cho mệnh giá không có. Mảng thiếu phần tử, NULL, âm, phần lẻ từ 1.000 trở lên hoặc sai tổng đều bị từ chối.
 
 Theo [quyền tại trạm](spec.md#fin03-workforce), workflow chọn thao tác trong [`finance.api.RemittanceAccess`](../../app/backend/src/main/java/com/elogistic/backend/finance/api/RemittanceAccess.java). Workforce xác minh phiên, Station hoạt động, hạn, phiên bản quyền và thu hồi. Finance đối chiếu phân công V96, phiên bản ca, từng khoản và người nộp trên cùng kết nối. Khóa trước khi ghi. Mỗi bên giữ kiểm tra riêng tới commit, kể cả khi callback đã kết thúc. Không dùng quyền hoặc hành động do client khai, không dựng bảng ca bên Identity. Chỉ thử cô lập cho tới khi có issuer và quyền kích hoạt tương ứng.

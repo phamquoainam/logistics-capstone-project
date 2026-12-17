@@ -1,0 +1,126 @@
+import { expect, test, type Page } from '@playwright/test';
+import { resolve } from 'node:path';
+import { build } from 'vite';
+import react from '@vitejs/plugin-react';
+
+// Fixture only. No application route, API or authorization is installed.
+const files = new Map<string, { body: string | Buffer; contentType: string }>();
+test.beforeAll(async () => {
+  const result = await build({
+    configFile: false, root: process.cwd(), logLevel: 'error', plugins: [react()],
+    build: {
+      write: false, minify: false, cssCodeSplit: false,
+      rolldownOptions: {
+        input: resolve('ui-unit-tests/support/cashier-count-fixture.tsx'),
+        output: { entryFileNames: 'probe.mjs' },
+      },
+    },
+  });
+  for (const output of Array.isArray(result) ? result : [result]) {
+    if (!('output' in output)) throw Error('CASHIER_PROBE_REQUIRED');
+    for (const file of output.output) files.set(file.fileName, file.type === 'chunk'
+      ? { body: file.code, contentType: 'text/javascript' }
+      : { body: typeof file.source === 'string' ? file.source : Buffer.from(file.source), contentType: 'text/css' });
+  }
+});
+
+async function openSheet(page: Page, scenario: string) {
+  const css = [...files.keys()].filter(path => path.endsWith('.css'));
+  expect(css.length).toBeGreaterThan(0);
+  await page.route('**/__cashier/**', route => {
+    const file = new URL(route.request().url()).pathname.slice('/__cashier/'.length);
+    if (file) return files.has(file) ? route.fulfill(files.get(file)!) : route.abort();
+    return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="vi"><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + css.map(path => '<link rel="stylesheet" href="./' + path + '">').join('')
+      + '<body style="margin:0"><div id="probe"></div><script type="module" src="./probe.mjs"></script></body></html>' });
+  });
+  await page.goto('/__cashier/?case=' + scenario);
+}
+async function review(page: Page) {
+  await page.getByLabel(/100\.000/).fill('1');
+  await page.getByLabel(/Lẻ/).fill('1');
+  await page.getByRole('button', { name: /Đếm tiếp/ }).click();
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: /Kiểm tra trước/ }).click();
+  await expect(page.getByRole('heading', { name: /Đối chiếu/ })).toBeFocused();
+}
+
+for (const width of [1280, 360]) {
+  test('Kiểm đếm từng khoản, không bù trừ tại ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openSheet(page, 'count');
+    await page.getByRole('button', { name: /Kiểm tra trước/ }).click();
+    await expect(page.getByRole('alert')).toContainText('Nhập số tờ');
+    await page.getByLabel(/Lẻ/).fill('1000');
+    await expect(page.getByRole('alert')).toContainText('999');
+    await page.getByLabel(/Lẻ/).fill('1');
+    await page.getByLabel(/^50\.000/).fill('1');
+    await page.getByLabel(/^20\.000/).fill('2');
+    await page.getByLabel(/^1\.000/).fill('1');
+    await expect(page.getByRole('checkbox')).toBeDisabled();
+    await page.getByRole('button', { name: /Đếm tiếp/ }).press('Enter');
+    await expect(page.getByLabel(/^500\.000/)).toBeFocused();
+    await page.getByLabel(/^100\.000/).fill('1');
+    await page.getByLabel(/^20\.000/).fill('1');
+    await page.getByLabel(/^10\.000/).fill('1');
+    await page.getByLabel(/^2\.000/).fill('2');
+    await expect(page.getByText(/Thiếu 9\.000/)).toBeVisible();
+    await expect(page.getByText(/Thừa 9\.000/)).toBeVisible();
+    await expect(page.getByText(/2 khoản chênh lệch/)).toBeVisible();
+    await expect(page.getByRole('table')).toBeVisible();
+    await expect(page.locator('tfoot td').filter({ hasText: /225\.001/ })).toHaveCount(3);
+    await expect(page.locator('tfoot')).toContainText('2 khoản lệch');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByRole('button', { name: /Kiểm tra trước/ }).click();
+    await page.getByRole('button', { name: 'Sửa Khoản 01' }).click();
+    await expect(page.getByLabel(/^20\.000/)).toHaveValue('2');
+    await page.getByRole('button', { name: /Kiểm tra trước/ }).click();
+    await page.getByRole('button', { name: /Xác nhận số thực/ }).evaluate(button => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
+    await expect(page.getByRole('heading', { name: /Biên nhận kiểm đếm/ })).toBeVisible();
+    await expect(page.locator('body')).toHaveAttribute('data-writes', '1');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test('Mất phản hồi, cùng tổng sai mệnh giá, chỉ tra lại đúng lệnh gốc', async ({ page }) => {
+  await openSheet(page, 'loss');
+  await review(page);
+  await page.getByRole('button', { name: /Xác nhận số thực/ }).click();
+  const recover = page.getByRole('button', { name: 'Tra biên nhận' });
+  await recover.click();
+  await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+  await expect(page.getByRole('button')).toHaveCount(1);
+  await recover.click();
+  await expect(page.getByText(/Đã ghi nhận kiểm đếm/)).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-writes', '1');
+  await expect(page.locator('body')).toHaveAttribute('data-reads', '2');
+});
+
+for (const status of ['expired', 'denied']) {
+  test('Ẩn dữ liệu khi mất quyền hoặc hết ca ' + status, async ({ page }) => {
+    await openSheet(page, status);
+    await review(page);
+    await page.getByRole('button', { name: /Xác nhận số thực/ }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText('Trạm Bình Minh');
+  });
+}
+test('Không chuyển bản nhập sang phiên bản ca mới', async ({ page }) => {
+  await openSheet(page, 'replace');
+  await review(page);
+  await page.getByRole('button', { name: /Đổi phiên/ }).click();
+  await expect(page.getByText(/0\/2 khoản đã nhập/)).toBeVisible();
+  await expect(page.getByLabel(/^100\.000/)).toHaveValue('');
+  await expect(page.getByRole('button', { name: /Xác nhận số thực/ })).toHaveCount(0);
+});
+test('Tải lại nguồn khi chưa có dữ liệu', async ({ page }) => {
+  await openSheet(page, 'offline');
+  await expect(page.getByRole('alert')).toContainText('Chưa tải');
+  await page.getByRole('button', { name: 'Tải lại' }).click();
+  await expect(page.getByRole('table')).toBeVisible();
+});

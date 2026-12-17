@@ -1,0 +1,103 @@
+.cc-desk {
+  color: var(--iw-navy);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.cc-desk header, .cc-controls, .cc-subtotal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cc-desk header { margin-bottom: 20px; }
+.cc-desk h1, .cc-desk h2, .cc-desk p { margin: 0; }
+.cc-desk h1 { font-size: 1.7rem; line-height: 1.35; }
+.cc-desk h2, .cc-desk legend { font-size: 1.08rem; font-weight: 700; }
+.cc-context, .cc-journal > p:first-of-type, .cc-desk fieldset > p { color: #465b74; }
+.cc-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 35%); gap: 20px; align-items: start; }
+.cc-journal, .cc-desk fieldset {
+  min-width: 0;
+  padding: 20px;
+  margin: 0;
+  background: white;
+  border: 1px solid #d3deec;
+  border-radius: 10px;
+}
+.cc-desk legend { float: left; width: 100%; padding: 0; }
+.cc-desk fieldset > p { clear: both; }
+.cc-desk summary, .cc-journal th button {
+  cursor: pointer;
+  color: var(--iw-navy);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cc-desk summary { padding: 5px 0; }
+.cc-desk dl { margin: 0; }
+.cc-desk dd { margin: 0 0 6px; }
+.cc-desk dt { font-weight: 600; }
+.cc-desk table { width: 100%; margin: 16px 0; border-collapse: collapse; text-align: right; }
+.cc-desk td, .cc-desk th { padding: 12px 9px; border-bottom: 1px solid #dce4ef; vertical-align: top; }
+.cc-desk tfoot { font-weight: 700; background: #f4f6fa; }
+.cc-desk tfoot td, .cc-desk tfoot th { border-bottom: none; }
+.cc-desk thead { background: #f4f6fa; font-size: .83rem; }
+.cc-desk th:first-child { text-align: left; }
+.cc-desk tbody th { width: 20%; }
+.cc-desk tbody details { font-size: .8rem; font-weight: 400; }
+.cc-desk tbody summary { color: #465b74; }
+.cc-desk tbody details span { display: block; max-width: 19ch; }
+.cc-desk tbody ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.cc-journal th button { padding: 0; min-height: 28px; border: 0; background: none; font-weight: 650; }
+.cc-desk .cc-selected { background: #f1f6fc; box-shadow: inset 3px 0 var(--iw-orange); }
+.cc-desk .cc-mismatch { color: #913900; font-weight: 650; }
+.cc-desk .cc-warning { border-left: 3px solid var(--iw-orange); padding: 9px 12px; background: #fff6eb; }
+.cc-desk [role="alert"] { color: #9a251d; font-weight: 600; }
+.cc-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 16px 0 8px; }
+.cc-notes label, .cc-zero { display: flex; gap: 8px; align-items: center; }
+.cc-notes label { justify-content: space-between; font-size: .84rem; white-space: nowrap; }
+.cc-notes input {
+  width: 5.5em;
+  min-width: 0;
+  min-height: 42px;
+  border-radius: 6px;
+  border: 1px solid #91a6c0;
+  color: var(--iw-navy);
+  padding: 6px;
+  text-align: right;
+}
+.cc-desk input[aria-invalid="true"] { border: 2px solid #9a251d; }
+.cc-desk input:disabled, .cc-desk button:disabled { opacity: .65; }
+.cc-desk :focus-visible { outline: 3px solid var(--iw-navy); outline-offset: 3px; }
+.cc-zero { min-height: 44px; cursor: pointer; }
+.cc-zero input { width: 18px; height: 18px; margin: 0; accent-color: var(--iw-navy); }
+.cc-subtotal { margin: 8px 0; border-top: 1px solid #dce4ef; padding-top: 10px; }
+.cc-subtotal output { font-size: 1.25rem; font-weight: 700; }
+.cc-desk fieldset button, .cc-controls { margin-top: 12px; }
+.cc-controls .ap-primary { width: auto; padding-inline: 20px; }
+@container (max-width: 1040px) {
+  .cc-workspace { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 650px) {
+  .cc-journal, .cc-desk fieldset { padding: 14px; }
+  .cc-desk table, .cc-desk tbody, .cc-desk tfoot, .cc-desk tr { display: block; }
+  .cc-desk thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cc-desk tr { padding: 10px; border-bottom: 1px solid #dce4ef; }
+  .cc-desk td, .cc-desk tbody th, .cc-desk tfoot th {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    border: 0;
+    padding: 2px;
+  }
+  .cc-desk td::before { content: attr(data-label); color: #465b74; font-weight: 400; }
+  .cc-desk tbody th { flex-wrap: wrap; }
+  .cc-journal th button, .cc-desk summary { min-height: 40px; }
+  .cc-controls .ap-primary { width: 100%; }
+}
+@container (max-width: 400px) {
+  .cc-notes label { flex-direction: column; align-items: start; gap: 4px; }
+  .cc-notes input { width: 100%; font-size: 1rem; }
+}
