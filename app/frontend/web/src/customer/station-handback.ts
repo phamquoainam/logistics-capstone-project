@@ -1,0 +1,57 @@
+import { CustomerApiError } from './client';
+import { assignmentUuid, validAssignmentTime } from './delivery-assignments';
+
+export type HandbackCursor = { after: string; stationVersion: number };
+export type HandbackSummary = { confirmation: string; shipment: string; count: number; confirmedAt: string };
+export type HandbackPage = { stationVersion: number; items: HandbackSummary[]; next: HandbackCursor | null };
+export type HandbackParcel = { parcel: string; scan: string | null; scannedAt: string | null };
+export type HandbackDetail = { stationVersion: number; summary: HandbackSummary; parcels: HandbackParcel[] };
+
+const invalid = (): never => { throw new CustomerApiError('RESPONSE_INVALID'); };
+const positive = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
+function fields(value: unknown, names: string[]) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).length !== names.length || names.some(name => !Object.hasOwn(value, name))) return invalid();
+  return value as Record<string, unknown>;
+}
+function summary(raw: unknown): HandbackSummary {
+  const { confirmation, shipment, count, confirmedAt } = fields(raw, ['confirmation', 'shipment', 'count', 'confirmedAt']);
+  if (!assignmentUuid(confirmation) || !assignmentUuid(shipment) || !positive(count) || !validAssignmentTime(confirmedAt)) return invalid();
+  return { confirmation, shipment, count, confirmedAt };
+}
+export function handbackPage(raw: unknown, cursor?: HandbackCursor): HandbackPage {
+  const { stationVersion, items, next } = fields(raw, ['stationVersion', 'items', 'next']);
+  if (!positive(stationVersion) || (cursor && cursor.stationVersion !== stationVersion) || !Array.isArray(items) || items.length > 20) return invalid();
+  let last = cursor?.after ?? '';
+  const rows = items.map(value => {
+    const row = summary(value);
+    if (row.confirmation <= last) return invalid();
+    last = row.confirmation;
+    return row;
+  });
+  if (next !== null) {
+    const key = fields(next, ['after', 'stationVersion']);
+    if (key.after !== last || key.stationVersion !== stationVersion || rows.length !== 20) return invalid();
+  }
+  return { stationVersion, items: rows, next: next === null ? null : { after: last, stationVersion } };
+}
+export function handbackDetail(raw: unknown, version: number, selection: HandbackSummary): HandbackDetail {
+  const result = fields(raw, ['stationVersion', 'summary', 'parcels']);
+  const row = summary(result.summary);
+  if (!positive(version) || result.stationVersion !== version || row.confirmation !== selection.confirmation
+    || row.shipment !== selection.shipment || row.count !== selection.count || row.confirmedAt !== selection.confirmedAt
+    || !Array.isArray(result.parcels) || result.parcels.length !== row.count) return invalid();
+  const scans = new Set<string>();
+  let previous = '';
+  const parcels = result.parcels.map((value): HandbackParcel => {
+    const { parcel, scan, scannedAt } = fields(value, ['parcel', 'scan', 'scannedAt']);
+    if (!assignmentUuid(parcel) || parcel <= previous) return invalid();
+    previous = parcel;
+    if (scan === null && scannedAt === null) return { parcel, scan, scannedAt };
+    if (!assignmentUuid(scan) || scans.has(scan) || !validAssignmentTime(scannedAt)
+      || Date.parse(scannedAt) < Date.parse(row.confirmedAt)) return invalid();
+    scans.add(scan);
+    return { parcel, scan, scannedAt };
+  });
+  return { stationVersion: version, summary: row, parcels };
+}

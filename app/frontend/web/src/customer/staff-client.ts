@@ -148,6 +148,23 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (purpose !== 'OPERATIONS' || !/^ops\/sites(?:\/[a-f0-9-]{36}(?:\/.*)?)?$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version, true, false, operator);
     }),
+    handbackRead: <T>(site: string, selection: string | { after: string; stationVersion: number } | undefined,
+      parse: (v: unknown) => T) => operationsLock(async operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST') throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (!id(site)) throw new CustomerApiError('VALIDATION_FAILED');
+      let path = 'ops/sites/' + site + '/handbacks';
+      if (typeof selection === 'string') {
+        if (!id(selection)) throw new CustomerApiError('VALIDATION_FAILED');
+        path += '/' + selection;
+      } else if (selection !== undefined) {
+        if (!selection || !id(selection.after) || !Number.isSafeInteger(selection.stationVersion) || selection.stationVersion < 1)
+          throw new CustomerApiError('VALIDATION_FAILED');
+        path += '?after=' + selection.after + '&stationVersion=' + selection.stationVersion;
+      }
+      const result = await authorized(path, parse, 'GET', undefined, undefined, undefined, false, false, operator);
+      requireOperator(operator);
+      return result;
+    }),
     deliveryAssignmentRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       const match = /^ops\/sites\/([a-f0-9-]{36})\/(delivery-assignments|delivery-assignment-candidates)(?:\/([a-f0-9-]{36})(?:\/(reassign|revoke))?)?(?:\?([A-Za-z0-9_.:%=&-]+))?$/.exec(path);
       if (purpose !== 'OPERATIONS' || !match || !id(match[1]) || match[3] !== undefined && !id(match[3])
