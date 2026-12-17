@@ -8,6 +8,9 @@ import com.elogistic.backend.dispatch.api.HandbackStations;
 import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments;
 import com.elogistic.backend.dispatch.internal.domain.DeliveryFailureSiteScope;
 import com.elogistic.backend.dispatch.api.DeliveryReattempts;
+import com.elogistic.backend.dispatch.api.DeliveryReattemptLink;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.AttemptEvidence;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Decision;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Release;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.StationParcelReads;
@@ -388,7 +391,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
      * Orders retains the effective release, failure, terminal and POD checks.
      */
     public <T> T withHandbackAssignments(CourierAccess actor, UUID site, BooleanSupplier available,
-                                         Function<HandbackStations.Assignments, T> work) {
+                                         Function<? super HandbackAssignments, T> work) {
         var tx = physical();
         try {
             if (!"TEST".equals(environment) || actor == null) throw fail(AUTHORITY_REQUIRED);
@@ -398,7 +401,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
             scope.stabilize(); // Identity then Network, before the receiving Station callback.
             if (scope.captured.size() != 2) throw fail(AUTHORITY_REQUIRED);
             var station = new Revision(site, scope.captured.getFirst().siteVersion());
-            class AssignmentProof implements HandbackStations.Assignments {
+            class AssignmentProof implements HandbackAssignments {
                 boolean live = true;
                 public void requireCurrent(Object resource) {
                     if (!live || resource != tx.holder()) throw fail(AUTHORITY_REQUIRED);
@@ -427,6 +430,27 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
                     requireCurrent(resource);
                     return station;
                 }
+
+                public void requireReattempt(Object resource, Revision designated, AttemptEvidence approval,
+                                             AttemptEvidence second, DeliveryReattemptLink.OriginalRelease original) {
+                    requireCurrent(resource);
+                    if (!station.equals(designated) || approval == null || second == null
+                            || !(approval.failure().disposition() instanceof Decision decision))
+                        throw fail(PRECONDITION_STALE);
+                    var failed = second.failure();
+                    var release = failed.release();
+                    requireAssignedStation(resource, release, failed.attempt(), failed.source().history());
+                    var active = new ActiveAssignment(release.assignment().id(), scope.account, site,
+                            release.assignment().version());
+                    var link = handbackLink(active, approval, decision, release);
+                    link.requireHandback(resource, active, second, original);
+                    requireCurrent(resource);
+                    retain(() -> {
+                        same(tx);
+                        if (!link.equals(handbackLink(active, approval, decision, release)))
+                            throw fail(PRECONDITION_STALE);
+                    });
+                }
             }
             var proof = new AssignmentProof();
             try {
@@ -439,6 +463,34 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
             if (failure instanceof DataAccessException sql) throw translate(sql);
             throw failure;
         }
+    }
+
+    public interface HandbackAssignments extends HandbackStations.Assignments {
+        /** Confirm the exact V94 successor against both Orders observations and the Station owner. */
+        void requireReattempt(Object resource, Revision designated, AttemptEvidence approval,
+                              AttemptEvidence second, DeliveryReattemptLink.OriginalRelease original);
+    }
+
+    private DeliveryReattemptLink handbackLink(ActiveAssignment active, AttemptEvidence approval,
+                                                Decision decision, Release second) {
+        var first = approval.failure();
+        var original = first.release().assignment();
+        var rows = jdbc.query("""
+            SELECT h.created_at, l.release_operation_id
+              FROM dispatch.delivery_reattempt_link l
+              JOIN dispatch.delivery_assignment h ON h.id=l.assignment_id AND h.version=l.assignment_version
+             WHERE l.assignment_id=? AND l.assignment_version=? AND h.site_id=? AND h.courier_id=?
+               AND h.environment=? AND h.operation='CREATE' AND h.state='ASSIGNED'
+               AND l.original_id=? AND l.original_version=? AND l.source_id=? AND l.attempt_id=?
+               AND l.decision_id=? AND l.shipment_id=? AND l.parcel_id=? AND l.movement_id=? AND l.custody_version=?
+            """, (row, index) -> new DeliveryReattemptLink(active, row.getTimestamp("created_at").toInstant(),
+                        row.getObject("release_operation_id", UUID.class), approval),
+                active.id(), active.version(), active.siteId(), active.courierId(), environment,
+                original.id(), original.version(), first.source().history().id(), first.attempt().id(),
+                decision.reference().id(), second.binding().shipmentId(), second.binding().parcelId(),
+                second.movementId(), second.custodyVersion());
+        if (rows.size() != 1) throw fail(PRECONDITION_STALE);
+        return rows.getFirst();
     }
 
     private void requireHandbackLineage(Release release, Revision history, Revision attempt, boolean successor) {

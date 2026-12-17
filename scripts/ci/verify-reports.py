@@ -2205,6 +2205,7 @@ REQUIRED[BASE + 'dispatch.internal.application.CourierHandbackTests'] = [
 ]
 
 REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
+    'originalReleaseIsCheckedOnlyForTheSameApprovedHistoryAndSecondFailure',
     'designationUsesTheEffectiveSiteAndRechecksBothIssuersBeforeReturning',
     'designationRejectsStaleAttemptHistoryHolderAssignmentAndAcceptedPod',
     'designationAfterRetryRequiresTheIndependentOriginalOpsReceiptAndNoLiveSibling',

@@ -160,6 +160,45 @@ class DeliveryReattemptLinkTests {
         assertThrows(IllegalStateException.class, second::resolve);
     }
 
+    @Test void originalReleaseIsCheckedOnlyForTheSameApprovedHistoryAndSecondFailure() {
+        var history = id();
+        var approved = evidence(attempt, new Revision(approval.id(), 3),
+                new Source(new Revision(history, 3), DeliveryReattemptLink.POLICY, 2));
+        var retry = new DeliveryReattemptLink(active, first.plusSeconds(120), opsKey, approved);
+        var release = new Release(retryB, new Revision(active.id(), 1), courier, movement, 5);
+        var second = new Revision(id(), 1);
+        var currentHistory = new Revision(history, 5);
+        var current = handbackEvidence(release, second, currentHistory, 180);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        DeliveryReattemptLink.OriginalRelease owner = (resource, link, observed) -> {
+            assertSame(transaction, resource);
+            assertSame(retry, link);
+            assertSame(current, observed);
+            calls.incrementAndGet();
+        };
+        assertEquals("DeliveryReattemptLink[redacted]", retry.toString());
+        retry.requireHandback(transaction, active, current, owner);
+        for (var invalid : List.of(handbackEvidence(release, second, new Revision(id(), 5), 180),
+                handbackEvidence(release, second, new Revision(history, 4), 180),
+                handbackEvidence(release, attempt, currentHistory, 180),
+                handbackEvidence(release, second, currentHistory, 119),
+                handbackEvidence(new Release(retryB, release.assignment(), courier, id(), 5),
+                        second, currentHistory, 180))) {
+            assertThrows(IllegalStateException.class, () -> retry.requireHandback(transaction, active, invalid, owner));
+        }
+        assertEquals(1, calls.get());
+        assertThrows(IllegalStateException.class, () -> retry.requireHandback(transaction, active, current, null));
+        assertThrows(SecurityException.class, () -> retry.requireHandback(transaction, active, current,
+                (resource, link, observed) -> { throw new SecurityException("RECEIPT_REQUIRED"); }));
+    }
+
+    private AttemptEvidence handbackEvidence(Release release, Revision second, Revision history, long seconds) {
+        var source = new Source(history, DeliveryReattemptLink.POLICY, 2);
+        return new AttemptEvidence(new Failed(release, source, 2, second, new NoDecision()), Reason.REFUSED,
+                VerifiedContact.verify(ContactOutcome.RECIPIENT_REFUSED, SiteVerification.NOT_VERIFIED),
+                true, first.plusSeconds(seconds));
+    }
+
     private AttemptEvidence evidence(Revision failed, Revision decision, Source history) {
         var disposition = new Decision(decision, failed, Kind.REATTEMPT_APPROVED);
         return new AttemptEvidence(new Failed(origin, history, 1, failed, disposition),

@@ -436,6 +436,46 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Bằng chứng giao lại
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · BC-077 · 17/12 ·
+SOURCE/TEST. Trên [dd1fa2a9](https://github.com/phamquoainam/logistics-capstone-project/commit/dd1fa2a94fff6c56c235d88342260fc2f7a09c66),
+thêm [kiểm V94](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcDeliveryAssignments.java)
+và [đối chiếu hai lần giao](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/DeliveryReattemptLink.java).
+Giữ nguyên schema, ACL và cấu hình TEST cô lập.
+
+Trong callback V95 VERIFIED_UNUSED, chỉ với kiện giao lần hai, dùng
+`assignments.requireReattempt(resource, designation.station(), approval, current, locked::requireOriginalRelease)`.
+Lấy approval và current từ cùng [lượt đọc Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7803316511).
+Bắt buộc cùng nguồn v3 và v5, cùng trạm, Courier, kiện, movement, phiên bản giữ,
+mã lần giao đầu, quyết định và hai phân công. Dispatch lấy giờ tạo phân công
+từ nguồn thật và khóa lệnh Ops từ V94. [Station](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7803307781)
+kiểm toàn tải gốc, biên nhận và audit trong giao dịch. Lỗi ở bất kỳ nguồn nào
+đều phải chặn ghi. Kiểm lại quyền, holder và link đến commit. Không lấy
+RELEASED theo phân công kế tiếp. RECORDED giữ đường tra lịch sử.
+
+Java chọn lọc đạt 141/141. Trên nhánh và bản ghép riêng, kiểm bộ báo cáo
+H2 và PostgreSQL đều chặn thiếu hoặc bỏ qua ca mới. SHA-256 log Java
+`E8A4112E3F032B13C7F5BF5DF95437F843B5A4F952CF66C827DD94D51B415A57`.
+
+**Kiểm riêng Dispatch trên Business hai trạm**
+
+PG18 đạt 1/1, 324,6 giây. Trước khi báo thất bại lần hai, bộ thử giữ
+ảnh chụp dữ liệu v3 từ FailedDeliveryReads trong giao dịch Courier có
+`requireSuccessor`. Sau khi yêu cầu trả đã commit, đọc lần hai ở v5.
+Đổi ID quyết định duyệt bị chặn trước khi gọi Station. Station từ chối
+thì lỗi truyền về caller. Trường hợp khớp có đúng mã phân công mới và
+khóa Ops gốc. Đây là phép kiểm chỉ đọc với callback thử. Không dùng
+bản v3 do bộ thử giữ để cấp quyền ghi. Xác nhận V95 sau đó vẫn dùng
+writer thử #219. Thu hồi bốn quyền, giữ Courier trên cả hai kiện, không còn
+container mới, giữ 43/43 volume. SHA-256 log lọc
+`881F11F1018FC3288AEE637A5F6CCB9C2DE4C573BBF16A5DA5689473AA3A6F19`.
+
+Còn ghép cùng giao dịch với hai phương thức thực của Orders và Station,
+kiểm ghi và rollback trước commit, chuyển giữ khi Station nhận, tra sau
+movement, HTTP và APK. Phần ghép thử với hai phương thức chưa có ở
+#201 c328c4a7 và #219 34af9128 được giữ ngoài nhánh.
+
 ### Gián đoạn màn giao thất bại
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · 17/12 · SOURCE/TEST.

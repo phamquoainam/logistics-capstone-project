@@ -73,6 +73,40 @@ public record DeliveryReattemptLink(CurrentDeliveryFacts.ActiveAssignment next,
     public boolean matchesHandback(CurrentDeliveryFacts.ActiveAssignment effective,
             FailedDeliveryReads.AttemptEvidence evidence, StationDeliveryRelease.Load load,
             StationDeliveryRelease.Result receipt) {
+        return matchesAttempts(effective, evidence) && matchesHistory(load, receipt);
+    }
+
+    @Override public String toString() { return "DeliveryReattemptLink[redacted]"; }
+
+    /** The Station owner checks the complete archived load, receipt and audit in the
+     * original transaction. No sibling details leave that boundary. */
+    @FunctionalInterface
+    public interface OriginalRelease {
+        void requireOriginalRelease(Object resource, DeliveryReattemptLink link,
+                                    FailedDeliveryReads.AttemptEvidence second);
+    }
+
+    /** V93/V94/V95 TEST. Use only inside the current Orders and unused-key callbacks.
+     * The decision at v3 and handback at v5 must be revisions of the same history. */
+    public void requireHandback(Object resource, CurrentDeliveryFacts.ActiveAssignment effective,
+                                FailedDeliveryReads.AttemptEvidence second, OriginalRelease owner) {
+        var first = approvalEvidence.failure();
+        var source = first.source().history();
+        if (resource == null || owner == null || !matchesAttempts(effective, second)
+                || first.attempt().version() != 1 || source.version() != 3
+                || !(first.disposition() instanceof FailedDeliveryReads.Decision approved)
+                || approved.reference().version() != 3 || next.version() != 1
+                || second.failure().attempt().version() != 1
+                || !(second.failure().disposition() instanceof FailedDeliveryReads.NoDecision)
+                || !new FailedDeliveryReads.Revision(source.id(), 5).equals(second.failure().source().history())
+                || !POLICY.equals(second.failure().source().policy())
+                || second.failure().source().maxAttempts() != MAX_ATTEMPTS)
+            throw new IllegalStateException("REATTEMPT_HISTORY_UNAVAILABLE");
+        owner.requireOriginalRelease(resource, this, second);
+    }
+
+    private boolean matchesAttempts(CurrentDeliveryFacts.ActiveAssignment effective,
+                                    FailedDeliveryReads.AttemptEvidence evidence) {
         if (evidence == null || !next.equals(effective) || assignedAt.isAfter(evidence.failedAt())) return false;
         var first = approvalEvidence.failure();
         var failed = evidence.failure();
@@ -81,8 +115,7 @@ public record DeliveryReattemptLink(CurrentDeliveryFacts.ActiveAssignment next,
                 && next.id().equals(release.assignment().id()) && next.version() == release.assignment().version()
                 && next.courierId().equals(release.courierId()) && first.release().binding().equals(release.binding())
                 && first.release().movementId().equals(release.movementId())
-                && first.release().custodyVersion() == release.custodyVersion()
-                && matchesHistory(load, receipt);
+                && first.release().custodyVersion() == release.custodyVersion();
     }
 
     /** Physical source for just this parcel, separate from the archived release of the load. */
