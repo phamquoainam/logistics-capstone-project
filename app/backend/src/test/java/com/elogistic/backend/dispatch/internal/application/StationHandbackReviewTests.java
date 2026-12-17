@@ -300,7 +300,9 @@ class StationHandbackReviewTests {
             if (missingConfirmation) return null;
             return cod ? new Committed(selected, false, confirmation) : courier;
         }
+        List<UUID> lockedIds;
         @Override public Physical lockPhysical(Target destination, List<UUID> ids) {
+            lockedIds = ids;
             assertTrue(requests.inside);
             assertEquals(target, destination);
             physicalReads++;
@@ -536,6 +538,45 @@ class StationHandbackReviewTests {
         lostView = true;
         assertThrows(ScopeChanged.class, journal::submit);
         assertEquals(0, journal.writes);
+    }
+
+    @Test void scanIdsUsePostgresUuidOrderingBeforeLockingAndComparing() {
+        var journal = fresh();
+        var low = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        var high = UUID.fromString("80000000-0000-4000-8000-000000000002");
+        // This single-parcel journal must reject the extra scan, even in canonical order.
+        assertThrows(IllegalStateException.class, () -> journal.confirm(List.of(high, low)));
+        assertEquals(List.of(low, high), journal.lockedIds);
+        assertEquals(0, journal.writes);
+    }
+
+    @Test void recordedTwoParcelSelectionRecoversInEitherOrderWithoutCurrentCustody() {
+        var journal = new Journal();
+        var other = new Revision(randomUUID(), 1);
+        var release = new Release(a, new Revision(original.id(), original.version()), driver, movement, 5);
+        var selection = new HandbackRequestReads.Designation(journal.revision, journal.selected.station(),
+                shipment, driver, List.of(journal.selected.items().getFirst(),
+                        new HandbackRequestReads.Item(release, other, new Revision(randomUUID(), 3))));
+        var request = new Request(journal.request.id(), 1, station, shipment, driver, List.of(journal.expected,
+                new Expected(new Item(a, 5), movement, other.id(), other.version(), original)));
+        var confirmed = new Confirmation(confirmationId, request, driver, journal.confirmation.confirmedAt());
+        var low = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        var high = UUID.fromString("80000000-0000-4000-8000-000000000002");
+        var one = new Scan(low, confirmationId, station, clerk, a, scannedAt, "a".repeat(64));
+        var two = new Scan(high, confirmationId, station, clerk, b, scannedAt, persistedDigest);
+        var receipt = new Receipt(randomUUID(), key, randomUUID(), clerk, confirmed, observedAt,
+                List.of(new Received(low, a, 5, 6), new Received(high, b, 5, 6)));
+        journal.row = new Archived(selection, new Committed(selection, true, confirmed), List.of(two, one), receipt);
+        assertEquals(receipt, journal.confirm(List.of(high, low)));
+        assertEquals(receipt, journal.recover(journal.target, key, low, high));
+        assertEquals(0, physicalReads + journal.writes);
+    }
+
+    @Test void newReceiptCannotClaimATimeLaterThanItsPostgresTransaction() {
+        var journal = fresh();
+        observedAt = observedAt.minusNanos(1000);
+        assertThrows(IllegalStateException.class, journal::submit);
+        assertEquals(1, journal.writes);
     }
 
     @Test void receiptReadBackMustPreserveLockedScanTimeAndFollowObservation() {

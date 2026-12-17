@@ -140,6 +140,11 @@ class StationHandbackTests {
         assertFalse(matchesReceipt(station, clerk, command, confirmation, List.of(late), saved));
     }
 
+    @Test void aReceiptCannotDoubleAsItsOwnCustodyMovement() {
+        var invalid = new Receipt(inbound, command, inbound, clerk, confirmation, now.plusSeconds(1), List.of(received));
+        assertFalse(matchesReceipt(station, clerk, command, confirmation, List.of(scan), invalid));
+    }
+
     @Test void historicalMovementMustBeNewAndIncrementEachReleasedVersionOnce() {
         for (var invalid : List.of(receipt(confirmation, movement, received),
                 receipt(confirmation, inbound), receipt(confirmation, inbound, received, received),

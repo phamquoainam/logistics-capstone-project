@@ -241,6 +241,9 @@ After a VERIFIED_UNUSED result, keep the key lock and run the current
 Station review. Only after explicit confirmation and EXACT_SET submit
 `HANDBACK_CONFIRM` with that command. Station confirmation, receipt, item
 versions, audit and the STATION_HANDBACK movement are one transaction.
+For a fresh write, compare confirmedAt exactly with the PostgreSQL transaction
+instant returned by the locked read. A historical receipt keeps its own time.
+The receipt ID and movement ID must differ.
 The existing unique movement_id links to the receipt. Every parcel moves
 from the original Release version to the next version at the designated
 Station. Only publish after commit. On a lost response read with the same
@@ -357,5 +360,34 @@ movement, rollback and post-movement recovery. The isolated runner used
 `genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving`. Temporary
 grants were revoked and PG18 stopped. Log SHA-256
 `1E6D27D821ACA7A0B59E595FDFD2043CAD8362AA4EF91ADB34ED4CE49B3C8730`.
-The complete Station application adapter, the joined live Orders and Courier
-command, HTTP, Web, Android and shared acceptance remain unverified.
+
+### Joined second attempt
+
+[Business and Personal PG18 TEST](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7804569165)
+used Orders `d3f7c165`, Dispatch `17cfe8dd` and Station `52e38596`. Inside the
+unused key callback, pass the same transaction resource to both readers.
+Use the following check for each designated item with a second failure.
+The first failure alone has no reattempt approval.
+
+```java
+var proof = view.requireUndelivered(resource, item);
+view.requireCurrent(resource);
+assignments.requireReattempt(resource, original.station(), proof.approval().orElseThrow(),
+        proof.current(), locked::requireOriginalRelease);
+view.requireCurrent(resource);
+```
+
+The joined fixture verified both items, the original Release, Station receipt,
+two custody changes, rollback and recovery after the movement. It supplied
+the Orders access callback and feature gates. Each run revoked the two Station
+grants and one Courier grant, denied recovery on a fresh login, and stopped
+its private cluster. Both runs used fresh local PGDATA after earlier bootstrap
+HTTP 503 responses. The cause of those responses remains unverified.
+
+| Cohort | Log SHA-256 |
+|---|---|
+| Business | `4E019D78081337C786C8B688CAFF4487493E18CBEE3008FCE168D3260AAFC3F1` |
+| Personal | `9345FDE58AA93332695C18D1B54D052B9EC1185FE464EFEC1FBE7AAD357CA84D` |
+
+The complete Station application adapter, Courier command, HTTP, Web,
+Android and shared acceptance remain unverified.
