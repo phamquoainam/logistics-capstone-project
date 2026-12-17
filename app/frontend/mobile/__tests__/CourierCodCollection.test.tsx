@@ -712,6 +712,34 @@ describe('released shipment collection mode', () => {
     expect(ui.queryByLabelText(field)).toBeNull();
   });
 
+  it('does not start a collection read or expose a due amount while mounted in the background', async () => {
+    AppState.currentState = 'background';
+    const { panel, fetchImpl } = setup();
+    const ui = await render(panel);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(ui.queryByLabelText(field)).toBeNull();
+    expect(ui.getByText(/Kiểm tra lại đơn sau khi trở về/)).toBeOnTheScreen();
+  });
+
+  it('does not turn a matched receipt into uncertainty on background and resume', async () => {
+    const listeners = jest.mocked(AppState.addEventListener);
+    listeners.mockClear();
+    const { panel, status, fetchImpl, response, amount, collect } = setup();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount())
+      .mockResolvedValueOnce(status()).mockResolvedValueOnce(amount())
+      .mockResolvedValueOnce({ ...response(), url: collect } as Response);
+    const ui = await render(panel);
+    await ui.findByLabelText(field);
+    await fill(ui);
+    await fireEvent.press(ui.getByText(button));
+    await fireEvent.press(ui.getByText(confirm));
+    await ui.findByText(/Đã khớp biên nhận/);
+    const change = listeners.mock.calls.find(([type]) => type === 'change')![1];
+    await act(() => { change('background'); change('active'); });
+    expect(ui.getByText(/Đã khớp biên nhận/)).toBeOnTheScreen();
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+  });
+
   it('confirms the entire shipment once after rechecking mode, amount and both accepted PODs', async () => {
     const { panel, status, fetchImpl, response, amount, get, collect, reads, origin } = setup();
     fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount())
@@ -839,6 +867,27 @@ describe('online collection with device-bound receipt recovery', () => {
     await expect(previous.check(() => true)).rejects.toThrow('COD_RECEIPT_REQUIRED');
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(replacement);
+  });
+
+  it.each([404, 403])('isolates an absent receipt but stops the batch on denial (%i)', async status => {
+    const { service, lookup, fetchImpl, response, snapshot, url } = mobileCod(courierCodJournal);
+    const first = { ...wire().submit(id(71)).request, shipmentId: id(72) };
+    await courierCodJournal.reserve(owner, first);
+    await courierCodJournal.reserve(owner, lookup.original.request);
+    const firstUrl = url.replace(shipmentId, first.shipmentId);
+    fetchImpl.mockResolvedValueOnce({ ...response(status), url: firstUrl } as Response);
+    const ui = await render(<CourierCodRecovery courierId={courierId} station={snapshot.sites[0]} service={service} />);
+    await fireEvent.press(await ui.findByText('Đối chiếu biên nhận'));
+    if (status === 404) {
+      expect(await ui.findByText(/Đã khớp 1 biên nhận. Còn 1 lệnh/)).toBeOnTheScreen();
+      expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([firstUrl, url]);
+      expect(await courierCodJournal.find(owner, shipmentId)).toBeNull();
+    } else {
+      expect(await ui.findByText(/không còn quyền tra/)).toBeOnTheScreen();
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(lookup.original.request);
+    }
+    expect(await courierCodJournal.find(owner, first.shipmentId)).toStrictEqual(first);
   });
 
   it('stops a Station batch after leaving the screen and retains the unverified original', async () => {

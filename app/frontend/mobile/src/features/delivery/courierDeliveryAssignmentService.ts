@@ -187,13 +187,22 @@ export class CourierDeliveryAssignmentService {
     return {
       count: pending.length,
       check: async (active: () => boolean) => {
+        let matched = 0;
         for (const item of pending) {
           current();
-          if (!active()) return;
-          const result = await this.lookupCod(owner, item.shipmentId, item.headers['Idempotency-Key'], active);
-          current();
-          if (result.state !== 'MATCHED') throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
+          if (!active()) break;
+          try {
+            const result = await this.lookupCod(owner, item.shipmentId, item.headers['Idempotency-Key'], active);
+            current();
+            if (result.state !== 'MATCHED') throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
+            matched++;
+          } catch (error) {
+            // Only an absent receipt is local to one command. Stop on denial or transport errors.
+            current();
+            if (!(error instanceof CourierApiError && error.status === 404 && error.fromHttpResponse)) throw error;
+          }
         }
+        return matched;
       },
     };
   }

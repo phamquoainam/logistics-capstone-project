@@ -308,6 +308,29 @@ Hermes `9C372B38D3D8F8EF693E33045BE389A1055FF816D34ED8B3FF8D05F07BAA3C4D`.
 HTTP, camera, cầu nối và keystore Android mô phỏng. Chưa nghiệm thu với producer
 collection-mode thật, APK, HTTPS, PostgreSQL hoặc đối soát FIN-03 trên cùng lô.
 
+### 7.11. Đối chiếu Mobile và Java trước POD
+
+17/12 · [Mobile 9c1ed2d2](https://github.com/phamquoainam/logistics-capstone-project/commit/9c1ed2d260fc69710ceaae64f61ecca2b517700d)
+và [producer 3323aca1](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7796205559)
+· ACK_INTEGRATED ở mức SOURCE/TEST. Bộ thử cô lập xuất JSON từ
+`CourierCodHttp.mode` bằng Jackson với admission và operations thử.
+`createCourierNativeApiClient` đọc được COD và NON_COD trên URL đã chốt.
+Mỗi mode từ chối đủ sáu biến thể sai phân công, phiên bản, Shipment, kiện,
+mode rỗng hoặc thừa trường. Lệnh gốc từ Mobile qua `CourierCodSubmission.parse`
+và `bind`, rồi Mobile đọc đúng kết quả trước POD, đủ POD và biên nhận đã khớp.
+Java 54/54 gồm 53 ca Orders, workflow, HTTP và một ca ghép hai chiều.
+SHA-256 log `E950898EEB38413405B696CEBF43AE9C3E2A2A95C7FD35FFA1EF40506CE55503`.
+
+Bổ sung bốn ca Mobile. Đã tái hiện ba lỗi trước khi sửa. Khi ở nền ứng dụng
+không bắt đầu đọc khoản. Biên nhận đã khớp giữ nguyên khi quay lại.
+Khi Courier chủ động đối chiếu nhiều lệnh, HTTP 404 giữ lệnh gốc và
+tiếp tục tra lệnh khác trong cùng trạm. HTTP 403 dừng ngay. Không gửi lại lệnh thu.
+Jest 489/489, TypeScript, ESLint và Hermes debug đạt. SHA-256 log Jest
+`08245C3256047C92E5BF5D7D411BD9BF204D3CF709F65BB639134F10570E37A6`.
+Hermes `3E1FFBA859847654C112E7582E9B747CE634FB941013CFFA21C932AA5AEB779D`.
+Còn thiếu nghiệm thu APK, HTTPS và PostgreSQL 18 cùng lô, thu hồi quyền thật
+và đối chiếu FIN-03. Giữ nguyên trạng thái M4 non-COD.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

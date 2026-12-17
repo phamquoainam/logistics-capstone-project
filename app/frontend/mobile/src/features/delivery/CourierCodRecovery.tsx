@@ -54,8 +54,12 @@ export function CourierCodRecovery({ service, courierId, station }: {
     scope.busy = true;
     setState({ kind: 'checking' });
     try {
-      await pending.check(() => active.current === scope);
-      if (active.current === scope) setState({ kind: 'matched', count: pending.count });
+      const matched = await pending.check(() => active.current === scope);
+      if (active.current !== scope) return;
+      if (matched === pending.count) setState({ kind: 'matched', count: matched });
+      else setState({ kind: 'error', message: matched
+        ? `Đã khớp ${matched} biên nhận. Còn ${pending.count - matched} lệnh chưa rõ kết quả. Không thu lại tiền.`
+        : 'Chưa tìm thấy biên nhận. Giữ nguyên lệnh và không thu lại.' });
     } catch (error) {
       if (active.current === scope) setState({ kind: 'error', message: explain(error) });
     }

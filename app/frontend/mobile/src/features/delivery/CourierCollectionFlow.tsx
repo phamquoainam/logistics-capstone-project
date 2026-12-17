@@ -28,6 +28,8 @@ type Stage = { kind: 'loading' | 'nonCod' | 'posting' | 'done' | 'unknown' }
   | { kind: 'review'; source: CodReviewSource }
   | { kind: 'confirm'; lookup: CourierCodLookup; query: CourierCodQuery; due: string; total: number };
 
+class NotInForeground extends Error {}
+
 function explain(error: unknown) {
   if (error instanceof CourierApiError) {
     if (error.code === 'COD_RECEIPT_REQUIRED') return 'Đơn đã có lệnh thu. Quay lại danh sách để đối chiếu biên nhận.';
@@ -49,6 +51,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     turn.current = scope;
     const live = () => turn.current === scope;
     async function loadMode() {
+      if (AppState.currentState !== 'active') throw new NotInForeground();
       const { id, version, courierId, siteId, items } = load.assignment;
       const selected = { assignmentId: id, assignmentVersion: version, ...binding };
       const { origin, mode } = await assignments.collectionMode(load, selected);
@@ -92,10 +95,15 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') {
         turn.current = null;
-        setStage(scope.sending ? { kind: 'unknown' } : { kind: 'blocked', message: 'Kiểm tra lại đơn sau khi trở về ứng dụng.' });
+        setStage(previous => previous.kind === 'done' || previous.kind === 'unknown' ? previous
+          : previous.kind === 'posting' ? { kind: 'unknown' }
+            : { kind: 'blocked', message: 'Kiểm tra lại đơn sau khi trở về ứng dụng.' });
       }
     });
-    void loadMode().catch(error => { if (live()) setStage({ kind: 'blocked', message: explain(error) }); });
+    void loadMode().catch(error => {
+      if (live()) setStage({ kind: 'blocked', message: error instanceof NotInForeground
+        ? 'Kiểm tra lại đơn sau khi trở về ứng dụng.' : explain(error) });
+    });
     return () => { turn.current = null; subscription.remove(); };
   }, [assignments, releases, service, load, binding, revision]);
 
