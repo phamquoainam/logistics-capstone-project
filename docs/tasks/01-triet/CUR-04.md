@@ -683,6 +683,34 @@ Trên cùng lô Business cần đối chiếu Release, hai ảnh camera CLEAN,
 một lần thu cho cả đơn, Tracking và Notice. Kiểm riêng mất phản hồi
 bằng lệnh gốc, không tự thu lại. Chưa nghiệm thu FIN-02 trên thiết bị.
 
+### 7.23. Kiểm tra trước lượt Android thu hộ
+
+17/12 · FIN-02 LOCAL/TEST · [APK thay thế và điều kiện chạy](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7813358540).
+
+Dùng bản 55 cho lượt kế tiếp. Bản 54 chỉ còn giá trị kiểm đóng gói.
+Bộ điều khiển trước đây chờ màn xác nhận ngay sau khi đủ ảnh. Trên app,
+Courier còn cần nhập số tiền và xác nhận đã giao đủ kiện, đã nhận đủ
+tiền mô phỏng. Bộ kiểm mới đối chiếu đúng hai kiện và 7.654.321 VND,
+chọn đúng ô nhập, kiểm trạng thái trước và sau mỗi lần chọn. Nếu sai,
+dừng trước khi gửi. Bước kiểm tra và bước gửi một lần tách riêng.
+
+Bản TEST cục bộ `eb4e3b3d3ba2b848061d9e82f94ef379bff69aaf` chỉ đổi
+mã băm bộ điều khiển so với 80d8c4ee. Đã dựng lại cây
+`89e4e8b0ce07f63a92bf25541e8e1068d286fecb` từ 1b31002d.
+Năm ca mới thất bại trước sửa. Sau sửa, bộ điều khiển đạt 10/10
+không dùng ADB. Java đạt 75/75, không bỏ qua. JAR khớp đủ 2.892 tệp.
+Sau khi build API client, Web qua TypeScript và build Ops, Customer.
+
+APK debug x86_64 có SHA-256
+`479304da3f5452bd77517b365bcd5a8279e85ea84490645dcf6d54a6b8d575c7`.
+Đã đối chiếu chữ ký, chứng thư TEST, 46 lớp helper, thư viện camera,
+hai cờ COD và bundle Hermes riêng có bước nhập tiền. Kiểm tra cấu hình
+từ chối dùng PREPARED làm READY và từ chối sai nguồn, helper hoặc JAR.
+
+[Điều phối lượt chạy](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7813420246).
+Còn kiểm CI, lịch thiết bị và tài nguyên trước khi mở phiên.
+Chưa có bằng chứng giao, thu hoặc đối chiếu khách hàng trên lô này.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
