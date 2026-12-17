@@ -649,6 +649,50 @@ hữu hạn tại trạm. Duy trì kiểm tra phiên, quyền, ca OPEN, phân c�
   Mở **Finance → Sổ nộp COD** tại `/finance/cashier`. Trạm cấu hình chỉ chọn
   tài nguyên. Không mở ca, đóng ca, đếm, phân công hay ghi nộp qua sổ này.
 
+<a id="fin03-cashier-count-http"></a>
+
+**[FIN03-CASHIER-COUNT-HTTP-1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7816169415) · Kiểm đếm mô phỏng**
+
+Chỉ SOURCE/TEST cô lập. Giữ cấu hình sổ trên và bổ sung riêng
+`shipping.pilot.cashier-count-enabled=true`, `shipping.pilot.cashier-denomination-policy=SIMULATED_VND_1`
+và `VITE_CASHIER_COUNT=TEST` cho Web. Mặc định tắt. Cấu hình không cấp quyền.
+Host phải cấp [issuer riêng](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CashierCountWorkflow.java)
+và nguồn `RemittanceDeliveryEvidence` thật. Không thay issuer của journal.
+Guard gắn phiên FINANCE, CSRF, Station và thao tác với HTTP request gốc.
+Kiểm Station, phiên, quyền hữu hạn, phân công và nguồn trên cùng giao dịch
+READ_COMMITTED đến commit. Không lưu khóa, số tờ hay payload vào log hoặc bộ nhớ bền của Web.
+
+Ba [POST JSON v1](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CashierCountHttp.java)
+dùng HTTPS cùng origin, không query, phản hồi `no-store` dưới
+`/api/v1/finance-operations/sites/{stationId}/remittances/count`.
+
+- `/preview` nhận `requestId`, `shiftId`, `shiftVersion`, `shiftAssignmentId` và
+  `shiftAssignmentVersion` của một đề nghị chờ đếm. Không nhận khóa lệnh.
+  Chỉ trả `requestId`, `courierId`, `policyVersion` và `original` gồm `shift`,
+  `shiftAssignment` dạng `{id,version}` cùng `items`. Mỗi dòng có `collectionId`,
+  `assignmentVersion`, `dueVnd`, `declaredVnd`. Qua **Sổ nộp COD → Xem phiếu đếm**,
+  Web đối chiếu toàn bộ phiếu trước khi cho nhập.
+- `/confirm` nhận cùng phiếu, chuyển hai reference trong `original` sang bốn trường
+  phẳng như preview, giữ `items`, thêm `confirmed=true` và `observations`.
+  Mỗi khoản có đúng một dòng `collectionId`, `zeroConfirmed`, `notes` gồm các cặp
+  `denominationVnd` và `quantity`. Phiếu 0 đồng cần xác nhận riêng và mảng rỗng.
+  Không nhận tổng tiền từ Web. Preview và confirm đều cần ca OPEN, đúng Cashier,
+  `COD_CASHIER_READ` và `COD_CASHIER_COUNT`, kiểm Workforce và tách người phân ca,
+  nộp, kiểm đếm. Chỉ [Finance](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CashierCounts.java)
+  xác minh nguồn, khóa từng khoản, tính số thực nhận và ghi qua `countVerified`.
+- `/receipt` chỉ đọc với `COD_CASHIER_READ` hiện hành tại trạm, đúng Cashier gốc,
+  kể cả sau đóng ca. Dùng nguyên nội dung xác nhận và đúng một header
+  `Idempotency-Key` UUID như confirm. Cả hai trả `requestId` và `lines` gồm
+  `collectionId`, `declaredVnd`, `count` với `receiptId`, `countedAt` UTC,
+  `countedVnd`, `acceptedVnd`, `outstandingVnd`, `excessVnd`, `discrepancy`.
+  Thiếu và thừa giữ theo từng khoản. Không tự đối soát hay chi.
+
+Lỗi đầu vào trả 400, phiên 401, quyền 403, xung đột nội dung đã xác minh 409,
+nguồn không xác minh được 503. Mất phản hồi phải **Tra biên nhận** bằng lệnh
+gốc trong bộ nhớ. Không tự gửi lại hoặc tạo lệnh thay thế. Sau khi tải lại toàn
+trang, đối chiếu sổ và chứng từ có thẩm quyền nếu đã mất lệnh gốc. Không suy ra
+thất bại từ thiếu phản hồi. Không cấp HTTP phân công, mở hoặc đóng ca.
+
 <a id="fin03-courier-selection-http"></a>
 
 **[FIN03-COURIER-SELECTION-HTTP-1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7813540283) · tìm lại ca và khoản chưa nộp**

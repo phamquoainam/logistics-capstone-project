@@ -79,7 +79,7 @@ Nam duyệt [FIN03-WORKFORCE-ISOLATED-1](https://github.com/phamquoainam/logisti
 | Cashier xem [sổ ca đang mở](design.md#fin03-cashier-journal-http) hoặc tra chứng từ được giao | Phiên FINANCE và CSRF theo V57, đúng phân công và phiên bản, `COD_CASHIER_READ` |
 | Station Manager chỉ định hoặc thay Cashier | Phiên OPS, `SITE_READ` và `COD_CASHIER_ASSIGN` hữu hạn tại đúng Station, kiểm điều kiện của người nhận ca |
 | Cashier mở ca | Phiên FINANCE, đúng ca và trạm, đồng thời có `COD_CASHIER_READ`, `COD_CASHIER_COUNT` và `COD_CASHIER_CLOSE` |
-| Cashier kiểm đếm | Toàn bộ điều kiện đọc, thêm `COD_CASHIER_COUNT` và ca mở |
+| Cashier [kiểm đếm](design.md#fin03-cashier-count-http) | Toàn bộ điều kiện đọc, thêm `COD_CASHIER_COUNT`, tách nhiệm vụ và ca mở. Tra biên nhận gốc chỉ cần quyền đọc hiện hành của chính Cashier tại trạm. |
 | Cashier đóng ca | Toàn bộ điều kiện đọc, thêm `COD_CASHIER_CLOSE` và ca mở |
 
 Hai quyền ghi của Cashier độc lập. `COD_COLLECTION_CONFIRM` không cấp quyền nộp. `FINANCE_CHARGES_READ` không xác minh trạm hoặc ca. Sau đóng ca chỉ tra lịch sử với quyền đọc hiện hành, đúng người, khóa và nội dung gốc.
