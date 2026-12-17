@@ -847,6 +847,40 @@ catalog trả về cho cả ba bảng cần kiểm. Trường hợp thiếu khó
 socket riêng cho JVM Surefire. Còn chạy bản sửa trên thiết bị và
 đối chiếu biên nhận với Nam, Hoàng trên cùng Shipment.
 
+### 7.29. Kiểm tra Release trước khi thu hộ trên Android
+
+[FIN-02 lượt 66](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7819156658)
+dùng bản TEST cục bộ `2a2e4295bca94396791610f144fe89db7f585d85` với
+[bản sửa bộ lọc trên PR144](https://github.com/phamquoainam/logistics-capstone-project/commit/71a7bdea093730cb52936affca225793ef43949f).
+Đã kiểm 83/83 ca Java, 2.892 tệp khớp JAR, 53 lớp hỗ trợ và 28 tệp Web.
+APK debug x86_64 cài trên emulator Android khớp SHA-256
+`e14d34f55773573e4d1d97c1c1d759d4d5ad11c01c462b904f41b584a57cdddb`.
+Metro phục vụ ứng dụng. Ba lần đọc màn hình đăng nhập đều đạt.
+ClamAV đã kiểm mẫu sạch và mẫu phát hiện qua 127.0.0.1. IPv6 localhost không đáp.
+
+Edge HTTPS và PostgreSQL 18 đã qua Booking Business, Intake hai kiện,
+phân công và Release ở tầng thành phần trên cùng lô. Máy chủ xác thực
+được Courier và mở phân công. Bước kiểm trước khi giao phiên cho ứng dụng
+dừng tại GET `collection-mode` sau 10 giây ở `NativeCodPreflight:38`.
+Chưa có POD, lệnh thu hoặc biên nhận. Đã đóng host, kiểm thu hồi 34/34
+quyền gồm hai quyền COD, dừng các tiến trình TEST và giữ đủ 43/43 volume.
+
+PR144 bổ sung `ReleasedDeliveryAssignments.currentSnapshot`. Mỗi lần kiểm
+trên JDBC đọc lại bằng chứng Release và đối chiếu dấu vân tay quyền một lần
+thay cho ba lần liên tiếp. Vẫn kiểm đúng giao dịch, kết nối, luồng, kiện,
+Shipment và quyền hiện hành đến commit. Các provider cũ giữ trình tự kiểm cũ.
+Không thay thời hạn HTTP, DB, IAM hoặc dữ liệu trả về.
+
+Bộ kiểm JDBC tái hiện ba lần đọc trước sửa và một lần sau sửa.
+12 suite Maven đạt 64/64, không bỏ qua ca nào. Trên bản ghép TEST,
+19 phương thức của `CourierCodDeliveryTests` đạt trên cả hai bản.
+Phép đo riêng dùng fixture hai kiện chưa có POD, adapter Release thật và
+PreparedStatement giả lập. Với một lần gọi `mode` cho một kiện, số lần
+`executeQuery` của adapter giảm từ 308 xuống 108. Cả hai bản đều có thêm
+hai lần kiểm trước commit. Số đếm này chưa xác định nguyên nhân duy nhất
+của timeout hoặc thời gian đáp ứng PostgreSQL. Còn kiểm lại trên PostgreSQL,
+Android, POD, thu hộ, biên nhận gốc và đối chiếu cùng lô với Nam và Hoàng.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

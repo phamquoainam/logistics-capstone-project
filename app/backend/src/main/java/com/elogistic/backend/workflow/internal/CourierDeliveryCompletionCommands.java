@@ -99,8 +99,10 @@ public final class CourierDeliveryCompletionCommands {
                         ||!snapshot.courierId().equals(observed.accountId())||!binding.equals(view.binding()))throw failure(AUTHORITY_REQUIRED);
                     var proof=new CourierDeliveryCompletions.ReleasedProof(){
                         public void requireCurrent(Object resource){
-                            observed.requireCurrent(resource);p.requireCurrent(resource);view.requireCurrent(resource);view.requireReleased(binding);
-                            if(!snapshot.equals(view.snapshot()))throw failure(PRECONDITION_STALE);
+                            observed.requireCurrent(resource);
+                            p.requireCurrent(resource);
+                            if (!snapshot.equals(ReleasedDeliveryAssignments.currentSnapshot(view, resource, binding)))
+                                throw failure(PRECONDITION_STALE);
                         }
                         private void current(){requireCurrent(original[0]);}
                         public void requireExact(CourierDeliveryCompletions.Reference exact,StationParcelReads.Binding selected){
