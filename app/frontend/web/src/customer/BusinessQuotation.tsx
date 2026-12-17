@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
-import type { BusinessCatalog, BusinessPreparation, BusinessPreparationPage, BusinessQuoteView } from './client';
+import type { BusinessCatalog, BusinessPreparation, BusinessPreparationPage, BusinessQuoteView, PilotRoute } from './client';
 import type { BusinessContext } from './business-data';
-import { parcelServiceIssues } from './shipping-entry';
+import { matchesQuotedRoute, sameQuoteSnapshot, parcelServiceIssues } from './shipping-entry';
 import { dimensionalGrams } from './shipping-tools-data';
 import { pilotMoney } from './PilotShipping';
 import { csvCell } from './shipment-management';
 import { quoteMatchesDraft, remainingBusinessQuoteSeconds } from './business-shipping-tools';
 
-type QuoteRow = { draft: BusinessPreparation; state: 'IDLE' | 'RUNNING' | 'QUOTED' | 'FAILED' | 'UNKNOWN'; key?: string; quote?: BusinessQuoteView; deadline?: number; error?: string };
+type QuoteRow = { draft: BusinessPreparation; state: 'IDLE' | 'RUNNING' | 'QUOTED' | 'FAILED' | 'UNKNOWN'; key?: string; requested?: PilotRoute; quote?: BusinessQuoteView; deadline?: number; error?: string };
 function errorText(e: unknown) { const code = e instanceof CustomerApiError ? e.code : ''; return ({ RESOURCE_NOT_FOUND: 'Không còn quyền tại doanh nghiệp / kho.', PRECONDITION_STALE: 'Bản nháp đã thay đổi. Tải lại và chọn phiên bản mới.', PARCEL_NOT_ELIGIBLE: 'Kiện vượt giới hạn của dịch vụ.', UNSUPPORTED_ROUTE: 'Tuyến chưa được hỗ trợ.', PILOT_DISABLED: 'Không có hợp đồng giá hiện hành hoặc khả năng báo giá.', VALIDATION_FAILED: 'Thông tin báo giá chưa hợp lệ.' } as Record<string, string>)[code] ?? 'Chưa hoàn tất báo giá. Kiểm tra dữ liệu và quyền hiện hành.'; }
 export function BusinessQuotation({ context }: { context: BusinessContext }) {
   const [catalog, setCatalog] = useState<BusinessCatalog>(), [catalogError, setCatalogError] = useState(false), [page, setPage] = useState(0), [revision, setRevision] = useState(0);
@@ -24,12 +24,15 @@ export function BusinessQuotation({ context }: { context: BusinessContext }) {
   useEffect(() => { if (!unknown && !busy) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [unknown, busy]);
   const current = source?.key === key ? source : undefined;
   function update(id: string, patch: Partial<QuoteRow>) { if (live.current.active) setRows(rs => rs.map(r => r.draft.id === id ? { ...r, ...patch } : r)); }
-  function accept(row: QuoteRow, quote: BusinessQuoteView) {
-    if (!quoteMatchesDraft(quote, row.draft)) throw new CustomerApiError('RESPONSE_INVALID');
-    const received = performance.now(); setNow(received); update(row.draft.id, { state: 'QUOTED', quote, deadline: received + Date.parse(quote.quote.expiresAt) - Date.parse(quote.serverTime), key: undefined, error: undefined });
+  function accept(row: QuoteRow, quote: BusinessQuoteView, requested: PilotRoute) {
+    if (!quoteMatchesDraft(quote, row.draft) || !matchesQuotedRoute(quote.quote, requested)
+        || quote.quote.creatorAccountId !== customerClient.getSnapshot().subject?.accountId)
+      throw new CustomerApiError('RESPONSE_INVALID');
+    const received = performance.now(); setNow(received); update(row.draft.id, { state: 'QUOTED', quote, deadline: received + Date.parse(quote.quote.expiresAt) - Date.parse(quote.serverTime), key: undefined, requested: undefined, error: undefined });
   }
   async function price() {
-    if (live.current.running || unknown || !rows.length || !catalog?.quoteEnabled || !catalog.tariff || !ordinary || !catalog.coverage.routes.some(r => r.originCode + '/' + r.destinationCode === route)) return;
+    const requested = catalog?.coverage.routes.find(r => r.originCode + '/' + r.destinationCode === route);
+    if (live.current.running || unknown || !rows.length || !catalog?.quoteEnabled || !catalog.tariff || !ordinary || !requested) return;
     const identity = customerClient.getSnapshot(), pending = rows.filter(r => r.state === 'IDLE' || r.state === 'FAILED'); if (!pending.length) return;
     live.current.running = true; setBusy(true); setError('');
     try { for (const row of pending) {
@@ -40,23 +43,30 @@ export function BusinessQuotation({ context }: { context: BusinessContext }) {
         if (fresh.version !== row.draft.version || fresh.state !== 'DRAFT' || fresh.facilityId !== row.draft.facilityId) throw new CustomerApiError('PRECONDITION_STALE');
         if (parcelServiceIssues(fresh.input.parcels, catalog.tariff).length) throw new CustomerApiError('PARCEL_NOT_ELIGIBLE');
         if (!live.current.active || customerClient.getSnapshot() !== identity) break;
-        const [origin, destination] = route.split('/'); sent = true;
-        const quote = await customerClient.createBusinessQuote(context, fresh, origin, destination, true, requestKey);
+        sent = true;
+        const quote = await customerClient.createBusinessQuote(context, fresh, requested.originCode, requested.destinationCode, true, requestKey);
         if (!live.current.active || customerClient.getSnapshot() !== identity) break;
-        accept(row, quote);
+        accept(row, quote, requested);
       } catch (e) {
         if (customerClient.getSnapshot() !== identity) { if (live.current.active) setRows([]); break; }
         const uncertain = sent && (!(e instanceof CustomerApiError) || e.code === 'OUTCOME_UNKNOWN' || e.code === 'RESPONSE_INVALID' || e.status >= 500);
-        update(row.draft.id, { state: uncertain ? 'UNKNOWN' : 'FAILED', error: uncertain ? 'Chưa rõ kết quả ghi. Kiểm tra receipt trước khi tiếp tục.' : errorText(e), key: uncertain ? requestKey : undefined });
+        update(row.draft.id, { state: uncertain ? 'UNKNOWN' : 'FAILED', error: uncertain ? 'Chưa rõ kết quả ghi. Kiểm tra receipt trước khi tiếp tục.' : errorText(e), key: uncertain ? requestKey : undefined, requested: uncertain ? requested : undefined });
         if (uncertain) break;
       }
     } } finally { live.current.running = false; if (live.current.active) setBusy(false); }
   }
   async function resolve(row: QuoteRow) {
-    if (live.current.running || row.state !== 'UNKNOWN' || !row.key) return;
+    if (live.current.running || row.state !== 'UNKNOWN' || !row.key || !row.requested) return;
     const identity = customerClient.getSnapshot(); live.current.running = true; setBusy(true);
-    try { const receipt = await customerClient.businessShippingReceipt(context, 'quote', row.key), quote = await customerClient.readBusinessQuote(context, receipt.targetId); if (live.current.active && customerClient.getSnapshot() === identity) accept(row, quote); }
-    catch { if (live.current.active) setError('Chưa xác định được báo giá đã ghi. Giữ mã thao tác hiện tại; chưa gửi lại POST.'); }
+    try {
+      const receipt = await customerClient.businessShippingReceipt(context, 'quote', row.key);
+      const quote = await customerClient.readBusinessQuote(context, receipt.targetId);
+      if (live.current.active && customerClient.getSnapshot() === identity) {
+        accept(row, quote, row.requested);
+        setError('');
+      }
+    }
+    catch { if (live.current.active) setError('Chưa xác định được báo giá đã ghi. Hãy kiểm tra lại kết quả trước khi tiếp tục.'); }
     finally { live.current.running = false; if (live.current.active) setBusy(false); }
   }
   const quotations = rows.filter(r => r.state === 'QUOTED' && r.quote), canExport = quotations.length > 0 && !unknown && !busy && context.permissions.includes('shipment.export');
@@ -72,7 +82,8 @@ export function BusinessQuotation({ context }: { context: BusinessContext }) {
       for (const row of quotations) {
         if (!live.current.active || customerClient.getSnapshot() !== identity) return;
         const value = await customerClient.readBusinessQuote(current, row.quote!.quote.id);
-        if (!quoteMatchesDraft(value, row.draft)) throw new Error('QUOTE_CHANGED');
+        if (!quoteMatchesDraft(value, row.draft) || !sameQuoteSnapshot(row.quote!.quote, value.quote))
+          throw new Error('QUOTE_CHANGED');
         verified.push(value);
       }
       if (!live.current.active || customerClient.getSnapshot() !== identity) return;

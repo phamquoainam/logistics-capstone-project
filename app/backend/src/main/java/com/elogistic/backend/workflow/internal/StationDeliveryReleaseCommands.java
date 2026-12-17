@@ -16,9 +16,18 @@ public final class StationDeliveryReleaseCommands {
     private final DestinationPhysicalChecks routing;
     private final DestinationRestrictionChecks restrictions;
     private final TerminalDeliveryFacts terminal;
+    private final CodDispatchChecks cod;
+
     public StationDeliveryReleaseCommands(StationDeliveryRelease release,DeliveryAssignments assignments,
             StationParcelReads parcels,StationParcelRoutingReads routing,DeliveryRestrictionReads restrictions,
             DeliveryRestrictionReads.Policy policy,TerminalDeliveryFacts terminal) {
+        this(release, assignments, parcels, routing, restrictions, policy, terminal, null);
+    }
+
+    StationDeliveryReleaseCommands(StationDeliveryRelease release,DeliveryAssignments assignments,
+            StationParcelReads parcels,StationParcelRoutingReads routing,DeliveryRestrictionReads restrictions,
+            DeliveryRestrictionReads.Policy policy,TerminalDeliveryFacts terminal, CodDispatchChecks cod) {
+        this.cod = cod;
         this.release=Objects.requireNonNull(release);this.assignments=Objects.requireNonNull(assignments);
         this.loads=new DeliveryAssignmentLoadReads(assignments,Objects.requireNonNull(parcels));
         this.routing=new DestinationPhysicalChecks(routing);this.restrictions=new DestinationRestrictionChecks(restrictions,policy);
@@ -35,6 +44,30 @@ public final class StationDeliveryReleaseCommands {
         return release.courierCommand(access,key,command,pending->execute(pending,command,null,access.accountId(),
             work->assignments.courierDetail(access,command.reference().assignmentId(),work)));
     }
+    private void verifyRestrictions(StationParcelReads.Access access, List<StationParcelReads.Binding> bindings) {
+        var completed = new HashSet<UUID>();
+        for (var binding : bindings) {
+            if (completed.contains(binding.shipmentId())) continue;
+            if (cod != null) {
+                var required = cod.requiredGroup(access, binding);
+                if (required.isPresent()) {
+                    var group = bindings.stream().filter(b -> binding.shipmentId().equals(b.shipmentId())).toList();
+                    var expected = required.orElseThrow();
+                    if (expected.size() != group.size() || !new HashSet<>(group).equals(new HashSet<>(expected)))
+                        throw fail(STATE_CONFLICT);
+                    cod.requireComplete(access, group);
+                    completed.add(binding.shipmentId());
+                    continue;
+                }
+            }
+            restrictions.read(access, binding, result -> {
+                if (!(result instanceof DestinationRestrictionChecks.Verified verified)) throw fail(RELEASE_UNAVAILABLE);
+                if (!verified.blockers().isEmpty()) throw fail(STATE_CONFLICT);
+                return null;
+            });
+        }
+    }
+
     private StationDeliveryRelease.Result execute(StationDeliveryRelease.Pending pending,StationDeliveryRelease.Command command,
             UUID site,UUID courier,Function<Function<DeliveryAssignments.View,StationDeliveryRelease.Result>,StationDeliveryRelease.Result> read) {
         var replay=pending.replay();if(replay.isPresent())return replay.get();
@@ -60,10 +93,7 @@ public final class StationDeliveryReleaseCommands {
             }
         };
         try {
-            for(var binding:bindings)restrictions.read(sourceAccess,binding,result->{
-                if(!(result instanceof DestinationRestrictionChecks.Verified verified))throw fail(RELEASE_UNAVAILABLE);
-                if(!verified.blockers().isEmpty())throw fail(STATE_CONFLICT);return null;
-            });
+            verifyRestrictions(sourceAccess, bindings);
             for(int offset=0;offset<bindings.size();offset+=50) {
                 var batch=bindings.subList(offset,Math.min(offset+50,bindings.size()));
                 terminal.read(sourceAccess,batch,view->{

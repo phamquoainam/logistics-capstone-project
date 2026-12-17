@@ -17,11 +17,11 @@ import org.springframework.core.env.Environment;
 public class DestinationDeliveryEligibilityConfiguration {
     @Bean DestinationDeliveryEligibility destinationDeliveryEligibility(DestinationDeliveryFacts physical,
             StationParcelReads labels, StationParcelRoutingReads routing, DeliveryRestrictionReads restrictions,
-            ObjectProvider<CurrentDeliveryFacts> current, Environment environment) {
+            ObjectProvider<CurrentDeliveryFacts> current, Environment environment, ObjectProvider<CodDispatchChecks> cod) {
         String reference = environment.getProperty("shipping.pilot.delivery-restrictions-policy-reference", "");
         String version = environment.getProperty("shipping.pilot.delivery-restrictions-policy-version", "");
         DeliveryRestrictionReads.Policy expected = reference.isBlank() || version.isBlank() ? null
                 : new DeliveryRestrictionReads.Policy(reference, version);
-        return new DestinationDeliveryEligibilityWorkflow(physical, labels, routing, restrictions, expected, current.getIfAvailable());
+        return new DestinationDeliveryEligibilityWorkflow(physical, labels, routing, restrictions, expected, current.getIfAvailable(), cod.getIfAvailable());
     }
 }

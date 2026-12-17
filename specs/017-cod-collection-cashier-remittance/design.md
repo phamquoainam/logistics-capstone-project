@@ -2,9 +2,376 @@
 
 DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
+## FIN-02 · phạm vi kỹ thuật được duyệt
+
+Ngày 16/12/2026 Nam duyệt [đề xuất FIN-02](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7758129132)
+cho SOURCE/TEST LOCAL/TEST, mặc định tắt. Dùng migration tiến sau khi đối chiếu
+V88–V90. Phạm vi này thay phần chờ quyết định bên dưới chỉ với các mục sau.
+
+| Nguồn | Ràng buộc bắt buộc |
+|---|---|
+| `pricing.pilot_quote.cod_selection` | JSONB nullable bất biến cho Business Drop-off mới. Chốt số VND, policy/version và hiệu lực. Dùng ACL hiện tại, giữ quyền cột consumed. Nhãn COD mới chỉ báo có thu hộ, giữ mã kiện và cước UNPAID. Không in thông tin liên hệ hoặc số tiền, không thay đổi nhãn cũ. |
+| `finance.cod_obligation` | Một nghĩa vụ trên mỗi Shipment COD, ghi nguyên tử cùng Booking và nguồn V69/V71 đúng phiên bản mới. Giữ nguyên dữ liệu cũ. |
+| `orders.cod_delivery_attempt` | Một lần giao chung đã xác minh. Liên kết từng attempt và POD V74. Kiểm đúng phân công, Release, Courier và holder. |
+| `finance.cod_collection` | Một biên nhận thu thành công và nghĩa vụ Courier duy nhất cho mỗi nghĩa vụ COD. Thời gian UTC của server. |
+| `finance.cod_collection_item` | Mỗi kiện đúng một liên kết đến lần giao và POD đã qua scanner. Đối chiếu chính xác toàn bộ tập kiện trước khi ghi. |
+
+Chỉ SELECT/INSERT trên bốn bảng append-only mới. Dùng FK, UNIQUE, CHECK,
+index theo phạm vi và guard INVOKER. Thu hồi PUBLIC, kiểm quyền kế thừa,
+không quyền cấp lại, SDEF, EXECUTE mới hoặc quyền mới trên bảng cũ.
+Dùng khóa giao dịch hiện có. Bổ sung guard Business và terminal qua migration
+tiến để chặn hoàn tất COD bằng nhánh non-COD. Lỗi bất kỳ phải rollback cả
+biên nhận, nghĩa vụ Courier, hoàn tất từng kiện, audit và event.
+
+Giữ `SITE_READ`, `DELIVERY_ASSIGNMENT_READ`, `DELIVERY_CONFIRM`. Chỉ Courier
+đang được phân công trên đúng trạm và đã xuất giao, có thêm
+`COD_COLLECTION_READ` hữu hạn tại trạm mới thấy số tiền, VND, phương thức
+và phiên bản trong chi tiết. Ghi cần thêm `COD_COLLECTION_CONFIRM` độc lập,
+kiểm lại tới commit. Replay kiểm đúng actor còn quyền và binding gốc.
+Không sao chép ảnh, địa chỉ hay PII. Không mở rộng quyền xem địa chỉ,
+Tracking hoặc Notice. Không cấp grant thật, cài đặt trên 19443/5743,
+mở phiên, thu tiền thật, nộp quỹ, quyết toán hoặc triển khai Production.
+
+### FIN-02 · ghép SQL sau V90
+
+Nam phụ trách V91 cho SOURCE/TEST LOCAL/TEST. Ghép theo thứ tự
+[SQL nghĩa vụ và biên nhận](../../contracts/cod-collection/booking-and-receipt.sql)
+rồi [phạm vi Station](../../contracts/cod-collection/station-scope.sql)
+trong **một giao dịch Flyway**. Giữ hai tệp ngoài thư mục migration khi
+chưa tích hợp V88–V90. Không chạy từng lệnh autocommit hoặc áp lên target chung.
+
+Nam đã duyệt [FIN02-V91-OWNER-DDL](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7774393919)
+ngày 16/12/2026 cho thử nghiệm cô lập. Hai owner NOLOGIN chỉ nhận CREATE
+tạm trên schema của mình trong lúc thay thân hàm hiện có. Thu lại ngay sau
+từng nhóm. Nếu có CREATE từ trước hoặc còn quyền sau khi thu lại, hủy giao dịch.
+
+| Owner | Schema | Hàm giữ nguyên ABI, chủ sở hữu, search_path và quyền EXECUTE |
+|---|---|---|
+| `identity_staff_writer` | identity | `prepare_workforce_site_change` |
+| `dispatch_network_writer` | dispatch | `grant_workforce_site`, `guard_operational_site_assignment` |
+
+Giữ 31 mã của V90 và chỉ thêm hai mã COD nêu trên. Kiểm tra mục đích
+COURIER cả lúc cấp và khi đọc lại biên nhận. Phải có intent Workforce, hạn
+hữu hạn và đúng STATION đang hoạt động với SITE_READ và LINEHAUL_RECEIVING.
+Hub có cùng khả năng vẫn bị từ chối. Biên nhận cũ không gia hạn quyền.
+So sánh ACL, membership và owner trước và sau nâng cấp. Thử rollback khi
+từng owner còn giữ CREATE, rồi [kiểm tra bằng runtime](../../contracts/cod-collection/verify-runtime.sql)
+trên PostgreSQL 18 cô lập.
+
+Bản thử ghép V88 và V89, rồi private-storage, station-scope, station-read,
+station-command của #217, initial-holders của #144 và orders-tracking của #218
+trong một V90. Dùng V91 như trên, chạy Flyway cài mới
+và nâng cấp từ V90, validate và migrate lại. Dùng runtime chạy kiểm tra SQL trên
+DB thử có Booking Business và Personal non-COD được tạo bằng luồng ứng dụng.
+Khối cuối của `verify-runtime.sql` yêu cầu ít nhất một báo giá Business
+Drop-off đã dùng để đặt đơn. Môi trường chỉ có Pickup có thể kiểm Workforce
+và ACL riêng, còn thiếu ca kiểm tra báo giá cho đến khi có dữ liệu phù hợp.
+Các phép thử Quote hợp lệ hủy trong giao dịch con. Không dùng dữ liệu thử để
+chứng minh một lần thu, POD hay biên nhận kinh doanh.
+
+Pricing lưu `amountVnd` dạng số nguyên, `currency`, `policyVersion`,
+`environment`, `validFrom` và `validUntil` UTC trong `cod_selection`.
+Booking sao đúng dữ liệu đã chốt vào `codSelection`. Ghi nghĩa vụ cùng giao
+dịch với biên nhận, cước UNPAID và các nguồn đầu tiên của từng kiện. V69 dùng
+tham chiếu `BUSINESS_COD_CASH_V1` phiên bản 1 cho COD mới. V71 giữ nguồn Assignment
+và Terminal đúng môi trường. Hợp đồng non-COD cũ giữ nguyên. Guard V74 kiểm
+tham chiếu này theo Quote và nghĩa vụ, giữ các kiểm tra gốc về nguồn, quyền,
+Release, POD và thứ tự sự kiện.
+
+Mỗi lần thu gắn với một lần giao chung độc lập. Dùng các lần giao V74 từng kiện,
+kết quả Terminal, biên nhận xác nhận tiền mặt và toàn bộ liên kết kiện trong cùng
+giao dịch. Chỉ công bố kết quả sau commit. Khóa truy hồi theo Courier, môi trường
+và khóa gốc. Không suy ra số đã nộp từ biên nhận thu. SQL không thay việc kiểm
+quyền qua Identity, phân công, người giữ, policy và xác nhận thực tế của Courier
+trong workflow.
+
+### Báo giá và đặt đơn Business Drop-off
+
+Trên nguồn thử V91, `BusinessQuotes.Request.codAmountVnd` chỉ xuất hiện khi
+người lập đơn chọn COD. Hàm băm yêu cầu giữ dạng cũ với đơn thường và phân
+biệt việc thay số tiền hay bỏ COD. `BusinessCodQuotePolicy.pricing` kiểm tra
+đúng người tạo, tổ chức, Facility, đủ quyền và kỳ hiệu lực trước khi Pricing
+ghi số đã chốt cùng báo giá. Khi phát lại, đọc lại báo giá gốc sau kiểm quyền.
+Khi sử dụng báo giá, đối chiếu lại phiên bản và thời hạn. Thiếu policy thì chặn.
+
+`JdbcBusinessShipments` chỉ đưa `codSelection` vào snapshot riêng của đơn.
+JSON trả về từ Quote và Shipment thông thường không chứa trường này.
+`JdbcDeliveryRestrictionReads` dùng policy COD riêng để khởi tạo V69, kiểm
+lại tới commit. Reader xác định điều kiện giao non-COD vẫn từ chối snapshot
+COD. Hai nhánh dùng chung cước và quy trình tạo Shipment, không chuyển đổi
+đơn thường thành đơn thu hộ. Các constructor hiện hành mặc định tắt COD.
+
+Trên nhánh FIN-02, cấu hình `shipping.pilot.cod-booking-enabled` mặc định tắt,
+độc lập với cờ thu tiền. Cần PostgreSQL, Identity, sandbox LOCAL/TEST, cấu hình
+Dispatch COD và policy hợp lệ. Catalog Business cung cấp `codMaximumVnd` khi
+khả dụng. Chỉ POST báo giá Business Drop-off nhận `codAmountVnd` tùy chọn.
+Khi chọn thu hộ, phản hồi riêng của báo giá trả số VND đã chốt ngoài snapshot
+sau kiểm tra đúng người tạo và quyền trên cơ sở. Không đưa số COD vào cước.
+Thay số tiền hoặc bỏ thu hộ cần báo giá mới. Booking chỉ nhận `quoteId`.
+[BusinessCodBooking](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/BusinessCodBooking.java)
+khớp báo giá đã sử dụng với snapshot, khởi tạo cùng biên nhận và kiểm lại
+phiên bản policy đến commit. Lệnh được phục hồi qua biên nhận cũ không tạo
+nguồn hay nghĩa vụ mới.
+
+### Chọn luồng theo Shipment trước POD
+
+Trong LOCAL/TEST, dùng cùng điều kiện kích hoạt với GET COD.
+`GET /api/v1/courier/delivery-assignments/{assignmentId}/shipments/{shipmentId}/collection-mode?assignmentVersion={version}&parcelId={releasedParcelId}`
+chỉ trả 200 với `Cache-Control: no-store` và đúng năm trường
+`assignmentId`, `assignmentVersion`, `shipmentId`, `parcelId`, `mode`.
+Không trả số tiền, chứng từ hay thông tin người nhận.
+
+- Mobile chọn một kiện đã xuất giao và còn do Courier giữ trong từng Shipment.
+  Một phân công có thể chứa nhiều Shipment khác loại. Đối chiếu cả bốn khóa và
+  chỉ chấp nhận đúng hai giá trị bên dưới. Không dùng lại kết quả để cấp quyền ghi.
+- `NON_COD` cần Booking đúng định dạng, nguồn V69 hiện hành và không bị chặn,
+  V71 chưa hoàn tất, cùng xác nhận Release của kiện và quyền giao tại Station.
+  Không yêu cầu quyền đọc tiền cho Shipment này.
+- `COD` cần đủ mọi kiện của Shipment trong cùng phân công và Release, đúng
+  Courier, Station, quyền đọc COD, Booking và khoản chờ thu khớp GET COD.
+  Tiếp tục đọc khoản thu qua GET COD. Chỉ được gửi xác nhận thu sau đủ POD.
+- Lỗi HTTP, kết quả thiếu, không khớp, hết quyền, thiếu nguồn hay giá trị lạ
+  đều chặn luồng. Kiểm tra lại nguồn và quyền trong giao dịch đến commit.
+  Không suy loại từ việc chưa có POD hay yêu cầu thu bị từ chối.
+
+### Ghi nghĩa vụ và đọc khoản chờ thu
+
+Với Booking COD mới, sau khi kiểm tra replay và ghi cước, gọi
+`FreshDeliveryBaselineWorkflow.initializeFreshCod` trong giao dịch gốc.
+Orders cấp `BookingView` cho đúng biên nhận. Dispatch khởi tạo nguồn phân công
+trước khi `BusinessObligations.CodBookings.recordFresh` ghi đúng một nghĩa vụ.
+Kiểm tra lại quyền, policy hiện hành, số tiền từ Quote đã dùng và toàn bộ kiện
+trước và sau INSERT. Thiếu callback V71 hoặc ghi trùng phải làm giao dịch thất
+bại. Khi đã có biên nhận Booking, chỉ đọc lại theo khóa gốc sau khi kiểm quyền.
+
+`CourierCodCollections.PendingReads.readPending` cần `PendingAccess` do workflow
+cấp trên cùng kết nối READ COMMITTED. Workflow giữ khóa và kiểm tra quyền, phân
+công, lần xuất, custody, policy và Booking đến commit. Finance đối chiếu
+`BookedLoad` với nghĩa vụ và kiểm tra lại trước commit. Chỉ trả `Pending` khi
+khớp toàn bộ kiện và chưa có biên nhận thu. Khi không xác minh được, không hiển
+thị số tiền hoặc cho thu. Truy hồi biên nhận theo khóa gốc dùng luồng riêng.
+
+`CourierCodDelivery.released` đối chiếu các kiện của một Shipment trong
+phân công hiện hành. Mỗi kiện phải có bằng chứng xuất giao cùng movement,
+đúng Courier và trạm, phiên bản custody bằng phiên bản lúc phân công cộng một.
+Tập này vẫn phải khớp toàn bộ Booking ở Finance mới được hiện số tiền.
+Đọc khoản chờ thu không yêu cầu POD và không cho phép xác nhận thu.
+
+Trong callback còn hiệu lực của Orders và Dispatch, `CourierCodPending.read`
+kiểm quyền READ của Courier tại trạm trước khi gọi `PendingCodBookings.findReleased`.
+Đối chiếu tổ chức, người đặt, kho, bản chuẩn bị, báo giá và khóa Booking từ
+biên nhận Orders. Mỗi kiện cần nguồn V69 hợp lệ theo policy COD đang áp dụng.
+Kiểm lại trên cùng kết nối trước commit. Chỉ tập con thực sự của Booking
+mới trả INCOMPLETE. Kiện lạ, mã trùng, nguồn thiếu hoặc policy đổi làm
+phép đọc thất bại. Chỉ chuyển số VND đã đối chiếu cho Finance khi đủ kiện.
+Không yêu cầu POD để xem khoản chờ thu. Quyền này kết thúc cùng callback
+và không dùng được để ghi khoản thu hay lấy biên nhận cũ.
+
+### Khôi phục biên nhận thu theo khóa gốc
+
+Sau khi mất phản hồi, Workflow cấp `OriginalAccess` trong giao dịch Native
+READ COMMITTED. Kiểm tra đủ năm quyền của CONFIRM tại đúng trạm, kể cả khi
+không còn giữ kiện. [Finance](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcOriginalCodReceipts.java)
+tìm theo Courier, môi trường và khóa gốc. Chỉ biên nhận đã xác nhận tiền mặt
+đủ số VND từ nghĩa vụ mới cung cấp mã lần giao chung và mã nghĩa vụ cho Orders.
+Thiếu nguồn trả `SOURCE_UNAVAILABLE`. Không lấy mã từ client, mở lại custody
+hoặc khởi tạo lần thu mới qua đường đọc này.
+
+[CourierCodRecovery](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodRecovery.java)
+chỉ chạy trong callback của [CourierSites.CodStations](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CourierSites.java).
+Dispatch kiểm tập quyền hữu hạn tại Station đang hoạt động theo thao tác READ
+hoặc CONFIRM, kiểm lại phiên bản trạm và từng quyền tới commit.
+Workflow lấy Courier và môi trường từ phiên Native, yêu cầu CONFIRM khi
+khôi phục. Phạm vi đọc biên nhận kết thúc cùng callback và không trao
+quyền giao kiện hay ghi bằng chứng. Thiếu bên cấp quyền thì giữ chức năng tắt.
+
+[Orders](../../app/backend/src/main/java/com/elogistic/backend/orders/api/OriginalCodDeliveryReads.java)
+đối chiếu toàn bộ kiện của Shipment với lần giao chung V91, phân công và
+phiên bản, lần xuất tại trạm, từng lần giao V74, POD đã kiểm tra và nguồn
+Terminal mới nhất. `CourierCodDelivery.originalLoad` ghép theo mã kiện.
+Finance so sánh chính xác từng liên kết, kiểm quyền trên biên nhận trước
+khi trả bản gốc. Nguồn dữ liệu và kiểm tra quyền riêng của bên cấp phải
+có hiệu lực đến commit. Nếu phát lại lệnh với nội dung khác, trả xung đột
+theo `CodCollectionCheck`. Biên nhận không xác nhận đã nộp quỹ.
+
+#### Đọc và xác nhận thu COD trên Courier Mobile
+
+[CourierCodHttp](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierCodHttp.java)
+dùng đường dẫn `/api/v1/courier/delivery-assignments/{assignmentId}/shipments/{shipmentId}/cod`
+cho Business Drop-off LOCAL/TEST. Hai thao tác đều cần phiên Courier hiện hành,
+đúng phân công, đúng trạm và đúng phạm vi. Kết quả thành công trả 200 và
+`Cache-Control: no-store`. Không đưa mã POD, số tiền hoặc khóa gốc vào URL.
+
+- GET chỉ nhận `?assignmentVersion={version}`, không body. Trả
+  [Amount](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierCodResponse.java)
+  và ETag là phiên bản nghĩa vụ trong dấu nháy kép. App kiểm tập parcelIds,
+  VND và SIMULATED_CASH. Trước khi đủ POD, cặp attemptId và attemptVersion
+  chưa có giá trị. Chưa cho xác nhận. Đọc lại sau khi đủ bằng chứng từng kiện.
+- POST không query. Gửi đúng tám trường và hai header theo mục dữ liệu xác nhận.
+  Trả cùng kiểu Receipt với đường tra lệnh gốc. Khi mất phản hồi, dùng POST
+  `/cod/receipt` với lệnh gốc. Không đổi khóa hoặc tạo lần thu khác để khôi phục.
+  Nếu cả nhóm đã giao, đường xác nhận chỉ được tra lại biên nhận. So khớp toàn bộ
+  nội dung và quyền CONFIRM trước khi trả. Nhóm chỉ hoàn tất một phần bị chặn.
+
+[CourierCodOperations](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodOperations.java)
+dùng một giao dịch READ COMMITTED. Orders khóa theo thứ tự toàn bộ kiện của
+Booking, kiểm lại từng bằng chứng Release và cùng movement. Dispatch xác minh
+Courier và tập kiện trong Assignment. Finance lấy số tiền từ nghĩa vụ, kiểm
+Booking, khóa lệnh và nghĩa vụ, ghi cả nhóm giao V91 cùng POD từng kiện V74
+và biên nhận độc lập. Kiểm lại policy đến commit. Không chuyển sang đã nộp quỹ.
+
+SOURCE/TEST mặc định tắt. Ngoài cấu hình tra lệnh gốc, yêu cầu
+`shipping.pilot.cod-collection-enabled`, nguồn Delivery và quyền ghi giao hàng
+theo policy hiện hữu. Ghép đúng một CodStations với CodDispatchConfiguration.
+Không tự bật các cờ trên target chung. Cần kiểm PostgreSQL, HTTPS và Native
+trên cùng lô trước khi nghiệm thu.
+
+#### Tra lệnh gốc từ Courier Mobile
+
+`POST /api/v1/courier/delivery-assignments/{assignmentId}/shipments/{shipmentId}/cod/receipt`
+chỉ tra biên nhận. Gửi lại **đúng** JSON, If-Match và Idempotency-Key của lệnh gốc
+theo mục dưới qua HTTPS Native. Không query. Giữ khóa và POD ngoài URL và log.
+Không dùng endpoint này để gửi lệnh thu. Cờ tra biên nhận riêng không bật đường đọc khoản chờ thu hoặc ghi thu.
+
+[Workflow](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodReceiptLookup.java)
+lấy trạm từ nhóm giao gốc V91 theo Courier đã đăng nhập, môi trường,
+phân công gốc và Shipment. Chỉ dùng kết quả nội bộ để kiểm đủ năm quyền hiện hành
+tại đúng trạm trước khi tra biên nhận. Kiểm lại toàn bộ nhóm, từng POD, phiên bản
+và lệnh gốc. Không yêu cầu phân công đang hoạt động hay còn giữ kiện đã giao. Đọc từ
+Finance và Orders theo khóa gốc. Chỉ trả DTO Receipt đã đối chiếu toàn bộ
+sau commit, HTTP 200, Cache-Control no-store. Phản hồi 409 nếu lệnh khác,
+400 hoặc 428 nếu sai dữ liệu hoặc thiếu If-Match. Khi phiên, quyền, nguồn,
+policy hoặc liên kết không còn xác minh được, chặn kết quả. 503 hoặc mất
+phản hồi chưa cho phép thu lại. Giữ lệnh để tiếp tục tra.
+
+SOURCE/TEST mặc định tắt. Cần cấu hình CodDispatch hiện hành, profile postgres,
+`shipping.pilot.cod-recovery-enabled` riêng, nguồn delivery-completed đang bật,
+policy POD và đúng một CourierSites.CodStations từ Dispatch. Thiếu provider
+thì không thể khởi tạo khi bật. Không đăng ký writer hay thay đổi quyền.
+Cần ghép V90 với DDL thử V91 và kiểm Native, HTTPS cùng PG18 trước nghiệm thu.
+Kiểm thử JDBC cô lập không thay thế nghiệm thu Booking, Courier và từng POD.
+
+### Dữ liệu xác nhận từ Courier
+
+[CourierCodSubmission](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CourierCodSubmission.java)
+là bộ đọc yêu cầu SOURCE/TEST để Mobile và Backend kiểm tra cùng một nội dung.
+Tra receipt dùng chung bộ đọc. Dùng quy tắc UUID và số nguyên của CUR-04. Chọn đúng
+`assignmentId` và `shipmentId` của vận đơn, không chọn riêng từng kiện.
+Gửi một `Idempotency-Key` UUID gốc và một `If-Match` là phiên bản nghĩa vụ
+trong dấu nháy kép. Không có query. JSON tối đa 65.536 byte, đúng tám trường.
+
+| Trường | Kiểm tra |
+|---|---|
+| `assignmentVersion` | Phiên bản phân công hiện hành |
+| `obligationId` | Mã nghĩa vụ Finance của đúng vận đơn |
+| `attemptId`, `attemptVersion` | Lần giao chung do máy chủ cấp. App không tự sinh hoặc ghép từ thời gian |
+| `receivedVnd` | Số nguyên dương do Courier xác nhận, khớp số VND phải thu từ Finance |
+| `delivered`, `cashConfirmed` | Hai xác nhận độc lập, cả hai phải là boolean true |
+| `pods` | Mảng các cặp `parcelId`, `podId` khớp toàn bộ tập đã được duyệt. Không trùng mã, không phụ thuộc thứ tự |
+
+Không nhận thông tin actor, trạm, số tiền phải thu, kết quả scanner hoặc
+quyền từ client. Trường lạ, trùng, sai kiểu hay xác nhận thiếu trả 400.
+Thiếu If-Match trả 428. Sau kiểm quyền với nguồn hiện hành, phiên bản
+hoặc tập bằng chứng không khớp trả 412, số tiền khác trả 409. Chỉ dùng
+`bind` cho lần thu mới. Khi mất phản hồi, tra biên nhận gốc trước. Thiếu
+nguồn giữ trạng thái chưa xác minh và chặn thu lại.
+
+### Kiểm tra đủ kiện trước khi xuất giao
+
+[CodDispatchChecks](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CodDispatchChecks.java)
+dùng `PendingCodBookings.BeforeRelease` và `BusinessObligations.CodDispatch`
+trong cùng giao dịch READ COMMITTED. Chỉ cấu hình cho Business Drop-off COD
+LOCAL/TEST với chính sách `BUSINESS_COD_CASH_V1` đang hiệu lực.
+
+1. Từ một kiện được trạm xác nhận đang giữ, `requiredGroup` đọc danh sách
+   kiện gốc kể cả khi nằm ngoài trang. Danh sách chỉ dùng để kiểm tra nội bộ.
+   Chỉ kết quả rỗng đã xác minh mới chuyển về quy trình non-COD hiện có.
+   Lỗi nguồn phải chặn xét giao.
+2. Operations xác minh từng kiện ở cùng trạm cuối, đã nhận thật, đúng tuyến,
+   không vướng sai lệch, V71 và phân công phù hợp với bước hiện tại. Giữ
+   quyền và bằng chứng đang giữ kiện đến hết giao dịch. Chỉ đưa cả nhóm
+   vào danh sách có thể phân công khi tất cả điều kiện đều đạt.
+3. Gọi `requireComplete` với đúng một vận đơn và toàn bộ kiện ở cả ba bước
+   xét giao, phân công và xuất trạm. Orders khóa theo thứ tự ID, đối chiếu
+   biên nhận Booking, V69 và phiên bản chính sách. Finance khóa nghĩa vụ
+   ở chế độ chia sẻ, đọc lại sau khi chờ khóa và trước commit. Phải khớp
+   khoản chưa thu, không trả số tiền cho người điều phối. Không dùng kết quả
+   trên giao diện làm quyền ghi. Một phân công và một lần xuất phải bao gồm
+   trọn nhóm. Consumer chịu trách nhiệm kiểm tra và ghi hai thao tác này.
+
+#### Cấu hình nguồn chung trước Release
+
+[CodDispatchConfiguration](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CodDispatchConfiguration.java)
+ghép một `CodDispatchChecks` cho Pool và Release. Assignment nhận cùng hai phương thức
+qua `DeliveryAssignmentGroups`. Không ghép thêm bean ở từng consumer. Orders dùng
+`JdbcDeliveryRestrictionReads` với `codRestrictionPolicy`, Finance cấp duy nhất port
+`BusinessObligations.CodDispatch` từ `JdbcCourierCodPending` cho bước này.
+
+- Mặc định không đăng ký. Chỉ dùng profile `customer` và `identity`, rollout
+  `customer.rollout=SANDBOX`, không kèm `prod` hoặc `production`. Dưới prefix
+  `shipping.pilot.`, cần `environment` LOCAL hoặc TEST, cấu hình V69/V71 đang bật
+  và đúng reference/version. Chỉ bật `cod-dispatch-enabled` trong TEST cô lập đã
+  sẵn sàng, với `cod-policy-reference=BUSINESS_COD_CASH_V1` và hai Instant UTC
+  `cod-policy-from`, `cod-policy-until` trùng snapshot, gồm đầu và loại cuối.
+  Không có thời hạn mặc định. Không đặt giá trị bật trong repo.
+- Nếu yêu cầu bật mà policy sai, dừng khởi tạo. Orders kiểm lại policy cho COD
+  trong giao dịch đến trước commit. Lỗi nguồn hoặc sai tập kiện chặn thao tác.
+  Chỉ kết quả rỗng đã xác minh ở bước tra nhóm mới đi luồng non-COD.
+- Cần schema V91 thử nghiệm theo thứ tự nêu ở trên. Kiểm Spring với DataSource thử
+  chứng minh cách nối và điều kiện bật. Vẫn cần kiểm PG18 với dữ liệu hợp lệ,
+  tranh chấp, rollback và thu hồi. Cấu hình này không bật Quote, Booking, endpoint
+  thu tiền, ghi nhận đã giao hoặc cấp quyền trên môi trường chung.
+
+### Xác nhận giao cùng biên nhận thu
+
+[CourierCodConfirmation](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodConfirmation.java)
+nhận phạm vi đã cấp cho Courier, phân công, lần xuất và quyền giữ từng kiện.
+`JdbcCodDeliveryAttempts.preview` xác định lần giao từ các bằng chứng hiện
+hành của máy chủ, gồm từng POD hợp lệ. Không ghi dữ liệu khi xem trước.
+Khi xác nhận, kiểm lại tập kiện, số tiền, phiên bản, POD và khóa gốc.
+Orders hoàn tất từng kiện và nhóm giao trong cùng giao dịch với biên nhận
+Finance. Lỗi bất kỳ phải rollback toàn bộ. Khi mất phản hồi, đối chiếu
+biên nhận gốc trước khi xét lệnh mới. Không suy ra việc thu tiền từ POD.
+Hai đường tích hợp này cần được ghép vào workflow thực và nghiệm thu riêng
+trên Portal và Native trước khi kích hoạt.
+
+### Ghi biên nhận COD theo vận đơn
+
+[JdbcCourierCodCollections](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcCourierCodCollections.java)
+xử lý một lệnh trong giao dịch READ COMMITTED do workflow mở. Sau khi kiểm đủ
+năm quyền CONFIRM, Finance khóa theo môi trường, Courier và khóa gốc, rồi
+khóa nghĩa vụ. Đọc lại sau cả hai khóa. Nếu đã có khóa gốc, chỉ trả biên nhận
+đã kiểm quyền và khớp nguyên lệnh. Biên nhận thiếu liên kết hoặc sai số tiền
+làm giao dịch thất bại. Khóa mới cũng phải tìm được đúng nghĩa vụ chưa thu.
+
+Khi thu mới, đối chiếu Booking với nghĩa vụ, phiên bản, đủ kiện, POD và xác
+nhận tiền độc lập. Chỉ khi khớp mới gọi `CollectionAccess.completeDelivery`
+trên chính kết nối đang giữ khóa. Orders chịu trách nhiệm ghi các lần giao
+V74 và nhóm V91. Finance đọc lại nhóm, ghi số tiền từ nghĩa vụ và từng liên
+kết kiện, lần giao, POD. Đọc lại toàn bộ biên nhận và giữ kiểm tra riêng tới
+commit. Lỗi sau khi bắt đầu ghi đánh dấu rollback cả giao dịch. Thời điểm
+thu do PostgreSQL cấp. Workflow phải duy trì kiểm tra riêng của các nguồn
+sau khi callback công khai kết thúc. Adapter chưa đăng ký vào HTTP.
+
 ## Construction
 
 BE: Collection contract trước L015; remittance/allocation/shift/variance.
+
+[Quy tắc Business COD](spec.md#thu-hộ-business-bằng-tiền-mặt-mô-phỏng) được biểu diễn qua [CourierCodCollections](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CourierCodCollections.java). Finance lấy số tiền và phiên bản từ nghĩa vụ COD, Orders xác minh tập kiện gốc và POD, Dispatch xác minh phân công, xuất giao và holder. Workflow phải ghép các nguồn trên cùng giao dịch được cấp quyền, kiểm tra lại tới commit. `Evidence.attempt` là tham chiếu chung cho lần giao của vận đơn, cần nguồn thật liên kết từng POD. Không gộp các lần giao độc lập dựa trên thời gian hoặc Courier trùng nhau. Giữ nguyên luồng hoàn tất non-COD theo từng kiện.
+
+`Pending` chỉ xuất hiện khi đã xác minh phạm vi Business, policy, phương thức và nguồn hiện hành. Thiếu kiện trả `INCOMPLETE`, thiếu nguồn trả `SOURCE_UNAVAILABLE`. Cả hai chặn thu và hoàn tất. `CodCollectionCheck.MATCH` chỉ xác nhận dữ liệu đã đối chiếu khớp. Provider còn phải xác minh nguồn, giữ khóa theo nghĩa vụ và khóa lệnh, bảo đảm tính duy nhất, ghi nguyên tử với giờ máy chủ và khôi phục biên nhận gốc sau khi kiểm quyền. Các kiểu Java nội bộ không phải DTO công khai hoặc bằng chứng quyền.
+
+[CourierCodView](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/CourierCodView.java) kiểm tra kết quả đã khóa trong đúng giao dịch và luồng thực thi. Khi còn phải thu, đối chiếu phân công, quyền giữ kiện và từng phiên bản custody. Sau giao hàng, chỉ cho phép đọc lại biên nhận gốc khi đúng phạm vi và còn quyền trên biên nhận đó. Kiểm tra lại trước khi trả kết quả và đóng callback kể cả khi có lỗi. Provider vẫn phải xác thực trước truy vấn, khóa nguồn và duy trì kiểm tra riêng đến commit. Chưa kích hoạt API đọc số tiền.
+
+[CourierCodDelivery](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CourierCodDelivery.java) đối chiếu trước khi thu mới. Một phân công xuất giao có một movement theo V73, từng kiện có phiên bản custody sau xuất từ 2 trở lên. Đối chiếu đúng Courier, trạm, phiên bản phân công, từng cặp Shipment và Parcel, từng POD đã chấp nhận và nguồn giao còn ở revision ban đầu chưa hoàn tất. Kiểm lại hiệu lực của toàn bộ bằng chứng trong cùng giao dịch sau khi đọc kiện cuối. Không gọi lại bước này khi khôi phục biên nhận đã thu.
+
+Bộ đối chiếu chỉ nhận dữ liệu do workflow đã xác minh. Nguồn Orders phải ràng buộc lần giao chung với từng POD và lần giao từng kiện độc lập với lệnh thu. Chỉ so mã POD từ chi tiết V74 không chứng minh được điều đó. Phải giữ khóa Orders cho cả tập trước Dispatch, kiểm quyền đến commit và ghi cùng giao dịch. Không lồng các lệnh hoàn tất non-COD từng kiện. Chưa có provider cho lần giao chung hoặc quyền ghi.
+
+[BusinessCodQuotePolicy](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/BusinessCodQuotePolicy.java) dùng lại scope Business hiện hành. Kiểm `shipment.draft.read`, `shipment.draft.write`, `shipment.quote`, `shipment.book` và `shipment.finance.read` trên cùng phạm vi ở cả hai bước. Đối chiếu tài khoản hiện hành với người tạo báo giá theo điều kiện của Pricing khi dùng Quote. Nhân viên khác cùng Merchant và Facility có đủ quyền vẫn không được dùng thay. Bản `BUSINESS_COD_CASH_V1` chỉ được chọn khi có cấu hình hợp lệ. Khóa lựa chọn theo tổ chức, Facility, preparation/version, Quote và policy. Booking mới chỉ nhận số tiền từ lựa chọn đã lưu phía máy chủ. Luồng khôi phục kiểm quyền và biên nhận gốc trước khi xét điều kiện tạo mới.
+
+Khi tạo nghĩa vụ mới, gọi [BusinessCodQuotePolicy.requireFreshTerms](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/BusinessCodQuotePolicy.java) trong callback Orders `TerminalDeliveryFacts.BookingView`. Đối chiếu khóa Booking, vận đơn đã sử dụng Quote, tổ chức, kho, người lập, phiên bản preparation trước khi đặt, số tiền và policy đã chốt. Đối chiếu số thứ tự và kích thước từng kiện với Quote và snapshot, sau đó kiểm đúng tập ID trong biên nhận và nghĩa vụ, độc lập với thứ tự UUID. Thiếu callback, nguồn hoặc quyền thì phải từ chối cả giao dịch. Phép kiểm chỉ so sánh các nguồn do từng domain cấp. Thử nghiệm PostgreSQL cô lập đã kiểm tra việc tạo nghĩa vụ cùng giao dịch Booking. Không chạy bước tạo mới khi khôi phục biên nhận.
+
+[CodCollectionCheck.compareCount](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodCollectionCheck.java) chỉ đối chiếu từng biên nhận với số thực đếm và phần đã phân bổ từ nguồn có thẩm quyền. FIN-03 phải kiểm tra Cashier, ca, trạm, người khai, khóa và nguồn hiện hành trước khi ghi. Việc so sánh không phát sinh receipt, quyền hay thay đổi số dư.
 
 FE: Courier COD due/submit; Cashier count/confirm/close; Manager giám sát; source app/frontend/web, native app/frontend/shipper-mobile chỉ khi applicable.
 

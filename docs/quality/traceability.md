@@ -26,6 +26,22 @@ năng lực bắt buộc của sản phẩm và phần nâng cao hoãn. Bảng n
 Partner, bồi thường hoặc Enterprise. Khi bắt buộc, giữ phần cần thiết. Không suy ra
 miễn trừ từ thiếu DOCX, fixture, role matrix hay kết quả của luồng khác.
 
+## FIN-02 · Báo giá Business và số tiền COD, 16/12/2026
+
+[Quy tắc Booking](../../specs/017-cod-collection-cashier-remittance/design.md#báo-giá-và-đặt-đơn-business-drop-off)
+→ `BusinessCodQuotePolicyTests` → [PR220](https://github.com/phamquoainam/logistics-capstone-project/pull/220).
+Đối chiếu nguồn V69/V71, snapshot, cước và nghĩa vụ V91 bằng PostgreSQL cô lập.
+Chưa bật thu hộ hoặc mở quyền trên môi trường dùng chung.
+
+## FIN-02 · Khôi phục biên nhận COD, 16/12/2026
+
+[Chính sách thu](../../specs/017-cod-collection-cashier-remittance/spec.md#thu-hộ-business-bằng-tiền-mặt-mô-phỏng)
+→ [hợp đồng Orders và Finance](../../specs/017-cod-collection-cashier-remittance/design.md#khôi-phục-biên-nhận-thu-theo-khóa-gốc)
+→ `CourierSites.CodStations` → `CourierCodRecovery`
+→ `CompletedDeliveryOccurrencesTests`, `CourierCodDeliveryTests`,
+`JdbcOriginalCodReceiptsTests`. [PR220](https://github.com/phamquoainam/logistics-capstone-project/pull/220)
+phân biệt kiểm thử biên nhận bằng fixture với nghiệm thu thu tiền qua Native.
+
 ## CUR-01 — installed Native auth-only subset, 2026-12-09
 
 Source d07/APK6c222e53, execution7ae533e6: real existing Customer denied, Driver
