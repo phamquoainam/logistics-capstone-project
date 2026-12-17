@@ -331,6 +331,32 @@ Hermes `3E1FFBA859847654C112E7582E9B747CE634FB941013CFFA21C932AA5AEB779D`.
 Còn thiếu nghiệm thu APK, HTTPS và PostgreSQL 18 cùng lô, thu hồi quyền thật
 và đối chiếu FIN-03. Giữ nguyên trạng thái M4 non-COD.
 
+### 7.12. Đối chiếu từng khoản nộp quỹ trên Mobile
+
+Hỗ trợ [FIN-03](../03-nam/FIN-03.md) sau thu hộ, LOCAL/TEST SOURCE/TEST · 17/12.
+Theo [bàn giao của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7797069360),
+[Mobile](../../../app/frontend/mobile/src/features/delivery/courierRemittanceReview.ts)
+ghép số Courier khai với số Finance báo còn phải nộp theo từng mã thu gốc.
+So lại Courier, trạm của ca, mã và phiên bản ca, phiên bản phân công từng khoản
+và số còn phải nộp khi đọc mới. Giữ riêng từng dòng chênh lệch dù tổng khớp.
+Chỉ Cashier kiểm đếm. Không tính nghĩa vụ từ POD, trạm giao hay sổ lệnh COD chưa rõ kết quả.
+
+Đối chiếu [Finance 0559c401](https://github.com/phamquoainam/logistics-capstone-project/blob/0559c4018b8e68fc22b0f51c940d18cb3bae5e43/app/backend/src/test/java/com/elogistic/backend/finance/internal/domain/CashierCountReviewTests.java)
+trên bản sao thử. Java đạt 27/27 gồm một ca xuất dữ liệu tổng hợp từ
+`CashierCountReview.compare` cho TypeScript. Dùng scope của fixture, lấy
+`collectionId`, phiên bản phân công gốc và `comparison.dueVnd` theo từng dòng.
+Hai số phải nộp 100.000 và 125.000 đồng đã trừ phần ghi nhận trước.
+Đảo thứ tự vẫn khớp. Khai 91.000 và 134.000 đồng vẫn báo hai dòng lệch.
+Bảy ca thay đổi dữ kiện bị chặn. SHA-256 log đã lọc
+`AE391A4A37FAAD41797C8A4DEFD818E550D9BFB10067C232398969617625883D`.
+
+PR144 đạt TypeScript, lint và Jest 499/499 trên 21 bộ kiểm, gồm 8 ca FIN-03.
+SHA-256 log Jest `7C322349883E50ED86500325F985DB24338B5919013C9873E37B55CCCAF8E5D3`.
+Chỉ kiểm dữ liệu trong bộ nhớ. Còn chờ Finance cấp hợp đồng đọc, gửi và
+tra theo khóa gốc, quyền Station và ca hiện hành. Chưa đăng ký màn hình,
+gửi lệnh, lưu lệnh nộp quỹ hoặc xác nhận thực nhận. Cần kiểm riêng mất phản hồi,
+khởi động lại, thu hồi quyền và nghiệm thu cùng Cashier qua HTTPS.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
