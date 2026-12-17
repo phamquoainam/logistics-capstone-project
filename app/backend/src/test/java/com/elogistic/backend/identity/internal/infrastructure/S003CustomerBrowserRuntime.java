@@ -505,6 +505,15 @@ final class S003CustomerBrowserRuntime {
             com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackQueue.Admission issuer,
             com.elogistic.backend.orders.api.HandbackRequestReads orders, String email, String password,
             UUID site, UUID confirmation, UUID shipment, java.time.Instant until) throws Exception {
+        verifyStationHandback(source, issuer, orders, email, password, site, confirmation, shipment,
+                until, null, directory -> {});
+    }
+
+    static void verifyStationHandback(DataSource source,
+            com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackQueue.Admission issuer,
+            com.elogistic.backend.orders.api.HandbackRequestReads orders, String email, String password,
+            UUID site, UUID confirmation, UUID shipment, java.time.Instant until, UUID scannedParcel,
+            java.util.function.Consumer<Path> started) throws Exception {
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         assertTrue(java.time.Instant.now().isBefore(until));
         var web = Path.of("../../app/frontend/web").toAbsolutePath().normalize();
@@ -542,8 +551,10 @@ final class S003CustomerBrowserRuntime {
                 assertNotNull(ctx.getBean(com.elogistic.backend.dispatch.api.StationHandbackInbox.class));
                 assertTrue(java.time.Instant.now().isBefore(until));
                 Files.writeString(input, JSON.writeValueAsString(Map.of("email", email, "password", password,
-                        "site", site, "confirmation", confirmation, "shipment", shipment)),
+                        "site", site, "confirmation", confirmation, "shipment", shipment,
+                        "scannedParcel", scannedParcel == null ? "" : scannedParcel.toString())),
                         StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+                started.accept(directory);
                 node(web, directory, origin, control, pin, "playwright-station-handback-runtime.config.ts");
                 var result = JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
                 assertEquals("passed", result.get("status").asString());

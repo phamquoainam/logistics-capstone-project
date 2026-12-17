@@ -46,6 +46,14 @@ public final class StationHandbackCommandPostgresCases {
     public static <T extends FailedDeliveryReads & HandbackRequestReads & StationHistory> Result verify(
             DataSource data, Transactions calls, T orders, UUID clerk, Designation original,
             Committed courier, List<Label> labels, Map<Binding,Reattempt> retries) {
+        return verify(data, calls, orders, clerk, original, courier, labels, retries, parcel -> {}, () -> {});
+    }
+
+    /** Test observations run outside both transactions. No browser action can release custody. */
+    public static <T extends FailedDeliveryReads & HandbackRequestReads & StationHistory> Result verify(
+            DataSource data, Transactions calls, T orders, UUID clerk, Designation original,
+            Committed courier, List<Label> labels, Map<Binding,Reattempt> retries,
+            java.util.function.Consumer<UUID> afterFirstScan, Runnable afterReceipt) {
         var enabled = new AtomicBoolean(true);
         var service = new JdbcStationHandbackCommands(data, enabled::get, orders);
         var history = new JdbcStationHandbackRecovery(data, enabled::get);
@@ -198,6 +206,7 @@ public final class StationHandbackCommandPostgresCases {
         steps.courierStillHoldsBoth();
         var first = steps.scan(scanKey, one, one.barcode(), List.of());
         steps.detail(List.of(first));
+        afterFirstScan.accept(first.binding().parcelId());
         assertThrows(DataAccessException.class, () -> steps.recover(UUID.randomUUID(), first));
         assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) -> {
             var stored = history.recoverScan(tx, actor, scope, target, scanKey, binding, digest, original, courier);
@@ -253,6 +262,7 @@ public final class StationHandbackCommandPostgresCases {
         steps.pending(1);
         var receipt = steps.confirm(key, scans, true, false);
         steps.pending(0);
+        afterReceipt.run();
         assertThrows(DataAccessException.class, () -> steps.detail(scans));
         verifyLookup(data, calls, orders, target, key, shipment, ids, receipt);
         assertEquals(receipt, steps.confirm(key, scans.reversed(), true, false));

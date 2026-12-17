@@ -911,3 +911,26 @@ The first report validation found three failures among 196 cases.
 [697c339f](https://github.com/phamquoainam/logistics-capstone-project/commit/697c339f8dda71fd11f82a262e6814404f27e17d)
 updated the totals and multi-method fixture. The three failed cases passed
 on rerun. Required CI must be checked on the published revision.
+
+### Two sessions at the same Station
+
+The Personal run on 18 December 2026 opened the same shipment in Edge
+after the first scan committed. A second session for the same clerk
+completed the other scan and the receipt through the existing service.
+The browser had already checked the exact scanned parcel, the remaining
+unscanned parcel and the 1/2 status. After receipt it reopened the stale
+row and received 404 with no-store. Both the shipment and the parcel
+disappeared. Refresh returned an empty queue and logout returned 204.
+
+For this case the isolated launcher supplied the two test callbacks in
+`StationHandbackCommandPostgresCases.verify`. After the first scan it
+started the browser helper with the scanned parcel and waited for the
+`partial-read` marker in its temporary directory. After the receipt commit
+it created `receipt-committed` and waited for the browser result. Both
+markers were local to this test. No controller or response was replaced.
+
+The two movements, recovery in separate JVMs, denial after revocation and
+shutdown passed. The filtered Edge report matched the one-pass report
+above. PG18 log SHA-256
+`D9E3547FE51C14885E3F411B3B165F7FEBAE2715120F30A3371C17B4C05B750D`.
+Isolation between different clerks still needs verification.
