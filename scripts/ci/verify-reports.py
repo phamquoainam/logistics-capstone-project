@@ -1121,6 +1121,14 @@ ORDERS_RESTRICTION_PG_REQUIRED = [
     'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
+REQUIRED[BASE + 'finance.internal.domain.CashierShiftTests'] = [
+    'inclusiveStartExclusiveEndAcrossBusinessMidnight',
+    'shiftAcceptsMultipleIndependentCouriersButNoSelfCounting',
+    'closureOrNewAssignmentBeforeCommitInvalidatesEarlierReview',
+    'concurrentCashierResponsibilitiesCannotOverlapAcrossStations',
+    'missingOrInvalidSourceCannotSupplyAuthority',
+]
+
 REQUIRED[BASE + 'finance.internal.domain.CashierCountReviewTests'] = [
     'reversedCountsStillMatchTheExactOutstandingReceipts',
     'identicalBatchTotalsCannotHideAShortageAndAnExcess',

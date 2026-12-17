@@ -23,6 +23,18 @@ Quyết định của Nam ngày 16/12/2026 cho BC-075 và BC-225, chỉ LOCAL/TE
 - Máy chủ ghi biên nhận thu riêng gồm nghĩa vụ, vận đơn, Courier, phân công và phiên bản, lần giao, các cặp kiện/POD, số tiền, phương thức, thời điểm UTC và phiên bản chính sách. Cùng giao dịch với nghĩa vụ Courier, hoàn tất giao và audit. Khi mất phản hồi, kiểm quyền hiện tại và đọc lại biên nhận theo khóa gốc. Cùng khóa khác nội dung phải báo xung đột. Khóa mới không cho phép thu lần nữa.
 - Biên nhận chỉ chứng minh đã thu. Áp dụng [DEC-19 đã duyệt ngày 17/12](https://github.com/phamquoainam/logistics-capstone-project/pull/228) riêng cho đối soát, tranh chấp và chi trả. Không cấp quyền DB, IAM, mở phiên hoặc thanh toán thật.
 
+<a id="fin03-cashier-shift"></a>
+### Ca thu ngân và điểm nộp COD
+
+Nam duyệt nghiệp vụ FIN-03, BC-281/284 ngày 17/12/2026 cho LOCAL/TEST. Finance quản lý ca theo phiên bản. Mỗi phiên bản ghi đúng một Station, một Cashier phụ trách, phiên bản phân công, thời điểm bắt đầu và kết thúc, trạng thái, phạm vi và lịch sử kiểm toán. Nhiều Courier đủ điều kiện có thể nộp trong cùng ca. Không suy ra nơi nộp từ nơi xuất giao hoặc lịch sử di chuyển.
+
+- Dùng giờ máy chủ UTC. Hiển thị theo múi giờ cấu hình Asia/Ho_Chi_Minh. Chỉ lập và xác nhận khi ca đang mở, từ thời điểm bắt đầu đến **trước** thời điểm kết thúc. Thay phân công phải tăng phiên bản, chặn trách nhiệm chồng lấn và bảo toàn lịch sử. Hết giờ không tự đóng sổ. Ca độc lập với kỳ đối soát [DEC-19](../019-cod-reconciliation-merchant-settlement/spec.md#dec19-settlement).
+- Kiểm người nộp, người nhận, trạm, quyền, hạn, ca, phiên bản, quyền sở hữu và số dư từng khoản bằng nguồn hiện hành đến commit. Chỉ Courier được phép tại điểm đó mới nộp các khoản mình giữ. Cashier phải đúng người được giao và khác người nộp. Giữ riêng số phải nộp, số khai, số đếm, số được chấp nhận, còn thiếu và thừa trên từng dòng. Khóa cùng nguồn khi nộp, xác nhận và đóng ca. Không phân bổ trùng trong hoặc giữa các ca.
+- Đóng ca phải chốt danh sách khoản đã nhận, còn chờ, số dự kiến, thực đếm, nghĩa vụ chưa xong, chênh lệch mở và khoản cần bàn giao. Lưu phiên bản phân công, chứng từ và ảnh chụp sổ bất biến. Sau đóng chỉ đọc lịch sử và tra biên nhận theo quyền. Không xác nhận hồi tố, không tự chuyển cho người kế nhiệm.
+- Phân biệt tiền Courier còn giữ, tiền Cashier đã cầm nhưng chưa xác nhận và khoản chưa rõ người giữ. Khi mất phản hồi phải tra khóa gốc theo đúng nội dung trước khi thử lại. Không yêu cầu nộp lại khi chưa rõ kết quả. Chỉ chuyển khoản chưa xác nhận sau đối chiếu lại và có căn cứ bàn giao sang ca hợp lệ. Không tự ghi RECONCILED hoặc SETTLED.
+- Mobile cho Courier xem ca, Station, các khoản, tổng, trạng thái, chênh lệch và lịch sử biên nhận trong phạm vi. Finance Web cho Cashier xem ca, danh sách, chi tiết, kiểm đếm, xác nhận, chênh lệch, lịch sử và tổng kết. Cả hai phải xử lý tải, rỗng, lỗi, thử lại an toàn, hết ca và mất quyền.
+- Nghiệm thu M5.3-02 trên cùng lô qua Mobile, Web, HTTPS và PostgreSQL. Kiểm nhiều Courier, nhiều khoản, sai trạm hoặc actor, tự xác nhận, ca thiếu, biên thời gian, đổi phân công, thu hồi quyền, thiếu/thừa, trùng, đóng ca cạnh tranh xác nhận, rollback, tra lệnh qua ca, bàn giao còn chờ và nguồn FIN-04. Không kích hoạt từ quyết định nghiệp vụ này.
+
 ### Cashier kiểm tiền theo từng khoản thu
 
 Quyết định của Nam ngày 16/12/2026, Business COD LOCAL/TEST. Courier kê khai nộp. Cashier có thẩm quyền và khác người kê khai xác nhận số thực đếm theo từng khoản đã thu đủ. Trừ phần đã ghi nhận hợp lệ trước đó đúng một lần khi xác định số còn phải nộp.

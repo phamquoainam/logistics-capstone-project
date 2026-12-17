@@ -377,7 +377,11 @@ Khi tạo nghĩa vụ mới, gọi [BusinessCodQuotePolicy.requireFreshTerms](..
 
 ### FIN-03 · Kiểm đếm theo từng khoản
 
+[CashierShift](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CashierShift.java) kiểm [ca đã được chỉ định](spec.md#fin03-cashier-shift). Khi mở hoặc đổi phân công, nguồn Finance phải khóa các phân công hiện hành liên quan và kiểm xung đột. Khi nộp hoặc kiểm đếm, đọc lại ca hiện hành, phiên bản phân công, Station và quyền tại cùng tài nguyên giao dịch đến commit. Không dùng kết quả xem trước để xác nhận sau khi ca hết hạn.
+
 [CashierCountReview](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CashierCountReview.java) đối chiếu toàn bộ các dòng trong một đề nghị nộp của Courier. Finance phải cấp tập khoản còn phải nộp từ biên nhận thu gốc, số đã phân bổ và ràng buộc đề nghị, ca, trạm, Courier đang có hiệu lực. Xác minh trạm thu quỹ theo phân công ca riêng. Trạm xuất giao không tự xác định trạm thu quỹ. Cashier R23 (V3 R12) phải khác Courier R12 (V3 R09) và chỉ nhập số thực đếm VND cho từng khoản. Mã vai trò không cấp quyền.
+
+Mỗi dòng kiểm đếm giữ số Courier khai độc lập với số thực đếm. Phần tối đa có thể phân bổ bằng số nhỏ hơn giữa số còn phải nộp và số thực đếm. Đây chưa phải số đã được ghi nhận. Khác biệt giữa kê khai và kiểm đếm cần xác minh ngay cả khi số đếm bằng số còn phải nộp. Không cấp dữ liệu thô của biên nhận FIN-02 cho giao diện.
 
 | Tình huống | Kết quả đối chiếu |
 |---|---|
