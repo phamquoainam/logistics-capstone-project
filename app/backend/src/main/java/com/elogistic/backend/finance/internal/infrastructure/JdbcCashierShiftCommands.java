@@ -55,19 +55,44 @@ final class JdbcCashierShiftCommands {
         return execute(proof, Action.OPEN, cashier, station, cashier, key, shift, assignment, null, null, null);
     }
 
-    /** Receipt lookup only. An unknown key cannot fall through to OPEN even in a writable transaction. */
+    Receipt recoverAssignment(CashierShiftAccess proof, UUID manager, UUID station, UUID cashier, UUID key,
+                              Instant start, Instant end) {
+        return recover(proof, Action.ASSIGN, manager, station, cashier, key, null, null, start, end, null);
+    }
+
+    Receipt recoverReassignment(CashierShiftAccess proof, UUID manager, UUID station, UUID replacement, UUID key,
+                                Reference shift, Reference assignment, String reason) {
+        return recover(proof, Action.REASSIGN, manager, station, replacement, key, shift, assignment, null, null, reason);
+    }
+
     Receipt recoverOpening(CashierShiftAccess proof, UUID cashier, UUID station, UUID key,
                            Reference shift, Reference assignment) {
+        return recover(proof, Action.OPEN, cashier, station, cashier, key, shift, assignment, null, null, null);
+    }
+
+    private static void validate(CashierShiftAccess proof, Action action, UUID key, Reference shift,
+                                 Reference assignment, Instant start, Instant end, String reason) {
+        if (proof == null || key == null || key.equals(new UUID(0, 0))) throw unavailable();
+        if (action == Action.ASSIGN) {
+            if (start == null || end == null || start.getNano() % 1000 != 0 || end.getNano() % 1000 != 0)
+                throw unavailable();
+        } else if (shift == null || assignment == null || (action == Action.REASSIGN
+                && (reason == null || !reason.matches("[A-Z][A-Z0-9_]*")))) throw unavailable();
+    }
+
+    /** Receipt lookup only. An unknown key cannot fall through to a write, even in a writable transaction. */
+    private Receipt recover(CashierShiftAccess proof, Action action, UUID actor, UUID station, UUID cashier, UUID key,
+                            Reference shift, Reference assignment, Instant start, Instant end, String reason) {
         var tx = new CodTransaction(source, false);
-        if (proof == null || key == null || key.equals(new UUID(0, 0)) || shift == null || assignment == null)
-            throw unavailable();
-        proof.requireCurrent(tx.requireCurrent(), Action.OPEN, cashier, station, cashier);
+        validate(proof, action, key, shift, assignment, start, end, reason);
+        proof.requireCurrent(tx.requireCurrent(), action, actor, station, cashier);
         tx.requireCurrent();
-        var prior = originalKey(cashier, key, station);
-        if (prior.isEmpty() || !prior.getFirst().id().equals(shift.id())) throw unavailable();
-        lock("shift", shift.id());
-        return original(tx, proof, Action.OPEN, cashier, station, cashier, shift, assignment, null, null, null,
-                prior.getFirst(), history(station, shift.id()));
+        var prior = originalKey(actor, key, station);
+        if (prior.isEmpty() || (shift != null && !prior.getFirst().id().equals(shift.id()))) throw unavailable();
+        var id = prior.getFirst().id();
+        lock("shift", id);
+        return original(tx, proof, action, actor, station, cashier, shift, assignment, start, end, reason,
+                prior.getFirst(), history(station, id));
     }
 
     private List<Reference> originalKey(UUID actor, UUID key, UUID station) {
@@ -103,12 +128,7 @@ final class JdbcCashierShiftCommands {
         var tx = new CodTransaction(source, true);
         var resource = tx.requireCurrent();
         try {
-            if (proof == null || key == null || key.equals(new UUID(0, 0))) throw unavailable();
-            if (action == Action.ASSIGN) {
-                if (start == null || end == null || start.getNano() % 1000 != 0 || end.getNano() % 1000 != 0)
-                    throw unavailable();
-            } else if (shift == null || assignment == null || (action == Action.REASSIGN
-                    && (reason == null || !reason.matches("[A-Z][A-Z0-9_]*")))) throw unavailable();
+            validate(proof, action, key, shift, assignment, start, end, reason);
             proof.requireCurrent(resource, action, actor, station, cashier);
             tx.requireCurrent();
             var prior = originalKey(actor, key, station);

@@ -435,6 +435,13 @@ Kiểm biên nhận theo khóa, người, trạm, phân công, giờ ghi và phi
 Tải lại sổ qua nguồn hiện hành trước khi hiển thị khoản nộp. Không phát lại lệnh
 khi tra cứu hoặc tải sổ lỗi. Chưa cấp adapter HTTP hoặc lưu khóa trên thiết bị.
 
+Với lệnh phân công hoặc đổi người bị mất phản hồi, Station Manager dùng
+`recoverAssignment` hoặc `recoverReassignment` qua đúng proof ASSIGN hoặc
+REASSIGN hiện hành. Dùng lại khóa và Cashier gốc tại đúng trạm. Phân công
+phải khớp khoảng giờ, đổi người phải khớp cả hai phiên bản trước lệnh và mã
+lý do. Chỉ đọc biên nhận gốc kể cả sau lần đổi người tiếp theo. Nếu chưa tìm
+thấy biên nhận thì tiếp tục xác minh, không phát lệnh ghi từ đường tra cứu.
+
 Khi mất phản hồi, gọi `JdbcCashierShiftCommands.recoverOpening` trong cùng
 giao dịch READ_COMMITTED với proof OPEN hiện hành. Tra bằng Cashier, trạm,
 khóa gốc và hai phiên bản trước khi mở. Kiểm lại danh sách người đã phân ca
