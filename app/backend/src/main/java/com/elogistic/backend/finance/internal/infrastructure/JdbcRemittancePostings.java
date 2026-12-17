@@ -156,7 +156,7 @@ final class JdbcRemittancePostings {
             if (cashier.equals(owner)) throw unavailable();
             return new JdbcOriginalCodReceipts(source, environment).remittance(resource, owner, collection,
                     () -> Action.COUNT.requireScope(resource, access, cashier, station), orders);
-        }, cashier, station, request, key, counts);
+        }, cashier, station, request, key, counts, true);
     }
 
     /** First submission only. A pending cross-shift handover must use its own authorized evidence. */
@@ -254,6 +254,12 @@ final class JdbcRemittancePostings {
 
     UUID count(RemittanceAccess access, CashierShiftAccess authority, CollectionProof proof, UUID cashier, UUID station,
                UUID request, UUID key, List<Observed> counts) {
+        return count(access, authority, proof, cashier, station, request, key, counts, false);
+    }
+
+    private UUID count(RemittanceAccess access, CashierShiftAccess authority, CollectionProof proof,
+                       UUID cashier, UUID station, UUID request, UUID key, List<Observed> counts,
+                       boolean requireOpenDesk) {
         var tx = new CodTransaction(source, true);
         var holder = tx.requireCurrent();
         try {
@@ -268,7 +274,9 @@ final class JdbcRemittancePostings {
             var lines = requestLines(cashier, station, request);
             var scope = lines.getFirst().scope();
             var selection = selection(scope, lines);
-            if (hasKey(tx, cashier, key, true))
+            // A confirmation must verify the original assigning actors even on replay.
+            // The separate receipt lookup uses history authority and survives shift closure.
+            if (!requireOpenDesk && hasKey(tx, cashier, key, true))
                 return originals.recoverCount(access, cashier, key, request, selection, policy, observed);
             var shift = shifts.forCount(access, authority, cashier, scope, key);
             if (hasKey(tx, cashier, key, true))
