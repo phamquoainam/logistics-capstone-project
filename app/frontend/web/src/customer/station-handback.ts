@@ -1,5 +1,6 @@
 import { CustomerApiError } from './client';
-import { assignmentUuid, validAssignmentTime } from './delivery-assignments';
+import { assignmentUuid } from './delivery-assignments';
+import { instantNanos, isLinehaulInstant } from './linehaul-time';
 
 export type HandbackCursor = { after: string; stationVersion: number };
 export type HandbackSummary = { confirmation: string; shipment: string; count: number; confirmedAt: string };
@@ -16,7 +17,7 @@ function fields(value: unknown, names: string[]) {
 }
 function summary(raw: unknown): HandbackSummary {
   const { confirmation, shipment, count, confirmedAt } = fields(raw, ['confirmation', 'shipment', 'count', 'confirmedAt']);
-  if (!assignmentUuid(confirmation) || !assignmentUuid(shipment) || !positive(count) || !validAssignmentTime(confirmedAt)) return invalid();
+  if (!assignmentUuid(confirmation) || !assignmentUuid(shipment) || !positive(count) || !isLinehaulInstant(confirmedAt)) return invalid();
   return { confirmation, shipment, count, confirmedAt };
 }
 export function handbackPage(raw: unknown, cursor?: HandbackCursor): HandbackPage {
@@ -48,8 +49,8 @@ export function handbackDetail(raw: unknown, version: number, selection: Handbac
     if (!assignmentUuid(parcel) || parcel <= previous) return invalid();
     previous = parcel;
     if (scan === null && scannedAt === null) return { parcel, scan, scannedAt };
-    if (!assignmentUuid(scan) || scans.has(scan) || !validAssignmentTime(scannedAt)
-      || Date.parse(scannedAt) < Date.parse(row.confirmedAt)) return invalid();
+    if (!assignmentUuid(scan) || scans.has(scan) || !isLinehaulInstant(scannedAt)
+      || instantNanos(scannedAt) < instantNanos(row.confirmedAt)) return invalid();
     scans.add(scan);
     return { parcel, scan, scannedAt };
   });

@@ -34,6 +34,14 @@ test('detail matches the selected Station version, receipt summary and exact sca
     expect(() => handbackDetail(wrong, 5, selected)).toThrow('RESPONSE_INVALID');
 });
 
+test('scan order follows the original confirmation to PostgreSQL precision', () => {
+  const at = (scannedAt: string) => handbackDetail({ ...detail, parcels: [{ ...first, scannedAt }, second] }, 5, selected);
+  expect(at(confirmedAt).parcels[0].scan).toBe(first.scan);
+  expect(at('2026-12-17T15:00:00.123457Z').parcels[0].scan).toBe(first.scan);
+  expect(() => at('2026-12-17T15:00:00.123455Z')).toThrow('RESPONSE_INVALID');
+  expect(() => at('2026-12-17T15:00:00.1234560001Z')).toThrow('RESPONSE_INVALID');
+});
+
 test('only an authenticated TEST operator can read a canonical queue path without write headers', async () => {
   for (const environment of ['TEST', 'LOCAL']) {
     const calls: string[] = [];
