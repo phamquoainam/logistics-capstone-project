@@ -379,6 +379,8 @@ Khi tạo nghĩa vụ mới, gọi [BusinessCodQuotePolicy.requireFreshTerms](..
 
 [CashierDenominations](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CashierDenominations.java) áp dụng [quy tắc mệnh giá](spec.md#fin03-simulated-vnd-1) sau khi kiểm tổng. Khi lưu, giữ đúng mười số lượng nguyên theo thứ tự mệnh giá tăng dần, bắt đầu bằng phần lẻ, điền 0 cho mệnh giá không có. Mảng thiếu phần tử, NULL, âm, phần lẻ từ 1.000 trở lên hoặc sai tổng đều bị từ chối.
 
+Theo [quyền tại trạm](spec.md#fin03-workforce), workflow chọn thao tác trong [`finance.api.RemittanceAccess`](../../app/backend/src/main/java/com/elogistic/backend/finance/api/RemittanceAccess.java). Workforce xác minh phiên, Station hoạt động, hạn, phiên bản quyền và thu hồi. Finance đối chiếu phân công V96, phiên bản ca, từng khoản và người nộp trên cùng kết nối. Khóa trước khi ghi. Mỗi bên giữ kiểm tra riêng tới commit, kể cả khi callback đã kết thúc. Không dùng quyền hoặc hành động do client khai, không dựng bảng ca bên Identity. Chỉ thử cô lập cho tới khi có issuer và quyền kích hoạt tương ứng.
+
 **FIN03-PG-ISOLATED-1** · [V96](../../app/backend/src/test/resources/cod-remittance-migration/V96__cod_cashier_remittance.sql) chỉ chạy trong PostgreSQL thử riêng sau nguồn thu V91. [Phạm vi đã duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7797558577) cho phép ứng dụng đọc và thêm trên đúng sáu bảng Finance. Không cài vào đường dẫn Flyway mặc định, không bật API, cấp IAM hay dùng dữ liệu thật.
 
 - `cod_cashier_shift_revision` lưu ca, phân công và tổng khi đóng. `cod_shift_close_item` cố định từng dòng theo bằng chứng tại thời điểm đóng.
@@ -474,7 +476,7 @@ REQ-V3-BC-076: Yêu cầu nộp COD cho quỹ. Backend application boundary: fin
 
 API cần: Yêu cầu nộp COD cho quỹ; input validation, result tối thiểu, lỗi/conditional/recovery được duyệt trước code. Data owner: finance; resource COD liability/collection/remittance. DB schema/unique business key/version/transition exact cần contract review; không auto tạo bảng theo label.
 
-UI/channel: Internal scoped channel — Yêu cầu nộp COD cho quỹ; action «Yêu cầu nộp COD cho quỹ» có success/deny/recovery states. Authorization: Không tự xác nhận quỹ đã nhận; permission code DECISION_REQUIRED (no runtime allowlist expansion); ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R09, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-076-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
+UI/channel: Internal scoped channel — Yêu cầu nộp COD cho quỹ; action «Yêu cầu nộp COD cho quỹ» có success/deny/recovery states. Authorization: Không tự xác nhận quỹ đã nhận; [FIN03-WORKFORCE-ISOLATED-1](spec.md#fin03-workforce) chỉ SOURCE/TEST cô lập; ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R09, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-076-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
 
 ### DES-BC-082
 
@@ -610,7 +612,7 @@ REQ-V3-BC-281: Kiểm đếm COD thực nhận theo ca và từng Courier. Backe
 
 API cần: Kiểm đếm COD thực nhận theo ca và từng Courier; input validation, result tối thiểu, lỗi/conditional/recovery được duyệt trước code. Data owner: finance; resource COD liability/collection/remittance. DB schema/unique business key/version/transition exact cần contract review; không auto tạo bảng theo label.
 
-UI/channel: Internal scoped channel — Kiểm đếm COD thực nhận theo ca và từng Courier; action «Kiểm đếm COD thực nhận theo ca và từng Courier» có success/deny/recovery states. Authorization: Xác nhận song phương, denomination/count và số tiền đã chốt; permission code DECISION_REQUIRED (no runtime allowlist expansion); ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R12, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-281-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
+UI/channel: Internal scoped channel — Kiểm đếm COD thực nhận theo ca và từng Courier; action «Kiểm đếm COD thực nhận theo ca và từng Courier» có success/deny/recovery states. Authorization: Xác nhận song phương, denomination/count và số tiền đã chốt; [FIN03-WORKFORCE-ISOLATED-1](spec.md#fin03-workforce) chỉ SOURCE/TEST cô lập; ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R12, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-281-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
 
 ### DES-BC-282
 
@@ -618,7 +620,7 @@ REQ-V3-BC-282: Đóng ca và đối chiếu quỹ COD thực tế. Backend appli
 
 API cần: Đóng ca và đối chiếu quỹ COD thực tế; input validation, result tối thiểu, lỗi/conditional/recovery được duyệt trước code. Data owner: finance; resource COD liability/collection/remittance. DB schema/unique business key/version/transition exact cần contract review; không auto tạo bảng theo label.
 
-UI/channel: Internal scoped channel — Đóng ca và đối chiếu quỹ COD thực tế; action «Đóng ca và đối chiếu quỹ COD thực tế» có success/deny/recovery states. Authorization: Biên bản đóng ca, thiếu/thừa và người chịu trách nhiệm; permission code DECISION_REQUIRED (no runtime allowlist expansion); ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R12, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-282-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
+UI/channel: Internal scoped channel — Đóng ca và đối chiếu quỹ COD thực tế; action «Đóng ca và đối chiếu quỹ COD thực tế» có success/deny/recovery states. Authorization: Biên bản đóng ca, thiếu/thừa và người chịu trách nhiệm; [FIN03-WORKFORCE-ISOLATED-1](spec.md#fin03-workforce) chỉ SOURCE/TEST cô lập; ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R12, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-282-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
 
 ### DES-BC-283
 
@@ -634,7 +636,7 @@ REQ-V3-BC-284: Ràng buộc điểm thu quỹ với Station/ca. Backend applicat
 
 API cần: Ràng buộc điểm thu quỹ với Station/ca; input validation, result tối thiểu, lỗi/conditional/recovery được duyệt trước code. Data owner: finance; resource COD liability/collection/remittance. DB schema/unique business key/version/transition exact cần contract review; không auto tạo bảng theo label.
 
-UI/channel: Internal scoped channel — Ràng buộc điểm thu quỹ với Station/ca; action «Ràng buộc điểm thu quỹ với Station/ca» có success/deny/recovery states. Authorization: Chỉ Station được giao, actor và thời gian có chứng cứ; permission code DECISION_REQUIRED (no runtime allowlist expansion); ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R12, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-284-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
+UI/channel: Internal scoped channel — Ràng buộc điểm thu quỹ với Station/ca; action «Ràng buộc điểm thu quỹ với Station/ca» có success/deny/recovery states. Authorization: Chỉ Station được giao, actor và thời gian có chứng cứ; [FIN03-WORKFORCE-ISOLATED-1](spec.md#fin03-workforce) chỉ SOURCE/TEST cô lập; ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R12, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-284-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
 
 ### DES-BC-285
 

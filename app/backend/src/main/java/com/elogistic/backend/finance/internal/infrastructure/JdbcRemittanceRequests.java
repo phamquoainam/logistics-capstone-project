@@ -1,12 +1,14 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.RemittanceAccess.Action;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
 import com.elogistic.backend.finance.internal.domain.CashierDenominations;
-import java.util.HashMap;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Due;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Selection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -16,11 +18,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** Internal V96 lookup only. No bean, HTTP route, authorization issuer or submission fallback. */
 final class JdbcRemittanceRequests {
-    interface ReceiptAccess {
-        /** The issuer retains its private session, grant and Station checks through commit. */
-        void requireCurrent(Object resource, UUID courier, UUID station);
-    }
-
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final String environment;
@@ -50,7 +47,7 @@ final class JdbcRemittanceRequests {
                 environment, courier, key, station);
     }
 
-    UUID recover(ReceiptAccess access, UUID originalKey, Selection reviewed, List<Declaration> submitted) {
+    UUID recover(RemittanceAccess access, UUID originalKey, Selection reviewed, List<Declaration> submitted) {
         var tx = new CodTransaction(source, false);
         var holder = tx.requireCurrent();
         try {
@@ -60,7 +57,7 @@ final class JdbcRemittanceRequests {
             var station = reviewed.stationId();
             if (courier == null || station == null || courier.equals(new UUID(0, 0))
                     || station.equals(new UUID(0, 0))) throw unavailable();
-            access.requireCurrent(holder, courier, station);
+            Action.COURIER_HISTORY.requireScope(holder, access, courier, station);
             tx.requireCurrent();
             var rows = original(courier, station, originalKey);
             if (rows.isEmpty() || rows.getFirst().size() != rows.size()) throw unavailable();
@@ -69,7 +66,7 @@ final class JdbcRemittanceRequests {
                     header.assignmentVersion(), rows.stream().map(Row::due).toList());
             CourierRemittanceReview.requireOriginalLines(reviewed, submitted, stored, rows.stream()
                     .map(r -> new Declaration(r.due().collectionId(), r.declared())).toList());
-            access.requireCurrent(tx.requireCurrent(), courier, station);
+            Action.COURIER_HISTORY.requireScope(tx.requireCurrent(), access, courier, station);
             tx.requireCurrent();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {
@@ -87,11 +84,6 @@ final class JdbcRemittanceRequests {
     private record Row(UUID request, int size, UUID shift, long version, UUID assignment,
                        long assignmentVersion, Due due, long declared) {
         @Override public String toString() { return "RemittanceItem[redacted]"; }
-    }
-
-    interface CountAccess {
-        /** This is Cashier history access, independent of the Courier's right to submit. */
-        void requireCurrent(Object resource, UUID cashier, UUID request, Selection original);
     }
 
     private record CountLine(UUID receipt, int size, Due original, long counted, List<Long> quantities) {
@@ -126,7 +118,7 @@ final class JdbcRemittanceRequests {
     }
 
     /** Returns only the matching receipt id. Never restarts a count or changes the closed shift. */
-    UUID recoverCount(CountAccess access, UUID cashier, UUID key, UUID request, Selection scope,
+    UUID recoverCount(RemittanceAccess access, UUID cashier, UUID key, UUID request, Selection scope,
                       String policyVersion, List<Observed> submitted) {
         var tx = new CodTransaction(source, false);
         var holder = tx.requireCurrent();
@@ -134,7 +126,7 @@ final class JdbcRemittanceRequests {
             if (access == null || cashier == null || cashier.equals(new UUID(0, 0)) || key == null
                     || key.equals(new UUID(0, 0)) || scope == null || cashier.equals(scope.courierId())
                     || request == null || request.equals(new UUID(0, 0)) || submitted == null || submitted.isEmpty()) throw unavailable();
-            access.requireCurrent(holder, cashier, request, scope);
+            Action.CASHIER_HISTORY.requireScope(holder, access, cashier, scope.stationId());
             var policy = CashierDenominations.require(environment, policyVersion);
             tx.requireCurrent();
             var rows = counted(cashier, key, request, scope, policyVersion);
@@ -151,7 +143,7 @@ final class JdbcRemittanceRequests {
                         || !policy.quantities(count).equals(line.quantities())) throw conflict();
             }
             if (!counts.isEmpty()) throw conflict();
-            access.requireCurrent(tx.requireCurrent(), cashier, request, scope);
+            Action.CASHIER_HISTORY.requireScope(tx.requireCurrent(), access, cashier, scope.stationId());
             tx.requireCurrent();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {

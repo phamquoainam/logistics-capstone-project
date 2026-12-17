@@ -35,6 +35,21 @@ Nam duyệt nghiệp vụ FIN-03, BC-281/284 ngày 17/12/2026 cho LOCAL/TEST. Fi
 - Mobile cho Courier xem ca, Station, các khoản, tổng, trạng thái, chênh lệch và lịch sử biên nhận trong phạm vi. Finance Web cho Cashier xem ca, danh sách, chi tiết, kiểm đếm, xác nhận, chênh lệch, lịch sử và tổng kết. Cả hai phải xử lý tải, rỗng, lỗi, thử lại an toàn, hết ca và mất quyền.
 - Nghiệm thu M5.3-02 trên cùng lô qua Mobile, Web, HTTPS và PostgreSQL. Kiểm nhiều Courier, nhiều khoản, sai trạm hoặc actor, tự xác nhận, ca thiếu, biên thời gian, đổi phân công, thu hồi quyền, thiếu/thừa, trùng, đóng ca cạnh tranh xác nhận, rollback, tra lệnh qua ca, bàn giao còn chờ và nguồn FIN-04. Không kích hoạt từ quyết định nghiệp vụ này.
 
+<a id="fin03-workforce"></a>
+### Quyền nộp và kiểm đếm tại Station
+
+Nam duyệt [FIN03-WORKFORCE-ISOLATED-1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7798478812) ngày 17/12/2026 cho SOURCE/TEST cô lập theo [đề xuất của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7798299987). Quyền hữu hạn tại đúng Station. Chưa kích hoạt trên môi trường chung.
+
+| Thao tác | Điều kiện bắt buộc |
+|---|---|
+| Courier xem khoản của mình, tra đề nghị gốc | Phiên COURIER, `SITE_READ` và `COD_REMITTANCE_READ` |
+| Courier nộp mới | Toàn bộ điều kiện đọc, thêm `COD_REMITTANCE_SUBMIT` và ca mở |
+| Cashier xem ca hoặc tra chứng từ được giao | Phiên FINANCE và CSRF theo V57, đúng phân công và phiên bản, `COD_CASHIER_READ` |
+| Cashier kiểm đếm | Toàn bộ điều kiện đọc, thêm `COD_CASHIER_COUNT` và ca mở |
+| Cashier đóng ca | Toàn bộ điều kiện đọc, thêm `COD_CASHIER_CLOSE` và ca mở |
+
+Hai quyền ghi của Cashier độc lập. `COD_COLLECTION_CONFIRM` không cấp quyền nộp. `FINANCE_CHARGES_READ` không xác minh trạm hoặc ca. Sau đóng ca chỉ tra lịch sử với quyền đọc hiện hành, đúng người, khóa và nội dung gốc.
+
 ### Cashier kiểm tiền theo từng khoản thu
 
 <a id="fin03-simulated-vnd-1"></a>
@@ -90,7 +105,7 @@ Source: BC-075/R09/M12, CORE; [matrix](../../docs/business-references/E_Logistic
 
 ### REQ-V3-BC-076 — Yêu cầu nộp COD cho quỹ
 
-Source: BC-076/R09/M12, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Không tự xác nhận quỹ đã nhận; permission code DECISION_REQUIRED (no runtime allowlist expansion). Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `finance`.
+Source: BC-076/R09/M12, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Không tự xác nhận quỹ đã nhận; [FIN03-WORKFORCE-ISOLATED-1](#fin03-workforce) chỉ SOURCE/TEST cô lập. Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `finance`.
 
 - **AC-BC-076-SUCCESS:** Given current subject và resource đúng ASSIGNMENT_STATION_HUB_REGION_CASE; When Yêu cầu nộp COD cho quỹ; Then outcome lưu/đọc đúng COD liability/collection/remittance, giữ guard «Không tự xác nhận quỹ đã nhận»; reload/API/PG assertion; TEST-V3-BC-076-FLOW.
 - **AC-BC-076-DENY:** Given wrong subject/tenant/assignment, expired/revoked authority hoặc illegal state; When direct API/query/submit/replay; Then no unauthorized effect, no private data/receipt disclosure, safe error và UI không báo success.
@@ -226,7 +241,7 @@ Source: BC-280/R27/M12, CORE; [matrix](../../docs/business-references/E_Logistic
 
 ### REQ-V3-BC-281 — Kiểm đếm COD thực nhận theo ca và từng Courier
 
-Source: BC-281/R12/M12, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Xác nhận song phương, denomination/count và số tiền đã chốt; permission code DECISION_REQUIRED (no runtime allowlist expansion). Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `finance`.
+Source: BC-281/R12/M12, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Xác nhận song phương, denomination/count và số tiền đã chốt; [FIN03-WORKFORCE-ISOLATED-1](#fin03-workforce) chỉ SOURCE/TEST cô lập. Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `finance`.
 
 - **AC-BC-281-SUCCESS:** Given current subject và resource đúng ASSIGNMENT_STATION_HUB_REGION_CASE; When Kiểm đếm COD thực nhận theo ca và từng Courier; Then outcome lưu/đọc đúng COD liability/collection/remittance, giữ guard «Xác nhận song phương, denomination/count và số tiền đã chốt»; reload/API/PG assertion; TEST-V3-BC-281-FLOW.
 - **AC-BC-281-DENY:** Given wrong subject/tenant/assignment, expired/revoked authority hoặc illegal state; When direct API/query/submit/replay; Then no unauthorized effect, no private data/receipt disclosure, safe error và UI không báo success.
@@ -234,7 +249,7 @@ Source: BC-281/R12/M12, CORE; [matrix](../../docs/business-references/E_Logistic
 
 ### REQ-V3-BC-282 — Đóng ca và đối chiếu quỹ COD thực tế
 
-Source: BC-282/R12/M12, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Biên bản đóng ca, thiếu/thừa và người chịu trách nhiệm; permission code DECISION_REQUIRED (no runtime allowlist expansion). Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `finance`.
+Source: BC-282/R12/M12, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Biên bản đóng ca, thiếu/thừa và người chịu trách nhiệm; [FIN03-WORKFORCE-ISOLATED-1](#fin03-workforce) chỉ SOURCE/TEST cô lập. Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `finance`.
 
 - **AC-BC-282-SUCCESS:** Given current subject và resource đúng ASSIGNMENT_STATION_HUB_REGION_CASE; When Đóng ca và đối chiếu quỹ COD thực tế; Then outcome lưu/đọc đúng COD liability/collection/remittance, giữ guard «Biên bản đóng ca, thiếu/thừa và người chịu trách nhiệm»; reload/API/PG assertion; TEST-V3-BC-282-FLOW.
 - **AC-BC-282-DENY:** Given wrong subject/tenant/assignment, expired/revoked authority hoặc illegal state; When direct API/query/submit/replay; Then no unauthorized effect, no private data/receipt disclosure, safe error và UI không báo success.
@@ -250,7 +265,7 @@ Source: BC-283/R12/M13, CORE; [matrix](../../docs/business-references/E_Logistic
 
 ### REQ-V3-BC-284 — Ràng buộc điểm thu quỹ với Station/ca
 
-Source: BC-284/R12/M08, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Chỉ Station được giao, actor và thời gian có chứng cứ; permission code DECISION_REQUIRED (no runtime allowlist expansion). Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `finance`.
+Source: BC-284/R12/M08, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Chỉ Station được giao, actor và thời gian có chứng cứ; [FIN03-WORKFORCE-ISOLATED-1](#fin03-workforce) chỉ SOURCE/TEST cô lập. Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `finance`.
 
 - **AC-BC-284-SUCCESS:** Given current subject và resource đúng ASSIGNMENT_STATION_HUB_REGION_CASE; When Ràng buộc điểm thu quỹ với Station/ca; Then outcome lưu/đọc đúng COD liability/collection/remittance, giữ guard «Chỉ Station được giao, actor và thời gian có chứng cứ»; reload/API/PG assertion; TEST-V3-BC-284-FLOW.
 - **AC-BC-284-DENY:** Given wrong subject/tenant/assignment, expired/revoked authority hoặc illegal state; When direct API/query/submit/replay; Then no unauthorized effect, no private data/receipt disclosure, safe error và UI không báo success.

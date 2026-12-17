@@ -1,5 +1,11 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.RemittanceAccess.Action;
+import com.elogistic.backend.finance.api.RemittanceAccess.Audience;
+import com.elogistic.backend.finance.api.RemittanceAccess.Permission;
+import java.util.EnumSet;
+import java.util.Set;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.NoteCount;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Observed;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
@@ -19,10 +25,44 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class RemittanceRecoveryPostgresCases {
     private RemittanceRecoveryPostgresCases() {}
 
+    private static void verifyPermissions() {
+        var physical = new Object();
+        var actor = randomUUID();
+        var site = randomUUID();
+        for (var action : Action.values()) {
+            var audience = switch (action) {
+                case COURIER_HISTORY, SUBMIT -> Audience.COURIER;
+                case CASHIER_HISTORY, COUNT, CLOSE -> Audience.FINANCE;
+            };
+            var needed = switch (action) {
+                case COURIER_HISTORY -> Set.of(Permission.SITE_READ, Permission.COD_REMITTANCE_READ);
+                case SUBMIT -> Set.of(Permission.SITE_READ, Permission.COD_REMITTANCE_READ, Permission.COD_REMITTANCE_SUBMIT);
+                case CASHIER_HISTORY -> Set.of(Permission.COD_CASHIER_READ);
+                case COUNT -> Set.of(Permission.COD_CASHIER_READ, Permission.COD_CASHIER_COUNT);
+                case CLOSE -> Set.of(Permission.COD_CASHIER_READ, Permission.COD_CASHIER_CLOSE);
+            };
+            var grants = EnumSet.copyOf(needed);
+            RemittanceAccess proof = (resource, channel, id, station, permission) -> {
+                if (physical != resource || channel != audience || !actor.equals(id) || !site.equals(station)
+                        || !grants.contains(permission)) throw new SecurityException();
+            };
+            action.requireScope(physical, proof, actor, site);
+            assertThrows(SecurityException.class, () -> action.requireScope(new Object(), proof, actor, site));
+            assertThrows(SecurityException.class, () -> action.requireScope(physical, proof, actor, randomUUID()));
+            assertThrows(SecurityException.class, () -> action.requireScope(physical, proof, randomUUID(), site));
+            for (var missing : needed) {
+                grants.addAll(EnumSet.allOf(Permission.class));
+                grants.remove(missing);
+                assertThrows(SecurityException.class, () -> action.requireScope(physical, proof, actor, site));
+            }
+        }
+    }
+
     /** Test issuer only. A successful historical lookup is not an authorization to post again. */
     public static void verify(DataSource source, UUID request, UUID key, UUID courier, UUID station,
                               UUID shift, UUID desk, UUID a, UUID b,
                               UUID cashier, UUID countKey, UUID receipt) {
+        verifyPermissions();
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         tx.setReadOnly(true);
         var store = new JdbcRemittanceRequests(source, "TEST");
@@ -30,8 +70,10 @@ public final class RemittanceRecoveryPostgresCases {
         var preview = new Selection(courier, station, shift, 1, desk, 1, lines);
         var declared = List.of(new Declaration(b, 125000), new Declaration(a, 100001));
         var allowed = new AtomicBoolean(true);
-        JdbcRemittanceRequests.ReceiptAccess access = (resource, actor, site) -> {
+        RemittanceAccess access = (resource, audience, actor, site, permission) -> {
             assertSame(resource, TransactionSynchronizationManager.getResource(source));
+            assertEquals(Audience.COURIER, audience);
+            assertTrue(permission == Permission.SITE_READ || permission == Permission.COD_REMITTANCE_READ);
             if (!courier.equals(actor) || !station.equals(site) || !allowed.get()) throw new SecurityException();
         };
         assertThrows(IllegalStateException.class, () -> store.recover(access, key, preview, declared));
@@ -45,7 +87,7 @@ public final class RemittanceRecoveryPostgresCases {
             assertThrows(SecurityException.class, () -> tx.execute(s -> store.recover(access, key, foreign, declared)));
             // Even if the actor has access to another site, the original lookup remains site and actor bound.
             assertThrows(IllegalStateException.class, () -> tx.execute(s -> store.recover(
-                    (resource, actor, site) -> assertSame(resource, TransactionSynchronizationManager.getResource(source)),
+                    (resource, audience, actor, site, permission) -> assertSame(resource, TransactionSynchronizationManager.getResource(source)),
                     key, foreign, declared)));
         }
         for (var stale : List.of(new Selection(courier, station, shift, 2, desk, 1, lines),
@@ -60,9 +102,9 @@ public final class RemittanceRecoveryPostgresCases {
         assertThrows(IllegalArgumentException.class, () -> tx.execute(s -> store.recover(access, key, preview,
                 List.of(new Declaration(a, 125000), new Declaration(b, 100001)))));
         var checked = new AtomicBoolean();
-        assertThrows(SecurityException.class, () -> tx.execute(s -> store.recover((resource, actor, site) -> {
-            access.requireCurrent(resource, actor, site);
-            if (checked.getAndSet(true)) throw new SecurityException("revoked during read");
+        assertThrows(SecurityException.class, () -> tx.execute(s -> store.recover((resource, audience, actor, site, permission) -> {
+            access.requireGrant(resource, audience, actor, site, permission);
+            if (permission == Permission.COD_REMITTANCE_READ && checked.getAndSet(true)) throw new SecurityException("revoked during read");
         }, key, preview, declared)));
         assertTrue(checked.get());
         assertThrows(SecurityException.class, () -> tx.executeWithoutResult(status -> {
@@ -79,10 +121,11 @@ public final class RemittanceRecoveryPostgresCases {
         allowed.set(true);
         assertEquals(request, tx.execute(s -> store.recover(access, key, preview, declared.reversed())));
         String policy = "SIMULATED_VND_1";
-        JdbcRemittanceRequests.CountAccess countAccess = (resource, actor, original, selection) -> {
+        RemittanceAccess countAccess = (resource, audience, actor, site, permission) -> {
             assertSame(resource, TransactionSynchronizationManager.getResource(source));
-            if (!allowed.get() || !actor.equals(cashier) || !original.equals(request)
-                    || !selection.stationId().equals(station)) throw new SecurityException();
+            assertEquals(Audience.FINANCE, audience);
+            assertEquals(Permission.COD_CASHIER_READ, permission);
+            if (!allowed.get() || !actor.equals(cashier) || !site.equals(station)) throw new SecurityException();
         };
         var first = new Observed(a, 91001, List.of(new NoteCount(1, 1), new NoteCount(1000, 1),
                 new NoteCount(20000, 2), new NoteCount(50000, 1)));
