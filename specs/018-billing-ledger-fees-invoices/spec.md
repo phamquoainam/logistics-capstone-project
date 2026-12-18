@@ -1,5 +1,7 @@
 # Spec 018 — billing-ledger-fees-invoices
 
+Đối chiếu [FIN-06](../../docs/tasks/03-nam/FIN-06.md#release-v1) và [Spec030](../030-capstone-e2e-hardening-release/spec.md#release-v1) khi nghiệm thu v1.0. Các yêu cầu dưới đây giữ mục tiêu đầy đủ và lịch sử của spec.
+
 Alias lịch sử logical `L018`. CANONICAL_TARGET / NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION. Owner accountable: `finance`; từng BC giữ DML owner riêng.
 
 ## Outcome và boundary
@@ -10,7 +12,34 @@ Workflow: Verified charge→balanced posting; duplicate callback/refund không t
 
 Hard minimum contracts: L005, L006. Consumer/soft: L007, L017. Hard là dependency chức năng tối thiểu đã chứng minh, không buộc cả spec upstream accepted. Soft không cho phép fake missing facts.
 
-Blockers trước first use: DEC-11; DEC-12; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
+Trước lần sử dụng đầu, kiểm tra phần còn mở của DEC-11, DEC-12 và D-V3-04 theo từng luồng. [Decision register](../../docs/reconciliation/v3/decisions.md).
+
+<a id="dec11-station-cash"></a>
+## DEC-11 — Tiền mặt mô phỏng tại trạm
+
+Nam duyệt ngày 18/12/2026 cho LOCAL/TEST. Chỉ áp dụng cho cước tại quầy của trạm. Người ghi nhận phải là nhân viên quầy hoặc thu ngân đang được phân công, có quyền đọc và `FREIGHT_PAYMENT_RECORD` tại đúng trạm. Finance đối chiếu nghĩa vụ của vận đơn, báo giá đã dùng và số nguyên VND thực nhận. Ghi đồng thời hai dòng bằng nhau, kèm tham chiếu quầy và trạm gốc.
+
+| Nghiệp vụ | Nợ | Có | Số VND |
+|---|---|---|---|
+| Thu đủ cước | Tiền mặt tại trạm | Đối ứng cước mô phỏng | Số thực thu khớp nghĩa vụ |
+| Hoàn hợp lệ theo [DEC-09](#dec09-refund) | Đối ứng cước mô phỏng | Tiền mặt tại trạm gốc | Số thực thu còn được hoàn |
+
+Ví dụ, thu 53.000 VND và đã hoàn hợp lệ 10.000 VND thì số còn có thể hoàn là 43.000 VND. Khi hoàn, khóa và kiểm lại chứng từ gốc, các khoản đã hoàn và điều chỉnh liên quan. Người duyệt và người thực hiện hoàn phải khác nhau. Chỉ ghi khi có chứng từ thành công, giữ nguyên các chứng từ cũ. Nghĩa vụ UNPAID không tạo bút toán tiền. Khi chưa rõ kết quả phải tra cứu chứng từ gốc trước khi xử lý tiếp.
+
+Không ghi nhận doanh thu thật. Phần ví, VNPay, COD và các bút toán chưa có quy tắc riêng nằm ngoài quyết định này.
+
+<a id="dec09-refund"></a>
+## DEC-09 và FR-F04 — Hoàn cước, điều chỉnh
+
+Nam duyệt ngày 17/12/2026 cho LOCAL/TEST. FIN-01, FIN-05 và phần bắt buộc của FIN-06 dùng chứng từ và sổ hiện hữu. Không tự phát sinh phí hoàn hàng. Cấu hình chính sách tách khỏi lõi, giữ nguyên báo giá và biểu phí lịch sử. Phạm vi này không cấp quyền hủy, thêm phương thức thanh toán, thực thi bồi thường hoặc triển khai công nợ nâng cao.
+
+Chỉ xét hoàn tự động khi đã hủy hợp lệ và có căn cứ xác minh hủy **trước** mốc bắt đầu dịch vụ. Pickup dùng lần lấy kiện thực tế, Drop-off dùng Station Intake thực tế, WMS dùng picking hoặc cam kết fulfillment theo chính sách áp dụng. Thiếu căn cứ hủy, thực hiện dịch vụ hoặc thanh toán thì chặn tự động. Sau mốc, khi có lỗi Carrier, giao thất bại, hoàn hàng, tranh chấp, chênh lệch hoặc chứng từ mâu thuẫn, giữ để Finance xét theo thẩm quyền.
+
+- Với cước đã thu, hoàn 100% phần còn hoàn được. Đối chiếu từng khoản thực thu, trừ phần đã hoàn và các điều chỉnh hợp lệ ảnh hưởng số dư, kể cả khi mới thu một phần. Không dùng COD, giá trị khai báo hoặc số dư quyết toán. Không hoàn trùng hoặc vượt thực thu.
+- Với `UNPAID`, không chi tiền. Chỉ giải phóng nghĩa vụ theo vòng đời đã duyệt khi đủ điều kiện. Giữ trạng thái hiện hữu, không bổ sung trạng thái vì tên gọi trong chính sách.
+- Hoàn, điều chỉnh hoặc đảo bút toán phải liên kết khoản gốc, chứng từ thu và biên nhận tương ứng, lý do, actor, quyền theo tài nguyên, số tiền, thời gian và audit. Khóa và kiểm tra lại số dư cùng quyền đến commit. Không sửa chứng từ gốc. Khi mất phản hồi, tra giao dịch gốc trước retry. Chỉ bằng chứng thành công mới cho phép ghi nhận đã hoàn. Lỗi phải rollback và không sinh sự kiện thành công.
+
+Kiểm bằng UI, HTTPS và PostgreSQL với thanh toán mô phỏng đã được phép. Bao phủ trả trước, chưa trả, trả một phần nếu hỗ trợ, ngay và sau mốc, thiếu hoặc sai biên nhận, sai quyền, vượt số dư, đồng thời, replay, rollback, phục hồi và truy vết điều chỉnh. Đối chiếu không phát sinh phí hoàn tự động và không đổi COD hoặc custody.
 
 ## Requirements và acceptance từng BC
 

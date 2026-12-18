@@ -19,6 +19,15 @@
 
 > **Task Directory — đặc tả thực thi, không tự phê duyệt business/API/security policy.** Wireframe là bố cục chức năng đề xuất, không phải Figma, ảnh runtime hay yêu cầu pixel-perfect. Đọc [Workflow](../WORKFLOW.md), [UX/UI standards](../UX-UI-STANDARDS.md), [Runtime Testing](../RUNTIME-TESTING.md) và [Contracts](../CONTRACTS.md) trước khi làm.
 
+<a id="release-v1"></a>
+### [Phạm vi v1.0](../README.md#release-v1) · DEFERRED_TO_V1.1
+
+Giữ các API nội bộ, hợp đồng, tích hợp đã có và kiểm từ chối cho R10 theo đúng
+danh bạ Demo Pack. Hoãn luồng dương Enterprise API bên ngoài, vòng đời credential
+và Webhooks. Không cấp authority chỉ để minh họa role.
+
+Các tiêu chí bên dưới giữ đầy đủ backlog. Áp dụng Full DoD cho phần giữ lại.
+
 ## 1. Mục tiêu, phạm vi & actor
 
 Hoàn thiện enterprise api, webhooks và quản lý tích hợp trong phạm vi Merchant / API Integrations; Admin / Integration Health. Đầu ra phải hoạt động trên hệ thống dev/test thực, đúng role và resource scope.

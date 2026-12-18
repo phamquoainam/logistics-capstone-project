@@ -19,6 +19,16 @@
 
 > **Task Directory — đặc tả thực thi, không tự phê duyệt business/API/security policy.** Wireframe là bố cục chức năng đề xuất, không phải Figma, ảnh runtime hay yêu cầu pixel-perfect. Đọc [Workflow](../WORKFLOW.md), [UX/UI standards](../UX-UI-STANDARDS.md), [Runtime Testing](../RUNTIME-TESTING.md) và [Contracts](../CONTRACTS.md) trước khi làm.
 
+<a id="release-v1"></a>
+### [Phạm vi v1.0](../README.md#release-v1) · REDUCED_SCOPE
+
+Giữ J3 tại Station với Staff được phép, xác minh liên hệ và đồng ý, báo giá,
+assisted Booking, chứng từ thu đủ cước mô phỏng được xác minh trước Intake,
+nhãn, receipt và custody. Giữ Network, mã Partner, implementation và kiểm từ chối sai
+Partner hoặc site. Hoãn Workspace Partner dương trừ yêu cầu học thuật bắt buộc.
+
+Các tiêu chí bên dưới giữ đầy đủ backlog. Áp dụng Full DoD cho phần giữ lại.
+
 ## 1. Mục tiêu, phạm vi & actor
 
 Hoàn thiện walk-in counter và partner workspace trong phạm vi Operations / Station Counter; Partner / Intake. Đầu ra phải hoạt động trên hệ thống dev/test thực, đúng role và resource scope.

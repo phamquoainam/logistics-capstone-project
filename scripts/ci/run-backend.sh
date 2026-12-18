@@ -101,6 +101,9 @@ grep -q 'Apache Maven 3.10.0' "$bootstrap_log" || { echo 'FAIL: Maven 3.10.0 req
 rm -f -- "$bootstrap_log"
 trap - EXIT HUP INT TERM
 echo 'Java 21 / Maven Wrapper 3.10.0 verified with a fresh Maven home'
+if [[ "${PUBLIC_MAVEN_HIT:-}" == true ]]; then
+  bash "$root/scripts/ci/maven-public.sh" "$RUNNER_TEMP/argopost-public-maven" "$MAVEN_USER_HOME/repository"
+fi
 # Tolerate one additional transient artifact fetch failure with a bounded wait.
 args=(-B -ntp -Dstyle.color=never --settings "$root/scripts/ci/maven-settings.xml"
       "-Dmaven.repo.local=$MAVEN_USER_HOME/repository" -Ddebug=false -Dtrace=false
