@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -37,6 +38,11 @@ public final class CodCorrectionHttp {
 
     public interface Admission {
         <T> T issue(StaffRequestContext.Request current, Binding binding, Function<CodCaseAccess,T> work);
+
+        /** Use the existing finite duty as a routing hint only. issue() must still verify it in full. */
+        default Binding assignedPreview(StaffRequestContext.Request session, UUID station, UUID collection) {
+            throw new Unavailable();
+        }
     }
 
     public CodCorrectionHttp(@Qualifier("courierRequests") StaffRequestContext couriers,
@@ -78,9 +84,21 @@ public final class CodCorrectionHttp {
                 ? ReconciliationHttpGuard.bearer(couriers,http) : web.authenticate(http);
         var preview = op==Operation.PREVIEW;
         if (preview && http.getHeader("Idempotency-Key")!=null) throw NetworkInput.invalid();
-        var fields = preview ? CASE : ITEM;
+        boolean byCollection = preview && action==Action.COD_CORRECTION_COURIER;
+        var fields = byCollection ? Set.of("caseId","caseRevision","collectionId") : preview ? CASE : ITEM;
         var body = NetworkInput.body(http,fields);
-        if (!body.propertyNames().equals(fields)) throw NetworkInput.invalid();
+        if (byCollection && body.propertyNames().equals(Set.of("collectionId"))) {
+            var site = NetworkInput.id(station);
+            var collection = NetworkInput.id(NetworkInput.string(body,"collectionId",36));
+            var selected = admission.assignedPreview(session,site,collection);
+            if (selected==null || selected.action()!=action || selected.operation()!=Operation.PREVIEW
+                    || !site.equals(selected.scopeId()) || selected.revision()!=1) throw new Unavailable();
+            Offer item = admission.issue(session,selected,access -> provider.previewCollection(access,selected,collection));
+            if (item==null || !collection.equals(item.collectionId()) || !selected.caseId().equals(item.caseId())
+                    || item.caseRevision()!=selected.revision() || item.step().permission!=action) throw new Unavailable();
+            return response(200).body(item);
+        }
+        if (!body.propertyNames().equals(preview ? CASE : ITEM)) throw NetworkInput.invalid();
         var id = NetworkInput.id(NetworkInput.string(body,"caseId",36));
         var rev = ReconciliationHttpGuard.positive(body.get("caseRevision"));
         if (rev!=1) throw NetworkInput.invalid();

@@ -161,8 +161,15 @@ quyền đọc và phân công hiện hành đúng hồ sơ, đúng trạm, ki�
   phiên FINANCE, Origin, CSRF và `COD_CORRECTION_CASHIER`. Cashier đúng ca ghi
   nhận tiền bổ sung (`ACCEPT_SHORTAGE`) hoặc trả thừa (`ISSUE_EXCESS`).
 
-POST `/preview` nhận `caseId` UUID và `caseRevision` bằng 1, không dùng khóa.
-HTTP 200 trả hai trường trên cùng `collectionId`, `differenceVnd` nguyên dương và
+POST `/preview` không dùng khóa. Khi đã biết hồ sơ, gửi `caseId` UUID và
+`caseRevision` bằng 1. Riêng Courier có thể gửi duy nhất `collectionId` UUID
+từ dòng lịch sử đã kiểm đếm của FIN-03. Không gửi lẫn hai dạng hoặc tự dùng
+mã khoản làm mã hồ sơ. Máy chủ lấy tham chiếu từ nhiệm vụ PREVIEW hữu hạn
+của đúng phiên và trạm. Thiếu hoặc mơ hồ thì trả 503. Tham chiếu này chỉ
+giúp tìm hồ sơ. Identity phải phát lại proof đúng hồ sơ. Finance kiểm dưới
+khóa từ khoản thu qua người nộp, trạm, kết quả đếm V96, sai lệch và hồ sơ
+V97 đang mở. Thiếu hồ sơ hoặc chưa đến bước của Courier không cho phép ghi.
+HTTP 200 trả `caseId`, `caseRevision`, `collectionId`, `differenceVnd` nguyên dương và
 `step`. Chỉ sau thao tác xác nhận thực tế, POST `/confirm` gửi lại đúng năm
 trường kèm `Idempotency-Key` UUID. Nếu mất phản hồi, POST `/receipt` với cùng
 khóa và JSON, kể cả sau đóng ca khi còn quyền. Cả hai trả đúng `item` gồm năm

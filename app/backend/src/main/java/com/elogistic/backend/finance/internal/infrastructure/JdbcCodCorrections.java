@@ -51,18 +51,23 @@ final class JdbcCodCorrections implements CodCorrections {
     }
 
     @Override public Offer preview(CodCaseAccess access, Binding binding) {
-        return execute(access,binding,null,Operation.PREVIEW).offer();
+        return execute(access,binding,null,Operation.PREVIEW,null).offer();
+    }
+    @Override public Offer previewCollection(CodCaseAccess access, Binding binding, UUID collectionId) {
+        if (binding.action()!=Action.COD_CORRECTION_COURIER || invalid(collectionId)) throw new SecurityException();
+        return execute(access,binding,null,Operation.PREVIEW,collectionId).offer();
     }
     @Override public Receipt confirm(CodCaseAccess access, Command command) {
-        return execute(access,command.binding(),command.expected(),Operation.CONFIRM).receipt();
+        return execute(access,command.binding(),command.expected(),Operation.CONFIRM,null).receipt();
     }
     @Override public Receipt receipt(CodCaseAccess access, Command command) {
-        return execute(access,command.binding(),command.expected(),Operation.RECEIPT).receipt();
+        return execute(access,command.binding(),command.expected(),Operation.RECEIPT,null).receipt();
     }
 
     private record Result(Offer offer, Receipt receipt) {}
 
-    private Result execute(CodCaseAccess access, Binding binding, Offer expected, Operation operation) {
+    private Result execute(CodCaseAccess access, Binding binding, Offer expected, Operation operation,
+                           UUID selectedCollection) {
         var holder = transactions.current();
         var connection = holder.getConnection();
         try {
@@ -81,7 +86,7 @@ final class JdbcCodCorrections implements CodCorrections {
             lock("reconciliation/v1/case/" + binding.caseId());
             if (expected != null) lock("reconciliation/v1/correction/" + actor + "/" + binding.originalKey());
 
-            var item = load(binding,scope);
+            var item = load(binding,scope,selectedCollection);
             var issue = item.issue();
             var courier = issue.original().collection().courier();
             if (!actor.equals(binding.action()==Action.COD_CORRECTION_COURIER ? courier : issue.cashier()))
@@ -93,6 +98,8 @@ final class JdbcCodCorrections implements CodCorrections {
             if (operation==Operation.RECEIPT && prior==null) throw new Unavailable();
             var previous = prior == null ? predecessor(binding,scope,item) : Optional.<Receipt>empty();
             var offer = prior == null ? issue.next(previous) : prior.item();
+            if (selectedCollection!=null && (offer.step().permission!=binding.action()
+                    || !selectedCollection.equals(offer.collectionId()))) throw new Unavailable();
             if (offer.step().permission!=binding.action() || !actor.equals(issue.actor(offer.step())))
                 throw new SecurityException();
             if (expected!=null && !offer.equals(expected)) throw new Conflict();
@@ -119,7 +126,7 @@ final class JdbcCodCorrections implements CodCorrections {
         }
     }
 
-    private Item load(Binding b, Scope s) {
+    private Item load(Binding b, Scope s, UUID selectedCollection) {
         var items = jdbc.query("""
             SELECT o.id due_id,o.shipment_id,o.organization_id,o.created_at,o.amount_vnd,
                    c.id cash_id,c.environment cash_env,c.courier_id,c.received_vnd,c.collected_at,c.cash_confirmed,c.method,
@@ -137,6 +144,9 @@ final class JdbcCodCorrections implements CodCorrections {
               JOIN finance.cod_cashier_shift_revision a ON a.shift_id=r.shift_id AND a.revision=r.shift_version
               JOIN finance.cod_cashier_shift_revision h ON h.station_id=a.station_id
              WHERE d.case_id=? AND d.revision=1 AND d.decision='OPEN' AND d.source_version=1
+               AND (?::uuid IS NULL OR (c.id=? AND NOT EXISTS (
+                   SELECT 1 FROM finance.cod_discrepancy_revision resolved
+                    WHERE resolved.case_id=d.case_id AND resolved.revision>1)))
                AND d.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
                AND o.organization_id=? AND o.id=? AND o.environment='TEST' AND o.currency='VND'
                AND o.policy_version='BUSINESS_COD_CASH_V1' AND o.amount_vnd=c.received_vnd
@@ -151,7 +161,8 @@ final class JdbcCodCorrections implements CodCorrections {
                         rs.getObject("assigned",UUID.class),s.verifiedExcessOwner());
                 return new Item(issue,rs.getObject("request_id",UUID.class),rs.getTimestamp("ends_at").toInstant(),
                         rs.getObject("cashier_id",UUID.class));
-            },b.caseId(),s.organization(),s.obligation(),b.scopeId(),s.shift(),s.shiftVersion());
+            },b.caseId(),selectedCollection,selectedCollection,s.organization(),s.obligation(),b.scopeId(),
+                    s.shift(),s.shiftVersion());
         if (items.size()!=1) throw new Unavailable();
         return items.getFirst();
     }

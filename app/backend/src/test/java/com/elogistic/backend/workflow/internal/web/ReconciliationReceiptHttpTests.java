@@ -123,6 +123,50 @@ class ReconciliationReceiptHttpTests {
         }
     }
 
+    @Test void courierCanLocateByCollectionWithoutInventingOrDisclosingACase() throws Exception {
+        var service = mock(CodCorrections.class);
+        var proof = mock(CodCaseAccess.class);
+        var binding = new CodCaseAccess.Binding(CodCaseAccess.Action.COD_CORRECTION_COURIER,
+                CodCaseAccess.Operation.PREVIEW,organization,caseId,1,null);
+        var mobile = new StaffRequestContext.Request(randomUUID(),"mobile-test");
+        var admission = new CodCorrectionHttp.Admission() {
+            public CodCaseAccess.Binding assignedPreview(StaffRequestContext.Request current,UUID station,UUID collection) {
+                assertSame(mobile,current);
+                assertEquals(organization,station);
+                return evidence.equals(collection) ? binding : null;
+            }
+            public <T> T issue(StaffRequestContext.Request current, CodCaseAccess.Binding selected,
+                               Function<CodCaseAccess,T> run) {
+                assertSame(mobile,current);
+                assertSame(binding,selected);
+                if (revoked) throw new SecurityException();
+                return run.apply(proof);
+            }
+        };
+        var mvc = MockMvcBuilders.standaloneSetup(new CodCorrectionHttp(
+                () -> mobile,() -> session,admission,service,env)).build();
+        var input = "{\"collectionId\":\""+evidence+"\"}";
+        var item = new CodCorrections.Offer(caseId,1,evidence,6000,CodCorrections.Step.SUBMIT_SHORTAGE);
+        when(service.previewCollection(proof,binding,evidence)).thenReturn(item)
+                .thenReturn(new CodCorrections.Offer(caseId,1,randomUUID(),6000,item.step()));
+        mvc.perform(correction(true,"preview",input)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$.caseId").value(caseId.toString())).andExpect(jsonPath("$.caseRevision").value(1))
+                .andExpect(jsonPath("$.collectionId").value(evidence.toString()));
+        for (String unavailable : List.of(input,input.replace(evidence.toString(),randomUUID().toString())))
+            mvc.perform(correction(true,"preview",unavailable)).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.code").value("RECONCILIATION_CORRECTION_UNAVAILABLE"))
+                    .andExpect(jsonPath("$.caseId").doesNotExist());
+        mvc.perform(correction(false,"preview",input)).andExpect(status().isBadRequest());
+        mvc.perform(correction(true,"confirm",input)).andExpect(status().isBadRequest());
+        mvc.perform(correction(true,"preview",input.replace("}",",\"caseId\":\""+caseId+"\",\"caseRevision\":1}")))
+                .andExpect(status().isBadRequest());
+        revoked=true;
+        mvc.perform(correction(true,"preview",input)).andExpect(status().isForbidden());
+        verify(service,times(2)).previewCollection(proof,binding,evidence);
+        verifyNoMoreInteractions(service);
+    }
+
     @Test void correctionRejectsUntrustedChannelsAndAmbiguousInputsBeforeIssuer() throws Exception {
         var service = mock(CodCorrections.class);
         var admission = mock(CodCorrectionHttp.Admission.class);

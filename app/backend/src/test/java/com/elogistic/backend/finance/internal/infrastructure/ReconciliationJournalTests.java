@@ -440,6 +440,30 @@ public class ReconciliationJournalTests {
             """,dutyShift,station,cashier,day.start(),day.cutoff().plusSeconds(3600));
     }
 
+    @Test void collectionPreviewSelectsOnlyAnOpenCaseForTheOriginalCourierAndStation() {
+        correctionSchema(70);
+        var sender = new CorrectionProof(courier);
+        var service = sender.service();
+        var binding = sender.bind(Operation.PREVIEW,null);
+        var item = tx.execute(s -> service.previewCollection(sender,binding,cash));
+        assertEquals(new Offer(discrepancy,1,cash,30,CodCorrections.Step.SUBMIT_SHORTAGE),item);
+        var foreign = randomUUID();
+        db.update("insert into finance.cod_collection values(?,?,'TEST',?,100,?,true,'SIMULATED_CASH')",
+                foreign,randomUUID(),courier,day.start());
+        assertThrows(Unavailable.class, () -> tx.execute(s -> service.previewCollection(sender,binding,foreign)));
+        var wrongSite = new Binding(binding.action(),binding.operation(),randomUUID(),discrepancy,1,null);
+        assertThrows(Unavailable.class, () -> tx.execute(s -> service.previewCollection(sender,wrongSite,cash)));
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                service.previewCollection(new CorrectionProof(randomUUID()),binding,cash)));
+        var desk = new CorrectionProof(cashier);
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                service.previewCollection(desk,desk.bind(Operation.PREVIEW,null),cash)));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_discrepancy_correction",Integer.class));
+        sender.confirm(item,randomUUID());
+        assertThrows(Unavailable.class, () -> tx.execute(s -> service.previewCollection(sender,binding,cash)));
+        assertEquals(1,db.queryForObject("select count(*) from finance.cod_discrepancy_revision",Integer.class));
+    }
+
     @Test void recoversBothShortageReceiptsAfterClosureWithoutReopeningCount() {
         correctionSchema(60);
         var sender = new CorrectionProof(courier);
@@ -479,7 +503,8 @@ public class ReconciliationJournalTests {
         db.update("update finance.cod_discrepancy_correction set xmin=2");
         assertThrows(Unavailable.class,sender::preview);
         db.update("update finance.cod_discrepancy_correction set xmin=1");
-        assertEquals(CodCorrections.Step.ACK_EXCESS,sender.confirm(sender.preview(),randomUUID()).item().step());
+        var preview = tx.execute(s -> sender.service().previewCollection(sender,sender.bind(Operation.PREVIEW,null),cash));
+        assertEquals(CodCorrections.Step.ACK_EXCESS,sender.confirm(preview,randomUUID()).item().step());
         assertEquals(100,db.queryForObject("select accepted_vnd from finance.cod_count_item",Integer.class));
         assertEquals(0,db.queryForObject("select matched_vnd from finance.cod_reconciliation_period",Integer.class));
     }

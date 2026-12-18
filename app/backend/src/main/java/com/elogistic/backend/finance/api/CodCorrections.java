@@ -47,6 +47,8 @@ public interface CodCorrections {
     private static boolean invalid(UUID id) { return id == null || id.equals(new UUID(0,0)); }
 
     Offer preview(CodCaseAccess access, Binding binding);
+    /** An assigned preview is only a candidate. Finance must link the original count and open case under lock. */
+    Offer previewCollection(CodCaseAccess access, Binding assigned, UUID collectionId);
     Receipt confirm(CodCaseAccess access, Command command);
     Receipt receipt(CodCaseAccess access, Command command);
 }
