@@ -934,6 +934,17 @@ REQUIRED[BASE + 'finance.internal.domain.SettlementPayoutTests'] = [
     'recoversUncertainResultsOnlyThroughTheOriginalCommand',
     'requiresExactPaymentEvidenceAndNeverPaysAgainOnReplay',
 ]
+REQUIRED[BASE + 'finance.internal.domain.SettlementStatementTests'] = [
+    'publishesOnlyShipmentAndChargeReferencesWithMatchingVndTotals',
+    'requiresDefinitiveSuccessBeforeShowingPaid',
+    'rejectsStaleOrForeignApprovalAndWrongNet',
+    'distinguishesZeroFromNegativeAndRejectsCorruptOrRepeatedLines',
+]
+REQUIRED[BASE + 'workflow.internal.web.MerchantStatementReadTests'] = [
+    'admitsOnlyExplicitOrganizationWideStatementRead',
+    'rejectsWrongOrganizationAndSubstitutionWithUniformDenial',
+    'withholdsResultOnRevocationOrMembershipChangeDuringRead',
+]
 REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'authorityAndDependencyErrorsNeverReturnPrivateDetail',
     'validatesOriginDuplicateSelectorsAndGetBodyBeforeAnyRead',

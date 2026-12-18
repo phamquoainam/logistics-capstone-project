@@ -138,6 +138,17 @@ Phân biệt dữ liệu không hợp lệ, phiên hết hạn, thiếu quyền,
 hoặc khóa và nguồn không khả dụng. Không công bố thông tin nhân viên hay dữ liệu
 Courier nội bộ. Hợp đồng này chưa phải route đã đăng ký.
 
+Bản đọc chi tiết phải kiểm tra `BusinessWorkspaces.Scope` trước và sau khi đọc.
+Chỉ nhận đúng tổ chức, membership và phiên bản quyền ban đầu. Kiểm
+`permits("cod.statement.read", null)` cho toàn tổ chức. V35 hiện giới hạn
+`member_grant_permission_check` và danh mục của `JdbcBusinessWorkspaces`
+chưa chứa quyền này. Kiểm thử dùng binding TEST cô lập, chưa cấp quyền thật.
+
+Finance chiếu dòng vận đơn và tham chiếu khoản trừ được phép từ phân bổ đã chốt.
+Chỉ hiển thị đã chi khi biên nhận thành công khớp đúng lệnh và quyết toán.
+Số ròng bằng 0 không có lệnh chi. Thiếu nguồn kết quả khác với chưa khởi tạo lệnh.
+Phần chứng từ được công bố, lịch sử, danh sách và đọc dữ liệu thật vẫn chờ tích hợp.
+
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Settlement
 - payout test adapter
