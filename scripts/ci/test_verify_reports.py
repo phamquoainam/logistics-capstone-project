@@ -369,8 +369,9 @@ class ReportGuardTests(unittest.TestCase):
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1529, 17),
-                                      ('postgres', 2228, 5), ('foundation', 5, 0)]:
+        # J3 adds two freight binding cases and two owner disclosure cases in each database mode.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1533, 17),
+                                      ('postgres', 2232, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2579,7 +2580,7 @@ class PublicRetainedInventoryTests(unittest.TestCase):
         suites = dict(reports.PUBLIC_RETAINED_UNIT_REQUIRED)
         suites[reports.BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = reports.REQUIRED[reports.BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests']
         suites[reports.BASE + 'workflow.internal.PublicDeliveryMilestonesTests'] = reports.REQUIRED[reports.BASE + 'workflow.internal.PublicDeliveryMilestonesTests']
-        self.assertEqual(21, sum(map(len, suites.values())))
+        self.assertEqual(23, sum(map(len, suites.values())))
         for name, methods in suites.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)); self.assertNotIn('@Disabled', source)

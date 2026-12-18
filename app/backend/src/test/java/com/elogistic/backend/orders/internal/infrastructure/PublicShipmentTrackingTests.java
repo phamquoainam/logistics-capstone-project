@@ -24,11 +24,11 @@ class PublicShipmentTrackingTests {
     @BeforeEach void setup(){
         source=new JdbcDataSource();source.setURL("jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");jdbc=new JdbcTemplate(source);
         jdbc.execute("CREATE SCHEMA orders");
-        jdbc.execute("CREATE TABLE orders.pilot_shipment(id UUID PRIMARY KEY,created_at TIMESTAMP WITH TIME ZONE,public_tracking_reference VARCHAR,private_contact VARCHAR)");
+        jdbc.execute("CREATE TABLE orders.pilot_shipment(id UUID PRIMARY KEY,created_at TIMESTAMP WITH TIME ZONE,public_tracking_reference VARCHAR,private_contact VARCHAR,owner_type VARCHAR)");
         jdbc.execute("CREATE TABLE orders.pilot_parcel(id UUID PRIMARY KEY,shipment_id UUID)");
         jdbc.execute("CREATE TABLE orders.pilot_tracking_event(id UUID PRIMARY KEY,shipment_id UUID,event_type VARCHAR,occurred_at TIMESTAMP WITH TIME ZONE)");
         jdbc.execute("CREATE TABLE orders.pilot_parcel_event(event_id UUID,parcel_id UUID,shipment_id UUID)");
-        jdbc.update("INSERT INTO orders.pilot_shipment VALUES(?,?,?,'PRIVATE-MUST-NOT-LEAVE')",shipment,Timestamp.from(booked),reference);
+        jdbc.update("INSERT INTO orders.pilot_shipment VALUES(?,?,?,'PRIVATE-MUST-NOT-LEAVE','PERSONAL')",shipment,Timestamp.from(booked),reference);
         jdbc.update("INSERT INTO orders.pilot_parcel VALUES(?,?),(?,?)",p1,shipment,p2,shipment);
         read=new TransactionTemplate(new DataSourceTransactionManager(source));read.setReadOnly(true);
         write=new TransactionTemplate(new DataSourceTransactionManager(source));handling=mock(PilotHandling.class);tracking=new JdbcPublicShipmentTracking(source,handling,true);
@@ -98,10 +98,35 @@ class PublicShipmentTrackingTests {
     @Test void referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks(){
         var personal=mock(ShippingDrafts.Access.class);var business=mock(BusinessPreparations.Access.class);
         assertEquals(reference,write.execute(s->tracking.personalReference(personal,shipment)).reference());verify(handling).self(personal,shipment);verify(personal,times(2)).requireCurrent();
+        jdbc.update("UPDATE orders.pilot_shipment SET owner_type='BUSINESS'");
+        assertEquals(Progress.BOOKED,lookup().progress());
         assertEquals(reference,write.execute(s->tracking.businessReference(business,shipment)).reference());verify(handling).businessSelf(business,shipment);verify(business,times(2)).requireCurrent();
         when(handling.self(personal,shipment)).thenThrow(new PilotBookingFailure(PilotBookingFailure.Code.RESOURCE_NOT_FOUND));
         assertThrows(PilotBookingFailure.class,()->write.execute(s->tracking.personalReference(personal,shipment)));
         doThrow(new SecurityException("REVOKED")).when(business).requireCurrent();assertThrows(SecurityException.class,()->write.execute(s->tracking.businessReference(business,shipment)));
+    }
+    @Test void unapprovedOwnersNeverDiscloseGeneratedReferencesOrReachPublicMilestones(){
+        retainedMode();
+        accepted();
+        var personal=mock(ShippingDrafts.Access.class);
+        var business=mock(BusinessPreparations.Access.class);
+        var retained=mock(RetainedMilestones.class);
+        for (String owner : new String[]{"WALK_IN", "UNKNOWN", null}) {
+            jdbc.update("UPDATE orders.pilot_shipment SET owner_type=?",owner);
+            assertEquals(Code.LOOKUP_NOT_FOUND,assertThrows(Failure.class,this::lookup).code);
+            assertEquals(Code.LOOKUP_NOT_FOUND,assertThrows(Failure.class,
+                ()->read.execute(s->tracking.lookupDelivery(reference,retained))).code);
+            assertThrows(Failure.class,()->write.execute(s->tracking.personalReference(personal,shipment)));
+            assertThrows(Failure.class,()->write.execute(s->tracking.businessReference(business,shipment)));
+        }
+        verifyNoInteractions(retained);
+    }
+    @Test void ownerReferenceCannotCrossPersonalAndBusinessEvenWhenHandlingReturns(){
+        var personal=mock(ShippingDrafts.Access.class);
+        var business=mock(BusinessPreparations.Access.class);
+        assertThrows(Failure.class,()->write.execute(s->tracking.businessReference(business,shipment)));
+        jdbc.update("UPDATE orders.pilot_shipment SET owner_type='BUSINESS'");
+        assertThrows(Failure.class,()->write.execute(s->tracking.personalReference(personal,shipment)));
     }
     @Test void repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects(){
         accepted();var first=lookup();assertEquals(first,lookup());assertEquals(reference,jdbc.queryForObject("SELECT public_tracking_reference FROM orders.pilot_shipment",String.class));

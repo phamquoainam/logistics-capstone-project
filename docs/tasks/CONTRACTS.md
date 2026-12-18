@@ -75,6 +75,12 @@ Finance phải kiểm nghĩa vụ dưới khóa, giữ kiểm tra đến commit 
 sau kiểm quyền hiện hành. Đổi nội dung phải báo xung đột. Khóa mới hay đổi phiên bản
 không cho phép thu hai lần. Luồng ghi này chưa áp dụng cho quầy Partner.
 
+Mã do V62 sinh không cấp quyền công bố hành trình tại quầy. Orders chỉ cấp mã
+sau khi kiểm tra đúng chủ đơn Personal hoặc phạm vi Business và loại vận đơn tương ứng.
+Tra cứu công khai với loại khác phải trả cùng kết quả như mã không tồn tại,
+trước khi đọc các mốc vận chuyển hoặc giao hàng. Sự kiện Intake nội bộ không mở
+quyền tra cứu hoặc gửi Notice cho khách tại quầy.
+
 Trong cùng giao dịch, Hoàng nối kết quả với kiểm tra điểm, quyền và tập kiện
 thực nhận của Dispatch qua API công khai của module. Mỗi nguồn giữ khóa và kiểm
 tra riêng đến commit. Bản đối chiếu không cấp quyền Intake. Thiếu nguồn phải dừng.

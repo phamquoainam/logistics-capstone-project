@@ -608,6 +608,8 @@ CUSTOMER_MIGRATION_PG_REQUIRED += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[BASE + 'finance.internal.domain.SimulatedFreightEntriesTests'] = [
     'cashAndOutstandingRefundBalanceAtOneStation',
+    'bindsBothSidesToTheSameObligationShipmentQuoteAndAmount',
+    'rejectsSelfExecutionForeignReceiptAndStaleOrMissingApproval',
     'rejectsMissingWrongOrExhaustedFreightEvidence',
 ]
 REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
@@ -1792,6 +1794,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = 
     'publicCredentialNeverDecodesInternalOrLegacyIdentifiers',
     'disabledUnjoinedAndWritableTransactionsCannotReadPublicProjection',
     'referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks',
+    'unapprovedOwnersNeverDiscloseGeneratedReferencesOrReachPublicMilestones',
+    'ownerReferenceCannotCrossPersonalAndBusinessEvenWhenHandlingReturns',
     'repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects',
     'deliveryVersionPublishesOnlyWholeSetCoarseFactAndPreservesLegacyVersions',
     'deliveryVersionRejectsDuplicateNonfinalAndUnavailableFactsWithoutChangingKnownReferenceBehavior',
