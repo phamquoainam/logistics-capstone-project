@@ -333,7 +333,7 @@ final class CounterBookingPostgresCases {
     // Another original counter transaction in the same fixture, with the actual OPS transaction owner.
     Runnable stationWorkflow() {
         var source = db.getDataSource();
-        var session = StationSortingCommandPostgresCases.admission(source, ops);
+        var session = StationSortingCommandPostgresCases.admission(source, ops, stationClock(source, java.time.ZoneOffset.UTC));
         var enabled = new java.util.concurrent.atomic.AtomicBoolean();
         var stationFlow = new IsolatedCounterBookingIssuer(source, session, signer, quotes,
                 bookings(new JdbcCounterObligations(source,"TEST")), enabled::get);

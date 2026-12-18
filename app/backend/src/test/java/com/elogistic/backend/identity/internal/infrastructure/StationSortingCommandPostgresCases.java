@@ -194,6 +194,9 @@ final class StationSortingCommandPostgresCases {
         }
     }
     static JdbcOperationalStaffAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant access){
-        return new JdbcOperationalStaffAdmission(source,token->{if(!"scoped-issued-ops".equals(token))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return new CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());},(request,session)->assertEquals(access.sessionId(),session),Clock.systemUTC());
+        return admission(source,access,Clock.systemUTC());
+    }
+    static JdbcOperationalStaffAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant access,Clock clock){
+        return new JdbcOperationalStaffAdmission(source,token->{if(!"scoped-issued-ops".equals(token))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return new CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());},(request,session)->assertEquals(access.sessionId(),session),clock);
     }
 }
