@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import InternalShell from '../internal/InternalShell';
 import { CustomerApiError } from './client';
 import { reconciliationSession } from './staff-client';
-import { outcomes, type HistoryPage, type HistoryView, type Period } from './reconciliation-data';
+import { outcomes, type HistoryCursor, type HistoryPage, type HistoryView, type Period } from './reconciliation-data';
 import './finance-charges.css';
 import './reconciliation.css';
 
@@ -12,13 +12,13 @@ const clock = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
 });
 const vnd = (money: string) => amount.format(BigInt(money)) + ' ₫';
-type Selection = { date: string; view: HistoryView; cursors: string[]; period?: Period };
+type Selection = { date: string; view: HistoryView; cursors: HistoryCursor[]; period?: Period };
 type Client = ReturnType<typeof reconciliationSession>;
 
 function Ledger({ data, selection, change }: {
   data: HistoryPage; selection: Selection; change: (selection: Selection) => void;
 }) {
-  const { period, lines, nextShipment } = data;
+  const { period, lines, continuation } = data;
   const { cursors, view } = selection;
   return <section className="rc-period" aria-label="Kết quả đối soát">
     <header>
@@ -51,8 +51,8 @@ function Ledger({ data, selection, change }: {
         <button className="ap-secondary" disabled={!cursors.length}
           onClick={() => change({ ...selection, period, cursors: cursors.slice(0,-1) })}>Trang trước</button>
         <span role="status">Trang {cursors.length + 1} · {lines.length} vận đơn</span>
-        <button className="ap-secondary" disabled={!nextShipment}
-          onClick={() => nextShipment && change({ ...selection, period, cursors: [...cursors,nextShipment] })}>Trang sau</button>
+        <button className="ap-secondary" disabled={!continuation}
+          onClick={() => continuation && change({ ...selection, period, cursors: [...cursors,continuation] })}>Trang sau</button>
       </nav>
     </>}
   </section>;
@@ -80,9 +80,10 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
     const serial = ++sequence.current;
     clear(); setBusy(true);
     try {
+      const prefix = selection.cursors.at(-1);
       const data = await client.history(selection.view, {
-        businessDate: selection.date, limit: 20, afterShipment: selection.cursors.at(-1),
-      }, selection.period);
+        businessDate: selection.date, limit: 20, afterShipment: prefix?.afterShipment,
+      }, selection.period, prefix);
       if (serial === sequence.current && !document.hidden) setResult({ selection, data });
     } catch (failure) {
       if (serial !== sequence.current) return;

@@ -37,14 +37,39 @@ test('Finance rejects stale periods, unsafe disclosures, amounts and pagination'
   const page = historyPage({ ...data, lines: [pending], nextShipment: a }, 'history', { ...first, limit: 1 });
   const query = { ...first, limit: 1, afterShipment: a };
   const second = { ...data, lines: [discrepancy] };
-  expect(historyPage(second, 'history', query, page.period).lines[0]).toEqual(discrepancy);
-  expect(() => historyPage(second, 'history', query, { ...period, periodId: b })).toThrow();
-  expect(() => historyPage({ ...second, lines: [pending] }, 'history', query, period)).toThrow();
+  expect(historyPage(second, 'history', query, page.period, page.continuation).lines[0]).toEqual(discrepancy);
+  expect(() => historyPage(second, 'history', query, { ...period, periodId: b }, page.continuation)).toThrow();
+  expect(() => historyPage({ ...second, lines: [pending] }, 'history', query, period, page.continuation)).toThrow();
   expect(historyPage({ ...data, lines: [] }, 'exceptions', first).lines).toEqual([]);
   expect(() => historyBody('close' as 'history', first)).toThrow();
   for (const bad of [{ ...first, limit: 51 }, { ...first, businessDate: '2026-02-29' }, { ...first, afterShipment: '../' }]) {
     expect(() => historyBody('history', bad)).toThrow();
   }
+});
+
+test('history reconciles the period across pages, including retries, totals and hidden last rows', () => {
+  const query = { businessDate, limit: 1 };
+  const firstLine = { ...pending, outcome: 'MATCHED', countReceiptId: org, acceptedVnd: '1000' };
+  const secondLine = { ...discrepancy, outcome: 'MATCHED', acceptedVnd: '1000' };
+  for (const matchedVnd of ['1000','2000','3000']) {
+    const summary = { ...period, matchedVnd };
+    const start = historyPage({ period: summary, lines: [firstLine], nextShipment: a }, 'history', query);
+    const readLast = () => historyPage({ period: summary, lines: [secondLine], nextShipment: null },
+      'history', { ...query, afterShipment: a }, start.period, start.continuation);
+    if (matchedVnd === '2000') {
+      expect(readLast().lines).toEqual([secondLine]);
+      expect(readLast().lines).toEqual([secondLine]);
+    } else expect(readLast).toThrow();
+  }
+  const summary = { ...period, lineCount: 3 };
+  const start = historyPage({ period: summary, lines: [pending], nextShipment: a }, 'history', query);
+  const end = { period: summary, lines: [discrepancy], nextShipment: null };
+  const after = { ...query, afterShipment: a };
+  expect(() => historyPage(end, 'history', after, summary, start.continuation)).toThrow();
+  expect(() => historyPage(end, 'history', after, summary)).toThrow();
+  const exceptions = historyPage({ period: summary, lines: [pending], nextShipment: a }, 'exceptions', query);
+  expect(historyPage(end, 'exceptions', after, summary, exceptions.continuation).lines).toEqual([discrepancy]);
+  expect(() => historyPage(end, 'exceptions', after, summary, start.continuation)).toThrow();
 });
 
 test('Finance rejects inconsistent cash evidence and non-canonical close times', () => {

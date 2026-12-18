@@ -16,7 +16,11 @@ type Row = Readonly<{
   shipmentId: string; expectedVnd: string; collectionId: string | null; collectedVnd: string | null;
   countReceiptId: string | null; acceptedVnd: string | null; outcome: keyof typeof outcomes;
 }>;
-export type HistoryPage = Readonly<{ period: Period; lines: readonly Row[]; nextShipment: string | null }>;
+// Kept in memory only. Retain the prefix sums for each page, never its financial rows.
+export type HistoryCursor = Readonly<{ view: HistoryView; afterShipment: string; seen: number; matched: bigint }>;
+export type HistoryPage = Readonly<{
+  period: Period; lines: readonly Row[]; nextShipment: string | null; continuation?: HistoryCursor;
+}>;
 export type HistoryQuery = Readonly<{ businessDate: string; limit: number; afterShipment?: string }>;
 export type HistoryView = 'history' | 'exceptions';
 
@@ -62,7 +66,9 @@ function row(value: unknown): Row {
   return value as Row;
 }
 
-export function historyPage(raw: unknown, view: HistoryView, query: HistoryQuery, previous?: Period): HistoryPage {
+export function historyPage(raw: unknown, view: HistoryView, query: HistoryQuery,
+  previous?: Period, prefix?: HistoryCursor): HistoryPage {
+  if (query.afterShipment !== prefix?.afterShipment || (prefix && (!previous || prefix.view !== view))) throw invalid();
   if (!shape(raw, 'period lines nextShipment') || !shape(raw.period, 'periodId businessDate closedAt lineCount matchedVnd')
     || !Array.isArray(raw.lines) || raw.lines.length > query.limit) throw invalid();
   const p = raw.period;
@@ -76,11 +82,11 @@ export function historyPage(raw: unknown, view: HistoryView, query: HistoryQuery
   if (lines.length > p.lineCount || (query.afterShipment && !lines.length)
     || (nextShipment !== null && (!financeUuid(nextShipment) || nextShipment !== lines.at(-1)?.shipmentId
       || lines.length !== query.limit || lines.length >= p.lineCount))) throw invalid();
-  const fullView = view === 'history' && !query.afterShipment;
-  if (fullView && (lines.length !== Math.min(query.limit, p.lineCount)
-    || (nextShipment !== null) !== (p.lineCount > query.limit))) throw invalid();
+  const seen = (prefix?.seen ?? 0) + lines.length;
+  if (seen > p.lineCount || (nextShipment !== null && seen >= p.lineCount)
+    || (view === 'history' && nextShipment === null && seen !== p.lineCount)) throw invalid();
   let cursor = query.afterShipment;
-  let matched = 0n;
+  let matched = prefix?.matched ?? 0n;
   for (const line of lines) {
     if (cursor && cursor >= line.shipmentId) throw invalid();
     if (line.outcome === 'MATCHED') {
@@ -89,6 +95,8 @@ export function historyPage(raw: unknown, view: HistoryView, query: HistoryQuery
     }
     cursor = line.shipmentId;
   }
-  if (matched > BigInt(p.matchedVnd) || (fullView && nextShipment === null && matched !== BigInt(p.matchedVnd))) throw invalid();
-  return { period: p as Period, lines, nextShipment };
+  if (matched > BigInt(p.matchedVnd)
+    || (view === 'history' && nextShipment === null && matched !== BigInt(p.matchedVnd))) throw invalid();
+  const page = { period: p as Period, lines, nextShipment };
+  return nextShipment ? { ...page, continuation: { afterShipment: nextShipment, view, seen, matched } } : page;
 }

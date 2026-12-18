@@ -1,4 +1,4 @@
-import { historyBody, historyPage, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
+import { historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
 import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
 import type { ClaimEvidence } from './claim-evidence';
@@ -220,7 +220,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
         { 'X-CSRF-Token': await csrf() }));
       return access.expires;
     }),
-    history: (view: HistoryView, query: HistoryQuery, previous?: Period) => {
+    history: (view: HistoryView, query: HistoryQuery, previous?: Period, prefix?: HistoryCursor) => {
       const issued = access;
       const body = historyBody(view, query);
       return ports.lock(async () => {
@@ -234,7 +234,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
           Authorization: 'Bearer ' + current().token, 'X-CSRF-Token': proof,
         });
         current();
-        return historyPage(result, view, body, previous);
+        return historyPage(result, view, body, previous, prefix);
       });
     },
     logout: () => {
