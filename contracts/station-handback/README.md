@@ -1059,7 +1059,7 @@ read the pending detail again. No label or operation key goes into browser stora
 For a V94 successor, current code replays the original V73 confirmation only if
 this clerk owns it and still has Assignment read and Release access. It does not
 submit a release on a miss. Another clerk cannot read a colleague's V73 receipt.
-Cross-clerk scan on such retries still needs an independent private proof.
+For a different receiving clerk, see [the V95.13 proof](#original-release-proof-for-a-different-receiving-clerk).
 
 On 18 December 2026 an isolated PG18 Personal cohort with two parcels and a
 second attempt exercised V95.11. The Courier pending filter returned true before
@@ -1158,5 +1158,40 @@ revoked. Fresh access failed and the owned cluster stopped.
 - Separate intercepted Edge tests at 390 and 1280 px verified lost response,
   wrong count and read-only recovery with the original key. The real database
   run exercised the successful Web response and the internal recovery path.
-- Business, cross-clerk reattempts, Mobile on the integrated target and the
+- Business, Mobile on the integrated target and the
   later Return decision remain separate acceptance items.
+
+### Original release proof for a different receiving clerk
+
+[Source f91dd02a](https://github.com/phamquoainam/logistics-capstone-project/commit/f91dd02a65d2e0c0b950a6cd9c4d8bae27fc9ed7)
+uses [V95.13](../../app/backend/src/test/resources/handback-migration/V95_13__station_handback_original_proof.sql)
+after V95.12 in the isolated TEST fixture. Keep Station Handback off by
+default. A second attempt can reach a different receiving clerk. That clerk
+needs only SITE_READ, STATION_HANDBACK_READ and STATION_HANDBACK_CONFIRM at
+the original Station. Use the existing scan and confirm requests.
+
+For each V94 retry, the Station adapter checks the locked Orders evidence for
+the entire set before checking the original movement. The private
+STATION_ORIGINAL_PROOF mode of station_handback_read admits a pending
+non-COD request confirmed by its Courier. It matches both attempts, the
+approval, the assignments and the V73 load and receipt against the movement.
+It returns a boolean. A missing or mismatched proof stops the command.
+A closed request cannot be queried through this mode. The release operator,
+original operation key and release receipt never enter the Web response.
+V95.12 recovery stays bound to the receiving clerk. No new Runtime signature,
+table access, HTTP endpoint or authority to release parcels is required.
+
+On 18 December 2026 an isolated PostgreSQL 18 Personal run used two parcels,
+one V94 retry and a second clerk with only the three scopes above. The test
+rejected changed parcel, movement, approval and second attempt IDs and an
+extra operation key. Edge over HTTPS scanned one label, the Station service
+recorded the other, and the clerk confirmed both in Edge. One movement
+covered both parcels. The queue emptied, the proof became unavailable,
+and the original receiving key recovered the same receipt. A fresh JVM
+verified the movement. The three receiving scopes and temporary Courier
+authority were revoked. Fresh access failed and the owned cluster stopped.
+
+- PG18 log SHA-256 `8BC0C0BBBA83DA5CBFC08AA92B85F301C69A06B91A1A35C2847197514290C5F2`.
+- 81 Java tests passed including the architecture and Web guards.
+- Business with a different receiving clerk, Android on the same cohort,
+  and the later Return decision still need separate evidence.
