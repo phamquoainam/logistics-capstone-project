@@ -113,6 +113,25 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 [Hoàng xác nhận tích hợp CUR-05 với OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7774549878) trên PR144 `86d3c3b2` và PR217 `2e5eea40`. PostgreSQL 18.6 cô lập, lô Business. Người cũ nhận 409 cho khóa chưa dùng, người khác nhận 404. Courier mới quét và xác nhận đủ hai kiện ở custody v1. Station nhận thiếu bị chặn, nhận đủ chuyển cả hai sang SITE v2. Phát lại giữ biên nhận, một sự kiện AT_STATION và hai sự kiện kiện hàng. Hết grant thử. Còn HTTPS, camera APK, Notice, Inventory và hậu kiểm trên bản tích hợp.
 
+### Ngăn thao tác cũ khi Android mất tiêu điểm
+
+18/12 · [PR144, 39b915e0e](https://github.com/phamquoainam/logistics-capstone-project/commit/39b915e0ee2cf945187894e1edd875e8dbae084d)
+· Đã tái hiện bốn lỗi. Khi Android che ứng dụng, một lần nhấn cũ có thể
+gửi xác nhận đã lấy, báo không lấy được hoặc bắt đầu đồng bộ nhãn. Hàng
+đợi cũng có thể được đọc lại khi chưa trở về ứng dụng. Nay màn hình hủy
+thao tác cũ ngay khi mất tiêu điểm, kể cả khi nhận lại tiêu điểm trong
+cùng lượt xử lý. Để tiếp tục, Courier phải trở về ứng dụng và chủ động
+tải lại. Hàng đợi giữ nguyên số lần gửi. Không đổi API, quyền hoặc custody.
+
+Trên PR144, Jest đạt 662/662. Bản ghép riêng từ [PR217, d054858b](https://github.com/phamquoainam/logistics-capstone-project/commit/d054858bc06d2f087a3b1c72a9be1978caf130f6)
+chỉ lấy phần Pickup cá nhân, kiểm 129/129 tệp Mobile, cây Git
+`029d02f8b829550803f267b225212e778c5664c2`. Lần đầu đạt 429/430,
+ca mở Home vượt 5 giây. Chạy lại cùng mã và giới hạn đạt 430/430.
+Hai lượt riêng đều đạt 81/81 Pickup. Ca mở Home mất 376 và 470 ms.
+TypeScript và ESLint đạt trên hai cây mã. Còn kiểm thao tác khi mở thanh
+thông báo, trả lời quyền camera và đồng bộ trên APK cài thật. Giữ nguyên
+bản 1204 đã chuẩn bị trước thay đổi này.
+
 ### Kiểm tra URL phản hồi Pickup
 
 18/12 · [PR #144, aa4d32fe](https://github.com/phamquoainam/logistics-capstone-project/commit/aa4d32fe33bd5bee0ab8c29928b520b67179b194)

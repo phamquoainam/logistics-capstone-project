@@ -977,6 +977,16 @@ kiểm tra số tiền và gửi đề nghị. Chưa nghiệm thu trên APK qua 
 
 ### 7.35. FIN-02 trên APK và lô Business
 
+18/12 · [Chuẩn bị lượt 100](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7837848816)
+· Bản TEST riêng `ff7ef4b3f`, APK debug x86_64 SHA-256
+`e3ce13bdf2fc3104fc226a09369759dd543e061c2109097789e00ffdaac872d9`.
+Sau [lỗi trước đăng nhập](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7837723220),
+runner phân biệt bước kiểm chứng thư, gói cài và màn hình đăng nhập.
+Chỉ kiểm lại một lần nếu thao tác đọc quá hạn trước khi nhận thông tin đăng nhập.
+Giữ hạn quyền gốc và số lần gửi lệnh. 148/148 Java, 47/47 ca driver cô lập,
+53 lớp hỗ trợ, chữ ký v2, CameraX, chứng thư riêng của debug và Hermes đạt.
+Chưa chạy APK. Còn lịch thiết bị, quyền chạy và đối soát thu hộ trên lô mới.
+
 18/12 · [APK lượt 91](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7835119827)
 · TEST cục bộ `c567e8a45`, APK debug `c2371f05`. Đã kiểm build,
 camera trong gói, chứng thư và Hermes. [Kết quả và thu hồi](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7837524283)
