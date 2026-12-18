@@ -941,6 +941,15 @@ lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở
 
 ### 7.40. Nộp quỹ và khai báo người giữ
 
+18/12 · [Mobile aa5e6db1c](https://github.com/phamquoainam/logistics-capstone-project/commit/aa5e6db1c994fc9f23c9d8dbfe3cd12066f406cd)
+dùng chung `useCourierFocus` với Pickup và bàn giao. Khi Android che màn hình,
+đưa ứng dụng xuống nền hoặc trả lại thao tác chạm cũ, Mobile không đọc danh sách ca.
+Sau khi quay lại, Courier phải chọn lại trạm hoặc bấm tra biên nhận. Tra cứu giữ
+nguyên lệnh và khóa gốc. Ba ca chọn trạm tái hiện lỗi trước sửa. Sau sửa, cả ba
+và ca tra biên nhận đều đạt trong 699/699 Jest, TypeScript và ESLint đạt.
+SHA-256 log Jest `122f5ed27bb12acfbedbf9d87200553d843c81421fe5ba679c14e55fcce5e7ce`.
+Cần nghiệm thu trên Android qua HTTPS với khoản thu thật của lô TEST.
+
 18/12 · [Mobile 20428ed36](https://github.com/phamquoainam/logistics-capstone-project/commit/20428ed3685844541ecdc347aea4d39499c0b379)
 chặn thao tác chạm cũ làm hiện lại số tiền hoặc biên nhận khi phiên thay đổi.
 Trạm chỉ chọn được sau khi lần đối chiếu cũ kết thúc. Bốn ca hồi quy tái hiện lỗi
