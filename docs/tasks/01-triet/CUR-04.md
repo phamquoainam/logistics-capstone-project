@@ -939,7 +939,32 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.36. FIN-03 phân trang và tra biên nhận theo phiên
+
+18/12 · [PR #144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Phân trang](https://github.com/phamquoainam/logistics-capstone-project/commit/94469fcab74abad201cf8fc142c4da6914325486)
+· [Tra biên nhận](https://github.com/phamquoainam/logistics-capstone-project/commit/6f4367fa7ed60a158aad1dd416ea10d54d3b5a13)
+· [Hợp đồng Finance](https://github.com/phamquoainam/logistics-capstone-project/blob/2b9901392962aee77f58b12d64a9bd138f12fe90/specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-selection-http).
+
+Mobile từ chối cả trang nếu mã ca hoặc mã khoản đi lùi so với con trỏ
+hay dòng trước. Đã tái hiện bốn trường hợp trước khi sửa. Khi cần tra lại,
+`bindRemittanceReceipt` chỉ dùng khóa và lệnh gốc trong bộ nhớ của
+đúng phiên Courier, trạm và máy chủ. Sau 401 chỉ gọi lại `/receipt`.
+Chặn lượt tra đồng thời, bỏ phản hồi khi rời màn hình và từ chối dùng
+lại lệnh cũ sau khi mất trạm hoặc đăng nhập lại bằng cùng tài khoản.
+
+TypeScript, ESLint, Jest FIN-03 78/78 và toàn Mobile 648/648 đạt.
+Ca Pickup từng quá 5 giây ở bản phân trang. Chạy lại nguyên trạng đạt
+82/82 ca Pickup và 644/644 toàn Mobile trước khi ghép phần tra cứu.
+Dùng trình quản lý phiên của app với HTTP giả lập. Chưa nối màn hình
+kiểm tra số tiền và gửi đề nghị. Chưa nghiệm thu trên APK qua HTTPS.
+
 ### 7.35. FIN-02 trên APK và lô Business
+
+18/12 · [APK lượt 91](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7835119827)
+· TEST cục bộ `c567e8a45`, APK debug `c2371f05`. Đã kiểm build,
+camera trong gói, chứng thư và Hermes. Đang chờ lịch Android sau Pickup.
+Chưa cài bản này hoặc thu hộ. Cần kiểm POD từng kiện và biên nhận cùng lô.
 
 18/12 · [Lượt 83 và thời điểm trả thiết bị](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7832549876)
 · Bản TEST `719e856f`, Android debug x86_64 SHA-256
