@@ -10,7 +10,7 @@ type ReadPage = ReturnType<Props['service']['remittancePages']>;
 type List = { station: CourierSite; shift: RemittanceShift | null; shifts: readonly RemittanceShift[];
   ids: readonly string[]; next: string | null; read: ReadPage };
 type State = { kind: 'stations' | 'loading' } | { kind: 'error'; message: string }
-  | { kind: 'list'; list: List; selected: string[] };
+  | { kind: 'list'; list: List; selected: string[]; selectedOnly: boolean };
 
 function time(value: string) {
   return new Date(value).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit',
@@ -52,7 +52,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
       const ids = more ? [...prior.ids, ...page.collectionIds] : page.collectionIds;
       if (new Set(ids).size !== ids.length || new Set(shifts.map(row => row.shiftId)).size !== shifts.length)
         throw new Error('REPEATED_PAGE');
-      set({ kind: 'list', list: { station, shift, shifts, ids, next: page.next, read },
+      set({ kind: 'list', list: { station, shift, shifts, ids, next: page.next, read }, selectedOnly: false,
         selected: more && state.kind === 'list' ? state.selected : [] });
     } catch (error) {
       if (active()) set({ kind: 'error', message: error instanceof CourierApiError && error.status === 403
@@ -62,6 +62,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
   }
 
   const list = state.kind === 'list' ? state.list : null;
+  const selected = new Set(state.kind === 'list' ? state.selected : []);
   return <View style={styles.section}>
     <Text accessibilityRole="header" style={styles.heading}>Chọn khoản thu hộ</Text>
     {state.kind === 'stations' && <>
@@ -81,16 +82,24 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
           press={() => void load(list.station, row, list)} />)}
       </> : <>
         <Text style={styles.text}>Ca {time(list.shift.startsAt)} – {time(list.shift.endsAt)} · Giờ Việt Nam</Text>
+        <Text style={styles.label}>Mã ca {list.shift.shiftId}</Text>
         <Choice label="Chọn lại ca" press={() => void load(list.station, null)} />
         <Text accessibilityLiveRegion="polite" style={styles.label}>{list.ids.length
           ? 'Đã chọn ' + state.selected.length + ' khoản' : 'Bạn chưa có khoản đủ điều kiện nộp trong ca này.'}</Text>
         {list.ids.length > 0 && <Text style={styles.text}>Lựa chọn tạm thời. Chưa gửi đề nghị nộp quỹ.</Text>}
-        {list.ids.map(code => <Choice key={code} label={'Mã khoản ' + code} checked={state.selected.includes(code)}
-          press={() => set(current => current.kind !== 'list' || current.list !== list ? current
-            : { ...current, selected: current.selected.includes(code)
-              ? current.selected.filter(item => item !== code) : [...current.selected, code] })} />)}
+        {selected.size > 0 && <Choice label={state.selectedOnly ? 'Trở lại danh sách khoản thu' : 'Xem khoản đã chọn'}
+          press={() => set(current => current.kind === 'list' && current.list === list && current.selected.length
+            ? { ...current, selectedOnly: !current.selectedOnly } : current)} />}
+        {list.ids.filter(code => !state.selectedOnly || selected.has(code)).map(code =>
+          <Choice key={code} label={'Mã khoản ' + code} checked={selected.has(code)}
+            press={() => set(current => {
+              if (current.kind !== 'list' || current.list !== list) return current;
+              const next = current.selected.includes(code)
+                ? current.selected.filter(item => item !== code) : [...current.selected, code];
+              return { ...current, selected: next, selectedOnly: current.selectedOnly && next.length > 0 };
+            })} />)}
       </>}
-      {list.next && <Choice label={list.shift ? 'Xem thêm khoản' : 'Xem thêm ca'}
+      {list.next && !state.selectedOnly && <Choice label={list.shift ? 'Xem thêm khoản' : 'Xem thêm ca'}
         press={() => void load(list.station, list.shift, list)} />}
     </>}
   </View>;

@@ -113,6 +113,49 @@ it('drops a late response when the user leaves the station', async () => {
   expect(ui.getByText('Trạm Bắc · ST1')).toBeTruthy();
 });
 
+it('keeps the selected shift identifiable across pages when two shifts share the same hours', async () => {
+  const other = { ...shift, shiftId: id(5), shiftAssignmentId: id(6) };
+  const shifts = { ...first, shifts: [shift, other] };
+  const page = Array.from({ length: 25 }, (_, i) => id(10 + i));
+  const fetch = jest.fn().mockResolvedValueOnce(ok(shifts))
+    .mockResolvedValueOnce(ok({ shifts: [other], collectionIds: page, next: id(34) }))
+    .mockResolvedValueOnce(ok({ shifts: [other], collectionIds: [id(35)], next: null }))
+    .mockResolvedValueOnce(ok(shifts))
+    .mockResolvedValueOnce(ok({ ...first, collectionIds: [id(10)] }));
+  const { service } = fixture(fetch);
+  const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
+  await fireEvent.press(ui.getByText('Trạm Bắc · ST1'));
+  await fireEvent.press(await ui.findByText(new RegExp(other.shiftId)));
+  expect(await ui.findByText('Mã ca ' + other.shiftId)).toBeOnTheScreen();
+  expect(ui.queryByText(new RegExp(shift.shiftId))).toBeNull();
+  await fireEvent.press(ui.getByLabelText('Mã khoản ' + id(10)));
+  await fireEvent.press(ui.getByText('Xem thêm khoản'));
+  await fireEvent.press(await ui.findByLabelText('Mã khoản ' + id(35)));
+  expect(ui.getByText('Mã ca ' + other.shiftId)).toBeOnTheScreen();
+  await fireEvent.press(ui.getByText('Xem khoản đã chọn'));
+  expect(ui.getAllByRole('checkbox')).toHaveLength(2);
+  expect(ui.queryByLabelText('Mã khoản ' + id(11))).toBeNull();
+  await fireEvent.press(ui.getByLabelText('Mã khoản ' + id(35)));
+  expect(ui.getAllByRole('checkbox')).toHaveLength(1);
+  await fireEvent.press(ui.getByText('Trở lại danh sách khoản thu'));
+  expect(ui.getAllByRole('checkbox')).toHaveLength(26);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  await fireEvent.press(ui.getByText('Chọn lại ca'));
+  await fireEvent.press(await ui.findByText(new RegExp(shift.shiftId)));
+  expect(await ui.findByText('Mã ca ' + shift.shiftId)).toBeOnTheScreen();
+  expect(ui.queryByText(new RegExp(other.shiftId))).toBeNull();
+  expect(ui.getByText('Đã chọn 0 khoản')).toBeOnTheScreen();
+  expect(ui.getByLabelText('Mã khoản ' + id(10))).not.toBeChecked();
+  await fireEvent.press(ui.getByLabelText('Mã khoản ' + id(10)));
+  await fireEvent.press(ui.getByText('Xem khoản đã chọn'));
+  await fireEvent.press(ui.getByLabelText('Mã khoản ' + id(10)));
+  expect(ui.queryByText('Trở lại danh sách khoản thu')).toBeNull();
+  expect(ui.getByLabelText('Mã khoản ' + id(10))).not.toBeChecked();
+  expect(fetch.mock.calls.map(([u, init]) => [u, JSON.parse(init.body).shift?.shiftId])).toEqual([
+    [url, undefined], [url, other.shiftId], [url, other.shiftId], [url, undefined], [url, shift.shiftId],
+  ]);
+});
+
 it('requires explicit choices, paginates and removes prior choices on revocation', async () => {
   const fetch = jest.fn().mockResolvedValueOnce(ok(first))
     .mockResolvedValueOnce(ok({ ...first, collectionIds: Array.from({ length: 25 }, (_, i) => id(6 + i)), next: id(30) }))
@@ -230,7 +273,10 @@ it('clears visible selections on rotation even when account, permissions and Sta
   await fireEvent.press(await ui.findByText(new RegExp(shift.shiftId)));
   await fireEvent.press(await ui.findByLabelText('Mã khoản ' + id(7)));
   expect(ui.getByText('Đã chọn 1 khoản')).toBeTruthy();
+  await fireEvent.press(ui.getByText('Xem khoản đã chọn'));
   await act(async () => { await session.refresh(); });
+  expect(ui.queryByText('Mã ca ' + shift.shiftId)).toBeNull();
+  expect(ui.queryByText('Trở lại danh sách khoản thu')).toBeNull();
   expect(ui.queryByLabelText('Mã khoản ' + id(7))).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(2);
   await fireEvent.press(ui.getByText('Trạm Bắc · ST1'));
