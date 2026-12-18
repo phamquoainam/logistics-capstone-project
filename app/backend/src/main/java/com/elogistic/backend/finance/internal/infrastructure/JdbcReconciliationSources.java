@@ -10,38 +10,38 @@ import com.elogistic.backend.finance.internal.domain.CodRemittanceComparison.Col
 import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Obligation;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Checks;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Restriction;
+import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Review;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Bind V91 receipt items to Orders evidence. Controls and uncollected outcomes need independent sources. */
+/** Bind V91 and Orders evidence to current TEST V97.1 decisions in the issuing transaction. */
 final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sources {
-    record Control(Restriction restriction, EvidenceTime observed) {}
-    interface Controls {
-        Control requireCurrent(Object resource, CodReconciliationDay day, Obligation obligation);
-    }
-
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final ReconciliationDeliveryEvidence deliveries;
-    private final Controls controls;
     private final ReconciliationDeliveryEvidence.PendingReads pendingReads;
 
     JdbcReconciliationSources(DataSource source, ReconciliationDeliveryEvidence deliveries,
-                              ReconciliationDeliveryEvidence.PendingReads pendingReads, Controls controls) {
+                              ReconciliationDeliveryEvidence.PendingReads pendingReads) {
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
         jdbc.setQueryTimeout(5);
         this.deliveries = Objects.requireNonNull(deliveries);
-        this.controls = Objects.requireNonNull(controls);
         this.pendingReads = Objects.requireNonNull(pendingReads);
     }
 
@@ -52,18 +52,92 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
             if (pending.putIfAbsent(row.obligation(), row.line().map(l -> l.collection())) != null)
                 throw new Unavailable();
         }
+        if (pending.isEmpty() || !(scope.resource() instanceof ConnectionHolder holder)
+                || TransactionSynchronizationManager.getResource(source) != holder) throw new Unavailable();
+        var organization = scope.assignment().organizationId();
+        var keys = Set.copyOf(pending.keySet());
+        var decisions = reviews(jdbc, organization, keys, null);
         var result = new ArrayList<Checks>();
         for (var due : obligations) {
             var item = pending.remove(due.id());
             if (item == null || !scope.assignment().organizationId().equals(due.organization())) throw new Unavailable();
+            var controls = new Controls(decisions.get(Optional.empty()), decisions.get(Optional.of(due.id())));
             if (item.isEmpty()) {
-                result.add(pending(scope,day,due));
+                result.add(pending(scope,due,controls));
             } else {
-                result.add(collected(scope, day, due, item.orElseThrow()));
+                result.add(collected(scope, due, item.orElseThrow(), controls));
             }
         }
         if (!pending.isEmpty()) throw new Unavailable();
+        var connection = holder.getConnection();
+        var thread = Thread.currentThread();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                if (Thread.currentThread() != thread || TransactionSynchronizationManager.getResource(source) != holder
+                        || holder.getConnection() != connection || !decisions.equals(reviews(jdbc, organization, keys, null)))
+                    throw new Unavailable();
+            }
+        });
         return List.copyOf(result);
+    }
+
+    private record Decision(Review review, Instant recorded, boolean disputed, boolean held, boolean restricted) {}
+
+    private record Controls(Decision organization, Decision obligation) {
+        Restriction restriction() {
+            if (organization.disputed || obligation.disputed) return Restriction.DISPUTE;
+            if (organization.held || obligation.held) return Restriction.FINANCIAL_HOLD;
+            if (organization.restricted || obligation.restricted) return Restriction.RESTRICTED;
+            return Restriction.CLEAR;
+        }
+        EvidenceTime observed() {
+            var at = organization.recorded.isAfter(obligation.recorded) ? organization.recorded : obligation.recorded;
+            return new EvidenceTime(at,at);
+        }
+    }
+
+    // Replay uses the period close time, not subsequent changes to the reviewer roster.
+    static Set<UUID> reviewersAtClose(JdbcTemplate jdbc, UUID organization, Set<UUID> obligations, Instant closed) {
+        var actors = new HashSet<UUID>();
+        for (var row : reviews(jdbc,organization,obligations,Objects.requireNonNull(closed)).values())
+            actors.add(row.review.actor());
+        return Set.copyOf(actors);
+    }
+
+    // Rank first. An expired, uncommitted or incompatible latest row must never reveal an older clearance.
+    private static Map<Optional<UUID>,Decision> reviews(JdbcTemplate jdbc, UUID organization,
+                                                        Set<UUID> obligations, Instant closed) {
+        if (obligations.isEmpty()) throw new Unavailable();
+        var params = new MapSqlParameterSource()
+                .addValue("org",organization).addValue("items",obligations)
+                .addValue("closed",closed == null ? null : closed.atOffset(java.time.ZoneOffset.UTC),java.sql.Types.TIMESTAMP_WITH_TIMEZONE);
+        return new NamedParameterJdbcTemplate(jdbc).query("""
+            SELECT * FROM (
+                SELECT id, actor_id, obligation_id, revision, recorded_at, valid_until, disputed, held, restricted,
+                       environment, policy_version, xmin AS source_xid,
+                       dense_rank() OVER (PARTITION BY obligation_id ORDER BY revision DESC) AS position_no
+                FROM finance.cod_control_revision
+                WHERE organization_id=:org AND (obligation_id IS NULL OR obligation_id IN (:items))
+                  AND (CAST(:closed AS timestamp with time zone) IS NULL OR recorded_at<=:closed)
+            ) candidates
+            WHERE position_no=1 AND environment='TEST' AND policy_version='DEC-19' AND revision>0
+              AND recorded_at<=clock_timestamp()
+              AND valid_until>COALESCE(CAST(:closed AS timestamp with time zone),clock_timestamp())
+              AND source_xid IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+            """, params, rows -> {
+                var decisions = new HashMap<Optional<UUID>,Decision>();
+                while (rows.next()) {
+                    var item = Optional.ofNullable(rows.getObject("obligation_id",UUID.class));
+                    var review = new Review(rows.getObject("id",UUID.class),rows.getObject("actor_id",UUID.class));
+                    var row = new Decision(review,rows.getTimestamp("recorded_at").toInstant(),
+                            rows.getObject("disputed",Boolean.class),rows.getObject("held",Boolean.class),
+                            rows.getObject("restricted",Boolean.class));
+                    if (decisions.putIfAbsent(item,row) != null) throw new Unavailable();
+                }
+                if (!decisions.containsKey(Optional.empty()) || decisions.size() != obligations.size()+1)
+                    throw new Unavailable();
+                return Map.copyOf(decisions);
+            });
     }
 
     private ReconciliationDeliveryEvidence.Pending uncollected(Obligation due) {
@@ -80,7 +154,7 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
         return rows.getFirst();
     }
 
-    private Checks pending(JdbcReconciliationJournal.Scope scope, CodReconciliationDay day, Obligation due) {
+    private Checks pending(JdbcReconciliationJournal.Scope scope, Obligation due, Controls control) {
         if (TransactionSynchronizationManager.getResource(source) != scope.resource()) throw new Unavailable();
         var binding = uncollected(due);
         var access = new Admission(scope);
@@ -96,9 +170,8 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
         var members = java.util.Set.copyOf(parcels);
         if (!access.verified || members.isEmpty() || members.size()!=parcels.size()
                 || !binding.equals(uncollected(due))) throw new Unavailable();
-        var control = controls.requireCurrent(scope.resource(),day,due);
-        if (control == null) throw new Unavailable();
-        return new Checks(due,members,java.util.Map.of(),Optional.empty(),control.restriction(),control.observed());
+        return new Checks(due,members,java.util.Map.of(),Optional.empty(),control.restriction(),control.observed(),
+                control.organization.review,control.obligation.review);
     }
 
     private final class Admission {
@@ -118,8 +191,7 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
         }
     }
 
-    private Checks collected(JdbcReconciliationJournal.Scope scope, CodReconciliationDay day,
-                             Obligation due, Collection cash) {
+    private Checks collected(JdbcReconciliationJournal.Scope scope, Obligation due, Collection cash, Controls control) {
         if (!cash.organization().equals(due.organization()) || !cash.shipment().equals(due.shipment())
                 || !cash.obligation().equals(due.id()) || cash.receivedVnd() != due.expectedVnd()
                 || TransactionSynchronizationManager.getResource(source) != scope.resource()) throw new Unavailable();
@@ -150,10 +222,9 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
             if (recorded == null || fact.deliveryRecordedAt().isAfter(recorded)) recorded = fact.deliveryRecordedAt();
         }
         if (!pods.keySet().equals(expected)) throw new Unavailable();
-        var control = controls.requireCurrent(scope.resource(),day,due);
-        if (control == null) throw new Unavailable();
         return new Checks(due,expected,pods,Optional.of(new EvidenceTime(occurred,recorded)),
-                control.restriction(),control.observed());
+                control.restriction(),control.observed(),
+                control.organization.review,control.obligation.review);
     }
 
     private Receipt load(Collection cash) {

@@ -67,6 +67,8 @@ final class ReconciliationDigest {
         out.add(entry.result().name());
         out.add(proof.restriction().name());
         out.time(proof.clearance());
+        out.add(proof.organizationReview().id());
+        out.add(proof.obligationReview().id());
         out.add(proof.delivered().isPresent());
         proof.delivered().ifPresent(out::time);
         out.add(proof.parcels().size());

@@ -11,6 +11,7 @@ import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Totals;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Checks;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Restriction;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Result;
+import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Review;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
@@ -27,6 +28,9 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CodRemittanceReportTests {
+    private final UUID reviewer = randomUUID();
+    private final Review orgReview = new Review(randomUUID(),reviewer);
+    private final Review itemReview = new Review(randomUUID(),reviewer);
     private final CodReconciliationDay day = new CodReconciliationDay(LocalDate.of(2026, 12, 18),
             ZoneId.of("Asia/Ho_Chi_Minh"));
     private final UUID org = randomUUID(), courier = randomUUID(), request = randomUUID(), receipt = randomUUID();
@@ -77,7 +81,7 @@ class CodRemittanceReportTests {
     private final UUID parcel = randomUUID(), otherParcel = randomUUID();
 
     private Checks proof(Obligation obligation, Restriction restriction, Map<UUID,EvidenceTime> pods) {
-        return new Checks(obligation, java.util.Set.of(parcel, otherParcel), pods, Optional.of(now), restriction, now);
+        return new Checks(obligation, java.util.Set.of(parcel, otherParcel), pods, Optional.of(now), restriction, now, orgReview, itemReview);
     }
 
     private ReconciliationSnapshot.Snapshot snapshot(Checks proof) {
@@ -99,7 +103,7 @@ class CodRemittanceReportTests {
         assertEquals(Result.POD_PENDING, snapshot(proof(a, Restriction.CLEAR, Map.of(parcel, now)))
                 .entries().getFirst().result());
         assertEquals(Result.DELIVERY_PENDING, snapshot(new Checks(a, complete.keySet(), complete,
-                Optional.empty(), Restriction.CLEAR, now)).entries().getFirst().result());
+                Optional.empty(), Restriction.CLEAR, now, orgReview, itemReview)).entries().getFirst().result());
         assertThrows(IllegalArgumentException.class, () -> snapshot(proof(b, Restriction.CLEAR, complete)));
         assertThrows(IllegalArgumentException.class, () -> proof(a, Restriction.CLEAR, Map.of(randomUUID(), now)));
         assertThrows(IllegalArgumentException.class, () -> ReconciliationSnapshot.closeView(tx, new Issuer(),
@@ -111,7 +115,7 @@ class CodRemittanceReportTests {
         var proof = proof(a, Restriction.CLEAR, pods);
         assertEquals(Result.AFTER_CUTOFF, snapshot(proof).entries().getFirst().result());
         assertEquals(Result.AFTER_CUTOFF, snapshot(new Checks(a, pods.keySet(), Map.of(parcel, now, otherParcel, now),
-                Optional.of(now), Restriction.CLEAR, late)).entries().getFirst().result());
+                Optional.of(now), Restriction.CLEAR, late, orgReview, itemReview)).entries().getFirst().result());
         var next = new CodReconciliationDay(day.date().plusDays(1), day.zone());
         var tomorrow = ReconciliationSnapshot.closeView(tx, new Issuer(), closing, next,
                 List.of(a), List.of(exact(a)), Map.of(receipt, cashier), List.of(proof));
@@ -125,8 +129,8 @@ class CodRemittanceReportTests {
         var view = ReconciliationSnapshot.closeView(tx, new Issuer(), closing, day, List.of(b,c,a),
                 List.of(exact(a), new Observation(c.id(), Optional.empty()), shortLine), Map.of(receipt, cashier),
                 List.of(proof(a, Restriction.CLEAR, Map.of(parcel, now, otherParcel, now)),
-                        new Checks(b, java.util.Set.of(second), Map.of(second, now), Optional.of(now), Restriction.CLEAR, now),
-                        new Checks(c, java.util.Set.of(third), Map.of(third, now), Optional.of(now), Restriction.CLEAR, now)));
+                        new Checks(b, java.util.Set.of(second), Map.of(second, now), Optional.of(now), Restriction.CLEAR, now, orgReview, itemReview),
+                        new Checks(c, java.util.Set.of(third), Map.of(third, now), Optional.of(now), Restriction.CLEAR, now, orgReview, itemReview)));
         assertEquals(100, view.matchedVnd());
         assertEquals(List.of(a.id(),b.id(),c.id()).stream().sorted().toList(),
                 view.entries().stream().map(entry -> entry.obligation().id()).toList());
@@ -142,7 +146,7 @@ class CodRemittanceReportTests {
         var second = exact(b);
         var proofA = proof(a, Restriction.CLEAR, Map.of(parcel, now, otherParcel, now));
         var p = randomUUID();
-        var proofB = new Checks(b, java.util.Set.of(p), Map.of(p, now), Optional.of(now), Restriction.CLEAR, now);
+        var proofB = new Checks(b, java.util.Set.of(p), Map.of(p, now), Optional.of(now), Restriction.CLEAR, now, orgReview, itemReview);
         var value = ReconciliationSnapshot.closeView(tx, new Issuer(), closing, day, List.of(a,b),
                 List.of(first,second), Map.of(receipt,cashier), List.of(proofA,proofB));
         assertEquals(64, value.digest().length());
@@ -166,7 +170,7 @@ class CodRemittanceReportTests {
         var shortItem = counted(b, randomUUID(), request, receipt, 80, Optional.of(randomUUID()), now);
         var report = CodRemittanceReport.checkClosingActors(tx, issuer, closing, day,
                 List.of(a,b,c), List.of(exact(a), shortItem, new Observation(c.id(), Optional.empty())),
-                Map.of(receipt, cashier));
+                Map.of(receipt, cashier), java.util.Set.of());
         assertEquals(1, report.discrepancies());
         assertEquals(1, report.awaitingCollection());
         assertEquals(List.of(cashier, courier).stream().sorted().toList(), issuer.verified);
@@ -179,20 +183,20 @@ class CodRemittanceReportTests {
         for (var wrong : List.of(Map.<UUID,UUID>of(), Map.of(receipt,courier),
                 Map.of(randomUUID(),cashier), Map.of(receipt,cashier,randomUUID(),randomUUID()))) {
             assertThrows(IllegalArgumentException.class, () -> CodRemittanceReport.checkClosingActors(
-                    tx,new Issuer(),closing,day,List.of(a),rows,wrong));
+                    tx,new Issuer(),closing,day,List.of(a),rows,wrong,java.util.Set.of()));
         }
         assertThrows(SecurityException.class, () -> CodRemittanceReport.checkClosingActors(
-                tx,new Issuer(),closing,day,List.of(a),rows,Map.of(receipt,actor)));
+                tx,new Issuer(),closing,day,List.of(a),rows,Map.of(receipt,actor),java.util.Set.of()));
     }
 
     @Test void readOnlyStaleRevokedForeignOrAliasedCloserCannotClose() {
         var issuer = new Issuer();
         Runnable check = () -> CodRemittanceReport.checkClosingActors(tx,issuer,closing,day,
-                List.of(a),List.of(exact(a)),Map.of(receipt,cashier));
+                List.of(a),List.of(exact(a)),Map.of(receipt,cashier),java.util.Set.of());
         issuer.current = new Assignment(actor,closing.assignmentId(),2,org,Action.READ);
         assertThrows(SecurityException.class, check::run);
         assertThrows(SecurityException.class, () -> CodRemittanceReport.checkClosingActors(
-                tx,issuer,issuer.current,day,List.of(),List.of(),Map.of()));
+                tx,issuer,issuer.current,day,List.of(),List.of(),Map.of(),java.util.Set.of()));
         issuer.current = new Assignment(actor,closing.assignmentId(),3,org,Action.CLOSE);
         assertThrows(SecurityException.class, check::run);
         issuer.current = closing;
@@ -204,7 +208,7 @@ class CodRemittanceReportTests {
         assertThrows(SecurityException.class, check::run);
         issuer.revoked = false;
         assertThrows(SecurityException.class, () -> CodRemittanceReport.checkClosingActors(
-                new Object(),issuer,closing,day,List.of(),List.of(),Map.of()));
+                new Object(),issuer,closing,day,List.of(),List.of(),Map.of(),java.util.Set.of()));
     }
 
     @Test

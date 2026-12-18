@@ -26,9 +26,18 @@ public final class ReconciliationSnapshot {
         COLLECTION_PENDING, SUBMISSION_PENDING, COUNT_PENDING, DISCREPANCY, AFTER_CUTOFF
     }
 
+    /** The two IDs identify immutable rows, even if amounts and observation times coincide. */
+    public record Review(UUID id, UUID actor) {
+        public Review {
+            if (id == null || actor == null || id.equals(new UUID(0,0)) || actor.equals(new UUID(0,0))) throw invalid();
+        }
+        @Override public String toString() { return "Review[redacted]"; }
+    }
+
     /** Explicit observations only. An unavailable reader must abort instead of supplying empty observations. */
     public record Checks(Obligation obligation, Set<UUID> parcels, Map<UUID,EvidenceTime> pods,
-                  Optional<EvidenceTime> delivered, Restriction restriction, EvidenceTime clearance) {
+                  Optional<EvidenceTime> delivered, Restriction restriction, EvidenceTime clearance,
+                  Review organizationReview, Review obligationReview) {
         public Checks {
             Objects.requireNonNull(obligation);
             parcels = Set.copyOf(parcels);
@@ -36,6 +45,7 @@ public final class ReconciliationSnapshot {
             Objects.requireNonNull(delivered);
             Objects.requireNonNull(restriction);
             Objects.requireNonNull(clearance);
+            if (organizationReview.id().equals(obligationReview.id())) throw invalid();
             if (parcels.isEmpty() || parcels.contains(new UUID(0,0)) || !parcels.containsAll(pods.keySet()))
                 throw invalid();
             var booked = obligation.time().occurredAt();
@@ -64,7 +74,13 @@ public final class ReconciliationSnapshot {
         var obligations = List.copyOf(expected);
         var rows = List.copyOf(observations);
         var actors = Map.copyOf(cashiers);
-        CodRemittanceReport.checkClosingActors(resource, issuer, assignment, day, obligations, rows, actors);
+        verified = List.copyOf(verified);
+        var reviewers = new HashSet<UUID>();
+        for (var proof : verified) {
+            reviewers.add(proof.organizationReview().actor());
+            reviewers.add(proof.obligationReview().actor());
+        }
+        CodRemittanceReport.checkClosingActors(resource, issuer, assignment, day, obligations, rows, actors, reviewers);
         return classifyAll(resource, issuer, assignment, day, obligations, rows, actors, verified);
     }
 
@@ -111,6 +127,10 @@ public final class ReconciliationSnapshot {
             var entry = new Entry(due, visible, result);
             var clerk = visible.flatMap(CodRemittanceComparison.Line::count)
                     .map(count -> actors.get(count.receipt())).orElse(null);
+            for (var review : List.of(proof.organizationReview(), proof.obligationReview())) {
+                if (review.actor().equals(clerk) || visible.filter(l -> review.actor().equals(l.collection().courier())).isPresent())
+                    throw new SecurityException("RECONCILIATION_REVIEW_CONFLICT");
+            }
             var digest = ReconciliationDigest.evidence(entry, proof, clerk);
             evidence.put(due.id(), digest);
             period.include(digest);

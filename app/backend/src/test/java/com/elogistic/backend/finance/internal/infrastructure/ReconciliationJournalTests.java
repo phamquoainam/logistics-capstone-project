@@ -17,6 +17,7 @@ import com.elogistic.backend.finance.api.CodReconciliationReceipts.Conflict;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Review;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -35,6 +36,9 @@ import static org.junit.jupiter.api.Assertions.*;
 public class ReconciliationJournalTests {
     private final UUID org = randomUUID(), courier = randomUUID(), cashier = randomUUID();
     private final UUID due = randomUUID(), cash = randomUUID(), request = randomUUID();
+    private final UUID reviewer = randomUUID();
+    private final Review orgReview = new Review(randomUUID(),reviewer);
+    private final Review itemReview = new Review(randomUUID(),reviewer);
     private final CodReconciliationDay day = new CodReconciliationDay(LocalDate.of(2026,12,18),
             ZoneId.of("Asia/Ho_Chi_Minh"));
     private final JdbcDataSource source = new JdbcDataSource();
@@ -66,7 +70,9 @@ public class ReconciliationJournalTests {
     }
 
     private class Reader implements CodReconciliationAccess {
-        private final Assignment issued = new Assignment(randomUUID(),randomUUID(),1,org,Action.READ);
+        private final Assignment issued;
+        Reader() { this(randomUUID()); }
+        Reader(UUID actor) { issued = new Assignment(actor,randomUUID(),1,org,Action.READ); }
         private int calls;
         private boolean revoked;
         public Assignment requireCurrent(Object resource, UUID organization) {
@@ -203,7 +209,7 @@ public class ReconciliationJournalTests {
     private final JdbcReconciliationJournal.Sources stableChecks = (scope,period,items) ->
         items.stream().map(o -> {
             var id=o.id().equals(due) ? parcel : o.id();
-            return new Checks(o,Set.of(id),Map.of(id,o.time()),Optional.of(o.time()),Restriction.CLEAR,o.time());
+            return new Checks(o,Set.of(id),Map.of(id,o.time()),Optional.of(o.time()),Restriction.CLEAR,o.time(),orgReview,itemReview);
         }).toList();
     private final JdbcReconciliationClose close = new JdbcReconciliationClose(source,"TEST",day.zone(),stableChecks);
 
@@ -212,9 +218,10 @@ public class ReconciliationJournalTests {
         String owner = ReconciliationJournalTests.class.getName();
         db.execute("CREATE ALIAS pg_catalog.hashtextextended FOR \"" + owner + ".fixtureHash\"");
         db.execute("CREATE ALIAS pg_catalog.pg_advisory_xact_lock FOR \"" + owner + ".fixtureLock\"");
-        db.execute("CREATE ALIAS clock_timestamp FOR \"" + owner + ".fixtureClock\"");
-        db.execute("CREATE ALIAS pg_current_xact_id_if_assigned FOR \"" + owner + ".fixtureXid\"");
-        db.execute("CREATE DOMAIN xid AS bigint");
+        reviewSchema();
+        review(null,1,reviewer,false,false,false);
+        for (var item : db.queryForList("SELECT id FROM finance.cod_obligation WHERE organization_id=?",UUID.class,org))
+            review(item,1,reviewer,false,false,false);
         db.execute("""
             ALTER TABLE finance.cod_remittance_request ADD shift_id UUID DEFAULT random_uuid();
             ALTER TABLE finance.cod_reconciliation_period ADD (
@@ -255,9 +262,23 @@ public class ReconciliationJournalTests {
         assertEquals(2,receipt.lines());
         assertEquals(100,receipt.matchedVnd());
         assertEquals(day.cutoff(),receipt.closedAt());
+        assertEquals(Set.of(courier,cashier,reviewer),Set.copyOf(closing.participants));
+        var receipts = new JdbcReconciliationReceipts(source,"TEST");
+        var actor = closing.issued.actorId();
+        assertEquals(receipt,tx.execute(s -> receipts.lookup(new Reader(actor),cmd)));
+        var mismatch = new Original(org,day.date(),cmd.key(),"00".repeat(32));
+        assertThrows(Conflict.class, () -> tx.execute(s -> receipts.lookup(new Reader(actor),mismatch)));
+        var revoked = new Reader(actor);
+        revoked.revoked = true;
+        assertThrows(SecurityException.class, () -> tx.execute(s -> receipts.lookup(revoked,mismatch)));
+        assertEquals(2,revoked.calls);
+        // A later decision by another reviewer must not rewrite original participants.
+        review(null,2,randomUUID(),false,true,false);
+        db.update("update finance.cod_control_revision set recorded_at=?,valid_until=? where revision=2",
+                day.cutoff().plusSeconds(1),day.cutoff().plusSeconds(60));
         closing.participants = null;
         assertEquals(receipt,tx.execute(s -> close.close(closing,cmd)));
-        assertEquals(List.of(courier,cashier).stream().sorted().toList(),closing.participants);
+        assertEquals(List.of(courier,cashier,reviewer).stream().sorted().toList(),closing.participants);
         closing.revokeAfterCheck = true;
         closing.participants = null;
         assertThrows(SecurityException.class, () -> tx.execute(s -> close.close(closing,cmd)));
@@ -333,13 +354,38 @@ public class ReconciliationJournalTests {
         return obligations.stream().map(item -> {
             var parcel = randomUUID();
             return new Checks(item, Set.of(parcel), Map.of(parcel,item.time()), Optional.of(item.time()),
-                    Restriction.CLEAR, item.time());
+                    Restriction.CLEAR, item.time(),orgReview,itemReview);
         }).toList();
     };
 
     private final UUID left = randomUUID(), right = randomUUID(), group = randomUUID();
 
+    private void reviewSchema() {
+        String owner = ReconciliationJournalTests.class.getName();
+        db.execute("CREATE ALIAS clock_timestamp FOR \"" + owner + ".fixtureClock\"");
+        db.execute("CREATE ALIAS pg_current_xact_id_if_assigned FOR \"" + owner + ".fixtureXid\"");
+        db.execute("CREATE DOMAIN xid AS bigint");
+        db.execute("""
+            CREATE TABLE finance.cod_control_revision(
+              id UUID,actor_id UUID,organization_id UUID,obligation_id UUID,revision bigint,
+              recorded_at timestamp with time zone,valid_until timestamp with time zone,
+              disputed boolean,held boolean,restricted boolean,environment text,policy_version text,xmin bigint)
+            """);
+    }
+
+    private void review(UUID item, long revision, UUID actor, boolean dispute, boolean hold, boolean restriction) {
+        db.update("insert into finance.cod_control_revision values(?,?,?,?,?,?,?,?,?,?,'TEST','DEC-19',1)",
+                randomUUID(),actor,org,item,revision,day.start(),day.cutoff().plusSeconds(1),dispute,hold,restriction);
+    }
+
+    private void reviewFixtures() {
+        reviewSchema();
+        review(null,1,reviewer,false,false,false);
+        review(due,1,reviewer,false,false,false);
+    }
+
     private void collectedPair() {
+        reviewFixtures();
         collect();
         submit(request,null,day.start());
         count(request,100,cashier);
@@ -353,18 +399,96 @@ public class ReconciliationJournalTests {
             db.update("INSERT INTO finance.cod_collection_item VALUES(?,?,?,?)",cash,parcel,randomUUID(),randomUUID());
     }
 
-    private final JdbcReconciliationSources.Controls controls = new JdbcReconciliationSources.Controls() {
-        public JdbcReconciliationSources.Control requireCurrent(Object resource,CodReconciliationDay period,Obligation item) {
-            assertSame(TransactionSynchronizationManager.getResource(source),resource);
-            assertEquals(due,item.id());
-            return new JdbcReconciliationSources.Control(Restriction.CLEAR,item.time());
-        }
-
-    };
-
     private final ReconciliationDeliveryEvidence.PendingReads noPending = access -> { throw new Unavailable(); };
 
+    private JdbcReconciliationSources withEvidence() {
+        return new JdbcReconciliationSources(source, access -> {
+            access.requireCurrent(TransactionSynchronizationManager.getResource(source));
+            return List.of(timing(left),timing(right));
+        }, noPending);
+    }
+
+    @Test void requiresBothControlLevelsAndNeverFallsBackToAnOlderDecision() {
+        collectedPair();
+        var preview = journal.previews(day.zone(),withEvidence());
+        Runnable read = () -> tx.execute(s -> preview.preview(new Reader(),org,day.date()));
+        read.run();
+        // A row for another obligation cannot cover this one.
+        db.update("update finance.cod_control_revision set obligation_id=? where obligation_id=?",randomUUID(),due);
+        assertThrows(Unavailable.class,read::run);
+        review(due,2,reviewer,false,false,false);
+        db.update("update finance.cod_control_revision set organization_id=? where obligation_id is null",randomUUID());
+        assertThrows(Unavailable.class,read::run);
+        review(null,2,reviewer,false,false,false);
+        read.run();
+        review(due,3,reviewer,false,false,false);
+        db.update("update finance.cod_control_revision set valid_until=? where revision=3",day.cutoff());
+        assertThrows(Unavailable.class,read::run);
+        review(due,4,reviewer,false,false,false);
+        db.update("update finance.cod_control_revision set xmin=2 where revision=4");
+        assertThrows(Unavailable.class,read::run);
+        review(due,5,reviewer,false,false,false);
+        db.update("update finance.cod_control_revision set policy_version='other' where revision=5");
+        assertThrows(Unavailable.class,read::run);
+    }
+
+    @Test void controlVersionsBindDigestIncludingWhenTimeAndAmountAreUnchanged() {
+        collectedPair();
+        var reader = new Reader();
+        var preview = journal.previews(day.zone(),withEvidence());
+        var first = tx.execute(s -> preview.preview(reader,org,day.date()));
+        review(due,2,reviewer,false,false,false);
+        var second = tx.execute(s -> preview.preview(reader,org,day.date()));
+        assertEquals(first.matchedVnd(),second.matchedVnd());
+        assertNotEquals(first.digest(),second.digest());
+        review(null,2,reviewer,false,false,false);
+        var third = tx.execute(s -> preview.preview(reader,org,day.date()));
+        assertNotEquals(second.digest(),third.digest());
+        tx.setReadOnly(false);
+        assertThrows(Unavailable.class, () -> tx.executeWithoutResult(s -> {
+            preview.preview(reader,org,day.date());
+            review(due,3,reviewer,false,true,false);
+        }));
+        assertEquals(third,tx.execute(s -> preview.preview(reader,org,day.date())));
+        // No fallback when a corrupt source produces two candidates at the highest revision.
+        review(due,2,reviewer,false,false,false);
+        assertThrows(Unavailable.class, () -> tx.execute(s -> preview.preview(reader,org,day.date())));
+    }
+
+    @Test void honorsSimultaneousBlocksAndTheLastClearanceAtMidnight() {
+        collectedPair();
+        tx.setReadOnly(false);
+        java.util.function.Supplier<Result> result = () -> tx.execute(s ->
+                journal.reviewForClose(closing,org,day,withEvidence()).entries().getFirst().result());
+        review(null,2,reviewer,false,true,false);
+        review(due,2,reviewer,true,false,true);
+        assertEquals(Result.DISPUTE,result.get());
+        review(due,3,reviewer,false,false,true);
+        assertEquals(Result.FINANCIAL_HOLD,result.get());
+        review(null,3,reviewer,false,false,false);
+        assertEquals(Result.RESTRICTED,result.get());
+        review(due,4,reviewer,false,false,false);
+        db.update("update finance.cod_control_revision set recorded_at=? where revision=4",day.cutoff());
+        assertEquals(Result.AFTER_CUTOFF,result.get());
+    }
+
+    @Test void controlReviewersAreIndependentOfCashAndClosingActors() {
+        collectedPair();
+        tx.setReadOnly(false);
+        Runnable approve = () -> tx.execute(s -> journal.reviewForClose(closing,org,day,withEvidence()));
+        approve.run();
+        assertEquals(Set.of(cashier,courier,reviewer),Set.copyOf(closing.participants));
+        review(null,2,closing.issued.actorId(),false,false,false);
+        assertThrows(SecurityException.class,approve::run);
+        review(null,3,cashier,false,false,false);
+        assertThrows(SecurityException.class,approve::run);
+        review(null,4,reviewer,false,false,false);
+        review(due,2,courier,false,false,false);
+        assertThrows(SecurityException.class,approve::run);
+    }
+
     @Test void requiresOrdersProofBeforeReportingAnUncollectedShipment() {
+        reviewFixtures();
         UUID quote = randomUUID(), key = randomUUID();
         db.execute("ALTER TABLE finance.cod_obligation ADD quote_id UUID");
         db.execute("ALTER TABLE finance.cod_obligation ADD booking_operation_key UUID");
@@ -376,19 +500,19 @@ public class ReconciliationJournalTests {
             assertEquals(quote,binding.quote());
             assertEquals(due,binding.obligation());
             return List.of(left,right);
-        }, controls);
+        });
         var preview = journal.previews(day.zone(),checks);
         var result = tx.execute(s -> preview.preview(new Reader(),org,day.date()));
         assertEquals(1,result.lineCount());
         assertEquals(0,result.matchedCount());
-        var missing = new JdbcReconciliationSources(source, access -> fail(), access -> List.of(left,right),controls);
+        var missing = new JdbcReconciliationSources(source, access -> fail(), access -> List.of(left,right));
         assertThrows(Unavailable.class, () -> tx.execute(s ->
                 journal.previews(day.zone(),missing).preview(new Reader(),org,day.date())));
         var changed = new JdbcReconciliationSources(source, access -> fail(), access -> {
             access.requireCurrent(TransactionSynchronizationManager.getResource(source));
             collect();
             return List.of(left,right);
-        }, controls);
+        });
         tx.setReadOnly(false);
         assertThrows(Unavailable.class, () -> tx.execute(s ->
                 journal.previews(day.zone(),changed).preview(new Reader(),org,day.date())));
@@ -410,7 +534,7 @@ public class ReconciliationJournalTests {
             assertEquals(Set.of(left,right), Set.copyOf(binding.items().stream()
                     .map(ReconciliationDeliveryEvidence.Item::parcel).toList()));
             return List.of(timing(left),timing(right));
-        }, noPending, controls);
+        }, noPending);
         var preview = journal.previews(day.zone(),sources);
         tx.executeWithoutResult(status -> {
             assertEquals(100,preview.preview(new Reader(),org,day.date()).matchedVnd());
@@ -430,7 +554,7 @@ public class ReconciliationJournalTests {
             var sources = new JdbcReconciliationSources(source, access -> {
                 access.requireCurrent(TransactionSynchronizationManager.getResource(source));
                 return List.of(late,timing(right));
-            }, noPending, controls);
+            }, noPending);
             tx.setReadOnly(false);
             var snapshot = tx.execute(s -> journal.reviewForClose(new Closer(),org,day,sources));
             assertEquals(Result.AFTER_CUTOFF,snapshot.entries().getFirst().result());
@@ -445,24 +569,24 @@ public class ReconciliationJournalTests {
             var sources = new JdbcReconciliationSources(source, access -> {
                 access.requireCurrent(TransactionSynchronizationManager.getResource(source));
                 return rows;
-            }, noPending, controls);
+            }, noPending);
             assertThrows(Unavailable.class, () -> tx.execute(s ->
                     journal.previews(day.zone(),sources).preview(new Reader(),org,day.date())));
         }
-        var noAccess = new JdbcReconciliationSources(source, access -> List.of(timing(left),timing(right)), noPending, controls);
+        var noAccess = new JdbcReconciliationSources(source, access -> List.of(timing(left),timing(right)), noPending);
         assertThrows(Unavailable.class, () -> tx.execute(s ->
                 journal.previews(day.zone(),noAccess).preview(new Reader(),org,day.date())));
         var foreign = new JdbcReconciliationSources(source, access -> {
             access.requireCurrent(new Object());
             return List.of(timing(left),timing(right));
-        }, noPending, controls);
+        }, noPending);
         assertThrows(SecurityException.class, () -> tx.execute(s ->
                 journal.previews(day.zone(),foreign).preview(new Reader(),org,day.date())));
         var changed = new JdbcReconciliationSources(source, access -> {
             access.requireCurrent(TransactionSynchronizationManager.getResource(source));
             db.update("UPDATE finance.cod_collection_item SET pod_id=? WHERE parcel_id=?",randomUUID(),left);
             return List.of(timing(left),timing(right));
-        }, noPending, controls);
+        }, noPending);
         tx.setReadOnly(false);
         assertThrows(Unavailable.class, () -> tx.execute(s ->
                 journal.reviewForClose(new Closer(),org,day,changed)));
@@ -485,7 +609,7 @@ public class ReconciliationJournalTests {
             assertSame(TransactionSynchronizationManager.getResource(source), holder.resource());
             var id = item.id().equals(due) ? parcel : item.id();
             return new Checks(item, Set.of(id), Map.of(id,item.time()), Optional.of(item.time()),
-                    Restriction.CLEAR, item.time());
+                    Restriction.CLEAR, item.time(),orgReview,itemReview);
         }).toList();
         var previews = journal.previews(day.zone(),stable);
         var first = tx.execute(s -> previews.preview(reader,org,day.date()));
@@ -501,7 +625,7 @@ public class ReconciliationJournalTests {
         assertThrows(SecurityException.class, () -> tx.execute(s -> journal.reviewForClose(reader,org,day,stable)));
         var checked = tx.execute(s -> journal.reviewForClose(closer,org,day,stable));
         assertEquals(first.digest(),checked.digest());
-        assertEquals(2,closer.participants.size());
+        assertEquals(Set.of(courier,cashier,reviewer),Set.copyOf(closer.participants));
         assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
         assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_line",Integer.class));
     }
@@ -544,7 +668,7 @@ public class ReconciliationJournalTests {
         tx.setReadOnly(false);
         var review = tx.execute(s -> journal.reviewForClose(closer,org,day,complete));
         assertNotNull(review);
-        assertEquals(List.of(courier,cashier).stream().sorted().toList(),closer.participants);
+        assertEquals(List.of(courier,cashier,reviewer).stream().sorted().toList(),closer.participants);
         assertEquals(2,review.entries().size());
         assertEquals(100,review.matchedVnd());
         var paid = review.entries().stream().filter(e -> e.obligation().id().equals(due)).findFirst().orElseThrow();
@@ -566,7 +690,7 @@ public class ReconciliationJournalTests {
         var revoked = new Closer();
         revoked.revokeAfterCheck = true;
         assertThrows(SecurityException.class, () -> tx.execute(s -> journal.reviewForClose(revoked,org,day,complete)));
-        assertEquals(List.of(courier),revoked.participants);
+        assertEquals(List.of(courier,reviewer).stream().sorted().toList(),revoked.participants);
     }
 
     @Test void rejectsSameAmountReceiptSubstitutionAndRollsBackEvenWhenCaught() {

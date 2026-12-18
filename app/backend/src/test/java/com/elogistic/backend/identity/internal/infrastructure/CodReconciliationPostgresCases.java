@@ -18,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * V91 and V96 are owned by other increments. No substitute tables or positive financial events. */
 final class CodReconciliationPostgresCases {
     private static final List<String> TABLES = List.of(
-            "cod_reconciliation_period", "cod_reconciliation_line", "cod_discrepancy_revision");
+            "cod_reconciliation_period", "cod_reconciliation_line", "cod_discrepancy_revision",
+            "cod_control_revision", "cod_discrepancy_correction");
     private static final String PERIOD = """
             INSERT INTO finance.cod_reconciliation_period
               (id,organization_id,business_date,zone_id,starts_at,ends_at,policy_version,
@@ -44,11 +45,13 @@ final class CodReconciliationPostgresCases {
         old.migrate();
         var baseline = Arrays.stream(old.info().applied()).map(m -> m.getChecksum()).toList();
         assertEquals("96.2",old.info().current().getVersion().toString());
-        var next = migrations(db,"97");
+        var original = migrations(db,"97");
+        var next = migrations(db,"97.2");
         try (var c=db.migrationConnection(); var s=c.createStatement()) {
             s.execute("SET ROLE "+db.owner());
             var before=CourierCompletionStoragePostgresCases.inventory(c);
-            assertEquals(1,next.migrate().migrationsExecuted);
+            assertEquals(1,original.migrate().migrationsExecuted);
+            assertEquals(2,next.migrate().migrationsExecuted);
             var after=CourierCompletionStoragePostgresCases.inventory(c);
             before.forEach((k,v)->assertEquals(v,after.get(k),k));
             var added=new HashSet<>(after.keySet());
@@ -59,7 +62,8 @@ final class CodReconciliationPostgresCases {
                     while(r.next()) expected.add(r.getString(1));
                 }
             }
-            for (var f:List.of("guard_reconciliation_write","check_reconciliation_period")) {
+            for (var f:List.of("guard_reconciliation_write","check_reconciliation_period",
+                    "guard_cod_control_revision","guard_cod_correction")) {
                 try(var r=s.executeQuery("SELECT 'f:'||oid,prosecdef,has_function_privilege('"+db.runtime()
                         +"',oid,'EXECUTE'),proconfig::text FROM pg_proc WHERE oid='finance."+f+"()'::regprocedure")) {
                     assertTrue(r.next()); expected.add(r.getString(1)); assertFalse(r.getBoolean(2));
@@ -71,7 +75,7 @@ final class CodReconciliationPostgresCases {
         assertEquals(baseline, Arrays.stream(next.info().applied()).limit(baseline.size()).map(m -> m.getChecksum()).toList());
         verifyDatabase(db,next);
         Database fresh = PostgresTestcontainersSupport.database(pg);
-        var all = migrations(fresh,"97");
+        var all = migrations(fresh,"97.2");
         all.migrate();
         verifyDatabase(fresh,all);
     }
@@ -140,7 +144,7 @@ final class CodReconciliationPostgresCases {
 
     private static void verifyDatabase(Database db, Flyway next) throws Exception {
         verifyUncommittedReceipt(db);
-        assertEquals("97",next.info().current().getVersion().toString());
+        assertEquals("97.2",next.info().current().getVersion().toString());
         assertTrue(next.validateWithResult().validationSuccessful);
         assertEquals(0,next.migrate().migrationsExecuted);
         try(var c=db.runtimeConnection(); var s=c.createStatement()) {
@@ -168,6 +172,25 @@ final class CodReconciliationPostgresCases {
                 for(String sql:List.of("DELETE FROM "+table,"TRUNCATE "+table,"UPDATE "+table+" SET "+field+"="+field)) {
                     assertEquals("42501",assertThrows(SQLException.class,()->s.execute(sql)).getSQLState());
                 }
+            }
+            // Failure at the owner boundary, before a missing FK or a provisional case can leak.
+            for (String attempt : List.of("""
+                    INSERT INTO finance.cod_control_revision
+                    (id,organization_id,revision,actor_id,assignment_id,assignment_version,evidence_id,
+                     evidence_version,policy_version,environment,disputed,held,restricted,content_digest,
+                     valid_until,original_key,audit_id)
+                    VALUES(gen_random_uuid(),gen_random_uuid(),1,gen_random_uuid(),gen_random_uuid(),1,
+                           gen_random_uuid(),1,'DEC-19','TEST',false,false,false,sha256('test'::bytea),
+                           clock_timestamp()+interval '1 hour',gen_random_uuid(),gen_random_uuid())
+                    ""","""
+                    INSERT INTO finance.cod_discrepancy_correction
+                    (id,case_id,source_revision,request_id,collection_id,organization_id,station_id,shift_id,
+                     shift_version,action,actor_id,amount_vnd,original_key,content_digest,audit_id)
+                    VALUES(gen_random_uuid(),gen_random_uuid(),1,gen_random_uuid(),gen_random_uuid(),
+                           gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),1,'ACCEPT_SHORTAGE',
+                           gen_random_uuid(),1,gen_random_uuid(),sha256('test'::bytea),gen_random_uuid())
+                    """)) {
+                assertEquals("23514",assertThrows(SQLException.class,()->s.execute(attempt)).getSQLState());
             }
             // A period is never visible without its declared complete line set.
             c.setAutoCommit(false);

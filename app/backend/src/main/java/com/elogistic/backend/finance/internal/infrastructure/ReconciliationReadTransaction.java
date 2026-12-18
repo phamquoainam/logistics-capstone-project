@@ -1,6 +1,7 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodReconciliationReceipts;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -54,11 +55,24 @@ final class ReconciliationReadTransaction {
         if (assignment == null || assignment.action() != action
                 || !organization.equals(assignment.organizationId())) throw new SecurityException();
         requireSame(holder, connection);
-        var result = read.apply(holder, assignment);
+        T result;
+        try {
+            result = read.apply(holder, assignment);
+        } catch (Unavailable | CodReconciliationReceipts.Conflict outcome) {
+            // Even the distinction between a missing receipt and a key conflict is scoped.
+            if (action == CodReconciliationAccess.Action.READ)
+                recheck(holder, connection, access, organization, assignment);
+            throw outcome;
+        }
+        recheck(holder, connection, access, organization, assignment);
+        return result;
+    }
+
+    private void recheck(ConnectionHolder holder, Connection connection, CodReconciliationAccess access,
+                         UUID organization, CodReconciliationAccess.Assignment assignment) {
         requireSame(holder, connection);
         if (!assignment.equals(access.requireCurrent(holder, organization))) throw new SecurityException();
         requireSame(holder, connection);
-        return result;
     }
 
     boolean bound(ConnectionHolder expected, Connection connection) {

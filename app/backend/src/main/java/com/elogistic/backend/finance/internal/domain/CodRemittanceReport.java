@@ -52,16 +52,18 @@ public final class CodRemittanceReport {
      * The count receipt reader supplies one cashier for each distinct receipt, not one per line. */
     static Totals checkClosingActors(Object resource, CodReconciliationAccess access, Assignment issued,
                                      CodReconciliationDay day, List<Obligation> expected,
-                                     List<Observation> observations, Map<UUID, UUID> cashierByReceipt) {
+                                     List<Observation> observations, Map<UUID, UUID> cashierByReceipt, java.util.Set<UUID> reviewers) {
         if (resource == null || issued.action() != CodReconciliationAccess.Action.CLOSE
                 || !issued.equals(access.requireCurrent(resource, issued.organizationId()))) throw denied();
         var obligations = List.copyOf(expected);
         var rows = List.copyOf(observations);
         var cashiers = Map.copyOf(cashierByReceipt);
         var totals = summarize(day, issued.organizationId(), obligations, rows);
-        var actors = participants(rows, cashiers);
-        if (actors.isEmpty() || actors.contains(issued.actorId())) throw denied();
-        access.requireDistinct(resource, issued.organizationId(), actors);
+        var actors = new TreeSet<>(participants(rows, cashiers));
+        if (actors.isEmpty()) throw denied();
+        actors.addAll(reviewers);
+        if (actors.contains(issued.actorId())) throw denied();
+        access.requireDistinct(resource, issued.organizationId(), List.copyOf(actors));
         if (!issued.equals(access.requireCurrent(resource, issued.organizationId()))) throw denied();
         return totals;
     }

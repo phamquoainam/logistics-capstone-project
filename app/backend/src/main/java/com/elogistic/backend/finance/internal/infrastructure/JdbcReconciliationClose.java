@@ -98,7 +98,13 @@ final class JdbcReconciliationClose implements CodReconciliationClose {
             actors.add(courier);
             if (cashier!=null) actors.add(cashier);
         },original.period());
-        if (actors.isEmpty() || actors.contains(assignment.actorId())) throw new SecurityException();
+        if (actors.isEmpty()) throw new SecurityException();
+        var obligations = java.util.Set.copyOf(jdbc.queryForList(
+                "SELECT obligation_id FROM finance.cod_reconciliation_line WHERE period_id=?",
+                UUID.class, original.period()));
+        if (obligations.size()!=original.lines()) throw new Unavailable();
+        actors.addAll(JdbcReconciliationSources.reviewersAtClose(jdbc,command.organization(),obligations,original.closedAt()));
+        if (actors.contains(assignment.actorId())) throw new SecurityException();
         access.requireDistinct(holder,command.organization(),List.copyOf(actors));
         return original;
     }

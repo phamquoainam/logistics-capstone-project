@@ -51,7 +51,7 @@ Với mỗi kiện, giữ riêng `delivery_pod_evidence.accepted_at` và `create
 Tính theo kiện cuối cùng đã giao và mốc ghi cuối cùng của toàn bộ tập kiện.
 Chứng từ tới đúng cutoff chuyển sang kỳ sau. Thiếu nguồn, lệch tập kiện, sai
 chứng từ hoặc thay đổi trong khi đọc phải chặn. Orders tự kiểm lại trước commit.
-Chỉ ghép trong TEST có V74/V91. Không tự đăng ký bean. Kiểm soát tranh chấp và giữ tiền vẫn cần nguồn riêng. Không tự gán CLEAR.
+Chỉ ghép trong TEST có V74/V91. Không tự đăng ký bean. Kiểm tra tài chính theo V97.1 bên dưới. Không tự gán CLEAR.
 
 Với khoản chưa thu, Finance đối chiếu nghĩa vụ V91 và khóa Booking gốc trong
 giao dịch R24. `ReconciliationDeliveryBridge.pending` ghép `JdbcPendingCodDeliveries`
@@ -61,6 +61,25 @@ hiệu lực thuộc nguồn hiện hành, cùng vận đơn và khóa Booking. 
 giao, POD, nhóm giao COD mâu thuẫn hoặc nguồn không đầy đủ thì dừng. Kiểm lại
 nguồn của Orders trước commit. Finance vẫn phải kiểm soát kỳ, khóa nghĩa vụ,
 quyền và chứng từ độc lập trước bất kỳ thao tác ghi nào.
+
+### Kiểm tra tài chính trước chốt kỳ
+
+Trong SOURCE/TEST cô lập, FIN04-CONTROLS-ISOLATED-1 dùng
+[V97.1](../../app/backend/src/test/resources/cod-reconciliation-migration/V97_1__cod_control_revision.sql).
+Finance đọc cùng lúc quyết định mới nhất của tổ chức và từng nghĩa vụ. Phải có cả
+hai cấp, đúng DEC-19, đã commit và còn hiệu lực. Thiếu hoặc mâu thuẫn thì dừng.
+Chứng từ hết hạn không làm sống lại phiên bản cũ. Không khởi tạo khi đọc.
+
+Giữ riêng các cờ tranh chấp, giữ tiền và hạn chế. Chỉ đối chiếu khớp khi cả hai
+cấp đều cho phép trước cutoff. Một quyết định cấp nghĩa vụ không chặn khoản khác.
+Digest gắn cả hai mã phiên bản bất biến. Kiểm lại trên cùng kết nối trước commit.
+Khi chốt, Identity kiểm tra độc lập với cả người xác minh và người thu, nộp, đếm.
+Khi tra lại lệnh CLOSE, dùng quyết định của thời điểm chốt và quyền hiện hành.
+Nguồn xác thực chứng từ và quyền ghi của người được giao hồ sơ vẫn cần ghép riêng.
+
+Khi tra cứu, phải kiểm lại quyền và kết nối của giao dịch gốc trước khi trả
+kết quả, kể cả khi không tìm được chứng từ đã chốt hoặc nội dung không khớp.
+Nếu quyền đã bị thu hồi, không tiết lộ sự khác biệt giữa hai trường hợp này.
 
 ### Chốt kỳ và tra lại biên nhận của R24
 
@@ -82,8 +101,8 @@ tách người thực hiện khỏi bên thu, nộp và đếm, so digest trư�
 kỳ và từng dòng V97. Kiểm lại nguồn trước commit, loại đúng kỳ đang tạo
 khỏi phép so. Gặp lỗi phải rollback. Tra lệnh đã chốt vẫn kiểm quyền và
 tách nhiệm vụ. Chênh lệch V96 có chứng từ chỉ được mở hồ sơ, chưa xử lý
-hoặc chi trả. Chưa đăng ký bộ ghi mặc định. Còn thiếu ghép nguồn kiểm soát
-tài chính, quyền R24 và nghiệm thu đồng thời trên PostgreSQL.
+hoặc chi trả. Chưa đăng ký bộ ghi mặc định. Còn thiếu chứng từ kiểm soát thật,
+quyền R24 và nghiệm thu đồng thời trên PostgreSQL.
 
 ### Kiểm tra lưu trữ và khóa kỳ trong TEST
 
@@ -100,8 +119,13 @@ Khoản thiếu cần chứng từ nộp bổ sung do Courier nộp và Cashier 
 Khoản thừa cần chứng từ trả đúng người và xác nhận của người nhận. Chỉ R24
 được giao hồ sơ, độc lập với tất cả người thu, nộp, đếm và lập chứng từ sửa sai,
 mới được xác nhận xử lý. V97 chỉ mở hồ sơ từ sai lệch có bằng chứng ở V96.
-Quyền chốt kỳ không cấp quyền giải quyết. Chưa cho phép ghi chứng từ sửa sai,
-xóa nợ, bù trừ hoặc tự chuyển sang khớp.
+Quyền chốt kỳ không cấp quyền giải quyết. FIN04-CORRECTION-ISOLATED-1 giới hạn
+[V97.2](../../app/backend/src/test/resources/cod-reconciliation-migration/V97_2__cod_discrepancy_correction.sql)
+ở TEST cô lập. Thiếu tiền cần đúng Courier nộp đủ phần thiếu và Cashier xác nhận.
+Chỉ trả thừa khi xác minh tiền thuộc người nộp và chính người đó xác nhận đã nhận
+đủ. Sau hai chứng từ độc lập, R24 phải xác minh trước khi ghi RESOLVED. Khoản này
+chỉ được xét khớp trong kỳ đủ điều kiện tiếp theo. Giữ nguyên số đếm gốc và kỳ cũ.
+Cấm xóa nợ, tự bù trừ hoặc suy ra MATCHED. Chưa kích hoạt API ghi.
 
 [JdbcReconciliationJournal](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcReconciliationJournal.java)
 đọc phần tiền của kỳ mở trong một truy vấn với quyền READ của R24 và giao dịch
