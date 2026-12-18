@@ -1,6 +1,19 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport.Database;
+import com.elogistic.backend.dispatch.api.StationHandbackReads;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
+import com.elogistic.backend.orders.api.RequestedReturns;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcRequestedReturns;
+import com.elogistic.backend.workflow.internal.CurrentReturnEvidence;
+import javax.sql.DataSource;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.sql.*;
 import java.util.List;
 import java.util.UUID;
@@ -49,7 +62,8 @@ final class ReturnActionPostgresCases {
         }
     }
 
-    static void verifySelection(Database db,UUID shipment) throws Exception {
+    static void verifySelection(Database db,DataSource data,Designation designation) throws Exception {
+        var shipment=designation.shipmentId();
         verifyStorage(db);
         var action=UUID.randomUUID();
         var actor=UUID.randomUUID();
@@ -89,6 +103,12 @@ final class ReturnActionPostgresCases {
             var call="SELECT orders.require_current_return_action('"+actor+"','"+action+"',1,'"+shipment+"',";
             deny(s,call+expected+")");
             connection.commit();
+            UUID requester;
+            try (var row=s.executeQuery("SELECT requester_id FROM orders.shipment_action_revision WHERE revision_id='"+revision+"'")) {
+                assertTrue(row.next());
+                requester=row.getObject(1,UUID.class);
+            }
+            consumer(data,designation,new Revision(action,1),actor,requester);
             try (var r=s.executeQuery(call+expected+")")) {
                 assertTrue(r.next() && r.getBoolean(1),"committed Orders binding");
             }
@@ -110,6 +130,59 @@ final class ReturnActionPostgresCases {
                     "DELETE FROM orders.shipment_action_revision")).getSQLState());
             connection.rollback();
         }
+    }
+
+    // Test the Orders selector against the committed V93 facts. This cohort has no Station receipt.
+    private static void consumer(DataSource data, Designation original, Revision action, UUID actor, UUID requester) {
+        var enabled = new AtomicBoolean(true);
+        var orders = new JdbcRequestedReturns(data,"TEST",enabled::get);
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(data));
+        RequestedReturns.Access access = (physical,selected) -> {
+            assertSame(TransactionSynchronizationManager.getResource(data),physical);
+            return actor;
+        };
+        var escaped = new AtomicReference<RequestedReturns.View>();
+        tx.executeWithoutResult(status -> orders.withRequest(access,action,view -> {
+            var locked = view.requireCurrent(TransactionSynchronizationManager.getResource(data));
+            assertEquals(original.shipmentId(),locked.shipment());
+            assertEquals(original.station().id(),locked.station());
+            assertEquals(action,locked.action());
+            assertEquals(original.items().stream().map(i -> i.release().binding().parcelId().toString()).sorted().toList(),
+                    locked.items().stream().map(i -> i.parcel().toString()).toList());
+            assertTrue(locked.items().stream().allMatch(i -> original.request().equals(i.designation())));
+            escaped.set(view);
+            return true;
+        }));
+        assertThrows(IllegalStateException.class,() -> escaped.get().requireCurrent(null));
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s ->
+                orders.withRequest((r,a) -> requester,action,v -> fail("Requester acted as decider"))));
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s ->
+                orders.withRequest(access,new Revision(action.id(),2),v -> fail("Stale action"))));
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s ->
+                orders.withRequest(access,action,v -> v.requireCurrent(new Object()))));
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s -> {
+            orders.withRequest(access,action,v -> v.requireCurrent(TransactionSynchronizationManager.getResource(data)));
+            enabled.set(false);
+        }));
+        assertFalse(enabled.get());
+        enabled.set(true);
+        var visited = new AtomicBoolean();
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s -> {
+            var holder = TransactionSynchronizationManager.getResource(data);
+            CurrentReturnEvidence.review(holder,action,access,orders,station -> {
+                assertEquals(original.station().id(),station);
+                return new StationHandbackReads() {
+                    @Override public <T> T withCurrent(Access admission,Selection selection,Function<Proof,T> work) {
+                        admission.requireCurrent(holder,selection);
+                        assertEquals(original.shipmentId(),selection.shipmentId());
+                        assertEquals(2,selection.parcels().size());
+                        visited.set(true);
+                        return work.apply((resource,expected) -> List.of());
+                    }
+                };
+            },rows -> fail("Missing proof must not authorize review"));
+        }));
+        assertTrue(visited.get());
     }
 
     private static void deny(Statement s,String query) throws SQLException {
