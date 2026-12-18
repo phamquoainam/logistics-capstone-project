@@ -50,6 +50,7 @@ test('Finance rejects stale periods, unsafe disclosures, amounts and pagination'
 test('Finance rejects inconsistent cash evidence and non-canonical close times', () => {
   for (const bad of [
     { ...pending, outcome: 'COLLECTION_PENDING' },
+    { ...pending, outcome: 'DISPUTE', collectedVnd: '999' },
     { ...pending, outcome: 'DISCREPANCY' },
     { ...pending, collectionId: null, collectedVnd: null },
     { ...discrepancy, outcome: 'SUBMISSION_PENDING' },

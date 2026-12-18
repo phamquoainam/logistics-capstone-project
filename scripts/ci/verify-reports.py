@@ -963,6 +963,8 @@ REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
     'requiresExplicitOptInAndSandbox',
     'historyReturnsOnlyScopedRowsAndPreservesMissingAmounts',
     'refusesForeignOrMatchedExceptionsStaleCursorAndRevocation',
+    'rejectsContradictoryCashEvidenceAndPreservesActualZeroAndOverage',
+    'rejectsUnbalancedTotalsAndEmptyContinuationWithoutLeakingRows',
     'blocksInvalidPageAndDisallowsSupplyingReceiptKeysToHistory',
 ]
 REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [

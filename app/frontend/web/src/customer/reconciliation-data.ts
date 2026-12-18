@@ -51,7 +51,7 @@ function row(value: unknown): Row {
     || typeof value.outcome !== 'string' || !Object.hasOwn(outcomes, value.outcome)) throw invalid();
   const { collectionId, collectedVnd, countReceiptId, acceptedVnd, outcome } = value;
   if (collectionId === null ? collectedVnd !== null
-    : !financeUuid(collectionId) || !amount(collectedVnd) || collectedVnd === '0') throw invalid();
+    : !financeUuid(collectionId) || !amount(collectedVnd) || collectedVnd !== value.expectedVnd) throw invalid();
   if (countReceiptId === null ? acceptedVnd !== null
     : !financeUuid(countReceiptId) || !amount(acceptedVnd) || !amount(collectedVnd)
       || BigInt(acceptedVnd) > BigInt(collectedVnd)) throw invalid();

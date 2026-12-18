@@ -157,6 +157,41 @@ class ReconciliationReceiptHttpTests {
                 new Line(randomUUID(),200,null,0L,null,null,Outcome.COLLECTION_PENDING));
     }
 
+    @Test void rejectsContradictoryCashEvidenceAndPreservesActualZeroAndOverage(){
+        var unavailable = CodReconciliationReceipts.Unavailable.class;
+        assertThrows(unavailable, () -> new Line(randomUUID(),100,randomUUID(),100L,null,null,Outcome.COLLECTION_PENDING));
+        for (var state : List.of(Outcome.SUBMISSION_PENDING,Outcome.COUNT_PENDING)) {
+            assertThrows(unavailable, () -> new Line(randomUUID(),100,null,null,null,null,state));
+            assertThrows(unavailable, () -> new Line(randomUUID(),100,randomUUID(),100L,randomUUID(),0L,state));
+        }
+        assertThrows(unavailable, () -> new Line(randomUUID(),100,randomUUID(),99L,null,null,Outcome.DISPUTE));
+        assertThrows(unavailable, () -> new Line(randomUUID(),100,randomUUID(),100L,null,null,Outcome.DISCREPANCY));
+        // A declaration or an excess can disagree even when the full amount was accepted.
+        for (long accepted : new long[]{0,100}) {
+            var line = new Line(randomUUID(),100,randomUUID(),100L,randomUUID(),accepted,Outcome.DISCREPANCY);
+            assertEquals(accepted,line.acceptedVnd().longValue());
+        }
+    }
+
+    @Test void rejectsUnbalancedTotalsAndEmptyContinuationWithoutLeakingRows() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(transport()).build();
+        var query = new Query(organization,day,Filter.ALL,null,1);
+        var wrong = new Receipt(summary.period(),day,summary.closedAt(),1,100);
+        var tooSmall = new Receipt(summary.period(),day,summary.closedAt(),2,99);
+        when(history.history(access,query))
+                .thenReturn(new Page(organization,wrong,List.of(waiting),false))
+                .thenReturn(new Page(organization,tooSmall,List.of(matched),true));
+        for (int i=0; i<2; i++) {
+            mvc.perform(page("history")).andExpect(status().isServiceUnavailable())
+                    .andExpect(header().string("Cache-Control","no-store"))
+                    .andExpect(content().json("{\"code\":\"RECONCILIATION_RECEIPT_UNAVAILABLE\"}",
+                            org.springframework.test.json.JsonCompareMode.STRICT));
+        }
+        var after = new Query(organization,day,Filter.ALL,waiting.shipment(),1);
+        assertThrows(CodReconciliationReceipts.Unavailable.class, () ->
+                new Page(organization,summary,List.of(),false).verify(after));
+    }
+
     @Test void blocksInvalidPageAndDisallowsSupplyingReceiptKeysToHistory() throws Exception {
         var mvc = MockMvcBuilders.standaloneSetup(transport()).build();
         for (String limit : new String[]{"0","51","1.5","null","\"1\""})
