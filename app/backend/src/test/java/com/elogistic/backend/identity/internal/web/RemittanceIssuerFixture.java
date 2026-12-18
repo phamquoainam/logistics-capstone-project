@@ -6,6 +6,8 @@ import com.elogistic.backend.finance.api.CashierShiftAccess.Action;
 import com.elogistic.backend.workflow.internal.CashierShiftWorkflow;
 import com.elogistic.backend.workflow.internal.StationCashierAssignmentWorkflow;
 import java.util.function.BiFunction;
+import java.util.function.Function;
+import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
 import com.elogistic.backend.identity.internal.application.port.CustomerAccessVerifier;
@@ -34,6 +36,8 @@ public final class RemittanceIssuerFixture {
         UUID courier();
         UUID cashier();
         UUID station();
+        <T> T reconcile(IsolatedReconciliationIssuer issuer, CodReconciliationAccess.Action action,
+                        UUID organization, Function<CodReconciliationAccess,T> work) throws Exception;
         <T> T execute(RemittanceAccess.Action operation, RemittanceWorkflow.Work<T> work) throws Exception;
     }
 
@@ -56,9 +60,10 @@ public final class RemittanceIssuerFixture {
             public Reservation reserve(List<Subject> subjects) { throw new AssertionError("No refresh in fixture"); }
             public int cleanup() { throw new AssertionError("No cleanup via request admission"); }
         });
+        var finance = JdbcFinanceChargesAdmission.cashier(source, verifier(financeTokens), staff::authorizeCashier, clock);
         var workflow = new RemittanceWorkflow(
                 new JdbcCourierAdmission(source, verifier(nativeTokens), mobile, clock),
-                JdbcFinanceChargesAdmission.cashier(source, verifier(financeTokens), staff::authorizeCashier, clock),
+                finance,
                 JdbcStationReceivingScope.remittanceStations(source, () -> true));
         var owner = Thread.currentThread();
         class Bound implements Session {
@@ -67,6 +72,22 @@ public final class RemittanceIssuerFixture {
             public UUID courier() { return courier.accountId(); }
             public UUID cashier() { return cashier.accountId(); }
             public UUID station() { return station; }
+            public <T> T reconcile(IsolatedReconciliationIssuer issuer, CodReconciliationAccess.Action action,
+                                   UUID organization, Function<CodReconciliationAccess,T> work) throws Exception {
+                if (Thread.currentThread() != owner || !active || TransactionSynchronizationManager.isActualTransactionActive())
+                    throw new IllegalStateException("REMITTANCE_FIXTURE_SCOPE");
+                var request = UUID.randomUUID();
+                var http = new MockHttpServletRequest("POST", "");
+                http.setSecure(true);
+                http.addHeader("Authorization", "Bearer " + financeToken);
+                http.addHeader("Origin", ORIGIN);
+                http.setCookies(new Cookie("__Host-argopost.finance.csrf", challenge.cookie()));
+                http.addHeader("X-CSRF-Token", challenge.token());
+                try (var ignored = staff.enter(request, financeToken, cashier.sessionId(), http)) {
+                    return finance.execute(financeToken, request, session ->
+                            issuer.issue(session, action, organization, work));
+                }
+            }
             public <T> T execute(RemittanceAccess.Action action, RemittanceWorkflow.Work<T> work) throws Exception {
                 if (Thread.currentThread() != owner || !active || TransactionSynchronizationManager.isActualTransactionActive())
                     throw new IllegalStateException("REMITTANCE_FIXTURE_SCOPE");
