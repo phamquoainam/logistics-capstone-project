@@ -269,6 +269,14 @@ describe('FIN-03 original remittance arguments in the current session', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects an unbound remittance receipt before reading cash counts', async () => {
+    const unbound = { ...response(), url: '' };
+    const fetch = jest.fn().mockResolvedValueOnce(unbound);
+    await expect(transport(fetch)('session', { reader, bound: bind(), key })).rejects.toMatchObject({ status: 502 });
+    expect(unbound.json).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('blocks redirects, caching, extra disclosure, altered counts and missing data without resubmission', async () => {
     const items = [response(wire, 'public'), { ...response(), redirected: true }, { ...response(), url: url + '?x' },
       response(counted), response({ ...wire, lines: [first, { ...second, cashier: id(99) }] }),

@@ -573,6 +573,15 @@ it('rejects cross-shipment reads, changed authority, incomplete sets, weak ETags
   }
 });
 
+it('stops before a reservation when the amount response has no URL', async () => {
+  const { service, query, lookup, amount, fetchImpl, get } = mobileCod();
+  const unbound = Object.assign(amount(), { url: '' });
+  fetchImpl.mockResolvedValueOnce(unbound);
+  await expect(service.collectCod(lookup, query)).rejects.toMatchObject({ status: 502 });
+  expect(unbound.json).not.toHaveBeenCalled();
+  expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([get]);
+});
+
 it('posts the eight-field original without query once and binds the compact receipt', async () => {
   const { service, fetchImpl, collect, lookup, response, receipt, query, amount } = mobileCod();
   fetchImpl.mockResolvedValueOnce(amount());
@@ -666,6 +675,14 @@ describe('released shipment collection mode', () => {
   }
 
   afterEach(() => { mockDb.exec('DROP TABLE IF EXISTS originals'); mockKeys.clear(); });
+
+  it('rejects an unbound non-COD decision before it can select the delivery workflow', async () => {
+    const { assignments, status, fetchImpl } = setup();
+    const unbound = Object.assign(status({ ...mode, mode: 'NON_COD' }), { url: '' });
+    fetchImpl.mockResolvedValueOnce(unbound);
+    await expect(assignments.collectionMode(load, selected)).rejects.toMatchObject({ status: 502 });
+    expect(unbound.json).not.toHaveBeenCalled();
+  });
 
   it('accepts only an explicit mode with the exact release and all four matching keys', async () => {
     const { assignments, status, fetchImpl, origin } = setup();
@@ -872,6 +889,7 @@ describe('released shipment collection mode', () => {
     await expect(assignments.submitFailure(load, selected, report, () => true)).rejects.toBeDefined();
     const url = origin + failurePath + '/receipt';
     for (const result of [
+      { ...response(200, 'no-store', reported), url: '' },
       { ...response(200, 'no-store', reported), url: origin + '/other' },
       { ...response(403), url }, { ...response(404), url }, { ...response(200, 'public', reported), url },
       { ...response(200, 'no-store', { ...reported, key }), url },
@@ -1175,6 +1193,40 @@ describe('online collection with device-bound receipt recovery', () => {
   const dump = () => JSON.stringify(mockDb.prepare('SELECT * FROM originals').all());
   afterEach(() => { mockDb.exec('DROP TABLE IF EXISTS originals'); mockKeys.clear(); });
   afterAll(() => mockDb.close());
+
+  it('keeps the encrypted original after a collection response without a URL, including across restart', async () => {
+    const before = mobileCod(courierCodJournal);
+    const original = before.lookup.original.request;
+    const unbound = Object.assign(before.response(), { url: '' });
+    before.fetchImpl.mockResolvedValueOnce(before.amount()).mockResolvedValueOnce(unbound);
+    await expect(before.service.collectCod(before.lookup, before.query)).rejects.toMatchObject({ status: 502 });
+    expect(unbound.json).not.toHaveBeenCalled();
+    expect(before.fetchImpl.mock.calls.map(([path]) => path)).toEqual([before.get, before.collect]);
+    expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(original);
+    before.service.dispose();
+
+    const next = mobileCod(courierCodJournal);
+    await expect(next.service.collectCod(next.lookup, next.query)).rejects.toThrow('COD_RECEIPT_REQUIRED');
+    expect(next.fetchImpl).not.toHaveBeenCalled();
+    await expect(next.service.recoverStoredCod(owner)).resolves.toMatchObject({ state: 'MATCHED' });
+    expect(next.fetchImpl).toHaveBeenCalledTimes(1);
+    expect(next.fetchImpl).toHaveBeenCalledWith(next.url, expect.objectContaining({
+      method: 'POST', body: original.body, headers: expect.objectContaining(original.headers),
+    }));
+    expect(await courierCodJournal.find(owner, shipmentId)).toBeNull();
+  });
+
+  it.each([200, 401, 404, 503])('preserves the original on receipt status %i without a URL', async status => {
+    const { service, fetchImpl, lookup, response, url } = mobileCod(courierCodJournal);
+    const original = lookup.original.request;
+    await courierCodJournal.reserve(owner, original);
+    const unbound = Object.assign(response(status), { url: '' });
+    fetchImpl.mockResolvedValueOnce(unbound);
+    await expect(service.recoverStoredCod(owner)).rejects.toMatchObject({ status: 502, code: 'INVALID_RESPONSE' });
+    expect(unbound.json).not.toHaveBeenCalled();
+    expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(original);
+    expect(fetchImpl.mock.calls.map(([path]) => path)).toEqual([url]);
+  });
 
   it('commits the encrypted original before POST, then reads only that receipt after restart', async () => {
     const before = mobileCod(courierCodJournal);

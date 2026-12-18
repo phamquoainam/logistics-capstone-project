@@ -461,7 +461,8 @@ export function createCourierNativeApiClient(config: {
     try {
       response = await fetchFn(url, { ...init, credentials: 'omit', redirect: 'error' });
     } catch { throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' }); }
-    if (response.redirected || ((operation === 'handback' || response.url) && response.url !== url))
+    // Verify the response route before treating even a denial or a receipt as authoritative.
+    if (response.redirected || response.url !== url)
       throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     if (response.status >= 400) {
       // Never echo an error payload containing private evidence. Even 404 preserves the original.

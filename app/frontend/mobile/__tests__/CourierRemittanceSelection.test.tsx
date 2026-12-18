@@ -32,6 +32,13 @@ function fixture(fetch: jest.Mock) {
   return { service, change: () => { token = 'new'; revision = Symbol(); }, snapshot };
 }
 
+it('rejects a shift list without a response URL before disclosing any selection', async () => {
+  const unbound = { ...ok(first), url: '' };
+  const fetch = jest.fn().mockResolvedValueOnce(unbound);
+  await expect(api(fetch).remittanceSelection!('native', station.id, start)).rejects.toMatchObject({ status: 502 });
+  expect(unbound.json).not.toHaveBeenCalled();
+});
+
 it('keeps selection off by default and sends only the approved query fields', async () => {
   const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }));
   expect(createCourierNativeApiClient({ baseUrl: origin, fetchImpl: fetch }).remittanceSelection).toBeUndefined();
