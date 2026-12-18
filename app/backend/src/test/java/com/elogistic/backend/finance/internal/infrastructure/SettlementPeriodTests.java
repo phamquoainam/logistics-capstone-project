@@ -45,6 +45,7 @@ public class SettlementPeriodTests {
         final Assignment assignment;
         Proof() { this(new Operation(org,Action.READ,null)); }
         Proof(Operation operation) { assignment = new Assignment(randomUUID(),randomUUID(),1,operation); }
+        Proof(UUID actor,Operation operation) { assignment = new Assignment(actor,randomUUID(),1,operation); }
         int calls;
         boolean revoke;
         public Assignment requireCurrent(Object resource,Operation operation) {
@@ -269,6 +270,41 @@ public class SettlementPeriodTests {
         assertEquals("SETTLEMENT_KEY_CONFLICT",assertThrows(IllegalStateException.class,
                 () -> tx.execute(s -> reader.prepare(writer,changed))).getMessage());
         assertThrows(SecurityException.class,() -> tx.execute(s -> reader.prepare(proof,request)));
+    }
+
+    @Test void recoverPreparationWithCurrentReadAuthorityNeverReallocatesOrRevealsAnotherReceipt() {
+        settlementTables();
+        var request=review(preview());
+        var writer=new Proof(new Operation(org,Action.PREPARE,request.key()));
+        var actor=writer.assignment.actorId();
+        var access=new Proof(actor,new Operation(org,Action.READ,null));
+        var readOnly=new TransactionTemplate(tx.getTransactionManager());
+        readOnly.setReadOnly(true);
+        assertTrue(readOnly.execute(s -> reader.preparedReceipt(access,request)).isEmpty());
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_settlement",Integer.class));
+        var original=tx.execute(s -> reader.prepare(writer,request));
+        int before=reads;
+        control(null,2,true);
+        ledger=null;
+        assertEquals(original,readOnly.execute(s -> reader.preparedReceipt(access,request)).orElseThrow());
+        assertTrue(readOnly.execute(s -> reader.preparedReceipt(proof,request)).isEmpty());
+        var other=randomUUID();
+        var foreign=new JdbcSettlementPeriod.Reviewed(other,period,date,request.digest(),request.key());
+        var foreignAccess=new Proof(actor,new Operation(other,Action.READ,null));
+        assertTrue(readOnly.execute(s -> reader.preparedReceipt(foreignAccess,foreign)).isEmpty());
+        var different=new JdbcSettlementPeriod.Reviewed(org,period,date,request.digest(),randomUUID());
+        assertTrue(readOnly.execute(s -> reader.preparedReceipt(access,different)).isEmpty());
+        var conflict=new JdbcSettlementPeriod.Reviewed(org,period,date.plusDays(1),request.digest(),request.key());
+        assertEquals("SETTLEMENT_KEY_CONFLICT",assertThrows(IllegalStateException.class,
+                () -> readOnly.execute(s -> reader.preparedReceipt(access,conflict))).getMessage());
+        assertThrows(SecurityException.class,() -> tx.execute(s -> reader.preparedReceipt(writer,request)));
+        var revoked=new Proof(actor,new Operation(org,Action.READ,null));
+        revoked.revoke=true;
+        assertThrows(SecurityException.class,() -> readOnly.execute(s -> reader.preparedReceipt(revoked,request)));
+        assertEquals(before,reads);
+        assertEquals(1,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
+        db.update("update finance.cod_settlement_event set xmin=2");
+        assertThrows(IllegalStateException.class,() -> readOnly.execute(s -> reader.preparedReceipt(access,request)));
     }
 
     @Test void preparationRollsBackWhenTheReceiptFailsOrAuthorityIsLost() {

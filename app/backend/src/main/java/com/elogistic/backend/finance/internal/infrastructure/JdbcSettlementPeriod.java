@@ -83,14 +83,24 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         @Override public String toString() { return "SettlementPrepared[redacted]"; }
     }
 
-    /** An original PREPARED receipt is immutable even if the period is now held. It cannot authorize payout. */
+    /** After response loss, the original actor can first look up their committed receipt with READ.
+     * An absent result never starts a new settlement. No authorization to approve or pay is implied. */
+    Optional<Prepared> preparedReceipt(CodSettlementAccess access, Reviewed request) {
+        return preparation(access,request,false);
+    }
+
     Prepared prepare(CodSettlementAccess access, Reviewed request) {
-        if (request==null || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+        return preparation(access,request,true).orElseThrow(JdbcSettlementPeriod::unavailable);
+    }
+
+    private Optional<Prepared> preparation(CodSettlementAccess access, Reviewed request, boolean create) {
+        if (request==null || (create && TransactionSynchronizationManager.isCurrentTransactionReadOnly())
                 || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
             throw unavailable();
         var connection=holder.getConnection();
         var owner=Thread.currentThread();
-        var op=new Operation(request.organization(),Action.PREPARE,request.key());
+        var op=create ? new Operation(request.organization(),Action.PREPARE,request.key())
+                : new Operation(request.organization(),Action.READ,null);
         requireBound(holder,connection,owner);
         var actor=access.requireCurrent(holder,op);
         if (actor==null || !op.equals(actor.operation())) throw new SecurityException();
@@ -104,7 +114,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
                        e.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid) AS committed
                   FROM finance.cod_settlement_event e JOIN finance.cod_settlement s USING(settlement_id)
                   JOIN finance.cod_reconciliation_period p ON p.id=s.period_id AND p.organization_id=s.organization_id
-                 WHERE e.actor_id=? AND e.original_key=? AND e.revision<4
+                 WHERE e.actor_id=? AND e.original_key=? AND e.revision<4 AND (? OR s.organization_id=?)
                 """, rs -> {
             if (!rs.next()) return null;
             if (!"PREPARED".equals(rs.getString("kind"))
@@ -119,11 +129,11 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
                     Math.subtractExact(rs.getLong("gross_vnd"),rs.getLong("deductions_vnd")));
             if (rs.next()) throw unavailable();
             return receipt;
-        },actor.actorId(),op.key());
-        if (original!=null) {
+        },actor.actorId(),request.key(),create,request.organization());
+        if (original!=null || !create) {
             if (!actor.equals(access.requireCurrent(holder,op))) throw new SecurityException();
             requireBound(holder,connection,owner);
-            return original;
+            return Optional.ofNullable(original);
         }
         var value=requirePreparation(access,request);
         if (!actor.equals(access.requireCurrent(holder,op))) throw new SecurityException();
@@ -132,7 +142,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
             var result=allocate(value,actor);
             if (!actor.equals(access.requireCurrent(holder,op))) throw new SecurityException();
             requireBound(holder,connection,owner);
-            return result;
+            return Optional.of(result);
         } catch (RuntimeException | Error failure) {
             holder.setRollbackOnly();
             throw failure;

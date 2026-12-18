@@ -143,6 +143,13 @@ tra được quyết định trước đây. Chỉ dòng `included=true` đượ
 phải trả. `PREPARED` chỉ ghi đã lập. Duyệt, chi, kết quả mô phỏng, bản kê thật
 và kiểm chứng trên kỳ có giao dịch còn thiếu. Chưa mở HTTP ghi.
 
+Khi mất phản hồi, `JdbcSettlementPeriod.preparedReceipt` tra cứu theo
+`COD_SETTLEMENT_READ` hiện hành của chính người lập trong tổ chức gốc,
+với khóa, kỳ, ngày và dấu xác minh của lệnh ban đầu. Chỉ trả biên nhận
+đã commit. Không tìm thấy thì không ghi thêm. Cùng khóa của người lập
+nhưng khác nội dung trong cùng tổ chức bị từ chối. Không dùng biên nhận
+cũ để duyệt hoặc chi. Đây là thao tác nội bộ trong TEST, chưa mở route.
+
 | Hợp đồng nhóm C, POST JSON mặc định tắt | Đầu vào và kết quả giới hạn |
 |---|---|
 | `/api/v1/finance-operations/organizations/{organizationId}/settlements` với `/preview`, `/prepare`, `/approve`, `/payout`, `/receipt`, `/history` | Tham chiếu kỳ hoặc quyết toán và phiên bản tương ứng. Ghi dùng khóa lệnh gốc và nội dung chuẩn hóa. Tra cứu kết quả chưa rõ theo lệnh gốc. Trả dòng vận đơn, căn cứ khấu trừ, tổng VND, số ròng, trạng thái và chứng từ theo quyền. Không nhận số dư từ client. Bắt buộc `COD_SETTLEMENT_READ` đúng nhiệm vụ và tổ chức. Lập, duyệt, chi lần lượt cần thêm `COD_SETTLEMENT_PREPARE`, `COD_SETTLEMENT_APPROVE`, `COD_PAYOUT_EXECUTE`. |
