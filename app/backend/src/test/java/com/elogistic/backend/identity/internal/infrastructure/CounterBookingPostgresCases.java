@@ -6,6 +6,7 @@ import com.elogistic.backend.finance.api.CounterFeeReceipts;
 import com.elogistic.backend.finance.api.CounterFreightPayments;
 import com.elogistic.backend.finance.api.CounterObligations;
 import com.elogistic.backend.workflow.internal.IsolatedCounterFreightIssuer;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcCounterCash;
 import com.elogistic.backend.workflow.internal.CounterBookingFreight;
 import com.elogistic.backend.workflow.internal.IsolatedCounterBookingIssuer;
 import com.elogistic.backend.finance.internal.infrastructure.JdbcCounterObligations;
@@ -43,17 +44,47 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Isolated J3 migration, OPS admission and Orders input proofs. No financial or custody transition. */
+/** Isolated J3 migration, OPS admission, Booking and simulated Station cash. No custody transition. */
 final class CounterBookingPostgresCases {
+    // V44 stamps the invitation and its earliest claim in PostgreSQL. Use that clock for J3 only.
+    static java.time.Clock stationClock(DataSource source, java.time.ZoneId zone) {
+        var jdbc = new JdbcTemplate(source);
+        jdbc.setQueryTimeout(3);
+        return new java.time.Clock() {
+            @Override public java.time.ZoneId getZone() { return zone; }
+            @Override public java.time.Clock withZone(java.time.ZoneId next) { return stationClock(source,next); }
+            @Override public java.time.Instant instant() {
+                return jdbc.queryForObject("SELECT clock_timestamp()",java.sql.Timestamp.class).toInstant();
+            }
+        };
+    }
+
     static void migrate(Database db, UUID realm, boolean fresh) {
         var flyway = Flyway.configure().configuration(db.flyway("latest",realm).getConfiguration())
                 .locations("classpath:db/migration","classpath:counter-migration").load();
-        assertEquals((fresh ? ReviewedMigrationBaseline.COUNT : 0) + 3, flyway.migrate().migrationsExecuted);
+        assertEquals((fresh ? ReviewedMigrationBaseline.COUNT : 0) + 4, flyway.migrate().migrationsExecuted);
         flyway.validate();
-        assertEquals("98.2",flyway.info().current().getVersion().toString());
+        assertEquals("98.3",flyway.info().current().getVersion().toString());
         assertEquals(0,flyway.migrate().migrationsExecuted);
         var runtime = new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
                 db.url(),db.runtime(),db.runtimePassword()));
+        assertEquals(2,runtime.queryForObject("""
+                SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                 WHERE n.nspname='finance' AND c.relname IN ('freight_transaction','freight_entry')
+                   AND c.relowner=n.nspowner AND NOT pg_has_role(current_user,c.relowner,'MEMBER')
+                   AND has_table_privilege(current_user,c.oid,'SELECT')
+                   AND has_table_privilege(current_user,c.oid,'INSERT')
+                   AND NOT has_table_privilege(current_user,c.oid,
+                     'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+                   AND NOT has_any_column_privilege(current_user,c.oid,'UPDATE,REFERENCES')
+                   AND NOT EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee<>c.relowner
+                      AND (a.grantee<>current_user::regrole OR a.is_grantable OR a.privilege_type NOT IN ('SELECT','INSERT')))
+                """,Integer.class));
+        assertEquals(2,runtime.queryForObject("""
+                SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                 WHERE n.nspname='finance' AND p.proname IN ('guard_station_payment','reject_freight_change')
+                   AND NOT p.prosecdef AND NOT has_function_privilege(current_user,p.oid,'EXECUTE')
+                """,Integer.class));
         assertEquals(Boolean.FALSE,runtime.queryForObject("""
                 SELECT has_table_privilege(current_user,'dispatch.counter_transaction_revision',
                     'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -154,17 +185,21 @@ final class CounterBookingPostgresCases {
 
     private CounterBookings.Receipt concurrentReplay(CounterBookings orders, CounterBookings.Access current,
                                                       CounterBookings.Command command, Runnable beforeCommit) {
+        return concurrentReplay(() -> orders.book(current, command, randomUUID()),beforeCommit);
+    }
+
+    private <T> T concurrentReplay(java.util.function.Supplier<T> operation, Runnable beforeCommit) {
         var pid = new CompletableFuture<Integer>();
-        var replay = new AtomicReference<Future<CounterBookings.Receipt>>();
+        var replay = new AtomicReference<Future<T>>();
         try (var pool = Executors.newSingleThreadExecutor()) {
             var first = transaction.execute(status -> {
-                var receipt = orders.book(current, command, randomUUID());
+                var receipt = operation.get();
                 beforeCommit.run();
                 int owner = db.queryForObject("SELECT pg_backend_pid()", Integer.class);
                 replay.set(pool.submit(() -> transaction.execute(second -> {
                     db.execute("SET LOCAL lock_timeout='8s'");
                     pid.complete(db.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                    return orders.book(current, command, randomUUID());
+                    return operation.get();
                 })));
                 try {
                     int other = pid.get(5,TimeUnit.SECONDS);
@@ -173,7 +208,7 @@ final class CounterBookingPostgresCases {
                     while (!Boolean.TRUE.equals(db.queryForObject(
                             "SELECT ?=ANY(pg_blocking_pids(?))",Boolean.class,owner,other))) {
                         if (replay.get().isDone()) fail("Unexpected early reply " + replay.get().get());
-                        assertTrue(System.nanoTime()<deadline,"Second Booking never waited on the original transaction");
+                        assertTrue(System.nanoTime()<deadline,"Replay never waited on the original transaction");
                         Thread.sleep(10);
                     }
                 } catch (Exception failure) {
@@ -291,6 +326,7 @@ final class CounterBookingPostgresCases {
             assertEquals("UNPAID",db.queryForObject(
                     "SELECT state FROM finance.pilot_shipping_obligation WHERE shipment_id=?",String.class,shipment));
         });
+        verifyCash(receipt.obligation(),shipment,id);
         denied("23505",()->record(3,randomUUID(),bytes()));
     }
 
@@ -346,25 +382,40 @@ final class CounterBookingPostgresCases {
         var pricing = new JdbcCounterQuoteReads(source,"TEST");
         var cash = new CounterFreightPayments.Command(booked.obligation(),randomUUID(),booked.amountVnd());
         var shortCash = new CounterFreightPayments.Command(booked.obligation(),randomUUID(),booked.amountVnd()-1);
-        CounterFeeReceipts unavailable = (access,id,revision,original) -> {
-            access.requireReceipt(TransactionSynchronizationManager.getResource(source),id,revision,original);
-            assertEquals(scope.transaction(), new Revision(id,revision));
-            assertEquals(cash.originalKey(),original);
-            throw new IllegalStateException("RECEIPT_UNAVAILABLE");
-        };
+        var finance = new JdbcCounterCash(source,"TEST",enabled::get);
         var underpaid = stationFlow.freight(selection,duty,shortCash);
         assertEquals("COUNTER_FREIGHT_UNVERIFIED", assertThrows(SecurityException.class, () ->
-                session.execute(token,randomUUID(),ctx -> underpaid.collect(ctx,shortCash,orders,pricing,unavailable,
+                session.execute(token,randomUUID(),ctx -> underpaid.collect(ctx,shortCash,orders,pricing,finance,
                         (access,issuedCash) -> fail("Underpayment reached Finance")))).getMessage());
         var payment = stationFlow.freight(selection,duty,cash);
-        assertEquals("RECEIPT_UNAVAILABLE", assertThrows(IllegalStateException.class, () ->
-                session.execute(token,randomUUID(),ctx -> payment.recover(ctx,cash,orders,pricing,unavailable))).getMessage());
+        var paid = session.execute(token,randomUUID(),ctx -> payment.collect(ctx,cash,orders,pricing,finance,finance));
+        assertEquals(booked.shipment(),paid.shipment());
+        assertEquals(booked.quote(),paid.quote());
+        assertEquals(booked.amountVnd(),paid.receivedVnd());
+        assertEquals(paid,session.execute(token,randomUUID(),ctx -> payment.recover(ctx,cash,orders,pricing,finance)));
+        assertEquals("COUNTER_RECEIPT_REQUIRED", assertThrows(IllegalStateException.class, () ->
+                session.execute(token,randomUUID(),ctx -> payment.collect(ctx,cash,orders,pricing,finance,finance))).getMessage());
+        var otherKey = new CounterFreightPayments.Command(booked.obligation(),randomUUID(),booked.amountVnd());
+        var duplicate = stationFlow.freight(selection,duty,otherKey);
+        assertEquals("COUNTER_PAYMENT_CONFLICT", assertThrows(IllegalStateException.class, () ->
+                session.execute(token,randomUUID(),ctx -> duplicate.collect(ctx,otherKey,orders,pricing,finance,finance))).getMessage());
+        // A lookup with no receipt must stay read-only, even if the caller subsequently requests payment.
+        var unresolved = stationFlow.freight(selection,duty,otherKey);
+        assertEquals("COUNTER_PAYMENT_UNRESOLVED", assertThrows(IllegalStateException.class, () ->
+                session.execute(token,randomUUID(),ctx -> unresolved.recover(ctx,otherKey,orders,pricing,finance))).getMessage());
+        assertEquals("COUNTER_RECEIPT_REQUIRED", assertThrows(IllegalStateException.class, () ->
+                session.execute(token,randomUUID(),ctx -> unresolved.collect(ctx,otherKey,orders,pricing,finance,finance))).getMessage());
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM finance.freight_transaction WHERE obligation_id=?",
+                Integer.class,booked.obligation()));
+        assertEquals(2,db.queryForObject("SELECT count(*) FROM finance.freight_entry WHERE receipt_id=? AND amount_vnd=?",
+                Integer.class,paid.receiptId(),booked.amountVnd()));
         assertEquals(0,db.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?",
                 Integer.class,booked.shipment()));
-        assertEquals(1,db.queryForObject("""
-                SELECT count(*) FROM finance.pilot_shipping_obligation
-                 WHERE shipment_id=? AND id=? AND state='UNPAID'
-                """,Integer.class,booked.shipment(),booked.obligation()));
+        assertEquals("UNPAID",db.queryForObject("SELECT state FROM finance.pilot_shipping_obligation WHERE id=?",
+                String.class,booked.obligation()));
+        payment.withdraw();
+        assertThrows(SecurityException.class, () ->
+                session.execute(token,randomUUID(),ctx -> payment.recover(ctx,cash,orders,pricing,finance)));
         return () -> {
             try {
                 stationFlow.book(token,randomUUID(),command,true);
@@ -377,8 +428,122 @@ final class CounterBookingPostgresCases {
         };
     }
 
+    private void verifyCash(UUID obligation, UUID shipment, UUID quote) {
+        var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var source = db.getDataSource();
+        var cash = new JdbcCounterCash(source,"TEST",enabled::get);
+        long amount = db.queryForObject("SELECT amount_vnd FROM finance.pilot_shipping_obligation WHERE id=?",
+                Long.class,obligation);
+        var payment = new CounterFreightPayments.Command(obligation,randomUUID(),amount);
+        // Synthetic duty only. Session, station revision, signed inputs and Finance data are real TEST sources.
+        CounterFreightPayments.Access issuer = (resource,input) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            signer.verify(input(2),lockCurrent(2));
+            return new CounterFreightPayments.Binding(ops.accountId(),counter,2,station,quote,shipment,amount);
+        };
+        CounterFeeReceipts.Access reader = (resource,transactionId,revision,key) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            assertEquals(counter,transactionId);
+            signer.verify(input(revision),lockCurrent(revision));
+        };
+        var key = payment.originalKey();
+        assertThrows(IllegalStateException.class,()->cash.record(issuer,payment));
+        assertThrows(IllegalStateException.class,()->transaction.execute(s->cash.byOriginalKey(reader,counter,2,key)));
+        assertThrows(SecurityException.class,()->transaction.execute(s->cash.record((r,c)->{
+            throw new SecurityException();
+        },payment)));
+        transaction.executeWithoutResult(s -> {
+            cash.record(issuer,payment);
+            assertThrows(IllegalStateException.class,()->cash.byOriginalKey(reader,counter,2,key));
+            s.setRollbackOnly();
+        });
+        assertThrows(IllegalStateException.class,()->transaction.execute(s -> {
+            cash.record(issuer,payment);
+            enabled.set(false);
+            return true;
+        }));
+        enabled.set(true);
+        // Negative SQL probes on the isolated database. Never commit a synthetic receipt.
+        for (String violation : List.of("missing", "wrong amount", "wrong side", "duplicate", "null")) {
+            String state = switch (violation) {
+                case "wrong amount" -> "23503";
+                case "duplicate" -> "23505";
+                case "null" -> "23502";
+                default -> "23514";
+            };
+            denied(state, () -> transaction.executeWithoutResult(s -> {
+                s.setRollbackOnly();
+                signer.verify(input(2),lockCurrent(2));
+                var receipt = randomUUID();
+                assertEquals(1,db.update("""
+                        INSERT INTO finance.freight_transaction(receipt_id,obligation_id,counter_id,
+                           counter_version,site_id,actor_id,operation_key,amount_vnd,currency,policy,content_digest)
+                        VALUES (?,?,?,2,?,?,?,?,'VND','DEC11_STATION_CASH_V1',
+                                sha256(uuid_send(?) || uuid_send(?) || int8send(?)))
+                        """,receipt,obligation,counter,station,ops.accountId(),key,amount,obligation,key,amount));
+                String insert = """
+                        INSERT INTO finance.freight_entry(receipt_id,site_id,amount_vnd,side,account)
+                        VALUES (?,?,?,'DEBIT',?)
+                        """;
+                db.update(insert,receipt,station,violation.equals("wrong amount") ? amount+1 : amount,
+                        switch (violation) {
+                            case "null" -> null;
+                            case "wrong side" -> "FREIGHT_OFFSET";
+                            default -> "STATION_CASH";
+                        });
+                if (violation.equals("duplicate")) db.update(insert,receipt,station,amount,"STATION_CASH");
+                db.execute("SET CONSTRAINTS finance.verify_station_entries IMMEDIATE");
+            }));
+        }
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.freight_transaction",Integer.class));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.freight_entry",Integer.class));
+        var paid = concurrentReplay(() -> cash.record(issuer,payment), () -> checkAtCommit(2));
+        assertEquals(paid,transaction.execute(s -> cash.record(issuer,payment)));
+        assertThrows(IllegalStateException.class,()->transaction.execute(s -> cash.record((r,c) ->
+                new CounterFreightPayments.Binding(ops.accountId(),counter,2,randomUUID(),quote,shipment,amount),
+                payment)));
+        assertThrows(SecurityException.class,()->transaction.execute(s -> {
+            var checks = new java.util.concurrent.atomic.AtomicInteger();
+            return cash.byOriginalKey((r,t,v,k) -> {
+                if (checks.incrementAndGet()!=1) throw new SecurityException();
+                reader.requireReceipt(r,t,v,k);
+            },counter,2,key);
+        }));
+        assertEquals(amount,paid.receivedVnd());
+        assertEquals(shipment,paid.shipment());
+        assertEquals(quote,paid.quote());
+        assertEquals(paid,transaction.execute(s->cash.byOriginalKey(reader,counter,2,key)));
+        assertThrows(IllegalStateException.class,
+                ()->transaction.execute(s->cash.byOriginalKey(reader,counter,2,randomUUID())));
+        assertThrows(SecurityException.class,()->transaction.execute(s->cash.byOriginalKey(
+                (r,t,v,k)->{throw new SecurityException();},counter,2,key)));
+        for (var changed : List.of(new CounterFreightPayments.Command(obligation,key,amount+1),
+                new CounterFreightPayments.Command(obligation,randomUUID(),amount),
+                new CounterFreightPayments.Command(randomUUID(),key,amount))) {
+            assertEquals("COUNTER_PAYMENT_CONFLICT",assertThrows(IllegalStateException.class,
+                    () -> transaction.execute(s->cash.record(issuer,changed))).getMessage());
+        }
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM finance.freight_transaction",Integer.class));
+        assertEquals(2,db.queryForObject("SELECT count(*) FROM finance.freight_entry WHERE receipt_id=? AND amount_vnd=?",
+                Integer.class,paid.receiptId(),amount));
+        assertEquals("UNPAID",db.queryForObject(
+                "SELECT state FROM finance.pilot_shipping_obligation WHERE id=?",String.class,obligation));
+        denied("42501",()->db.update("UPDATE finance.freight_transaction SET amount_vnd=1 WHERE false"));
+        denied("42501",()->db.update("DELETE FROM finance.freight_entry WHERE false"));
+        denied("42501",()->transaction.executeWithoutResult(s -> {
+            db.execute("TRUNCATE finance.freight_entry");
+            s.setRollbackOnly();
+        }));
+    }
+
     void currentRevision() {
         CounterRevisionPostgresCases.sessionBinding(db,ops,station,version);
+        assertEquals(2, db.queryForObject("""
+                SELECT count(*) FROM dispatch.operational_site_assignment
+                 WHERE site_id=? AND account_id=? AND state='ACTIVE'
+                   AND permission IN ('SITE_READ','STATION_INTAKE')
+                   AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()
+                """,Integer.class,station,ops.accountId()),"Both J3 grants must already be effective");
         UUID key = originalKey;
         byte[] digest = originalDigest;
         transaction.executeWithoutResult(status -> {

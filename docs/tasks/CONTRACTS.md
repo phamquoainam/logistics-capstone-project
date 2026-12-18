@@ -105,6 +105,24 @@ Workflow nối [CounterBookingFreight](../../app/backend/src/main/java/com/elogi
 Nếu mất phản hồi, gọi `recover` của đúng bước với khóa và nội dung gốc, không tự phát lệnh mới.
 Không cấp quyền thu tiền, nhận hàng, tạo dữ liệu khách hay ghi trên target dùng chung.
 
+**Thu cước Station · Nhóm D, chỉ TEST cô lập.**
+[V98.3](../../app/backend/src/test/resources/counter-migration/V98_3__station_freight_cash.sql)
+chạy sau V98.2 trong thư mục thử nghiệm. Cấp cùng một
+[JdbcCounterCash](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcCounterCash.java)
+cho hai port Finance. Không đăng ký tự động. Issuer phải xác minh người thao tác,
+phân công, `FREIGHT_PAYMENT_RECORD`, phiên OPS, Station và phiên bản quầy gốc
+trước khi vào Finance. Bản ghép này chỉ nhận đúng operator đã gắn với Booking.
+Giữ kiểm tra riêng của issuer tới commit, dùng giờ PostgreSQL cho dữ liệu thử.
+
+Khóa phiên bản quầy trước khi khóa nghĩa vụ. Finance đọc lại cước gốc, ghi
+`freight_transaction` và hai dòng `freight_entry` theo DEC-11 trong cùng giao dịch.
+Nghĩa vụ Booking vẫn là bản chụp UNPAID. Chỉ biên nhận đã commit với đủ hai dòng
+cân bằng mới chứng minh thu cước. Sau khi mất phản hồi, mở giao dịch tra cứu có
+quyền hiện hành, giữ khóa lệnh gốc, đối chiếu bản ghi quầy, vận đơn và báo giá.
+`COUNTER_PAYMENT_UNRESOLVED` yêu cầu đối chiếu, không cho phép phát lệnh thu
+mới. `COUNTER_PAYMENT_CONFLICT` chặn thu lặp khác khóa hoặc khác nội dung.
+Không có tác dụng lên COD, Intake, Partner hay quyền hoàn cước.
+
 Trong cùng giao dịch, Hoàng nối kết quả với kiểm tra điểm, quyền và tập kiện
 thực nhận của Dispatch qua API công khai của module. Mỗi nguồn giữ khóa và kiểm
 tra riêng đến commit. Bản đối chiếu không cấp quyền Intake. Thiếu nguồn phải dừng.

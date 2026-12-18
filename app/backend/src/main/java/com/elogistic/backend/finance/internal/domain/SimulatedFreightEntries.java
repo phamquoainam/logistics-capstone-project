@@ -7,19 +7,19 @@ import java.util.List;
 import java.util.UUID;
 
 /** DEC-11 local pilot posting directions. No permission, persisted balance or payment outcome is derived here. */
-final class SimulatedFreightEntries {
+public final class SimulatedFreightEntries {
     private SimulatedFreightEntries() {}
 
-    enum Account { STATION_CASH, FREIGHT_OFFSET }
-    enum Side { DEBIT, CREDIT }
+    public enum Account { STATION_CASH, FREIGHT_OFFSET }
+    public enum Side { DEBIT, CREDIT }
 
-    record Entry(UUID station, Account account, Side side, long vnd) {
+    public record Entry(UUID station, Account account, Side side, long vnd) {
         @Override public String toString() { return "FreightEntry[redacted]"; }
     }
 
     /** Locked Finance obligation. A command or a Booking total alone cannot establish the amount due. */
-    record Obligation(UUID id, UUID shipment, UUID quote, long amountVnd) {
-        Obligation {
+    public record Obligation(UUID id, UUID shipment, UUID quote, long amountVnd) {
+        public Obligation {
             requireIds(id, shipment, quote);
             if (amountVnd <= 0) throw invalid();
         }
@@ -46,7 +46,7 @@ final class SimulatedFreightEntries {
                 || due.amountVnd() != scope.amountVnd() || due.amountVnd() != command.receivedVnd()) throw invalid();
     }
 
-    static List<Entry> payment(Obligation due, Binding scope, Command command) {
+    public static List<Entry> payment(Obligation due, Binding scope, Command command) {
         verify(due, scope, command);
         return pair(scope.station(), command.receivedVnd(), Account.STATION_CASH, Account.FREIGHT_OFFSET);
     }

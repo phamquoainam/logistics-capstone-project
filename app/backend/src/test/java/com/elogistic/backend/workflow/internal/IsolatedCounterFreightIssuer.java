@@ -124,16 +124,25 @@ public final class IsolatedCounterFreightIssuer {
                     if (physical != resource || !scope.equals(selected) || !original.originalKey().equals(key))
                         throw denied();
                     identity.requireCurrent(context, resource);
-                    check(resource);
+                    // Finance marks rollback before throwing. Recheck authority even on that path,
+                    // so revocation still wins without masking a missing or conflicting receipt.
+                    verifyDuty(resource);
                 }
             };
-            if (writer == null)
-                return documents.read(resource, admission, scope, original.originalKey(), check(resource),
+            CommittedCash receipt;
+            if (writer == null) {
+                attempted = true; // Recovery cannot re-arm a payment, even if Finance has no receipt.
+                receipt = documents.read(resource, admission, scope, original.originalKey(), check(resource),
                         CounterIntakeDocuments.Documents::receipt);
-            return documents.collect(resource, admission, scope, original, (access, command) -> {
-                attempted = true;
-                return writer.record(access, command);
-            });
+            } else {
+                receipt = documents.collect(resource, admission, scope, original, (access, command) -> {
+                    check(resource);
+                    attempted = true;
+                    return writer.record(access, command);
+                });
+            }
+            check(resource);
+            return receipt;
         } catch (RuntimeException | Error failure) {
             resource.setRollbackOnly();
             throw failure;
@@ -143,7 +152,12 @@ public final class IsolatedCounterFreightIssuer {
     }
 
     private Instant check(ConnectionHolder resource) {
-        if (!lock.isHeldByCurrentThread() || withdrawn || resource.isRollbackOnly()
+        if (resource.isRollbackOnly()) throw denied();
+        return verifyDuty(resource);
+    }
+
+    private Instant verifyDuty(ConnectionHolder resource) {
+        if (!lock.isHeldByCurrentThread() || withdrawn
                 || TransactionSynchronizationManager.getResource(source) != resource
                 || !TransactionSynchronizationManager.isActualTransactionActive()) throw denied();
         var observed = jdbc.query("""
