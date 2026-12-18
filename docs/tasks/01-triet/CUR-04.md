@@ -979,8 +979,16 @@ kiểm tra số tiền và gửi đề nghị. Chưa nghiệm thu trên APK qua 
 
 18/12 · [APK lượt 91](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7835119827)
 · TEST cục bộ `c567e8a45`, APK debug `c2371f05`. Đã kiểm build,
-camera trong gói, chứng thư và Hermes. Đang chờ lịch Android sau Pickup.
-Chưa cài bản này hoặc thu hộ. Cần kiểm POD từng kiện và biên nhận cùng lô.
+camera trong gói, chứng thư và Hermes. [Kết quả và thu hồi](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7837524283)
+· Business hai kiện trên PG18 mới và Edge HTTPS. Booking, Intake, phân công,
+Release và đọc nhóm trên JAR đạt. Hai lượt đọc chế độ và một lượt đọc số tiền
+đều trả 200. APK cài khớp SHA-256
+`c2371f05abb300788e367795ab80a310b226fca9a9529852f5de99369989b89c`.
+Đã kiểm màn đăng nhập ba lần trước khi mở quyền. Lúc kiểm lại, runner dừng
+với `COD_APK_NOT_READY` trước khi chuyển thông tin đăng nhập. Chưa có POD,
+lệnh thu hoặc biên nhận trên lô này. Đã đóng lượt, thu hồi 34/34 quyền gồm
+hai quyền COD. Giữ nguyên 43 volumes. Cần xác định bước kiểm nào dừng
+trước đăng nhập và kiểm lại với lô mới khi có quyền.
 
 18/12 · [Lượt 83 và thời điểm trả thiết bị](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7832549876)
 · Bản TEST `719e856f`, Android debug x86_64 SHA-256

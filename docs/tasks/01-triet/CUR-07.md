@@ -466,6 +466,26 @@ fixture và kiểm tra không còn container của lượt chạy. SHA-256 log �
 `1E30E0A3B637A8168C5B63F954D1AF44DA59C19054ABC8FF55251CD9C1FA238C`.
 
 [Hoàng đã kiểm sau khi trạm nhận trên lô Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829295443).
+
+### Tra biên nhận khi lỗi tải danh sách
+
+18/12 · [PR144, Mobile 06760ac6d](https://github.com/phamquoainam/logistics-capstone-project/commit/06760ac6d953163db1af6b6515a04064ac3a8f4a)
+· Nếu mất phản hồi xác nhận rồi danh sách trả 503, Courier vẫn có thể tra
+lệnh gốc trong cùng phiên và trạm. Chỉ dùng lựa chọn đang chờ hoặc lệnh duy
+nhất. Khi có nhiều lệnh, phải xác định đúng yêu cầu. Ứng dụng ẩn dữ liệu cũ,
+chặn thao tác từ màn hình đã hết hiệu lực và kiểm URL phản hồi của cả ba API.
+
+Hai ca hồi quy đã tái hiện trước sửa. Sau sửa, 19/19 ca bàn giao và 658/658
+ca Mobile đạt, TypeScript và ESLint đạt. Client TypeScript qua Spring MockMvc
+với hai kiện trả 200, 200 (mất phản hồi), 503, 200. Chỉ một xác nhận và một
+lần tra bằng đúng khóa và nội dung gốc. Kiểm này dùng nguồn thử.
+
+Hoàng đã ghép phần máy chủ `4880748f` với PR201 `76fd2a0a` và PR219
+`8b801bb0` trên PG18 V95.13 cho [Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7836706094)
+và [Business](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7836950124).
+Đã tra được sau khi trạm nhận đủ. Phía Courier dùng servlet fixture.
+Còn kiểm mất phản hồi và đọc lại sau khi trạm nhận trên APK cài thật.
+
 ### Trả về trạm trên Android
 
 [Mobile 27ae8aad1 và hướng dẫn ghép](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7832909912)
