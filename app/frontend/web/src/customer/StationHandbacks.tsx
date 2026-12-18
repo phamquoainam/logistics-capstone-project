@@ -30,9 +30,13 @@ export default function StationHandbacks() {
   const [pending, setPending] = useState<HandbackConfirmation>();
   const [receipt, setReceipt] = useState<HandbackReceipt>();
   const finalRequest = useRef(false);
+  const recovery = useRef<HTMLButtonElement>(null);
   const notice = useRef<HTMLDivElement>(null);
   const locked = busy || scanning || !!uncertain || confirming || !!pending;
   useEffect(() => { if (receipt) notice.current?.focus(); }, [receipt]);
+  useEffect(() => {
+    if (!scanning && !confirming && (uncertain || pending)) recovery.current?.focus();
+  }, [scanning, confirming, uncertain, pending]);
   const generation = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const selected = useRef<HTMLButtonElement | null>(null);
@@ -248,11 +252,12 @@ export default function StationHandbacks() {
             autoCapitalize="off" placeholder="Quét nhãn AP-P-…" aria-invalid={!!scanError}
             aria-describedby={scanError ? 'handback-scan-error' : undefined} />
         </label>}
-        <button type="submit" disabled={busy || scanning}>
+        <button type="submit" ref={recovery} disabled={busy || scanning}
+          aria-describedby={uncertain && scanError ? 'handback-scan-error' : undefined}>
           {scanning ? 'Đang đối chiếu…' : uncertain ? 'Tra lại biên nhận quét' : 'Ghi nhận lượt quét'}
         </button>
       </form>}
-      {scanError && <p id="handback-scan-error" role="alert">{scanError}</p>}
+      {!pending && scanError && <p id="handback-scan-error" role="alert">{scanError}</p>}
       <div className="si-table hb-parcels" role="region" aria-label="Kiện và lượt quét của bạn" tabIndex={0}>
         <table><thead><tr><th scope="col">Mã kiện</th><th scope="col">Lượt quét của bạn</th></tr></thead>
           <tbody>{detail.parcels.map(item => <tr key={item.parcel}>
@@ -266,7 +271,9 @@ export default function StationHandbacks() {
           onChange={event => setConsent(event.target.checked)} />
           Tôi đã đối chiếu và nhận đủ {detail.summary.count} kiện của lô này tại trạm {site}.
         </label>}
-        <button type="submit" disabled={confirming || (!pending && !consent)}>
+        {pending && scanError && <p id="handback-confirm-error" role="alert">{scanError}</p>}
+        <button type="submit" ref={recovery} disabled={confirming || (!pending && !consent)}
+          aria-describedby={pending && scanError ? 'handback-confirm-error' : undefined}>
           {confirming ? 'Đang kiểm tra biên nhận…' : pending ? 'Tra lại biên nhận trạm' : 'Xác nhận nhận đủ kiện'}
         </button>
       </form>}

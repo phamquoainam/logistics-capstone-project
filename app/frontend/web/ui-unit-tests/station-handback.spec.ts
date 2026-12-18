@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 const id = (n: number) => '88888888-8888-4888-8888-' + String(n).padStart(12, '0');
 for (const width of [1280, 390]) test('Station queue ' + width, async ({ page }) => {
   await page.setViewportSize({width,height:900});
@@ -102,11 +102,16 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   await expect(page.getByRole('button',{name:'Tải lại danh sách'})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Đóng chi tiết'})).toBeDisabled();
   await expect(view).toBeDisabled();
+  async function lookupWithKeyboard(button: Locator) {
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAccessibleDescription(/Chưa xác minh/);
+    await page.keyboard.press('Enter');
+  }
   const recover = page.getByRole('button', { name: 'Tra lại biên nhận quét' });
-  await recover.click();
+  await lookupWithKeyboard(recover);
   await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
   await expect(page.getByText(/Bạn đã quét 1\/2/)).toBeVisible();
-  await recover.click();
+  await lookupWithKeyboard(recover);
   await expect(page.getByText(/Bạn đã quét 2\/2/)).toBeVisible();
   await expect(recover).toHaveCount(0);
   expect(commands).toEqual(['scans','recovery','recovery']);
@@ -122,10 +127,10 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   await expect(receipt).toBeVisible();
   await expect(confirm).toHaveCount(0);
   await expect(page.getByRole('button', {name:'Đóng chi tiết'})).toBeDisabled();
-  await receipt.click();
+  await lookupWithKeyboard(receipt);
   await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
   await expect(page.getByText(id(81))).toHaveCount(0);
-  await receipt.click();
+  await lookupWithKeyboard(receipt);
   await expect(page.getByText(id(81))).toBeVisible();
   await expect(view).toHaveCount(0);
   expect(commands).toEqual(['scans','recovery','recovery','confirm','recovery','recovery']);
