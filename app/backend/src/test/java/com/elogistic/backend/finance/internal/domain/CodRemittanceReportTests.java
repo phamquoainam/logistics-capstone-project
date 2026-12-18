@@ -10,6 +10,10 @@ import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Observa
 import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Totals;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodReconciliationAccess.Action;
+import com.elogistic.backend.finance.api.CodReconciliationAccess.Assignment;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,6 +49,72 @@ class CodRemittanceReportTests {
 
     private Observation exact(Obligation source) {
         return counted(source, randomUUID(), request, receipt, 100, Optional.empty(), now);
+    }
+
+    private final Object tx = new Object();
+    private final UUID actor = randomUUID(), cashier = randomUUID();
+    private final Assignment closing = new Assignment(actor, randomUUID(), 2, org, Action.CLOSE);
+
+    private final class Issuer implements CodReconciliationAccess {
+        Assignment current = closing;
+        List<UUID> verified;
+        boolean revoked, alias, late;
+        public Assignment requireCurrent(Object resource, UUID organization) {
+            if (tx != resource || !org.equals(organization) || revoked) throw new SecurityException();
+            return current;
+        }
+        public void requireDistinct(Object resource, UUID organization, List<UUID> participants) {
+            requireCurrent(resource, organization);
+            if (alias) throw new SecurityException();
+            verified = participants;
+            if (late) revoked = true;
+        }
+    }
+
+    @Test void closeChecksEveryParticipantOnceIncludingDiscrepancies() {
+        var issuer = new Issuer();
+        var shortItem = counted(b, randomUUID(), request, receipt, 80, Optional.of(randomUUID()), now);
+        var report = CodRemittanceReport.checkClosingActors(tx, issuer, closing, day,
+                List.of(a,b,c), List.of(exact(a), shortItem, new Observation(c.id(), Optional.empty())),
+                Map.of(receipt, cashier));
+        assertEquals(1, report.discrepancies());
+        assertEquals(1, report.awaitingCollection());
+        assertEquals(List.of(cashier, courier).stream().sorted().toList(), issuer.verified);
+        assertThrows(UnsupportedOperationException.class, issuer.verified::clear);
+        assertFalse(closing.toString().contains(actor.toString()));
+    }
+
+    @Test void closeRejectsMissingSubstitutedOrSelfCountedReceipt() {
+        var rows = List.of(exact(a));
+        for (var wrong : List.of(Map.<UUID,UUID>of(), Map.of(receipt,courier),
+                Map.of(randomUUID(),cashier), Map.of(receipt,cashier,randomUUID(),randomUUID()))) {
+            assertThrows(IllegalArgumentException.class, () -> CodRemittanceReport.checkClosingActors(
+                    tx,new Issuer(),closing,day,List.of(a),rows,wrong));
+        }
+        assertThrows(SecurityException.class, () -> CodRemittanceReport.checkClosingActors(
+                tx,new Issuer(),closing,day,List.of(a),rows,Map.of(receipt,actor)));
+    }
+
+    @Test void readOnlyStaleRevokedForeignOrAliasedCloserCannotClose() {
+        var issuer = new Issuer();
+        Runnable check = () -> CodRemittanceReport.checkClosingActors(tx,issuer,closing,day,
+                List.of(a),List.of(exact(a)),Map.of(receipt,cashier));
+        issuer.current = new Assignment(actor,closing.assignmentId(),2,org,Action.READ);
+        assertThrows(SecurityException.class, check::run);
+        assertThrows(SecurityException.class, () -> CodRemittanceReport.checkClosingActors(
+                tx,issuer,issuer.current,day,List.of(),List.of(),Map.of()));
+        issuer.current = new Assignment(actor,closing.assignmentId(),3,org,Action.CLOSE);
+        assertThrows(SecurityException.class, check::run);
+        issuer.current = closing;
+        issuer.alias = true;
+        assertThrows(SecurityException.class, check::run);
+        issuer.alias = false;
+        issuer.late = true;
+        assertThrows(SecurityException.class, check::run);
+        assertThrows(SecurityException.class, check::run);
+        issuer.revoked = false;
+        assertThrows(SecurityException.class, () -> CodRemittanceReport.checkClosingActors(
+                new Object(),issuer,closing,day,List.of(),List.of(),Map.of()));
     }
 
     @Test

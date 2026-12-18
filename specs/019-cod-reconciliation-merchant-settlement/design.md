@@ -2,6 +2,28 @@
 
 DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
+### Quyền đối soát R24 trong TEST
+
+Ngày 18/12/2026 Nam duyệt [FIN04-RECON-ISOLATED-1](https://github.com/phamquoainam/logistics-capstone-project/pull/230#issuecomment-7830501627)
+theo [phạm vi của Identity](https://github.com/phamquoainam/logistics-capstone-project/pull/230#issuecomment-7830411404).
+[CodReconciliationAccess](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CodReconciliationAccess.java)
+được cấp cho đúng giao dịch, phiên FINANCE, actor và phiên bản nhiệm vụ hữu hạn trên
+một Organization. `READ` cần `COD_RECONCILIATION_READ`, `CLOSE` cần thêm
+`COD_RECONCILIATION_CLOSE`. Không cấp quyền từ tên chức danh hay từ Station.
+`requireCurrent` trả đúng Assignment đang có hiệu lực. Finance xác minh toàn bộ
+tập nguồn sau khóa và đối chiếu Cashier từng biên nhận. `requireDistinct` nhận
+danh sách account thu, nộp, đếm đã loại trùng và sắp xếp, kể cả dòng lệch.
+Issuer kiểm người gốc với người chốt, quyền và phiên bản tới commit.
+Không nhận danh sách từ trình duyệt, không chuyển mã người gốc qua API.
+
+Các POST JSON dưới `/api/v1/finance-operations/organizations/{organizationId}/reconciliation`
+gồm `/preview`, `/exceptions`, `/history`, `/receipt` chỉ đọc, `/close` chốt.
+Mặc định tắt, HTTPS, CSRF, no-store, không query. Receipt đúng người, khóa gốc,
+nội dung và quyền hiện hành. Giới hạn ở kỳ, ngày, tham chiếu vận đơn,
+chứng từ, tiền và mã lý do theo quyền. Kỳ có thể chốt với dòng bị loại,
+chưa khớp hoặc đang tranh chấp. Không coi dữ liệu thiếu là 0 hay đủ điều kiện.
+Không tự xử lý lệch, không payout. Chỉ cho phép ba bảng TEST trong đề xuất.
+
 ### Kỳ đối soát COD theo DEC-19
 
 [CodReconciliationDay](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodReconciliationDay.java)

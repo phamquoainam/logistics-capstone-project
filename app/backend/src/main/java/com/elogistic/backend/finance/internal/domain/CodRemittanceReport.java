@@ -4,6 +4,10 @@ import com.elogistic.backend.finance.internal.domain.CodReconciliationDay.Eviden
 import com.elogistic.backend.finance.internal.domain.CodRemittanceComparison.Count;
 import com.elogistic.backend.finance.internal.domain.CodRemittanceComparison.Line;
 import com.elogistic.backend.finance.internal.domain.CodRemittanceComparison.Submission;
+import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodReconciliationAccess.Assignment;
+import java.util.Map;
+import java.util.TreeSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -43,6 +47,43 @@ final class CodRemittanceReport {
 
     private record Request(UUID courier, EvidenceTime submitted, Optional<UUID> receipt,
                            Optional<EvidenceTime> counted) {}
+
+    /** Validate the complete locked journal, including exceptions, before checking separation of duties.
+     * The count receipt reader supplies one cashier for each distinct receipt, not one per line. */
+    static Totals checkClosingActors(Object resource, CodReconciliationAccess access, Assignment issued,
+                                     CodReconciliationDay day, List<Obligation> expected,
+                                     List<Observation> observations, Map<UUID, UUID> cashierByReceipt) {
+        if (resource == null || issued.action() != CodReconciliationAccess.Action.CLOSE
+                || !issued.equals(access.requireCurrent(resource, issued.organizationId()))) throw denied();
+        var obligations = List.copyOf(expected);
+        var rows = List.copyOf(observations);
+        var cashiers = Map.copyOf(cashierByReceipt);
+        var totals = summarize(day, issued.organizationId(), obligations, rows);
+        var actors = new TreeSet<UUID>();
+        var receipts = new HashSet<UUID>();
+        for (var row : rows) {
+            if (row.line().isEmpty()) continue;
+            var line = row.line().orElseThrow();
+            actors.add(line.collection().courier());
+            line.submission().ifPresent(s -> actors.add(s.courier()));
+            line.count().ifPresent(c -> {
+                var cashier = cashiers.get(c.receipt());
+                requireId(cashier);
+                if (cashier.equals(line.collection().courier())) throw inconsistent();
+                receipts.add(c.receipt());
+                actors.add(cashier);
+            });
+        }
+        if (!receipts.equals(cashiers.keySet())) throw inconsistent();
+        if (actors.contains(issued.actorId())) throw denied();
+        access.requireDistinct(resource, issued.organizationId(), List.copyOf(actors));
+        if (!issued.equals(access.requireCurrent(resource, issued.organizationId()))) throw denied();
+        return totals;
+    }
+
+    private static SecurityException denied() {
+        return new SecurityException("COD_RECONCILIATION_CLOSE_DENIED");
+    }
 
     /** Build totals before pagination. Neither verifies POD nor authorizes match, close or settlement. */
     static Totals summarize(CodReconciliationDay day, UUID organization,
