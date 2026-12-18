@@ -45,7 +45,11 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     visible.current = state;
     return () => { visible.current = null; };
   }, [state]);
-  function reset() { visible.current = null; turn.current = null; set({ kind: 'stations' }); }
+  function reset() {
+    visible.current = null;
+    turn.current = null;
+    set({ kind: busy.current ? 'checking' : 'stations' });
+  }
 
   useEffect(() => {
     const loseFocus = () => { focused.current = false; reset(); };
@@ -100,7 +104,10 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
       if (active()) set({ kind: 'error', message: error instanceof CourierApiError && error.status === 403
         ? 'Bạn không còn quyền thực hiện thao tác này.'
         : 'Chưa xác minh được kết quả. Trở về danh sách trạm và tra biên nhận nếu đã gửi. Không gửi lại.' });
-    } finally { busy.current = false; }
+    } finally {
+      busy.current = false;
+      if (!active()) set({ kind: 'stations' });
+    }
   }
   const entries = state.kind === 'review' ? state.quote.items.map(({ collectionId }) =>
     ({ collectionId, declaredVnd: Number(state.amounts[collectionId] || NaN) })) : [];
@@ -174,13 +181,14 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
         <Text style={styles.label}>Tổng khai nộp {money(review.declaredVnd)} · Phải nộp {money(review.dueVnd)}</Text>
         {review.differs && <Text accessibilityRole="alert" style={styles.text}>Có khoản khai khác số phải nộp. Kiểm tra từng khoản trước khi gửi.</Text>}
         {state.confirming ? <>
-          <Choice label="Sửa số tiền" press={() => set({ ...state, confirming: false })} />
+          <Choice label="Sửa số tiền" press={() => set(current => current === state ? { ...state, confirming: false } : current)} />
           <Choice label="Xác nhận gửi đề nghị nộp quỹ" press={() => void run(async active => {
             const key = randomUUID().toLowerCase();
             return { kind: 'receipt', station: state.station, key,
               receipt: await service.submitRemittance(state.quote, entries, key, active) };
           })} />
-        </> : <Choice label="Xem lại trước khi gửi" press={() => set({ ...state, confirming: true })} />}
+        </> : <Choice label="Xem lại trước khi gửi"
+          press={() => set(current => current === state ? { ...state, confirming: true } : current)} />}
       </> : <Text style={styles.text}>Nhập số tiền nguyên cho từng khoản.</Text>}
     </>}
     {state.kind === 'receipt' && <>
@@ -201,7 +209,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
             <Text style={styles.label}>Chưa có biên nhận kiểm đếm</Text>
             {!saved && (Object.keys(holders) as Holder[]).map(holder =>
               <Choice key={holder} label={holders[holder]} checked={choice?.holder === holder}
-                press={() => set({ ...state, choice: { collectionId, holder } })} />)}
+                press={() => set(current => current === state ? { ...state, choice: { collectionId, holder } } : current)} />)}
           </>}
           {(saved || (!count && choice)) && <Choice label={saved ? 'Tra biên nhận khai báo' : 'Xác nhận người giữ tiền'}
             press={() => void run(async active => {

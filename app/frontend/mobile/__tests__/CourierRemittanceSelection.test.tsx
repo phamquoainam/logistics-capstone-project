@@ -367,18 +367,23 @@ it.each([{ items: [] }, { items: [{ ...due, assignmentVersion: 4 }] }, { items: 
   expect(service.remittanceKeys(actor, station.id)).toHaveLength(0);
 });
 
-it('requires a declaration and explicit review, shows pending after closure without assuming a count', async () => {
-  const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
-    .mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
-    .mockResolvedValueOnce(response('', { requestId: pending.requestId })).mockResolvedValueOnce(response('/receipt', pending))
-    .mockResolvedValueOnce(response('/receipt', pending));
-  const { service } = await signedIn(fetch, false, true);
+async function openReview(service: CourierDeliveryAssignmentService) {
   const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
   const tap = async (label: string | RegExp) => fireEvent.press(await ui.findByText(label));
   await tap('Trạm Bắc · ST1');
   await tap(new RegExp(shift.shiftId));
   await fireEvent.press(await ui.findByLabelText('Mã khoản ' + id(7)));
   await tap('Kiểm tra khoản phải nộp');
+  return { ui, tap };
+}
+
+it('requires a declaration and explicit review, shows pending after closure without assuming a count', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
+    .mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+    .mockResolvedValueOnce(response('', { requestId: pending.requestId })).mockResolvedValueOnce(response('/receipt', pending))
+    .mockResolvedValueOnce(response('/receipt', pending));
+  const { service } = await signedIn(fetch, false, true);
+  const { ui, tap } = await openReview(service);
   const input = await ui.findByLabelText('Số tiền khai nộp ' + id(7));
   expect(ui.queryByText('Xem lại trước khi gửi')).toBeNull();
   await fireEvent.changeText(input, '120000');
@@ -390,6 +395,43 @@ it('requires a declaration and explicit review, shows pending after closure with
   expect(await ui.findByText('Chưa có biên nhận kiểm đếm')).toBeTruthy();
   expect(fetch.mock.calls.filter(([route]) => route === submitUrl)).toHaveLength(1);
 });
+
+it('keeps the station picker unavailable until the previous review settles after rotation', async () => {
+  let finish!: (value: unknown) => void;
+  const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
+    .mockImplementationOnce(() => new Promise(done => { finish = done; })).mockResolvedValueOnce(ok(first));
+  const { session, service } = await signedIn(fetch, false, true);
+  const { ui, tap } = await openReview(service);
+  await act(async () => { await session.refresh(); });
+  expect(ui.queryByText('Trạm Bắc · ST1')).toBeNull();
+  expect(ui.getByText('Đang đối chiếu với trạm…')).toBeTruthy();
+  await act(async () => { finish(readReview()); });
+  await tap('Trạm Bắc · ST1');
+  expect(await ui.findByText(new RegExp(shift.shiftId))).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(4);
+});
+
+it.each(['Xem lại trước khi gửi', 'Sửa số tiền', 'Thu ngân đang giữ'])(
+  'does not restore financial details when a queued press races credential rotation: %s', async label => {
+    const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
+      .mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+      .mockResolvedValueOnce(response('', { requestId: pending.requestId })).mockResolvedValueOnce(response('/receipt', pending));
+    const { session, service } = await signedIn(fetch, false, true);
+    const { ui, tap: press } = await openReview(service);
+    await fireEvent.changeText(await ui.findByLabelText('Số tiền khai nộp ' + id(7)), '120000');
+    if (label !== 'Xem lại trước khi gửi') await press('Xem lại trước khi gửi');
+    if (label === 'Thu ngân đang giữ') await press('Xác nhận gửi đề nghị nộp quỹ');
+    const control = await ui.findByLabelText(label);
+    const requests = fetch.mock.calls.length;
+    await act(async () => {
+      await session.refresh();
+      await fireEvent.press(control);
+    });
+    expect(ui.queryAllByText(/Phải nộp|Mã lần nộp/)).toHaveLength(0);
+    expect(ui.getByText('Trạm Bắc · ST1')).toBeTruthy();
+    expect(fetch).toHaveBeenCalledTimes(requests);
+  },
+);
 
 it.each([true, false])('never forwards a cursor after a 401, revoked=%s', async revoked => {
   const ids = Array.from({ length: 25 }, (_, i) => id(10 + i));
