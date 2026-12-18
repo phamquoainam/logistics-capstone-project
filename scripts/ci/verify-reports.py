@@ -898,6 +898,14 @@ REQUIRED[BASE + 'identity.internal.web.ProductionFinanceCapabilitiesHttpTests'] 
     'receiptUsesUnambiguousSiblingRouteAndImmutableTargetVersion',
     'revokeSeparatesTargetAndCapabilityVersionsAndRejectsMalformedCommandsBeforePort',
 ]
+REQUIRED[BASE + 'finance.internal.domain.CodRemittanceComparisonTests'] = [
+    'retainsOnlyOriginalBoundReceiptsAndRedactsFinancialReferences',
+    'sameBatchShortageAndExcessNeverCancelAcrossShipments',
+    'declarationConflictAndPartialCreditRequireAnIdentifiedDiscrepancy',
+    'noInventedZeroOrDisclosureBeforeRecordingAtLocalMidnight',
+    'rejectsForeignMerchantCourierRequestAndUnboundCount',
+    'rejectsOverCreditWrongDueAndOutOfOrderEvents',
+]
 REQUIRED[BASE + 'finance.internal.domain.CodReconciliationDayTests'] = [
     'includesLocalStartAndExcludesExactMidnightAtYearEnd',
     'usesConfiguredZoneAndNextLocalMidnightInsteadOfFixedDuration',

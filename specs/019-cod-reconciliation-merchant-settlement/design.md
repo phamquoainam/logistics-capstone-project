@@ -23,6 +23,25 @@ Không tính lại kỳ đã đóng. FIN-05 kiểm riêng các điều kiện ch
 [Bộ kiểm thử lịch](../../app/backend/src/test/java/com/elogistic/backend/finance/internal/domain/CodReconciliationDayTests.java)
 dùng thời điểm tổng hợp, chưa chứng minh nguồn giao hàng hoặc việc đóng kỳ.
 
+### Đối chiếu tiền trên từng khoản nộp
+
+[CodRemittanceComparison](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodRemittanceComparison.java)
+đối chiếu từng khoản thu COD với dòng đề nghị nộp hiện hành và dòng kiểm đếm
+của chính đề nghị đó. Nhiều vận đơn có thể cùng một đề nghị. Luôn ghép theo cả
+mã đề nghị và mã thu. Kiểm tra tổ chức, Courier, thứ tự phát sinh và số phải nộp.
+Phần còn thiếu bằng số phải nộp trừ số chấp nhận. Phần thừa bằng số thực đếm
+trừ số chấp nhận. Không bù trừ hai vận đơn. Khi số khai, số phải nộp, thực đếm
+hoặc số chấp nhận khác nhau, dòng kiểm đếm phải có mã chênh lệch.
+
+Chỉ dùng phép tính cho kỳ đang mở sau khi Finance xác minh nguồn và phạm vi.
+Thiếu nguồn khác với xác nhận chưa có đề nghị hoặc chưa đếm. Chứng từ chưa
+được ghi nhận trước mốc chốt không xuất hiện trong kỳ. Khi thiếu kết quả
+đếm, không hiển thị số thiếu hoặc thừa bằng không. Số tiền khớp chưa xác nhận
+đã đối soát hay đủ điều kiện chi. Việc đọc chuỗi bàn giao qua ca, kiểm tra
+quyền, POD, tranh chấp, khóa kỳ và phân bổ vẫn thuộc luồng tích hợp.
+[Bộ kiểm thử](../../app/backend/src/test/java/com/elogistic/backend/finance/internal/domain/CodRemittanceComparisonTests.java)
+dùng dữ liệu tổng hợp trong phạm vi tính toán.
+
 ## Construction
 
 BE: Eligibility recheck/unique closed membership/cutoff/dispute/payout evidence.
