@@ -941,6 +941,20 @@ lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở
 
 ### 7.40. Nộp quỹ và khai báo người giữ
 
+18/12 · [Mobile 20428ed36](https://github.com/phamquoainam/logistics-capstone-project/commit/20428ed3685844541ecdc347aea4d39499c0b379)
+chặn thao tác chạm cũ làm hiện lại số tiền hoặc biên nhận khi phiên thay đổi.
+Trạm chỉ chọn được sau khi lần đối chiếu cũ kết thúc. Bốn ca hồi quy tái hiện lỗi
+trước sửa và đạt sau sửa. TypeScript, ESLint và 695/695 ca Jest đạt.
+SHA-256 log Jest `06cd0f4d894c4c410a2fcf23f2e1ba4020c55d5d2a5d34ba73a723771e2de4e4`.
+
+[Đối chiếu consumer với Finance](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7841299937)
+trên bản Mobile trước sửa dùng TypeScript, MockMvc và PostgreSQL 18 V96.2.
+Sau mất phản hồi lúc nộp và khai báo người giữ, mỗi lệnh ghi đúng một lần.
+Đã đối chiếu biên nhận gốc khi còn chờ, sau kiểm đếm và sau đóng ca.
+Nguồn khoản thu trong ca kiểm thử được dựng sẵn. Còn kiểm trên APK qua HTTPS
+với phiên thật và cùng khoản thu từ FIN-02. [Lượt 110](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7840948257)
+đã đóng sau HTTP 503 ở Intake, chưa có kết quả thu hộ.
+
 18/12 · FIN-03 · [Mobile ca4346c42](https://github.com/phamquoainam/logistics-capstone-project/commit/ca4346c424e50baff4eaaab213a7b307a66a8021)
 với [Finance 2b9901392](https://github.com/phamquoainam/logistics-capstone-project/commit/2b9901392962aee77f58b12d64a9bd138f12fe90).
 SOURCE_READY cho Android debug LOCAL/TEST. Hai cờ `EXPO_PUBLIC_COURIER_REMITTANCE_SELECTION`
