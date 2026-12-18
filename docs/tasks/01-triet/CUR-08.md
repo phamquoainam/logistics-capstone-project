@@ -122,6 +122,32 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+### Đối soát từng lượt quét Pickup
+
+[PR #144 · 83bb02e53](https://github.com/phamquoainam/logistics-capstone-project/commit/83bb02e536668447c9ad8bb649c3f1c71ef265be)
+· SOURCE_READY cho CUR-08.b, LOCAL/TEST.
+
+Trước khi sửa, 11 biên nhận cũ xuất hiện trước lượt thứ 12 đang chờ.
+Hàng đợi nay ưu tiên lượt chưa xử lý và lượt cần đối soát. Sau khi Courier
+chủ động kiểm tra, chỉ biên nhận đúng khóa vừa tra được hiện riêng. Nếu mất
+phản hồi, lượt quét vẫn chờ. Lịch sử mở theo nhóm 10 lượt, gần nhất trước,
+không gọi mạng. Vẫn giữ số thứ tự trên tổng số lượt và chỉ gắn
+`pickup-sync-single` khi cả hàng đợi có đúng một lượt chưa xác nhận và không
+có lượt khác. Không đổi cách lưu, thời hạn, phân quyền hay hợp đồng máy chủ.
+
+Đã kiểm lại trên bản ghép riêng từ [#217 · b33c162e4](https://github.com/phamquoainam/logistics-capstone-project/commit/b33c162e4cbd559b24e894cc5320fcf3b7cd87c6).
+Lấy lần lượt phần `app/frontend/mobile` của `aa4d32fe3`, `1f736f79d` và
+`83bb02e53` bằng `git diff --binary -U1 <sha>^ <sha> -- app/frontend/mobile`.
+Kiểm tra từng patch trước khi ghép. Git tree của thư mục Mobile phải là
+`65a06154d5f9e339d8e5c9c661fe95626d38f7c8` (đã đối chiếu 129/129 tệp).
+Giữ nguyên bản đã chuẩn bị cho lượt 1196.
+
+- #144 qua 86/86 ca Pickup và 652/652 ca toàn bộ Mobile.
+- Bản ghép #217 qua 426/426 ca Mobile. Cả hai qua TypeScript và ESLint.
+- 47/47 ca Python kiểm hợp đồng bộ chạy #217, không kết nối ADB.
+- Còn kiểm APK qua HTTPS, quét nhãn Booking bằng camera, mất mạng,
+  khởi động lại, thu hồi quyền, đối soát đúng biên nhận và bàn giao tại trạm.
+
 ### Ghép Team Read với Dispatcher Pickup
 
 18/12 · BC-244 · SOURCE/TEST · [Pickup #217](https://github.com/phamquoainam/logistics-capstone-project/commit/b33c162e4cbd559b24e894cc5320fcf3b7cd87c6)
