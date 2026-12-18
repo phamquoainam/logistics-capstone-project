@@ -949,6 +949,12 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'detailUsesStoredFinanceBindingAndReadmitsAfterOrdersCollaboration',
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
+REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
+    'readsOriginalReceiptWithoutExposingAuthorityOrRoundingMoney',
+    'blocksAmbiguousSelectorsAndCallerSuppliedAuthorityBeforeLookup',
+    'discardsLateRevokedResultAndDistinguishesConflictFromUncertainty',
+    'requiresExplicitOptInAndSandbox',
+]
 REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'authorityAndDependencyErrorsNeverReturnPrivateDetail',
     'validatesOriginDuplicateSelectorsAndGetBodyBeforeAnyRead',

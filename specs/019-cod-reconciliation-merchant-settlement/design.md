@@ -63,7 +63,16 @@ giao dịch READ COMMITTED mà Identity đã kiểm. Đối chiếu quyền trư
 khi đọc. Không nhận mã người chốt từ client. Kỳ chưa commit, thiếu dòng
 hoặc sai tổng không có biên nhận khả dụng. Chỉ báo xung đột nội dung cho
 chính người có quyền đối với lệnh cùng khóa. Không phát lệnh chốt mới nếu
-chưa xác minh được kết quả cũ. Cổng đọc chưa bật trên HTTP.
+chưa xác minh được kết quả cũ. [Tra cứu HTTP](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/ReconciliationReceiptHttp.java)
+chỉ dùng trong TEST cô lập khi bật `finance.reconciliation.receipt.enabled`
+(mặc định tắt) và có bộ kiểm phiên Finance, CSRF cùng `ReadAdmission` của R24.
+Gọi POST `/receipt` trong phạm vi tổ chức ở trên với `Idempotency-Key` là UUID gốc.
+JSON chỉ nhận `businessDate` dạng YYYY-MM-DD và `snapshotDigest` dạng 64 ký tự
+hex chữ thường. Khi thành công trả `periodId`, `businessDate`, `closedAt` UTC,
+`lineCount` và `matchedVnd` dạng chuỗi số nguyên để giữ chính xác trên Web.
+Lỗi dữ liệu là 400, từ chối truy cập là 403, xung đột nội dung là 409.
+Khi không xác minh được biên nhận, trả 503 và giữ trạng thái cần tra cứu.
+Chưa tích hợp bộ lọc HTTPS và issuer trong lần chạy chung.
 
 ### Kỳ đối soát COD theo DEC-19
 
