@@ -14,6 +14,7 @@ import com.elogistic.backend.pricing.api.PilotQuoteFailure;
 import com.elogistic.backend.pricing.internal.infrastructure.JdbcCounterQuotes;
 import com.elogistic.backend.pricing.internal.infrastructure.JdbcCounterQuoteReads;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronization;
 import com.elogistic.backend.orders.api.CounterBookingReads.*;
 import com.elogistic.backend.orders.api.CounterStationInputs.*;
 import com.elogistic.backend.orders.api.ShippingDrafts.*;
@@ -26,6 +27,8 @@ import com.elogistic.backend.testsupport.ReviewedMigrationBaseline;
 import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.dao.DataAccessException;
@@ -145,6 +148,55 @@ final class CounterBookingPostgresCases {
         return new JdbcCounterBookings(db.getDataSource(), "TEST", signer, quotes, new CounterBookingFreight(obligations));
     }
 
+    private CounterBookings.Receipt concurrentReplay(CounterBookings orders, CounterBookings.Access current,
+                                                      CounterBookings.Command command, Runnable beforeCommit) {
+        var pid = new CompletableFuture<Integer>();
+        var replay = new AtomicReference<Future<CounterBookings.Receipt>>();
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var first = transaction.execute(status -> {
+                var receipt = orders.book(current, command, randomUUID());
+                beforeCommit.run();
+                int owner = db.queryForObject("SELECT pg_backend_pid()", Integer.class);
+                replay.set(pool.submit(() -> transaction.execute(second -> {
+                    db.execute("SET LOCAL lock_timeout='8s'");
+                    pid.complete(db.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    return orders.book(current, command, randomUUID());
+                })));
+                try {
+                    int other = pid.get(5,TimeUnit.SECONDS);
+                    assertNotEquals(owner,other);
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+                    while (!Boolean.TRUE.equals(db.queryForObject(
+                            "SELECT ?=ANY(pg_blocking_pids(?))",Boolean.class,owner,other))) {
+                        if (replay.get().isDone()) fail("Unexpected early reply " + replay.get().get());
+                        assertTrue(System.nanoTime()<deadline,"Second Booking never waited on the original transaction");
+                        Thread.sleep(10);
+                    }
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+                return receipt;
+            });
+            assertEquals(first,replay.get().get(10,TimeUnit.SECONDS));
+            return first;
+        } catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    // This is the private TEST issuer's last check. No public Access is retained past its callback.
+    private void checkAtCommit(long revision) {
+        var source = db.getDataSource();
+        var holder = TransactionSynchronizationManager.getResource(source);
+        assertNotNull(holder);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                assertSame(holder, TransactionSynchronizationManager.getResource(source));
+                signer.verify(input(revision), lockCurrent(revision));
+            }
+        });
+    }
+
     private void verifyBooking() {
         var orderReader = new JdbcCounterBookingReads(db.getDataSource(),"TEST",signer);
         var quoteReader = new JdbcCounterQuoteReads(db.getDataSource(),"TEST");
@@ -196,11 +248,10 @@ final class CounterBookingPostgresCases {
         }));
         assertNull(db.queryForObject("SELECT consumed_by FROM pricing.pilot_quote WHERE id=?",UUID.class,id));
         assertEquals(0,db.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE quote_id=?",Integer.class,id));
-        var receipt = transaction.execute(status -> {
-            var result = orders.book(current,command,randomUUID());
+        var receipt = concurrentReplay(orders,current,command,() -> {
+            checkAtCommit(2);
             assertThrows(IllegalStateException.class,()->orderReader.confirmed(read,scope));
             assertThrows(IllegalStateException.class,()->quoteReader.consumed(price,id));
-            return result;
         });
         assertNotNull(receipt);
         var shipment = receipt.shipment();
@@ -251,6 +302,15 @@ final class CounterBookingPostgresCases {
         assertEquals(1,record(1,key,digest));
         assertEquals(1,record(1,key,digest));
         denied("23505",()->record(1,key,bytes()));
+        verify(1);
+        var changedBeforeCommit = randomUUID();
+        denied("42501", () -> transaction.executeWithoutResult(status -> {
+            checkAtCommit(1);
+            quotes.issue(admission(1),changedBeforeCommit);
+            assertEquals(2,record(2,randomUUID(),bytes()));
+        }));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM pricing.pilot_quote WHERE operation_key=?",
+                Integer.class,changedBeforeCommit));
         verify(1);
         var key1 = randomUUID();
         var superseded = quote(1,key1);
