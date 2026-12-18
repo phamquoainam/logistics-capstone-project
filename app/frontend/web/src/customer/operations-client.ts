@@ -1,5 +1,5 @@
 import { handbackPage, handbackDetail } from './station-handback';
-import type { HandbackCursor, HandbackSummary, HandbackDetail, HandbackScan } from './station-handback';
+import type { HandbackCursor, HandbackSummary, HandbackDetail, HandbackScan, HandbackConfirmation } from './station-handback';
 import { parseHandlingReport, parseCaseInbox, parseCaseDetail, parseCaseHistory, parseCaseResult, validCaseCommand } from './linehaul-incident-handling';
 import type { CaseCommand } from './linehaul-incident-handling';
 import { parseIncidentInbox, parseIncidentReport } from './linehaul-incidents';
@@ -140,6 +140,23 @@ export const operationsClient = {
     const scan = await session.handbackScan(input, action);
     if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
     return scan;
+  },
+  prepareHandbackConfirmation: (code: string, detail: HandbackDetail, consent: boolean): HandbackConfirmation => {
+    const operator = session.getSnapshot().subject?.accountId;
+    const station = sites.get(code);
+    if (!operator || !station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const scanIds = detail.parcels.map(item => item.scan);
+    if (!consent || detail.summary.count !== scanIds.length || !scanIds.every(assignmentUuid))
+      throw new CustomerApiError('VALIDATION_FAILED');
+    return Object.freeze({ operator, station, key: crypto.randomUUID(), stationVersion: detail.stationVersion,
+      confirmation: detail.summary.confirmation, shipment: detail.summary.shipment,
+      scanIds: Object.freeze(scanIds), confirmed: true });
+  },
+  handbackConfirmation: async (code: string, input: HandbackConfirmation, action: 'confirm' | 'recovery') => {
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const receipt = await session.handbackConfirmation(input, action);
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    return receipt;
   },
   listHandbacks: (code: string, cursor?: HandbackCursor) => {
     const site = sites.get(code);

@@ -13,6 +13,21 @@ public interface StationHandbackInbox {
     UUID scan(OpsAccess actor, UUID station, ScanLookup lookup);
     UUID recoverScan(OpsAccess actor, UUID station, ScanLookup lookup);
 
+    StationReceipt confirm(OpsAccess actor, UUID station, ConfirmationLookup lookup);
+    StationReceipt recoverConfirmation(OpsAccess actor, UUID station, ConfirmationLookup lookup);
+
+    record ConfirmationLookup(long stationVersion, UUID confirmation, UUID shipment, UUID key,
+                              List<UUID> scanIds, boolean confirmed) {
+        public ConfirmationLookup { scanIds = List.copyOf(scanIds); }
+        @Override public String toString() { return "HandbackConfirmation[redacted]"; }
+    }
+    record StationReceipt(UUID receipt, int count) {
+        public StationReceipt {
+            if (receipt == null || receipt.equals(new UUID(0, 0)) || count < 1)
+                throw new IllegalStateException("HANDBACK_EVIDENCE_REQUIRED");
+        }
+    }
+
     record ScanLookup(long stationVersion, UUID confirmation, UUID shipment, UUID parcel, UUID key, String label) {
         @Override public String toString() { return "StationScanLookup[redacted]"; }
     }

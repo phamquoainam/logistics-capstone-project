@@ -4,6 +4,8 @@ import com.elogistic.backend.dispatch.api.DeliveryAssignments;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
 import com.elogistic.backend.dispatch.api.StationHandbackInbox;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackCommands;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackRecovery;
+import com.elogistic.backend.dispatch.api.StationHandbackInbox.StationReceipt;
 import com.elogistic.backend.orders.api.FailedDeliveryReads;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackQueue;
@@ -32,10 +34,22 @@ public class StationHandbackConfiguration {
         var queue = new JdbcStationHandbackQueue(source, () -> current(environment), orders);
         if (!(orders instanceof FailedDeliveryReads attempts)) return queue.bind(issuer);
         var commands = new JdbcStationHandbackCommands(source, () -> current(environment), orders, attempts);
-        return queue.bind(issuer, (tx, actor, scope, station, input) -> commands.scanPending(tx, actor, scope,
+        JdbcStationHandbackQueue.ScanWriter scan = (tx, actor, scope, station, input) -> commands.scanPending(tx, actor, scope,
                 station, input.stationVersion(), input.confirmation(), input.key(),
                 new Binding(input.parcel(), input.shipment()), input.label(), assignments.getObject(),
-                releases.getObject()).id());
+                releases.getObject()).id();
+        if (!(orders instanceof HandbackRequestReads.StationHistory history)) return queue.bind(issuer, scan);
+        var reader = new JdbcStationHandbackRecovery(source, () -> current(environment));
+        return queue.bind(issuer, scan, (tx, actor, scope, station, input) -> {
+            var saved = commands.confirmPending(tx, actor, scope, station, input.stationVersion(),
+                    input.confirmation(), input.shipment(), input.key(), input.scanIds(), input.confirmed(),
+                    assignments.getObject(), releases.getObject());
+            return new StationReceipt(saved.id(), saved.items().size());
+        }, (tx, actor, scope, station, input) -> {
+            var saved = reader.lookupRecorded(tx, actor, scope, station, input.stationVersion(),
+                    input.confirmation(), input.key(), input.shipment(), input.scanIds(), history);
+            return new StationReceipt(saved.id(), saved.count());
+        });
     }
 
     static boolean current(Environment env) {

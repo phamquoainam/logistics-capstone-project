@@ -1216,6 +1216,7 @@ REQUIRED[BASE + 'workflow.internal.web.StationHandbackHttpTests'] = [
     'selectionBindsCurrentOpsAndExpiresAccessOnReturn',
     'detailWireExposesOnlyClerkProjectionAndNeverCaches',
     'scanRecoveryRequiresExactLocatorAndReturnsOnlyCommittedId',
+    'confirmationRequiresConsentAndRecoversOnlyTheOriginalMinimalReceipt',
     'lateRevocationAndMissingEvidenceNeverReturnSuccessfulEmptyPage',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [

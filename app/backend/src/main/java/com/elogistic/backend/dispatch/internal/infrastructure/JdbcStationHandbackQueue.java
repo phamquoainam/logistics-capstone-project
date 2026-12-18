@@ -36,7 +36,20 @@ public final class JdbcStationHandbackQueue {
         return bind(issuer, (tx, actor, scope, station, input) -> { throw unavailable(); });
     }
 
+    @FunctionalInterface
+    public interface FinalOperation {
+        StationReceipt apply(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station, ConfirmationLookup input);
+    }
+
     public StationHandbackInbox bind(Admission issuer, ScanWriter writer) {
+        FinalOperation disabled = (tx, actor, scope, station, input) -> { throw unavailable(); };
+        return bind(issuer, writer, disabled, disabled);
+    }
+
+    public StationHandbackInbox bind(Admission issuer, ScanWriter writer,
+                                     FinalOperation confirm, FinalOperation recovery) {
+        Objects.requireNonNull(confirm);
+        Objects.requireNonNull(recovery);
         Objects.requireNonNull(issuer);
         Objects.requireNonNull(writer);
         return new StationHandbackInbox() {
@@ -51,6 +64,13 @@ public final class JdbcStationHandbackQueue {
                 return issuer.receive(actor, station, (tx, scope) -> recoverPendingScan(tx, actor, scope,
                         station, lookup.stationVersion(), lookup.confirmation(),
                         new Binding(lookup.parcel(), lookup.shipment()), lookup.key(), lookup.label()));
+            }
+            public StationReceipt confirm(OpsAccess actor, UUID station, ConfirmationLookup lookup) {
+                return issuer.receive(actor, station, (tx, scope) -> confirm.apply(tx, actor, scope, station, lookup));
+            }
+            public StationReceipt recoverConfirmation(OpsAccess actor, UUID station, ConfirmationLookup lookup) {
+                if (!lookup.confirmed()) throw unavailable();
+                return issuer.receive(actor, station, (tx, scope) -> recovery.apply(tx, actor, scope, station, lookup));
             }
             public Detail detail(OpsAccess actor, UUID station, UUID confirmation) {
                 return issuer.receive(actor, station, (tx, scope) -> JdbcStationHandbackQueue.this

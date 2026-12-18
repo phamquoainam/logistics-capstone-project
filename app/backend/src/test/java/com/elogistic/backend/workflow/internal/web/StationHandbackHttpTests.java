@@ -182,4 +182,47 @@ class StationHandbackHttpTests {
         var failure = assertThrows(CustomerProfileHttp.HttpProblem.class, call::run);
         assertEquals(400, failure.status);
     }
+
+    @Test void confirmationRequiresConsentAndRecoversOnlyTheOriginalMinimalReceipt() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(http).setControllerAdvice(new OnboardingHttpErrors()).build();
+        var key = UUID.randomUUID();
+        var shipment = UUID.randomUUID();
+        var incoming = List.of(UUID.randomUUID(), UUID.randomUUID());
+        var locator = new ConfirmationLookup(4, confirmation, shipment, key, incoming, true);
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var body = json.writeValueAsString(Map.of("operation", "CONFIRM", "confirmation", confirmation,
+                "stationVersion", 4, "shipment", shipment, "scanIds", incoming, "confirmed", true));
+        var receipt = new StationReceipt(UUID.randomUUID(), 2);
+        for (String route : List.of("/confirm", "/recovery")) {
+            for (var invalid : List.of(body.replace("true", "false"), body.replace("true", "1"),
+                    body.replace(incoming.getLast().toString(), incoming.getFirst().toString()),
+                    body.replace("CONFIRM", "SCAN"), body.replace("{", "{\"clerk\":1,"), body + "{}")) {
+                assertEquals(400, mvc.perform(post(path + route).secure(true).contentType("application/json")
+                        .header("Idempotency-Key", key).content(invalid)).andReturn().getResponse().getStatus());
+            }
+        }
+        assertEquals(400, mvc.perform(post(path + "/scans").secure(true).contentType("application/json")
+                .header("Idempotency-Key", key).content(body)).andReturn().getResponse().getStatus());
+        verifyNoInteractions(inbox);
+        when(inbox.confirm(any(), eq(site), eq(locator))).thenReturn(receipt);
+        when(inbox.recoverConfirmation(any(), eq(site), eq(locator))).thenReturn(receipt);
+        for (String route : List.of("/confirm", "/recovery")) {
+            var response = mvc.perform(post(path + route).secure(true).contentType("application/json")
+                    .header("Idempotency-Key", key).content(body)).andReturn().getResponse();
+            assertEquals(200, response.getStatus());
+            assertEquals("no-store", response.getHeader("Cache-Control"));
+            var result = json.readTree(response.getContentAsString());
+            assertEquals(Set.of("receipt", "count"), result.propertyNames());
+            assertEquals(receipt.receipt().toString(), result.get("receipt").asString());
+            assertEquals(2, result.get("count").asInt());
+        }
+        ops.revoke = true;
+        var expired = mvc.perform(post(path + "/recovery").secure(true).contentType("application/json")
+                .header("Idempotency-Key", key).content(body)).andReturn().getResponse();
+        assertEquals(401, expired.getStatus());
+        assertFalse(expired.getContentAsString().contains(receipt.receipt().toString()));
+        verify(inbox).confirm(any(), eq(site), eq(locator));
+        verify(inbox, times(2)).recoverConfirmation(any(), eq(site), eq(locator));
+        verifyNoMoreInteractions(inbox);
+    }
 }

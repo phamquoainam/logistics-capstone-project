@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CustomerApiError } from './client';
 import { operationsClient } from './operations-client';
 import { useLinehaulSites } from './useLinehaulSites';
-import type { HandbackCursor, HandbackDetail, HandbackPage, HandbackScan, HandbackSummary } from './station-handback';
+import type { HandbackCursor, HandbackDetail, HandbackPage, HandbackScan, HandbackConfirmation, HandbackReceipt, HandbackSummary } from './station-handback';
 import './station-inventory.css';
 import './station-manifest.css';
 import './station-transfers.css';
@@ -25,7 +25,14 @@ export default function StationHandbacks() {
   const [scanError, setScanError] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
-  const locked = busy || scanning || !!uncertain;
+  const [consent, setConsent] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState<HandbackConfirmation>();
+  const [receipt, setReceipt] = useState<HandbackReceipt>();
+  const finalRequest = useRef(false);
+  const notice = useRef<HTMLDivElement>(null);
+  const locked = busy || scanning || !!uncertain || confirming || !!pending;
+  useEffect(() => { if (receipt) notice.current?.focus(); }, [receipt]);
   const generation = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const selected = useRef<HTMLButtonElement | null>(null);
@@ -53,6 +60,8 @@ export default function StationHandbacks() {
   );
 
   function fail(reason: unknown, deniedSite: string) {
+    setConsent(false);
+    setReceipt(undefined);
     setPage(undefined);
     setDetail(undefined);
     setTrail([undefined]);
@@ -70,6 +79,8 @@ export default function StationHandbacks() {
   async function load(code: string, history: Trail = [undefined]) {
     const current = ++generation.current;
     setBusy(true);
+    setConsent(false);
+    setReceipt(undefined);
     setPage(undefined);
     setDetail(undefined);
     setError('');
@@ -89,6 +100,8 @@ export default function StationHandbacks() {
     if (!page || locked) return;
     setScanError('');
     const current = ++generation.current;
+    setConsent(false);
+    setReceipt(undefined);
     selected.current = source;
     setBusy(true);
     setDetail(undefined);
@@ -145,6 +158,39 @@ export default function StationHandbacks() {
     }
   }
 
+  async function confirmReceipt() {
+    if (!detail || finalRequest.current || busy || scanning || uncertain || (!pending && !consent)) return;
+    const current = ++generation.current;
+    finalRequest.current = true;
+    setConfirming(true);
+    setScanError('');
+    let command = pending;
+    try {
+      command ??= operationsClient.prepareHandbackConfirmation(site, detail, consent);
+      const result = await operationsClient.handbackConfirmation(site, command, pending ? 'recovery' : 'confirm');
+      if (current !== generation.current) return;
+      setPending(undefined);
+      setConsent(false);
+      setDetail(undefined);
+      setPage(undefined);
+      setTrail([undefined]);
+      setReceipt(result);
+    } catch (reason) {
+      if (current !== generation.current) return;
+      if (!command || (reason instanceof CustomerApiError && (reason.status === 401 || reason.status === 403
+        || reason.code === 'SESSION_INVALID' || reason.code === 'AUTHORITY_REQUIRED'))) {
+        setPending(undefined);
+        fail(reason, site);
+      } else {
+        setPending(command);
+        setScanError('Chưa xác minh được kết quả nhận hàng. Chỉ tra lại biên nhận, không gửi lại xác nhận.');
+      }
+    } finally {
+      finalRequest.current = false;
+      if (current === generation.current) setConfirming(false);
+    }
+  }
+
   const scanned = detail?.parcels.filter(p => p.scan !== null).length;
   const next = page?.next;
   return <section className="si-page sm-page st-page hb-page" aria-labelledby="handback-title">
@@ -165,6 +211,11 @@ export default function StationHandbacks() {
     </div>
     {busy && <p role="status">Đang kiểm tra dữ liệu trả kiện…</p>}
     {error && <p role="alert">{error}</p>}
+    {receipt && <div className="hb-receipt" tabIndex={-1} ref={notice} role="status">
+      <strong>Trạm {site} đã nhận đủ {receipt.count} kiện.</strong>
+      <p>Mã biên nhận <code>{receipt.receipt}</code></p>
+      <button onClick={() => void load(site)}>Xem các lô còn chờ</button>
+    </div>}
     {!busy && !error && !sites.length && <p role="status">Chưa có trạm nhận nào trong phạm vi của bạn.</p>}
     {page && <>
       <div className="si-results"><h2>Chờ nhận tại {site}</h2><span>{page.items.length} hồ sơ trên trang</span></div>
@@ -189,7 +240,7 @@ export default function StationHandbacks() {
       <div className="si-results"><h2 id="handback-detail" ref={heading} tabIndex={-1}>Kiện trong lô</h2>
         <button disabled={locked} onClick={() => { setDetail(undefined); selected.current?.focus(); }}>Đóng chi tiết</button></div>
       <p>Mã lô <code>{detail.summary.shipment}</code></p>
-      <p role="status">Bạn đã quét {scanned}/{detail.summary.count} kiện. Lô vẫn do nhân viên giao hàng giữ đến khi trạm xác nhận nhận đủ.</p>
+      <p role="status">Bạn đã quét {scanned}/{detail.summary.count} kiện. {!pending && !confirming && 'Lô vẫn do nhân viên giao hàng giữ đến khi trạm xác nhận nhận đủ.'}</p>
       {scanned !== detail.summary.count && <form className="si-filters" aria-label="Quét kiện trả về"
         onSubmit={event => { event.preventDefault(); void recordScan(); }}>
         {!uncertain && <label>Mã vạch trên kiện
@@ -209,6 +260,16 @@ export default function StationHandbacks() {
           </tr>)}</tbody>
         </table>
       </div>
+      {scanned === detail.summary.count && <form className="hb-confirm" aria-label="Xác nhận nhận hàng tại trạm"
+        onSubmit={event => { event.preventDefault(); void confirmReceipt(); }}>
+        {!pending && <label><input type="checkbox" checked={consent} disabled={confirming} required
+          onChange={event => setConsent(event.target.checked)} />
+          Tôi đã đối chiếu và nhận đủ {detail.summary.count} kiện của lô này tại trạm {site}.
+        </label>}
+        <button type="submit" disabled={confirming || (!pending && !consent)}>
+          {confirming ? 'Đang kiểm tra biên nhận…' : pending ? 'Tra lại biên nhận trạm' : 'Xác nhận nhận đủ kiện'}
+        </button>
+      </form>}
     </section>}
   </section>;
 }

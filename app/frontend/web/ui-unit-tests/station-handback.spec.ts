@@ -9,6 +9,7 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   let calls = 0;
   const commands: string[] = [];
   let original = '';
+  let finalKey = '';
   const label = 'AP-P-' + id(5).replaceAll('-', '');
   // Intercepted UI fixture only. The integrated host has a separate acceptance run.
   const errors: string[] = [];
@@ -29,6 +30,19 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
         expect(headers['x-csrf-token']).toBe('synthetic-ops-csrf-token');
         expect(headers.authorization).toBe('Bearer ' + 'o'.repeat(128));
         expect(headers['if-match']).toBeUndefined();
+        if (req.postDataJSON().operation === 'CONFIRM') {
+          expect(req.postDataJSON()).toEqual({ operation: 'CONFIRM', stationVersion: 3, confirmation: id(2),
+            shipment: id(3), scanIds: [id(6), id(7)], confirmed: true });
+          if (operation === 'confirm') {
+            finalKey = headers['idempotency-key'];
+            expect(finalKey).toMatch(/^[a-f0-9-]{36}$/);
+            expect(finalKey).not.toBe(original);
+            return route.abort();
+          }
+          expect(operation).toBe('recovery');
+          expect(headers['idempotency-key']).toBe(finalKey);
+          return reply({ receipt: id(81), count: commands.length === 5 ? 1 : 2 });
+        }
         expect(req.postDataJSON()).toEqual({ operation: 'SCAN', stationVersion: 3, confirmation: id(2),
           shipment: id(3), parcel: id(5), label });
         if (operation === 'scans') {
@@ -99,6 +113,25 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain(label);
   await page.getByRole('button',{name:'Đóng chi tiết'}).click();
   await expect(view).toBeFocused();
+  await view.click();
+  const confirm = page.getByRole('button', {name:'Xác nhận nhận đủ kiện'});
+  await expect(confirm).toBeDisabled();
+  await page.getByRole('checkbox', {name:/Tôi đã đối chiếu/}).check();
+  await confirm.click();
+  const receipt = page.getByRole('button', {name:'Tra lại biên nhận trạm'});
+  await expect(receipt).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole('button', {name:'Đóng chi tiết'})).toBeDisabled();
+  await receipt.click();
+  await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+  await expect(page.getByText(id(81))).toHaveCount(0);
+  await receipt.click();
+  await expect(page.getByText(id(81))).toBeVisible();
+  await expect(view).toHaveCount(0);
+  expect(commands).toEqual(['scans','recovery','recovery','confirm','recovery','recovery']);
+  expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain(finalKey);
+  await page.getByRole('button', {name:'Xem các lô còn chờ'}).click();
+  await expect(view).toBeVisible();
   cacheSafe = false;
   await view.click();
   await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
@@ -131,6 +164,6 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   await view.click();
   await expect(page.getByRole('alert')).toContainText('không có quyền');
   await expect(view).toHaveCount(0);
-  expect(calls).toBe(12);
+  expect(calls).toBe(14);
   expect(errors).toEqual([]);
 });

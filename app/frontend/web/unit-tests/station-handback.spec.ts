@@ -97,7 +97,10 @@ test('clerk scan recovery is bound to the TEST actor and accepts only a private 
         expect(init?.method).toBe('POST');
         expect(init?.cache).toBe('no-store');
         expect(init?.headers).toMatchObject({ 'Idempotency-Key': input.key, 'X-CSRF-Token': 'synthetic-csrf-token' });
-        expect(JSON.parse(String(init?.body))).toEqual({ operation: 'SCAN', stationVersion: 5, confirmation: id(1),
+        if (path.endsWith('/confirm') || JSON.parse(String(init?.body)).operation === 'CONFIRM') {
+          expect(JSON.parse(String(init?.body))).toEqual({ operation: 'CONFIRM', stationVersion: 5,
+            confirmation: id(1), shipment: id(2), confirmed: true, scanIds: [id(11), id(12)] });
+        } else expect(JSON.parse(String(init?.body))).toEqual({ operation: 'SCAN', stationVersion: 5, confirmation: id(1),
           shipment: id(2), parcel: id(4), label: input.label });
       }
       const value = path.endsWith('/csrf') ? { csrfToken: 'synthetic-csrf-token' }
@@ -125,6 +128,25 @@ test('clerk scan recovery is bound to the TEST actor and accepts only a private 
       receipt = { scan: id(9) };
       await expect(client.handbackScan(input, action)).rejects.toThrow('RESPONSE_INVALID');
       expect(posts.slice(count)).toEqual(Array(3).fill('/api/v1/ops/sites/' + input.station + '/handbacks/' + action));
+    }
+    const original = { operator: id(7), station: id(8), stationVersion: 5, confirmation: id(1),
+      shipment: id(2), key: input.key, confirmed: true as const, scanIds: [id(11), id(12)] };
+    for (const action of ['confirm', 'recovery'] as const) {
+      const start = posts.length;
+      await expect(client.handbackConfirmation({ ...original, operator: id(8) }, action)).rejects.toThrow('AUTHORITY_REQUIRED');
+      if (environment === 'LOCAL') {
+        await expect(client.handbackConfirmation(original, action)).rejects.toThrow('AUTHORITY_REQUIRED');
+        expect(posts).toEqual([]);
+        continue;
+      }
+      for (const scanIds of [[], [id(11), id(11)], ['invalid']])
+        await expect(client.handbackConfirmation({ ...original, scanIds }, action)).rejects.toThrow('VALIDATION_FAILED');
+      policy = 'no-store';
+      receipt = { receipt: id(15), count: 2 };
+      expect(await client.handbackConfirmation(original, action)).toEqual(receipt);
+      for (receipt of [{receipt:id(15),count:1}, {receipt:id(15),count:2,movement:id(7)}])
+        await expect(client.handbackConfirmation(original, action)).rejects.toThrow('OUTCOME_UNKNOWN');
+      expect(posts.slice(start)).toEqual(Array(3).fill('/api/v1/ops/sites/' + input.station + '/handbacks/' + action));
     }
   }
 });

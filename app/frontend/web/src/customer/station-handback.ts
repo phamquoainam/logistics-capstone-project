@@ -73,3 +73,22 @@ export function scanReceipt(value: unknown): string {
   const { scan } = fields(value, ['scan']);
   return assignmentUuid(scan) ? scan : invalid();
 }
+
+export type HandbackConfirmation = Readonly<Omit<HandbackScan, 'label' | 'parcel'> & {
+  scanIds: readonly string[]; confirmed: true;
+}>;
+export type HandbackReceipt = { receipt: string; count: number };
+
+export function confirmationBody(input: HandbackConfirmation) {
+  const { stationVersion, confirmation, shipment, scanIds, confirmed } = input;
+  if (!positive(stationVersion) || confirmed !== true || !Array.isArray(scanIds) || !scanIds.length
+    || ![input.operator, input.station, input.key, confirmation, shipment, ...scanIds].every(assignmentUuid)
+    || new Set(scanIds).size !== scanIds.length) throw new CustomerApiError('VALIDATION_FAILED');
+  return { operation: 'CONFIRM', stationVersion, confirmation, shipment, scanIds, confirmed };
+}
+
+export function stationReceipt(raw: unknown, expected: number): HandbackReceipt {
+  const { receipt, count } = fields(raw, ['receipt', 'count']);
+  if (!assignmentUuid(receipt) || !positive(count) || count !== expected) return invalid();
+  return { receipt, count };
+}

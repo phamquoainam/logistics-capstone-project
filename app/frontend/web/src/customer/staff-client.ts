@@ -1,5 +1,5 @@
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
-import { scanBody, scanReceipt, type HandbackScan } from './station-handback';
+import { scanBody, scanReceipt, confirmationBody, stationReceipt, type HandbackScan, type HandbackConfirmation } from './station-handback';
 import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
 import type { ClaimEvidence } from './claim-evidence';
 import { claimDetail, claimPage } from './claim-intake-data';
@@ -160,6 +160,17 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (action !== 'scans' && action !== 'recovery') throw new CustomerApiError('VALIDATION_FAILED');
       const body = scanBody(input);
       const result = await authorized('ops/sites/' + input.station + '/handbacks/' + action, scanReceipt,
+        'POST', body, input.key, undefined, false, true, operator);
+      requireOperator(operator);
+      return result;
+    }),
+    handbackConfirmation: (input: HandbackConfirmation, action: 'confirm' | 'recovery') => operationsLock(async operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST' || operator.accountId !== input.operator)
+        throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (action !== 'confirm' && action !== 'recovery') throw new CustomerApiError('VALIDATION_FAILED');
+      const body = confirmationBody(input);
+      const result = await authorized('ops/sites/' + input.station + '/handbacks/' + action,
+        value => stationReceipt(value, body.scanIds.length),
         'POST', body, input.key, undefined, false, true, operator);
       requireOperator(operator);
       return result;

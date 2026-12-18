@@ -96,7 +96,7 @@ final class JdbcStationHandbackJournal {
         });
     }
 
-    enum QueueRead { PAGE, DETAIL, FOR_CONFIRM }
+    enum QueueRead { PAGE, DETAIL, FOR_CONFIRM, LOCATOR }
 
     /** Confirmation consumes the pending row. The command journal retains its recorded receipt instead. */
     <T> T queue(Object resource, OpsAccess actor, StationReceivingScope scope, UUID station, QueueRead mode,
@@ -109,10 +109,15 @@ final class JdbcStationHandbackJournal {
             verify(tx);
             actor.requireCurrent(holder);
             var request = new Request(tx, actor.accountId(), actor.sessionId(), actor.securityVersion(),
-                    actor.requestId(), station, mode == QueueRead.PAGE ? "STATION_PENDING" : "STATION_DETAIL",
+                    actor.requestId(), station, switch (mode) {
+                        case PAGE -> "STATION_PENDING";
+                        case DETAIL, FOR_CONFIRM -> "STATION_DETAIL";
+                        case LOCATOR -> "STATION_LOCATOR";
+                    },
                     JSON.writeValueAsString(input));
             var snapshot = read(request);
-            exact(snapshot, "stationVersion", "items", "next");
+            if (mode == QueueRead.LOCATOR) exact(snapshot, "stationVersion", "request", "requestVersion");
+            else exact(snapshot, "stationVersion", "items", "next");
             var stationVersion = version(snapshot.get("stationVersion"));
             Runnable current = () -> {
                 verify(tx);

@@ -11,6 +11,8 @@ import com.elogistic.backend.workflow.internal.LinehaulHandoverWorkflow;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -23,7 +25,7 @@ import org.springframework.web.bind.annotation.*;
 import static com.elogistic.backend.workflow.internal.web.CustomerProfileHttp.problem;
 import static com.elogistic.backend.workflow.internal.web.StationSortingHttp.*;
 
-/** BC-077. Station queue, clerk scans and read-only recovery behind the Operations browser guard. */
+/** BC-077. Station queue, clerk scans, confirmation and read-only recovery behind the Operations browser guard. */
 @RestController
 @Profile("customer & identity & postgres & test & !production & !prod & !demo & !migration")
 @ConditionalOnProperty(name = "shipping.pilot.station-handback-enabled", havingValue = "true")
@@ -63,31 +65,53 @@ public final class StationHandbackHttp {
         });
     }
 
+    private enum Action { SCAN, CONFIRM, RECOVER }
+
     @PostMapping("/recovery")
-    public ResponseEntity<Map<String, UUID>> recover(@PathVariable String siteId,
-            HttpServletRequest request) {
-        return scanRequest(siteId, request, true);
+    public ResponseEntity<?> recover(@PathVariable String siteId, HttpServletRequest request) {
+        return command(siteId, request, Action.RECOVER);
     }
 
     @PostMapping("/scans")
-    public ResponseEntity<Map<String, UUID>> scan(@PathVariable String siteId, HttpServletRequest request) {
-        return scanRequest(siteId, request, false);
+    public ResponseEntity<?> scan(@PathVariable String siteId, HttpServletRequest request) {
+        return command(siteId, request, Action.SCAN);
     }
 
-    private ResponseEntity<Map<String, UUID>> scanRequest(String siteId, HttpServletRequest request, boolean recovery) {
+    @PostMapping("/confirm")
+    public ResponseEntity<?> confirm(@PathVariable String siteId, HttpServletRequest request) {
+        return command(siteId, request, Action.CONFIRM);
+    }
+
+    private ResponseEntity<?> command(String siteId, HttpServletRequest request, Action action) {
         return admitted(actor -> {
             var key = uuid(single(request, "Idempotency-Key"));
+            var station = uuid(siteId);
             try {
-                var input = body(request, Set.of("operation", "stationVersion", "confirmation", "shipment",
-                        "parcel", "label"), 1024);
-                var label = text(input.get("label"));
-                if (!"SCAN".equals(text(input.get("operation"))) || !label.matches("AP-P-[0-9a-f]{32}"))
+                var parsed = strictObject(request, action == Action.SCAN ? 1024 : 65536, Set.of());
+                var input = parsed.input();
+                var operation = text(input.get("operation"));
+                var version = number(input.get("stationVersion"));
+                var confirmation = uuid(text(input.get("confirmation")));
+                var shipment = uuid(text(input.get("shipment")));
+                if (action != Action.CONFIRM && "SCAN".equals(operation)) {
+                    fields(input, Set.of("operation", "stationVersion", "confirmation", "shipment", "parcel", "label"));
+                    var label = text(input.get("label"));
+                    if (parsed.bytes() > 1024 || !label.matches("AP-P-[0-9a-f]{32}")) throw problem(400, "VALIDATION_FAILED");
+                    var lookup = new ScanLookup(version, confirmation, shipment, uuid(text(input.get("parcel"))), key, label);
+                    var scan = action == Action.RECOVER ? inbox.recoverScan(actor, station, lookup)
+                            : inbox.scan(actor, station, lookup);
+                    return Map.of("scan", scan);
+                }
+                fields(input, Set.of("operation", "stationVersion", "confirmation", "shipment", "scanIds", "confirmed"));
+                var ids = input.get("scanIds");
+                if (action == Action.SCAN || !"CONFIRM".equals(operation) || !ids.isArray() || ids.isEmpty()
+                        || !input.get("confirmed").isBoolean() || !input.get("confirmed").asBoolean())
                     throw problem(400, "VALIDATION_FAILED");
-                var lookup = new ScanLookup(number(input.get("stationVersion")), uuid(text(input.get("confirmation"))),
-                        uuid(text(input.get("shipment"))), uuid(text(input.get("parcel"))), key, label);
-                var station = uuid(siteId);
-                var scan = recovery ? inbox.recoverScan(actor, station, lookup) : inbox.scan(actor, station, lookup);
-                return Map.of("scan", scan);
+                var scans = new LinkedHashSet<UUID>();
+                for (var id : ids) if (!scans.add(uuid(text(id)))) throw problem(400, "VALIDATION_FAILED");
+                var lookup = new ConfirmationLookup(version, confirmation, shipment, key, List.copyOf(scans), true);
+                return action == Action.RECOVER ? inbox.recoverConfirmation(actor, station, lookup)
+                        : inbox.confirm(actor, station, lookup);
             } catch (IOException unreadable) {
                 throw problem(400, "VALIDATION_FAILED");
             }

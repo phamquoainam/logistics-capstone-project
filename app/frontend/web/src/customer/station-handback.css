@@ -25,3 +25,13 @@
   .hb-page .si-table button { width:100%; padding:.4rem; }
   .hb-page :is(button, select) { min-height:44px; }
 }
+
+.hb-page .hb-confirm, .hb-page .hb-receipt {
+  display:flex; flex-wrap:wrap; align-items:center; gap:1rem; padding:1rem 0;
+}
+.hb-page .hb-confirm label {
+  display:flex; align-items:center; gap:.75rem; flex:1 1 20rem; min-height:44px; cursor:pointer;
+}
+.hb-page .hb-confirm input { width:1.25rem; height:1.25rem; flex:none; accent-color:var(--iw-navy); }
+.hb-page .hb-receipt code { overflow-wrap:anywhere; }
+.hb-page .hb-receipt p { margin:0; min-width:0; }

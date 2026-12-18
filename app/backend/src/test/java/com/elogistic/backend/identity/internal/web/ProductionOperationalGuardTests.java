@@ -111,7 +111,8 @@ final class ProductionOperationalGuardTests {
                     guard.doFilter(f.request(route[0], route[1]), response, chain);
                     boolean accepted = enabled && mode.equals("TEST")
                             && (route[0].equals("GET") && (route[1].equals(path) || route[1].equals(path + "/" + TRIP))
-                                || route[0].equals("POST") && (route[1].equals(path + "/recovery") || route[1].equals(path + "/scans")));
+                                || route[0].equals("POST") && (route[1].equals(path + "/recovery") || route[1].equals(path + "/scans")
+                                        || route[1].equals(path + "/confirm")));
                     assertEquals(accepted, chain.getRequest() != null, Arrays.toString(route));
                     assertEquals(accepted ? 200 : 403, response.getStatus());
                     assertEquals("no-store", response.getHeader("Cache-Control"));

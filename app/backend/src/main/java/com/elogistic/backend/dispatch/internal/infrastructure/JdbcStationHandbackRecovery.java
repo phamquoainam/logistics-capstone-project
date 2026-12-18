@@ -12,6 +12,8 @@ import com.elogistic.backend.orders.api.HandbackRequestReads.StationHistory;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import javax.sql.DataSource;
@@ -27,6 +29,26 @@ public final class JdbcStationHandbackRecovery {
     /** A read-only acknowledgement. Never use it as Courier proof or as input for a new confirmation. */
     public record Acknowledged(UUID id, UUID movementId, Instant confirmedAt, int count) {
         @Override public String toString() { return "StationHandbackAcknowledged[redacted]"; }
+    }
+
+    /** Post-queue recovery without exposing the Orders revision to the browser. */
+    public Acknowledged lookupRecorded(Object resource, OpsAccess actor, StationReceivingScope scope,
+            UUID station, long stationVersion, UUID confirmation, UUID key, UUID shipment,
+            List<UUID> scanIds, StationHistory orders) {
+        var selected = List.copyOf(scanIds);
+        var input = Map.<String, Object>of("key", key, "stationVersion", stationVersion,
+                "confirmation", confirmation, "shipment", shipment, "confirmed", true,
+                "scanIds", selected.stream().map(UUID::toString).sorted().toList());
+        return journal.queue(resource, actor, scope, station, JdbcStationHandbackJournal.QueueRead.LOCATOR,
+                input, (snapshot, current) -> {
+            current.run();
+            if (JdbcStationHandbackJournal.version(snapshot.get("stationVersion")) != stationVersion)
+                throw new IllegalStateException("HANDBACK_EVIDENCE_REQUIRED");
+            var revision = new Revision(JdbcStationHandbackJournal.uuid(snapshot, "request"),
+                    JdbcStationHandbackJournal.version(snapshot.get("requestVersion")));
+            var target = new Target(station, stationVersion, actor.accountId(), revision, confirmation);
+            return lookup(resource, actor, scope, target, key, shipment, selected, orders);
+        });
     }
 
     /** A fresh Identity transaction. The caller retains only the original command locator. */

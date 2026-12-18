@@ -70,7 +70,7 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
                 }
                 boolean inbox = "TEST".equals(environment)
                         && (request.getMethod().equals("GET") && path.matches(SITE_PATH + "/handbacks(?:/" + PATH_UUID + ")?")
-                            || request.getMethod().equals("POST") && path.matches(SITE_PATH + "/handbacks/(?:scans|recovery)"))
+                            || request.getMethod().equals("POST") && path.matches(SITE_PATH + "/handbacks/(?:scans|confirm|recovery)"))
                         && handbackReads.getAsBoolean();
                 if(!inbox && !operationsOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
                 staff.execute(encoded,requestId,OperationalStaffAdmission.Context::actor);

@@ -416,6 +416,27 @@ public final class StationHandbackCommandPostgresCases {
         assertEquals(expected.movementId(), saved.movementId());
         assertEquals(expected.confirmedAt(), saved.confirmedAt());
         assertEquals(ids.size(), saved.count());
+        assertEquals(Boolean.FALSE, jdbc.queryForObject("""
+                SELECT has_function_privilege(current_user,
+                    'dispatch.handback_before_station_locator(uuid,uuid,bigint,text,uuid,text,jsonb)','EXECUTE')
+                """, Boolean.class));
+        class Lookup {
+            Object recorded(long version, UUID confirmation, UUID operation, UUID load, List<UUID> scans) {
+                return calls.execute((tx, actor, scope) -> reader.lookupRecorded(tx, actor, scope,
+                        target.station(), version, confirmation, operation, load, scans, orders));
+            }
+        }
+        var locator = new Lookup();
+        long version = target.stationVersion();
+        var confirmation = target.confirmationId();
+        assertEquals(saved, locator.recorded(version, confirmation, key, shipment, ids.reversed()));
+        assertThrows(DataAccessException.class, () -> locator.recorded(version + 1, confirmation, key, shipment, ids));
+        assertThrows(DataAccessException.class, () -> locator.recorded(version, UUID.randomUUID(), key, shipment, ids));
+        assertThrows(DataAccessException.class, () -> locator.recorded(version, confirmation, UUID.randomUUID(), shipment, ids));
+        assertThrows(DataAccessException.class, () -> locator.recorded(version, confirmation, key, UUID.randomUUID(), ids));
+        assertThrows(DataAccessException.class, () -> locator.recorded(version, confirmation, key, shipment, List.of(ids.getFirst())));
+        assertThrows(DataAccessException.class, () -> locator.recorded(version, confirmation, key, shipment,
+                List.of(ids.getFirst(), ids.getFirst())));
         assertThrows(DataAccessException.class, () -> calls.execute((tx, actor, scope) ->
                 reader.lookup(tx, actor, scope, target, UUID.randomUUID(), shipment, ids, orders)));
         assertThrows(DataAccessException.class, () -> calls.execute((tx, actor, scope) ->
