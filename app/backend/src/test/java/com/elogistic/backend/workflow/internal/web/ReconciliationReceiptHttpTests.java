@@ -8,6 +8,10 @@ import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import com.elogistic.backend.finance.api.CodReconciliationHistory;
+import com.elogistic.backend.finance.api.CodReconciliationHistory.*;
+import java.util.List;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -36,16 +40,19 @@ class ReconciliationReceiptHttpTests {
             .withProperty("shipping.pilot.environment", "TEST")
             .withProperty("customer.rollout", "SANDBOX")
             .withProperty("customer.security.origin",origin);
+    private final CodReconciliationHistory history = mock(CodReconciliationHistory.class);
     private boolean revoked;
 
     private ReconciliationReceiptHttp transport() {
-        return new ReconciliationReceiptHttp(() -> session, (current, org, work) -> {
+        return new ReconciliationReceiptHttp(() -> session, new ReconciliationReceiptHttp.ReadAdmission() {
+            public <T> T read(StaffRequestContext.Request current, UUID org, Function<CodReconciliationAccess,T> work) {
             assertSame(session, current);
             assertEquals(organization, org);
             var receipt = work.apply(access);
             if (revoked) throw new SecurityException("private");
             return receipt;
-        }, receipts, env);
+            }
+        }, receipts, history, env);
     }
 
     private MockHttpServletRequestBuilder request() {
@@ -104,5 +111,60 @@ class ReconciliationReceiptHttpTests {
         assertEquals("true",gate.havingValue());
         env.setProperty("identity.finance-charges.environment","OTHER");
         assertThrows(IllegalStateException.class,this::transport);
+    }
+    private MockHttpServletRequestBuilder page(String endpoint) {
+        return post(path.replace("/receipt","/"+endpoint)).secure(true).contentType("application/json")
+                .header("Origin",origin).header("X-CSRF-Token","test")
+                .header("Authorization","Bearer session-test")
+                .content("{\"businessDate\":\"2026-12-17\",\"limit\":1}");
+    }
+
+    private final Receipt summary = new Receipt(randomUUID(),day,Instant.parse("2026-12-18T00:00:00Z"),2,100);
+    private final Line waiting = new Line(randomUUID(),200,null,null,null,null,Outcome.COLLECTION_PENDING);
+    private final Line matched = new Line(randomUUID(),100,randomUUID(),100L,randomUUID(),100L,Outcome.MATCHED);
+
+    @Test void historyReturnsOnlyScopedRowsAndPreservesMissingAmounts() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(transport()).build();
+        var query = new Query(organization,day,Filter.ALL,null,1);
+        when(history.history(access,query)).thenReturn(new Page(organization,summary,List.of(waiting),true));
+        mvc.perform(page("history")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("""
+                    {"period":{"periodId":"%s","businessDate":"2026-12-17","closedAt":"2026-12-18T00:00:00Z",
+                    "lineCount":2,"matchedVnd":"100"},"lines":[{"shipmentId":"%s","expectedVnd":"200",
+                    "collectionId":null,"collectedVnd":null,"countReceiptId":null,"acceptedVnd":null,
+                    "outcome":"COLLECTION_PENDING"}],"nextShipment":"%s"}
+                    """.formatted(summary.period(),waiting.shipment(),waiting.shipment()),
+                        org.springframework.test.json.JsonCompareMode.STRICT));
+        verifyNoInteractions(receipts);
+    }
+
+    @Test void refusesForeignOrMatchedExceptionsStaleCursorAndRevocation() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(transport()).build();
+        var query = new Query(organization,day,Filter.EXCLUDED,null,1);
+        when(history.history(access,query))
+                .thenReturn(new Page(randomUUID(),summary,List.of(waiting),false))
+                .thenReturn(new Page(organization,summary,List.of(matched),false))
+                .thenReturn(new Page(organization,summary,List.of(),false));
+        for (int code : new int[]{503,503,200,403}) {
+            revoked = code == 403;
+            mvc.perform(page("exceptions")).andExpect(status().is(code))
+                    .andExpect(header().string("Cache-Control","no-store"));
+        }
+        var stale = new Query(organization,day,Filter.EXCLUDED,waiting.shipment(),1);
+        assertThrows(CodReconciliationReceipts.Unavailable.class, () ->
+                new Page(organization,summary,List.of(waiting),false).verify(stale));
+        assertThrows(CodReconciliationReceipts.Unavailable.class, () ->
+                new Line(randomUUID(),200,null,0L,null,null,Outcome.COLLECTION_PENDING));
+    }
+
+    @Test void blocksInvalidPageAndDisallowsSupplyingReceiptKeysToHistory() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(transport()).build();
+        for (String limit : new String[]{"0","51","1.5","null","\"1\""})
+            mvc.perform(page("history").content("{\"businessDate\":\"2026-12-17\",\"limit\":"+limit+"}"))
+                    .andExpect(status().isBadRequest());
+        mvc.perform(page("exceptions").queryParam("actor","x")).andExpect(status().isBadRequest());
+        mvc.perform(page("history").header("Idempotency-Key",key)).andExpect(status().isBadRequest());
+        mvc.perform(page("history").content(body)).andExpect(status().isBadRequest());
+        verifyNoInteractions(receipts,history);
     }
 }

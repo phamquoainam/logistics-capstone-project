@@ -113,6 +113,11 @@ final class CodReconciliationPostgresCases {
                 var read = new Reader();
                 assertThrows(CodReconciliationReceipts.Unavailable.class, () -> reader.lookup(read,request));
                 assertEquals(2, read.checks);
+                for (var filter : com.elogistic.backend.finance.api.CodReconciliationHistory.Filter.values()) {
+                    var query = new com.elogistic.backend.finance.api.CodReconciliationHistory.Query(
+                            request.organization(),request.day(),filter,null,10);
+                    assertThrows(CodReconciliationReceipts.Unavailable.class, () -> reader.history(new Reader(),query));
+                }
                 var revoked = new Reader();
                 revoked.revoke = true;
                 assertThrows(SecurityException.class, () -> reader.lookup(revoked, request));

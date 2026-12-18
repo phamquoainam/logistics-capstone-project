@@ -954,6 +954,9 @@ REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
     'blocksAmbiguousSelectorsAndCallerSuppliedAuthorityBeforeLookup',
     'discardsLateRevokedResultAndDistinguishesConflictFromUncertainty',
     'requiresExplicitOptInAndSandbox',
+    'historyReturnsOnlyScopedRowsAndPreservesMissingAmounts',
+    'refusesForeignOrMatchedExceptionsStaleCursorAndRevocation',
+    'blocksInvalidPageAndDisallowsSupplyingReceiptKeysToHistory',
 ]
 REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'authorityAndDependencyErrorsNeverReturnPrivateDetail',
