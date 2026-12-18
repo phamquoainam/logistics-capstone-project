@@ -113,6 +113,24 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 [Hoàng xác nhận tích hợp CUR-05 với OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7774549878) trên PR144 `86d3c3b2` và PR217 `2e5eea40`. PostgreSQL 18.6 cô lập, lô Business. Người cũ nhận 409 cho khóa chưa dùng, người khác nhận 404. Courier mới quét và xác nhận đủ hai kiện ở custody v1. Station nhận thiếu bị chặn, nhận đủ chuyển cả hai sang SITE v2. Phát lại giữ biên nhận, một sự kiện AT_STATION và hai sự kiện kiện hàng. Hết grant thử. Còn HTTPS, camera APK, Notice, Inventory và hậu kiểm trên bản tích hợp.
 
+### Kiểm tra Pickup khi Jest chưa có bộ nhớ đệm
+
+18/12 · [#144 143b87f29](https://github.com/phamquoainam/logistics-capstone-project/commit/143b87f29702667269e05d34f1fa72d0eec420c7)
+· [Hoàng đã ghép phần xử lý mất tiêu điểm vào #217](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7839123075).
+Cây Mobile trên `3814bc2fa` trùng bản đã kiểm `029d02f8b829550803f267b225212e778c5664c2`.
+Đây là thay đổi trong bộ kiểm thử. Không đổi bản ứng dụng hoặc driver.
+
+Trên Windows, chạy `npm test -- --no-cache --verbose --runTestsByPath __tests__/CourierPickup.test.tsx`
+tái hiện 80/81 trên bản sao #217. Ca Home đầu tiên mất 7.472 ms.
+Đo riêng ghi nhận lần đầu truy cập `ScrollView` mất 3.335 ms.
+Nạp thành phần này khi khởi tạo bộ kiểm. Giữ giới hạn 5 giây và toàn bộ
+kiểm tra render, chuyển tab, đọc đúng hai lần và ẩn địa chỉ khi đổi tài khoản.
+Chạy lại khi chưa có bộ nhớ đệm với cùng thay đổi đạt 81/81 trên bản sao #217
+và 90/90 trên #144. Ca Home lần lượt mất 603 ms và 1.113 ms.
+Toàn bộ Mobile #144 đạt 676/676, TypeScript và ESLint đạt.
+Đây là số đo Jest, không đo hiệu năng thiết bị. Còn chạy APK mới qua
+CameraX, mất tiêu điểm, đồng bộ và bàn giao cho cả Personal và Business.
+
 ### Ngăn thao tác cũ khi Android mất tiêu điểm
 
 18/12 · [PR144, 39b915e0e](https://github.com/phamquoainam/logistics-capstone-project/commit/39b915e0ee2cf945187894e1edd875e8dbae084d)
