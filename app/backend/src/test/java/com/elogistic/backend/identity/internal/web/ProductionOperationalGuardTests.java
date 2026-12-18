@@ -27,14 +27,51 @@ final class ProductionOperationalGuardTests {
         final UUID session=UUID.randomUUID();
         final ProductionOperationalGuard guard;
         Fixture(boolean available){
+            this(available,false,"TEST");
+        }
+        Fixture(boolean available,boolean counter,String environment){
             SecurityContextHolder.clearContext();
             var now=Instant.now();when(tokens.verify(TOKEN)).thenReturn(new CurrentSessionAdmission.Context(session,UUID.randomUUID(),1,now,now.plusSeconds(300)));
-            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available);
+            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,environment,()->available,counter);
         }
         MockHttpServletRequest request(String method,String path){
             var r=new MockHttpServletRequest(method,path);r.setSecure(true);r.setScheme("https");r.addHeader("Authorization","Bearer "+TOKEN);
             if(!method.equals("GET")){r.addHeader("Origin",ORIGIN);r.addHeader("X-CSRF-Token","synthetic-challenge");r.setCookies(new Cookie("__Host-argopost.ops.csrf","synthetic-cookie"));}
             return r;
+        }
+    }
+    @Test void counterRequiresExplicitTestAdmissionForExactlyEightPosts() throws Exception {
+        String base=BASE+"/counter/"+TRIP+"/";
+        assertThrows(IllegalArgumentException.class,()->new Fixture(true,true,"LOCAL"));
+        for(String action:List.of("revision","quote","booking","payment","labels","scans","acceptance","receipt")){
+            var f=new Fixture(true,true,"TEST");
+            var chain=new MockFilterChain();
+            f.guard.doFilter(f.request("POST",base+action),new MockHttpServletResponse(),chain);
+            assertNotNull(chain.getRequest());
+            verify(f.browser).verify("synthetic-cookie","synthetic-challenge",f.session,false);
+            assertThrows(IdentityCommandFailure.class,f.requests::current);
+            var off=new Fixture(true);
+            var out=new MockHttpServletResponse();
+            off.guard.doFilter(off.request("POST",base+action),out,new MockFilterChain());
+            assertEquals(403,out.getStatus());
+        }
+        var on=new Fixture(true,true,"TEST");
+        for(var req:List.of(on.request("GET",base+"labels"),on.request("POST",base+"refund"),
+                on.request("POST",base+"receipt/"),on.request("POST",base+"payment/confirm"))){
+            var out=new MockHttpServletResponse();
+            on.guard.doFilter(req,out,new MockFilterChain());
+            assertEquals(403,out.getStatus());
+        }
+        for(String missing:List.of("Origin","X-CSRF-Token","HTTPS")){
+            var req=on.request("POST",base+"payment");
+            if(missing.equals("HTTPS")){
+                req.setScheme("http");
+                req.setSecure(false);
+                assertFalse(req.isSecure());
+            }else req.removeHeader(missing);
+            var chain=new MockFilterChain();
+            on.guard.doFilter(req,new MockHttpServletResponse(),chain);
+            assertNull(chain.getRequest(),missing);
         }
     }
     @Test void acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext()throws Exception{
