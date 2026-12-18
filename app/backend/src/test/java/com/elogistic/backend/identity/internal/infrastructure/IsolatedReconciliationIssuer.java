@@ -1,5 +1,9 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.CodCaseAccess;
+import com.elogistic.backend.finance.api.CodCaseAccess.Binding;
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.Session;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.CodReconciliationAccess.Action;
 import com.elogistic.backend.finance.api.CodReconciliationAccess.Assignment;
@@ -109,16 +113,7 @@ public final class IsolatedReconciliationIssuer {
                             || !snapshot.permissions().contains(Permission.COD_RECONCILIATION_READ)
                             || action == Action.CLOSE && !snapshot.permissions().contains(Permission.COD_RECONCILIATION_CLOSE))
                         throw denied();
-                    var now = jdbc.queryForObject("""
-                            SELECT clock_timestamp() WHERE identity.workforce_realm('TEST')=?
-                              AND identity.local_staff_environment_matches('TEST')
-                            """, Timestamp.class, realm);
-                    if (now == null || now.toInstant().isBefore(snapshot.from())
-                            || !now.toInstant().isBefore(snapshot.until())) throw denied();
-                    if (participants != null) {
-                        for (var account : participants)
-                            if (!known(account) || people.get(actor).equals(people.get(account))) throw denied();
-                    }
+                    requireActive(actor, snapshot.from(), snapshot.until(), participants);
                 }
                 public Assignment requireCurrent(Object resource, UUID org) {
                     if (!live || owner != Thread.currentThread()) throw denied();
@@ -179,6 +174,148 @@ public final class IsolatedReconciliationIssuer {
             throw failure;
         } finally { if (!registered) lock.unlock(); }
     }
+
+    /** One independent, owner-provided TEST assignment per operation, never derived from READ or CLOSE.
+     * The roster is the complete set of other accounts on the locked Finance case, not request input. */
+    public record CaseDuty(UUID realm, CodCaseAccess.Assignment assignment, Instant from, Instant until,
+                           Set<UUID> counterparties) {
+        public CaseDuty {
+            if (!valid(realm) || assignment == null || from == null || until == null || !from.isBefore(until)
+                    || Instant.MIN.equals(from) || Instant.MAX.equals(until)
+                    || counterparties == null || counterparties.isEmpty()
+                    || counterparties.stream().anyMatch(id -> !valid(id))) throw denied();
+            counterparties = Set.copyOf(counterparties);
+        }
+        @Override public String toString() { return "CaseDuty[redacted]"; }
+    }
+
+    private CaseDuty caseDuty;
+    private boolean caseRevoked;
+
+    public void assignCase(CaseDuty selected) {
+        if (selected == null || !lock.tryLock()) throw denied();
+        try {
+            if (committing != 0 || caseDuty != null || !realm.equals(selected.realm())
+                    || !known(selected.assignment().actorId())) throw denied();
+            caseDuty = selected;
+        } finally { lock.unlock(); }
+    }
+
+    public void revokeCase(UUID id, long version) {
+        if (!lock.tryLock()) throw denied();
+        try {
+            if (committing != 0 || caseDuty == null || caseRevoked
+                    || !caseDuty.assignment().assignmentId().equals(id)
+                    || caseDuty.assignment().version() != version) throw denied();
+            caseRevoked = true;
+        } finally { lock.unlock(); }
+    }
+
+    /** The existing signed channel owns the session and its commit checks. No new HTTP or DB grants. */
+    public <T> T issueCase(Session session, Binding operation, Function<CodCaseAccess,T> work) throws Exception {
+        if (session == null || session.source() != source || operation == null || work == null) throw denied();
+        var scope = operation.scopeId();
+        return switch (operation.action()) {
+            case COD_CONTROL_RECORD, COD_DISCREPANCY_RESOLVE ->
+                session.reconcile(this, Action.READ, scope, read ->
+                    caseProof(operation, holder -> read.requireCurrent(holder, scope).actorId(), work));
+            case COD_CORRECTION_COURIER, COD_CORRECTION_CASHIER -> {
+                if (!scope.equals(session.station())) throw denied();
+                var read = operation.action() == CodCaseAccess.Action.COD_CORRECTION_COURIER
+                        ? RemittanceAccess.Action.COURIER_HISTORY : RemittanceAccess.Action.CASHIER_HISTORY;
+                yield session.execute(read, (actor, access) -> caseProof(operation, holder -> {
+                    read.requireScope(holder, access, actor, scope);
+                    return actor;
+                }, work));
+            }
+        };
+    }
+
+    private <T> T caseProof(Binding operation, Function<ConnectionHolder,UUID> admit,
+                            Function<CodCaseAccess,T> work) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
+                || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly() || !lock.tryLock()) throw denied();
+        boolean registered = false;
+        try {
+            var selected = caseDuty;
+            if (committing != 0 || selected == null || !selected.assignment().binding().equals(operation)) throw denied();
+            var actor = selected.assignment().actorId();
+            var connection = holder.getConnection();
+            var owner = Thread.currentThread();
+            final class Proof implements CodCaseAccess, TransactionSynchronization {
+                boolean live = true;
+                boolean distinct;
+                boolean sealed;
+                boolean failed;
+
+                private void verify() {
+                    if (failed || Thread.currentThread() != owner || !lock.isHeldByCurrentThread()
+                            || TransactionSynchronizationManager.getResource(source) != holder || holder.isRollbackOnly()
+                            || holder.getConnection() != connection || selected != caseDuty || caseRevoked) throw denied();
+                    requireActive(actor, selected.from(), selected.until(), selected.counterparties());
+                }
+                public CodCaseAccess.Assignment requireCurrent(Object resource, Binding requested) {
+                    if (!live || owner != Thread.currentThread()) throw denied();
+                    try {
+                        if (resource != holder || !operation.equals(requested) || !actor.equals(admit.apply(holder)))
+                            throw denied();
+                        verify();
+                        return selected.assignment();
+                    } catch (RuntimeException | Error failure) {
+                        failed = true;
+                        throw failure;
+                    }
+                }
+                public void requireDistinct(Object resource, Binding requested, List<UUID> accounts) {
+                    requireCurrent(resource, requested);
+                    if (accounts == null || accounts.size() != selected.counterparties().size()
+                            || !selected.counterparties().equals(new HashSet<>(accounts))) {
+                        failed = true;
+                        throw denied();
+                    }
+                    distinct = true;
+                }
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly || !distinct || sealed) throw denied();
+                    verify();
+                    sealed = true;
+                    committing++;
+                }
+                @Override public void afterCompletion(int status) {
+                    if (sealed) committing--;
+                    lock.unlock();
+                }
+            }
+            var proof = new Proof();
+            proof.requireCurrent(holder, operation);
+            TransactionSynchronizationManager.registerSynchronization(proof);
+            registered = true;
+            try {
+                var result = work.apply(proof);
+                if (!proof.distinct) throw denied();
+                proof.requireCurrent(holder, operation);
+                return result;
+            } finally { proof.live = false; }
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        } finally { if (!registered) lock.unlock(); }
+    }
+
+    private void requireActive(UUID actor, Instant from, Instant until, Collection<UUID> participants) {
+        var now = jdbc.queryForObject("""
+                SELECT clock_timestamp() WHERE identity.workforce_realm('TEST')=?
+                  AND identity.local_staff_environment_matches('TEST')
+                """, Timestamp.class, realm);
+        if (!known(actor) || now == null || now.toInstant().isBefore(from) || !now.toInstant().isBefore(until))
+            throw denied();
+        if (participants != null)
+            for (var account : participants)
+                if (!known(account) || people.get(actor).equals(people.get(account))) throw denied();
+    }
+
 
     private boolean known(UUID id) { return valid(id) && people.containsKey(id) && !withdrawn.contains(id); }
     private static boolean valid(UUID id) { return id != null && !id.equals(new UUID(0,0)); }
