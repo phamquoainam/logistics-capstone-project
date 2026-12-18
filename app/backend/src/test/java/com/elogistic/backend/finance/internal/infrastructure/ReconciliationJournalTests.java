@@ -360,6 +360,104 @@ public class ReconciliationJournalTests {
 
     private final UUID left = randomUUID(), right = randomUUID(), group = randomUUID();
 
+    private final UUID controlCase = randomUUID(), evidenceId = randomUUID(), controlKey = randomUUID();
+
+    private JdbcControlRevisions.Command control(Operation op, UUID key, long version) {
+        return new JdbcControlRevisions.Command(new Binding(CodCaseAccess.Action.COD_CONTROL_RECORD,
+                op,org,controlCase,3,key),evidenceId,version);
+    }
+
+    private final class Authority implements CodCaseAccess {
+        final UUID duty = randomUUID();
+        int calls;
+        boolean revoke;
+        public Assignment requireCurrent(Object holder,Binding b) {
+            assertSame(TransactionSynchronizationManager.getResource(source),holder);
+            if (++calls == 3 && revoke) throw new SecurityException();
+            return new Assignment(reviewer,duty,1,b);
+        }
+        public void requireDistinct(Object holder, Binding b, List<UUID> participants) {
+            assertSame(TransactionSynchronizationManager.getResource(source),holder);
+            assertEquals(List.of(courier,cashier).stream().sorted().toList(),participants);
+        }
+    }
+
+    private JdbcControlRevisions.Decision decision(UUID organization, UUID party, long evidenceVersion,
+                                                   long previous, long seconds) {
+        return new JdbcControlRevisions.Decision(organization,controlCase,3,evidenceId,evidenceVersion,
+                Optional.of(due),previous,day.cutoff().plusSeconds(seconds),true,true,false,Set.of(party,cashier));
+    }
+
+    private void controlSchema() {
+        closeSchema();
+        db.execute("""
+            ALTER TABLE finance.cod_control_revision ALTER COLUMN recorded_at SET DEFAULT clock_timestamp();
+            ALTER TABLE finance.cod_control_revision ALTER COLUMN xmin SET DEFAULT 1;
+            ALTER TABLE finance.cod_control_revision ADD (
+                assignment_id uuid,assignment_version bigint,evidence_id uuid,evidence_version bigint,
+                content_digest binary(32),original_key uuid,audit_id uuid);
+            """);
+    }
+
+    @Test void controlRecoveryReturnsOnlyTheOriginalVerifiedDecision() {
+        controlSchema();
+        var record = control(Operation.CONFIRM,controlKey,4);
+        var lookup = control(Operation.RECEIPT,controlKey,4);
+        var writer = new JdbcControlRevisions(source,"TEST",(resource,cmd) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            return decision(org,courier,cmd.evidenceVersion(),1,60);
+        });
+        assertThrows(Unavailable.class, () -> tx.execute(s -> writer.receipt(new Authority(),lookup)));
+        assertThrows(SecurityException.class, () -> tx.execute(s -> writer.record(new Authority(),lookup)));
+        assertThrows(SecurityException.class, () -> tx.execute(s -> writer.receipt(new Authority(),record)));
+        var receipt = tx.execute(s -> writer.record(new Authority(),record));
+        assertNotNull(receipt);
+        assertTrue(receipt.blocked());
+        assertEquals(2,receipt.revision());
+        assertEquals(receipt,tx.execute(s -> writer.receipt(new Authority(),lookup)));
+        assertEquals(receipt,tx.execute(s -> writer.record(new Authority(),record)));
+        assertThrows(Conflict.class, () -> tx.execute(s -> writer.record(new Authority(),
+                control(Operation.CONFIRM,controlKey,5))));
+        assertThrows(Conflict.class, () -> tx.execute(s -> writer.record(new Authority(),
+                control(Operation.CONFIRM,randomUUID(),4))));
+        assertEquals(1,db.queryForObject("""
+            SELECT count(*) FROM finance.cod_control_revision
+            WHERE obligation_id=? AND disputed AND held AND NOT restricted AND audit_id IS NOT NULL
+            """,Integer.class,due));
+    }
+
+    @Test void controlRecordingRequiresCurrentIndependentEvidenceThroughCommit() {
+        controlSchema();
+        var request = control(Operation.CONFIRM,controlKey,4);
+        for (var proof : List.of(decision(randomUUID(),courier,4,1,60),
+                decision(org,courier,5,1,60),decision(org,courier,4,1,0))) {
+            var invalid = new JdbcControlRevisions(source,"TEST",(resource,cmd) -> proof);
+            assertThrows(Unavailable.class, () -> tx.execute(s -> invalid.record(new Authority(),request)));
+        }
+        var missing = new JdbcControlRevisions(source,"TEST",(resource,cmd) -> null);
+        assertThrows(Unavailable.class, () -> tx.execute(s -> missing.record(new Authority(),request)));
+        var self = new JdbcControlRevisions(source,"TEST",(resource,cmd) -> decision(org,reviewer,4,1,60));
+        assertThrows(SecurityException.class, () -> tx.execute(s -> self.record(new Authority(),request)));
+        var writer = new JdbcControlRevisions(source,"TEST",(resource,cmd) -> decision(org,courier,4,1,60));
+        var revoked = new Authority();
+        revoked.revoke = true;
+        assertThrows(Unavailable.class, () -> writer.record(revoked,request));
+        assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,
+                () -> tx.executeWithoutResult(s -> {
+                    assertThrows(SecurityException.class, () -> writer.record(revoked,request));
+                    assertTrue(s.isRollbackOnly());
+                }));
+        var withdrawn = new JdbcControlRevisions(source,"TEST",(resource,cmd) -> {
+            TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void beforeCommit(boolean readOnly) { throw new Unavailable(); }
+                });
+            return decision(org,courier,4,1,60);
+        });
+        assertThrows(Unavailable.class, () -> tx.execute(s -> withdrawn.record(new Authority(),request)));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.cod_control_revision WHERE revision>1",Integer.class));
+    }
+
     private void reviewSchema() {
         String owner = ReconciliationJournalTests.class.getName();
         db.execute("CREATE ALIAS clock_timestamp FOR \"" + owner + ".fixtureClock\"");

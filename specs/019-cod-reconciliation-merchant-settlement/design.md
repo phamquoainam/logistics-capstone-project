@@ -77,6 +77,26 @@ Khi chốt, Identity kiểm tra độc lập với cả người xác minh và n
 Khi tra lại lệnh CLOSE, dùng quyết định của thời điểm chốt và quyền hiện hành.
 Nguồn xác thực chứng từ và quyền ghi của người được giao hồ sơ vẫn cần ghép riêng.
 
+#### Ghi và tra quyết định kiểm soát R24
+
+Trong TEST cô lập, `finance.reconciliation.controls.enabled` mặc định tắt.
+Dưới `/api/v1/finance-operations/organizations/{organizationId}/reconciliation/controls`,
+POST `/record` thực hiện CONFIRM. Khi mất phản hồi, POST `/receipt` thực hiện RECEIPT
+với cùng `Idempotency-Key` UUID và đúng nội dung gốc. Cả hai dùng HTTPS, phiên
+FINANCE, Origin và CSRF hợp lệ, không có query. JSON chỉ có `caseId`, `caseRevision`,
+`evidenceId`, `evidenceVersion` (mã UUID và phiên bản nguyên dương).
+
+Identity phát `CodCaseAccess` cho READ và `COD_CONTROL_RECORD` trên chính tổ chức
+và hồ sơ được phân công hữu hạn. Finance khóa và xác thực chứng từ độc lập,
+lấy phạm vi, phiên bản trước, ba cờ, hạn và đủ người tham gia để kiểm tra
+tách nhiệm vụ. Cả hai giữ kiểm tra riêng đến commit trong cùng giao dịch.
+Thiếu một nguồn thì chặn. Không nhận cờ hoặc danh sách người tham gia từ Web.
+
+HTTP 200 chỉ trả `id`, `revision`, `recordedAt` và `blocked` của quyết định đó,
+với `Cache-Control: no-store`. Tra cứu không ghi và không trả bản chưa commit.
+Đầu vào sai trả 400, từ chối quyền trả 403, đổi nội dung với cùng khóa trả 409,
+nguồn hoặc kết quả chưa xác định trả 503. Không suy ra điều kiện chi từ biên nhận.
+
 Khi tra cứu, phải kiểm lại quyền và kết nối của giao dịch gốc trước khi trả
 kết quả, kể cả khi không tìm được chứng từ đã chốt hoặc nội dung không khớp.
 Nếu quyền đã bị thu hồi, không tiết lộ sự khác biệt giữa hai trường hợp này.

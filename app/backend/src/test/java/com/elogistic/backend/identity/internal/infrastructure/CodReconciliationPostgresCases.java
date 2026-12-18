@@ -78,6 +78,11 @@ final class CodReconciliationPostgresCases {
         var all = migrations(fresh,"97.2");
         all.migrate();
         verifyDatabase(fresh,all);
+        // Reuse the existing TEST organization fixture. No shared credentials or runtime grants.
+        var organization = FinanceHttpsRuntime.organization(fresh,UUID.randomUUID().toString());
+        var runtime = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                fresh.url(),fresh.runtime(),fresh.runtimePassword());
+        com.elogistic.backend.finance.internal.infrastructure.ControlRevisionPostgresCases.verify(runtime,organization);
     }
 
     /** This transaction intentionally cannot close. It must not disclose its provisional period as a receipt. */

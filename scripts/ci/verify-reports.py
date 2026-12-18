@@ -938,6 +938,8 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'controlVersionsBindDigestIncludingWhenTimeAndAmountAreUnchanged',
     'honorsSimultaneousBlocksAndTheLastClearanceAtMidnight',
     'controlReviewersAreIndependentOfCashAndClosingActors',
+    'controlRecoveryReturnsOnlyTheOriginalVerifiedDecision',
+    'controlRecordingRequiresCurrentIndependentEvidenceThroughCommit',
     'caseAccessBindsPermissionScopeRevisionAndOriginalCommand',
     'closesOnePeriodAndRecoversOnlyTheOriginalReceipt',
     'opensOneLinkedCaseAndNeverAllocatesAShortPayment',
@@ -979,6 +981,8 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
 REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
+    'controlRecordAndRecoveryUseDifferentProofsAndNeverPublishCaseEvidence',
+    'controlTransportRejectsDecisionsScopeAndAmbiguousInputsBeforeIssuance',
     'closeRequiresItsOwnGateAndReturnsOnlyTheBoundReceipt',
     'closeNeverAcceptsCallerTotalsDuplicateKeysQueryOrInvalidAuthorization',
     'closeNeverReportsSuccessAfterRevocationFailureOrReceiptMismatch',

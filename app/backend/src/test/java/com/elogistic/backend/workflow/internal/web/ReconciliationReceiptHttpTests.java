@@ -1,5 +1,7 @@
 package com.elogistic.backend.workflow.internal.web;
 
+import com.elogistic.backend.finance.api.CodCaseAccess;
+import com.elogistic.backend.finance.api.CodControlRevisions;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.CodReconciliationPreview;
 import com.elogistic.backend.finance.api.CodReconciliationPreview.Summary;
@@ -44,6 +46,74 @@ class ReconciliationReceiptHttpTests {
             .withProperty("customer.security.origin",origin);
     private final CodReconciliationHistory history = mock(CodReconciliationHistory.class);
     private boolean revoked;
+
+    private final UUID caseId = randomUUID(), evidence = randomUUID();
+    private final String controlBody = "{\"caseId\":\"" + caseId + "\",\"caseRevision\":3,"
+            + "\"evidenceId\":\"" + evidence + "\",\"evidenceVersion\":4}";
+
+    private MockHttpServletRequestBuilder control(String op) {
+        return post(path.replace("/receipt","/controls/" + op)).secure(true).contentType("application/json")
+                .header("Origin",origin).header("Authorization","Bearer session-test")
+                .header("X-CSRF-Token","test").header("Idempotency-Key",key.toString()).content(controlBody);
+    }
+
+    @Test void controlRecordAndRecoveryUseDifferentProofsAndNeverPublishCaseEvidence() throws Exception {
+        var flag = ReconciliationControlHttp.class.getAnnotation(
+                org.springframework.boot.autoconfigure.condition.ConditionalOnProperty.class);
+        assertArrayEquals(new String[]{"finance.reconciliation.controls.enabled"},flag.name());
+        assertFalse(flag.matchIfMissing());
+        assertEquals("true",flag.havingValue());
+        var controls = mock(CodControlRevisions.class);
+        var proof = mock(CodCaseAccess.class);
+        var receipt = new CodControlRevisions.Receipt(randomUUID(),2,Instant.parse("2026-12-18T11:11:00Z"),true);
+        var controller = new ReconciliationControlHttp(() -> session,(current,binding,work) -> {
+            assertSame(session,current);
+            assertEquals(new CodCaseAccess.Binding(CodCaseAccess.Action.COD_CONTROL_RECORD,binding.operation(),
+                    organization,caseId,3,key),binding);
+            var result = work.apply(proof);
+            if (revoked) throw new SecurityException("private");
+            return result;
+        },controls,env);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        for (var op : List.of(CodCaseAccess.Operation.RECEIPT,CodCaseAccess.Operation.CONFIRM)) {
+            var request = new CodControlRevisions.Command(new CodCaseAccess.Binding(
+                    CodCaseAccess.Action.COD_CONTROL_RECORD,op,organization,caseId,3,key),evidence,4);
+            boolean recovery = op == CodCaseAccess.Operation.RECEIPT;
+            if (recovery) when(controls.receipt(proof,request)).thenReturn(receipt);
+            else when(controls.record(proof,request)).thenReturn(receipt);
+            var result = mvc.perform(control(recovery ? "receipt" : "record")).andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control","no-store"))
+                    .andExpect(jsonPath("$.id").value(receipt.id().toString()))
+                    .andExpect(jsonPath("$.revision").value(2)).andExpect(jsonPath("$.blocked").value(true))
+                    .andExpect(jsonPath("$.recordedAt").exists()).andReturn().getResponse().getContentAsString();
+            var json = new tools.jackson.databind.ObjectMapper().readTree(result);
+            assertEquals(4,json.size());
+            if (recovery) verify(controls).receipt(proof,request);
+            else verify(controls).record(proof,request);
+            verifyNoMoreInteractions(controls);
+        }
+        revoked = true;
+        mvc.perform(control("receipt")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.id").doesNotExist()).andExpect(header().string("Cache-Control","no-store"));
+    }
+
+    @Test void controlTransportRejectsDecisionsScopeAndAmbiguousInputsBeforeIssuance() throws Exception {
+        var controls = mock(CodControlRevisions.class);
+        var admission = mock(ReconciliationControlHttp.Admission.class);
+        var mvc = MockMvcBuilders.standaloneSetup(
+                new ReconciliationControlHttp(() -> session,admission,controls,env)).build();
+        for (String op : List.of("record","receipt")) {
+            for (String raw : List.of(controlBody.replace("}",",\"held\":false}"),
+                    controlBody.replace("}",",\"caseRevision\":3}"),controlBody.replace(":3",":0"),
+                    controlBody.replace(":4",":4.2"),controlBody.replace(":4",":null"),
+                    controlBody.replace(evidence.toString(),new UUID(0,0).toString())))
+                mvc.perform(control(op).content(raw)).andExpect(status().isBadRequest());
+            mvc.perform(control(op).queryParam("scope","private")).andExpect(status().isBadRequest());
+            mvc.perform(control(op).header("Idempotency-Key",randomUUID().toString())).andExpect(status().isBadRequest());
+            mvc.perform(control(op).secure(false)).andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(admission,controls);
+    }
 
     private ReconciliationReceiptHttp transport() {
         return new ReconciliationReceiptHttp(() -> session, admission(), receipts, history, env);

@@ -88,7 +88,7 @@ final class ReconciliationReadTransaction {
         catch (SQLException failure) { throw new Unavailable(); }
     }
 
-    private ConnectionHolder current() {
+    ConnectionHolder current() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
                 || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
