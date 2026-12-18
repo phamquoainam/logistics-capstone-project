@@ -49,7 +49,7 @@ export function lookupRemittanceReceipt({ bound, reader, key }: ReceiptLookup,
 }
 
 /** The caller supplies only the original binding. Never serialize actor or admission flags. */
-function remittanceBody(original: Original, reader: ReceiptLookup['reader'], key: string) {
+export function remittanceBody(original: Original, reader: ReceiptLookup['reader'], key: string) {
   const { reviewed, submitted } = original;
   if (!deliveryUuid(key) || original.originalKey !== key || reviewed.courierId !== reader.courierId
     || reviewed.stationId !== reader.stationId) unavailable();
@@ -60,7 +60,7 @@ function remittanceBody(original: Original, reader: ReceiptLookup['reader'], key
       ({ collectionId, assignmentVersion, dueVnd, declaredVnd })) });
 }
 
-function fields(value: unknown, keys: string[]): asserts value is Record<string, unknown> {
+export function fields(value: unknown, keys: string[]): asserts value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== keys.length
     || !keys.every(k => Object.hasOwn(value, k))) unavailable();
 }

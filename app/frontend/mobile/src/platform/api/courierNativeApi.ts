@@ -1,6 +1,7 @@
 import { courierOrigin } from './courierOrigin';
 import { selectionRequest, type RemittancePage, type SelectionQuery } from '../../features/delivery/courierRemittanceSelection';
 import { lookupRemittanceReceipt, type ReceiptLookup } from '../../features/delivery/courierRemittanceHistory';
+import { remittanceCommands } from '../../features/delivery/courierRemittanceSubmission';
 import { handbackPage, handbackEnvelope, handbackConfirmation, type HandbackPage,
   type HandbackCommand, type HandbackConfirmation } from '../../features/returns/courierHandbacks';
 import { failureEnvelope, failureResult, type FailureCommand, type FailureResult } from '../../features/delivery/courierFailureReport';
@@ -295,6 +296,7 @@ export interface CourierNativeApiClient {
   recoverStoredCodReceipt?(accessToken: string, origin: string, request: CodOriginal):
     Promise<ReturnType<typeof parseOriginalCodReceipt>>;
   remittanceSelection?(token: string, stationId: string, query: SelectionQuery): Promise<RemittancePage>;
+  remittanceCommands?(token: string): ReturnType<typeof remittanceCommands>;
   recoverRemittanceReceipt?(token: string, lookup: ReceiptLookup): ReturnType<typeof lookupRemittanceReceipt>;
   pendingHandbacks?(token: string, station: CourierSite, after: string | null): Promise<HandbackPage>;
   courierHandback?(token: string, original: HandbackCommand, action: 'confirm' | 'receipt'): Promise<HandbackConfirmation>;
@@ -451,6 +453,7 @@ export function createCourierNativeApiClient(config: {
   failureRouting?: boolean;
   remittanceHistory?: boolean;
   remittanceSelection?: boolean;
+  remittanceSubmission?: boolean;
 }): CourierNativeApiClient {
   const baseUrl = normalizeBaseUrl(config.baseUrl);
   const fetchFn = config.fetchImpl ?? globalThis.fetch;
@@ -763,6 +766,16 @@ export function createCourierNativeApiClient(config: {
 
   return {
     get origin() { return baseUrl; },
+    remittanceCommands: config.remittanceSubmission === true && config.remittanceSelection === true && config.remittanceHistory === true
+      ? token => remittanceCommands(baseUrl, async (stationId, path, body, key) => {
+        if (!token.trim() || !deliveryUuid(stationId)) throw new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
+        const url = baseUrl + '/api/v1/courier/sites/' + stationId + '/remittances' + path;
+        const response = await protectedResponse(url, { method: 'POST', body,
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+            Authorization: 'Bearer ' + token, ...(key ? { 'Idempotency-Key': key } : {}) },
+        }, 'remittance-receipt');
+        return response.body;
+      }) : undefined,
     remittanceSelection: config.remittanceSelection === true ? async (token, stationId, query) => {
       if (!token.trim()) throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
       let request: ReturnType<typeof selectionRequest>;

@@ -6,13 +6,23 @@ import type { FailureObservation } from './courierFailureObservation';
 import { handbackEnvelope, type HandbackCommand, type HandbackConfirmation,
   type HandbackSelection } from '../returns/courierHandbacks';
 import { failureEnvelope, type FailureCommand, type FailureResult } from './courierFailureReport';
-import type { SelectionQuery } from './courierRemittanceSelection';
+import type { RemittanceShift, SelectionQuery } from './courierRemittanceSelection';
+import type { Holder, HolderStatement, remittanceCommands } from './courierRemittanceSubmission';
+import type { ReceiptLookup, lookupRemittanceReceipt } from './courierRemittanceHistory';
+import { reviewCourierRemittance } from './courierRemittanceReview';
 import { bindRemittanceOriginal } from './courierRemittanceOriginal';
 import type { CodPartition, CodReceiptStore } from './courierCodReceiptStore';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>
   & Partial<Pick<CourierAuthSessionManager, 'getCredentialRevision' | 'captureCurrentSession'>>;
 type OriginalArgs = Parameters<typeof bindRemittanceOriginal>;
+type Quote = Awaited<ReturnType<ReturnType<typeof remittanceCommands>['review']>>;
+type History = Awaited<ReturnType<typeof lookupRemittanceReceipt>>;
+type Remittance = {
+  lookup: ReceiptLookup; shift: RemittanceShift; requestId?: string; busy: boolean;
+  statements: Map<string, HolderStatement>; history?: History;
+};
+const remittanceConflict = () => new CourierApiError({ status: 409, code: 'REMITTANCE_CONTEXT_CHANGED' });
 
 type CodReceiptBatch = {
   count: number;
@@ -42,6 +52,7 @@ export class CourierDeliveryAssignmentService {
       if (next === this.currentScope) return;
       this.currentScope = next;
       this.generation++;
+      this.remittances.clear();
       this.failures.clear();
       this.handbacks.clear();
       for (const retire of this.scopeListeners) retire();
@@ -55,7 +66,7 @@ export class CourierDeliveryAssignmentService {
     this.scopeListeners.add(retire);
     return () => { this.scopeListeners.delete(retire); };
   }
-  dispose(): void { this.failures.clear(); this.handbacks.clear(); this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
+  dispose(): void { this.failures.clear(); this.handbacks.clear(); this.remittances.clear(); this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
   private async read<T>(request: (token: string) => Promise<T>, owners: (value: T) => { courierId: string; siteId: string }[]): Promise<T> {
     this.watch();
     const initial = this.session.getSnapshot();
@@ -187,6 +198,114 @@ export class CourierDeliveryAssignmentService {
   }
 
   get canSelectRemittance() { return !!this.api.remittanceSelection && !!this.session.getCredentialRevision; }
+  get canSubmitRemittance() {
+    return !!(this.canSelectRemittance && this.api.remittanceCommands && this.api.recoverRemittanceReceipt
+      && this.session.captureCurrentSession && this.api.origin);
+  }
+  private readonly remittances = new Map<string, Remittance>();
+  private readonly quotes = new WeakMap<Quote, () => void>();
+
+  async reviewRemittance(courierId: string, stationId: string, shift: RemittanceShift,
+    ids: readonly string[], active: () => boolean) {
+    if (!this.canSubmitRemittance) throw remittanceConflict();
+    const revision = this.session.getCredentialRevision!();
+    const requireStation = this.codGuard(courierId, stationId);
+    const check = () => {
+      requireStation();
+      if (revision !== this.session.getCredentialRevision!() || !active()) throw remittanceConflict();
+    };
+    const quote = await this.withCodScope(courierId, stationId, token => {
+      check();
+      return this.api.remittanceCommands!(token).review({ courierId, stationId, shift }, ids);
+    });
+    check();
+    this.quotes.set(quote, check);
+    return quote;
+  }
+
+  remittanceKeys(courierId: string, stationId: string) {
+    const snapshot = this.session.getSnapshot();
+    if (snapshot.status !== 'AUTHENTICATED' || snapshot.accountId !== courierId
+      || snapshot.subject?.accountId !== courierId || !snapshot.sites.some(s => s.id === stationId && s.type === 'STATION')) return [];
+    return Array.from(this.remittances, ([key, { lookup }]) =>
+      lookup.reader.courierId === courierId && lookup.reader.stationId === stationId ? key : null)
+      .filter(key => key !== null);
+  }
+
+  async submitRemittance(quote: Quote, entries: Parameters<typeof reviewCourierRemittance>[2],
+    key: string, active: () => boolean) {
+    const check = this.quotes.get(quote);
+    if (!check || !active()) throw remittanceConflict();
+    check();
+    const review = reviewCourierRemittance(quote, quote, entries);
+    const { stationId, courierId, shiftId, shiftVersion, shiftAssignmentId, shiftAssignmentVersion, startsAt, endsAt } = quote;
+    const shift = Object.freeze({ shiftId, shiftVersion, shiftAssignmentId, shiftAssignmentVersion, startsAt, endsAt });
+    const ids = quote.items.map(line => line.collectionId);
+    const fresh = await this.reviewRemittance(courierId, stationId, shift, ids, active);
+    check();
+    const lookup = this.bindOriginal(key, review, fresh, fresh);
+    const record: Remittance = { lookup, shift, busy: true, statements: new Map() };
+    try {
+      await this.withCodScope(courierId, stationId, async token => {
+        // Never repeat a financial write when runAuthenticated refreshes the token.
+        if (this.remittances.has(key) || !active()) throw remittanceConflict();
+        check();
+        for (const prior of this.remittances.values()) {
+          const { bound, reader, key: previous } = prior.lookup;
+          if (bound(reader, previous).submitted.some(row => ids.includes(row.collectionId))) throw remittanceConflict();
+        }
+        this.remittances.set(key, record);
+        record.requestId = await this.api.remittanceCommands!(token).submit(lookup);
+      });
+    } finally { record.busy = false; }
+    return this.remittanceReceipt(key, active);
+  }
+
+  async remittanceReceipt(key: string, active: () => boolean) {
+    const record = this.remittances.get(key);
+    if (!record || record.busy || !active()) throw remittanceConflict();
+    record.busy = true;
+    record.history = undefined;
+    try {
+      const history = await this.readOriginal(record.lookup)(active);
+      if (record.requestId && history.requestId !== record.requestId) throw remittanceConflict();
+      record.requestId = history.requestId;
+      record.history = history;
+      return history;
+    } finally { record.busy = false; }
+  }
+
+  async remittanceHolder(key: string, history: History, collectionId: string,
+    choice: { holder: Holder; key: string } | 'receipt', active: () => boolean) {
+    const record = this.remittances.get(key);
+    if (!record || record.busy || history !== record.history || !active()
+      || (choice !== 'receipt' && history.lines.find(line => line.collectionId === collectionId)?.count !== null))
+      throw remittanceConflict();
+    const { bound, reader } = record.lookup;
+    const { stationId, courierId } = reader;
+    const prior = record.statements.get(collectionId);
+    if (choice !== 'receipt' && prior) throw remittanceConflict();
+    const statement = choice === 'receipt' ? prior : Object.freeze({ ...choice, stationId, courierId, origin: reader.origin,
+      shift: record.shift, requestId: history.requestId, collectionId });
+    if (!statement) throw remittanceConflict();
+    record.busy = true;
+    try {
+      const result = await this.withCodScope(courierId, stationId, token => {
+        bound(reader, key);
+        if (!active()) throw remittanceConflict();
+        const action = record.statements.has(collectionId) ? 'receipt' : 'declare';
+        record.statements.set(collectionId, statement);
+        return this.api.remittanceCommands!(token).holder(statement, action);
+      });
+      bound(reader, key);
+      if (!active()) throw remittanceConflict();
+      return result;
+    } finally { record.busy = false; }
+  }
+
+  hasHolderCommand(key: string, collectionId: string) {
+    return this.remittances.get(key)?.statements.has(collectionId) === true;
+  }
 
   onRemittanceContextChange(reset: () => void) {
     let revision = this.session.getCredentialRevision?.();
@@ -230,6 +349,10 @@ export class CourierDeliveryAssignmentService {
 
   // Bind at the original command, never reconstruct it from a later selection or shift.
   bindRemittanceReceipt(key: string, review: OriginalArgs[2], admission: OriginalArgs[3], fresh: OriginalArgs[4]) {
+    return this.readOriginal(this.bindOriginal(key, review, admission, fresh));
+  }
+
+  private bindOriginal(key: string, review: OriginalArgs[2], admission: OriginalArgs[3], fresh: OriginalArgs[4]) {
     const { origin, recoverRemittanceReceipt } = this.api;
     const { courierId, stationId } = review;
     if (!origin || !recoverRemittanceReceipt || !this.session.captureCurrentSession)
@@ -242,6 +365,12 @@ export class CourierDeliveryAssignmentService {
       return this.api.origin === origin;
     });
     const reader = Object.freeze({ origin, courierId, stationId });
+    return { bound, reader, key };
+  }
+
+  private readOriginal({ reader, bound, key }: ReceiptLookup) {
+    const { courierId, stationId } = reader;
+    const recoverRemittanceReceipt = this.api.recoverRemittanceReceipt!;
     let reading = false;
     return async (active: () => boolean) => {
       const check = () => {
