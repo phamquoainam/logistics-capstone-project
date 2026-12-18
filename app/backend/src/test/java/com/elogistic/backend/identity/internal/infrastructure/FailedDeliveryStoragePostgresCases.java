@@ -26,6 +26,8 @@ final class FailedDeliveryStoragePostgresCases {
         assertEquals(upgraded, history(flyway));
         assertTrue(flyway.validateWithResult().validationSuccessful);
         assertEquals(0, flyway.migrate().migrationsExecuted);
+        ReturnActionPostgresCases.verifyStorage(db);
+        ReturnActionPostgresCases.verifyStorage(PostgresTestcontainersSupport.database(container));
     }
 
     private static List<String> history(Flyway f) {

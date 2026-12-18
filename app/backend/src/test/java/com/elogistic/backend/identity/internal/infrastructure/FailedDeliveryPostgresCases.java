@@ -712,6 +712,7 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
             }));
         } finally {enabled.set(true);}
         CourierCompletionWriterPostgresCases.requireFailedAssignmentCannotReserve(source,issuer,released,ref,first.binding(),store);
+        ReturnActionPostgresCases.verifySelection(fixture.database(),first.binding().shipmentId());
         assertEquals(0,count("delivery_pod_reservation"));
         assertEquals(0,count("delivery_attempt"));
         assertEquals(0,count("delivery_pod_evidence"));

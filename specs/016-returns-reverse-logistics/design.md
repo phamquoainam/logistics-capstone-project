@@ -10,6 +10,36 @@ FE: Sender/Merchant yêu cầu/theo dõi; Operations tasks; Courier handover; so
 
 Data: Return refs ở orders, custody ở dispatch, return movement ở warehouse. Một artifact/chín domain; domain api/internal, workflow chỉ public API. Identity không phụ thuộc compile-time vòng sang Merchant; authority bridge phải được review trước code; không sửa ArchUnit để cho import nội bộ.
 
+<a id="t14-current"></a>
+## T14 · Điều kiện trước khi xét hoàn sau giao thất bại
+
+[Phạm vi TEST cô lập](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7845089303)
+dùng [V95.15](../../app/backend/src/test/resources/return-action-migration/V95_15__shipment_action_and_return_check.sql)
+sau V93. Trong bản ghép, Hoàng đặt kiểm tra nhiệm vụ Identity V95.14 trước
+V95.15 và chế độ Dispatch T14_CURRENT V95.16 sau đó. Thư mục
+`return-action-migration` chỉ dùng cho thử nghiệm. Các migration ứng dụng
+và quyền runtime trên bảng cũ giữ nguyên.
+
+1. Orders lưu yêu cầu ở `shipment_action_revision` và danh sách kiện bất biến
+   ở `shipment_action_item`. `current_booking_ref` trỏ khóa biên nhận Booking gốc,
+   `source_ref/version` trỏ bản chuẩn bị đã chốt. Phiên bản đầu chỉ nhận
+   `REQUESTED` từ người yêu cầu. Phải kiểm quyền chủ đơn hoặc membership và
+   `shipment.actions.manage` đúng tổ chức, cơ sở ở luồng ghi trước khi sử dụng.
+2. Identity khóa phiên và nhiệm vụ `ORDER_RETURN_DECIDE` hữu hạn theo người,
+   hồ sơ và phiên bản. Chỉ owner NOLOGIN chung của Dispatch và Orders được
+   dùng `orders.require_current_return_action(actor, action, revision, shipment, expected)`.
+   Hàm INVOKER kiểm người xử lý khác người yêu cầu, bản đã commit mới nhất,
+   nguồn gửi gốc, hạn chế từng kiện và danh sách chỉ định V93 đã commit.
+   JSONB cần đúng từng `parcelId`, `designationId`, `designationVersion`, sắp
+   tăng theo UUID PostgreSQL. Khi chuyển từ Java cần so thứ tự byte không dấu.
+3. Chỉ tiếp tục nếu kết quả là TRUE. Dispatch đối chiếu riêng biên nhận trạm
+   đã commit, Station, movement và custody. Khóa và kiểm lại trong cùng giao
+   dịch READ COMMITTED tới commit. Thiếu chứng từ hoặc sai phạm vi thì dừng.
+   Bước này không phê duyệt hoàn, không chuyển custody và không phát sinh tiền.
+
+Còn phải nghiệm thu bản ghép với phiên hiện hành và thu hồi quyền, sau đó
+kiểm chứng luồng trả người gửi, biên nhận và kiểm soát tồn kho bên dưới.
+
 <a id="t14-orders"></a>
 ## T14 — Kiểm tra bàn giao cho người gửi
 
