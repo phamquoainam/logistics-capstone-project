@@ -1,0 +1,110 @@
+package com.elogistic.backend.finance.internal.domain;
+
+import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.internal.domain.CodReconciliationDay.EvidenceTime;
+import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Obligation;
+import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Observation;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/** Classify a complete locked journal. Only owning readers can supply the checks, never a Web request. */
+final class ReconciliationSnapshot {
+    private ReconciliationSnapshot() {}
+
+    enum Restriction { CLEAR, DISPUTE, FINANCIAL_HOLD, RESTRICTED }
+    enum Result {
+        MATCHED, DISPUTE, FINANCIAL_HOLD, RESTRICTED, DELIVERY_PENDING, POD_PENDING,
+        COLLECTION_PENDING, SUBMISSION_PENDING, COUNT_PENDING, DISCREPANCY, AFTER_CUTOFF
+    }
+
+    /** Explicit observations only. An unavailable reader must abort instead of supplying empty observations. */
+    record Checks(Obligation obligation, Set<UUID> parcels, Map<UUID,EvidenceTime> pods,
+                  Optional<EvidenceTime> delivered, Restriction restriction, EvidenceTime clearance) {
+        Checks {
+            Objects.requireNonNull(obligation);
+            parcels = Set.copyOf(parcels);
+            pods = Map.copyOf(pods);
+            Objects.requireNonNull(delivered);
+            Objects.requireNonNull(restriction);
+            Objects.requireNonNull(clearance);
+            if (parcels.isEmpty() || parcels.contains(new UUID(0,0)) || !parcels.containsAll(pods.keySet()))
+                throw invalid();
+            var booked = obligation.time().occurredAt();
+            if (delivered.filter(time -> time.occurredAt().isBefore(booked)).isPresent()
+                    || pods.values().stream().anyMatch(time -> time.occurredAt().isBefore(booked))) throw invalid();
+        }
+        @Override public String toString() { return "ReconciliationChecks[redacted]"; }
+    }
+
+    record Entry(Obligation obligation, Optional<CodRemittanceComparison.Line> cash, Result result) {
+        @Override public String toString() { return "ReconciliationEntry[redacted]"; }
+    }
+
+    record Snapshot(List<Entry> entries, long matchedVnd) {
+        Snapshot { entries = List.copyOf(entries); }
+        @Override public String toString() { return "ReconciliationSnapshot[redacted]"; }
+    }
+
+    static Snapshot closeView(Object resource, CodReconciliationAccess issuer,
+                              CodReconciliationAccess.Assignment assignment, CodReconciliationDay day,
+                              List<Obligation> expected, List<Observation> observations,
+                              Map<UUID,UUID> cashiers, List<Checks> verified) {
+        var obligations = List.copyOf(expected);
+        var rows = List.copyOf(observations);
+        var checks = new HashMap<UUID,Checks>();
+        var parcels = new HashSet<UUID>();
+        for (var check : List.copyOf(verified)) {
+            if (checks.putIfAbsent(check.obligation().id(), check) != null) throw invalid();
+            for (var id : check.parcels()) if (!parcels.add(id)) throw invalid();
+        }
+        CodRemittanceReport.checkClosingActors(resource, issuer, assignment, day, obligations, rows, cashiers);
+        var cash = new HashMap<UUID,Optional<CodRemittanceComparison.Line>>();
+        for (var row : rows) cash.put(row.obligation(), row.line());
+        var entries = new ArrayList<Entry>();
+        long matched = 0;
+        for (var due : obligations.stream().sorted(Comparator.comparing(Obligation::id)).toList()) {
+            if (!day.knownBeforeCutoff(due.time())) throw invalid();
+            var proof = checks.remove(due.id());
+            if (proof == null || !proof.obligation().equals(due)) throw invalid();
+            var visible = cash.get(due.id()).flatMap(line -> CodRemittanceComparison.asOf(
+                    day, assignment.organizationId(), line.collection(), line.submission(), line.count()));
+            var result = classify(day, visible, proof);
+            if (result == Result.MATCHED) matched = Math.addExact(matched, due.expectedVnd());
+            entries.add(new Entry(due, visible, result));
+        }
+        if (!checks.isEmpty() || entries.isEmpty()) throw invalid();
+        return new Snapshot(entries, matched);
+    }
+
+    private static Result classify(CodReconciliationDay day, Optional<CodRemittanceComparison.Line> cash, Checks proof) {
+        switch (proof.restriction()) {
+            case DISPUTE -> { return Result.DISPUTE; }
+            case RESTRICTED -> { return Result.RESTRICTED; }
+            case FINANCIAL_HOLD -> { return Result.FINANCIAL_HOLD; }
+            case CLEAR -> { if (!day.knownBeforeCutoff(proof.clearance())) return Result.AFTER_CUTOFF; }
+        }
+        if (proof.delivered().isEmpty()) return Result.DELIVERY_PENDING;
+        if (!proof.parcels().equals(proof.pods().keySet())) return Result.POD_PENDING;
+        if (cash.isEmpty()) return Result.COLLECTION_PENDING;
+        var line = cash.orElseThrow();
+        if (line.submission().isEmpty()) return Result.SUBMISSION_PENDING;
+        if (line.count().isEmpty()) return Result.COUNT_PENDING;
+        if (!line.amountsAgree()) return Result.DISCREPANCY;
+        var earliest = CodReconciliationDay.earliestMatchDay(day.zone(), proof.parcels(), proof.pods(),
+                proof.delivered().orElseThrow(), line.collection().time(),
+                line.submission().orElseThrow().time(), line.count().orElseThrow().time());
+        return earliest.date().isAfter(day.date()) ? Result.AFTER_CUTOFF : Result.MATCHED;
+    }
+
+    private static IllegalArgumentException invalid() {
+        return new IllegalArgumentException("RECONCILIATION_INPUT_INVALID");
+    }
+}

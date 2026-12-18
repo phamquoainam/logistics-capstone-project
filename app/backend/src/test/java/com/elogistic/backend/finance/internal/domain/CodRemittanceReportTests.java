@@ -8,6 +8,9 @@ import com.elogistic.backend.finance.internal.domain.CodRemittanceComparison.Sub
 import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Obligation;
 import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Observation;
 import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Totals;
+import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Checks;
+import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Restriction;
+import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Result;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
@@ -69,6 +72,69 @@ class CodRemittanceReportTests {
             verified = participants;
             if (late) revoked = true;
         }
+    }
+
+    private final UUID parcel = randomUUID(), otherParcel = randomUUID();
+
+    private Checks proof(Obligation obligation, Restriction restriction, Map<UUID,EvidenceTime> pods) {
+        return new Checks(obligation, java.util.Set.of(parcel, otherParcel), pods, Optional.of(now), restriction, now);
+    }
+
+    private ReconciliationSnapshot.Snapshot snapshot(Checks proof) {
+        return ReconciliationSnapshot.closeView(tx, new Issuer(), closing, day, List.of(a), List.of(exact(a)),
+                Map.of(receipt, cashier), List.of(proof));
+    }
+
+    @Test void matchNeedsExactParcelDeliveryAndNoCurrentBlocksEvenWithCountedCash() {
+        var complete = Map.of(parcel, now, otherParcel, now);
+        var matched = snapshot(proof(a, Restriction.CLEAR, complete));
+        assertEquals(100, matched.matchedVnd());
+        assertEquals(Result.MATCHED, matched.entries().getFirst().result());
+        assertThrows(UnsupportedOperationException.class, matched.entries()::clear);
+        for (var block : List.of(Restriction.RESTRICTED, Restriction.FINANCIAL_HOLD, Restriction.DISPUTE)) {
+            var excluded = snapshot(proof(a, block, complete));
+            assertEquals(0, excluded.matchedVnd());
+            assertEquals(block.name(), excluded.entries().getFirst().result().name());
+        }
+        assertEquals(Result.POD_PENDING, snapshot(proof(a, Restriction.CLEAR, Map.of(parcel, now)))
+                .entries().getFirst().result());
+        assertEquals(Result.DELIVERY_PENDING, snapshot(new Checks(a, complete.keySet(), complete,
+                Optional.empty(), Restriction.CLEAR, now)).entries().getFirst().result());
+        assertThrows(IllegalArgumentException.class, () -> snapshot(proof(b, Restriction.CLEAR, complete)));
+        assertThrows(IllegalArgumentException.class, () -> proof(a, Restriction.CLEAR, Map.of(randomUUID(), now)));
+        assertThrows(IllegalArgumentException.class, () -> ReconciliationSnapshot.closeView(tx, new Issuer(),
+                closing, day, List.of(a), List.of(exact(a)), Map.of(receipt, cashier), List.of()));
+    }
+
+    @Test void midnightEvidenceAndLateClearanceCannotRetroactivelyMatch() {
+        var pods = Map.of(parcel, now, otherParcel, late);
+        var proof = proof(a, Restriction.CLEAR, pods);
+        assertEquals(Result.AFTER_CUTOFF, snapshot(proof).entries().getFirst().result());
+        assertEquals(Result.AFTER_CUTOFF, snapshot(new Checks(a, pods.keySet(), Map.of(parcel, now, otherParcel, now),
+                Optional.of(now), Restriction.CLEAR, late)).entries().getFirst().result());
+        var next = new CodReconciliationDay(day.date().plusDays(1), day.zone());
+        var tomorrow = ReconciliationSnapshot.closeView(tx, new Issuer(), closing, next,
+                List.of(a), List.of(exact(a)), Map.of(receipt, cashier), List.of(proof));
+        assertEquals(100, tomorrow.matchedVnd());
+    }
+
+    @Test void pendingAndDiscrepantRowsSurviveAlongsideAnIndependentMatch() {
+        var second = randomUUID();
+        var third = randomUUID();
+        var shortLine = counted(b, randomUUID(), request, receipt, 90, Optional.of(randomUUID()), now);
+        var view = ReconciliationSnapshot.closeView(tx, new Issuer(), closing, day, List.of(b,c,a),
+                List.of(exact(a), new Observation(c.id(), Optional.empty()), shortLine), Map.of(receipt, cashier),
+                List.of(proof(a, Restriction.CLEAR, Map.of(parcel, now, otherParcel, now)),
+                        new Checks(b, java.util.Set.of(second), Map.of(second, now), Optional.of(now), Restriction.CLEAR, now),
+                        new Checks(c, java.util.Set.of(third), Map.of(third, now), Optional.of(now), Restriction.CLEAR, now)));
+        assertEquals(100, view.matchedVnd());
+        assertEquals(List.of(a.id(),b.id(),c.id()).stream().sorted().toList(),
+                view.entries().stream().map(entry -> entry.obligation().id()).toList());
+        var pending = view.entries().stream().filter(entry -> entry.obligation().equals(c)).findFirst().orElseThrow();
+        assertEquals(Result.COLLECTION_PENDING, pending.result());
+        assertTrue(pending.cash().isEmpty());
+        assertTrue(view.entries().stream().anyMatch(entry -> entry.obligation().equals(b)
+                && entry.result() == Result.DISCREPANCY));
     }
 
     @Test void closeChecksEveryParticipantOnceIncludingDiscrepancies() {

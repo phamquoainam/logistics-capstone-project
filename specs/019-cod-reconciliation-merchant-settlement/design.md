@@ -40,6 +40,17 @@ mới được xác nhận xử lý. V97 chỉ mở hồ sơ từ sai lệch có
 Quyền chốt kỳ không cấp quyền giải quyết. Chưa cho phép ghi chứng từ sửa sai,
 xóa nợ, bù trừ hoặc tự chuyển sang khớp.
 
+[ReconciliationSnapshot](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/ReconciliationSnapshot.java)
+phân loại từng nghĩa vụ trong tập đã khóa. Finance lấy đầy đủ khoản chưa phân bổ
+có từ trước cutoff trong đúng tổ chức. Mỗi nghĩa vụ cần một kết quả đối chiếu
+tiền và một kết quả kiểm giao hàng, tập kiện, POD và tình trạng hạn chế từ nguồn
+có thẩm quyền. Thiếu nguồn phải dừng. Nếu nguồn xác nhận còn thiếu chứng từ,
+giữ dòng chờ và giá trị thiếu. Một dòng tranh chấp, bị giữ hoặc thừa thiếu tiền
+không làm thay đổi số tiền của dòng độc lập. Bằng chứng hoàn tất hoặc gỡ chặn
+ghi nhận từ đúng 00 giờ ngày tiếp theo chỉ được xét từ kỳ sau.
+Kết quả phân loại chưa ghi đóng kỳ. Khi ghi cần kiểm lại tập nguồn đến commit,
+digest, tính duy nhất xuyên kỳ và quyền R24.
+
 ### Kỳ đối soát COD theo DEC-19
 
 [CodReconciliationDay](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodReconciliationDay.java)
