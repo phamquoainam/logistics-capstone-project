@@ -10,6 +10,10 @@ import java.util.UUID;
  * COUNT additionally requires the independent RemittanceAccess check.
  */
 public interface CashierShiftAccess {
+    default void requireDistinctSubmitter(Object resource, UUID stationId, UUID cashierId, UUID courierId) {
+        throw new SecurityException("COUNT_SUBMITTER_REQUIRED");
+    }
+
     enum Action { ASSIGN, REASSIGN, OPEN, COUNT }
 
     void requireCurrent(Object resource, Action action, UUID actorId,
