@@ -30,6 +30,11 @@ final class ReconciliationHttpGuard {
     StaffRequestContext.Request authenticate(HttpServletRequest http) {
         if (!http.isSecure() || !origin.equals(required(http, "Origin"))) throw new SecurityException();
         required(http, "X-CSRF-Token");
+        return bearer(requests,http);
+    }
+
+    static StaffRequestContext.Request bearer(StaffRequestContext requests, HttpServletRequest http) {
+        if (!http.isSecure()) throw new SecurityException();
         var session = requests.current();
         if (session == null || session.requestId() == null || session.encodedAccess() == null
                 || session.encodedAccess().isBlank()
@@ -43,6 +48,11 @@ final class ReconciliationHttpGuard {
         if (!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || date.startsWith("0000-")) throw NetworkInput.invalid();
         try { return LocalDate.parse(date); }
         catch (DateTimeParseException invalid) { throw NetworkInput.invalid(); }
+    }
+
+    static long positive(tools.jackson.databind.JsonNode value) {
+        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 1) throw NetworkInput.invalid();
+        return value.longValue();
     }
 
     private static String required(HttpServletRequest request, String name) {

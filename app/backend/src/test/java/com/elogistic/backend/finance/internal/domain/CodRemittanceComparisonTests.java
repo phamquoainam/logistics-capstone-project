@@ -5,6 +5,7 @@ import com.elogistic.backend.finance.internal.domain.CodRemittanceComparison.Col
 import com.elogistic.backend.finance.internal.domain.CodRemittanceComparison.Count;
 import com.elogistic.backend.finance.internal.domain.CodRemittanceComparison.Line;
 import com.elogistic.backend.finance.internal.domain.CodRemittanceComparison.Submission;
+import com.elogistic.backend.finance.api.CodCorrections.*;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Optional;
@@ -24,6 +25,66 @@ class CodRemittanceComparisonTests {
     private final UUID courier = randomUUID();
     private final UUID request = randomUUID();
     private final Collection cash = collection(time);
+
+    @Test
+    void shortageRequiresFullDifferenceAndTwoDistinctParticipants() {
+        var tally = count(cash, 70, 70, true, time);
+        var original = compare(cash, 100, tally);
+        var cashier = randomUUID();
+        var id = randomUUID();
+        var source = tally.discrepancy().orElseThrow();
+        var issue = new CodCorrectionCase(id,source,original,cashier,Optional.empty());
+        var first = issue.next(Optional.empty());
+        assertEquals(new Offer(id,1,cash.collection(),30,Step.SUBMIT_SHORTAGE),first);
+        assertEquals(courier,issue.actor(first.step()));
+        var second = issue.next(Optional.of(new Receipt(first,randomUUID(),time.recordedAt())));
+        assertEquals(new Offer(id,1,cash.collection(),30,Step.ACCEPT_SHORTAGE),second);
+        assertEquals(cashier,issue.actor(second.step()));
+        assertThrows(IllegalArgumentException.class, () -> issue.next(
+                Optional.of(new Receipt(second,randomUUID(),time.recordedAt()))));
+        assertThrows(IllegalArgumentException.class, () -> new CodCorrectionCase(id,source,original,courier,Optional.empty()));
+        assertEquals(70,original.count().orElseThrow().acceptedVnd());
+        assertFalse(original.amountsAgree());
+    }
+
+    @Test
+    void excessRequiresVerifiedOriginalOwnerAndBoundPredecessor() {
+        var tally = count(cash, 114, 100, true, time);
+        var original = compare(cash,100,tally);
+        var cashier = randomUUID();
+        var id = randomUUID();
+        var source = tally.discrepancy().orElseThrow();
+        for (var owner : java.util.List.of(Optional.<UUID>empty(),Optional.of(randomUUID())))
+            assertThrows(IllegalArgumentException.class, () -> new CodCorrectionCase(id,source,original,cashier,owner));
+        var issue = new CodCorrectionCase(id,source,original,cashier,Optional.of(courier));
+        var first = issue.next(Optional.empty());
+        assertEquals(new Offer(id,1,cash.collection(),14,Step.ISSUE_EXCESS),first);
+        assertEquals(cashier,issue.actor(first.step()));
+        var next = issue.next(Optional.of(new Receipt(first,randomUUID(),time.recordedAt())));
+        assertEquals(new Offer(id,1,cash.collection(),14,Step.ACK_EXCESS),next);
+        assertEquals(courier,issue.actor(next.step()));
+        for (var foreign : java.util.List.of(new Offer(randomUUID(),1,cash.collection(),14,first.step()),
+                new Offer(id,1,randomUUID(),14,first.step()),new Offer(id,1,cash.collection(),13,first.step()),
+                new Offer(id,1,cash.collection(),14,Step.SUBMIT_SHORTAGE)))
+            assertThrows(IllegalArgumentException.class, () ->
+                    issue.next(Optional.of(new Receipt(foreign,randomUUID(),time.recordedAt()))));
+        assertEquals(100,original.count().orElseThrow().acceptedVnd());
+        assertFalse(original.amountsAgree());
+    }
+
+    @Test
+    void correctionDeniesMissingAmbiguousOrMisdeclaredCash() {
+        var tally = count(cash, 60, 60, true, time);
+        var source = tally.discrepancy().orElseThrow();
+        for (var line : java.util.List.of(new Line(cash,Optional.empty(),Optional.empty()),
+                new Line(cash,Optional.of(submission(cash,100,time)),Optional.empty()),
+                compare(cash,99,tally),compare(cash,100,count(cash,100,100,false,time)),
+                compare(cash,100,new Count(tally.receipt(),request,cash.collection(),60,50,Optional.of(source),time))))
+            assertThrows(IllegalArgumentException.class, () ->
+                    new CodCorrectionCase(randomUUID(),source,line,randomUUID(),Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () ->
+                new CodCorrectionCase(randomUUID(),randomUUID(),compare(cash,100,tally),randomUUID(),Optional.empty()));
+    }
 
     private Collection collection(EvidenceTime at) {
         return new Collection(org, randomUUID(), randomUUID(), randomUUID(), courier, 100, at);

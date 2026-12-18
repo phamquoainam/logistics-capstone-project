@@ -176,7 +176,7 @@ final class JdbcReconciliationJournal {
         }, organization,cutoff,day.date(),ownPeriod,ownPeriod,cutoff,cutoff);
     }
 
-    private static Optional<Line> cash(ResultSet rs, Obligation due) throws SQLException {
+    static Optional<Line> cash(ResultSet rs, Obligation due) throws SQLException {
         var collection = id(rs,"cash_id");
         if (collection == null) return Optional.empty();
         if (!"TEST".equals(rs.getString("cash_env")) || !rs.getBoolean("cash_confirmed")

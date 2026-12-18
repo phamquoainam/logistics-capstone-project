@@ -915,6 +915,9 @@ REQUIRED[BASE + 'finance.internal.domain.CodRemittanceReportTests'] = [
     'cutoffCannotHideForeignEvidenceAndDoesNotCountFutureObligations',
 ]
 REQUIRED[BASE + 'finance.internal.domain.CodRemittanceComparisonTests'] = [
+    'shortageRequiresFullDifferenceAndTwoDistinctParticipants',
+    'excessRequiresVerifiedOriginalOwnerAndBoundPredecessor',
+    'correctionDeniesMissingAmbiguousOrMisdeclaredCash',
     'retainsOnlyOriginalBoundReceiptsAndRedactsFinancialReferences',
     'sameBatchShortageAndExcessNeverCancelAcrossShipments',
     'declarationConflictAndPartialCreditRequireAnIdentifiedDiscrepancy',
@@ -938,6 +941,9 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'controlVersionsBindDigestIncludingWhenTimeAndAmountAreUnchanged',
     'honorsSimultaneousBlocksAndTheLastClearanceAtMidnight',
     'controlReviewersAreIndependentOfCashAndClosingActors',
+    'recoversBothShortageReceiptsAfterClosureWithoutReopeningCount',
+    'excessNeedsOwnershipAndCommittedCashierEvidenceBeforeAcknowledgement',
+    'staleCorrectionProofShiftExpiryAndRevocationRollBackTheCommand',
     'controlRecoveryReturnsOnlyTheOriginalVerifiedDecision',
     'controlRecordingRequiresCurrentIndependentEvidenceThroughCommit',
     'caseAccessBindsPermissionScopeRevisionAndOriginalCommand',
@@ -981,6 +987,8 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
 REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
+    'correctionBindsEachChannelToTheExactCaseStepAndRecovery',
+    'correctionRejectsUntrustedChannelsAndAmbiguousInputsBeforeIssuer',
     'controlRecordAndRecoveryUseDifferentProofsAndNeverPublishCaseEvidence',
     'controlTransportRejectsDecisionsScopeAndAmbiguousInputsBeforeIssuance',
     'closeRequiresItsOwnGateAndReturnsOnlyTheBoundReceipt',

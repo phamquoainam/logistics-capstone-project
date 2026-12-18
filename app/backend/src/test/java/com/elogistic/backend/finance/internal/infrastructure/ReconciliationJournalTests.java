@@ -15,6 +15,8 @@ import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Obligat
 import com.elogistic.backend.finance.api.CodReconciliationReceipts.Original;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts.Conflict;
 import java.util.Map;
+import com.elogistic.backend.finance.api.CodCorrections;
+import com.elogistic.backend.finance.api.CodCorrections.Offer;
 import java.util.Optional;
 import java.util.Set;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Review;
@@ -365,6 +367,136 @@ public class ReconciliationJournalTests {
     private JdbcControlRevisions.Command control(Operation op, UUID key, long version) {
         return new JdbcControlRevisions.Command(new Binding(CodCaseAccess.Action.COD_CONTROL_RECORD,
                 op,org,controlCase,3,key),evidenceId,version);
+    }
+
+    private final UUID station = randomUUID(), dutyShift = randomUUID();
+    private UUID discrepancy;
+
+    private final class CorrectionProof implements CodCaseAccess, JdbcCodCorrections.Evidence {
+        final UUID duty = randomUUID();
+        final UUID actor;
+        boolean stale, revoke;
+        int checks;
+        Optional<UUID> excess = Optional.empty();
+
+        CorrectionProof(UUID actor) { this.actor = actor; }
+        public Assignment requireCurrent(Object holder, Binding b) {
+            assertSame(TransactionSynchronizationManager.getResource(source),holder);
+            if (++checks==3 && revoke) throw new SecurityException();
+            return new Assignment(actor,duty,1,b);
+        }
+        public void requireDistinct(Object holder, Binding b, List<UUID> people) {
+            assertSame(TransactionSynchronizationManager.getResource(source),holder);
+            assertEquals(List.of(actor.equals(courier) ? cashier : courier),people);
+        }
+        public JdbcCodCorrections.Scope locate(Object holder, Binding binding) {
+            assertSame(TransactionSynchronizationManager.getResource(source),holder);
+            return new JdbcCodCorrections.Scope(org,due,dutyShift,1,excess);
+        }
+        public JdbcCodCorrections.Scope verify(Object holder, Binding binding, Offer item, boolean recovery) {
+            return stale ? null : locate(holder,binding);
+        }
+        Binding bind(Operation op, UUID key) {
+            var action = actor.equals(courier) ? CodCaseAccess.Action.COD_CORRECTION_COURIER
+                    : CodCaseAccess.Action.COD_CORRECTION_CASHIER;
+            return new Binding(action,op,station,discrepancy,1,key);
+        }
+        JdbcCodCorrections service() { return new JdbcCodCorrections(source,"TEST",this); }
+        Offer preview() { return tx.execute(s -> service().preview(this,bind(Operation.PREVIEW,null))); }
+        CodCorrections.Receipt confirm(Offer item, UUID key) {
+            return tx.execute(s -> service().confirm(this,new CodCorrections.Command(bind(Operation.CONFIRM,key),item)));
+        }
+        CodCorrections.Receipt recover(Offer item, UUID key) {
+            return tx.execute(s -> service().receipt(this,new CodCorrections.Command(bind(Operation.RECEIPT,key),item)));
+        }
+    }
+
+    private void correctionSchema(long amount) {
+        collect();
+        submit(request,null,day.start());
+        count(request,amount,cashier);
+        closeSchema();
+        var cmd = reviewed();
+        tx.execute(s -> close.close(closing,cmd));
+        discrepancy = db.queryForObject("select case_id from finance.cod_discrepancy_revision",UUID.class);
+        db.execute("""
+            ALTER TABLE finance.cod_discrepancy_revision ADD xmin BIGINT DEFAULT 1;
+            ALTER TABLE finance.cod_remittance_request ADD shift_version BIGINT DEFAULT 1;
+            CREATE TABLE finance.cod_cashier_shift_revision(shift_id uuid,revision bigint,station_id uuid,
+                cashier_id uuid,starts_at timestamp with time zone,ends_at timestamp with time zone,
+                environment text default 'TEST',shift_action text default 'OPEN',closed boolean default false);
+            CREATE TABLE finance.cod_discrepancy_correction(id uuid,case_id uuid,source_revision bigint,
+                request_id uuid,collection_id uuid,organization_id uuid,station_id uuid,shift_id uuid,
+                shift_version bigint,action text,actor_id uuid,amount_vnd bigint,original_key uuid,
+                content_digest binary(32),audit_id uuid,previous_id uuid,
+                recorded_at timestamp with time zone default clock_timestamp(),xmin bigint default 1);
+            """);
+        db.update("update finance.cod_remittance_request set shift_id=?",dutyShift);
+        db.update("""
+            insert into finance.cod_cashier_shift_revision(shift_id,revision,station_id,cashier_id,starts_at,ends_at)
+            values(?,1,?,?,?,?)
+            """,dutyShift,station,cashier,day.start(),day.cutoff().plusSeconds(3600));
+    }
+
+    @Test void recoversBothShortageReceiptsAfterClosureWithoutReopeningCount() {
+        correctionSchema(60);
+        var sender = new CorrectionProof(courier);
+        var desk = new CorrectionProof(cashier);
+        var key = randomUUID();
+        var offer = sender.preview();
+        assertEquals(40,offer.differenceVnd());
+        assertThrows(SecurityException.class,desk::preview);
+        assertThrows(Unavailable.class, () -> sender.recover(offer,key));
+        var first = sender.confirm(offer,key);
+        assertEquals(first,sender.confirm(offer,key));
+        assertThrows(Conflict.class, () -> sender.confirm(new Offer(discrepancy,1,cash,39,offer.step()),key));
+        var acceptance = desk.preview();
+        var deskKey = randomUUID();
+        var second = desk.confirm(acceptance,deskKey);
+        db.update("insert into finance.cod_cashier_shift_revision(shift_id,revision,closed) values(?,2,true)",dutyShift);
+        assertEquals(first,sender.recover(offer,key));
+        assertEquals(second,desk.recover(acceptance,deskKey));
+        db.update("update finance.cod_discrepancy_correction set shift_version=3 where id=?",first.receiptId());
+        assertThrows(Unavailable.class, () -> sender.recover(offer,key));
+        assertEquals(2,db.queryForObject("select count(*) from finance.cod_discrepancy_correction",Integer.class));
+        assertEquals(first.receiptId(),db.queryForObject(
+                "select previous_id from finance.cod_discrepancy_correction where id=?",UUID.class,second.receiptId()));
+        assertEquals(60,db.queryForObject("select accepted_vnd from finance.cod_count_item",Integer.class));
+        assertEquals("OPEN",db.queryForObject("select decision from finance.cod_discrepancy_revision",String.class));
+    }
+
+    @Test void excessNeedsOwnershipAndCommittedCashierEvidenceBeforeAcknowledgement() {
+        correctionSchema(120);
+        var desk = new CorrectionProof(cashier);
+        var sender = new CorrectionProof(courier);
+        assertThrows(IllegalArgumentException.class,desk::preview);
+        desk.excess = sender.excess = Optional.of(courier);
+        var item = desk.preview();
+        assertEquals(20,item.differenceVnd());
+        desk.confirm(item,randomUUID());
+        db.update("update finance.cod_discrepancy_correction set xmin=2");
+        assertThrows(Unavailable.class,sender::preview);
+        db.update("update finance.cod_discrepancy_correction set xmin=1");
+        assertEquals(CodCorrections.Step.ACK_EXCESS,sender.confirm(sender.preview(),randomUUID()).item().step());
+        assertEquals(100,db.queryForObject("select accepted_vnd from finance.cod_count_item",Integer.class));
+        assertEquals(0,db.queryForObject("select matched_vnd from finance.cod_reconciliation_period",Integer.class));
+    }
+
+    @Test void staleCorrectionProofShiftExpiryAndRevocationRollBackTheCommand() {
+        correctionSchema(80);
+        var sender = new CorrectionProof(courier);
+        var offer = sender.preview();
+        var key = randomUUID();
+        sender.stale = true;
+        assertThrows(Unavailable.class, () -> sender.confirm(offer,key));
+        sender.stale = false;
+        sender.checks = 0;
+        sender.revoke = true;
+        assertThrows(SecurityException.class, () -> sender.confirm(offer,key));
+        sender.revoke = false;
+        db.update("update finance.cod_cashier_shift_revision set ends_at=clock_timestamp()");
+        assertThrows(Unavailable.class, () -> sender.confirm(offer,key));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_discrepancy_correction",Integer.class));
     }
 
     private final class Authority implements CodCaseAccess {

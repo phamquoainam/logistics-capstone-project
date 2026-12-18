@@ -1,6 +1,7 @@
 package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.finance.api.CodCaseAccess;
+import com.elogistic.backend.finance.api.CodCorrections;
 import com.elogistic.backend.finance.api.CodControlRevisions;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.CodReconciliationPreview;
@@ -50,6 +51,96 @@ class ReconciliationReceiptHttpTests {
     private final UUID caseId = randomUUID(), evidence = randomUUID();
     private final String controlBody = "{\"caseId\":\"" + caseId + "\",\"caseRevision\":3,"
             + "\"evidenceId\":\"" + evidence + "\",\"evidenceVersion\":4}";
+
+    private MockHttpServletRequestBuilder correction(boolean mobile, String op, String body) {
+        var portal = mobile ? "courier" : "finance-operations";
+        var http = post("/api/v1/"+portal+"/sites/"+organization+"/remittances/corrections/"+op)
+                .secure(true).contentType("application/json")
+                .header("Authorization",mobile ? "Bearer mobile-test" : "Bearer session-test").content(body);
+        if (!mobile) http.header("Origin",origin).header("X-CSRF-Token","csrf");
+        if (!"preview".equals(op)) http.header("Idempotency-Key",key.toString());
+        return http;
+    }
+
+    @Test void correctionBindsEachChannelToTheExactCaseStepAndRecovery() throws Exception {
+        var flag = CodCorrectionHttp.class.getAnnotation(
+                org.springframework.boot.autoconfigure.condition.ConditionalOnProperty.class);
+        assertFalse(flag.matchIfMissing());
+        assertArrayEquals(new String[]{"finance.reconciliation.corrections.enabled"},flag.name());
+        var mobileSession = new StaffRequestContext.Request(randomUUID(),"mobile-test");
+        var proof = mock(CodCaseAccess.class);
+        for (var step : CodCorrections.Step.values()) {
+            boolean mobile = step.permission==CodCaseAccess.Action.COD_CORRECTION_COURIER;
+            var service = mock(CodCorrections.class);
+            var item = new CodCorrections.Offer(caseId,1,evidence,6000,step);
+            var receipt = new CodCorrections.Receipt(item,randomUUID(),Instant.parse("2026-12-18T11:00:00Z"));
+            var admission = new CodCorrectionHttp.Admission() {
+                public <T> T issue(StaffRequestContext.Request current, CodCaseAccess.Binding binding,
+                                   Function<CodCaseAccess,T> run) {
+                    assertSame(mobile ? mobileSession : session,current);
+                    assertEquals(step.permission,binding.action());
+                    assertEquals(organization,binding.scopeId());
+                    if (revoked) throw new SecurityException();
+                    return run.apply(proof);
+                }
+            };
+            var mvc = MockMvcBuilders.standaloneSetup(
+                    new CodCorrectionHttp(() -> mobileSession,() -> session,admission,service,env)).build();
+            var summary = "{\"caseId\":\""+caseId+"\",\"caseRevision\":1}";
+            var input = summary.replace("}",",\"collectionId\":\""+evidence+"\",\"differenceVnd\":6000,\"step\":\""+step+"\"}");
+            for (var op : CodCaseAccess.Operation.values()) {
+                boolean preview = op==CodCaseAccess.Operation.PREVIEW;
+                var binding = new CodCaseAccess.Binding(step.permission,op,organization,caseId,1,preview ? null : key);
+                var url = op.name().toLowerCase(java.util.Locale.ROOT);
+                if (preview) when(service.preview(proof,binding)).thenReturn(item);
+                else {
+                    var command = new CodCorrections.Command(binding,item);
+                    if (op==CodCaseAccess.Operation.CONFIRM) when(service.confirm(proof,command)).thenReturn(receipt);
+                    else when(service.receipt(proof,command)).thenReturn(receipt);
+                }
+                var result = mvc.perform(correction(mobile,url,preview ? summary : input)).andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control","no-store"));
+                if (preview) {
+                    verify(service).preview(proof,binding);
+                    result.andExpect(jsonPath("$.length()").value(5)).andExpect(jsonPath("$.step").value(step.name()));
+                } else {
+                    var command = new CodCorrections.Command(binding,item);
+                    if (op==CodCaseAccess.Operation.CONFIRM) verify(service).confirm(proof,command);
+                    else verify(service).receipt(proof,command);
+                    result.andExpect(jsonPath("$.length()").value(3)).andExpect(jsonPath("$.item.length()").value(5))
+                            .andExpect(jsonPath("$.receiptId").value(receipt.receiptId().toString()))
+                            .andExpect(jsonPath("$.item.differenceVnd").value(6000));
+                }
+                verifyNoMoreInteractions(service);
+            }
+            mvc.perform(correction(!mobile,"confirm",input)).andExpect(status().isBadRequest());
+            revoked = true;
+            mvc.perform(correction(mobile,"receipt",input)).andExpect(status().isForbidden())
+                    .andExpect(header().string("Cache-Control","no-store"));
+            revoked = false;
+            verifyNoMoreInteractions(service);
+        }
+    }
+
+    @Test void correctionRejectsUntrustedChannelsAndAmbiguousInputsBeforeIssuer() throws Exception {
+        var service = mock(CodCorrections.class);
+        var admission = mock(CodCorrectionHttp.Admission.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new CodCorrectionHttp(
+                () -> new StaffRequestContext.Request(randomUUID(),"mobile-test"),() -> session,admission,service,env)).build();
+        var summary = "{\"caseId\":\""+caseId+"\",\"caseRevision\":1}";
+        for (boolean mobile : List.of(true,false)) {
+            mvc.perform(correction(mobile,"preview",summary).queryParam("read","true")).andExpect(status().isBadRequest());
+            mvc.perform(correction(mobile,"preview",summary).header("Idempotency-Key",key)).andExpect(status().isBadRequest());
+            mvc.perform(correction(mobile,"preview",summary).secure(false)).andExpect(status().isForbidden());
+            mvc.perform(correction(mobile,"preview",summary).header("Authorization","Bearer another"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(correction(mobile,"confirm",summary)).andExpect(status().isBadRequest());
+            mvc.perform(correction(mobile,"preview",summary.replace("}",",\"actor\":null}")))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(correction(false,"preview",summary).header("X-CSRF-Token","other")).andExpect(status().isForbidden());
+        verifyNoInteractions(service,admission);
+    }
 
     private MockHttpServletRequestBuilder control(String op) {
         return post(path.replace("/receipt","/controls/" + op)).secure(true).contentType("application/json")

@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import tools.jackson.databind.JsonNode;
+import static com.elogistic.backend.workflow.internal.web.ReconciliationHttpGuard.positive;
 import static com.elogistic.backend.workflow.internal.web.ReconciliationHttpGuard.response;
 
 @RestController
@@ -70,10 +70,7 @@ public final class ReconciliationControlHttp {
         return response(200).body(result);
     }
 
-    private static long positive(JsonNode value) {
-        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 1) throw NetworkInput.invalid();
-        return value.longValue();
-    }
+
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String,String>> failure(Exception failure) {

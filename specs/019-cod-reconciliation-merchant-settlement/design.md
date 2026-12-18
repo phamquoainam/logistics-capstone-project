@@ -147,6 +147,34 @@ Chỉ trả thừa khi xác minh tiền thuộc người nộp và chính ngư�
 chỉ được xét khớp trong kỳ đủ điều kiện tiếp theo. Giữ nguyên số đếm gốc và kỳ cũ.
 Cấm xóa nợ, tự bù trừ hoặc suy ra MATCHED. Chưa kích hoạt API ghi.
 
+#### Xác nhận từng bước sửa lệch COD
+
+Chỉ TEST cô lập, mặc định tắt `finance.reconciliation.corrections.enabled`.
+[CodCorrections](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CodCorrections.java)
+dùng chung cho hai tuyến HTTPS, không query, không cache. Mỗi tuyến cần phiên gốc,
+quyền đọc và phân công hiện hành đúng hồ sơ, đúng trạm, kiểm lại đến commit.
+
+- `/api/v1/courier/sites/{stationId}/remittances/corrections` dùng phiên Courier,
+  `COD_CORRECTION_COURIER`. Courier gốc nộp thiếu (`SUBMIT_SHORTAGE`) hoặc
+  xác nhận nhận lại khoản thừa đã trả (`ACK_EXCESS`).
+- `/api/v1/finance-operations/sites/{stationId}/remittances/corrections` dùng
+  phiên FINANCE, Origin, CSRF và `COD_CORRECTION_CASHIER`. Cashier đúng ca ghi
+  nhận tiền bổ sung (`ACCEPT_SHORTAGE`) hoặc trả thừa (`ISSUE_EXCESS`).
+
+POST `/preview` nhận `caseId` UUID và `caseRevision` bằng 1, không dùng khóa.
+HTTP 200 trả hai trường trên cùng `collectionId`, `differenceVnd` nguyên dương và
+`step`. Chỉ sau thao tác xác nhận thực tế, POST `/confirm` gửi lại đúng năm
+trường kèm `Idempotency-Key` UUID. Nếu mất phản hồi, POST `/receipt` với cùng
+khóa và JSON, kể cả sau đóng ca khi còn quyền. Cả hai trả đúng `item` gồm năm
+trường trên, `receiptId` và `recordedAt` UTC. Không dùng khóa của bước kia.
+Sai đầu vào trả 400, sai quyền 403, xung đột 409, chưa xác minh được trả 503.
+Kết quả chưa rõ thì giữ hồ sơ mở và tra chứng từ gốc, không gửi lệnh mới.
+
+`JdbcCodCorrections` kiểm số tiền V96, thứ tự hai biên nhận, người thực hiện và
+phiên bản ca trong cùng giao dịch READ COMMITTED của issuer. Cần ghép nguồn
+chứng từ thực tế độc lập và đối chiếu chủ tiền thừa. Hai biên nhận không tự
+giải quyết hồ sơ hoặc sửa tổng kỳ cũ. R24 giải quyết ở bước riêng.
+
 [JdbcReconciliationJournal](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcReconciliationJournal.java)
 đọc phần tiền của kỳ mở trong một truy vấn với quyền READ của R24 và giao dịch
 chỉ đọc. Lấy nghĩa vụ V91 của đúng tổ chức trước cutoff, bỏ khoản đã khớp ở V97.
