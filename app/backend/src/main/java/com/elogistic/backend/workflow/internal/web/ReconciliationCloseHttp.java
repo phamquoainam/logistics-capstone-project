@@ -50,18 +50,13 @@ public final class ReconciliationCloseHttp {
             return result;
         });
         if (receipt == null || !command.day().equals(receipt.day())) throw new Unavailable();
-        return response(200).body(new ReconciliationReceiptHttp.View(receipt.period(),receipt.day().toString(),
-                receipt.closedAt().toString(),receipt.lines(),Long.toString(receipt.matchedVnd())));
+        return response(200).body(ReconciliationReceiptHttp.View.of(receipt));
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String,String>> failure(Exception failure) {
-        if (failure instanceof NetworkInput.Problem problem && problem.status == 400)
-            return response(400).body(Map.of("code","VALIDATION_FAILED"));
-        if (failure instanceof SecurityException)
-            return response(403).body(Map.of("code","ACCESS_DENIED"));
         if (failure instanceof Conflict)
             return response(409).body(Map.of("code","RECONCILIATION_ORIGINAL_CONFLICT"));
-        return response(503).body(Map.of("code","RECONCILIATION_CLOSE_UNAVAILABLE"));
+        return ReconciliationHttpGuard.failure(failure, "RECONCILIATION_CLOSE_UNAVAILABLE");
     }
 }

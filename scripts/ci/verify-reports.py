@@ -934,6 +934,7 @@ REQUIRED[BASE + 'workflow.internal.ReconciliationDeliveryBridgeTests'] = [
     'forwardsOnlyExactReceiptMembersAndUsesTheLaterTerminalPosting',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
+    'caseAccessBindsPermissionScopeRevisionAndOriginalCommand',
     'closesOnePeriodAndRecoversOnlyTheOriginalReceipt',
     'opensOneLinkedCaseAndNeverAllocatesAShortPayment',
     'refusesFutureOrStalePreviewAndRollsBackAnInterruptedClose',

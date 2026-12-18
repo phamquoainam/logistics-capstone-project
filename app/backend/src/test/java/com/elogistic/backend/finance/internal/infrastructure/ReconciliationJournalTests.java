@@ -1,6 +1,9 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodCaseAccess;
+import com.elogistic.backend.finance.api.CodCaseAccess.Binding;
+import com.elogistic.backend.finance.api.CodCaseAccess.Operation;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable;
 import com.elogistic.backend.finance.internal.domain.CodReconciliationDay;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Checks;
@@ -38,6 +41,29 @@ public class ReconciliationJournalTests {
     private final JdbcTemplate db = new JdbcTemplate(source);
     private TransactionTemplate tx;
     private JdbcReconciliationJournal journal;
+
+    @Test void caseAccessBindsPermissionScopeRevisionAndOriginalCommand() {
+        var id = randomUUID();
+        var key = randomUUID();
+        for (var action : CodCaseAccess.Action.values()) {
+            var command = new Binding(action,Operation.CONFIRM,org,id,1,key);
+            var recovery = new Binding(action,Operation.RECEIPT,org,id,1,key);
+            assertNotEquals(command,recovery);
+            assertFalse(command.toString().contains(key.toString()));
+            assertThrows(SecurityException.class, () -> new Binding(action,Operation.CONFIRM,org,id,1,null));
+            assertThrows(SecurityException.class, () -> new Binding(action,Operation.RECEIPT,org,id,1,new UUID(0,0)));
+            assertThrows(SecurityException.class, () -> new Binding(action,Operation.CONFIRM,null,id,1,key));
+            assertThrows(SecurityException.class, () -> new Binding(action,Operation.CONFIRM,org,null,1,key));
+            assertThrows(SecurityException.class, () -> new Binding(action,Operation.CONFIRM,org,id,0,key));
+            assertThrows(SecurityException.class, () -> new Binding(action,Operation.PREVIEW,org,id,1,key));
+            if (action == CodCaseAccess.Action.COD_CONTROL_RECORD || action == CodCaseAccess.Action.COD_DISCREPANCY_RESOLVE)
+                assertThrows(SecurityException.class, () -> new Binding(action,Operation.PREVIEW,org,id,1,null));
+            else assertNull(new Binding(action,Operation.PREVIEW,org,id,1,null).originalKey());
+            var proof = new CodCaseAccess.Assignment(courier,randomUUID(),1,command);
+            assertEquals(command,proof.binding());
+            assertThrows(SecurityException.class, () -> new CodCaseAccess.Assignment(courier,randomUUID(),0,command));
+        }
+    }
 
     private class Reader implements CodReconciliationAccess {
         private final Assignment issued = new Assignment(randomUUID(),randomUUID(),1,org,Action.READ);

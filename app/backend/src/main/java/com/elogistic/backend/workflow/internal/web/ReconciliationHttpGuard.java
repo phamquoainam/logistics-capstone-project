@@ -5,12 +5,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Objects;
 import org.springframework.core.env.Environment;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 
-/** Same TEST boundary and original authenticated FINANCE request for every R24 read. */
+/** Same TEST boundary and original authenticated FINANCE request for R24 reads and writes. */
 final class ReconciliationHttpGuard {
     private final StaffRequestContext requests;
     private final String origin;
@@ -48,6 +49,14 @@ final class ReconciliationHttpGuard {
         var values = Collections.list(request.getHeaders(name));
         if (values.size() != 1 || values.getFirst().isBlank()) throw new SecurityException();
         return values.getFirst();
+    }
+
+    static ResponseEntity<Map<String,String>> failure(Exception failure, String unavailable) {
+        if (failure instanceof NetworkInput.Problem problem && problem.status == 400)
+            return response(400).body(Map.of("code","VALIDATION_FAILED"));
+        if (failure instanceof SecurityException)
+            return response(403).body(Map.of("code","ACCESS_DENIED"));
+        return response(503).body(Map.of("code",unavailable));
     }
 
     static ResponseEntity.BodyBuilder response(int status) {

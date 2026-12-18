@@ -53,10 +53,6 @@ public final class ReconciliationPreviewHttp {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String,String>> failure(Exception failure) {
-        if (failure instanceof NetworkInput.Problem problem && problem.status == 400)
-            return response(400).body(Map.of("code","VALIDATION_FAILED"));
-        if (failure instanceof SecurityException)
-            return response(403).body(Map.of("code","ACCESS_DENIED"));
-        return response(503).body(Map.of("code","RECONCILIATION_PREVIEW_UNAVAILABLE"));
+        return ReconciliationHttpGuard.failure(failure, "RECONCILIATION_PREVIEW_UNAVAILABLE");
     }
 }

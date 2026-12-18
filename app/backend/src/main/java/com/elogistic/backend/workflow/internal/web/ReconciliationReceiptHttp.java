@@ -47,6 +47,10 @@ public final class ReconciliationReceiptHttp {
     }
 
     record View(UUID periodId, String businessDate, String closedAt, int lineCount, String matchedVnd) {
+        static View of(Receipt receipt) {
+            return new View(receipt.period(),receipt.day().toString(),receipt.closedAt().toString(),
+                    receipt.lines(),Long.toString(receipt.matchedVnd()));
+        }
         @Override public String toString() { return "ReconciliationView[redacted]"; }
     }
 
@@ -57,8 +61,7 @@ public final class ReconciliationReceiptHttp {
         var command = parse(organizationId, http);
         var receipt = admission.read(session, command.organization(), access -> receipts.lookup(access, command));
         if (receipt == null || !command.day().equals(receipt.day())) throw new CodReconciliationReceipts.Unavailable();
-        return response(200).body(new View(receipt.period(), receipt.day().toString(), receipt.closedAt().toString(),
-                receipt.lines(), Long.toString(receipt.matchedVnd())));
+        return response(200).body(View.of(receipt));
     }
 
     record Row(UUID shipmentId, String expectedVnd, UUID collectionId, String collectedVnd,
@@ -102,8 +105,7 @@ public final class ReconciliationReceiptHttp {
         result.verify(query);
         var period = result.period();
         var rows = result.lines().stream().map(Row::of).toList();
-        return response(200).body(new History(new View(period.period(),period.day().toString(),
-                period.closedAt().toString(),period.lines(),Long.toString(period.matchedVnd())),rows,
+        return response(200).body(new History(View.of(period),rows,
                 result.hasMore() ? rows.getLast().shipmentId() : null));
     }
 
@@ -122,12 +124,8 @@ public final class ReconciliationReceiptHttp {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String,String>> failure(Exception failure) {
-        if (failure instanceof NetworkInput.Problem problem && problem.status == 400)
-            return response(400).body(Map.of("code","VALIDATION_FAILED"));
-        if (failure instanceof SecurityException)
-            return response(403).body(Map.of("code","ACCESS_DENIED"));
         if (failure instanceof CodReconciliationReceipts.Conflict)
             return response(409).body(Map.of("code","RECONCILIATION_ORIGINAL_CONFLICT"));
-        return response(503).body(Map.of("code","RECONCILIATION_RECEIPT_UNAVAILABLE"));
+        return ReconciliationHttpGuard.failure(failure, "RECONCILIATION_RECEIPT_UNAVAILABLE");
     }
 }
