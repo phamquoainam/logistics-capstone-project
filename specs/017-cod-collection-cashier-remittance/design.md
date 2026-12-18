@@ -795,6 +795,17 @@ Nếu mất khóa phải đối chiếu lịch sử trước khi thực hiện l
   Thiếu proof thì từ chối. Giữ kiểm tra riêng cho mọi người đã phân ca.
   Tra biên nhận đã ghi vẫn yêu cầu quyền đọc hiện hành.
 
+Trong [bản ghép hai portal](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7829702203),
+host TEST đăng ký `CashierAssignmentWorkflow` bằng
+[adapter Operations](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7829507363).
+Dùng chung `CashierShiftStations`, nguồn membership và cùng DataSource.
+`PilotFinanceConfiguration` cung cấp `CashierShiftDirectory`,
+`CashierAssignments` và `CashierClosings` theo từng cờ. Khi ghép
+[issuer đóng ca](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7829319071),
+giữ một `CashierClosingWorkflow` và một `RemittanceStations`. Không đăng ký
+fixture membership làm nguồn tên hoặc quyền ngoài TEST. Nghiệm thu có tiền
+cần thêm proof COUNT tách người nộp và người đếm.
+
 <a id="fin03-cashier-closing-http"></a>
 **Đóng ca R23 tại Carrier Business & Finance** theo cùng quyết định Web.
 Trên TEST cô lập, cả `shipping.pilot.cashier-closing-enabled=true` và
