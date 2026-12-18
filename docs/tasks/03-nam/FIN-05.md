@@ -136,7 +136,7 @@ Chưa nối HTTP, giao diện, PostgreSQL hoặc chi tiền trong increment tín
 
 Phân biệt dữ liệu không hợp lệ, phiên hết hạn, thiếu quyền, xung đột phiên bản
 hoặc khóa và nguồn không khả dụng. Không công bố thông tin nhân viên hay dữ liệu
-Courier nội bộ. Hợp đồng này chưa phải route đã đăng ký.
+Courier nội bộ. Sáu route Finance chưa được đăng ký.
 
 Bản đọc chi tiết phải kiểm tra `BusinessWorkspaces.Scope` trước và sau khi đọc.
 Chỉ nhận đúng tổ chức, membership và phiên bản quyền ban đầu. Kiểm
@@ -147,7 +147,22 @@ chưa chứa quyền này. Kiểm thử dùng binding TEST cô lập, chưa cấ
 Finance chiếu dòng vận đơn và tham chiếu khoản trừ được phép từ phân bổ đã chốt.
 Chỉ hiển thị đã chi khi biên nhận thành công khớp đúng lệnh và quyết toán.
 Số ròng bằng 0 không có lệnh chi. Thiếu nguồn kết quả khác với chưa khởi tạo lệnh.
-Phần chứng từ được công bố, lịch sử, danh sách và đọc dữ liệu thật vẫn chờ tích hợp.
+Chỉ hai POST Customer có controller SOURCE/TEST. Cờ `finance.merchant-statements.enabled`
+mặc định tắt, cần profile `customer`, rollout `SANDBOX`, môi trường pilot `TEST`
+và provider `MerchantStatementReads` trong cùng giao dịch. Dùng guard Customer
+hiện có, HTTPS, Origin, CSRF và phiên hiện hành. Không query, không lưu cache.
+
+- `/list` nhận `{"businessDate":"2026-12-01"}`. Trả danh sách tóm tắt của ngày
+  đã chọn, tối đa một kỳ theo DEC-19. Chỉ trả danh sách rỗng khi đã xác minh
+  không có bảng kê. Mỗi dòng có `organization`, `settlement`, `businessDate`,
+  `grossVnd`, `deductionsVnd`, `netVnd`, `payment`. Tiền là chuỗi số nguyên VND.
+- `/detail` nhận `settlementId` dạng UUID trong JSON. Trả `summary` và hai danh
+  sách `shipments`, `deductions` với `reference` và `amountVnd` cho từng dòng.
+  Trạng thái có thể là `NOT_REQUIRED`, `APPROVED`, `AWAITING_RESULT`, `FAILED`
+  hoặc `PAID`. Không dùng trạng thái chờ để cho phép phát lệnh chi thay thế.
+- HTTP 400 khi sai dữ liệu, 401 khi phiên không hợp lệ, 403 khi sai Origin,
+  404 khi không tìm thấy hoặc ngoài phạm vi, 503 khi thiếu nguồn.
+  Phiên thật, provider, biên nhận được phép công bố và lịch sử vẫn chờ tích hợp.
 
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Settlement

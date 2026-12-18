@@ -3,7 +3,9 @@ package com.elogistic.backend.workflow.internal.web;
 import com.elogistic.backend.finance.api.MerchantCodStatement;
 import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Scope;
 import java.util.UUID;
-import java.util.function.BiFunction;
+import com.elogistic.backend.finance.api.MerchantStatementReads;
+import java.util.Optional;
+import java.util.function.Function;
 
 /** Invoke inside BusinessWorkspaces.inOrganization on the original authenticated transaction. */
 final class MerchantStatementRead {
@@ -11,15 +13,28 @@ final class MerchantStatementRead {
 
     private MerchantStatementRead() {}
 
-    static MerchantCodStatement detail(Scope scope, UUID organization, UUID settlement,
-                                       BiFunction<UUID, UUID, MerchantCodStatement> finance) {
-        if (scope == null || !valid(organization) || !valid(settlement)) throw denied();
+    static Optional<MerchantCodStatement> lookup(Scope scope, UUID organization,
+            Function<MerchantStatementReads.Access, Optional<MerchantCodStatement>> query) {
+        if (scope == null || !valid(organization)) throw denied();
         var before = authorize(scope, organization);
-        var statement = finance.apply(organization, settlement);
-        if (!before.equals(authorize(scope, organization)) || statement == null
-                || !organization.equals(statement.organization()) || !settlement.equals(statement.settlement()))
-            throw denied();
-        return statement;
+        var owner = Thread.currentThread();
+        class Access implements MerchantStatementReads.Access {
+            private boolean active = true;
+            @Override public UUID requireOrganization() {
+                if (Thread.currentThread() != owner || !active || !before.equals(authorize(scope, organization)))
+                    throw denied();
+                return organization;
+            }
+        }
+        var access = new Access();
+        try {
+            var result = query.apply(access);
+            access.requireOrganization();
+            if (result == null || result.isPresent() && !organization.equals(result.get().organization())) throw denied();
+            return result;
+        } finally {
+            access.active = false;
+        }
     }
 
     private static com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Context authorize(

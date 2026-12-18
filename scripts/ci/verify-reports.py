@@ -940,6 +940,13 @@ REQUIRED[BASE + 'finance.internal.domain.SettlementStatementTests'] = [
     'rejectsStaleOrForeignApprovalAndWrongNet',
     'distinguishesZeroFromNegativeAndRejectsCorruptOrRepeatedLines',
 ]
+REQUIRED[BASE + 'workflow.internal.web.MerchantStatementHttpTests'] = [
+    'limitsRegistrationToExplicitTestAndSandbox',
+    'omitsFinancialLinesOnListAndReturnsOnlyExactReferencesOnDetail',
+    'rejectsQueryWrongOriginDuplicateAndTrailingInputBeforeAdmission',
+    'hidesSubstitutedDocumentAndDoesNotLeakFailureDetails',
+    'distinguishesAbsenceFromUnavailableAndExpiresScopedReader',
+]
 REQUIRED[BASE + 'workflow.internal.web.MerchantStatementReadTests'] = [
     'admitsOnlyExplicitOrganizationWideStatementRead',
     'rejectsWrongOrganizationAndSubstitutionWithUniformDenial',

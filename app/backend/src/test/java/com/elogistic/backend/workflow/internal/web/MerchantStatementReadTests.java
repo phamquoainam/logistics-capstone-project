@@ -5,6 +5,7 @@ import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Context;
 import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Scope;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -37,35 +38,31 @@ class MerchantStatementReadTests {
 
     @Test void admitsOnlyExplicitOrganizationWideStatementRead() {
         var scope = new Workspace();
-        assertEquals(id, MerchantStatementRead.detail(scope, org, id, this::rows).settlement());
+        assertEquals(id, MerchantStatementRead.lookup(scope, org, a -> Optional.of(rows(a.requireOrganization(), id))).orElseThrow().settlement());
         scope.global = false;
-        assertThrows(SecurityException.class, () -> MerchantStatementRead.detail(scope, org, id,
-                (o, s) -> fail("facility grant")));
+        assertThrows(SecurityException.class, () -> MerchantStatementRead.lookup(scope, org, a -> fail("facility grant")));
         scope.global = true;
         scope.rights = List.of("dashboard.finance.read", "shipment.finance.read");
-        assertThrows(SecurityException.class, () -> MerchantStatementRead.detail(scope, org, id,
-                (o, s) -> fail("owner role or unrelated grant")));
+        assertThrows(SecurityException.class, () -> MerchantStatementRead.lookup(scope, org, a -> fail("owner role or unrelated grant")));
     }
 
     @Test void rejectsWrongOrganizationAndSubstitutionWithUniformDenial() {
         var scope = new Workspace();
-        var denied = assertThrows(SecurityException.class, () -> MerchantStatementRead.detail(
-                scope, randomUUID(), id, (o, s) -> fail("foreign query")));
-        for (var other : List.of(rows(randomUUID(), id), rows(org, randomUUID()))) {
-            var thrown = assertThrows(SecurityException.class, () -> MerchantStatementRead.detail(
-                    scope, org, id, (o, s) -> other));
-            assertEquals(denied.getMessage(), thrown.getMessage());
-        }
+        var denied = assertThrows(SecurityException.class, () -> MerchantStatementRead.lookup(
+                scope, randomUUID(), a -> fail("foreign query")));
+        var thrown = assertThrows(SecurityException.class, () -> MerchantStatementRead.lookup(
+                scope, org, a -> Optional.of(rows(randomUUID(), id))));
+        assertEquals(denied.getMessage(), thrown.getMessage());
     }
 
     @Test void withholdsResultOnRevocationOrMembershipChangeDuringRead() {
         for (int change : List.of(1, 2, 3)) {
             var scope = new Workspace();
-            assertThrows(SecurityException.class, () -> MerchantStatementRead.detail(scope, org, id, (o, s) -> {
+            assertThrows(SecurityException.class, () -> MerchantStatementRead.lookup(scope, org, a -> {
                 if (change == 1) scope.active = false;
                 if (change == 2) scope.version++;
                 if (change == 3) scope.global = false;
-                return rows(o, s);
+                return Optional.of(rows(org, id));
             }));
         }
     }
