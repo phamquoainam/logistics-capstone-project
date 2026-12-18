@@ -208,9 +208,17 @@ Trước khi xử lý lệnh chi hoặc replay, Identity phải xác minh ngư�
 đã khóa và người thực hiện là hai người khác nhau. Không gửi mã người gốc sang Finance.
 Kiểm lại quyền trước khi trả kết quả và giữ bảo vệ riêng của issuer tới commit.
 
-Phải nối các nguồn có thẩm quyền dưới khóa trong cùng giao dịch trước khi dùng để ghi.
-Các lớp này chưa kiểm quyền của phiên, chưa bảo đảm tính duy nhất ở PostgreSQL
-và chưa thực hiện chi. Không suy diễn khấu trừ hoặc lịch sử trống từ nguồn bị thiếu.
+[JdbcSettlementPeriod](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSettlementPeriod.java)
+đọc kỳ FIN-04 đã đóng cho đúng tổ chức trong giao dịch READ COMMITTED do Identity xác thực.
+Giữ khóa chung của tổ chức, kiểm mốc ngày nghiệp vụ, số dòng, tổng VND và nghĩa vụ gốc.
+Chọn quyết định mới nhất cho tổ chức và từng khoản khớp trước khi xét hạn hiệu lực.
+Kiểm lại quyết định trước commit. Thiếu nguồn phân bổ hoặc chứng từ khấu trừ thì
+dừng tính. Kết quả xem trước không cấp quyền ghi hoặc chi.
+
+[Kiểm tra quyền chi tách nhiệm vụ](https://github.com/phamquoainam/logistics-capstone-project/pull/231#issuecomment-7844167036)
+và kiểm tra đọc kỳ dùng phiên có chữ ký trong TEST cô lập. PostgreSQL 18 V97.2
+đã từ chối kỳ chưa có, sai tổ chức và phân công đã thu hồi. Còn phải kiểm chứng
+kỳ có dữ liệu thật, nguồn khấu trừ, phân bổ duy nhất và chứng từ chi trên PostgreSQL.
 
 
 ## 8. Implementation plan & Docker Compose

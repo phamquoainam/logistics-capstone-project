@@ -1,0 +1,190 @@
+package com.elogistic.backend.finance.internal.infrastructure;
+
+import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.internal.domain.SettlementCalculation.*;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcSettlementPeriod.Ledger;
+import java.time.*;
+import java.util.*;
+import org.h2.jdbcx.JdbcDataSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Isolated V97 query contract. H2 aliases do not prove PostgreSQL locking or signed admission. */
+public class SettlementPeriodTests {
+    private final JdbcDataSource source = new JdbcDataSource();
+    private final JdbcTemplate db = new JdbcTemplate(source);
+    private final UUID org=randomUUID(), period=randomUUID(), first=randomUUID(), second=randomUUID();
+    private final ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
+    private final LocalDate date = LocalDate.of(2026,12,18);
+    private final Instant end = date.plusDays(1).atStartOfDay(zone).toInstant();
+    private final TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+    private final Proof proof = new Proof();
+    private Ledger ledger = new Ledger(Map.of(first,Allocation.UNALLOCATED,second,Allocation.UNALLOCATED),
+            new Deductions(org,period,List.of()));
+    private int reads;
+    private final JdbcSettlementPeriod reader = new JdbcSettlementPeriod(source,"TEST",zone,(resource,snapshot) -> {
+        assertSame(TransactionSynchronizationManager.getResource(source),resource);
+        assertEquals(period,snapshot.id());
+        assertEquals(org,snapshot.organization());
+        assertEquals(2,snapshot.matched().size());
+        reads++;
+        return ledger;
+    });
+
+    private final class Proof implements CodSettlementAccess {
+        final Assignment assignment = new Assignment(randomUUID(),randomUUID(),1,new Operation(org,Action.READ,null));
+        int calls;
+        boolean revoke;
+        public Assignment requireCurrent(Object resource,Operation operation) {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            if (++calls==3 && revoke) throw new SecurityException();
+            return assignment;
+        }
+        public void requireDistinct(Object resource,Operation operation,UUID approval) {
+            fail("Read is not payout");
+        }
+    }
+
+    public static long hash(String name,long seed) { return name.hashCode()+seed; }
+    public static int lock(long key) { return 0; }
+    public static long xid() { return 2; }
+    public static java.sql.Timestamp clock() {
+        return java.sql.Timestamp.from(Instant.parse("2026-12-19T01:00:00Z"));
+    }
+
+    @BeforeEach void fixture() {
+        source.setURL("jdbc:h2:mem:"+randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
+        var owner = getClass().getName();
+        db.execute("create alias pg_catalog.hashtextextended for \""+owner+".hash\"");
+        db.execute("create alias pg_catalog.pg_advisory_xact_lock_shared for \""+owner+".lock\"");
+        db.execute("create alias clock_timestamp for \""+owner+".clock\"");
+        db.execute("create alias pg_current_xact_id_if_assigned for \""+owner+".xid\"");
+        db.execute("""
+            create domain xid as bigint;
+            create schema finance;
+            create table finance.cod_reconciliation_period(id uuid,organization_id uuid,business_date date,zone_id text,
+                revision bigint,policy_version text,starts_at timestamp with time zone,ends_at timestamp with time zone,
+                closed_at timestamp with time zone,snapshot_digest binary(32),line_count int,matched_vnd bigint,xmin bigint);
+            create table finance.cod_reconciliation_line(period_id uuid,obligation_id uuid,shipment_id uuid,
+                expected_vnd bigint,outcome text,exclusion_reason text,collected_vnd bigint,accepted_vnd bigint,
+                collection_id uuid,request_id uuid,count_receipt_id uuid,xmin bigint);
+            create table finance.cod_obligation(id uuid,shipment_id uuid,organization_id uuid,amount_vnd bigint,
+                currency text,environment text,policy_version text);
+            create table finance.cod_control_revision(id uuid,organization_id uuid,obligation_id uuid,revision bigint,
+                disputed boolean,held boolean,restricted boolean,recorded_at timestamp with time zone,
+                valid_until timestamp with time zone,xmin bigint,environment text,policy_version text);
+            """);
+        db.update("insert into finance.cod_reconciliation_period values(?,?,?,?,1,'DEC-19',?,?,?,?,3,150,1)",
+                period,org,date,zone.getId(),date.atStartOfDay(zone).toInstant(),end,end,new byte[32]);
+        line(first,100,true);
+        line(second,50,true);
+        line(randomUUID(),30,false);
+        control(null,1,false);
+        control(first,1,false);
+        control(second,1,false);
+    }
+
+    private void line(UUID id,long amount,boolean matched) {
+        var shipment = randomUUID();
+        db.update("insert into finance.cod_obligation values(?,?,?,?,'VND','TEST','BUSINESS_COD_CASH_V1')",
+                id,shipment,org,amount);
+        db.update("insert into finance.cod_reconciliation_line values(?,?,?,?,?,?,?,?,?,?,?,1)",
+                period,id,shipment,amount,matched?"MATCHED":"EXCLUDED",matched?null:"DISCREPANCY",
+                amount,matched?amount:10L,randomUUID(),randomUUID(),randomUUID());
+    }
+
+    private void control(UUID item,long revision,boolean held) {
+        db.update("insert into finance.cod_control_revision values(?,?,?,?,false,?,false,?,?,1,'TEST','DEC-19')",
+                randomUUID(),org,item,revision,held,end,end.plusSeconds(86400));
+    }
+
+    private Preview preview() { return tx.execute(s -> reader.preview(proof,org,date)); }
+
+    @Test void readsOnlyMatchedLinesAndAppliesCurrentItemAndMerchantControls() {
+        var initial = preview();
+        assertEquals(150,initial.netVnd());
+        assertEquals(2,initial.items().size());
+        control(second,2,true);
+        var held = preview();
+        assertEquals(100,held.netVnd());
+        assertEquals(first,held.items().getFirst().obligation());
+        assertNotEquals(initial.sourceDigest(),held.sourceDigest());
+        assertEquals(150,held.period().matchedVnd());
+        control(null,2,true);
+        assertThrows(IllegalStateException.class,this::preview);
+        assertEquals(2,reads);
+        assertEquals(3,db.queryForObject("select count(*) from finance.cod_reconciliation_line",Integer.class));
+    }
+
+    @Test void requiresCommittedCompleteClosedPeriodAndOriginalObligations() {
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> reader.preview(proof,org,date.minusDays(1))));
+        for (var change : List.of("line_count=2","matched_vnd=151","xmin=2","closed_at=starts_at",
+                "zone_id='UTC'","revision=2","policy_version='OTHER'","starts_at=ends_at")) {
+            tx.executeWithoutResult(s -> {
+                db.update("update finance.cod_reconciliation_period set "+change);
+                assertThrows(IllegalStateException.class,() -> reader.preview(proof,org,date));
+                s.setRollbackOnly();
+            });
+        }
+        for (var change : List.of("accepted_vnd=99","request_id=null","count_receipt_id=null",
+                "collection_id=null","xmin=2","shipment_id=random_uuid()")) {
+            tx.executeWithoutResult(s -> {
+                db.update("update finance.cod_reconciliation_line set "+change+" where obligation_id=?",first);
+                assertThrows(IllegalStateException.class,() -> reader.preview(proof,org,date));
+                s.setRollbackOnly();
+            });
+        }
+        db.update("update finance.cod_obligation set organization_id=? where id=?",randomUUID(),second);
+        assertThrows(IllegalStateException.class,this::preview);
+        assertEquals(0,reads);
+    }
+
+    @Test void rejectsExpiredUncommittedOrChangedControlEvenWithTheSameAmount() {
+        control(first,2,false);
+        db.update("update finance.cod_control_revision set xmin=2 where revision=2");
+        assertThrows(IllegalStateException.class,this::preview);
+        db.update("update finance.cod_control_revision set xmin=1,valid_until=clock_timestamp() where revision=2");
+        assertThrows(IllegalStateException.class,this::preview);
+        control(first,3,false);
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> {
+            var result = reader.preview(proof,org,date);
+            control(first,4,false);
+            return result;
+        }));
+        assertEquals(3,db.queryForObject("select max(revision) from finance.cod_control_revision",Integer.class));
+        db.update("delete from finance.cod_control_revision where obligation_id is null");
+        assertThrows(IllegalStateException.class,this::preview);
+    }
+
+    @Test void requiresExplicitAllocationAndDeductionEvidenceBeforeNetCalculation() {
+        var allocations = ledger.allocations();
+        var deductions = ledger.deductions();
+        ledger = null;
+        assertThrows(IllegalStateException.class,this::preview);
+        ledger = new Ledger(Map.of(first,Allocation.UNALLOCATED,randomUUID(),Allocation.UNALLOCATED),deductions);
+        assertThrows(IllegalStateException.class,this::preview);
+        ledger = new Ledger(Map.of(first,Allocation.ALLOCATED,second,Allocation.UNALLOCATED),deductions);
+        assertThrows(IllegalArgumentException.class,this::preview);
+        ledger = new Ledger(allocations,new Deductions(randomUUID(),period,List.of()));
+        assertThrows(IllegalArgumentException.class,this::preview);
+        var fee = new Deduction(org,randomUUID(),randomUUID(),2,20,60,30,10,Control.CLEAR,Allocation.UNALLOCATED);
+        ledger = new Ledger(allocations,new Deductions(org,period,List.of(fee)));
+        assertEquals(130,preview().netVnd());
+    }
+
+    @Test void checksExactOrganizationResourceAndCurrentAdmissionAroundTheRead() {
+        assertThrows(IllegalStateException.class,() -> new JdbcSettlementPeriod(source,"LOCAL",zone,(r,p)->ledger));
+        assertThrows(IllegalStateException.class,() -> reader.preview(proof,org,date));
+        assertThrows(SecurityException.class,() -> tx.execute(s -> reader.preview(new Proof(),randomUUID(),date)));
+        assertEquals(0,reads);
+        proof.revoke=true;
+        assertThrows(SecurityException.class,this::preview);
+        assertEquals(1,reads);
+    }
+}

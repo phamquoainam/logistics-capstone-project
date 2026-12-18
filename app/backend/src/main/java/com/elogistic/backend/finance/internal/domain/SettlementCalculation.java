@@ -12,15 +12,15 @@ import java.util.Set;
 import java.util.UUID;
 
 /** DEC-19. Pure VND calculation over complete, owner-verified inputs. No authority to close or pay. */
-final class SettlementCalculation {
+public final class SettlementCalculation {
     private SettlementCalculation() {}
 
-    enum Status { READY_FOR_APPROVAL, ZERO_NET, REVIEW_REQUIRED }
-    enum Control { CLEAR, BLOCKED }
-    enum Allocation { UNALLOCATED, ALLOCATED }
+    public enum Status { READY_FOR_APPROVAL, ZERO_NET, REVIEW_REQUIRED }
+    public enum Control { CLEAR, BLOCKED }
+    public enum Allocation { UNALLOCATED, ALLOCATED }
 
-    record ClosedLine(UUID shipment, UUID obligation, long vnd) {
-        ClosedLine {
+    public record ClosedLine(UUID shipment, UUID obligation, long vnd) {
+        public ClosedLine {
             requireIds(shipment, obligation);
             if (vnd <= 0) throw invalid();
         }
@@ -28,9 +28,9 @@ final class SettlementCalculation {
     }
 
     /** The period reader supplies the complete closed MATCHED set, before current holds. */
-    record Period(UUID organization, UUID id, LocalDate businessDate, String snapshotDigest,
+    public record Period(UUID organization, UUID id, LocalDate businessDate, String snapshotDigest,
                   Set<ClosedLine> matched, long matchedVnd, Control merchant) {
-        Period {
+        public Period {
             requireIds(organization, id);
             if (businessDate == null || businessDate.getYear() < 1 || businessDate.getYear() > 9999
                     || snapshotDigest == null || !snapshotDigest.matches("[0-9a-f]{64}")) throw invalid();
@@ -40,9 +40,9 @@ final class SettlementCalculation {
         @Override public String toString() { return "SettlementPeriod[redacted]"; }
     }
 
-    record Matched(UUID organization, UUID period, UUID shipment, UUID obligation, long vnd,
+    public record Matched(UUID organization, UUID period, UUID shipment, UUID obligation, long vnd,
                    Control current, Allocation allocation) {
-        Matched {
+        public Matched {
             requireIds(organization, period, shipment, obligation);
             if (vnd <= 0 || current == null || allocation == null) throw invalid();
         }
@@ -50,9 +50,9 @@ final class SettlementCalculation {
     }
 
     /** Approved deduction against the original charge. The same evidence cannot fund a second deduction. */
-    record Deduction(UUID organization, UUID charge, UUID evidence, long version, long approvedVnd,
+    public record Deduction(UUID organization, UUID charge, UUID evidence, long version, long approvedVnd,
                      long chargeVnd, long paidVnd, long deductedVnd, Control current, Allocation evidenceUse) {
-        Deduction {
+        public Deduction {
             requireIds(organization, charge, evidence);
             if (version < 1 || approvedVnd < 1 || chargeVnd < 1 || paidVnd < 0 || paidVnd > chargeVnd
                     || deductedVnd < 0 || deductedVnd > chargeVnd - paidVnd
@@ -63,15 +63,15 @@ final class SettlementCalculation {
     }
 
     /** Explicitly sourced even when zero deductions apply. Never default missing history to an empty list. */
-    record Deductions(UUID organization, UUID period, List<Deduction> entries) {
-        Deductions {
+    public record Deductions(UUID organization, UUID period, List<Deduction> entries) {
+        public Deductions {
             requireIds(organization, period);
             entries = List.copyOf(entries);
         }
         @Override public String toString() { return "SettlementDeductions[redacted]"; }
     }
 
-    static final class Preview {
+    public static final class Preview {
         private final Period period;
         private final List<Matched> items;
         private final List<Deduction> deductions;
@@ -88,21 +88,21 @@ final class SettlementCalculation {
             this.sourceDigest = digest(this);
         }
 
-        Period period() { return period; }
-        String sourceDigest() { return sourceDigest; }
-        List<Matched> items() { return items; }
-        List<Deduction> deductions() { return deductions; }
-        long grossVnd() { return grossVnd; }
-        long deductionsVnd() { return deductionsVnd; }
-        long netVnd() { return grossVnd - deductionsVnd; }
-        Status status() {
+        public Period period() { return period; }
+        public String sourceDigest() { return sourceDigest; }
+        public List<Matched> items() { return items; }
+        public List<Deduction> deductions() { return deductions; }
+        public long grossVnd() { return grossVnd; }
+        public long deductionsVnd() { return deductionsVnd; }
+        public long netVnd() { return grossVnd - deductionsVnd; }
+        public Status status() {
             if (netVnd() < 0) return Status.REVIEW_REQUIRED;
             return netVnd() == 0 ? Status.ZERO_NET : Status.READY_FOR_APPROVAL;
         }
         @Override public String toString() { return "SettlementPreview[redacted]"; }
     }
 
-    static Preview calculate(Period period, List<Matched> matched, Deductions charges) {
+    public static Preview calculate(Period period, List<Matched> matched, Deductions charges) {
         if (period == null || matched == null || charges == null || period.merchant() != Control.CLEAR
                 || !period.organization().equals(charges.organization()) || !period.id().equals(charges.period()))
             throw invalid();

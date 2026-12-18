@@ -917,6 +917,13 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'detailUsesStoredFinanceBindingAndReadmitsAfterOrdersCollaboration',
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
+REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'readsOnlyMatchedLinesAndAppliesCurrentItemAndMerchantControls',
+    'requiresCommittedCompleteClosedPeriodAndOriginalObligations',
+    'rejectsExpiredUncommittedOrChangedControlEvenWithTheSameAmount',
+    'requiresExplicitAllocationAndDeductionEvidenceBeforeNetCalculation',
+    'checksExactOrganizationResourceAndCurrentAdmissionAroundTheRead',
+]
 REQUIRED[BASE + 'finance.internal.domain.SettlementCalculationTests'] = [
     'netsOnlyOutstandingApprovedAmountsAndKeepsTheInputsImmutable',
     'bindsClosedSnapshotEligibleSetAndDeductionRevisionRegardlessOfReadOrder',
