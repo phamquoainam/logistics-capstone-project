@@ -7,6 +7,9 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   let paginated = false;
   let cacheSafe = true;
   let calls = 0;
+  const commands: string[] = [];
+  let original = '';
+  const label = 'AP-P-' + id(5).replaceAll('-', '');
   // Intercepted UI fixture only. The integrated host has a separate acceptance run.
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.name));
@@ -19,6 +22,25 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
     if (path.endsWith('/me')) return reply({ accountId: id(26), displayName: 'Nhân viên thử nghiệm', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
     if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: id(1), code: 'TEST-DEST', name: 'Trạm thử nghiệm', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ','LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
     if (path.includes('/handbacks')) {
+      if (req.method() === 'POST') {
+        const operation = path.split('/').at(-1)!;
+        commands.push(operation);
+        const headers = req.headers();
+        expect(headers['x-csrf-token']).toBe('synthetic-ops-csrf-token');
+        expect(headers.authorization).toBe('Bearer ' + 'o'.repeat(128));
+        expect(headers['if-match']).toBeUndefined();
+        expect(req.postDataJSON()).toEqual({ operation: 'SCAN', stationVersion: 3, confirmation: id(2),
+          shipment: id(3), parcel: id(5), label });
+        if (operation === 'scans') {
+          original = headers['idempotency-key'];
+          expect(original).toMatch(/^[a-f0-9-]{36}$/);
+          return route.abort();
+        }
+        expect(operation).toBe('recovery');
+        expect(headers['idempotency-key']).toBe(original);
+        if (commands.length === 2) return reply({ scan: id(6) });
+        return reply({ scan: id(7) });
+      }
       calls++;
       expect(req.method()).toBe('GET');
       if (status !== 200) return reply({code: status===403?'AUTHORITY_REQUIRED':'HANDBACK_QUEUE_UNAVAILABLE'},status);
@@ -32,7 +54,7 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
         return reply({ stationVersion: 3, items, next: { after: id(29), stationVersion: 3 } });
       }
       if (path.endsWith('/handbacks')) return reply({ stationVersion: 3, items: empty ? [] : [item], next: null });
-      if (path.endsWith('/'+id(2))) return reply({stationVersion:3,summary:item,parcels:[{parcel:id(4),scan:id(6),scannedAt:'2026-12-17T12:04:00Z'},{parcel:id(5),scan:null,scannedAt:null}]});
+      if (path.endsWith('/'+id(2))) return reply({stationVersion:3,summary:item,parcels:[{parcel:id(4),scan:id(6),scannedAt:'2026-12-17T12:04:00Z'},commands.length ? {parcel:id(5),scan:id(7),scannedAt:'2026-12-17T12:05:00Z'} : {parcel:id(5),scan:null,scannedAt:null}]});
     }
     return reply({},404);
   });
@@ -52,6 +74,29 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   expect(await page.locator('.hb-page .si-table').evaluateAll(elements => elements.every(el => el.scrollWidth <= el.clientWidth + 1))).toBeTruthy();
   if (width === 1280) expect(await page.locator('.iw-logo img').evaluate((el: HTMLImageElement) => el.naturalWidth > 0)).toBeTruthy();
 
+  const barcode = page.getByLabel('Mã vạch trên kiện');
+  for (const unexpected of [id(4), id(8)]) {
+    await barcode.fill('AP-P-' + unexpected.replaceAll('-', ''));
+    await barcode.press('Enter');
+    await expect(page.getByRole('alert')).toContainText('không khớp');
+  }
+  expect(commands).toEqual([]);
+  await barcode.fill(label);
+  await barcode.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+  await expect(barcode).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Tải lại danh sách'})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Đóng chi tiết'})).toBeDisabled();
+  await expect(view).toBeDisabled();
+  const recover = page.getByRole('button', { name: 'Tra lại biên nhận quét' });
+  await recover.click();
+  await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
+  await expect(page.getByText(/Bạn đã quét 1\/2/)).toBeVisible();
+  await recover.click();
+  await expect(page.getByText(/Bạn đã quét 2\/2/)).toBeVisible();
+  await expect(recover).toHaveCount(0);
+  expect(commands).toEqual(['scans','recovery','recovery']);
+  expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain(label);
   await page.getByRole('button',{name:'Đóng chi tiết'}).click();
   await expect(view).toBeFocused();
   cacheSafe = false;
@@ -86,6 +131,6 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   await view.click();
   await expect(page.getByRole('alert')).toContainText('không có quyền');
   await expect(view).toHaveCount(0);
-  expect(calls).toBe(10);
+  expect(calls).toBe(12);
   expect(errors).toEqual([]);
 });

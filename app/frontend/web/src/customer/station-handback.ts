@@ -56,3 +56,20 @@ export function handbackDetail(raw: unknown, version: number, selection: Handbac
   });
   return { stationVersion: version, summary: row, parcels };
 }
+
+export type HandbackScan = Readonly<{
+  operator: string; station: string; key: string; stationVersion: number;
+  confirmation: string; shipment: string; parcel: string; label: string;
+}>;
+
+export function scanBody(input: HandbackScan) {
+  const { stationVersion, confirmation, shipment, parcel, label } = input;
+  if (!positive(stationVersion) || ![input.operator, input.station, input.key, confirmation, shipment, parcel].every(assignmentUuid)
+    || label !== 'AP-P-' + parcel.replaceAll('-', '')) throw new CustomerApiError('VALIDATION_FAILED');
+  return { operation: 'SCAN', stationVersion, confirmation, shipment, parcel, label };
+}
+
+export function scanReceipt(value: unknown): string {
+  const { scan } = fields(value, ['scan']);
+  return assignmentUuid(scan) ? scan : invalid();
+}

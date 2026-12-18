@@ -1,11 +1,17 @@
 package com.elogistic.backend.dispatch.internal;
 
+import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
 import com.elogistic.backend.dispatch.api.StationHandbackInbox;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackCommands;
+import com.elogistic.backend.orders.api.FailedDeliveryReads;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackQueue;
 import com.elogistic.backend.orders.api.HandbackRequestReads;
 import java.util.Locale;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,9 +26,16 @@ import org.springframework.core.env.Environment;
 public class StationHandbackConfiguration {
     @Bean
     StationHandbackInbox stationHandbackInbox(DataSource source, Environment environment,
-            HandbackRequestReads orders, JdbcStationHandbackQueue.Admission issuer) {
+            HandbackRequestReads orders, JdbcStationHandbackQueue.Admission issuer,
+            ObjectProvider<DeliveryAssignments> assignments, ObjectProvider<StationDeliveryRelease> releases) {
         if (!current(environment)) throw new IllegalStateException("HANDBACK_CONFIGURATION_INVALID");
-        return new JdbcStationHandbackQueue(source, () -> current(environment), orders).bind(issuer);
+        var queue = new JdbcStationHandbackQueue(source, () -> current(environment), orders);
+        if (!(orders instanceof FailedDeliveryReads attempts)) return queue.bind(issuer);
+        var commands = new JdbcStationHandbackCommands(source, () -> current(environment), orders, attempts);
+        return queue.bind(issuer, (tx, actor, scope, station, input) -> commands.scanPending(tx, actor, scope,
+                station, input.stationVersion(), input.confirmation(), input.key(),
+                new Binding(input.parcel(), input.shipment()), input.label(), assignments.getObject(),
+                releases.getObject()).id());
     }
 
     static boolean current(Environment env) {

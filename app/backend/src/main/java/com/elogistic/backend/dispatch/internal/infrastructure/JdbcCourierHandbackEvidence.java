@@ -363,7 +363,7 @@ public final class JdbcCourierHandbackEvidence {
         return id;
     }
 
-    private static StationHandback.Request request(Designation original) {
+    static StationHandback.Request request(Designation original) {
         return new StationHandback.Request(original.request().id(), original.request().version(), original.station().id(),
                 original.shipmentId(), original.courierId(), original.items().stream().map(item -> {
                     var release = item.release();

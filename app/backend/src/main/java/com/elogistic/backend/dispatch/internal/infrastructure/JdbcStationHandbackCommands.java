@@ -2,6 +2,7 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts;
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
 import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Archived;
@@ -37,17 +38,24 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * The issuer supplies committed evidence, not input DTOs. No bean or route is registered. */
 public final class JdbcStationHandbackCommands {
     private final JdbcStationHandbackJournal journal;
+    private final JdbcStationHandbackQueue queue;
     private final JdbcTemplate jdbc;
     private final HandbackRequestReads requests;
     private final FailedDeliveryReads failures;
 
     public <T extends HandbackRequestReads & FailedDeliveryReads>
     JdbcStationHandbackCommands(DataSource data, BooleanSupplier enabled, T orders) {
+        this(data, enabled, orders, orders);
+    }
+
+    public JdbcStationHandbackCommands(DataSource data, BooleanSupplier enabled,
+            HandbackRequestReads orders, FailedDeliveryReads attempts) {
         journal = new JdbcStationHandbackJournal(data, enabled);
+        queue = new JdbcStationHandbackQueue(data, enabled, orders);
         jdbc = new JdbcTemplate(data);
         jdbc.setQueryTimeout(5);
         requests = Objects.requireNonNull(orders);
-        failures = orders;
+        failures = Objects.requireNonNull(attempts);
     }
 
     /** Original release evidence is required for each second failure and only those failures. */
@@ -57,6 +65,47 @@ public final class JdbcStationHandbackCommands {
             return new JdbcStationHandbackJournal.Evidence(designation, courier, scans);
         }
         @Override public String toString() { return "StationHandbackEvidence[redacted]"; }
+    }
+
+    /** The caller supplies the observed parcel and label. The pending queue supplies the
+     * committed Courier confirmation and prior scans on this exact transaction. */
+    public Scan scanPending(Object resource, OpsAccess actor, StationReceivingScope scope,
+            UUID station, long stationVersion, UUID confirmation, UUID key,
+            Binding parcel, String label, DeliveryAssignments assignments, StationDeliveryRelease releases) {
+        if (key == null || key.equals(new UUID(0, 0)) || parcel == null || label == null || label.isBlank()
+                || stationVersion < 1 || assignments == null || releases == null) throw unavailable();
+        journal.lockScanKey(resource, actor, scope, station, stationVersion, key);
+        return queue.withDetail(resource, actor, scope, station, confirmation, verified -> {
+            var detail = verified.detail();
+            var designation = verified.designation();
+            if (detail.stationVersion() != stationVersion || !designation.shipmentId().equals(parcel.shipmentId())
+                    || detail.parcels().stream().noneMatch(item -> item.parcel().equals(parcel.parcelId())))
+                throw unavailable();
+            var target = new Target(station, stationVersion, actor.accountId(), designation.request(), confirmation);
+            // STATION_DETAIL verifies the non-COD quote and committed confirmation before projection.
+            var courier = new Committed(designation, true, new StationHandback.Confirmation(confirmation,
+                    JdbcCourierHandbackEvidence.request(designation), designation.courierId(), detail.summary().confirmedAt()));
+            var previous = new ArrayList<Scan>();
+            for (var item : detail.parcels()) {
+                if (item.scan() == null) continue;
+                // V95.5 enforces this exact digest on insert. Orders independently checks every
+                // recorded label before a new scan. Never generate the pending parcel's input.
+                var digest = StationHandbackScans.digest("AP-P-" + item.parcel().toString().replace("-", ""));
+                previous.add(new Scan(item.scan(), confirmation, station, target.clerk(),
+                        new Binding(item.parcel(), designation.shipmentId()), item.scannedAt(), digest));
+            }
+            var retries = new java.util.HashMap<Binding, Reattempt>();
+            for (var item : designation.items()) {
+                var binding = item.release().binding();
+                var failure = verified.retries().get(binding);
+                if (failure == null) continue;
+                retries.put(binding, JdbcHandbackOriginalRelease.require(jdbc, resource, actor, station, failure,
+                        assignments, releases));
+            }
+            actor.requireCurrent(resource);
+            return scan(resource, actor, scope, target, key, new Evidence(designation, courier, previous, retries),
+                    parcel, label);
+        });
     }
 
     public Scan scan(Object resource, OpsAccess actor, StationReceivingScope scope, Target target,

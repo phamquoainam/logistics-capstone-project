@@ -27,12 +27,25 @@ public final class JdbcStationHandbackQueue {
         T apply(Object tx, StationReceivingScope scope);
     }
 
+    @FunctionalInterface
+    public interface ScanWriter {
+        UUID record(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station, ScanLookup input);
+    }
+
     public StationHandbackInbox bind(Admission issuer) {
+        return bind(issuer, (tx, actor, scope, station, input) -> { throw unavailable(); });
+    }
+
+    public StationHandbackInbox bind(Admission issuer, ScanWriter writer) {
         Objects.requireNonNull(issuer);
+        Objects.requireNonNull(writer);
         return new StationHandbackInbox() {
             public Page pending(OpsAccess actor, UUID station, Cursor cursor, int limit) {
                 return issuer.receive(actor, station, (tx, scope) -> JdbcStationHandbackQueue.this
                         .pending(tx, actor, scope, station, cursor, limit));
+            }
+            public UUID scan(OpsAccess actor, UUID station, ScanLookup lookup) {
+                return issuer.receive(actor, station, (tx, scope) -> writer.record(tx, actor, scope, station, lookup));
             }
             public UUID recoverScan(OpsAccess actor, UUID station, ScanLookup lookup) {
                 return issuer.receive(actor, station, (tx, scope) -> recoverPendingScan(tx, actor, scope,
@@ -68,7 +81,7 @@ public final class JdbcStationHandbackQueue {
             UUID last = cursor == null ? null : cursor.after();
             for (var row : rows) {
                 exact(row, "confirmation", "request", "requestVersion", "shipment", "count", "confirmedAt");
-                var result = verified(tx, station, revision, row, current, false);
+                var result = verified(tx, station, revision, row, current, false).detail();
                 var id = result.summary().confirmation();
                 if (last != null && last.toString().compareTo(id.toString()) >= 0) throw unavailable();
                 last = id;
@@ -84,7 +97,7 @@ public final class JdbcStationHandbackQueue {
     }
 
     public Detail detail(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station, UUID confirmation) {
-        return withDetail(tx, actor, scope, station, confirmation, (view, request) -> view);
+        return withDetail(tx, actor, scope, station, confirmation, Verified::detail);
     }
 
     /** Only while pending. No client-supplied Orders revision or Courier proof. */
@@ -93,12 +106,13 @@ public final class JdbcStationHandbackQueue {
         if (key == null || key.equals(new UUID(0, 0)) || stationVersion < 1 || parcel == null
                 || label == null || label.isBlank()) throw invalid();
         journal.lockScanKey(tx, actor, scope, station, stationVersion, key);
-        return withDetail(tx, actor, scope, station, confirmation, (view, request) -> {
+        return withDetail(tx, actor, scope, station, confirmation, verified -> {
+            var view = verified.detail();
             if (view.stationVersion() != stationVersion || !view.summary().shipment().equals(parcel.shipmentId()))
                 throw unavailable();
             var scanned = view.parcels().stream().filter(p -> p.parcel().equals(parcel.parcelId()) && p.scan() != null)
                     .findFirst().orElseThrow(JdbcStationHandbackQueue::unavailable);
-            var target = new Target(station, stationVersion, actor.accountId(), request, confirmation);
+            var target = new Target(station, stationVersion, actor.accountId(), verified.designation().request(), confirmation);
             var saved = journal.lookupScan(tx, actor, scope, target, key, parcel, StationHandbackScans.digest(label));
             if (!scanned.scan().equals(saved.id()) || !scanned.scannedAt().equals(saved.scannedAt()))
                 throw unavailable();
@@ -106,8 +120,14 @@ public final class JdbcStationHandbackQueue {
         });
     }
 
-    private <T> T withDetail(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station,
-            UUID confirmation, java.util.function.BiFunction<Detail, Revision, T> work) {
+    /** Internal projection of V95.10 plus the same current Orders designation. */
+    record Verified(Detail detail, Designation designation, Map<Binding, HandbackRequestReads.Undelivered> retries) {
+        Verified { retries = Map.copyOf(retries); }
+        @Override public String toString() { return "VerifiedStationHandback[redacted]"; }
+    }
+
+    <T> T withDetail(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station,
+            UUID confirmation, java.util.function.Function<Verified, T> work) {
         if (confirmation == null || confirmation.equals(new UUID(0, 0))) throw invalid();
         return journal.queue(tx, actor, scope, station, true, Map.of("confirmation", confirmation), (root, current) -> {
             var rows = root.get("items");
@@ -116,7 +136,7 @@ public final class JdbcStationHandbackQueue {
             exact(row, "confirmation", "request", "requestVersion", "shipment", "count", "confirmedAt", "parcels");
             if (!confirmation.equals(uuid(row, "confirmation"))) throw unavailable();
             var result = verified(tx, station, version(root.get("stationVersion")), row, current, true);
-            return work.apply(result, requestOf(row));
+            return work.apply(result);
         });
     }
 
@@ -124,7 +144,7 @@ public final class JdbcStationHandbackQueue {
         return new Revision(uuid(row, "request"), version(row.get("requestVersion")));
     }
 
-    private Detail verified(Object tx, UUID station, long revision, JsonNode row, Runnable current, boolean detail) {
+    private Verified verified(Object tx, UUID station, long revision, JsonNode row, Runnable current, boolean detail) {
         var request = requestOf(row);
         var summary = new Summary(uuid(row, "confirmation"), uuid(row, "shipment"),
                 Math.toIntExact(version(row.get("count"))), Instant.parse(row.get("confirmedAt").asString()));
@@ -148,15 +168,18 @@ public final class JdbcStationHandbackQueue {
                 var designation = live.designation();
                 access.requireDesignation(tx, designation);
                 var expected = new HashSet<UUID>();
+                var retries = new HashMap<Binding, HandbackRequestReads.Undelivered>();
                 for (var item : designation.items()) {
                     var proof = view.requireUndelivered(tx, item);
                     var parcel = item.release().binding().parcelId();
+                    if (detail && proof.approval().isPresent()) retries.put(item.release().binding(), proof);
                     if (!proof.current().equals(live.evidence().get(item.release().binding()))
                             || !expected.add(parcel)) throw unavailable();
                 }
                 view.requireCurrent(tx);
                 access.requireCurrent(tx, request);
-                return new Detail(revision, summary, detail ? parcels(row.get("parcels"), expected) : List.of());
+                var projection = new Detail(revision, summary, detail ? parcels(row.get("parcels"), expected) : List.of());
+                return new Verified(projection, designation, retries);
             });
         } finally { access.active = false; }
     }

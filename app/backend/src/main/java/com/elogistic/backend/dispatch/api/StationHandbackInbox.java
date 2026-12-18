@@ -10,6 +10,7 @@ public interface StationHandbackInbox {
     Page pending(OpsAccess actor, UUID station, Cursor cursor, int limit);
     Detail detail(OpsAccess actor, UUID station, UUID confirmation);
 
+    UUID scan(OpsAccess actor, UUID station, ScanLookup lookup);
     UUID recoverScan(OpsAccess actor, UUID station, ScanLookup lookup);
 
     record ScanLookup(long stationVersion, UUID confirmation, UUID shipment, UUID parcel, UUID key, String label) {

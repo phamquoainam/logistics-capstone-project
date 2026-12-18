@@ -1,4 +1,5 @@
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
+import { scanBody, scanReceipt, type HandbackScan } from './station-handback';
 import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
 import type { ClaimEvidence } from './claim-evidence';
 import { claimDetail, claimPage } from './claim-intake-data';
@@ -32,7 +33,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
     // The Station queue contains custody data. A no-store request does not guarantee a private response.
-    if (response.ok && purpose === 'OPERATIONS' && method === 'GET'
+    if (response.ok && purpose === 'OPERATIONS'
       && /^ops\/sites\/[^/]+\/handbacks(?:[/?]|$)/.test(path)
       && !response.headers.get('Cache-Control')?.split(',').some(d => d.trim().toLowerCase() === 'no-store'))
       throw invalid();
@@ -152,6 +153,16 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     operationsRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       if (purpose !== 'OPERATIONS' || !/^ops\/sites(?:\/[a-f0-9-]{36}(?:\/.*)?)?$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version, true, false, operator);
+    }),
+    handbackScan: (input: HandbackScan, action: 'scans' | 'recovery') => operationsLock(async operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST' || operator.accountId !== input.operator)
+        throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (action !== 'scans' && action !== 'recovery') throw new CustomerApiError('VALIDATION_FAILED');
+      const body = scanBody(input);
+      const result = await authorized('ops/sites/' + input.station + '/handbacks/' + action, scanReceipt,
+        'POST', body, input.key, undefined, false, true, operator);
+      requireOperator(operator);
+      return result;
     }),
     handbackRead: <T>(site: string, selection: string | { after: string; stationVersion: number } | undefined,
       parse: (v: unknown) => T) => operationsLock(async operator => {

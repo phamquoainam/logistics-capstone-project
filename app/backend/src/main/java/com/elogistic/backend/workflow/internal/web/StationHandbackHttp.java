@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.*;
 import static com.elogistic.backend.workflow.internal.web.CustomerProfileHttp.problem;
 import static com.elogistic.backend.workflow.internal.web.StationSortingHttp.*;
 
-/** BC-077. Station queue and read-only scan recovery behind the Operations browser guard. */
+/** BC-077. Station queue, clerk scans and read-only recovery behind the Operations browser guard. */
 @RestController
 @Profile("customer & identity & postgres & test & !production & !prod & !demo & !migration")
 @ConditionalOnProperty(name = "shipping.pilot.station-handback-enabled", havingValue = "true")
@@ -66,6 +66,15 @@ public final class StationHandbackHttp {
     @PostMapping("/recovery")
     public ResponseEntity<Map<String, UUID>> recover(@PathVariable String siteId,
             HttpServletRequest request) {
+        return scanRequest(siteId, request, true);
+    }
+
+    @PostMapping("/scans")
+    public ResponseEntity<Map<String, UUID>> scan(@PathVariable String siteId, HttpServletRequest request) {
+        return scanRequest(siteId, request, false);
+    }
+
+    private ResponseEntity<Map<String, UUID>> scanRequest(String siteId, HttpServletRequest request, boolean recovery) {
         return admitted(actor -> {
             var key = uuid(single(request, "Idempotency-Key"));
             try {
@@ -76,7 +85,9 @@ public final class StationHandbackHttp {
                     throw problem(400, "VALIDATION_FAILED");
                 var lookup = new ScanLookup(number(input.get("stationVersion")), uuid(text(input.get("confirmation"))),
                         uuid(text(input.get("shipment"))), uuid(text(input.get("parcel"))), key, label);
-                return Map.of("scan", inbox.recoverScan(actor, uuid(siteId), lookup));
+                var station = uuid(siteId);
+                var scan = recovery ? inbox.recoverScan(actor, station, lookup) : inbox.scan(actor, station, lookup);
+                return Map.of("scan", scan);
             } catch (IOException unreadable) {
                 throw problem(400, "VALIDATION_FAILED");
             }

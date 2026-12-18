@@ -90,7 +90,7 @@ final class ProductionOperationalGuardTests {
         assertEquals(401,response.getStatus());assertNull(chain.getRequest());assertThrows(IdentityCommandFailure.class,revoked.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
-    @Test void handbackRequiresTestFlagAndOnlyAdmitsQueueAndRecovery() throws Exception {
+    @Test void handbackRequiresTestFlagForQueueScanAndRecovery() throws Exception {
         var flag = new java.util.concurrent.atomic.AtomicBoolean(false);
         var f = new Fixture(true);
         var path = BASE + "/handbacks";
@@ -111,7 +111,7 @@ final class ProductionOperationalGuardTests {
                     guard.doFilter(f.request(route[0], route[1]), response, chain);
                     boolean accepted = enabled && mode.equals("TEST")
                             && (route[0].equals("GET") && (route[1].equals(path) || route[1].equals(path + "/" + TRIP))
-                                || route[0].equals("POST") && route[1].equals(path + "/recovery"));
+                                || route[0].equals("POST") && (route[1].equals(path + "/recovery") || route[1].equals(path + "/scans")));
                     assertEquals(accepted, chain.getRequest() != null, Arrays.toString(route));
                     assertEquals(accepted ? 200 : 403, response.getStatus());
                     assertEquals("no-store", response.getHeader("Cache-Control"));

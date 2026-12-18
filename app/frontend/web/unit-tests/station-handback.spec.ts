@@ -82,3 +82,49 @@ test('only an authenticated TEST operator can read a canonical queue path withou
     }
   }
 });
+
+test('clerk scan recovery is bound to the TEST actor and accepts only a private receipt', async () => {
+  const input = { station: id(8), operator: id(7), stationVersion: 5, confirmation: id(1), shipment: id(2),
+    parcel: id(4), label: 'AP-P-' + id(4).replaceAll('-', ''), key: id(10) };
+  for (const environment of ['LOCAL', 'TEST']) {
+    const posts: string[] = [];
+    let receipt: unknown = { scan: id(9) };
+    let policy = 'no-store';
+    const client = createStaffClient({ now: () => Date.parse(confirmedAt), lock: async work => work(), fetch: async (url, init) => {
+      const path = String(url);
+      if (path.includes('/handbacks/')) {
+        posts.push(path);
+        expect(init?.method).toBe('POST');
+        expect(init?.cache).toBe('no-store');
+        expect(init?.headers).toMatchObject({ 'Idempotency-Key': input.key, 'X-CSRF-Token': 'synthetic-csrf-token' });
+        expect(JSON.parse(String(init?.body))).toEqual({ operation: 'SCAN', stationVersion: 5, confirmation: id(1),
+          shipment: id(2), parcel: id(4), label: input.label });
+      }
+      const value = path.endsWith('/csrf') ? { csrfToken: 'synthetic-csrf-token' }
+        : path.endsWith('/login') ? { accessToken: 'o'.repeat(128), accountId: id(7), expiresAt: new Date(Date.parse(confirmedAt) + 900000).toISOString() }
+          : path.endsWith('/me') ? { accountId: id(7), displayName: 'Test Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment } : receipt;
+      return new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': policy } });
+    } }, 'OPERATIONS');
+    await client.login('ops@example.invalid', 'synthetic-password');
+    for (const action of ['scans', 'recovery'] as const) {
+      await expect(client.handbackScan({ ...input, operator: id(8) }, action)).rejects.toThrow('AUTHORITY_REQUIRED');
+      if (environment === 'LOCAL') {
+        await expect(client.handbackScan(input, action)).rejects.toThrow('AUTHORITY_REQUIRED');
+        expect(posts).toEqual([]);
+        continue;
+      }
+      for (const wrong of [{ parcel: id(3) }, { label: input.label + ' ' }, { stationVersion: 0 }, { key: 'invalid' }])
+        await expect(client.handbackScan({ ...input, ...wrong }, action)).rejects.toThrow('VALIDATION_FAILED');
+      const count = posts.length;
+      policy = 'no-store';
+      receipt = { scan: id(9) };
+      expect(await client.handbackScan(input, action)).toBe(id(9));
+      receipt = { scan: id(9), clerk: id(7) };
+      await expect(client.handbackScan(input, action)).rejects.toThrow('OUTCOME_UNKNOWN');
+      policy = 'private';
+      receipt = { scan: id(9) };
+      await expect(client.handbackScan(input, action)).rejects.toThrow('RESPONSE_INVALID');
+      expect(posts.slice(count)).toEqual(Array(3).fill('/api/v1/ops/sites/' + input.station + '/handbacks/' + action));
+    }
+  }
+});

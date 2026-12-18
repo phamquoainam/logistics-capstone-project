@@ -1205,7 +1205,7 @@ REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
-    'handbackRequiresTestFlagAndOnlyAdmitsQueueAndRecovery',
+    'handbackRequiresTestFlagForQueueScanAndRecovery',
 ]
 REQUIRED[BASE + 'dispatch.internal.StationHandbackConfigurationTests'] = [
     'noDefaultBeanAndNoFallbackWhenEitherOwnerIsMissing',

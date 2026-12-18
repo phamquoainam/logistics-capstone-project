@@ -56,6 +56,10 @@ public final class StationHandbackCommandPostgresCases {
             java.util.function.Consumer<UUID> afterFirstScan, Runnable afterReceipt) {
         var enabled = new AtomicBoolean(true);
         var service = new JdbcStationHandbackCommands(data, enabled::get, orders);
+        var assignmentEnabled = new AtomicBoolean(true);
+        var releaseEnabled = new AtomicBoolean(true);
+        var assignments = new JdbcDeliveryAssignments(data, "TEST", assignmentEnabled::get);
+        var releases = new JdbcStationDeliveryRelease(data, "TEST", releaseEnabled::get);
         var history = new JdbcStationHandbackRecovery(data, enabled::get);
         var inbox = new JdbcStationHandbackQueue(data, enabled::get, orders);
         var target = new Target(original.station().id(), original.station().version(), clerk,
@@ -134,10 +138,14 @@ public final class StationHandbackCommandPostgresCases {
                 }
                 assertTrue(remaining.isEmpty());
             }
-            Scan scan(UUID key, Label parcel, String value, List<Scan> previous) {
+            Scan scan(UUID key, Label parcel, String value) {
                 var expected = new Binding(parcel.parcelId(), parcel.shipmentId());
-                return (Scan) calls.execute((tx, actor, scope) -> service.scan(tx, actor, scope, target, key,
-                        new Evidence(original, courier, previous, retries), expected, value));
+                var saved = (Scan) calls.execute((tx, actor, scope) -> service.scanPending(tx, actor, scope,
+                        target.station(), target.stationVersion(), target.confirmationId(), key, expected, value,
+                        assignments, releases));
+                assertEquals(expected, saved.binding());
+                assertEquals(target.clerk(), saved.clerkId());
+                return saved;
             }
             Scan recover(UUID key, Scan saved) {
                 return (Scan) calls.execute((tx, actor, scope) -> history.recoverScan(tx, actor, scope, target,
@@ -188,7 +196,7 @@ public final class StationHandbackCommandPostgresCases {
         var two = labels.getLast();
         var key = UUID.randomUUID();
         var scanKey = UUID.randomUUID();
-        assertThrows(DataAccessException.class, () -> steps.scan(scanKey, one, two.barcode(), List.of()));
+        assertThrows(DataAccessException.class, () -> steps.scan(scanKey, one, two.barcode()));
         var binding = new Binding(one.parcelId(), one.shipmentId());
         var digest = StationHandbackScans.digest(one.barcode());
         class PendingLookup {
@@ -212,7 +220,51 @@ public final class StationHandbackCommandPostgresCases {
         assertTrue(scanReturned.get());
         steps.detail(List.of());
         steps.courierStillHoldsBoth();
-        var first = steps.scan(scanKey, one, one.barcode(), List.of());
+        if (!retries.isEmpty()) {
+            var denied = assertThrows(com.elogistic.backend.dispatch.api.StationDeliveryRelease.Failure.class,
+                    () -> calls.execute((tx, actor, scope) -> service.scanPending(tx, actor, scope,
+                            target.station(), target.stationVersion(), target.confirmationId(), scanKey,
+                            binding, one.barcode(), assignments, new JdbcStationDeliveryRelease(data, "TEST", () -> false))));
+            assertEquals(com.elogistic.backend.dispatch.api.StationDeliveryRelease.Code.RELEASE_UNAVAILABLE, denied.code());
+            var lostAssignment = assertThrows(com.elogistic.backend.dispatch.api.DeliveryAssignments.Failure.class,
+                    () -> calls.execute((tx, actor, scope) -> {
+                        var scan = service.scanPending(tx, actor, scope, target.station(), target.stationVersion(),
+                                target.confirmationId(), scanKey, binding, one.barcode(), assignments, releases);
+                        assignmentEnabled.set(false);
+                        return scan;
+                    }));
+            assertFalse(assignmentEnabled.get());
+            assertEquals(com.elogistic.backend.dispatch.api.DeliveryAssignments.Code.ASSIGNMENT_UNAVAILABLE, lostAssignment.code());
+            assignmentEnabled.set(true);
+            steps.detail(List.of());
+            steps.courierStillHoldsBoth();
+            var lostRelease = assertThrows(com.elogistic.backend.dispatch.api.StationDeliveryRelease.Failure.class,
+                    () -> calls.execute((tx, actor, scope) -> {
+                        var scan = service.scanPending(tx, actor, scope, target.station(), target.stationVersion(),
+                                target.confirmationId(), scanKey, binding, one.barcode(), assignments, releases);
+                        releaseEnabled.set(false);
+                        return scan;
+                    }));
+            assertFalse(releaseEnabled.get());
+            assertEquals(com.elogistic.backend.dispatch.api.StationDeliveryRelease.Code.RELEASE_UNAVAILABLE, lostRelease.code());
+            releaseEnabled.set(true);
+            steps.detail(List.of());
+            steps.courierStillHoldsBoth();
+            steps.detail(List.of());
+        }
+        var returned = new AtomicBoolean();
+        assertThrows(IllegalStateException.class, () -> calls.execute((tx, actor, scope) -> {
+            var scan = service.scanPending(tx, actor, scope, target.station(), target.stationVersion(),
+                    target.confirmationId(), scanKey, binding, one.barcode(), assignments, releases);
+            returned.set(true);
+            enabled.set(false);
+            return scan;
+        }));
+        assertTrue(returned.get());
+        enabled.set(true);
+        steps.detail(List.of());
+        steps.courierStillHoldsBoth();
+        var first = steps.scan(scanKey, one, one.barcode());
         steps.detail(List.of(first));
         assertThrows(com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged.class,
                 () -> calls.execute((tx, actor, scope) -> inbox.recoverPendingScan(tx, actor, scope,
@@ -247,9 +299,9 @@ public final class StationHandbackCommandPostgresCases {
         assertFalse(enabled.get());
         enabled.set(true);
         assertEquals(first, steps.recover(scanKey, first));
-        assertEquals(first, steps.scan(scanKey, one, one.barcode(), List.of()));
+        assertEquals(first, steps.scan(scanKey, one, one.barcode()));
         assertThrows(DataAccessException.class, () -> steps.confirm(key, List.of(first), true, false));
-        var second = steps.scan(UUID.randomUUID(), two, two.barcode(), List.of(first));
+        var second = steps.scan(UUID.randomUUID(), two, two.barcode());
         steps.detail(List.of(first, second));
         var scans = List.of(first, second);
         assertThrows(DataAccessException.class, () -> steps.recover(scanKey, second));

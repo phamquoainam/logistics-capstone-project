@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CustomerApiError } from './client';
 import { operationsClient } from './operations-client';
 import { useLinehaulSites } from './useLinehaulSites';
-import type { HandbackCursor, HandbackDetail, HandbackPage, HandbackSummary } from './station-handback';
+import type { HandbackCursor, HandbackDetail, HandbackPage, HandbackScan, HandbackSummary } from './station-handback';
 import './station-inventory.css';
 import './station-manifest.css';
 import './station-transfers.css';
@@ -20,11 +20,24 @@ export default function StationHandbacks() {
   const [detail, setDetail] = useState<HandbackDetail>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [uncertain, setUncertain] = useState<HandbackScan>();
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const submitting = useRef(false);
+  const locked = busy || scanning || !!uncertain;
   const generation = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const selected = useRef<HTMLButtonElement | null>(null);
   useEffect(() => () => { generation.current++; }, []);
-  useEffect(() => { if (detail) heading.current?.focus(); }, [detail]);
+  const selection = detail?.summary.confirmation;
+  useEffect(() => { if (selection) heading.current?.focus(); }, [selection]);
+  useEffect(() => {
+    if (!scanning && !uncertain && submitting.current) {
+      submitting.current = false;
+      if (detail) (input.current ?? heading.current)?.focus();
+    }
+  }, [detail, scanning, uncertain]);
 
   const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
     operationsClient.listAssignmentSites,
@@ -73,7 +86,8 @@ export default function StationHandbacks() {
   }
 
   async function inspect(item: HandbackSummary, source: HTMLButtonElement) {
-    if (!page || busy) return;
+    if (!page || locked) return;
+    setScanError('');
     const current = ++generation.current;
     selected.current = source;
     setBusy(true);
@@ -88,6 +102,49 @@ export default function StationHandbacks() {
     }
   }
 
+  async function recordScan() {
+    if (!detail || busy || scanning || submitting.current) return;
+    let command: HandbackScan;
+    try {
+      command = uncertain ?? operationsClient.prepareHandbackScan(site, detail, input.current?.value ?? '');
+    } catch (reason) {
+      if (reason instanceof CustomerApiError && reason.code === 'AUTHORITY_REQUIRED') return fail(reason, site);
+      setScanError('Mã không khớp với kiện chưa quét trong lô. Kiểm tra lại nhãn.');
+      input.current?.select();
+      return;
+    }
+    const current = ++generation.current;
+    submitting.current = true;
+    setScanning(true);
+    setScanError('');
+    if (input.current) input.current.value = '';
+    try {
+      const receipt = await operationsClient.handbackScan(site, command, uncertain ? 'recovery' : 'scans');
+      if (current !== generation.current) return;
+      const fresh = await operationsClient.readHandback(site, detail.stationVersion, detail.summary);
+      if (current !== generation.current) return;
+      if (!fresh.parcels.some(p => p.parcel === command.parcel && p.scan === receipt))
+        throw new CustomerApiError('RESPONSE_INVALID');
+      setUncertain(undefined);
+      setDetail(fresh);
+    } catch (reason) {
+      if (current !== generation.current) return;
+      const denied = reason instanceof CustomerApiError && (reason.status === 401 || reason.status === 403
+        || reason.code === 'AUTHORITY_REQUIRED' || reason.code === 'SESSION_INVALID');
+      if (denied || (uncertain && reason instanceof CustomerApiError && reason.status === 404)) {
+        setUncertain(undefined);
+        fail(reason, site);
+        if (!denied) setError('Chưa tìm thấy biên nhận quét. Tải lại danh sách và đối chiếu kiện trước khi quét tiếp.');
+      } else {
+        submitting.current = false;
+        setUncertain(command);
+        setScanError('Chưa xác minh được lượt quét. Tra lại biên nhận để đối chiếu trước khi quét tiếp.');
+      }
+    } finally {
+      if (current === generation.current) setScanning(false);
+    }
+  }
+
   const scanned = detail?.parcels.filter(p => p.scan !== null).length;
   const next = page?.next;
   return <section className="si-page sm-page st-page hb-page" aria-labelledby="handback-title">
@@ -96,12 +153,12 @@ export default function StationHandbacks() {
       <p>Đối chiếu các lô nhân viên giao hàng đã xác nhận trả về trạm.</p>
     </header>
     <div className="si-filters">
-      <label>Trạm nhận<select value={site} disabled={busy || !sites.length}
+      <label>Trạm nhận<select value={site} disabled={locked || !sites.length}
         onChange={event => { setSite(event.target.value); void load(event.target.value); }}>
         <option value="" disabled>Chọn trạm</option>
         {sites.map(s => <option key={s.code}>{s.code}</option>)}
       </select></label>
-      <button type="button" disabled={busy} onClick={() => {
+      <button type="button" disabled={locked} onClick={() => {
         if (site) void load(site);
         else { setBusy(true); setError(''); retrySites(); }
       }}>{site ? 'Tải lại danh sách' : 'Tải lại trạm'}</button>
@@ -117,22 +174,34 @@ export default function StationHandbacks() {
             <th scope="col">Số kiện</th><th scope="col">Thao tác</th></tr></thead>
             <tbody>{page.items.map(item => <tr key={item.confirmation} aria-current={detail?.summary.confirmation === item.confirmation || undefined}>
               <th scope="row"><code>{item.shipment}</code></th><td>{stamp(item.confirmedAt)}</td>
-              <td>{item.count}</td><td><button type="button" disabled={busy} aria-label={'Xem kiện của lô ' + item.shipment}
+              <td>{item.count}</td><td><button type="button" disabled={locked} aria-label={'Xem kiện của lô ' + item.shipment}
                 onClick={event => void inspect(item, event.currentTarget)}>Xem kiện</button></td>
             </tr>)}</tbody>
           </table>
         </div>}
       {(trail.length > 1 || next) && <nav className="si-pager" aria-label="Trang hồ sơ trả kiện">
-        <button disabled={busy || trail.length < 2} onClick={() => void load(site, trail.slice(0, -1))}>Trang trước</button>
+        <button disabled={locked || trail.length < 2} onClick={() => void load(site, trail.slice(0, -1))}>Trang trước</button>
         <span>Trang {trail.length}</span>
-        <button disabled={busy || !next} onClick={() => next && void load(site, [...trail, next])}>Trang sau</button>
+        <button disabled={locked || !next} onClick={() => next && void load(site, [...trail, next])}>Trang sau</button>
       </nav>}
     </>}
     {detail && <section className="si-detail" aria-labelledby="handback-detail">
       <div className="si-results"><h2 id="handback-detail" ref={heading} tabIndex={-1}>Kiện trong lô</h2>
-        <button onClick={() => { setDetail(undefined); selected.current?.focus(); }}>Đóng chi tiết</button></div>
+        <button disabled={locked} onClick={() => { setDetail(undefined); selected.current?.focus(); }}>Đóng chi tiết</button></div>
       <p>Mã lô <code>{detail.summary.shipment}</code></p>
-      <p>Bạn đã quét {scanned}/{detail.summary.count} kiện. Lô vẫn do nhân viên giao hàng giữ đến khi trạm xác nhận nhận đủ.</p>
+      <p role="status">Bạn đã quét {scanned}/{detail.summary.count} kiện. Lô vẫn do nhân viên giao hàng giữ đến khi trạm xác nhận nhận đủ.</p>
+      {scanned !== detail.summary.count && <form className="si-filters" aria-label="Quét kiện trả về"
+        onSubmit={event => { event.preventDefault(); void recordScan(); }}>
+        {!uncertain && <label>Mã vạch trên kiện
+          <input ref={input} required disabled={busy || scanning} autoComplete="off" spellCheck={false}
+            autoCapitalize="off" placeholder="Quét nhãn AP-P-…" aria-invalid={!!scanError}
+            aria-describedby={scanError ? 'handback-scan-error' : undefined} />
+        </label>}
+        <button type="submit" disabled={busy || scanning}>
+          {scanning ? 'Đang đối chiếu…' : uncertain ? 'Tra lại biên nhận quét' : 'Ghi nhận lượt quét'}
+        </button>
+      </form>}
+      {scanError && <p id="handback-scan-error" role="alert">{scanError}</p>}
       <div className="si-table hb-parcels" role="region" aria-label="Kiện và lượt quét của bạn" tabIndex={0}>
         <table><thead><tr><th scope="col">Mã kiện</th><th scope="col">Lượt quét của bạn</th></tr></thead>
           <tbody>{detail.parcels.map(item => <tr key={item.parcel}>

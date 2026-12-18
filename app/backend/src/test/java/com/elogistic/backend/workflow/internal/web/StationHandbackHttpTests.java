@@ -167,6 +167,15 @@ class StationHandbackHttpTests {
         }
         verify(inbox, times(2)).recoverScan(any(), eq(site), eq(locator));
         verifyNoMoreInteractions(inbox);
+        ops.revoke = false;
+        when(inbox.scan(any(), eq(site), eq(locator))).thenReturn(scan);
+        var saved = mvc.perform(post(path + "/scans").secure(true).contentType("application/json")
+                .header("Idempotency-Key", key).content(body)).andReturn().getResponse();
+        assertEquals(200, saved.getStatus());
+        assertEquals("no-store", saved.getHeader("Cache-Control"));
+        assertEquals(json.valueToTree(Map.of("scan", scan.toString())), json.readTree(saved.getContentAsString()));
+        verify(inbox).scan(any(), eq(site), eq(locator));
+        verifyNoMoreInteractions(inbox);
     }
 
     private static void invalid(Runnable call) {

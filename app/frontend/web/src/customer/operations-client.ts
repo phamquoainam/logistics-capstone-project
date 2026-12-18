@@ -1,5 +1,5 @@
 import { handbackPage, handbackDetail } from './station-handback';
-import type { HandbackCursor, HandbackSummary } from './station-handback';
+import type { HandbackCursor, HandbackSummary, HandbackDetail, HandbackScan } from './station-handback';
 import { parseHandlingReport, parseCaseInbox, parseCaseDetail, parseCaseHistory, parseCaseResult, validCaseCommand } from './linehaul-incident-handling';
 import type { CaseCommand } from './linehaul-incident-handling';
 import { parseIncidentInbox, parseIncidentReport } from './linehaul-incidents';
@@ -125,6 +125,21 @@ export const operationsClient = {
     const suffix = '/delivery-assignments/' + command.reference.assignmentId + '/release/' + (command.operation === 'SCAN' ? 'scans' : 'confirm');
     const body = command.operation === 'SCAN' ? command.scan : { loadChecked: command.loadChecked };
     return session.deliveryReleaseRequest(path(code, suffix), value => parseReleaseResult(value, assignment, key, command), 'POST', body, key, command.reference.assignmentVersion);
+  },
+  prepareHandbackScan: (code: string, detail: HandbackDetail, label: string): HandbackScan => {
+    const operator = session.getSnapshot().subject?.accountId;
+    const station = sites.get(code);
+    if (!operator || !station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const found = detail.parcels.find(p => label === 'AP-P-' + p.parcel.replaceAll('-', ''));
+    if (!found || found.scan) throw new CustomerApiError('VALIDATION_FAILED');
+    return Object.freeze({ operator, station, key: crypto.randomUUID(), stationVersion: detail.stationVersion,
+      confirmation: detail.summary.confirmation, shipment: detail.summary.shipment, parcel: found.parcel, label });
+  },
+  handbackScan: async (code: string, input: HandbackScan, action: 'scans' | 'recovery') => {
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    const scan = await session.handbackScan(input, action);
+    if (sites.get(code) !== input.station) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    return scan;
   },
   listHandbacks: (code: string, cursor?: HandbackCursor) => {
     const site = sites.get(code);
