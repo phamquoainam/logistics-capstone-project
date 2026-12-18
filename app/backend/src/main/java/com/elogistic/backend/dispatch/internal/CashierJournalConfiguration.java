@@ -27,7 +27,8 @@ public class CashierJournalConfiguration {
     }
     private static boolean selected(Environment env) {
         return "true".equals(env.getProperty("shipping.pilot.cashier-journal-enabled"))
-                || "true".equals(env.getProperty("shipping.pilot.cashier-count-enabled"));
+                || "true".equals(env.getProperty("shipping.pilot.cashier-count-enabled"))
+                || "true".equals(env.getProperty("shipping.pilot.cashier-closing-enabled"));
     }
 
     @Bean

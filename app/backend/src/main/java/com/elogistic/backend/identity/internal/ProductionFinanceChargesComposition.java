@@ -15,10 +15,10 @@ import javax.sql.DataSource;
 public final class ProductionFinanceChargesComposition {
     private ProductionFinanceChargesComposition(){}
     public record Services(FinanceChargesAdmission admission,StaffRequestContext requests,ProductionFinanceChargesGuard guard,StaffInvitationDeliveryWorker delivery,
-                           CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening) {
+                           CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening, CashierAdmission.Closing closing) {
         public Services(FinanceChargesAdmission admission, StaffRequestContext requests,
                         ProductionFinanceChargesGuard guard, StaffInvitationDeliveryWorker delivery) {
-            this(admission, requests, guard, delivery, null, null, null);
+            this(admission, requests, guard, delivery, null, null, null, null);
         }
     }
     public static Services create(DataSource source,ProductionAccessTokens tokens,InvitationProtection protection,
@@ -41,6 +41,13 @@ public final class ProductionFinanceChargesComposition {
             IdentityRateLimiter limiter, SmtpCustomerDelivery transport, String origin, String environment,
             Clock clock, BooleanSupplier available, BooleanSupplier journalEnabled, BooleanSupplier countEnabled,
             BooleanSupplier openingEnabled) {
+        return create(source, tokens, protection, limiter, transport, origin, environment, clock, available,
+                journalEnabled, countEnabled, openingEnabled, () -> false);
+    }
+    public static Services create(DataSource source, ProductionAccessTokens tokens, InvitationProtection protection,
+            IdentityRateLimiter limiter, SmtpCustomerDelivery transport, String origin, String environment,
+            Clock clock, BooleanSupplier available, BooleanSupplier journalEnabled, BooleanSupplier countEnabled,
+            BooleanSupplier openingEnabled, BooleanSupplier closingEnabled) {
         var browser=new JdbcIdentityBrowserState(source,IdentitySessionStorage.FINANCE);
         var sessionAdmission=new ProductionSessionAdmission(browser,limiter,false,"FINANCE:");
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.FINANCE),new ProtectedSessionCredentials(),sessionAdmission,clock);
@@ -84,9 +91,18 @@ public final class ProductionFinanceChargesComposition {
                 requestAdmission.authorizeCashier(request, session);
             }, clock);
         }
+        CashierAdmission.Closing closing = null;
+        if ("TEST".equals(environment) && closingEnabled.getAsBoolean()) {
+            closing = expected -> JdbcFinanceChargesAdmission.cashier(source, verifier, (request, session) -> {
+                if (!available.getAsBoolean() || !closingEnabled.getAsBoolean()
+                        || !requestAdmission.requestedClosing().equals(expected))
+                    throw new FinanceChargesAdmission.Failure(FinanceChargesAdmission.Code.AUTHORITY_REQUIRED);
+                requestAdmission.authorizeCashier(request, session);
+            }, clock);
+        }
         var guard = new ProductionFinanceChargesGuard(tokens,requestAdmission,admission,admission::authenticate,
-                auth,activation,browser,limiter,origin,environment,available,journalEnabled,journal,count,opening);
+                auth,activation,browser,limiter,origin,environment,available,journalEnabled,journal,count,opening,closing);
         return new Services(admission, requestAdmission, guard,
-                StaffInvitationDeliveryWorker.finance(outbox,transport,available), journal, count, opening);
+                StaffInvitationDeliveryWorker.finance(outbox,transport,available), journal, count, opening, closing);
     }
 }

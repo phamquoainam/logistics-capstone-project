@@ -471,3 +471,29 @@ two accounts for one person. All eight original test grants were revoked and no
 Finance rows were written. Private run log SHA-256
 `6E68ADA21AA1E31F40278C32FAA05F60FF3F9A9FAE6E917566D286DF2BB10BA8`.
 This evidence concerns R19/R23 only. Courier versus R23 is a separate check.
+
+### FIN03 Cashier closing issuer
+
+[Consumer contract](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7829075503).
+Only the isolated TEST host with the existing FINANCE admission, exact HTTPS origin,
+CSRF and `shipping.pilot.cashier-closing-enabled=true` issues this callback.
+Default off. Use one `CashierClosingWorkflow` and the existing Station adapter.
+
+| POST under /api/v1/finance-operations/sites/{stationId}/remittances/closing/ | Key | Current R23 grants |
+| --- | --- | --- |
+| review | none | READ + CLOSE |
+| confirm | one original UUID | READ + CLOSE |
+| receipt | one original UUID | READ |
+
+Reject query strings, duplicate keys, cross-operation calls, wrong Station,
+invalid session and late key changes. Finance must verify the original actor,
+shift and receipt, and prove custody for outstanding amounts before closing.
+The admission does not grant /me, Charges, assignment, journal or count.
+
+Run `RemittanceWorkforceFixture.verifyClosing` with false then true in isolated
+PG18 V96. READ alone admitted receipt and denied review and confirm. READ plus
+CLOSE admitted all three. Key change before commit rolled back. Logout and grant
+cleanup passed. No Finance row was written. Log SHA-256
+`9B91DBCFFA437920BA64B1566037FCC16D8E648AD35183F521C2D5998F1A9E27`.
+This checks the issuer with servlet request fixtures. The Finance controller,
+actual close command and Web acceptance remain separate.

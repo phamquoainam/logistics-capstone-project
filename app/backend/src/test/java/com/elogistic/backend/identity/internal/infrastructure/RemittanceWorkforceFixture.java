@@ -136,7 +136,13 @@ public final class RemittanceWorkforceFixture {
         run(source, admin, protection, request, station, null, false, null, Browser.JOURNAL);
     }
 
-    private enum Browser { NONE, JOURNAL, COUNT, OPENING }
+    private enum Browser { NONE, JOURNAL, COUNT, OPENING, CLOSING, CLOSING_READ }
+
+    public static void verifyClosing(DataSource source, StaffAdministration admin, InvitationProtection protection,
+                                     UUID request, UUID station, boolean canClose) throws Exception {
+        run(source, admin, protection, request, station, null, false, null,
+                canClose ? Browser.CLOSING : Browser.CLOSING_READ);
+    }
 
     public static void verifyOpening(DataSource source, StaffAdministration admin, InvitationProtection protection,
                                      UUID request, UUID station) throws Exception {
@@ -178,6 +184,8 @@ public final class RemittanceWorkforceFixture {
                 var permissions = actor.equals(courier)
                         ? List.of("SITE_READ", "COD_REMITTANCE_READ", "COD_REMITTANCE_SUBMIT")
                         : actor.equals(manager) ? List.of("SITE_READ", "COD_CASHIER_ASSIGN")
+                        : browser == Browser.CLOSING ? List.of("COD_CASHIER_READ", "COD_CASHIER_CLOSE")
+                        : browser == Browser.CLOSING_READ ? List.of("COD_CASHIER_READ")
                         : browser == Browser.COUNT ? List.of("COD_CASHIER_READ", "COD_CASHIER_COUNT")
                         : browser == Browser.JOURNAL ? List.of("COD_CASHIER_READ") : List.of("COD_CASHIER_READ", "COD_CASHIER_COUNT", "COD_CASHIER_CLOSE");
                 for (String permission : permissions) {
@@ -191,6 +199,11 @@ public final class RemittanceWorkforceFixture {
                     grants.add(grant);
                     version++;
                 }
+            }
+            if (browser == Browser.CLOSING || browser == Browser.CLOSING_READ) {
+                com.elogistic.backend.identity.internal.web.CashierJournalPostgresCases.verifyClosing(
+                        source, protection, station, cashier, staffEmail, staffPassword, browser == Browser.CLOSING);
+                return;
             }
             if (browser == Browser.OPENING) {
                 com.elogistic.backend.identity.internal.web.CashierJournalPostgresCases.verifyOpening(

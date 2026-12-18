@@ -41,6 +41,21 @@ public interface CashierAdmission {
         CashierAdmission bind(OpeningRequest expected);
     }
 
+    enum ClosingOperation { REVIEW, CONFIRM, RECEIPT }
+
+    record ClosingRequest(ClosingOperation operation, UUID station, UUID key) {
+        public ClosingRequest {
+            if (operation == null || station == null || station.equals(new UUID(0, 0))
+                    || (operation == ClosingOperation.REVIEW) != (key == null) || new UUID(0, 0).equals(key))
+                throw new IllegalArgumentException("CASHIER_CLOSING_REQUEST_INVALID");
+        }
+        @Override public String toString() { return "ClosingRequest[redacted]"; }
+    }
+
+    interface Closing {
+        CashierAdmission bind(ClosingRequest expected);
+    }
+
     interface Session {
         UUID accountId();
         UUID sessionId();

@@ -906,6 +906,7 @@ REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
     'financeRequiresSecureOriginBearerAndSessionBoundCsrf',
     'countRequiresCanonicalPostStationOperationAndExactKey',
     'openingOnlyBindsTheOriginalPostStationAndSingleKey',
+    'closingOnlyBindsTheOriginalPostStationAndSingleKey',
 ]
 REQUIRED[BASE + 'workflow.internal.CashierJournalWorkflowConfigurationTests'] = [
     'createsExactlyOneWorkflowOnlyOnExplicitSandboxTestProfile',

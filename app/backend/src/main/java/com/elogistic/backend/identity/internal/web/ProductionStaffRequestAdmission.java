@@ -5,6 +5,8 @@ import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.identity.internal.application.port.*;
 import jakarta.servlet.http.HttpServletRequest;
 import com.elogistic.backend.identity.api.finance.CashierAdmission.OpeningOperation;
+import com.elogistic.backend.identity.api.finance.CashierAdmission.ClosingOperation;
+import com.elogistic.backend.identity.api.finance.CashierAdmission.ClosingRequest;
 import com.elogistic.backend.identity.api.finance.CashierAdmission.OpeningRequest;
 import com.elogistic.backend.identity.api.finance.CashierAdmission.CountRequest;
 import com.elogistic.backend.identity.api.finance.CashierAdmission.Operation;
@@ -89,6 +91,21 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         if (op == null) throw invalidMetadata();
         var site = station(http, "/remittances/opening/" + op.name().toLowerCase(java.util.Locale.ROOT));
         return new OpeningRequest(op, site, originalKey(http, op != OpeningOperation.CURRENT));
+    }
+
+    static ClosingOperation closingOperation(HttpServletRequest http) {
+        if (station(http, "/remittances/closing/review") != null) return ClosingOperation.REVIEW;
+        if (station(http, "/remittances/closing/confirm") != null) return ClosingOperation.CONFIRM;
+        if (station(http, "/remittances/closing/receipt") != null) return ClosingOperation.RECEIPT;
+        return null;
+    }
+
+    public ClosingRequest requestedClosing() {
+        var http = financeRequest();
+        var op = closingOperation(http);
+        if (op == null) throw invalidMetadata();
+        var site = station(http, "/remittances/closing/" + op.name().toLowerCase(java.util.Locale.ROOT));
+        return new ClosingRequest(op, site, originalKey(http, op != ClosingOperation.REVIEW));
     }
 
     public CountRequest requestedCount() {

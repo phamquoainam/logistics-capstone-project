@@ -62,12 +62,15 @@ public class ProductionFinanceChargesConfiguration {
             for(byte[] key:verifiers.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            return ProductionFinanceChargesComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,()->journalEnabled(environment),()->countEnabled(environment),()->openingEnabled(environment));
+            return ProductionFinanceChargesComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,()->journalEnabled(environment),()->countEnabled(environment),()->openingEnabled(environment),()->closingEnabled(environment));
         }catch(Exception unavailable){throw new IllegalStateException("FINANCE_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }
     static boolean openingEnabled(Environment env) {
         return "true".equals(env.getProperty("shipping.pilot.cashier-opening-enabled")) && cashierTest(env);
+    }
+    static boolean closingEnabled(Environment env) {
+        return "true".equals(env.getProperty("shipping.pilot.cashier-closing-enabled")) && cashierTest(env);
     }
     static boolean countEnabled(Environment env) {
         return "true".equals(env.getProperty("shipping.pilot.cashier-count-enabled")) && cashierTest(env);
@@ -109,6 +112,16 @@ public class ProductionFinanceChargesConfiguration {
         if (!openingEnabled(env) || services.opening() == null)
             throw new IllegalStateException("CASHIER_OPENING_TEST_CONFIGURATION_REQUIRED");
         return services.opening();
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !demo & !migration")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "shipping.pilot.cashier-closing-enabled", havingValue = "true")
+    CashierAdmission.Closing cashierClosingAdmission(ProductionFinanceChargesComposition.Services services, Environment env) {
+        if (!closingEnabled(env) || services.closing() == null)
+            throw new IllegalStateException("CASHIER_CLOSING_TEST_CONFIGURATION_REQUIRED");
+        return services.closing();
     }
 
     @Bean FinanceChargesAdmission financeChargesAdmission(ProductionFinanceChargesComposition.Services services){return services.admission();}

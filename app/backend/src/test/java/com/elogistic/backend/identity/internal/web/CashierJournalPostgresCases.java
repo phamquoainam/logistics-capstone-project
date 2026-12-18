@@ -7,6 +7,8 @@ import com.elogistic.backend.identity.internal.ProductionFinanceChargesCompositi
 import com.elogistic.backend.identity.internal.infrastructure.*;
 import com.elogistic.backend.workflow.internal.RemittanceWorkflow;
 import com.elogistic.backend.workflow.internal.CashierOpeningWorkflow;
+import com.elogistic.backend.workflow.internal.CashierClosingWorkflow;
+import com.elogistic.backend.workflow.internal.CashierClosingConfiguration;
 import com.elogistic.backend.workflow.internal.CashierOpeningConfiguration;
 import com.elogistic.backend.workflow.internal.CashierCountWorkflow;
 import com.elogistic.backend.workflow.internal.CashierCountConfiguration;
@@ -47,14 +49,19 @@ public final class CashierJournalPostgresCases {
 
     private CashierJournalPostgresCases(DataSource source, InvitationProtection protection,
                                         boolean count, boolean opening) throws Exception {
+        this(source, protection, count, opening, false);
+    }
+
+    private CashierJournalPostgresCases(DataSource source, InvitationProtection protection,
+                                        boolean count, boolean opening, boolean closing) throws Exception {
         this.source = source;
         byte[] secret = new byte[32];
         new SecureRandom().nextBytes(secret);
         services = ProductionFinanceChargesComposition.create(source, RemittanceIssuerFixture.tokens("FINANCE"),
                 protection, new JdbcIdentityRateLimiter(source, secret), mock(SmtpCustomerDelivery.class),
-                ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && enabled.get(),
-                () -> count && enabled.get(), () -> opening && enabled.get());
-        workflow = count || opening ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
+                ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && !closing && enabled.get(),
+                () -> count && enabled.get(), () -> opening && enabled.get(), () -> closing && enabled.get());
+        workflow = count || opening || closing ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
                 JdbcStationReceivingScope.remittanceStations(source, enabled::get));
     }
 
@@ -242,6 +249,73 @@ public final class CashierJournalPostgresCases {
         assertEquals(!scenario.equals("missing-grant"), entered.get());
         assertEquals(scenario.equals("accepted"), completed.get());
         assertEquals(scenario.equals("changed-key"), rolledBack.get());
+    }
+
+    public static void verifyClosing(DataSource source, InvitationProtection protection, UUID station,
+            UUID cashier, String email, String password, boolean canClose) throws Exception {
+        var session = new CashierJournalPostgresCases(source, protection, false, false, true);
+        assertNull(session.services.journal());
+        assertNull(session.services.count());
+        assertNull(session.services.opening());
+        var closing = new CashierClosingConfiguration().cashierClosingWorkflow(session.services.closing(),
+                JdbcStationReceivingScope.remittanceStations(source, session.enabled::get), mock(CourierAdmission.class));
+        session.signIn("login", JSON.writeValueAsBytes(Map.of("email", email, "password", password)), cashier);
+        try {
+            session.closeRoute(closing, station, cashier, "review", canClose, false);
+            session.closeRoute(closing, station, cashier, "confirm", canClose, false);
+            session.closeRoute(closing, station, cashier, "receipt", true, false);
+            if (canClose) session.closeRoute(closing, station, cashier, "confirm", true, true);
+        } finally {
+            session.exchange(session.post(AUTH + "logout"), STOP, 204);
+        }
+    }
+
+    private void closeRoute(CashierClosingWorkflow closing, UUID station, UUID cashier, String route,
+                            boolean allowed, boolean changeKey) throws Exception {
+        var http = post("/api/v1/finance-operations/sites/" + station + "/remittances/closing/" + route);
+        http.addHeader("Authorization", "Bearer " + access);
+        http.setContent(JSON.writeValueAsBytes(Map.of()));
+        var key = UUID.randomUUID();
+        if (!route.equals("review")) http.addHeader("Idempotency-Key", key.toString());
+        var reached = new AtomicBoolean();
+        var rolledBack = new AtomicBoolean();
+        exchange(http, (q, r) -> {
+            var request = services.requests().current();
+            var token = request.encodedAccess();
+            var id = request.requestId();
+            RemittanceWorkflow.Work<Void> check = (actor, grant) -> {
+                assertEquals(cashier, actor);
+                var action = route.equals("receipt") ? Action.CASHIER_HISTORY : Action.CLOSE;
+                action.requireScope(TransactionSynchronizationManager.getResource(source), grant, actor, station);
+                reached.set(true);
+                if (changeKey) TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public int getOrder() { return Integer.MIN_VALUE; }
+                    @Override public void beforeCommit(boolean readOnly) {
+                        http.removeHeader("Idempotency-Key");
+                        http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
+                    }
+                    @Override public void afterCompletion(int status) {
+                        rolledBack.set(status == STATUS_ROLLED_BACK);
+                    }
+                });
+                return null;
+            };
+            assertThrows(FinanceChargesAdmission.Failure.class,
+                    () -> closing.review(token, id, UUID.randomUUID(), check));
+            assertThrows(FinanceChargesAdmission.Failure.class,
+                    () -> closing.confirm(token, id, station, UUID.randomUUID(), check));
+            if (route.equals("confirm")) assertThrows(FinanceChargesAdmission.Failure.class,
+                    () -> closing.receipt(token, id, station, key, check));
+            assertFalse(reached.get());
+            switch (route) {
+                case "review" -> closing.review(token, id, station, check);
+                case "confirm" -> closing.confirm(token, id, station, key, check);
+                case "receipt" -> closing.receipt(token, id, station, key, check);
+                default -> throw new AssertionError();
+            }
+        }, changeKey ? 403 : allowed ? 200 : 503);
+        assertEquals(allowed, reached.get());
+        assertEquals(changeKey, rolledBack.get());
     }
 
     private void signIn(String endpoint, byte[] body, UUID actor) throws Exception {
