@@ -56,6 +56,15 @@ Không dùng digest thay cho quyền hoặc chứng cứ nguồn.
 Kết quả phân loại chưa ghi đóng kỳ. Khi ghi cần kiểm lại tập nguồn đến commit,
 digest, tính duy nhất xuyên kỳ và quyền R24.
 
+[CodReconciliationReceipts](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CodReconciliationReceipts.java)
+tra theo tổ chức, ngày nghiệp vụ, khóa và digest của lệnh chốt ban đầu. Chỉ
+người chốt còn quyền READ đúng tổ chức mới được tra. Dùng cùng kết nối và
+giao dịch READ COMMITTED mà Identity đã kiểm. Đối chiếu quyền trước và sau
+khi đọc. Không nhận mã người chốt từ client. Kỳ chưa commit, thiếu dòng
+hoặc sai tổng không có biên nhận khả dụng. Chỉ báo xung đột nội dung cho
+chính người có quyền đối với lệnh cùng khóa. Không phát lệnh chốt mới nếu
+chưa xác minh được kết quả cũ. Cổng đọc chưa bật trên HTTP.
+
 ### Kỳ đối soát COD theo DEC-19
 
 [CodReconciliationDay](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodReconciliationDay.java)

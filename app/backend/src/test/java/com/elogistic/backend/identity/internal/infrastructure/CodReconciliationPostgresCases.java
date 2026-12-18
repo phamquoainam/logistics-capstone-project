@@ -2,6 +2,9 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport;
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport.Database;
+import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodReconciliationReceipts;
+import java.util.UUID;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -73,7 +76,65 @@ final class CodReconciliationPostgresCases {
         verifyDatabase(fresh,all);
     }
 
+    /** This transaction intentionally cannot close. It must not disclose its provisional period as a receipt. */
+    private static void verifyUncommittedReceipt(Database db) throws Exception {
+        try (var c = db.runtimeConnection()) {
+            var source = new org.springframework.jdbc.datasource.SingleConnectionDataSource(c, true);
+            var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+            var tx = new org.springframework.transaction.support.TransactionTemplate(
+                    new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+            tx.setIsolationLevel(java.sql.Connection.TRANSACTION_READ_COMMITTED);
+            var reader = new com.elogistic.backend.finance.internal.infrastructure.JdbcReconciliationReceipts(source,"TEST");
+            tx.executeWithoutResult(status -> {
+                var original = jdbc.queryForObject(PERIOD + " RETURNING organization_id, business_date, original_key, "
+                                + "encode(snapshot_digest,'hex'), actor_id, assignment_id", (rs,n) ->
+                        new java.util.AbstractMap.SimpleImmutableEntry<>(
+                                new CodReconciliationReceipts.Original(rs.getObject(1,UUID.class),
+                                        rs.getObject(2,java.time.LocalDate.class),rs.getObject(3,UUID.class),rs.getString(4)),
+                                new CodReconciliationAccess.Assignment(rs.getObject(5,UUID.class),rs.getObject(6,UUID.class),
+                                        1,rs.getObject(1,UUID.class),CodReconciliationAccess.Action.READ)));
+                var request = original.getKey();
+                var actor = original.getValue();
+                class Reader implements CodReconciliationAccess {
+                    int checks;
+                    Assignment current = actor;
+                    boolean revoke;
+                    @Override public Assignment requireCurrent(Object resource, UUID organization) {
+                        assertSame(resource,org.springframework.transaction.support.TransactionSynchronizationManager
+                                .getResource(source));
+                        assertEquals(request.organization(), organization);
+                        if (++checks > 1 && revoke) throw new SecurityException();
+                        return current;
+                    }
+                    @Override public void requireDistinct(Object resource, UUID organization, List<UUID> accounts) {
+                        fail("No close authority on receipt lookup");
+                    }
+                }
+                var read = new Reader();
+                assertThrows(CodReconciliationReceipts.Unavailable.class, () -> reader.lookup(read,request));
+                assertEquals(2, read.checks);
+                var revoked = new Reader();
+                revoked.revoke = true;
+                assertThrows(SecurityException.class, () -> reader.lookup(revoked, request));
+                for (var scope : List.of(
+                        new CodReconciliationAccess.Assignment(actor.actorId(),actor.assignmentId(),1,
+                                UUID.randomUUID(),CodReconciliationAccess.Action.READ),
+                        new CodReconciliationAccess.Assignment(actor.actorId(),actor.assignmentId(),1,
+                                actor.organizationId(),CodReconciliationAccess.Action.CLOSE))) {
+                    var wrong = new Reader();
+                    wrong.current = scope;
+                    assertThrows(SecurityException.class, () -> reader.lookup(wrong, request));
+                }
+                assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_period",Integer.class));
+                assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_line",Integer.class));
+                status.setRollbackOnly();
+            });
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_period",Integer.class));
+        }
+    }
+
     private static void verifyDatabase(Database db, Flyway next) throws Exception {
+        verifyUncommittedReceipt(db);
         assertEquals("97",next.info().current().getVersion().toString());
         assertTrue(next.validateWithResult().validationSuccessful);
         assertEquals(0,next.migrate().migrationsExecuted);
