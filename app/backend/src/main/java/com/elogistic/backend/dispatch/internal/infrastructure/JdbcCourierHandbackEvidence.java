@@ -65,11 +65,69 @@ public final class JdbcCourierHandbackEvidence {
         UUID record(StationHandback.Request checked, Instant observedAt);
     }
 
+    /** A fresh public lookup must never observe this transaction's provisional receipt.
+     * The writer verifies its own snapshot through its original Locked object only.
+     * Spring suspends and discards synchronizations with the transaction. */
+    private static final class PendingWrite implements TransactionSynchronization {}
+
+    static void requireSeparateTransaction() {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()
+                || TransactionSynchronizationManager.getSynchronizations().stream().anyMatch(PendingWrite.class::isInstance))
+            throw unavailable();
+    }
+
+    static void beginWrite() {
+        requireSeparateTransaction();
+        TransactionSynchronizationManager.registerSynchronization(new PendingWrite());
+    }
+
+    /** BC077-COURIER-PENDING-1. Only filter revisions from Orders under the same
+     * Courier admission. A true result does not replace the assignment and holder checks. */
+    public boolean pending(DeliveryAssignments.CourierAccess actor, UUID stationId, Revision request) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw unavailable();
+        try {
+            requireSeparateTransaction();
+            if (actor == null || stationId == null || request == null || request.version() != 1) throw unavailable();
+            actor.requireCurrent(holder);
+            var tx = new Binding(holder, holder.getConnection(), Thread.currentThread(), actor.accountId(),
+                    actor.sessionId(), actor.securityVersion(), actor.requestId());
+            var selection = JSON.writeValueAsString(Map.of("request", request.id(), "requestVersion", request.version()));
+            boolean result = readPending(tx, stationId, selection);
+            actor.requireCurrent(holder);
+            if (!tx.actor().equals(actor.accountId()) || !tx.session().equals(actor.sessionId())
+                    || tx.securityVersion() != actor.securityVersion() || !tx.request().equals(actor.requestId()))
+                throw unavailable();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    requireSeparateTransaction();
+                    if (readOnly || result != readPending(tx, stationId, selection)) throw unavailable();
+                }
+            });
+            return result;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private boolean readPending(Binding tx, UUID site, String selection) {
+        verify(tx);
+        var raw = jdbc.queryForObject("""
+                SELECT dispatch.station_handback_read(?,?,?,'TEST',?,'COURIER_PENDING',?::jsonb)::text
+                """, String.class, tx.actor(), tx.session(), tx.securityVersion(), site, selection);
+        verify(tx);
+        if ("true".equals(raw)) return true;
+        if ("false".equals(raw)) return false;
+        throw unavailable();
+    }
+
     public <T> T withKey(DeliveryAssignments.CourierAccess actor, UUID key, Designation original,
                          boolean confirmed, Function<Locked, T> work) {
         if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
             throw unavailable();
         try {
+            requireSeparateTransaction();
             if (!confirmed || actor == null || key == null || original == null || work == null) throw unavailable();
             actor.requireCurrent(holder);
             if (!original.courierId().equals(actor.accountId())) throw unavailable();
@@ -251,6 +309,7 @@ public final class JdbcCourierHandbackEvidence {
             current();
             try {
                 if (saved != null || !observed.equals(observedAt) || !request(original).equals(checked)) throw unavailable();
+                beginWrite();
                 var raw = jdbc.queryForObject("""
                         SELECT dispatch.station_handback_command(?,?,?,?,'TEST',?,?,
                             'HANDBACK_COURIER_CONFIRM',?::jsonb)::text

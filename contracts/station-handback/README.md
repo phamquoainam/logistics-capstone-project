@@ -1012,3 +1012,31 @@ This run covers the API. Browser submission, Station receipt lookup from
 a closed queue and Android acceptance remain open.
 PG18 log SHA-256
 `C79357D0C8DCE92AC22D76FD6977CD877D90B213E69426CB974E6FF2035EAFFC`.
+
+### Courier pending filter
+
+[BC077-COURIER-PENDING-1](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7828918764)
+applies only to isolated SOURCE/TEST. Use the same V91.1 profile and V93–V95.10,
+then [V95.11](../../app/backend/src/test/resources/handback-migration/V95_11__courier_handback_pending.sql)
+in the private test location. The two existing Runtime signatures and grants stay
+the same. No client route or new Spring bean.
+
+For each revision from [Orders](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7828841848)
+call `JdbcCourierHandbackEvidence.pending(actor, stationId, revision)` on the
+same READ COMMITTED Courier resource. Keep the issuer live for the whole projection.
+The internal mode COURIER_PENDING accepts exactly request and requestVersion.
+It returns one JSON boolean. No operation key, parcel, person or receipt leaves this filter.
+
+- True requires the caller's exact committed non-COD designation, the designated
+  Station revision, current possession and no confirmation. Use Orders.read and
+  verify assignment and holder before presenting the request.
+- False requires a prior committed confirmation with its original receipt, audit
+  and non-COD evidence. It remains false after Station receipt.
+- Invalid or stale input, wrong Station or actor, incomplete evidence, an uncommitted
+  confirmation or loss of authority aborts the transaction. Never turn an exception
+  into an empty result. Continue using the Orders cursor even if a page filters to zero.
+
+Keep the original-key recovery path for an uncertain command. A pending check
+cannot prove the outcome of a particular key. For a joined PG18 test, invoke
+`CourierHandbackPostgresCases.verifyPending` before confirmation and
+`verifyNotPending` after each committed confirmation and Station receipt.

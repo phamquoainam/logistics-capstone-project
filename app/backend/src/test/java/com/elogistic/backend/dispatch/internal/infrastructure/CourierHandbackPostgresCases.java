@@ -32,6 +32,45 @@ public final class CourierHandbackPostgresCases {
         UUID execute(Function<CourierAccess, UUID> work);
     }
 
+    /** A fresh session has no command key. Missing evidence must not look like an empty queue. */
+    public static void verifyPending(DataSource source, Transactions calls, Designation original) {
+        var enabled = new AtomicBoolean(true);
+        var evidence = new JdbcCourierHandbackEvidence(source, enabled::get);
+        var station = original.station().id();
+        var request = original.request();
+        calls.execute(actor -> {
+            assertTrue(evidence.pending(actor, station, request));
+            return request.id();
+        });
+        assertThrows(DataAccessException.class, () -> calls.execute(actor -> {
+            evidence.pending(actor, UUID.randomUUID(), request);
+            return request.id();
+        }));
+        assertThrows(DataAccessException.class, () -> calls.execute(actor -> {
+            evidence.pending(actor, station, new Revision(UUID.randomUUID(), 1));
+            return request.id();
+        }));
+        assertThrows(IllegalStateException.class, () -> calls.execute(actor -> {
+            evidence.pending(actor, station, new Revision(request.id(), request.version() + 1));
+            return request.id();
+        }));
+        assertThrows(IllegalStateException.class, () -> calls.execute(actor -> {
+            assertTrue(evidence.pending(actor, station, request));
+            enabled.set(false);
+            return request.id();
+        }));
+        assertFalse(enabled.get());
+    }
+
+    /** Run after the committed Courier confirmation and again after the Station receipt. */
+    public static void verifyNotPending(DataSource source, Transactions calls, Designation original) {
+        var evidence = new JdbcCourierHandbackEvidence(source, () -> true);
+        calls.execute(actor -> {
+            assertFalse(evidence.pending(actor, original.station().id(), original.request()));
+            return original.request().id();
+        });
+    }
+
     public record Receipt(UUID key, UUID id) {
         @Override public String toString() { return "HandbackReceipt[redacted]"; }
     }
