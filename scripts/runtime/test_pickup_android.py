@@ -174,6 +174,47 @@ class BoundAndroid(TestCase):
         self.ui.tap("Kiểm tra và đồng bộ")
         self.assertEqual([["tap", "70", "100"]], self.actions)
 
+    def test_single_sync_accepts_the_current_accessibility_label(self):
+        self.ui.installed()
+        frame = fromstring(snapshot("unused"))
+        button = frame[0][0]
+        button.remove(button[0])
+        button.set("resource-id", APP + ":id/pickup-sync-single")
+        button.set("content-desc", "Kiểm tra và đồng bộ, lượt quét 1")
+        self.assertIs(self.ui.find(frame, "Kiểm tra và đồng bộ"), button)
+        self.frames = [tostring(frame, encoding="utf-8")]
+        self.ui.tap("Kiểm tra và đồng bộ")
+        self.assertEqual([["tap", "70", "100"]], self.actions)
+
+    def test_single_sync_rejects_wrong_ordinal_conflict_and_duplicate(self):
+        self.ui.installed()
+        for description in ("Kiểm tra và đồng bộ, lượt quét 2", "Tra biên nhận gốc, lượt quét 1"):
+            frame = fromstring(snapshot("Kiểm tra và đồng bộ"))
+            button = frame[0][0]
+            button.set("resource-id", APP + ":id/pickup-sync-single")
+            button.set("content-desc", description)
+            self.frames = [tostring(frame, encoding="utf-8")]
+            self.assertRaises(PickupDeviceError, self.ui.tap, "Kiểm tra và đồng bộ")
+        frame = fromstring(snapshot("unused", duplicate=True))
+        for button in frame[0]:
+            button.set("resource-id", APP + ":id/pickup-sync-single")
+            button.set("content-desc", "Kiểm tra và đồng bộ, lượt quét 1")
+        self.frames = [tostring(frame, encoding="utf-8")]
+        self.assertRaises(PickupDeviceError, self.ui.tap, "Kiểm tra và đồng bộ")
+        self.assertEqual([], self.actions)
+
+    def test_single_sync_rejects_disabled_and_ambiguous_buttons(self):
+        self.ui.installed()
+        for attribute in ("enabled", "clickable"):
+            frame = fromstring(snapshot("Kiểm tra và đồng bộ"))
+            button = frame[0][0]
+            button.set("resource-id", APP + ":id/pickup-sync-single")
+            button.set("content-desc", "Kiểm tra và đồng bộ, lượt quét 1")
+            button.set(attribute, "false")
+            self.frames = [tostring(frame, encoding="utf-8")]
+            self.assertRaises(PickupDeviceError, self.ui.tap, "Kiểm tra và đồng bộ")
+        self.assertEqual([], self.actions)
+
     def test_no_collection_login_permission_or_ambiguous_tap(self):
         self.ui.installed()
         for name in ["Xác nhận đã lấy", "Đăng nhập", "permission_allow_one_time_button", "pickup-task-invalid"]:
