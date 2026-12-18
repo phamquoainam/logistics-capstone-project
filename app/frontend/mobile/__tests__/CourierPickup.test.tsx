@@ -72,7 +72,13 @@ function client(body: unknown, cache = 'no-store', tag = '"1"', status = 200, re
   const fetchImpl = jest.fn(async () => ({ status, json,
     headers: { get: (key: string) => ({ 'Cache-Control': cache, ETag: tag, 'X-Request-Id': requestId }[key] ?? null) },
   } as unknown as Response));
-  const api = createCourierNativeApiClient({ baseUrl: 'https://native.example.test', fetchImpl });
+  const transport: typeof fetch = fetchImpl;
+  const api = createCourierNativeApiClient({ baseUrl: 'https://native.example.test',
+    fetchImpl: async (url, init) => {
+      const result = await transport(url, init);
+      return { ...result, url: result.url ?? String(url) };
+    },
+  });
   return { api, json, fetchImpl };
 }
 
@@ -824,7 +830,7 @@ describe('CUR-05 private detail', () => {
     for (let i = 0; i < 2; i++) expect(await service.detail(selected)).toEqual(response());
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(fetchImpl).toHaveBeenCalledWith(`https://native.example.test/api/v1/courier/pickup-assignments/${id(1)}`,
-      { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json', Authorization: 'Bearer test-access', 'Cache-Control': 'no-store' } });
+      { method: 'GET', credentials: 'omit', redirect: 'error', headers: { Accept: 'application/json', Authorization: 'Bearer test-access', 'Cache-Control': 'no-store' } });
     expect(auth.listeners.size).toBe(0);
     expect(validPickupSelection(response())).toBe(false);
   });
@@ -917,6 +923,35 @@ describe('CUR-05 command receipts', () => {
   const scanned = { ...scan, recordedAt, scanId: id(8) };
   const collect = { ...base, kind: 'COLLECT' } as const;
   const failure = { ...base, kind: 'FAIL', reason: 'INACCESSIBLE' } as const;
+
+  it('keeps the original scan pending across a redirected POST and a misplaced lookup 404', async () => {
+    const { api, fetchImpl, json } = client(scanned);
+    const wrong = client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404);
+    const posted = await fetchImpl();
+    const missing = await wrong.fetchImpl();
+    fetchImpl.mockClear().mockResolvedValueOnce({ ...posted, redirected: true, url: path + '/scans' })
+      .mockResolvedValueOnce({ ...missing, url: path + '/commands/' + id(12) });
+    const service = new CourierPickupService(api, session());
+    await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 502 });
+    expect(json).not.toHaveBeenCalled();
+    await expect(service.recoverPending()).rejects.toMatchObject({ status: 502 });
+    expect(wrong.json).not.toHaveBeenCalled();
+    expect(mockStorage.size).toBe(1);
+    await expect(service.recoverPending()).resolves.toEqual(scanned);
+    expect(mockStorage.size).toBe(0);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenNthCalledWith(1, path + '/scans',
+      expect.objectContaining({ method: 'POST', redirect: 'error' }));
+    for (const call of [2, 3]) expect(fetchImpl).toHaveBeenNthCalledWith(call, path + '/commands/' + id(11),
+      expect.objectContaining({ method: 'GET', redirect: 'error' }));
+  });
+
+  it.each(['', path + '?other'])('rejects an unbound task response before reading the Pickup address %#', async url => {
+    const { api, fetchImpl, json } = client(response());
+    fetchImpl.mockResolvedValueOnce({ ...await fetchImpl(), url });
+    await expect(api.getCourierPickupDetail!('test-access', selected)).rejects.toMatchObject({ status: 502 });
+    expect(json).not.toHaveBeenCalled();
+  });
 
   it('persists before POST and resolves a lost reply after restart without loading private detail', async () => {
     const { api, fetchImpl } = client(scanned);
@@ -1545,13 +1580,13 @@ describe('CUR-05 command receipts', () => {
     const service = new CourierPickupService(api, session());
     await expect(service.submit(selected, response(), scan, scanInput)).resolves.toEqual(scanned);
     expect(fetchImpl).toHaveBeenCalledWith(path + '/scans', {
-      method: 'POST', credentials: 'omit', body: JSON.stringify(scanInput.body),
+      method: 'POST', credentials: 'omit', redirect: 'error', body: JSON.stringify(scanInput.body),
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer test-access',
         'Cache-Control': 'no-store', 'Idempotency-Key': id(11), 'If-Match': '"1"' },
     });
     await expect(service.recover(selected, scan)).resolves.toEqual(scanned);
     expect(fetchImpl).toHaveBeenLastCalledWith(path + '/commands/' + id(11), {
-      method: 'GET', credentials: 'omit', headers: { Accept: 'application/json', Authorization: 'Bearer test-access', 'Cache-Control': 'no-store' },
+      method: 'GET', credentials: 'omit', redirect: 'error', headers: { Accept: 'application/json', Authorization: 'Bearer test-access', 'Cache-Control': 'no-store' },
     });
   });
 
