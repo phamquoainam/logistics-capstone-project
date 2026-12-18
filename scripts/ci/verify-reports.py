@@ -2174,6 +2174,14 @@ REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
     'falseAttestationAndUnavailableOwningSourceNeverInventNoneOrTerminalFacts',
 ]
 
+REQUIRED[BASE + 'workflow.internal.web.CashierAssignmentHttpTests'] = [
+    'assignmentShowsOnlyCandidateAndShiftFields',
+    'assignmentRecoversOnlyWithOriginalCommand',
+    'reassignmentBindsBothVersions',
+    'managerDeniesForgedAndRevokedRequests',
+    'managerRequiresIsolatedOperations',
+]
+
 REQUIRED[BASE + 'workflow.internal.web.CashierOpeningHttpTests'] = [
     'openingOnlyDisclosesCurrentDesk',
     'openingConfirmationAndLookupAreSeparate',

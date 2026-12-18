@@ -1,14 +1,17 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
-import com.elogistic.backend.finance.api.CashierShiftAccess;
 import com.elogistic.backend.finance.api.CashierShiftAccess.Action;
+import com.elogistic.backend.finance.api.CashierShiftAccess;
+import com.elogistic.backend.finance.api.CashierShiftDirectory.Page;
+import com.elogistic.backend.finance.api.CashierShiftDirectory.Row;
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
-import com.elogistic.backend.finance.internal.domain.CashierShift;
 import com.elogistic.backend.finance.internal.domain.CashierShift.State;
+import com.elogistic.backend.finance.internal.domain.CashierShift;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -264,6 +267,50 @@ final class JdbcCashierShiftCommands {
 
     private static void requireBinding(CashierShift actual, Reference shift, Reference assignment) {
         if (!actual.shift().equals(shift) || !actual.assignment().equals(assignment)) throw unavailable();
+    }
+
+    private static final int PAGE_SIZE = 20;
+
+    Page directory(UUID station, Optional<UUID> after) {
+        // Include the boundary so a cursor belonging to another Station cannot skip a page.
+        var tx = new CodTransaction(source,false);
+        int offset = after.isPresent() ? 1 : 0;
+        var rows = jdbc.query("""
+                SELECT s.shift_id,s.revision,s.assignment_id,s.assignment_version,s.cashier_id,
+                       s.starts_at,s.ends_at,s.shift_action,s.change_reason_code,s.recorded_at,
+                       (NOT s.closed AND clock_timestamp()<s.ends_at AND NOT EXISTS (
+                         SELECT FROM finance.cod_remittance_request r
+                          WHERE r.environment=s.environment AND r.shift_id=s.shift_id))
+                  FROM finance.cod_cashier_shift_revision s
+                 WHERE s.environment=? AND s.station_id=? AND s.shift_id>=?
+                   AND NOT EXISTS (SELECT FROM finance.cod_cashier_shift_revision n
+                                    WHERE n.shift_id=s.shift_id AND n.revision>s.revision)
+                 ORDER BY s.shift_id LIMIT ?
+                """, (r,n) -> {
+            var version = new Reference(r.getObject(1,UUID.class),r.getLong(2));
+            committed(tx,version);
+            JdbcRemittanceClosures.requireCommitted(tx.requireCurrent(),version);
+            if (r.getString(8) == null) throw unavailable();
+            return new Row(version, new Reference(r.getObject(3,UUID.class),r.getLong(4)),
+                    r.getObject(5,UUID.class),r.getTimestamp(6).toInstant(),r.getTimestamp(7).toInstant(),
+                    r.getString(8),r.getString(9),r.getTimestamp(10).toInstant(),r.getBoolean(11));
+        },environment,station,after.orElse(new UUID(0,0)),PAGE_SIZE+offset+1);
+        if (after.isPresent() && (rows.isEmpty() || !rows.getFirst().shift().id().equals(after.get()))) throw unavailable();
+        var page = rows.subList(offset, Math.min(rows.size(), PAGE_SIZE+offset));
+        return new Page(page, rows.size()>PAGE_SIZE+offset ? Optional.of(page.getLast().shift().id()) : Optional.empty());
+    }
+
+    List<Row> directoryHistory(UUID station, Reference current) {
+        var rows = history(station, current.id());
+        if (rows.isEmpty() || !rows.getLast().shift().shift().equals(current)) throw unavailable();
+        var tx = new CodTransaction(source,false);
+        return rows.stream().map(row -> {
+            var shift = row.shift();
+            committed(tx,shift.shift());
+            JdbcRemittanceClosures.requireCommitted(tx.requireCurrent(),shift.shift());
+            return new Row(shift.shift(),shift.assignment(),shift.cashierId(),shift.start(),shift.end(),
+                    row.action(),row.reason(),row.receipt().recordedAt(),false);
+        }).toList();
     }
 
     private static List<UUID> managers(List<Entry> rows) {

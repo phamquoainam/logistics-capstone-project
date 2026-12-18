@@ -16,6 +16,7 @@ async function compile(assets: Map<string, { body: string | Buffer; contentType:
   const result = await build({
     configFile: false, root: process.cwd(), logLevel: 'error', plugins: [react()],
     define: {
+      'import.meta.env.VITE_CASHIER_ASSIGNMENT': JSON.stringify(assets === closingAssets ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_CLOSING': JSON.stringify(assets === closingAssets ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_OPENING': JSON.stringify(opening ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_COUNT': JSON.stringify(count ? 'TEST' : ''),
@@ -430,5 +431,87 @@ for (const mode of ['lost', 'changed', 'hidden', 'pending', 'denied', 'wrong-act
     expect(writes).toBe(1);
     expect(lookups).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+}
+
+for (const scenario of ['assign','replace','active','denied','disclosure','no-store','closed','missing'] as const) {
+  test('Phân ca tại trạm · ' + scenario, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const original = { shift: { id: id(2), version: 1 }, assignment: { id: id(3), version: 1 }, cashierId: id(4),
+      action: 'ASSIGN', start: '2026-12-18T01:00:00Z', end: '2026-12-18T09:00:00Z',
+      recordedAt: '2026-12-18T00:00:00Z', reason: null, replaceable: scenario !== 'active' };
+    let writes = 0, reads = 0;
+    const calls: { key: string; body: string }[] = [];
+    await page.route(origin + '/**', async route => {
+      const req = route.request(), url = new URL(req.url()), api = url.pathname;
+      if (!api.startsWith('/api/')) {
+        const asset = closingAssets.get(api.startsWith('/ops/') ? '/index.html' : api);
+        return asset ? route.fulfill(asset) : route.abort();
+      }
+      const reply = (value: unknown, status = 200, cache = 'no-store') => route.fulfill({ status,
+        contentType: 'application/json', headers: { 'Cache-Control': cache }, body: JSON.stringify(value) });
+      if (api.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-manager-csrf-token' });
+      if (api.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: id(20), expiresAt: new Date(Date.now()+900000).toISOString() });
+      if (api.endsWith('/me')) return reply({ accountId: id(20), displayName: 'Station Manager', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
+      if (api === '/api/v1/ops/sites') return reply({ sites: [{ id: id(1), code: 'TEST-ORIGIN', name: 'Synthetic Station',
+        type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ'], effectiveFrom: original.start, effectiveTo: null }] });
+      if (!api.startsWith('/api/v1/ops/sites/' + id(1) + '/cashier-shifts/')) return route.abort();
+      expect(req.method()).toBe('POST');
+      expect(req.headers()['x-csrf-token']).toBe('synthetic-manager-csrf-token');
+      expect(req.headers().authorization).toBe('Bearer ' + 'o'.repeat(128));
+      expect(url.search).toBe('');
+      const key = req.headers()['idempotency-key'];
+      if (api.endsWith('/candidates')) {
+        expect(key).toBeUndefined();
+        if (scenario === 'denied') return reply({ code: 'AUTHORITY_REQUIRED' },403);
+        if (scenario === 'missing') return reply([]);
+        return reply([{ accountId: id(5), displayName: 'Thu ngân B', ...(scenario === 'disclosure' ? { personId: id(6) } : {}) }],
+          200,scenario === 'no-store' ? 'public' : 'no-store');
+      }
+      if (api.endsWith('/list')) return reply({ rows: [scenario === 'closed'
+        ? { ...original, action: 'CLOSE', replaceable: false, shift: { id: id(2), version: 2 } } : original], nextAfter: null });
+      if (api.endsWith('/history')) return reply([{ ...original, replaceable: false },
+        ...(scenario === 'closed' ? [{ ...original, action: 'CLOSE', replaceable: false, shift: { id: id(2), version: 2 } }] : [])]);
+      calls.push({ key, body: req.postData()! });
+      if (api.endsWith('/confirm')) { writes++; return route.abort(); }
+      expect(api.endsWith('/receipt')).toBe(true);
+      reads++;
+      const version = scenario === 'replace' ? 2 : 1;
+      return reply({ shift: { id: id(2), version }, assignment: { id: id(3), version }, recordedAt: original.recordedAt });
+    });
+    await page.goto(origin + '/ops/cashier-shifts');
+    const roster = page.getByRole('region',{name:'Danh sách ca'});
+    if (['denied','disclosure','no-store'].includes(scenario)) {
+      await expect(page.locator('.ca-roster [role=alert]')).toBeVisible();
+      await expect(roster).toHaveCount(0);
+    } else {
+      await expect(roster).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (scenario === 'missing') await expect(page.getByText(/Chưa có thu ngân/)).toBeVisible();
+      else if (scenario !== 'assign') {
+        await roster.getByRole('button',{ name: /Lịch sử ca/ }).click();
+        await expect(page.locator('.ca-roster li').first()).toBeVisible();
+      }
+      if (scenario === 'active' || scenario === 'closed') await expect(page.getByText(/Không thể đổi thu ngân/)).toBeVisible();
+      if (scenario === 'assign' || scenario === 'replace') {
+        if (scenario === 'assign') {
+          await page.getByLabel('Bắt đầu').fill('2026-12-18T08:00');
+          await page.getByLabel('Kết thúc').fill('2026-12-18T16:00');
+        }
+        await page.getByLabel('Thu ngân phụ trách').selectOption(id(5));
+        await page.getByLabel(/Tôi đã kiểm tra/).check();
+        await page.getByRole('button',{ name: scenario === 'assign' ? 'Phân công ca' : 'Đổi thu ngân', exact: true }).click();
+        await page.getByRole('button',{ name: 'Tra biên nhận gốc' }).click();
+        await expect(page.getByText(/Đã ghi nhận phân công/)).toBeVisible();
+        expect(calls[0].key).toBeTruthy();
+        expect(calls[1]).toEqual(calls[0]);
+        const command = JSON.parse(calls[0].body);
+        expect(command.cashierId).toBe(id(5));
+        if (scenario === 'assign') expect(command.assign).toEqual({ start: original.start, end: original.end });
+        else expect(command.replace).toEqual({ shiftId: id(2), shiftVersion: 1, shiftAssignmentId: id(3), shiftAssignmentVersion: 1, reason: 'STAFF_CHANGE' });
+      }
+    }
+    expect(writes).toBe(['assign','replace'].includes(scenario) ? 1 : 0);
+    expect(reads).toBe(writes);
   });
 }

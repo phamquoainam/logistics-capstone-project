@@ -24,8 +24,9 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     let response: Response;
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
-    if (purpose === 'FINANCE' && (path.endsWith('/remittances/journal') || path.includes('/remittances/count/')
-        || path.includes('/remittances/opening/')) && response.ok
+    if (((purpose === 'OPERATIONS' && path.includes('/cashier-shifts/'))
+        || (purpose === 'FINANCE' && (path.endsWith('/remittances/journal') || path.includes('/remittances/count/')
+        || path.includes('/remittances/opening/') || path.includes('/remittances/closing/')))) && response.ok
         && !response.headers.get('Cache-Control')?.split(',').some(item => item.trim().toLowerCase() === 'no-store'))
       throw invalid();
     let value: unknown;
@@ -164,6 +165,19 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
         || method === 'GET' && match[4] !== undefined || method === 'POST' && (match[5] !== undefined || (match[3] !== undefined) !== (match[4] !== undefined))) throw new CustomerApiError('AUTHORITY_REQUIRED');
       if (method === 'POST' && (match[4] ? !Number.isSafeInteger(version) || Number(version) < 1 : version !== undefined)) throw new CustomerApiError('VALIDATION_FAILED');
       return authorized(path, parse, method, body, key, version, false, true, operator);
+    }),
+    cashierShiftRequest: <T>(site: string, action: 'candidates' | 'list' | 'history' | 'confirm' | 'receipt',
+        body: unknown, parse: (value: unknown) => T, key?: string) => operationsLock(async operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST' || !id(site)
+          || !['candidates','list','history','confirm','receipt'].includes(action)
+          || (key !== undefined) !== (action === 'confirm' || action === 'receipt')) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      const current = await currentAccess(operator);
+      const headers: Record<string,string> = { Authorization: 'Bearer ' + current.token, 'X-CSRF-Token': await csrf() };
+      if (key !== undefined) headers['Idempotency-Key'] = requireId(key);
+      requireOperator(operator);
+      const value = await request('ops/sites/' + site + '/cashier-shifts/' + action, 'POST', body, headers);
+      requireOperator(operator);
+      return parse(value);
     }),
     deliveryReleaseRequest: <T>(path: string, parse: (value: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => operationsLock(operator => {
       const match = /^ops\/sites\/([a-f0-9-]{36})\/delivery-assignments\/([a-f0-9-]{36})\/release(?:\/(scans|confirm))?$/.exec(path);

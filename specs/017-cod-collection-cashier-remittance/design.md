@@ -756,6 +756,33 @@ Khi phân công hoặc tra lệnh gốc, issuer kiểm lại trạm, phiên Oper
 quản lý và người nhận ca. Phải gọi `withAssignment` theo đúng ASSIGN hoặc
 REASSIGN. Chọn người từ danh sách không cấp quyền.
 
+Trang `/ops/cashier-shifts` dùng `VITE_CASHIER_ASSIGNMENT=TEST` và
+`VITE_CASHIER_TIME_ZONE=Asia/Ho_Chi_Minh` trên HTTPS. Backend mặc định tắt,
+chỉ bật `shipping.pilot.cashier-assignment-enabled=true` trong bản ghép
+TEST có [issuer và admission Operations](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7829321948).
+Cả năm POST dưới `/api/v1/ops/sites/{stationId}/cashier-shifts/` yêu cầu
+phiên hiện hành, Origin và CSRF hợp lệ, JSON chính xác, không query,
+`Cache-Control: no-store`. Thiếu dữ liệu hoặc mất quyền phải ẩn danh sách.
+
+| POST | JSON gửi | Kết quả |
+| --- | --- | --- |
+| `candidates` | `{}` | Chỉ `accountId, displayName` của thu ngân đủ điều kiện. |
+| `list` | `after` là null hoặc UUID ca cuối từ trang trước | `rows, nextAfter`, tối đa 20 ca theo UUID, kiểm con trỏ thuộc trạm. |
+| `history` | `shiftId, shiftVersion` hiện hành | Các revision theo thứ tự. Nếu đã đổi phiên bản, tải lại danh sách. |
+| `confirm` | `cashierId, confirmed=true, assign, replace` | Ghi một phân công, không mở ca. |
+| `receipt` | Nội dung xác nhận gốc | Chỉ tra biên nhận gốc, kể cả khi mất phản hồi. |
+
+Hai thao tác cuối dùng cùng `Idempotency-Key` UUID. Chỉ một trong hai trường
+`assign` và `replace` khác null. Khi tạo, gửi `start, end` UTC chính xác đến
+giây. Khi đổi, gửi `shiftId, shiftVersion, shiftAssignmentId,
+shiftAssignmentVersion, reason=STAFF_CHANGE`. Ba thao tác đọc đầu không nhận
+khóa. [Danh sách và lịch sử](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CashierShiftDirectory.java)
+chỉ giữ tham chiếu ca, phân công, mã thu ngân, thời gian, thao tác, lý do
+và khả năng đổi người. Không trả tiền nộp, tài khoản người quản lý hay
+bằng chứng định danh. `withDirectory` kiểm quyền R19 kể cả khi không còn
+ứng viên. Khóa khôi phục chỉ nằm trong bộ nhớ của màn hình đang mở.
+Nếu mất khóa phải đối chiếu lịch sử trước khi thực hiện lệnh khác.
+
 - `Assign(start,end)` dùng hai mốc UTC. `Replace(shift,assignment,reason)`
   giữ đủ hai phiên bản trước lệnh và mã lý do. Đổi người bị chặn khi đã có
   khoản nộp. Cashier mới phải mở ca riêng.

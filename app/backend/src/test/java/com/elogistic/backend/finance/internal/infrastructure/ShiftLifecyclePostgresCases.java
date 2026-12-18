@@ -277,6 +277,22 @@ public final class ShiftLifecyclePostgresCases {
         var changed = tx.execute(s -> shifts.reassign(replace, manager, site, second, changeKey,
                 before.shift(), before.assignment(), "STAFF_CHANGE"));
         var next = changed.shift();
+        var directory = new JdbcCashierShiftDirectory(source, "TEST");
+        var access19 = managerAccess(source, site);
+        var shiftPage = preview.execute(s -> directory.list(access19, site, Optional.empty()));
+        var shiftRow = shiftPage.rows().stream().filter(r -> r.shift().equals(next.shift())).findFirst().orElseThrow();
+        assertTrue(shiftRow.replaceable());
+        assertEquals(second, shiftRow.cashierId());
+        var history = preview.execute(s -> directory.history(access19, site, next.shift()));
+        assertEquals(List.of("ASSIGN", "OPEN", "REASSIGN"), history.stream().map(r -> r.action()).toList());
+        assertEquals(first, history.getFirst().cashierId());
+        assertEquals("STAFF_CHANGE", history.getLast().reason());
+        assertThrows(SecurityException.class, () -> preview.execute(s ->
+                directory.list(access19, randomUUID(), Optional.empty())));
+        assertThrows(IllegalStateException.class, () -> preview.execute(s ->
+                directory.history(access19, site, before.shift())));
+        assertThrows(IllegalStateException.class, () -> preview.execute(s ->
+                directory.list(access19, site, Optional.of(randomUUID()))));
         var replacement = new CashierAssignments.Replace(before.shift(), before.assignment(), "STAFF_CHANGE");
         var revised = new CashierAssignments.Receipt(next.shift(), next.assignment(), changed.recordedAt());
         assertEquals(revised, preview.execute(s ->
@@ -362,6 +378,14 @@ public final class ShiftLifecyclePostgresCases {
         assertEquals(1, rest.shifts().size());
     }
 
+    private static com.elogistic.backend.finance.api.CashierShiftDirectory.Access managerAccess(
+            DataSource source, UUID station) {
+        return (resource, site) -> {
+            if (!station.equals(site) || resource != TransactionSynchronizationManager.getResource(source))
+                throw new SecurityException();
+        };
+    }
+
     private static void verifyCounting(DataSource source, TransactionTemplate tx, JdbcTemplate jdbc,
                                        JdbcCashierShiftCommands shifts, CashierShift current,
                                        UUID manager, UUID courier, UUID collection) throws Exception {
@@ -412,6 +436,10 @@ public final class ShiftLifecyclePostgresCases {
             });
             assertEquals("COD_SHIFT_BINDING_INVALID", competing.get(15, TimeUnit.SECONDS).getMessage());
         }
+        var directory = new JdbcCashierShiftDirectory(source, "TEST");
+        var page = tx.execute(s -> directory.list(managerAccess(source, site), site, Optional.empty()));
+        assertFalse(page.rows().stream().filter(r -> r.shift().equals(current.shift()))
+                .findFirst().orElseThrow().replaceable());
         var counts = List.of(new Observed(collection, 125000, List.of(
                 new NoteCount(100000, 1), new NoteCount(20000, 1), new NoteCount(5000, 1))));
         var key = randomUUID();
