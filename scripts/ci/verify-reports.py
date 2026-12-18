@@ -925,6 +925,10 @@ REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
     'stopsOnWrongScopeWrongDayOrMissingSourceWithoutDisclosure',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'freightReviewReturnsOnlyTheCommittedOriginalAndNeverAuthorizesADeduction',
+    'freightReviewDeniesForeignOrUncommittedChargesAndIncompatiblePolicies',
+    'freightReviewRequiresCurrentExactAssignmentAcrossLockAndRead',
+    'freightPreviewDoesNotAdmitApprovalOrReceiptKeys',
     'approveCommittedBatchOnceAndRecoverOnlyTheSameCommandUnderLiveAuthority',
     'approvalRejectsUnverifiedReplacedOrStaleInputsEvenAtSameNet',
     'approvalRollsBackOnRevocationAfterAppendOrControlChangeAtCommit',

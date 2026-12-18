@@ -184,12 +184,19 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
 
     static void lockOrganization(JdbcTemplate jdbc,Operation operation) {
         // V97, V97.1, V97.2 and V97.3 writers acquire this organization lock first.
-        var lock = switch (operation.action()) {
-            case READ -> "SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))";
-            case PREPARE, APPROVE -> "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))";
+        boolean write = switch (operation.action()) {
+            case READ -> false;
+            case PREPARE, APPROVE -> true;
             default -> throw new SecurityException();
         };
-        jdbc.query(lock,(rs,n) -> 0,"finance.reconciliation/v1/org/" + operation.organization());
+        lockOrganization(jdbc, operation.organization(), write);
+    }
+
+    static void lockOrganization(JdbcTemplate jdbc, UUID organization, boolean write) {
+        String lock = write
+                ? "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))"
+                : "SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))";
+        jdbc.query(lock,(rs,n) -> 0,"finance.reconciliation/v1/org/" + organization);
     }
 
     private Preview locked(CodSettlementAccess access, Operation operation, LocalDate date) {

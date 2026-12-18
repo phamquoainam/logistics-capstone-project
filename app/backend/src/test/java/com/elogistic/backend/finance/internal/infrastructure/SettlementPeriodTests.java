@@ -1,6 +1,9 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
+import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding;
+import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Assignment;
 import com.elogistic.backend.finance.api.MerchantCodStatement.Payment;
 import com.elogistic.backend.finance.internal.domain.SettlementStatement;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
@@ -96,6 +99,84 @@ public class SettlementPeriodTests {
         control(null,1,false);
         control(first,1,false);
         control(second,1,false);
+    }
+
+    private final Binding freight = new Binding(org,randomUUID(),randomUUID(),
+            FreightAdjustmentAccess.Action.PREVIEW,null);
+    private final Assignment assignment = new Assignment(randomUUID(),randomUUID(),1,freight);
+
+    private UUID originalFreight() {
+        db.execute("""
+                create table finance.pilot_shipping_obligation(id uuid,shipment_id uuid,organization_id uuid,
+                    quote_id uuid,amount_vnd bigint,owner_type text,policy_version text,currency text,payer text,
+                    method text,state text,created_at timestamp with time zone,xmin bigint)
+                """);
+        var quote = randomUUID();
+        db.update("""
+                insert into finance.pilot_shipping_obligation values(?,?,?,?,53000,'BUSINESS','BR13-BUSINESS-LOCAL-01',
+                    'VND','SENDER','CASH_ON_HANDOVER','UNPAID',?,1)
+                """, freight.obligation(),freight.shipment(),org,quote,end);
+        return quote;
+    }
+
+    @Test void freightReviewReturnsOnlyTheCommittedOriginalAndNeverAuthorizesADeduction() {
+        var quote = originalFreight();
+        var review = new JdbcFreightDeductionReview(source,"TEST");
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        var original = tx.execute(status -> review.preview((resource,binding) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            assertEquals(freight,binding);
+            checks.incrementAndGet();
+            return assignment;
+        },freight));
+        assertEquals(3,checks.get());
+        assertEquals(new JdbcFreightDeductionReview.Original(quote,53000),original);
+        assertFalse(original.toString().contains("53000"));
+        assertEquals("UNPAID",db.queryForObject("select state from finance.pilot_shipping_obligation",String.class));
+    }
+
+    @Test void freightReviewDeniesForeignOrUncommittedChargesAndIncompatiblePolicies() {
+        originalFreight();
+        var review = new JdbcFreightDeductionReview(source,"TEST");
+        for (var change : List.of("organization_id=random_uuid()","shipment_id=random_uuid()","id=random_uuid()",
+                "owner_type='PERSONAL'","policy_version='other'","xmin=2","amount_vnd=0","created_at=clock_timestamp()+1",
+                "state='PAID'","currency='USD'","quote_id=null")) {
+            tx.executeWithoutResult(status -> {
+                db.update("update finance.pilot_shipping_obligation set "+change);
+                assertThrows(IllegalStateException.class,() -> review.preview((r,b) -> assignment,freight),change);
+                status.setRollbackOnly();
+            });
+        }
+    }
+
+    @Test void freightReviewRequiresCurrentExactAssignmentAcrossLockAndRead() {
+        originalFreight();
+        var review = new JdbcFreightDeductionReview(source,"TEST");
+        assertThrows(IllegalStateException.class,() -> new JdbcFreightDeductionReview(source,"PRODUCTION"));
+        assertThrows(IllegalStateException.class,() -> review.preview((r,b) -> assignment,freight));
+        var altered = new Binding(org,freight.shipment(),randomUUID(),freight.action(),null);
+        tx.executeWithoutResult(status -> {
+            assertThrows(SecurityException.class,() -> review.preview((r,b) -> assignment,altered));
+            for (int revokeAt : List.of(2,3)) {
+                var counter = new java.util.concurrent.atomic.AtomicInteger();
+                assertThrows(SecurityException.class,() -> review.preview((r,b) ->
+                        counter.incrementAndGet()<revokeAt ? assignment :
+                        new Assignment(assignment.actorId(),assignment.assignmentId(),2,freight),freight));
+            }
+            assertThrows(SecurityException.class,() -> review.preview((r,b) -> null,freight));
+        });
+    }
+
+    @Test void freightPreviewDoesNotAdmitApprovalOrReceiptKeys() {
+        assertThrows(IllegalArgumentException.class,() ->
+                new Binding(org,first,second,freight.action(),randomUUID()));
+        var review = new JdbcFreightDeductionReview(source,"TEST");
+        for (var action : List.of(FreightAdjustmentAccess.Action.APPROVE,FreightAdjustmentAccess.Action.RECEIPT)) {
+            assertThrows(IllegalArgumentException.class,() -> new Binding(org,first,second,action,null));
+            var original = new Binding(org,first,second,action,randomUUID());
+            assertFalse(original.toString().contains(original.originalKey().toString()));
+            assertThrows(SecurityException.class,() -> review.preview((r,b) -> fail(),original));
+        }
     }
 
     private void line(UUID id,long amount,boolean matched) {

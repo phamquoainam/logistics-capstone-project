@@ -159,6 +159,25 @@ xác minh lại tập khấu trừ, loại riêng phần giữ chỗ của chín
 khi kiểm số đã dùng. Thiếu nguồn thì dừng cả khi bản lập có tổng trừ bằng 0.
 V98.3 chỉ ghi thu cước Walk-in, chưa xác minh được khấu trừ Business.
 
+**Cước gốc và quyền theo chứng từ (nhóm C/D, TEST)**. Identity cấp
+[FreightAdjustmentAccess](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/FreightAdjustmentAccess.java)
+cho một nghĩa vụ bất biến, xác định bằng đúng Organization, Shipment và
+obligation. Phiên bản dương thuộc phân công hữu hạn trên chính chứng từ này.
+Không dùng phiên bản phân công thay phiên bản bằng chứng tài chính. Nguồn
+Booking gốc đối chiếu cả Quote và chính sách BR13-BUSINESS-LOCAL-01.
+Không suy ra quyền từ Station thu cước, quyền quyết toán COD hoặc vai trò.
+Identity giữ kiểm tra phiên Finance, quyền đọc, phân công, thu hồi và ràng
+buộc giao dịch đến commit. PREVIEW không nhận khóa. APPROVE cần thêm
+`FREIGHT_ADJUSTMENT_APPROVE`. RECEIPT yêu cầu lại quyền đọc và phân công
+hiện hành, đúng người thực hiện và khóa gốc. Finance phải đối chiếu nội dung
+lệnh và biên nhận đã commit. Khi hoàn tiền, người thực hiện phải khác người
+duyệt theo danh tính gốc. Duyệt điều chỉnh không cho phép hoàn hay chi.
+
+[JdbcFreightDeductionReview](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcFreightDeductionReview.java)
+chỉ đọc chứng từ Business đã commit dưới khóa tổ chức chung với đối soát.
+Chưa có nguồn số dư, lịch sử và căn cứ duyệt thì chặn khấu trừ, kể cả khi
+nghĩa vụ ban đầu là `UNPAID`. Chưa nối issuer, API ghi hoặc kích hoạt runtime.
+
 Phát lại đúng lệnh với quyền duyệt hiện hành trả biên nhận gốc của người
 duyệt. Revision 2 chỉ ghi `APPROVED`. Số ròng bằng 0 hiển thị `NOT_REQUIRED`
 và không phát sinh lệnh chi. Còn ghép nguồn cước thật, kiểm duyệt trên kỳ
