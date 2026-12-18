@@ -22,6 +22,7 @@ Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi tr
 | Identity | IAM-01/02 | Mọi module | principal, audience, role, scope, revoke |
 | Coverage/Route | OPS-01 | PRC-01/02, CUS-03, OPS-05 | facility, route, active, policy version |
 | Quote/BookedCargo | PRC-02, CUS-03/04 | FIN-01, OPS-03 | owner, exact Parcel IDs, quote snapshot, station, label, obligation |
+| Chứng từ quầy J3 | Nam · Orders, Pricing, Finance | Hoàng · [OPS-12](02-hoang/OPS-12.md) | [Đối chiếu trong Workflow](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CounterIntakeDocuments.java) cho hàng thường non-COD tại trạm hoặc điểm Partner được giao. |
 | Custody | OPS-02 | OPS-03/07/08/09/10/11, Courier | holder, exact set, actor, proof, version, idempotency |
 | Sealed Manifest/Transfer | OPS-06/07 | CUR-06, OPS-08 | manifest/version, exact set, route, seal, origin/dest, assignment |
 | Dispatch Ready | OPS-09 | DSP-01, CUR-03 | actual receive, hold, eligible set, scope, version |
@@ -54,6 +55,95 @@ Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi tr
 Mỗi increment mở dependency khi output đã có thực (code + contract + relevant tests + tích hợp khi consumer cần), không đòi parent full DONE trước. Nghiệm thu tích hợp downstream ghi vào milestone; nếu output thật chưa có chỉ scoped tests. CUS-05 parent không chặn producer; CUS-07/INT-01/SUP-02 chỉ cần tracking increment tương ứng với chức năng đang thực hiện, full acceptance theo phạm vi thật. Các dependency khác tra metadata, canonical spec và actual source; V2 chỉ là lịch sử tham khảo. Không tự thay đổi Task ID cũ.
 
 ## Ownership và actual source
+
+**[J3 tại quầy](../reconciliation/v3/journeys.md#j3--walk-in) · SOURCE/TEST.**
+Sau khi kiểm tra người thao tác, phiên bản giao dịch, điểm, liên hệ trực tiếp và đồng ý,
+Workflow dùng [Booking](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CounterBookingReads.java)
+để lấy toàn bộ kiện đã đặt. [Pricing](../../app/backend/src/main/java/com/elogistic/backend/pricing/api/CounterQuoteReads.java)
+xác minh báo giá đã dùng cho chính vận đơn và còn hiệu lực lúc đặt.
+[Finance](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CounterFeeReceipts.java)
+tra biên nhận thu đủ cước VND bằng tiền mặt mô phỏng theo khóa gốc. Không ghi lại
+khi chưa rõ kết quả. Không dùng nghĩa vụ UNPAID hoặc chứng từ COD thay biên nhận quầy.
+
+Tại quầy của Station, [CounterFreightPayments](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CounterFreightPayments.java)
+nhận `record(Access, Command)` với mã nghĩa vụ, khóa gốc và số VND thực nhận.
+`Access.requireCurrent(resource, command)` kiểm phiên, phân công và quyền theo
+[DEC-11](../../specs/018-billing-ledger-fees-invoices/spec.md#dec11-station-cash), khóa giao dịch quầy trên cùng kết nối
+rồi trả actor, giao dịch và phiên bản, trạm, báo giá, vận đơn và cước từ nguồn đã xác minh.
+Finance phải kiểm nghĩa vụ dưới khóa, giữ kiểm tra đến commit và chỉ trả
+`CommittedCash` ra ngoài sau commit. Cùng khóa và cùng nội dung trả biên nhận gốc
+sau kiểm quyền hiện hành. Đổi nội dung phải báo xung đột. Khóa mới hay đổi phiên bản
+không cho phép thu hai lần. Luồng ghi này chưa áp dụng cho quầy Partner.
+
+Mã do V62 sinh không cấp quyền công bố hành trình tại quầy. Orders chỉ cấp mã
+sau khi kiểm tra đúng chủ đơn Personal hoặc phạm vi Business và loại vận đơn tương ứng.
+Tra cứu công khai với loại khác phải trả cùng kết quả như mã không tồn tại,
+trước khi đọc các mốc vận chuyển hoặc giao hàng. Sự kiện Intake nội bộ không mở
+quyền tra cứu hoặc gửi Notice cho khách tại quầy.
+
+Tại Station, [CounterStationInputs](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CounterStationInputs.java)
+chuẩn hóa bản chụp V19 trong Orders. Workflow lấy Scope từ phiên đã kiểm, tuyến
+và dịch vụ từ nguồn có thẩm quyền, kiểm hàng thường non-COD, liên hệ và đồng ý
+trực tiếp. Khi ghi phiên bản quầy, gọi `fingerprint(selection)` và chỉ chuyển
+`keyId` cùng 32 byte HMAC sang Dispatch. Khi báo giá và đặt đơn, lấy lại đúng
+phiên bản đã khóa và gọi `verify(selection, locked)` với mã khóa gốc.
+`StationInputFingerprint` giữ vị trí trường rỗng và thứ tự kiện.
+`StationInputProtection` dùng miền `J3_STATION_INPUT_V1` riêng trong cơ chế HMAC
+của Pricing. Chỉ cấu hình bộ khóa đã được phép cho mục đích này. Thiếu khóa,
+sai phiên bản hoặc khác nội dung thì dừng. Không ghi đầu vào, HMAC hoặc khóa
+vào log. Chứng cứ này không cấp quyền thu cước hay thay digest lệnh từng bước.
+
+**Station TEST · [bản ghép V98 → V98.1 → V98.2](https://github.com/phamquoainam/logistics-capstone-project/pull/224#issuecomment-7847206430).**
+Mỗi lệnh dùng một giao dịch READ COMMITTED. Admission lấy phiên OPS và phiên bản xác thực
+đã kiểm, đặt hai tham số cục bộ theo [V98.2](../../app/backend/src/test/resources/counter-migration/V98_2__counter_current_ops_session.sql)
+rồi khóa bản ghi quầy hiện hành trên đúng kết nối. Kiểm lại thẩm quyền riêng đến commit.
+Orders dùng `forPricing` để xác minh HMAC trước khi đưa số đo từng kiện sang
+[CounterQuotes](../../app/backend/src/main/java/com/elogistic/backend/pricing/api/CounterQuotes.java).
+Sau commit báo giá mới gọi [CounterBookings](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CounterBookings.java).
+Workflow nối [CounterBookingFreight](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CounterBookingFreight.java)
+để ghi nghĩa vụ UNPAID cùng vận đơn, kiện và lần dùng báo giá. Chỉ trả biên nhận sau commit.
+Nếu mất phản hồi, gọi `recover` của đúng bước với khóa và nội dung gốc, không tự phát lệnh mới.
+Không cấp quyền thu tiền, nhận hàng, tạo dữ liệu khách hay ghi trên target dùng chung.
+
+**Thu cước Station · Nhóm D, chỉ TEST cô lập.**
+[V98.3](../../app/backend/src/test/resources/counter-migration/V98_3__station_freight_cash.sql)
+chạy sau V98.2 trong thư mục thử nghiệm. Cấp cùng một
+[JdbcCounterCash](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcCounterCash.java)
+cho hai port Finance. Không đăng ký tự động. Issuer phải xác minh người thao tác,
+phân công, `FREIGHT_PAYMENT_RECORD`, phiên OPS, Station và phiên bản quầy gốc
+trước khi vào Finance. Bản ghép này chỉ nhận đúng operator đã gắn với Booking.
+Giữ kiểm tra riêng của issuer tới commit, dùng giờ PostgreSQL cho dữ liệu thử.
+
+Khóa phiên bản quầy trước khi khóa nghĩa vụ. Finance đọc lại cước gốc, ghi
+`freight_transaction` và hai dòng `freight_entry` theo DEC-11 trong cùng giao dịch.
+Nghĩa vụ Booking vẫn là bản chụp UNPAID. Chỉ biên nhận đã commit với đủ hai dòng
+cân bằng mới chứng minh thu cước. Sau khi mất phản hồi, mở giao dịch tra cứu có
+quyền hiện hành, giữ khóa lệnh gốc, đối chiếu bản ghi quầy, vận đơn và báo giá.
+`COUNTER_PAYMENT_UNRESOLVED` yêu cầu đối chiếu, không cho phép phát lệnh thu
+mới. `COUNTER_PAYMENT_CONFLICT` chặn thu lặp khác khóa hoặc khác nội dung.
+Không có tác dụng lên COD, Intake, Partner hay quyền hoàn cước.
+
+**J3 Station · nhãn và tiếp nhận trong TEST**. Dùng cùng `JdbcCounterBookingReads`
+cho [nhãn](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CounterStationLabels.java)
+và [đối chiếu kiện](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CounterStationIntake.java).
+Trong `CounterIntakeDocuments.read`, dùng Booking vừa kiểm cùng báo giá và
+biên nhận đã commit. Issuer giữ phiên OPS, khóa quầy, đúng operator, Station
+và phiên bản tới commit. Chỉ trả PDF riêng sau commit, không lưu log hoặc cache.
+Nhãn không xác nhận thu tiền hay custody. Không dùng phiên Customer.
+
+`resolve` chỉ nhận Code 128 chính xác trong tập kiện của Booking. Dispatch kiểm
+scan vật lý và giữ khóa, ghi acceptance và custody trước khi gọi `append`.
+`requireAcceptance` đối chiếu bản ghi mới trên cùng connection, đủ kiện,
+trạm và phiên bản, operator, shipment và thời điểm PostgreSQL của giao dịch.
+`expectedVersion=0` là phiên bản trước tiếp nhận. Orders ghi một sự kiện nội bộ
+phiên bản 1 cùng các dòng kiện. Dispatch ghi audit và receipt trong cùng giao
+dịch. Sai lệch phải rollback. Phát lại tra receipt gốc của Dispatch trước khi
+vào nhánh ghi, không gọi lại `append`. Không mở Tracking công khai hoặc Notice.
+
+Trong cùng giao dịch, Hoàng nối kết quả với kiểm tra điểm, quyền và tập kiện
+thực nhận của Dispatch qua API công khai của module. Mỗi nguồn giữ khóa và kiểm
+tra riêng đến commit. Bản đối chiếu không cấp quyền Intake. Thiếu nguồn phải dừng.
+Chưa nối nguồn PostgreSQL, HTTP, IAM hay thao tác ghi trên môi trường dùng chung.
 
 Pricing M0: [Owner Nam decision2026-12-01](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01) is effective. R28 draft/publish within current granted scope; R29 proposal only; preserve R25/RBAC/SoD. Published tariff values are immutable and UTC effective-dated. New Quotes use the effective version; an unexpired issued Quote retains its historical snapshot with owner, current entitlement, eligibility, draft/contract and TTL checks. Guest estimates expose public data only, cannot be consumed for Booking, and do not reveal Merchant rates. LOCAL/TEST D1/D3/four routes is pilot scope, not a permanent product restriction.
 

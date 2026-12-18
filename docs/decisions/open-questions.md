@@ -24,7 +24,7 @@ feature decisions in009/015, not for already verified local starter tooling.
 | DEC-08 | CONFIG | Quote TTL, tariff effective time zone và cache invalidation TTL | 004 | choose config values + tests |
 | DEC-09 | PARTIALLY_ACCEPTED | [Hoàn cước và điều chỉnh FR-F04](../../specs/018-billing-ledger-fees-invoices/spec.md#dec09-refund) và [bàn giao hoàn T14](../../specs/016-returns-reverse-logistics/spec.md#t14-return) trong LOCAL/TEST. Giữ nguyên quyết định riêng về Shipment identity, external reference, draft và quyền hủy. | 005 | Nam, 17/12/2026 |
 | DEC-10 | BLOCKING | Trình tự lock khi confirm transaction order/wallet/reservation; retry on deadlock | 005,006,007 | concurrent real DB tests |
-| DEC-11 | BLOCKING | Wallet representation VND, account mapping cho double entry, fee funding | 006,011 | accounting sample reconciled |
+| DEC-11 | PARTIALLY_ACCEPTED | [Thu và hoàn cước tiền mặt mô phỏng tại trạm](../../specs/018-billing-ledger-fees-invoices/spec.md#dec11-station-cash). Vẫn chặn ví VND, nguồn tiền phí và các cặp tài khoản khác. | 006,011,018 | Nam, 18/12/2026 |
 | DEC-12 | BLOCKING | VNPay Sandbox keys/signing/version/callback/IPN validation | 006 | signature verified in sandbox tests |
 | DEC-13 | BLOCKING | Inventory SKU units, QC quarantine, reservation source ownership | 007 | warehouse sample cases |
 | DEC-14 | CONFIG | Hub backlog threshold; manifest/leg SLA and custody signoff method | 008 | demo use cases + edge tests |

@@ -12,7 +12,21 @@ Workflow: Verified charge→balanced posting; duplicate callback/refund không t
 
 Hard minimum contracts: L005, L006. Consumer/soft: L007, L017. Hard là dependency chức năng tối thiểu đã chứng minh, không buộc cả spec upstream accepted. Soft không cho phép fake missing facts.
 
-Blockers trước first use: DEC-11; DEC-12; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
+Trước lần sử dụng đầu, kiểm tra phần còn mở của DEC-11, DEC-12 và D-V3-04 theo từng luồng. [Decision register](../../docs/reconciliation/v3/decisions.md).
+
+<a id="dec11-station-cash"></a>
+## DEC-11 — Tiền mặt mô phỏng tại trạm
+
+Nam duyệt ngày 18/12/2026 cho LOCAL/TEST. Chỉ áp dụng cho cước tại quầy của trạm. Người ghi nhận phải là nhân viên quầy hoặc thu ngân đang được phân công, có quyền đọc và `FREIGHT_PAYMENT_RECORD` tại đúng trạm. Finance đối chiếu nghĩa vụ của vận đơn, báo giá đã dùng và số nguyên VND thực nhận. Ghi đồng thời hai dòng bằng nhau, kèm tham chiếu quầy và trạm gốc.
+
+| Nghiệp vụ | Nợ | Có | Số VND |
+|---|---|---|---|
+| Thu đủ cước | Tiền mặt tại trạm | Đối ứng cước mô phỏng | Số thực thu khớp nghĩa vụ |
+| Hoàn hợp lệ theo [DEC-09](#dec09-refund) | Đối ứng cước mô phỏng | Tiền mặt tại trạm gốc | Số thực thu còn được hoàn |
+
+Ví dụ, thu 53.000 VND và đã hoàn hợp lệ 10.000 VND thì số còn có thể hoàn là 43.000 VND. Khi hoàn, khóa và kiểm lại chứng từ gốc, các khoản đã hoàn và điều chỉnh liên quan. Người duyệt và người thực hiện hoàn phải khác nhau. Chỉ ghi khi có chứng từ thành công, giữ nguyên các chứng từ cũ. Nghĩa vụ UNPAID không tạo bút toán tiền. Khi chưa rõ kết quả phải tra cứu chứng từ gốc trước khi xử lý tiếp.
+
+Không ghi nhận doanh thu thật. Phần ví, VNPay, COD và các bút toán chưa có quy tắc riêng nằm ngoài quyết định này.
 
 <a id="dec09-refund"></a>
 ## DEC-09 và FR-F04 — Hoàn cước, điều chỉnh
