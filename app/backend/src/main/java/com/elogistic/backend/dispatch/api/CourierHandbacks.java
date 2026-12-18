@@ -41,7 +41,7 @@ public interface CourierHandbacks {
         public Page {
             items = List.copyOf(items);
             if (items.size() > PAGE_SIZE || (nextAfter != null &&
-                    (items.isEmpty() || !nextAfter.equals(items.getLast().requestId()))))
+                    (items.size() != PAGE_SIZE || !nextAfter.equals(items.getLast().requestId()))))
                 throw new IllegalArgumentException();
         }
         @Override public String toString() { return "HandbackPage[redacted]"; }

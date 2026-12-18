@@ -21,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.mockito.Mockito.*;
 
 class CourierHandbackHttpTests {
@@ -78,8 +79,84 @@ class CourierHandbackHttpTests {
         assertEquals(expected, assertThrows(HttpProblem.class, run::run).status);
     }
 
+    @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+    @org.springframework.web.servlet.config.annotation.EnableWebMvc
+    static class NativeTestWeb {}
+
+    private org.springframework.web.context.support.AnnotationConfigWebApplicationContext host(
+            String extra, boolean enabled) {
+        var app = new org.springframework.web.context.support.AnnotationConfigWebApplicationContext();
+        app.setServletContext(new org.springframework.mock.web.MockServletContext());
+        app.getEnvironment().setActiveProfiles("customer", "identity", "postgres", "test");
+        if (extra != null) app.getEnvironment().addActiveProfile(extra);
+        var properties = new java.util.HashMap<String, Object>();
+        properties.put("shipping.pilot.environment", "TEST");
+        if (enabled) properties.put("shipping.pilot.courier-handback-enabled", "true");
+        app.getEnvironment().getPropertySources().addFirst(
+                new org.springframework.core.env.MapPropertySource("isolated", properties));
+        app.addBeanFactoryPostProcessor(factory -> {
+            factory.registerSingleton("courier", courier);
+            factory.registerSingleton("courierRequests", requests);
+            factory.registerSingleton("handbackSource", source);
+        });
+        app.register(NativeTestWeb.class, CourierHandbackHttp.class);
+        app.refresh();
+        return app;
+    }
+
+    @Test void defaultOffAndMixedProfilesDoNotRegisterHandbackRoutes() {
+        try (var disabled = host(null, false)) {
+            assertTrue(disabled.getBeansOfType(CourierHandbackHttp.class).isEmpty());
+        }
+        for (var profile : List.of("production", "prod", "demo", "migration")) {
+            try (var app = host(profile, true)) {
+                assertTrue(app.getBeansOfType(CourierHandbackHttp.class).isEmpty());
+            }
+        }
+        verifyNoInteractions(source);
+    }
+
+    @Test void mvcSerializesExactMobileSelectionAndReceiptWithNoStore() throws Exception {
+        when(source.pending(any(), eq(site), isNull())).thenReturn(new Page(List.of(original), null));
+        when(source.confirm(any(), eq(original), eq(key))).thenReturn(result);
+        when(source.recover(any(), eq(original), eq(key))).thenReturn(result);
+        try (var app = host(null, true)) {
+            var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(app).build();
+            var json = JsonMapper.builder().build();
+            var base = "/api/v1/courier/sites/" + site + "/handbacks";
+            var listing = mvc.perform(post(base + "/pending").contentType("application/json")
+                    .content("{\"after\":null}")).andReturn().getResponse();
+            assertEquals(200, listing.getStatus());
+            assertEquals("no-store", listing.getHeader("Cache-Control"));
+            var page = json.readTree(listing.getContentAsByteArray());
+            assertEquals(2, page.size());
+            assertTrue(page.required("nextAfter").isNull());
+            var row = page.required("items").required(0);
+            assertEquals(5, row.size());
+            assertEquals(site.toString(), row.required("stationId").asString());
+            assertEquals(2, row.required("stationVersion").asInt());
+            assertEquals(1, row.required("requestVersion").asInt());
+            assertEquals(ref.toString(), row.required("requestId").asString());
+            assertEquals(json.readTree(body).required("parcels"), row.required("parcels"));
+            for (var suffix : List.of("", "/receipt")) {
+                var answer = mvc.perform(post(base + "/" + ref + "/confirmation" + suffix)
+                        .header("Idempotency-Key", key.toString()).header("If-Match", "\"1\"")
+                        .contentType("application/json").content(body)).andReturn().getResponse();
+                assertEquals(200, answer.getStatus());
+                assertEquals("no-store", answer.getHeader("Cache-Control"));
+                var receipt = json.readTree(answer.getContentAsByteArray());
+                assertEquals(2, receipt.size());
+                assertEquals(confirmation.toString(), receipt.required("confirmationId").asString());
+                assertEquals(result.confirmedAt().toString(), receipt.required("confirmedAt").asString());
+            }
+            verify(source).confirm(any(), eq(original), eq(key));
+            verify(source).recover(any(), eq(original), eq(key));
+            assertEquals(1, actions);
+        }
+    }
+
     @Test void listingIsPrivateAndDoesNotExtendTheSession() {
-        var page = new Page(List.of(original), ref);
+        var page = new Page(List.of(original), null);
         when(source.pending(any(), eq(site), isNull())).thenAnswer(call -> {
             assertEquals(account, call.<CourierAccess>getArgument(0).accountId());
             return page;
@@ -89,6 +166,7 @@ class CourierHandbackHttpTests {
         assertEquals("no-store", response.getHeaders().getCacheControl());
         assertEquals(page, response.getBody());
         assertEquals(0, actions);
+        assertThrows(IllegalArgumentException.class, () -> new Page(List.of(original), ref));
         assertThrows(IllegalArgumentException.class, () -> new Page(List.of(original), randomUUID()));
         assertThrows(IllegalArgumentException.class, () -> new Selection(site, 2, ref, 1, List.of(item, item)));
     }

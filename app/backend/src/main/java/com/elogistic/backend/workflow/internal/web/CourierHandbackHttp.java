@@ -29,7 +29,7 @@ import static com.elogistic.backend.workflow.internal.web.StationDeliveryRelease
 
 /** BC-077 native TEST. No request creation or Station acceptance on this surface. */
 @RestController
-@Profile("customer & identity & postgres")
+@Profile("customer & identity & postgres & !production & !prod & !demo & !migration")
 @ConditionalOnProperty(name = "shipping.pilot.courier-handback-enabled", havingValue = "true")
 @RequestMapping("/api/v1/courier/sites/{stationId}/handbacks")
 public final class CourierHandbackHttp {

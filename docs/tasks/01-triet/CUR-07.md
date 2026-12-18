@@ -468,6 +468,14 @@ fixture và kiểm tra không còn container của lượt chạy. SHA-256 log �
 [Hoàng đã kiểm sau khi trạm nhận trên lô Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829295443).
 ### Trả về trạm trên Android
 
+[Mobile 27ae8aad1 và hướng dẫn ghép](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7832909912)
+· API trên cùng PR144 đạt 75/75 Java sau khi khớp phân trang với Mobile.
+Spring MVC với nguồn thử đã kiểm cả ba đường dẫn, JSON, mã 200 và
+`Cache-Control: no-store`. Chỉ trả con trỏ trên trang đủ 10 yêu cầu
+nếu còn dòng được phép xem. Kiểm riêng không đăng ký khi thiếu cờ hoặc
+bật lẫn profile production, prod, demo, migration. Chưa chạy HTTPS với
+nguồn thật hoặc cài APK cho chức năng này.
+
 18/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
 · Nền [55c9debed](https://github.com/phamquoainam/logistics-capstone-project/commit/55c9debed81ccab89f2c568e310b63abf83227e6).
 Mục **Trả về trạm** trong Nhiệm vụ chỉ có trên Android debug khi đặt
