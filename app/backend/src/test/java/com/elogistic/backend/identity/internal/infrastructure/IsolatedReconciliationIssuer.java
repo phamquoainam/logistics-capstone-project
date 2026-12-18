@@ -9,6 +9,8 @@ import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.CodReconciliationAccess.Action;
 import com.elogistic.backend.finance.api.CodReconciliationAccess.Assignment;
 import com.elogistic.backend.identity.api.finance.CashierAdmission;
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
+import com.elogistic.backend.workflow.internal.RemittanceWorkflow;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
@@ -230,6 +232,22 @@ public final class IsolatedReconciliationIssuer {
                 }, work));
             }
         };
+    }
+
+    /** TEST adapter for a preassigned preview. Admit the original signed request once.
+     * Finance must still match the collection and the OPEN case under lock inside work. */
+    public <T> T issueCourierPreview(RemittanceWorkflow workflow, StaffRequestContext.Request request,
+                                     Binding operation, Function<CodCaseAccess,T> work) {
+        if (workflow == null || request == null || operation == null || work == null
+                || operation.action() != CodCaseAccess.Action.COD_CORRECTION_COURIER
+                || operation.operation() != CodCaseAccess.Operation.PREVIEW
+                || TransactionSynchronizationManager.isActualTransactionActive()) throw denied();
+        var read = RemittanceAccess.Action.COURIER_HISTORY;
+        return workflow.courier(request.encodedAccess(), request.requestId(), operation.scopeId(), read,
+                (actor, access) -> caseProof(operation, holder -> {
+                    read.requireScope(holder, access, actor, operation.scopeId());
+                    return actor;
+                }, work));
     }
 
     private <T> T caseProof(Binding operation, Function<ConnectionHolder,UUID> admit,

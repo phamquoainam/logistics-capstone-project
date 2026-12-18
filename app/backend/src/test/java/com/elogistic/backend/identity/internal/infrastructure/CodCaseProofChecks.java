@@ -1,5 +1,8 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
+import com.elogistic.backend.workflow.internal.RemittanceWorkflow;
+import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.finance.api.CodCaseAccess;
 import com.elogistic.backend.finance.api.CodCaseAccess.*;
 import com.elogistic.backend.identity.internal.infrastructure.IsolatedReconciliationIssuer.*;
@@ -122,6 +125,48 @@ public final class CodCaseProofChecks {
                 else assertEquals(-1, status.get());
             }
         }
+    }
+
+    /** Called from a signed Courier request before entering a transaction. */
+    public static void verifyPreview(Session session, RemittanceWorkflow workflow, StaffRequestContext.Request current) {
+        var source = session.source();
+        var realm = new JdbcTemplate(source).queryForObject("SELECT identity.workforce_realm('TEST')", UUID.class);
+        var actor = session.courier();
+        var other = session.cashier();
+        var binding = new Binding(Action.COD_CORRECTION_COURIER, Operation.PREVIEW, session.station(), randomUUID(), 1, null);
+        var assigned = new Assignment(actor, randomUUID(), 1, binding);
+        var now = Instant.now();
+        var duty = new CaseDuty(realm, assigned, now.minusSeconds(5), now.plusSeconds(120), Set.of(other));
+        var issuer = new IsolatedReconciliationIssuer(source, Map.of(actor, randomUUID(), other, randomUUID()));
+        assertThrows(SecurityException.class, () -> issuer.issueCourierPreview(workflow, current, binding, p -> fail()));
+        issuer.assignCase(duty);
+        var foreign = new StaffRequestContext.Request(randomUUID(), current.encodedAccess());
+        assertThrows(IdentityCommandFailure.class, () -> issuer.issueCourierPreview(workflow, foreign, binding, p -> fail()));
+        for (var wrong : List.of(
+                new Binding(binding.action(), Operation.CONFIRM, session.station(), binding.caseId(), 1, randomUUID()),
+                new Binding(Action.COD_CORRECTION_CASHIER, Operation.PREVIEW, session.station(), binding.caseId(), 1, null),
+                new Binding(binding.action(), Operation.PREVIEW, session.station(), binding.caseId(), 2, null)))
+            assertThrows(SecurityException.class, () -> issuer.issueCourierPreview(workflow, current, wrong, p -> fail()));
+        assertThrows(SecurityException.class, () -> issuer.issueCourierPreview(workflow, current, binding, p -> true));
+        var proof = issuer.issueCourierPreview(workflow, current, binding, p -> {
+            assertEquals(assigned, p.requireCurrent(resource(session), binding));
+            p.requireDistinct(resource(session), binding, List.of(other));
+            assertThrows(SecurityException.class, () -> issuer.issueCourierPreview(workflow, current, binding, nested -> fail()));
+            return p;
+        });
+        assertThrows(SecurityException.class, () -> proof.requireCurrent(null, binding));
+        var status = new AtomicInteger(-1);
+        assertThrows(SecurityException.class, () -> issuer.issueCourierPreview(workflow, current, binding, p -> {
+            p.requireDistinct(resource(session), binding, List.of(other));
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                public int getOrder() { return Integer.MIN_VALUE; }
+                public void beforeCommit(boolean ignored) { issuer.revokeCase(assigned.assignmentId(), 1); }
+                public void afterCompletion(int result) { status.set(result); }
+            });
+            return true;
+        }));
+        assertEquals(TransactionSynchronization.STATUS_ROLLED_BACK, status.get());
+        assertThrows(SecurityException.class, () -> issuer.issueCourierPreview(workflow, current, binding, p -> fail()));
     }
 
     private static Object resource(Session session) {
