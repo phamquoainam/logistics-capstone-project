@@ -939,6 +939,17 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.34. Theo dõi đơn đối chứng FIN-02
+
+18/12 · [Lượt 81](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7830733641)
+· Mobile `da2d36e1`, bản TEST `1f697edf`. Đơn chính đã BOOKED. Đơn đối
+chứng vẫn tải bản nháp sau 12 giây, dừng trước Intake và Android.
+Đã đóng lượt, giữ 43/43 volume. Chưa phát sinh POD hay thu hộ.
+[Bản TEST 719e856f](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7831315440)
+ghép phần chẩn đoán của Nam `ce8e04a7`. TS strict, ESLint và 16/16 kiểm tra
+bộ theo dõi đạt. Chưa xác định nguyên nhân. Còn kiểm URL đích qua cấu hình
+TEST, APK đúng bản, thu đúng một lần và đối chiếu Finance cùng lô.
+
 ### 7.33. Tra đúng lệnh COD khi đổi token
 
 18/12 · FIN-02 Mobile · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)

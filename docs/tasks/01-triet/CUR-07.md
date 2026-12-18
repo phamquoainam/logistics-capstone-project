@@ -466,9 +466,42 @@ fixture và kiểm tra không còn container của lượt chạy. SHA-256 log �
 `1E30E0A3B637A8168C5B63F954D1AF44DA59C19054ABC8FF55251CD9C1FA238C`.
 
 [Hoàng đã kiểm sau khi trạm nhận trên lô Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829295443).
-Còn [ghép bước Station nhận kiện đầu trên chính lô Business](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829332913)
-khi kiện sau vẫn ở Courier. Chưa nghiệm thu APK, chưa mở quyền hiển thị
-mới và chưa đánh dấu hoàn tất CUR-07.
+### Bàn giao về trạm trên lô Business
+
+18/12 · [Kết quả 78a](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7830507916)
+· PR144 `899bd5d9`, PR201 `76fd2a0a`, PR219 `f65128f1`.
+Trên PostgreSQL 18 cô lập, 1/1 ca Business đạt trong 417,1 giây.
+Station quét nhãn Booking gốc và nhận kiện đầu. Tra lại đúng biên nhận.
+Kiện đầu chuyển về Station, kiện sau vẫn do Courier giữ và còn trong danh sách.
+Lượt đọc đồng thời chặn lệnh xác nhận thứ hai. Sau khi lệnh đó hoàn tất,
+cả hai yêu cầu rời danh sách, kiện sau vẫn ở Courier. Đã thu hồi quyền thử
+và đăng xuất nhân viên. SHA-256 log đã lọc
+`64C92821BBEB9456516F8CEA4B6241706EEE6E5422CFE89C0F40FC711A221558`.
+
+**BC-077 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · SOURCE_READY**
+
+API chỉ dành cho TEST và mặc định tắt. Trong giao dịch Native, kiểm
+`SITE_READ` và `DELIVERY_HANDBACK_CONFIRM` tại trạm gốc. Dưới
+`/api/v1/courier/sites/{stationId}/handbacks` dùng ba lệnh POST.
+
+- `/pending` nhận `after` là null hoặc mã yêu cầu cuối đã hiển thị. Trả
+  tối đa 10 yêu cầu còn chờ, mỗi dòng có trạm, yêu cầu, phiên bản và các
+  kiện kèm phân công, phiên bản. Chỉ trả con trỏ nếu còn yêu cầu được xem.
+- `/{requestId}/confirmation` dùng `If-Match` theo phiên bản yêu cầu,
+  `Idempotency-Key` và đúng `stationVersion`, `parcels` theo thứ tự đã đọc,
+  `confirmed=true`. Courier nhận mã xác nhận và giờ máy chủ. Chỉ Station
+  nhận thực tế mới chuyển quyền giữ kiện.
+- `/{requestId}/confirmation/receipt` dùng lại chính xác lệnh và khóa gốc
+  trong bộ nhớ. Nếu chưa xác định kết quả, chỉ tra lại. Không gửi lại lệnh ghi.
+
+Java 73/73, gồm 24 kiểm tra kiến trúc. Đã biên dịch bộ nối với class của
+78a bằng JDK 21. Host TEST phải cung cấp bean `CourierHandbacks` qua
+`JdbcCourierHandbacks`, nối `CourierHandbackRequests::requireNonCod`,
+`JdbcFailedDelivery.withCandidates` trong callback và
+`JdbcCourierHandbackEvidence::pending`. Cờ `shipping.pilot.courier-handback-enabled`
+yêu cầu môi trường TEST. Chưa kích hoạt host, chưa chạy API mới trong
+lượt 78a. Còn chứng minh qua HTTPS và APK, gồm thu hồi quyền, phiên bản cũ,
+mất phản hồi và trạng thái sau khi Station nhận. Đồng bộ develop đang chờ.
 
 ### Kiểm tra phân công qua Spring khi báo thất bại
 

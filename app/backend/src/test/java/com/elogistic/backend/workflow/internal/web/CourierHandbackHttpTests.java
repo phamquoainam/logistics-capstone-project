@@ -1,0 +1,156 @@
+package com.elogistic.backend.workflow.internal.web;
+
+import com.elogistic.backend.dispatch.api.CourierHandbacks;
+import com.elogistic.backend.dispatch.api.CourierHandbacks.*;
+import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
+import com.elogistic.backend.dispatch.api.DeliveryAssignments.CourierAccess;
+import com.elogistic.backend.identity.api.staff.CourierAdmission;
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
+import com.elogistic.backend.workflow.internal.web.CustomerProfileHttp.HttpProblem;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.json.JsonMapper;
+
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class CourierHandbackHttpTests {
+    private final UUID site = randomUUID(), key = randomUUID(), account = randomUUID();
+    private final UUID ref = randomUUID(), confirmation = randomUUID();
+    private final Parcel item = new Parcel(randomUUID(), randomUUID(), 3);
+    private final Selection original = new Selection(site, 2, ref, 1, List.of(item));
+    private final Receipt result = new Receipt(original, confirmation, Instant.parse("2026-12-18T01:00:00Z"));
+    private final CourierHandbacks source = mock(CourierHandbacks.class);
+    private final CourierAdmission.Context context = new CourierAdmission.Context(randomUUID(), randomUUID(),
+            new CourierAdmission.Subject(account, "Synthetic", 5));
+    private boolean revoked, rollback, live;
+    private int actions;
+    private final CourierAdmission courier = new CourierAdmission() {
+        public <T> T execute(String token, UUID id, Function<Context,T> work) {
+            assertEquals(context.requestId(), id);
+            assertEquals("native", token);
+            live = true;
+            try {
+                T value = work.apply(context);
+                if (rollback) throw new TransactionSystemException("private");
+                return value;
+            } finally { live = false; }
+        }
+        public void requireCurrent(Context c) {
+            assertTrue(live);
+            assertSame(context, c);
+            if (revoked) throw new ScopeChanged();
+        }
+        public void requireCurrent(Context c, Object holder) { requireCurrent(c); }
+        public void meaningfulAction(Context c) { requireCurrent(c); actions++; }
+    };
+    private final StaffRequestContext requests = () -> new StaffRequestContext.Request(context.requestId(), "native");
+    private final CourierHandbackHttp http = new CourierHandbackHttp(courier, requests, source,
+            new MockEnvironment().withProperty("shipping.pilot.environment", "TEST"));
+    private final String body = """
+            {"stationVersion":2,"parcels":[{"parcelId":"%s","assignmentId":"%s","assignmentVersion":3}],"confirmed":true}
+            """.formatted(item.parcelId(), item.assignmentId());
+
+    private MockHttpServletRequest input(String json) {
+        var request = new MockHttpServletRequest();
+        request.setContentType("application/json");
+        request.setContent(json.getBytes(StandardCharsets.UTF_8));
+        return request;
+    }
+
+    private MockHttpServletRequest action(String json) {
+        var request = input(json);
+        request.addHeader("Idempotency-Key", key.toString());
+        request.addHeader("If-Match", "\"1\"");
+        return request;
+    }
+
+    private void status(int expected, Runnable run) {
+        assertEquals(expected, assertThrows(HttpProblem.class, run::run).status);
+    }
+
+    @Test void listingIsPrivateAndDoesNotExtendTheSession() {
+        var page = new Page(List.of(original), ref);
+        when(source.pending(any(), eq(site), isNull())).thenAnswer(call -> {
+            assertEquals(account, call.<CourierAccess>getArgument(0).accountId());
+            return page;
+        });
+        var response = http.pending(site.toString(), input("{\"after\":null}"));
+        assertFalse(live);
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(page, response.getBody());
+        assertEquals(0, actions);
+        assertThrows(IllegalArgumentException.class, () -> new Page(List.of(original), randomUUID()));
+        assertThrows(IllegalArgumentException.class, () -> new Selection(site, 2, ref, 1, List.of(item, item)));
+    }
+
+    @Test void noForeignOrRepeatedSelectionCanEscape() {
+        var other = new Selection(randomUUID(), 2, ref, 1, List.of(item));
+        when(source.pending(any(), eq(site), eq(ref))).thenReturn(new Page(List.of(other), null))
+                .thenReturn(new Page(List.of(original), null));
+        for (int i = 0; i < 2; i++)
+            status(503, () -> http.pending(site.toString(), input("{\"after\":\"" + ref + "\"}")));
+        when(source.recover(any(), eq(original), eq(key))).thenReturn(new Receipt(other, confirmation, result.confirmedAt()));
+        status(503, () -> http.receipt(site.toString(), ref.toString(), action(body)));
+        assertEquals(0, actions);
+    }
+
+    @Test void commandAndReceiptUseTheExactSelectionButOnlyCommandIsMeaningful() {
+        when(source.confirm(any(), eq(original), eq(key))).thenReturn(result);
+        when(source.recover(any(), eq(original), eq(key))).thenReturn(result);
+        var response = http.confirm(site.toString(), ref.toString(), action(body));
+        assertFalse(live);
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(response, http.receipt(site.toString(), ref.toString(), action(body)));
+        assertEquals(1, actions);
+        var json = JsonMapper.builder().build().valueToTree(response.getBody());
+        assertEquals(2, json.size());
+        assertEquals(confirmation.toString(), json.get("confirmationId").asString());
+        assertEquals(result.confirmedAt().toString(), json.get("confirmedAt").asString());
+        verify(source).confirm(any(), eq(original), eq(key));
+        verify(source).recover(any(), eq(original), eq(key));
+    }
+
+    @Test void unknownRevokedOrRolledBackRecoveryCannotFallBackToAWrite() {
+        when(source.recover(any(), eq(original), eq(key))).thenReturn(null).thenReturn(result)
+                .thenAnswer(call -> { revoked = true; return result; });
+        status(503, () -> http.receipt(site.toString(), ref.toString(), action(body)));
+        rollback = true;
+        status(503, () -> http.receipt(site.toString(), ref.toString(), action(body)));
+        rollback = false;
+        status(403, () -> http.receipt(site.toString(), ref.toString(), action(body)));
+        verify(source, never()).confirm(any(), any(), any());
+        assertEquals(0, actions);
+    }
+
+    @Test void denyMalformedOrAmbiguousOriginalBeforeThePort() {
+        for (var json : List.of(body.replace("true","false"), body.replace("true","1"),
+                body.replace(":3}",":3.0}"), body.replace(":2,",":0,"), body.replace(":2,",":2,\"extra\":1,"),
+                body.replace(":2,",":2,\"stationVersion\":2,"), body.replace(":3}",":3,\"private\":true}"), body+"{}"))
+            status(400, () -> http.confirm(site.toString(), ref.toString(), action(json)));
+        var duplicate = action(body);
+        duplicate.addHeader("Idempotency-Key", key.toString());
+        status(400, () -> http.receipt(site.toString(), ref.toString(), duplicate));
+        status(400, () -> http.pending(site.toString(), action("{\"after\":null}")));
+        verifyNoInteractions(source);
+    }
+
+    @Test void refusesNonTestEnvironmentsAndProvisionalTransactions() {
+        for (var name : List.of("LOCAL", "PRODUCTION", ""))
+            assertThrows(IllegalStateException.class, () -> new CourierHandbackHttp(courier, requests, source,
+                    new MockEnvironment().withProperty("shipping.pilot.environment", name)));
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try { status(503, () -> http.confirm(site.toString(), ref.toString(), action(body))); }
+        finally { TransactionSynchronizationManager.clear(); }
+        verifyNoInteractions(source);
+    }
+}
