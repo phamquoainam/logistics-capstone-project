@@ -907,6 +907,7 @@ REQUIRED[BASE + 'identity.internal.web.CashierJournalGuardTests'] = [
     'countRequiresCanonicalPostStationOperationAndExactKey',
     'openingOnlyBindsTheOriginalPostStationAndSingleKey',
     'closingOnlyBindsTheOriginalPostStationAndSingleKey',
+    'bothHolderPostsRequireAnExactStationAndOriginalKey',
 ]
 REQUIRED[BASE + 'workflow.internal.CashierJournalWorkflowConfigurationTests'] = [
     'createsExactlyOneWorkflowOnlyOnExplicitSandboxTestProfile',

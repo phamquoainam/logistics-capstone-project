@@ -205,6 +205,47 @@ class CashierJournalGuardTests {
         }
     }
 
+    @Test void bothHolderPostsRequireAnExactStationAndOriginalKey() throws Exception {
+        var finance = ProductionStaffRequestAdmission.finance(mock(IdentityBrowserState.class), ORIGIN);
+        var key = UUID.fromString("fac6556d-5011-4b58-b268-251bc01d296e");
+        for (String suffix : List.of("holder", "holder/receipt")) {
+            String path = ROUTE.replace("journal", suffix);
+            var http = request();
+            http.setRequestURI(path);
+            assertNull(ProductionStaffRequestAdmission.closingOperation(http));
+            assertNull(ProductionStaffRequestAdmission.journalStation(http));
+            assertNull(ProductionStaffRequestAdmission.countOperation(http));
+            assertNull(ProductionStaffRequestAdmission.openingOperation(http));
+            try (var ignored = finance.enter(UUID.randomUUID(), "access", UUID.randomUUID(), http)) {
+                assertThrows(IdentityCommandFailure.class, finance::requestedHolder);
+                for (var bad : List.of("1-2-3-4-5", new UUID(0,0).toString(), key + "," + key,
+                        key.toString().toUpperCase(java.util.Locale.ROOT))) {
+                    http.addHeader("Idempotency-Key", bad);
+                    assertThrows(IdentityCommandFailure.class, finance::requestedHolder);
+                    http.removeHeader("Idempotency-Key");
+                }
+                http.addHeader("Idempotency-Key", key.toString());
+                var bound = finance.requestedHolder();
+                assertEquals(suffix.equals("holder") ? "DECLARE" : "RECEIPT", bound.operation().name());
+                assertEquals(SITE, bound.station());
+                assertEquals(key, bound.key());
+                assertFalse(bound.toString().contains(key.toString()));
+                assertThrows(IdentityCommandFailure.class, finance::requestedClosing);
+                http.setQueryString("");
+                assertThrows(IdentityCommandFailure.class, finance::requestedHolder);
+                http.setQueryString(null);
+                http.addHeader("Idempotency-Key", key.toString());
+                assertThrows(IdentityCommandFailure.class, finance::requestedHolder);
+            }
+            for (String wrong : List.of(path + "/", path.replace("holder", "%68older"),
+                    path.replace(SITE.toString(), SITE.toString().toUpperCase(java.util.Locale.ROOT)),
+                    path.replace(SITE.toString(), new UUID(0,0).toString()), path.replace("/sites/", "/sites//")))
+                assertNull(ProductionStaffRequestAdmission.holderOperation(new MockHttpServletRequest("POST", wrong)));
+            assertNull(ProductionStaffRequestAdmission.holderOperation(new MockHttpServletRequest("GET", path)));
+        }
+    }
+
+
     private MockHttpServletRequest request() {
         var http = new MockHttpServletRequest("POST", ROUTE);
         http.setSecure(true);
