@@ -42,6 +42,18 @@ quyền, POD, tranh chấp, khóa kỳ và phân bổ vẫn thuộc luồng tíc
 [Bộ kiểm thử](../../app/backend/src/test/java/com/elogistic/backend/finance/internal/domain/CodRemittanceComparisonTests.java)
 dùng dữ liệu tổng hợp trong phạm vi tính toán.
 
+[CodRemittanceReport](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodRemittanceReport.java)
+tổng hợp trước phân trang trên tập nghĩa vụ V91 của một tổ chức. Với mỗi nghĩa vụ,
+nguồn phải trả đúng một kết quả đã xác minh. Bỏ sót dòng khác với xác nhận chưa thu.
+Kiểm tra tổ chức và liên kết vận đơn trước khi lọc theo kỳ, kể cả dòng chưa đến hạn.
+Mỗi khoản thu chỉ được tính một lần. Các khoản trong cùng đề nghị phải khớp Courier,
+giờ nộp và biên nhận kiểm đếm. Không dùng chung biên nhận cho hai đề nghị.
+Báo cáo tách số khoản chờ thu, chờ nộp và chờ đếm. Một khoản thiếu và một khoản
+thừa cùng giá trị vẫn là hai chênh lệch. Các cột tổng thực đếm và chấp nhận chỉ cộng
+những dòng đã kiểm đếm. Phép tính này chưa cấp quyền xem hoặc chốt kỳ cho R24.
+[Bảy ca kiểm tra](../../app/backend/src/test/java/com/elogistic/backend/finance/internal/domain/CodRemittanceReportTests.java)
+bao gồm trùng nguồn, sai tổ chức, dữ liệu đến muộn và tràn số.
+
 ## Construction
 
 BE: Eligibility recheck/unique closed membership/cutoff/dispute/payout evidence.
