@@ -25,13 +25,12 @@ function version(value: unknown): number {
   return value;
 }
 
-function selection(value: unknown, site: string, expectedVersion: number): HandbackSelection {
+function selection(value: unknown, site: string, expectedVersion: number, seen = new Set<string>()): HandbackSelection {
   const row = fields(value, ['stationId', 'stationVersion', 'requestId', 'requestVersion', 'parcels']);
   const { requestId, stationId, requestVersion } = row;
   const stationVersion = version(row.stationVersion);
   if (!deliveryUuid(stationId) || site !== stationId || stationVersion !== expectedVersion
     || !deliveryUuid(requestId) || requestVersion !== 1 || !Array.isArray(row.parcels) || !row.parcels.length) invalid();
-  const seen = new Set<string>();
   const parcels = row.parcels.map((entry: unknown) => {
     const parcel = fields(entry, ['parcelId', 'assignmentId', 'assignmentVersion']);
     const { parcelId, assignmentId } = parcel;
@@ -47,8 +46,9 @@ export function handbackPage(value: unknown, site: string, siteVersion: number, 
   if (!deliveryUuid(site) || !Number.isSafeInteger(siteVersion) || siteVersion < 1 || (after !== null && !deliveryUuid(after))
     || !Array.isArray(page.items) || page.items.length > 10) invalid();
   let previous = after;
+  const parcelIds = new Set<string>();
   const items = page.items.map((item: unknown) => {
-    const row = selection(item, site, siteVersion);
+    const row = selection(item, site, siteVersion, parcelIds);
     if (previous !== null && row.requestId <= previous) invalid();
     previous = row.requestId;
     return row;

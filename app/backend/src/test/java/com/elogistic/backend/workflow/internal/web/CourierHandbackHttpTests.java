@@ -177,6 +177,20 @@ class CourierHandbackHttpTests {
         }
     }
 
+    @Test void oneParcelCannotBelongToTwoPendingRequestsOnTheSamePage() {
+        var first = new Selection(site, 2, new UUID(0, 1), 1, List.of(item));
+        var conflicting = new Selection(site, 2, new UUID(0, 2), 1,
+                List.of(new Parcel(item.parcelId(), randomUUID(), 4)));
+        var separate = new Selection(site, 2, new UUID(0, 2), 1,
+                List.of(new Parcel(randomUUID(), item.assignmentId(), item.assignmentVersion())));
+        var valid = new Page(List.of(first, separate), null);
+        when(source.pending(any(), eq(site), isNull()))
+                .thenReturn(new Page(List.of(first, conflicting), null), valid);
+        status(503, () -> http.pending(site.toString(), input("{\"after\":null}")));
+        assertEquals(valid, http.pending(site.toString(), input("{\"after\":null}")).getBody());
+        assertEquals(0, actions);
+    }
+
     @Test void listingIsPrivateAndDoesNotExtendTheSession() {
         var page = new Page(List.of(original), null);
         when(source.pending(any(), eq(site), isNull())).thenAnswer(call -> {

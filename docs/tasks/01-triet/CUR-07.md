@@ -491,6 +491,21 @@ kết quả khi gặp 403. Kiểm trên TypeScript và MockMvc, có thay thế n
 phân quyền và Dispatch. Đã đối chiếu liên kết từng kiện ở V93, V95.15 và
 V95.16 trên mã nguồn. Còn kiểm Android và Station cùng lô.
 
+19/12 · BC-077, PR #144. Theo ràng buộc duy nhất của `parcel_id` trong
+[V93 Orders](https://github.com/phamquoainam/logistics-capstone-project/blob/3d2110448e786e0f598c542ba500965d9499ce51/app/backend/src/test/resources/failed-delivery-migration/V93__orders_failed_delivery_and_handback.sql),
+hai yêu cầu trên cùng một trang không được cùng chứa một kiện, kể cả khi
+mã phân công khác nhau. API từ chối cả trang với 503 nếu nguồn mâu thuẫn.
+Mobile cũng kiểm từng mã kiện trước khi hiển thị lựa chọn. Hai kiện riêng
+vẫn có thể cùng phân công. Đã tái hiện lỗi trước sửa, sau sửa đạt 50/50 Java,
+25/25 Jest, TypeScript và ESLint trên hai tệp thay đổi.
+
+Hai chuỗi TypeScript và Spring MockMvc, mỗi chuỗi năm yêu cầu, cùng dùng
+hai kiện chung phân công và hai chỉ định khác nhau. Sau một lần xác nhận
+mất phản hồi, tra lệnh gốc qua 401 chỉ làm mới phiên một lần, trả đúng
+biên nhận hoặc từ chối 403. Dùng nguồn phân quyền và Dispatch thay thế.
+[Bằng chứng PostgreSQL của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7849451475)
+kiểm riêng biên nhận Station và custody. Còn kiểm Android cùng lô.
+
 ### Giữ kết quả tra cứu khi có thao tác đồng thời
 
 18/12 · [PR144, 330b8511a](https://github.com/phamquoainam/logistics-capstone-project/commit/330b8511a24cc8e6d8da55ab20faf2926be47c27)

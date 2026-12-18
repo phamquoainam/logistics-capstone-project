@@ -138,6 +138,14 @@ test('a change of account during a write drops the late receipt and session memo
   expect(fetchImpl).toHaveBeenCalledTimes(2);
 });
 
+test('two handback requests may share an assignment but must not share a parcel', () => {
+  const other = { ...item, requestId: id(11), parcels: [{ ...item.parcels[0], parcelId: id(12) }] };
+  const page = { items: [item, other], nextAfter: null };
+  expect(handbackPage(page, site, 4, null)).toEqual(page);
+  const conflict = { ...other, parcels: [{ ...item.parcels[1], assignmentId: id(13), assignmentVersion: 3 }] };
+  expect(() => handbackPage({ ...page, items: [item, conflict] }, site, 4, null)).toThrow('INVALID_HANDBACK');
+});
+
 test('rejects stale versions, hidden cursors, repeated parcels and unexpected evidence fields', () => {
   for (const invalid of [{ ...item, stationId: id(11) }, { ...item, stationVersion: 2 }, { ...item, address: 'private' },
     { ...item, parcels: [] }, { ...item, parcels: [item.parcels[0], item.parcels[0]] },

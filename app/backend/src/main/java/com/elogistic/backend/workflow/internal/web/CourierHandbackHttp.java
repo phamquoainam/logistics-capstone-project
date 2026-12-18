@@ -9,6 +9,7 @@ import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -72,9 +73,13 @@ public final class CourierHandbackHttp {
             var page = source.pending(actor, site, after);
             if (page == null) throw unavailable();
             var prior = after;
+            var parcelIds = new HashSet<UUID>();
             for (var row : page.items()) {
                 if (!site.equals(row.stationId()) || (prior != null &&
                         row.requestId().toString().compareTo(prior.toString()) <= 0)) throw unavailable();
+                for (var parcel : row.parcels()) {
+                    if (!parcelIds.add(parcel.parcelId())) throw unavailable();
+                }
                 prior = row.requestId();
             }
             return page;
