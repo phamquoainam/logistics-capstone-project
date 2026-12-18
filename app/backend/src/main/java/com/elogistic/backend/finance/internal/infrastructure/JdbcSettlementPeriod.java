@@ -105,7 +105,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         var actor=access.requireCurrent(holder,op);
         if (actor==null || !op.equals(actor.operation())) throw new SecurityException();
         requireBound(holder,connection,owner);
-        lockOrganization(op);
+        lockOrganization(jdbc,op);
         if (!actor.equals(access.requireCurrent(holder,op))) throw new SecurityException();
         requireBound(holder,connection,owner);
         var original=jdbc.query("""
@@ -182,11 +182,11 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         if (jdbc.update(sql,args)!=1) throw unavailable();
     }
 
-    private void lockOrganization(Operation operation) {
+    static void lockOrganization(JdbcTemplate jdbc,Operation operation) {
         // V97, V97.1, V97.2 and V97.3 writers acquire this organization lock first.
         var lock = switch (operation.action()) {
             case READ -> "SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))";
-            case PREPARE -> "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))";
+            case PREPARE, APPROVE -> "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))";
             default -> throw new SecurityException();
         };
         jdbc.query(lock,(rs,n) -> 0,"finance.reconciliation/v1/org/" + operation.organization());
@@ -203,11 +203,11 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         var issued = access.requireCurrent(holder,operation);
         if (issued == null || !operation.equals(issued.operation())) throw new SecurityException();
         requireBound(holder,connection,owner);
-        lockOrganization(operation);
+        lockOrganization(jdbc,operation);
         if (!issued.equals(access.requireCurrent(holder,operation))) throw new SecurityException();
         requireBound(holder,connection,owner);
         var period = closed(jdbc,zone,organization,date);
-        var controls = controls(organization,period.id(),period.lines().size());
+        var controls = controls(jdbc,organization,period.id(),period.lines().size());
         var merchant = controls.get(Optional.empty());
         if (merchant.state() != Control.CLEAR) throw unavailable();
         var input = new Period(organization,period.id(),date,period.digest(),period.lines(),period.total(),merchant);
@@ -229,7 +229,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
             @Override public void beforeCommit(boolean readOnly) {
                 requireBound(holder,connection,owner);
                 // The public Identity callback has ended. A locked decision can still expire.
-                if (!controls.equals(controls(organization,period.id(),period.lines().size()))) throw unavailable();
+                if (!controls.equals(controls(jdbc,organization,period.id(),period.lines().size()))) throw unavailable();
             }
         });
         return preview;
@@ -288,7 +288,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         },organization,date,zone.getId());
     }
 
-    private Map<Optional<UUID>,Decision> controls(UUID organization, UUID period, int count) {
+    static Map<Optional<UUID>,Decision> controls(JdbcTemplate jdbc,UUID organization, UUID period, int count) {
         return jdbc.query("""
             SELECT * FROM (
                 SELECT c.id,c.obligation_id,c.revision,c.environment,c.policy_version,c.disputed,c.held,c.restricted,

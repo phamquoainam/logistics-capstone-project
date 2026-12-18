@@ -152,6 +152,113 @@ public class SettlementPeriodTests {
     private final JdbcMerchantStatementReads statements = new JdbcMerchantStatementReads(source,"TEST",zone,
             (owner,attempt,receipt) -> fail("No payout result expected"));
 
+    private JdbcSettlementApproval.Request approvalRequest() {
+        var periodReview=review(preview());
+        var writer=new Proof(new Operation(org,Action.PREPARE,periodReview.key()));
+        var batch=tx.execute(s -> reader.prepare(writer,periodReview));
+        return new JdbcSettlementApproval.Request(org,batch.settlement(),batch.receipt(),1,
+                periodReview.digest(),randomUUID());
+    }
+
+    private final JdbcSettlementApproval approvals=new JdbcSettlementApproval(source,"TEST",zone,
+            (resource,snapshot,reservedBy) -> {
+                assertSame(TransactionSynchronizationManager.getResource(source),resource);
+                assertEquals(period,snapshot.id());
+                assertEquals(reservedBy,db.queryForObject("select settlement_id from finance.cod_settlement",UUID.class));
+                return ledger==null ? null : ledger.deductions();
+            });
+
+    @Test void approveCommittedBatchOnceAndRecoverOnlyTheSameCommandUnderLiveAuthority() {
+        settlementTables();
+        var request=approvalRequest();
+        var actor=new Proof(new Operation(org,Action.APPROVE,request.key()));
+        var receipt=tx.execute(s -> approvals.approve(actor,request));
+        assertEquals(2,receipt.revision());
+        assertEquals(150,receipt.netVnd());
+        assertEquals(request.settlement(),receipt.settlement());
+        assertEquals(receipt.approval(),db.queryForObject(
+                "select id from finance.cod_settlement_event where revision=2",UUID.class));
+        assertEquals(Payment.APPROVED,tx.execute(s -> statements.detail(() -> org,receipt.settlement()))
+                .orElseThrow().payment());
+        ledger=null;
+        control(null,2,true);
+        assertEquals(receipt,tx.execute(s -> approvals.approve(actor,request)));
+        var changed=new JdbcSettlementApproval.Request(org,request.settlement(),request.preparation(),1,
+                "0".repeat(64),request.key());
+        assertEquals("SETTLEMENT_KEY_CONFLICT",assertThrows(IllegalStateException.class,
+                () -> tx.execute(s -> approvals.approve(actor,changed))).getMessage());
+        assertThrows(IllegalStateException.class,() -> tx.execute(s ->
+                approvals.approve(new Proof(actor.assignment.operation()),request)));
+        var revoked=new Proof(actor.assignment.actorId(),actor.assignment.operation());
+        revoked.revoke=true;
+        assertThrows(SecurityException.class,() -> tx.execute(s -> approvals.approve(revoked,request)));
+        assertEquals(2,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
+    }
+
+    @Test void approvalRejectsUnverifiedReplacedOrStaleInputsEvenAtSameNet() {
+        settlementTables();
+        var fee=new Deduction(org,randomUUID(),randomUUID(),1,15,20,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(fee)));
+        var original=ledger;
+        var request=approvalRequest();
+        var actor=new Proof(new Operation(org,Action.APPROVE,request.key()));
+        Runnable approve=() -> tx.execute(s -> approvals.approve(actor,request));
+        ledger=null;
+        assertThrows(IllegalStateException.class,approve::run);
+        var replacement=new Deduction(org,fee.charge(),randomUUID(),2,15,20,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        for (var stale:List.of(new Deductions(org,period,List.of(replacement)),new Deductions(org,period,List.of()),
+                new Deductions(randomUUID(),period,List.of(fee)),new Deductions(org,randomUUID(),List.of(fee)))) {
+            ledger=new Ledger(original.allocations(),stale);
+            assertEquals("SETTLEMENT_REVIEW_STALE",assertThrows(IllegalStateException.class,approve::run).getMessage());
+        }
+        ledger=original;
+        control(second,2,false);
+        assertEquals("SETTLEMENT_REVIEW_STALE",assertThrows(IllegalStateException.class,approve::run).getMessage());
+        assertEquals(1,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
+    }
+
+    @Test void approvalRollsBackOnRevocationAfterAppendOrControlChangeAtCommit() {
+        settlementTables();
+        var request=approvalRequest();
+        var actor=new Proof(new Operation(org,Action.APPROVE,request.key()));
+        var revoked=new CodSettlementAccess() {
+            public Assignment requireCurrent(Object resource,Operation operation) {
+                if (db.queryForObject("select count(*) from finance.cod_settlement_event where revision=2",
+                        Integer.class)>0) throw new SecurityException();
+                return actor.requireCurrent(resource,operation);
+            }
+            public void requireDistinct(Object resource,Operation operation,UUID approver) { fail(); }
+        };
+        assertThrows(SecurityException.class,() -> tx.execute(s -> approvals.approve(revoked,request)));
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s -> {
+            approvals.approve(actor,request);
+            control(null,2,true);
+        }));
+        assertEquals(1,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
+        assertTrue(tx.execute(s -> statements.detail(() -> org,request.settlement())).isEmpty());
+        assertEquals(150,tx.execute(s -> approvals.approve(actor,request)).netVnd());
+    }
+
+    @Test void approvalRequiresExactRevisionActorAndOrganizationEvenForZeroNet() {
+        settlementTables();
+        ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
+                new Deduction(org,randomUUID(),randomUUID(),1,150,150,0,0,Control.CLEAR,Allocation.UNALLOCATED))));
+        var request=approvalRequest();
+        var actor=new Proof(new Operation(org,Action.APPROVE,request.key()));
+        assertThrows(IllegalStateException.class,() -> approvals.approve(actor,request));
+        assertThrows(IllegalStateException.class,() -> new JdbcSettlementApproval.Request(org,
+                request.settlement(),request.preparation(),2,request.digest(),request.key()));
+        var wrong=new JdbcSettlementApproval.Request(org,request.settlement(),randomUUID(),1,request.digest(),request.key());
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> approvals.approve(actor,wrong)));
+        for (var invalid:List.of(proof,new Proof(new Operation(org,Action.PREPARE,request.key())),
+                new Proof(new Operation(randomUUID(),Action.APPROVE,request.key())),
+                new Proof(new Operation(org,Action.APPROVE,randomUUID()))))
+            assertThrows(SecurityException.class,() -> tx.execute(s -> approvals.approve(invalid,request)));
+        assertEquals(0,tx.execute(s -> approvals.approve(actor,request)).netVnd());
+        assertEquals(Payment.NOT_REQUIRED,tx.execute(s -> statements.onDate(() -> org,date)).orElseThrow().payment());
+        assertEquals(2,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
+    }
+
     @Test void merchantStatementUsesFrozenDecisionsAndHidesDraftsAndHeldItems() {
         settlementTables();
         assertTrue(tx.execute(s -> statements.onDate(() -> org,date)).isEmpty());

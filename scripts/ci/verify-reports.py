@@ -925,6 +925,10 @@ REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
     'stopsOnWrongScopeWrongDayOrMissingSourceWithoutDisclosure',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'approveCommittedBatchOnceAndRecoverOnlyTheSameCommandUnderLiveAuthority',
+    'approvalRejectsUnverifiedReplacedOrStaleInputsEvenAtSameNet',
+    'approvalRollsBackOnRevocationAfterAppendOrControlChangeAtCommit',
+    'approvalRequiresExactRevisionActorAndOrganizationEvenForZeroNet',
     'recoverPreparationWithCurrentReadAuthorityNeverReallocatesOrRevealsAnotherReceipt',
     'merchantStatementUsesFrozenDecisionsAndHidesDraftsAndHeldItems',
     'merchantStatementRequiresCurrentOrganizationCommittedHistoryAndSameTransaction',

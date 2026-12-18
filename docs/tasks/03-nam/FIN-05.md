@@ -140,8 +140,7 @@ Phát lại phải khớp người lập, kỳ, ngày và dấu xác minh. Nếu
 đọc lại kỳ, kiểm soát, phân bổ và khấu trừ có thẩm quyền trong cùng giao dịch.
 Thiếu nguồn thì chặn. Bảng `cod_settlement_item` giữ cả dòng bị loại để kiểm
 tra được quyết định trước đây. Chỉ dòng `included=true` được phân bổ vào số
-phải trả. `PREPARED` chỉ ghi đã lập. Duyệt, chi, kết quả mô phỏng, bản kê thật
-và kiểm chứng trên kỳ có giao dịch còn thiếu. Chưa mở HTTP ghi.
+phải trả. `PREPARED` chỉ ghi đã lập. Chưa mở HTTP ghi.
 
 Khi mất phản hồi, `JdbcSettlementPeriod.preparedReceipt` tra cứu theo
 `COD_SETTLEMENT_READ` hiện hành của chính người lập trong tổ chức gốc,
@@ -149,6 +148,21 @@ với khóa, kỳ, ngày và dấu xác minh của lệnh ban đầu. Chỉ tr�
 đã commit. Không tìm thấy thì không ghi thêm. Cùng khóa của người lập
 nhưng khác nội dung trong cùng tổ chức bị từ chối. Không dùng biên nhận
 cũ để duyệt hoặc chi. Đây là thao tác nội bộ trong TEST, chưa mở route.
+
+[Duyệt quyết toán](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSettlementApproval.java)
+dùng `COD_SETTLEMENT_APPROVE` cùng quyền đọc và khóa riêng của tổ chức.
+Lệnh phải khớp revision 1, biên nhận lập, quyết toán và dấu xác minh đã xem.
+[Nhật ký](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSettlementJournal.java)
+đối chiếu lại kỳ và toàn bộ phân bổ đã commit. Kiểm từng phiên bản kiểm soát
+kể cả dòng bị giữ lại và kiểm lại trước commit. Nguồn cước phải khóa và
+xác minh lại tập khấu trừ, loại riêng phần giữ chỗ của chính quyết toán này
+khi kiểm số đã dùng. Thiếu nguồn thì dừng cả khi bản lập có tổng trừ bằng 0.
+V98.3 chỉ ghi thu cước Walk-in, chưa xác minh được khấu trừ Business.
+
+Phát lại đúng lệnh với quyền duyệt hiện hành trả biên nhận gốc của người
+duyệt. Revision 2 chỉ ghi `APPROVED`. Số ròng bằng 0 hiển thị `NOT_REQUIRED`
+và không phát sinh lệnh chi. Còn ghép nguồn cước thật, kiểm duyệt trên kỳ
+có dữ liệu PostgreSQL, chi mô phỏng và đối chiếu kết quả trên Web.
 
 | Hợp đồng nhóm C, POST JSON mặc định tắt | Đầu vào và kết quả giới hạn |
 |---|---|
