@@ -37,6 +37,16 @@ và quyền runtime trên bảng cũ giữ nguyên.
    dịch READ COMMITTED tới commit. Thiếu chứng từ hoặc sai phạm vi thì dừng.
    Bước này không phê duyệt hoàn, không chuyển custody và không phát sinh tiền.
 
+Trong TEST, [CurrentReturnEvidence.review](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CurrentReturnEvidence.java)
+nhận phiên OPS đã khóa và quyền `ORDER_RETURN_DECIDE` của đúng người xử lý trên
+đúng hồ sơ, phiên bản. [JdbcRequestedReturns](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcRequestedReturns.java)
+đọc tập kiện và phiên bản chỉ định từ hồ sơ đã commit. Không lấy các giá trị này
+từ HTTP. [StationHandbackReads](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/StationHandbackReads.java)
+phải được cấp theo trạm từ Orders. Kiểm đủ từng kiện, đúng trạm và phiên bản chỉ
+định trước khi cho xem, kiểm lại bằng chứng sau callback. Phiên, quyền và các
+nguồn giữ kiểm tra riêng đến commit trên cùng kết nối. Không giữ callback sau khi
+hết hiệu lực. Chưa đăng ký bean, mở API hay cho phép ghi quyết định hoàn.
+
 Còn phải nghiệm thu bản ghép với phiên hiện hành và thu hồi quyền, sau đó
 kiểm chứng luồng trả người gửi, biên nhận và kiểm soát tồn kho bên dưới.
 
