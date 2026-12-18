@@ -89,9 +89,18 @@ public final class RemittanceIssuerFixture {
             }
             public <T> T freight(IsolatedReconciliationIssuer issuer, FreightAdjustmentAccess.Binding operation,
                                  Function<FreightAdjustmentAccess,T> work) throws Exception {
+                if (operation.action() == FreightAdjustmentAccess.Action.PREVIEW) {
+                    var charges = new JdbcFinanceChargesAdmission(source, verifier(financeTokens),
+                            staff::authorizeCashier, clock, "TEST");
+                    return withRequest(request -> charges.execute(financeToken, request,
+                            context -> issuer.previewFreight(charges, context, operation, work)));
+                }
                 return signed(session -> issuer.issueFreight(session, operation, work));
             }
             private <T> T signed(Function<CashierAdmission.Session,T> work) throws Exception {
+                return withRequest(request -> finance.execute(financeToken, request, work));
+            }
+            private <T> T withRequest(Function<UUID,T> run) throws Exception {
                 if (Thread.currentThread() != owner || !active || TransactionSynchronizationManager.isActualTransactionActive())
                     throw new IllegalStateException("REMITTANCE_FIXTURE_SCOPE");
                 var request = UUID.randomUUID();
@@ -102,7 +111,7 @@ public final class RemittanceIssuerFixture {
                 http.setCookies(new Cookie("__Host-argopost.finance.csrf", challenge.cookie()));
                 http.addHeader("X-CSRF-Token", challenge.token());
                 try (var ignored = staff.enter(request, financeToken, cashier.sessionId(), http)) {
-                    return finance.execute(financeToken, request, work);
+                    return run.apply(request);
                 }
             }
             public <T> T execute(RemittanceAccess.Action action, RemittanceWorkflow.Work<T> work) throws Exception {

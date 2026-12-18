@@ -1,5 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.identity.api.finance.FinanceChargesAdmission;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.*;
 import com.elogistic.backend.identity.internal.infrastructure.IsolatedReconciliationIssuer.FreightDuty;
@@ -32,6 +33,14 @@ public final class FreightProofChecks {
             var issuer = new IsolatedReconciliationIssuer(session.source(), people);
             var start = now.minusSeconds(3);
             var end = now.plusSeconds(120);
+            if (action == Action.PREVIEW) {
+                // Even with a live document duty this signed cashier has no V57 obligation grant.
+                issuer.assignFreight(new FreightDuty(realm, duty, start, end, permissions));
+                var denied = assertThrows(FinanceChargesAdmission.Failure.class,
+                        () -> session.freight(issuer, op, p -> fail("cashier is not a charge reader")));
+                assertEquals(FinanceChargesAdmission.Code.AUTHORITY_REQUIRED, denied.code());
+                continue;
+            }
             assertThrows(SecurityException.class, () -> session.freight(issuer, op, p -> fail("no duty")));
             assertThrows(SecurityException.class, () -> issuer.assignFreight(
                     new FreightDuty(randomUUID(), duty, start, end, permissions)));

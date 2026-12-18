@@ -9,6 +9,7 @@ import com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.Sessi
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.CodReconciliationAccess.Action;
 import com.elogistic.backend.finance.api.CodReconciliationAccess.Assignment;
+import com.elogistic.backend.identity.api.finance.FinanceChargesAdmission;
 import com.elogistic.backend.identity.api.finance.CashierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.workflow.internal.RemittanceWorkflow;
@@ -484,9 +485,29 @@ public final class IsolatedReconciliationIssuer {
         } finally { lock.unlock(); }
     }
 
+    /** A Cashier session alone cannot read the original Business freight. */
     public <T> T issueFreight(CashierAdmission.Session session, FreightAdjustmentAccess.Binding binding,
                               Function<FreightAdjustmentAccess,T> work) {
-        if (session == null || binding == null || work == null
+        if (session == null || binding == null || binding.action() == FreightAdjustmentAccess.Action.PREVIEW)
+            throw denied();
+        return freightProof(session.accountId(), session::requireCurrent, binding, work);
+    }
+
+    public <T> T previewFreight(JdbcFinanceChargesAdmission charges, FinanceChargesAdmission.Context context,
+                                FreightAdjustmentAccess.Binding binding, Function<FreightAdjustmentAccess,T> work) {
+        if (charges == null || context == null || binding == null
+                || binding.action() != FreightAdjustmentAccess.Action.PREVIEW) throw denied();
+        var exact = FinanceChargesAdmission.Scope.businessObligation(binding.obligation());
+        return freightProof(context.accountId(), holder -> {
+            charges.requireCurrent(context,holder);
+            if (!realm.equals(context.realmId()) || !"TEST".equals(context.environment())) throw denied();
+            context.require(exact,FinanceChargesAdmission.Permission.FINANCE_CHARGES_READ);
+        }, binding, work);
+    }
+
+    private <T> T freightProof(UUID actor, java.util.function.Consumer<Object> current,
+                               FreightAdjustmentAccess.Binding binding, Function<FreightAdjustmentAccess,T> work) {
+        if (actor == null || binding == null || work == null
                 || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
                 || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
@@ -495,7 +516,7 @@ public final class IsolatedReconciliationIssuer {
         try {
             var selected = freight;
             if (committing != 0 || selected == null || !binding.equals(selected.assignment().binding())
-                    || !session.accountId().equals(selected.assignment().actorId())) throw denied();
+                    || !actor.equals(selected.assignment().actorId())) throw denied();
             var owner = Thread.currentThread();
             var connection = holder.getConnection();
             final class Proof implements FreightAdjustmentAccess, TransactionSynchronization {
@@ -520,7 +541,7 @@ public final class IsolatedReconciliationIssuer {
                     if (!live || owner != Thread.currentThread()) throw denied();
                     try {
                         if (resource != holder || !binding.equals(requested)) throw denied();
-                        session.requireCurrent(holder);
+                        current.accept(holder);
                         verify();
                         checked = true;
                         return selected.assignment();
@@ -541,7 +562,7 @@ public final class IsolatedReconciliationIssuer {
                 }
             }
             var proof = new Proof();
-            session.requireCurrent(holder);
+            current.accept(holder);
             proof.verify();
             TransactionSynchronizationManager.registerSynchronization(proof);
             registered = true;
@@ -549,7 +570,7 @@ public final class IsolatedReconciliationIssuer {
                 var result = work.apply(proof);
                 if (!proof.checked) throw denied();
                 proof.verify();
-                session.requireCurrent(holder);
+                current.accept(holder);
                 return result;
             } finally { proof.live = false; }
         } catch (RuntimeException | Error failure) {
