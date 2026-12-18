@@ -2,6 +2,8 @@ package com.elogistic.backend.identity.internal.web;
 
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivingScope;
 import com.elogistic.backend.finance.api.RemittanceAccess.Action;
+import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.internal.ProductionFinanceChargesComposition;
 import com.elogistic.backend.identity.internal.infrastructure.*;
@@ -40,6 +42,9 @@ public final class CashierJournalPostgresCases {
     private static final FilterChain STOP = (q, r) -> fail("Unexpected controller access");
     private final Map<String,String> cookies = new HashMap<>();
     private final AtomicBoolean enabled = new AtomicBoolean(true);
+    private final AtomicBoolean preview = new AtomicBoolean();
+    private final AtomicBoolean close = new AtomicBoolean();
+    private final AtomicBoolean settlement = new AtomicBoolean();
     private final ProductionFinanceChargesComposition.Services services;
     private final RemittanceWorkflow workflow;
     private final DataSource source;
@@ -73,7 +78,8 @@ public final class CashierJournalPostgresCases {
                 protection, new JdbcIdentityRateLimiter(source, secret), mock(SmtpCustomerDelivery.class),
                 ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && !closing && !holder && !reconciliation && enabled.get(),
                 () -> count && enabled.get(), () -> opening && enabled.get(), () -> closing && enabled.get(),
-                () -> holder && enabled.get(), () -> reconciliation && enabled.get());
+                () -> holder && enabled.get(), () -> reconciliation && enabled.get(),
+                preview::get, close::get, settlement::get);
         workflow = count || opening || closing || holder || reconciliation ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
                 JdbcStationReceivingScope.remittanceStations(source, enabled::get));
     }
@@ -496,9 +502,105 @@ public final class CashierJournalPostgresCases {
                 assertEquals(mode.endsWith("_drift") || mode.endsWith("_late"), rolledBack.get(), mode);
                 client.enabled.set(true);
             }
+            client.verifyOrganizationPosts(actor, realm, org);
         } finally {
             client.enabled.set(true);
             client.exchange(client.post(AUTH + "logout"), STOP, 204);
+        }
+    }
+
+    private void verifyOrganizationPosts(UUID actor, UUID realm, UUID org) throws Exception {
+        var participant = UUID.randomUUID();
+        var operation = new CodSettlementAccess.Operation(org, CodSettlementAccess.Action.READ, null);
+        var prefix = "/api/v1/finance-operations/organizations/" + org;
+        for (String mode : List.of("preview", "close", "settlement", "disabled_settlement", "no_key", "extra_key",
+                "no_close", "no_settlement", "settlement_alias", "query", "csrf", "disable_close",
+                "revoke_close", "revoke_settlement", "change_key", "change_route")) {
+            boolean read = mode.equals("preview");
+            boolean period = mode.contains("settlement") || Set.of("extra_key", "query", "csrf").contains(mode);
+            boolean write = !read && !period;
+            preview.set(read);
+            close.set(write);
+            settlement.set(period && !mode.equals("disabled_settlement"));
+            var path = period ? "/settlements/preview" : read ? "/reconciliation/preview" : "/reconciliation/close";
+            var key = UUID.randomUUID();
+            var http = post(prefix + path + (mode.endsWith("alias") ? "/" : ""));
+            http.addHeader("Authorization", "Bearer " + access);
+            if (write && !mode.equals("no_key") || mode.equals("extra_key")) http.addHeader("Idempotency-Key", key.toString());
+            if (mode.equals("query")) http.setQueryString("day=1");
+            if (mode.equals("csrf")) http.removeHeader("X-CSRF-Token");
+            if (Set.of("no_key","extra_key","query","csrf","settlement_alias","disabled_settlement").contains(mode)) {
+                exchange(http, STOP, Set.of("csrf","settlement_alias","disabled_settlement").contains(mode) ? 403 : 400);
+                continue;
+            }
+            var issuer = new IsolatedReconciliationIssuer(source, Map.of(actor, UUID.randomUUID(), participant, UUID.randomUUID()));
+            var from = Instant.now().minusSeconds(1);
+            var id = UUID.randomUUID();
+            var rights = write && !mode.equals("no_close") ? Set.of(IsolatedReconciliationIssuer.Permission.COD_RECONCILIATION_READ,
+                    IsolatedReconciliationIssuer.Permission.COD_RECONCILIATION_CLOSE)
+                    : Set.of(IsolatedReconciliationIssuer.Permission.COD_RECONCILIATION_READ);
+            issuer.append(new IsolatedReconciliationIssuer.Duty(id, 1, realm, org, actor, from, from.plusSeconds(120), rights, false));
+            if (period && !mode.equals("no_settlement")) {
+                issuer.assignSettlement(new IsolatedReconciliationIssuer.SettlementDuty(realm,
+                        new CodSettlementAccess.Assignment(actor, id, 1, operation), from, from.plusSeconds(120),
+                        Set.of(IsolatedReconciliationIssuer.SettlementPermission.COD_SETTLEMENT_READ)));
+            }
+            var adapter = new IsolatedReconciliationRead(services.guard(), issuer);
+            var rollback = new AtomicBoolean();
+            TransactionSynchronization hook = new TransactionSynchronization() {
+                public int getOrder() { return Integer.MIN_VALUE; }
+                public void beforeCommit(boolean ignored) {
+                    switch (mode) {
+                        case "disable_close" -> close.set(false);
+                        case "change_route" -> http.setRequestURI(prefix + "/reconciliation/preview");
+                        case "change_key" -> {
+                            http.removeHeader("Idempotency-Key");
+                            http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
+                        }
+                        case "revoke_settlement" -> issuer.revokeSettlement(id, 1);
+                        case "revoke_close" -> issuer.append(new IsolatedReconciliationIssuer.Duty(
+                                id, 2, realm, org, actor, from, from.plusSeconds(120), rights, true));
+                    }
+                }
+                public void afterCompletion(int status) { rollback.set(status == STATUS_ROLLED_BACK); }
+            };
+            exchange(http, (q,r) -> {
+                var request = services.requests().current();
+                assertThrows(SecurityException.class, () -> adapter.read(request, org, proof -> fail()));
+                assertThrows(SecurityException.class, () -> adapter.close(request, org, UUID.randomUUID(), proof -> fail()));
+                assertThrows(SecurityException.class, () -> adapter.settlement(request, UUID.randomUUID(), proof -> fail()));
+                if (!period) assertThrows(SecurityException.class, () -> adapter.settlement(request, org, p -> fail()));
+                if (!read) assertThrows(SecurityException.class, () -> adapter.preview(request, org, p -> fail()));
+                Runnable execute = () -> {
+                    if (period) {
+                        adapter.settlement(request, org, proof -> {
+                            assertEquals(actor, proof.requireCurrent(TransactionSynchronizationManager.getResource(source),
+                                    operation).actorId());
+                            TransactionSynchronizationManager.registerSynchronization(hook);
+                            return true;
+                        });
+                    } else {
+                        java.util.function.Function<CodReconciliationAccess, Boolean> work = proof -> {
+                            var resource = TransactionSynchronizationManager.getResource(source);
+                            var bound = proof.requireCurrent(resource, org);
+                            assertEquals(actor, bound.actorId());
+                            assertEquals(write ? CodReconciliationAccess.Action.CLOSE : CodReconciliationAccess.Action.READ, bound.action());
+                            if (write) proof.requireDistinct(resource, org, List.of(participant));
+                            TransactionSynchronizationManager.registerSynchronization(hook);
+                            return true;
+                        };
+                        if (write) adapter.close(request, org, key, work);
+                        else adapter.preview(request, org, work);
+                    }
+                };
+                execute.run();
+            }, switch (mode) {
+                case "change_key", "change_route" -> 401;
+                case "disable_close", "no_close", "no_settlement", "revoke_close", "revoke_settlement" -> 403;
+                default -> 200;
+            });
+            assertEquals(mode.startsWith("revoke_") || mode.startsWith("change_") || mode.equals("disable_close"),
+                    rollback.get(), mode);
         }
     }
 

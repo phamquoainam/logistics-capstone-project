@@ -64,6 +64,16 @@ public final class ProductionFinanceChargesComposition {
             Clock clock, BooleanSupplier available, BooleanSupplier journalEnabled, BooleanSupplier countEnabled,
             BooleanSupplier openingEnabled, BooleanSupplier closingEnabled, BooleanSupplier holderEnabled,
             BooleanSupplier reconciliationReadEnabled) {
+        return create(source, tokens, protection, limiter, transport, origin, environment, clock, available,
+                journalEnabled, countEnabled, openingEnabled, closingEnabled, holderEnabled, reconciliationReadEnabled,
+                () -> false, () -> false, () -> false);
+    }
+    public static Services create(DataSource source, ProductionAccessTokens tokens, InvitationProtection protection,
+            IdentityRateLimiter limiter, SmtpCustomerDelivery transport, String origin, String environment,
+            Clock clock, BooleanSupplier available, BooleanSupplier journalEnabled, BooleanSupplier countEnabled,
+            BooleanSupplier openingEnabled, BooleanSupplier closingEnabled, BooleanSupplier holderEnabled,
+            BooleanSupplier reconciliationReadEnabled, BooleanSupplier previewEnabled,
+            BooleanSupplier closeEnabled, BooleanSupplier settlementPreviewEnabled) {
         var browser=new JdbcIdentityBrowserState(source,IdentitySessionStorage.FINANCE);
         var sessionAdmission=new ProductionSessionAdmission(browser,limiter,false,"FINANCE:");
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.FINANCE),new ProtectedSessionCredentials(),sessionAdmission,clock);
@@ -126,15 +136,17 @@ public final class ProductionFinanceChargesComposition {
             }, clock);
         }
         CashierAdmission reconciliation = null;
-        if ("TEST".equals(environment) && reconciliationReadEnabled.getAsBoolean()) {
+        if ("TEST".equals(environment) && (reconciliationReadEnabled.getAsBoolean() || previewEnabled.getAsBoolean()
+                || closeEnabled.getAsBoolean() || settlementPreviewEnabled.getAsBoolean())) {
             reconciliation = JdbcFinanceChargesAdmission.cashier(source, verifier, (request, session) -> {
-                if (!available.getAsBoolean() || !reconciliationReadEnabled.getAsBoolean())
+                if (!available.getAsBoolean())
                     throw new FinanceChargesAdmission.Failure(FinanceChargesAdmission.Code.AUTHORITY_REQUIRED);
                 requestAdmission.authorizeCashier(request, session);
             }, clock);
         }
         var guard = new ProductionFinanceChargesGuard(tokens,requestAdmission,admission,admission::authenticate,
-                auth,activation,browser,limiter,origin,environment,available,journalEnabled,journal,count,opening,closing,holder,reconciliation);
+                auth,activation,browser,limiter,origin,environment,available,journalEnabled,journal,count,opening,closing,holder,reconciliation,
+                reconciliationReadEnabled, previewEnabled, closeEnabled, settlementPreviewEnabled);
         return new Services(admission, requestAdmission, guard,
                 StaffInvitationDeliveryWorker.finance(outbox,transport,available), journal, count, opening, closing, holder);
     }

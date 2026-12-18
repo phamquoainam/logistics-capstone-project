@@ -1,6 +1,7 @@
 package com.elogistic.backend.identity.internal.web;
 
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
+import com.elogistic.backend.identity.api.finance.FinanceChargesAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.identity.internal.application.port.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,44 +19,53 @@ import java.util.UUID;
 
 /** Staff-only request scope; never enters Customer ThreadLocal or accepts Customer cookies. */
 public final class ProductionStaffRequestAdmission implements CustomerRequestAdmission,StaffRequestContext {
-    private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck, UUID reconciliation) {}
+    enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT }
+    private record BoundFinance(UUID organization, FinanceAction action, UUID originalKey) {}
+    private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck, BoundFinance finance) {}
 
-    /** Called only by the TEST Finance filter. Pin the exact read and original key until commit. */
-    void bindReconciliationRead(String path) {
+    /** Match a canonical POST before selecting its own switch. Never infer an action from the body. */
+    boolean bindFinance(String path, java.util.Map<FinanceAction,java.util.function.BooleanSupplier> switches) {
         var state = current.get();
         var http = financeRequest();
-        var org = reconciliationOrganization();
-        if (org == null) throw invalid();
-        boolean keyed = path.endsWith("/receipt");
+        String prefix = "/api/v1/finance-operations/organizations/";
+        int end = prefix.length() + 36;
+        if (!"POST".equals(http.getMethod()) || !path.startsWith(prefix) || path.length() <= end) return false;
+        var action = switch (path.substring(end)) {
+            case "/reconciliation/receipt", "/reconciliation/history", "/reconciliation/exceptions" -> FinanceAction.READ;
+            case "/reconciliation/preview" -> FinanceAction.PREVIEW;
+            case "/reconciliation/close" -> FinanceAction.CLOSE;
+            case "/settlements/preview" -> FinanceAction.SETTLEMENT;
+            default -> null;
+        };
+        if (action == null) return false;
+        var enabled = switches.get(action);
+        if (enabled == null || !enabled.getAsBoolean()) return false;
+        String value = path.substring(prefix.length(), end);
+        UUID org;
+        try { org = UUID.fromString(value); }
+        catch (IllegalArgumentException malformed) { return false; }
+        if (!org.toString().equals(value) || org.equals(new UUID(0,0))) return false;
+        boolean keyed = action == FinanceAction.CLOSE || path.endsWith("/receipt");
         var original = originalKey(http, keyed);
         Runnable check = () -> {
+            if (!enabled.getAsBoolean())
+                throw new FinanceChargesAdmission.Failure(
+                        FinanceChargesAdmission.Code.AUTHORITY_REQUIRED);
             if (!"POST".equals(http.getMethod()) || !(http.getContextPath() + path).equals(http.getRequestURI())
                     || !Objects.equals(original, originalKey(http, keyed))) throw invalid();
         };
         check.run();
-        current.set(new State(state.request(), state.session(), http, check, org));
+        current.set(new State(state.request(), state.session(), http, check, new BoundFinance(org, action, original)));
+        return true;
     }
 
-    UUID boundReconciliationOrganization() {
+    boolean matchesFinance(UUID organization, FinanceAction action, UUID key) {
         var state = current.get();
-        if (state == null || state.reconciliation() == null) throw invalid();
+        if (state == null || state.finance() == null) return false;
         state.recheck().run();
-        return state.reconciliation();
-    }
-
-    UUID reconciliationOrganization() {
-        var http = financeRequest();
-        var path = http.getRequestURI().substring(http.getContextPath().length());
-        String prefix = "/api/v1/finance-operations/organizations/";
-        if (!"POST".equals(http.getMethod()) || !path.startsWith(prefix)) return null;
-        int end = path.indexOf('/', prefix.length());
-        if (end != prefix.length() + 36 || !java.util.Set.of("/reconciliation/receipt",
-                "/reconciliation/history", "/reconciliation/exceptions").contains(path.substring(end))) return null;
-        String value = path.substring(prefix.length(), end);
-        try {
-            UUID org = UUID.fromString(value);
-            return org.toString().equals(value) && !org.equals(new UUID(0,0)) ? org : null;
-        } catch (IllegalArgumentException invalid) { return null; }
+        var bound = state.finance();
+        return bound.organization().equals(organization) && bound.action() == action
+                && (action == FinanceAction.CLOSE ? key != null && key.equals(bound.originalKey()) : key == null);
     }
 
     void bindCashierAssignment(String path, java.util.function.BooleanSupplier enabled) {
