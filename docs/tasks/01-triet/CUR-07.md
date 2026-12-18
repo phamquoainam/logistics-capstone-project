@@ -467,6 +467,21 @@ fixture và kiểm tra không còn container của lượt chạy. SHA-256 log �
 
 [Hoàng đã kiểm sau khi trạm nhận trên lô Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829295443).
 
+### Tra biên nhận khi danh sách trống
+
+18/12 · [BC-077, PR #219](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7842988527)
+· Trên [PR #144, 82c282e81](https://github.com/phamquoainam/logistics-capstone-project/commit/82c282e8186bb3c939962792582fddb70a99ffba),
+Mobile mất phản hồi sau một lần xác nhận trả kiện. Khi danh sách chờ đã trống,
+ứng dụng vẫn tra được biên nhận bằng lệnh và khóa gốc. Sau HTTP 401, ứng dụng
+làm mới phiên một lần. Nếu còn quyền, máy chủ trả đúng biên nhận (200).
+Nếu quyền đã bị thu hồi, máy chủ từ chối (403) và giữ kín biên nhận.
+Cả hai nhánh đều chỉ gửi xác nhận một lần.
+
+Hai chuỗi, mỗi chuỗi năm yêu cầu, chạy qua client TypeScript, xử lý phiên
+và Spring MockMvc. Nguồn phân quyền và Dispatch dùng dữ liệu kiểm thử.
+Còn kiểm trên APK qua HTTPS, đối chiếu biên nhận Station và người giữ từng kiện
+trên cùng lô Business.
+
 ### Giữ kết quả tra cứu khi có thao tác đồng thời
 
 18/12 · [PR144, 330b8511a](https://github.com/phamquoainam/logistics-capstone-project/commit/330b8511a24cc8e6d8da55ab20faf2926be47c27)

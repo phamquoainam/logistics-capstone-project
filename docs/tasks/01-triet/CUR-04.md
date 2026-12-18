@@ -939,6 +939,33 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.41. Đối chiếu khoản đã đếm và biên nhận COD
+
+18/12 · [FIN-04, PR #230](https://github.com/phamquoainam/logistics-capstone-project/pull/230#issuecomment-7845795724)
+· Ba ca MockMvc trên `f1d30c629` trả JSON khớp kiểu TypeScript của Mobile
+`82c282e81`. Từ dòng FIN-03 đã đếm, Courier chỉ gửi `collectionId` để xem trước.
+Đã kiểm bốn bước và ba thao tác. Máy chủ từ chối khi trộn hai dạng yêu cầu
+hoặc xác nhận chỉ bằng mã khoản (400), khi thu hồi quyền (403) và khi thiếu
+nguồn (503). Kết quả 503 chưa đủ để kết luận khoản không có hồ sơ.
+Phần phân quyền và Finance dùng dữ liệu kiểm thử. Còn kiểm trên APK với
+chứng từ thật của môi trường TEST qua HTTPS và PostgreSQL.
+
+**FIN-02.** [Lượt 117](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7844875716)
+đã qua Release lô Business hai kiện, đọc được chế độ và số tiền, dừng trước
+đăng nhập và thu hồi đủ 34 quyền tạm. [Lượt 124](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7846425380)
+dừng trước khi cấp quyền Courier. Bộ thử đã nhận cả hai cách Android ghi
+đúng tên MainActivity. Cả 43 ca cô lập đạt.
+
+[Lượt 126](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7846959122)
+trên bản ghép TEST `21b3c9c26` đã qua Booking và Intake hai kiện mới bằng
+Edge HTTPS và PostgreSQL 18. APK cài đúng SHA-256
+`c8732d6ec0f097c8b624e2aee54dbb8ebe42b3bbf80d8950fd772e352a5cdf70`.
+Sau 116 giây trên màn hình 540 × 1200, ứng dụng có focus và đủ ba điều khiển
+đăng nhập. Khi dựng chặng vận chuyển, bước kiểm phiên trước commit của DEPART
+trả `SESSION_INVALID`. Đã xác minh thu hồi sáu quyền tạm, chưa cấp quyền COD.
+Hoàng và Triết cần đối chiếu phiên Driver trước lượt mới. Còn xác minh
+Release, POD từng kiện, thu một lần và tra biên nhận trên cùng lô.
+
 ### 7.40. Nộp quỹ và khai báo người giữ
 
 18/12 · [Mobile aa5e6db1c](https://github.com/phamquoainam/logistics-capstone-project/commit/aa5e6db1c994fc9f23c9d8dbfe3cd12066f406cd)
