@@ -363,9 +363,52 @@ final class CounterBookingPostgresCases {
             return true;
         }));
         enabled.set(true);
+        // Negative SQL probes on the isolated database. Never commit a synthetic receipt.
+        for (String violation : List.of("missing", "wrong amount", "wrong side", "duplicate", "null")) {
+            String state = switch (violation) {
+                case "wrong amount" -> "23503";
+                case "duplicate" -> "23505";
+                case "null" -> "23502";
+                default -> "23514";
+            };
+            denied(state, () -> transaction.executeWithoutResult(s -> {
+                s.setRollbackOnly();
+                signer.verify(input(2),lockCurrent(2));
+                var receipt = randomUUID();
+                assertEquals(1,db.update("""
+                        INSERT INTO finance.freight_transaction(receipt_id,obligation_id,counter_id,
+                           counter_version,site_id,actor_id,operation_key,amount_vnd,currency,policy,content_digest)
+                        VALUES (?,?,?,2,?,?,?,?,'VND','DEC11_STATION_CASH_V1',
+                                sha256(uuid_send(?) || uuid_send(?) || int8send(?)))
+                        """,receipt,obligation,counter,station,ops.accountId(),key,amount,obligation,key,amount));
+                String insert = """
+                        INSERT INTO finance.freight_entry(receipt_id,site_id,amount_vnd,side,account)
+                        VALUES (?,?,?,'DEBIT',?)
+                        """;
+                db.update(insert,receipt,station,violation.equals("wrong amount") ? amount+1 : amount,
+                        switch (violation) {
+                            case "null" -> null;
+                            case "wrong side" -> "FREIGHT_OFFSET";
+                            default -> "STATION_CASH";
+                        });
+                if (violation.equals("duplicate")) db.update(insert,receipt,station,amount,"STATION_CASH");
+                db.execute("SET CONSTRAINTS finance.verify_station_entries IMMEDIATE");
+            }));
+        }
         assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.freight_transaction",Integer.class));
         assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.freight_entry",Integer.class));
         var paid = concurrentReplay(() -> cash.record(issuer,payment), () -> checkAtCommit(2));
+        assertEquals(paid,transaction.execute(s -> cash.record(issuer,payment)));
+        assertThrows(IllegalStateException.class,()->transaction.execute(s -> cash.record((r,c) ->
+                new CounterFreightPayments.Binding(ops.accountId(),counter,2,randomUUID(),quote,shipment,amount),
+                payment)));
+        assertThrows(SecurityException.class,()->transaction.execute(s -> {
+            var checks = new java.util.concurrent.atomic.AtomicInteger();
+            return cash.byOriginalKey((r,t,v,k) -> {
+                if (checks.incrementAndGet()!=1) throw new SecurityException();
+                reader.requireReceipt(r,t,v,k);
+            },counter,2,key);
+        }));
         assertEquals(amount,paid.receivedVnd());
         assertEquals(shipment,paid.shipment());
         assertEquals(quote,paid.quote());
