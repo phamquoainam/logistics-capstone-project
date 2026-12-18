@@ -3,6 +3,8 @@ package com.elogistic.backend.workflow.internal;
 import com.elogistic.backend.dispatch.api.PickupAssignmentHistory;
 import com.elogistic.backend.dispatch.api.PickupCourierSchedule;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupCourierSchedule;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcPickupTeamReads;
+import com.elogistic.backend.dispatch.internal.domain.PickupTeamRoster;
 import com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged;
 import com.elogistic.backend.dispatch.api.CourierPickupReads.NotFound;
 import com.elogistic.backend.dispatch.api.LinehaulHandover;
@@ -25,6 +27,9 @@ import com.elogistic.backend.orders.api.PickupRequestReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport.Database;
 import java.sql.Connection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
@@ -115,6 +120,68 @@ public final class PickupRequestLockPostgresCases {
         });
         assertTrue(courierLockAvailable(courier));
         assertTrue(available(request, false));
+        teamReadSharesCapacityLocks(station, courier);
+    }
+
+    /** The team projection and Dispatcher must serialize on the same Courier keys, even on an empty day.
+     * Admission is synthetic. Both the Dispatch and Orders reads use the runtime role. */
+    private void teamReadSharesCapacityLocks(Ref station, UUID courier) {
+        var other = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var session = UUID.randomUUID();
+        var leader = new DeliveryAssignments.CourierAccess() {
+            public UUID accountId() { return actor; }
+            public UUID sessionId() { return session; }
+            public long securityVersion() { return 1; }
+            public UUID requestId() { return request; }
+            public void requireCurrent(Object physical) { assertSame(resource(), physical); }
+        };
+        var now = probe.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class).toInstant();
+        var shift = new PickupTeamRoster.Shift("TEAM", station, actor, List.of(courier, other),
+                now.minusSeconds(300), now.plusSeconds(300));
+        var roster = new AtomicReference<>(new PickupTeamRoster("TEST", 1, List.of(shift)));
+        var policy = new AtomicReference<>("isolated");
+        var orders = new JdbcPickupRequestReads(source, "TEST", () -> Optional.of(policy.get()));
+        var reads = new JdbcPickupTeamReads(source, "TEST", roster::get, (access, physical, site, members) -> {
+            assertSame(leader, access);
+            assertSame(resource(), physical);
+            assertEquals(station, site);
+            assertEquals(shift.members(), members);
+            return Map.of(courier, "Courier A", other, "Courier B");
+        }, orders);
+        var partial = new JdbcPickupTeamReads(source, "TEST", roster::get,
+                (access, physical, site, members) -> Map.of(courier, "Courier A"), orders);
+        assertThrows(ScopeChanged.class, () -> reads.current(leader, station.id()));
+        assertThrows(ScopeChanged.class, () -> transaction.execute(s -> reads.current(leader, UUID.randomUUID())));
+        assertThrows(ScopeChanged.class, () -> transaction.execute(s -> partial.current(leader, station.id())));
+
+        Runnable inspect = () -> {
+            var view = reads.current(leader, station.id());
+            assertEquals("TEAM", view.teamCode());
+            assertEquals(2, view.members().size());
+            assertTrue(view.members().stream().allMatch(m -> m.tasks().isEmpty()));
+            assertFalse(courierLockAvailable(courier));
+            assertFalse(courierLockAvailable(other));
+            assertTrue(courierLockAvailable(UUID.randomUUID()));
+        };
+        Runnable released = () -> {
+            assertTrue(courierLockAvailable(courier));
+            assertTrue(courierLockAvailable(other));
+        };
+        transaction.executeWithoutResult(s -> inspect.run());
+        released.run();
+        assertThrows(ScopeChanged.class, () -> transaction.executeWithoutResult(s -> {
+            inspect.run();
+            roster.set(new PickupTeamRoster("TEST", 2, List.of(shift)));
+        }));
+        assertEquals(2, roster.get().version());
+        released.run();
+        assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(s -> {
+            inspect.run();
+            policy.set("changed");
+        }));
+        assertEquals("changed", policy.get());
+        released.run();
     }
 
     private boolean courierLockAvailable(UUID courier) {
