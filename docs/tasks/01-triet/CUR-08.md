@@ -122,6 +122,43 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+### Ghép Team Read với Dispatcher Pickup
+
+18/12 · BC-244 · SOURCE/TEST · [Pickup #217](https://github.com/phamquoainam/logistics-capstone-project/commit/b33c162e4cbd559b24e894cc5320fcf3b7cd87c6)
+· [IAM #225](https://github.com/phamquoainam/logistics-capstone-project/commit/1c5db61f0b1c0d7c66e4258495078f9066496d40)
+· [Dispatch và Mobile #144](https://github.com/phamquoainam/logistics-capstone-project/commit/1784e686d47407d4b91b1e39599c541ee1a8eb46).
+
+Trên bản ghép thử riêng từ #217, đối chiếu 15 tệp backend của #225 so với
+`faac0f396`. Trong `JdbcStationReceivingScope`, giữ `pickupCandidate` của
+#217 cùng `pickupMembers`, `pickupTeamAuthority` và các kiểm tra quyền theo
+thao tác của #225. Đã kiểm 14 tệp còn lại cùng nền. Giữ nguyên V88–V90
+và cấu hình mặc định tắt. Không bật cờ Team trong lượt camera đang chuẩn bị.
+
+Để xem đúng phần bổ sung của Triết, chạy tại gốc kho mã có ba revision trên.
+Thiếu `PickupJdbc` sẽ lỗi biên dịch tại `JdbcPickupTeamReads:106` vì thiếu
+`lockParcels`. Hàm này giữ thứ tự khóa kiện theo UUID của PostgreSQL.
+
+```powershell
+$teamFiles = @(
+  '*/PickupTeamReads.java', '*/CourierPickupConfiguration.java', '*/PickupTeamRoster.java',
+  '*/JdbcPickupCourierSchedule.java', '*/JdbcPickupTeamReads.java', '*/PickupJdbc.java',
+  '*/PickupTeamHttp.java', '*/PickupTeamReadsTests.java', '*/CourierPickupConfigurationTests.java',
+  '*/CourierPickupHttpTests.java'
+)
+git diff --binary --full-index b33c162e4 1784e686d '--' @teamFiles
+```
+
+Trên JDK 21, chạy `mvnw.cmd -o "-Dtest=*Pickup*Tests,StationReceivingScopeTests" test`
+từ `app/backend` của bản ghép. Đạt 340/340, không bỏ qua. SHA-256 log
+`6d770d61b3c6519a7ab4cf2ca79824f544578c151b14e14b2ba68753466de061`.
+
+Thử riêng client TypeScript của Mobile bằng Node qua Spring MockMvc.
+Hai Courier trùng tên vẫn là hai dòng, có hai việc và một việc quá hạn.
+Đúng trạm trả 200, sai trạm và thu hồi quyền trả 403, rollback trả 503,
+phiên hết hạn trả 401. Cả năm phản hồi có `no-store`. Phiên và nguồn công việc
+dùng fixture. Chưa kiểm quyền thật qua HTTPS, Android hay PostgreSQL trên
+bản ghép này. Bằng chứng PostgreSQL ngày 16/12 chỉ áp dụng cho bản ghi bên dưới.
+
 ### Mất quyền khi đọc hàng đợi
 
 18/12 · CUR-08.b và CUR-05 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
