@@ -939,6 +939,29 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.40. Nộp quỹ và khai báo người giữ
+
+18/12 · FIN-03 · [Mobile ca4346c42](https://github.com/phamquoainam/logistics-capstone-project/commit/ca4346c424e50baff4eaaab213a7b307a66a8021)
+với [Finance 2b9901392](https://github.com/phamquoainam/logistics-capstone-project/commit/2b9901392962aee77f58b12d64a9bd138f12fe90).
+SOURCE_READY cho Android debug LOCAL/TEST. Hai cờ `EXPO_PUBLIC_COURIER_REMITTANCE_SELECTION`
+và `EXPO_PUBLIC_COURIER_REMITTANCE_SUBMISSION` mặc định tắt, cần cùng bằng `1`.
+Phía #229 cần các API chọn khoản, xem lại, nộp, tra biên nhận và khai báo người giữ.
+
+Courier chọn trạm, ca mở và từng khoản, nhập số khai nộp rồi xem lại chênh lệch.
+Trước khi gửi, Mobile đọc lại đúng ca, phân công, tập khoản, phiên bản và số phải nộp.
+Sau khi gửi, chỉ tra bằng lệnh và khóa gốc trong phiên. Kể cả khi đổi token,
+không gửi lại lệnh ghi. Mỗi khoản chưa đếm cho phép khai báo riêng người giữ.
+Biên nhận khai báo không thay cho kiểm đếm. Nếu `count=null`, kể cả khi đã đóng
+ca, không suy ra tiền đã được chấp nhận. Đăng xuất hoặc mất phạm vi xóa liên kết
+trong bộ nhớ. Không lưu dữ liệu nộp quỹ trên thiết bị.
+
+TypeScript, ESLint và 691/691 ca Jest đạt, gồm 15 ca mới. Kiểm tra mất phản hồi,
+401, 404, nhấn lặp, khác nguồn, sai biên nhận, thay đổi ca và số tiền.
+SHA-256 log Jest `60d50bbe5c989e282086223450fdc92e363a574fcc6a1ab98d598898d5949685`.
+Phản hồi HTTP được mô phỏng. Chưa nghiệm thu ghi qua APK và HTTPS trên lô thu COD.
+[FIN02-100](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7840562517)
+bị ngắt trước khi có bằng chứng thu và thu hồi từng quyền. Không tái sử dụng lô này.
+
 ### 7.39. Tra khoản chờ kiểm đếm sau khai báo người giữ tiền
 
 18/12 · FIN-03 · [Mobile 72c99bec4](https://github.com/phamquoainam/logistics-capstone-project/commit/72c99bec47b190030d6db180744947ee9fb4c857)
