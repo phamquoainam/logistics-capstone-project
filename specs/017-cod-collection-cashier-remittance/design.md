@@ -500,8 +500,13 @@ không tự gửi lại, đổi khóa hoặc tạo lưu trữ Mobile. Không suy
 gắn hành động, actor, Station và quyền trong callback của RemittanceWorkflow.
 Trong `People.requireDistinct`, gọi `withHolder` cho đúng cặp do Finance đọc,
 kiểm qua `pair.requireDistinct` ngay trong callback và giữ guard riêng đến commit.
-Kiểm người gốc khác nhau trên dòng đã khóa đến commit. Web tiếp tục chặn đóng
-ca có khoản chờ cho đến khi ghép được nguồn và guard này.
+Kiểm người gốc khác nhau trên dòng đã khóa đến commit. Trong TEST, bật `VITE_CASHIER_HOLDER=TEST` cùng phiếu kiểm đếm để
+thu ngân khai theo từng khoản. Không chọn sẵn người giữ. Mất phản hồi thì
+khóa thao tác ghi và chỉ tra đúng biên nhận. Khi bật cùng chức năng đóng ca,
+Web kiểm mã khoản, số phải nộp và kết luận được phép xem của từng dòng chờ.
+Finance kiểm lại cả hai khai báo và danh tính trên từng dòng đã khóa khi
+duyệt và xác nhận. Thiếu một bên thì chặn. Hai bên khai khác nhau hoặc
+cùng chưa rõ thì giữ UNKNOWN, không xác nhận nộp tiền.
 Chứng cứ người giữ khoản chờ phải được kiểm lại độc lập. Thiếu nguồn hoặc
 thu hồi quyền trước commit thì hủy giao dịch. Sau commit, `recover` chỉ tra
 đúng biên nhận và nội dung gốc theo quyền lịch sử hiện hành.
@@ -856,8 +861,8 @@ chỉ nhận POST JSON, không query, không cache dưới
 | `/receipt` | Cùng khóa và nội dung. Chỉ đọc theo quyền hiện hành, đúng Cashier, trạm và hai phiên bản liên tiếp. Cả hai thao tác cuối chỉ trả desk đã đóng. |
 
 Bản xem trước không mang quyền ghi. Từ chối khi chứng từ thay đổi dù tổng
-tiền trùng. Chưa có nguồn xác minh người giữ tiền cho khoản chờ, Web chặn
-đóng ca đó. Lỗi 400 khi sai cấu trúc, 401/403 khi phiên hoặc quyền không hợp
+tiền trùng. Nếu thiếu nguồn xác minh người giữ tiền hoặc Web không
+xác minh được chi tiết khoản chờ, chặn đóng ca đó. Lỗi 400 khi sai cấu trúc, 401/403 khi phiên hoặc quyền không hợp
 lệ, 503 khi chưa xác minh được nguồn. Nếu mất phản hồi, giữ khóa và nội dung
 trong bộ nhớ trang, chỉ tra lệnh gốc cả khi xác thực lại. Đổi người hoặc
 trạm thì không gửi khóa. Chưa hỗ trợ phục hồi khóa sau tải lại toàn trang.

@@ -3,9 +3,11 @@ import InternalShell from '../internal/InternalShell';
 import { CustomerApiError } from './client';
 import CashierJournal, { initial } from './CashierJournal';
 import CashierOpening, { type Opening } from './CashierOpening';
-import { deskKey, type JournalTotals, matchesPage, usableScope, withinDesk, scopeKey, type CashierScope, type JournalPage, type JournalQuery, type JournalRequest, type ShiftDesk } from './cashier-journal-data';
+import { financeUuid } from './finance-charges-data';
+import type { Holder } from './CashierCountSheet';
+import { deskKey, validCountTime, type JournalTotals, matchesPage, usableScope, withinDesk, scopeKey, type CashierScope, type JournalPage, type JournalQuery, type JournalRequest, type ShiftDesk } from './cashier-journal-data';
 import { countBody, countPreview, countReadback } from './cashier-count-http';
-import type { Closing } from './CashierClosing';
+import { pendingLines, type Closing } from './CashierClosing';
 import type { CountOrder } from './cashier-count-data';
 import { cashierSession } from './staff-client';
 import type { JournalTarget } from './cashier-target';
@@ -13,6 +15,11 @@ import type { JournalTarget } from './cashier-target';
 type Session = ReturnType<typeof cashierSession>;
 type Login = { email: string; password: string };
 type PendingCount = { order: CountOrder; shift: ShiftDesk; requestedAt: string };
+type PendingHolder = {
+  scope: CashierScope; key: string; requestedAt: string;
+  body: { shiftId: string; shiftVersion: number; shiftAssignmentId: string; shiftAssignmentVersion: number;
+    requestId: string; collectionId: string; holder: Holder };
+};
 type PendingOpening = { scope: CashierScope; key: string };
 type PendingClosing = { key: string; scope: CashierScope; body: { desk: ReturnType<typeof binding>; fingerprint: string; confirmed: boolean } };
 type Admission = { scope: CashierScope; expires: number; closeKey?: string } & (
@@ -69,9 +76,24 @@ function verifyOpening({ scope, key }: PendingOpening, value: unknown) {
     desk: { ...scope.desk, shift: { id: shift.id, version: shift.version + 1 } } };
 }
 
+async function holderReceipt(session: Session, command: PendingHolder, recover: boolean) {
+  const { scope, key, body, requestedAt } = command;
+  const value = await (recover ? session.holderReceipt : session.stateHolder)(key, body);
+  if (!exact(value, 'holder receiptId recordedAt') || value.holder !== body.holder
+      || typeof value.receiptId !== 'string' || !financeUuid(value.receiptId)
+      || typeof value.recordedAt !== 'string' || !validCountTime(scope.desk, requestedAt, value.recordedAt))
+    throw new CustomerApiError('RESPONSE_INVALID');
+  return { receiptId: value.receiptId, recordedAt: value.recordedAt };
+}
+
 async function open(session: Session, target: JournalTarget, credentials?: Login, unresolved?: PendingCount | null,
-    opening?: PendingOpening | null, closing?: PendingClosing | null): Promise<Admission> {
+    opening?: PendingOpening | null, closing?: PendingClosing | null, holding?: PendingHolder | null): Promise<Admission> {
   const auth = await session.start(credentials);
+  if (holding) {
+    if (auth.accountId !== holding.scope.cashierId || target.stationId !== holding.scope.desk.stationId)
+      throw new CustomerApiError('AUTHORITY_REQUIRED', 403);
+    await holderReceipt(session, holding, true);
+  }
   if (closing) {
     if (auth.accountId !== closing.scope.cashierId || target.stationId !== closing.scope.desk.stationId)
       throw new CustomerApiError('AUTHORITY_REQUIRED', 403);
@@ -137,6 +159,7 @@ export default function CashierDeskPage({ target, loginForm }: {
   const invalidate = useCallback(() => { generation.current++; }, []);
   const hidden = useRef(0);
   const pending = useRef<PendingCount | null>(null);
+  const holding = useRef<PendingHolder | null>(null);
   const opening = useRef<PendingOpening | null>(null);
   const closing = useRef<PendingClosing | null>(null);
   const boot = useRef<Promise<Admission> | null>(null);
@@ -180,7 +203,9 @@ export default function CashierDeskPage({ target, loginForm }: {
     const visibleAt = hidden.current;
     if (!credentials) setState('loading');
     try {
-      const result = await open(session, target, credentials, pending.current, opening.current, closing.current);
+      const result = await open(session, target, credentials, pending.current, opening.current, closing.current, holding.current);
+      if (id === generation.current && holding.current?.scope.cashierId === result.scope.cashierId)
+        holding.current = null;
       if (id === generation.current && opening.current?.scope.cashierId === result.scope.cashierId)
         opening.current = null;
       if (id === generation.current && pending.current?.order.desk.cashierId === result.scope.cashierId)
@@ -254,19 +279,22 @@ export default function CashierDeskPage({ target, loginForm }: {
     return {
       mode: 'ready', scope, originalKey,
       review: async () => {
-        if (!active() || pending.current || opening.current || closing.current) return 'expired';
+        if (!active() || pending.current || holding.current || opening.current || closing.current) return 'expired';
         const desk = binding(scope.desk);
         try {
           const result = await session.reviewClosing({ desk });
           if (!active()) return 'expired';
-          if (!exact(result, 'desk totals fingerprint') || !sameDesk(result.desk, scope.desk)
-              || !exact(result.totals, totalKeys) || result.totals.pending !== 0 || result.totals.pendingVnd !== 0
+          const detailed = import.meta.env.VITE_CASHIER_HOLDER === 'TEST'
+            && exact(result, 'desk totals fingerprint pending');
+          const lines = detailed ? pendingLines(result.pending) : [];
+          if (!lines || (!detailed && !exact(result, 'desk totals fingerprint')) || !sameDesk(result.desk, scope.desk)
+              || !exact(result.totals, totalKeys) || result.totals.pending !== lines.length
               || typeof result.fingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(result.fingerprint))
             return 'unavailable';
           const body = { desk, confirmed: true, fingerprint: result.fingerprint };
-          return { scope, originalKey, totals: result.totals as JournalTotals, pending: [],
+          return { scope, originalKey, totals: result.totals as JournalTotals, pending: lines,
             close: async () => {
-              if (!active() || pending.current || opening.current || closing.current) return 'expired' as const;
+              if (!active() || pending.current || holding.current || opening.current || closing.current) return 'expired' as const;
               closing.current = { key: originalKey, body, scope };
               return send('confirm', closing.current);
             } };
@@ -287,7 +315,7 @@ export default function CashierDeskPage({ target, loginForm }: {
     const active = () => id === generation.current && visibleAt === hidden.current
       && !document.hidden && Date.now() < current.expires;
     async function preview(requestId: string) {
-      if (!active() || pending.current) throw new CustomerApiError('SESSION_INVALID');
+      if (!active() || pending.current || holding.current) throw new CustomerApiError('SESSION_INVALID');
       const result = await session.preview({ requestId, shiftId: desk.shift.id, shiftVersion: desk.shift.version,
         shiftAssignmentId: desk.assignment.id, shiftAssignmentVersion: desk.assignment.version }).catch(error => {
           if (active() && error instanceof CustomerApiError && error.status === 401) setState('guest');
@@ -299,7 +327,7 @@ export default function CashierDeskPage({ target, loginForm }: {
       return countPreview(scope, requestId, result);
     }
     async function send(request: JournalRequest, order: CountOrder, recover: boolean) {
-      if (!active() || order.desk.cashierId !== scope.cashierId || order.desk.stationId !== desk.stationId)
+      if (!active() || holding.current || order.desk.cashierId !== scope.cashierId || order.desk.stationId !== desk.stationId)
         return 'expired' as const;
       if (request.requestId !== order.desk.requestId || request.courierId !== order.desk.courierId)
         return 'denied' as const;
@@ -318,7 +346,37 @@ export default function CashierDeskPage({ target, loginForm }: {
       pending.current = null;
       return verified;
     }
+    async function attest(request: JournalRequest, collectionId: string, holder: Holder, recover: boolean) {
+      if (!active() || pending.current || closing.current || opening.current) return 'expired' as const;
+      if (!recover && !holding.current) {
+        holding.current = { scope, key: crypto.randomUUID(), requestedAt: request.recordedAt, body: {
+          shiftId: desk.shift.id, shiftVersion: desk.shift.version, shiftAssignmentId: desk.assignment.id,
+          shiftAssignmentVersion: desk.assignment.version, requestId: request.requestId, collectionId, holder,
+        } };
+      } else if (!recover || !holding.current || holding.current.body.collectionId !== collectionId
+          || holding.current.body.requestId !== request.requestId || holding.current.body.holder !== holder
+          || scopeKey(holding.current.scope) !== scopeKey(scope)) return 'unknown' as const;
+      const command = holding.current;
+      try {
+        const result = await holderReceipt(session, command, recover);
+        if (!active() || command !== holding.current) return 'unknown' as const;
+        holding.current = null;
+        return result;
+      } catch (error) {
+        if (active() && error instanceof CustomerApiError) {
+          if (error.status === 401 || error.status === 403) setState(reason(error));
+          if (!recover && error.status === 409 && command === holding.current) {
+            holding.current = null;
+            return 'conflict' as const;
+          }
+        }
+        return 'unknown' as const;
+      }
+    }
     return { preview, actions: (request: JournalRequest) => ({
+      attest: import.meta.env.VITE_CASHIER_HOLDER === 'TEST'
+        ? (collectionId: string, holder: Holder, recover: boolean) => attest(request, collectionId, holder, recover)
+        : undefined,
       confirm: (order: CountOrder) => send(request, order, false),
       recover: (order: CountOrder) => send(request, order, true),
     }) };
@@ -327,7 +385,7 @@ export default function CashierDeskPage({ target, loginForm }: {
   async function logout() {
     generation.current++;
     setState('loading');
-    try { await session.logout(); pending.current = null; opening.current = null; closing.current = null; setState('guest'); }
+    try { await session.logout(); holding.current = null; pending.current = null; opening.current = null; closing.current = null; setState('guest'); }
     catch { setState('logoutUnknown'); }
   }
 

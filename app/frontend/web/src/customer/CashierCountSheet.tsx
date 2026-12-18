@@ -3,10 +3,16 @@ import { deskBinding, denominations, matchesReadback, measure, totalVnd, usableD
 import type { CashDesk, CountDraft, CountOrder, CountReadback, Observed } from './cashier-count-data';
 import './cashier-count.css';
 
+export type Holder = 'COURIER' | 'CASHIER' | 'UNKNOWN';
+const holderOptions = { COURIER: 'Người giao hàng', CASHIER: 'Thu ngân', UNKNOWN: 'Chưa xác định' } as const;
+type HolderDecision = 'unknown' | 'expired' | 'conflict' | { receiptId: string; recordedAt: string };
+type Statement = { holder: Holder; result?: HolderDecision };
+
 type Decision = CountReadback | 'denied' | 'expired' | 'unknown';
 /** The owning adapter must journal before writing and authorize both paths independently.
  * Do not open a new sheet while a previous command still needs a receipt lookup. */
 export type CashierCountActions = {
+  attest?: (collectionId: string, holder: Holder, recover: boolean) => Promise<HolderDecision>;
   confirm: (order: CountOrder) => Promise<Decision>;
   recover: (order: CountOrder) => Promise<Decision>;
 };
@@ -57,6 +63,10 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
   const summary = useRef<HTMLHeadingElement>(null);
   const problem = useId();
   const active = desk.lines[selected];
+  const [statements, setStatements] = useState<Record<string, Statement>>({});
+  const statement = statements[active.collectionId];
+  const unresolved = statement?.result === 'unknown';
+  const locked = busy || unresolved;
   const draft = drafts[active.collectionId] ?? blank;
   const results = desk.lines.map(row => measure(row, drafts[row.collectionId]));
   const current = results[selected];
@@ -82,6 +92,22 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
     requestedFocus.current = null;
   }, [selected, review]);
 
+  async function recordHolder() {
+    if (inFlight.current || !actions.attest || !statement || (statement.result && !unresolved)) return;
+    inFlight.current = true;
+    setBusy(true);
+    let result: HolderDecision;
+    try {
+      result = await actions.attest(active.collectionId, statement.holder, unresolved);
+    } catch {
+      result = 'unknown';
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+    if (result === 'expired') setRevoked('expired');
+    else setStatements({ ...statements, [active.collectionId]: { ...statement, result } });
+  }
   function edit(index: number) {
     if (original.current) return;
     if (selected === index && !review) {
@@ -141,7 +167,7 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
       <details><summary>Thông tin đối chiếu</summary>
         <dl><dt>Đề nghị</dt><dd>{desk.requestId}</dd><dt>Ca</dt><dd>{desk.shiftId} · v{desk.shiftVersion}</dd></dl>
       </details>
-      {onExit && !busy && !unknown && <button className="ap-secondary" onClick={() => {
+      {onExit && !locked && !unknown && <button className="ap-secondary" onClick={() => {
         const edited = Object.values(drafts).some(d => d.zero || Object.values(d.quantities).some(Boolean));
         if (receipt || !edited || window.confirm('Bỏ số liệu kiểm đếm chưa gửi và về danh sách?')) onExit();
       }}>Về danh sách</button>}
@@ -159,7 +185,7 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
             const count = 'observed' in row ? row.observed : undefined;
             const diff = count && (count.countedVnd !== line.dueVnd || count.countedVnd !== line.declaredVnd);
             return <tr key={line.collectionId} className={!review && selected === i ? 'cc-selected' : ''}>
-              <th scope="row">{receipt || busy || unknown ? indexLabel(i) :
+              <th scope="row">{receipt || locked || unknown ? indexLabel(i) :
                 <button type="button" aria-current={!review && selected === i ? 'true' : undefined}
                   aria-label={(review ? 'Sửa ' : 'Đếm ') + indexLabel(i)} onClick={() => edit(i)}>{indexLabel(i)}</button>}
                 <details><summary>Chứng từ</summary><span>{line.collectionId}</span>
@@ -199,19 +225,40 @@ function CountSheet({ desk, actions, onExit }: { desk: CashDesk; actions: Cashie
         <div className="cc-notes">{denominations.map(value => {
           const failed = 'error' in current && current.denomination === value;
           return <label key={value}><span>{value === 1 ? 'Lẻ (0–999 đ)' : amount(value)}</span>
-            <input value={draft.quantities[value] ?? ''} disabled={draft.zero} aria-invalid={failed}
+            <input value={draft.quantities[value] ?? ''} disabled={locked || draft.zero} aria-invalid={failed}
               aria-describedby={failed ? problem : undefined} type="text" inputMode="numeric" autoComplete="off"
               placeholder="0" onChange={e => change({ zero: false, quantities: { ...draft.quantities, [value]: e.target.value } })} />
           </label>;
         })}</div>
         <label className="cc-zero"><input type="checkbox" checked={draft.zero}
-          disabled={Object.values(draft.quantities).some(text => text !== '' && !/^0+$/.test(text))}
+          disabled={locked || Object.values(draft.quantities).some(text => text !== '' && !/^0+$/.test(text))}
           onChange={e => change({ zero: e.target.checked, quantities: {} })}/> Xác nhận thực nhận 0 đồng</label>
         <div className="cc-subtotal"><span>Thực đếm</span><output>{'observed' in current ? amount(current.observed.countedVnd) : '—'}</output></div>
         {message && <p role="alert" id={problem}>{message}</p>}
         {invalid !== -1 && 'observed' in current
-          ? <button className="ap-primary" onClick={() => edit(invalid)}>Đếm tiếp · {indexLabel(invalid)}</button>
-          : <button className="ap-primary" disabled={counted === null} onClick={reviewAll}>Kiểm tra trước khi ghi</button>}
+          ? <button className="ap-primary" disabled={locked} onClick={() => edit(invalid)}>Đếm tiếp · {indexLabel(invalid)}</button>
+          : <button className="ap-primary" disabled={locked || counted === null} onClick={reviewAll}>Kiểm tra trước khi ghi</button>}
+        {actions.attest && <details className="cc-holder">
+          <summary>Ghi người giữ tiền khi chưa đếm</summary>
+          <p>Chỉ ghi lời khai của bạn cho {indexLabel(selected)}. Thao tác này không xác nhận đã nộp đủ.</p>
+          <div role="radiogroup" aria-label="Ai đang giữ tiền?">
+            {(Object.keys(holderOptions) as Holder[]).map(holder => <label key={holder} className="cc-zero">
+              <input type="radio" name={problem} checked={statement?.holder === holder}
+                disabled={busy || !!statement?.result}
+                onChange={() => setStatements({ ...statements, [active.collectionId]: { holder } })} />
+              {holderOptions[holder]}
+            </label>)}
+          </div>
+          {statement?.result === 'conflict'
+            ? <p role="alert">Khoản thu đã thay đổi hoặc đã có lời khai. Về danh sách để kiểm tra lại.</p>
+            : typeof statement?.result === 'object'
+              ? <p role="status">Đã ghi lời khai. Mã biên nhận <strong>{statement.result.receiptId}</strong></p>
+              : <>
+                {unresolved && <p role="alert">Chưa xác minh được lời khai. Tra biên nhận trước khi tiếp tục.</p>}
+                <button className="ap-secondary" type="button" disabled={busy || !statement}
+                  onClick={() => void recordHolder()}>{unresolved ? 'Tra biên nhận lời khai' : 'Xác nhận lời khai'}</button>
+              </>}
+        </details>}
       </fieldset>}
     </div>
   </section>;

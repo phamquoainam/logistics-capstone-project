@@ -8,6 +8,19 @@ type Result = Block | 'unknown' | Readonly<{ originalKey: string; cashierId: str
 type Binding = Readonly<{ scope: CashierScope; originalKey: string }>;
 const holders = { COURIER: 'Người giao hàng', CASHIER: 'Thu ngân', UNKNOWN: 'Chưa xác định' };
 type Pending = Readonly<{ collectionId: string; holder: keyof typeof holders; dueVnd: number }>;
+export function pendingLines(value: unknown): readonly Pending[] | undefined {
+  if (!Array.isArray(value) || !value.length) return;
+  const ids = new Set<string>();
+  for (const row of value) {
+    if (!row || typeof row !== 'object' || Object.keys(row).length !== 3
+        || !financeUuid(row.collectionId) || ids.has(row.collectionId)
+        || typeof row.holder !== 'string' || !Object.hasOwn(holders, row.holder)
+        || !Number.isSafeInteger(row.dueVnd) || row.dueVnd <= 0) return;
+    ids.add(row.collectionId);
+  }
+  return value;
+}
+
 type Review = Binding & Readonly<{
   totals: JournalTotals;
   pending: readonly Pending[];
@@ -39,12 +52,7 @@ function matches(review: Review, expected: JournalTotals, command: Closing) {
       || !review.totals || typeof review.close !== 'function' || !Array.isArray(review.pending)
       || !Object.keys(expected).every(k => expected[k as keyof JournalTotals] === review.totals[k as keyof JournalTotals])
       || review.pending.length !== expected.pending) return false;
-  const ids = new Set<string>();
-  for (const row of review.pending) {
-    if (!row || !financeUuid(row.collectionId) || ids.has(row.collectionId)
-        || typeof row.holder !== 'string' || !Object.hasOwn(holders, row.holder) || !Number.isSafeInteger(row.dueVnd) || row.dueVnd <= 0) return false;
-    ids.add(row.collectionId);
-  }
+  if (review.pending.length && !pendingLines(review.pending)) return false;
   return totalVnd(review.pending.map(row => row.dueVnd)) === expected.pendingVnd;
 }
 

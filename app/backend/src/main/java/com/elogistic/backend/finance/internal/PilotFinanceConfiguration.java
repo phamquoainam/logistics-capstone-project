@@ -33,9 +33,12 @@ public class PilotFinanceConfiguration {
     @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
     @ConditionalOnProperty(name = "shipping.pilot.cashier-closing-enabled", havingValue = "true")
     com.elogistic.backend.finance.api.CashierClosings cashierClosings(DataSource source,
-            com.elogistic.backend.finance.api.RemittanceDeliveryEvidence orders, Environment env) {
+            com.elogistic.backend.finance.api.RemittanceDeliveryEvidence orders, Environment env,
+            org.springframework.beans.factory.ObjectProvider<com.elogistic.backend.finance.api.RemittanceHolders.Issuer> issuer) {
         requireCashierTest(env);
-        return new com.elogistic.backend.finance.internal.infrastructure.JdbcCashierClosings(source, orders, "TEST");
+        var holder = "true".equals(env.getProperty("shipping.pilot.remittance-holder-enabled"))
+                ? issuer.getObject() : null;
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcCashierClosings(source, orders, "TEST", holder);
     }
 
     @Bean

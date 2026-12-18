@@ -41,7 +41,9 @@ public final class CashierClosingHttp {
         this.finance = finance;
     }
 
-    record Preview(Binding desk, Totals totals, String fingerprint) {
+    record Preview(Binding desk, Totals totals, String fingerprint,
+                   @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                   java.util.List<CashierClosings.Waiting> pending) {
         @Override public String toString() { return "ClosingPreview[redacted]"; }
     }
 
@@ -65,10 +67,19 @@ public final class CashierClosingHttp {
         var preview = workflow.review(session.encodedAccess(), session.requestId(), station,
                 (actor, access) -> {
                     var result = finance.review(access, actor, before);
-                    if (!before.equals(result.desk()) || result.totals().pending() != 0
-                            || result.totals().pendingVnd() != 0 || !result.fingerprint().matches("[0-9a-f]{64}"))
+                    var seen = new java.util.HashSet<UUID>();
+                    long total = 0;
+                    for (var line : result.pending()) {
+                        if (line.collectionId() == null || line.collectionId().equals(new UUID(0,0))
+                                || !seen.add(line.collectionId()) || line.holder() == null || line.dueVnd() <= 0)
+                            throw problem(503, "SOURCE_UNAVAILABLE");
+                        total = Math.addExact(total,line.dueVnd());
+                    }
+                    if (!before.equals(result.desk()) || result.totals().pending() != seen.size()
+                            || result.totals().pendingVnd() != total || !result.fingerprint().matches("[0-9a-f]{64}"))
                         throw problem(503, "SOURCE_UNAVAILABLE");
-                    return new Preview(Binding.of(before), CashierJournalHttp.checked(result.totals()), result.fingerprint());
+                    return new Preview(Binding.of(before), CashierJournalHttp.checked(result.totals()),
+                            result.fingerprint(), result.pending());
                 });
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(preview);
     }

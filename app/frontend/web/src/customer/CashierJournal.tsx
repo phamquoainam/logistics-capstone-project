@@ -147,7 +147,7 @@ function Journal({ scope, source }: Props) {
         <h1>Đề nghị nộp COD</h1></div>
       <div>{scope.state === 'CLOSED' ? 'Ca đã đóng · Chỉ xem lịch sử' : source.readOnly && !source.reviewCount && !closeCommand ? 'Ca đang mở · Chỉ xem' : 'Ca đang mở'}<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
     </header>
-    {data && scope.state === 'OPEN' && admitted(scope, closeCommand) && (source.readOnly && data.totals.pending > 0
+    {data && scope.state === 'OPEN' && admitted(scope, closeCommand) && (source.readOnly && data.totals.pending > 0 && import.meta.env.VITE_CASHIER_HOLDER !== 'TEST'
       ? <p className="cc-warning">Còn khoản chưa kiểm đếm. Hãy kiểm tra người giữ tiền trước khi đóng ca.</p>
       : <div className="fc-actions">
       <button className="ap-secondary" type="button" onClick={() => setClosingKey(closeCommand?.originalKey)}>

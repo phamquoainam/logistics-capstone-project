@@ -12,6 +12,9 @@ import java.util.Optional;
 import com.elogistic.backend.finance.api.CashierShiftAccess;
 import com.elogistic.backend.finance.api.CashierShiftAccess.Action;
 import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.RemittanceHolders;
+import com.elogistic.backend.finance.api.RemittanceHolders.Holder;
+import com.elogistic.backend.finance.api.RemittanceHolders.Statement;
 import com.elogistic.backend.finance.internal.domain.CashierShift.State;
 import com.elogistic.backend.finance.internal.domain.CashierShift;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.NoteCount;
@@ -440,6 +443,44 @@ public final class ShiftLifecyclePostgresCases {
         var page = tx.execute(s -> directory.list(managerAccess(source, site), site, Optional.empty()));
         assertFalse(page.rows().stream().filter(r -> r.shift().equals(current.shift()))
                 .findFirst().orElseThrow().replaceable());
+        var pendingDesk = new CashierRemittanceReads.Desk(site,current.shift(),current.assignment(),
+                current.start(),current.end());
+        RemittanceHolders.People people = (resource,station,submitter,assigned) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            assertEquals(site,station);
+            assertEquals(courier,submitter);
+            assertEquals(cashier,assigned);
+        };
+        var holderClose = new JdbcRemittanceClosures(source,"TEST",shifts.openings(),(action,user,station,grants)->{
+            assertEquals(RemittanceAccess.Action.CLOSE,action);
+            assertEquals(cashier,user);
+            assertEquals(site,station);
+            assertSame(access,grants);
+            return people;
+        });
+        var holder = new Statement(current.shift(),current.assignment(),request,collection,Holder.COURIER);
+        var mobile = JdbcRemittanceHolders.courier(source);
+        var web = JdbcRemittanceHolders.cashier(source);
+        var originalKey = randomUUID();
+        var proof = tx.execute(s -> mobile.declare(access,people,courier,site,originalKey,holder));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->
+                holderClose.reviewPosted(access,receipt,cashier,pendingDesk)));
+        var cashierProof = tx.execute(s->web.declare(access,people,cashier,site,randomUUID(),holder));
+        var waiting = tx.execute(s -> holderClose.reviewPosted(access,receipt,cashier,pendingDesk));
+        assertEquals(1,waiting.pending().size());
+        assertEquals(Holder.COURIER,waiting.pending().getFirst().holder());
+        assertEquals(125000L,waiting.totals().pendingVnd());
+        assertEquals(0,waiting.totals().acceptedVnd());
+        tx.executeWithoutResult(s -> {
+            holderClose.confirmReviewed(access,receipt,cashier,pendingDesk,randomUUID(),waiting.fingerprint());
+            assertEquals(cashierProof.receiptId(),jdbc.queryForObject("""
+                    SELECT holder_proof_id FROM finance.cod_shift_close_item
+                    WHERE request_id=? AND collection_id=? AND holder='COURIER' AND count_receipt_id IS NULL
+                    """,UUID.class,request,collection));
+            s.setRollbackOnly();
+        });
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM finance.cod_shift_close_item WHERE request_id=?",
+                Integer.class,request));
         var counts = List.of(new Observed(collection, 125000, List.of(
                 new NoteCount(100000, 1), new NoteCount(20000, 1), new NoteCount(5000, 1))));
         var key = randomUUID();
@@ -483,6 +524,8 @@ public final class ShiftLifecyclePostgresCases {
         var review = tx.execute(s -> closure.reviewBinding(closure.review(access, receipt, cashier, target,
                 null, Map.of(), Map.of())));
         assertEquals(125000, review.totals().acceptedVnd());
+        assertThrows(IllegalStateException.class,()->tx.execute(s ->
+                holderClose.confirmReviewed(access,receipt,cashier,pendingDesk,randomUUID(),waiting.fingerprint())));
         var fingerprint = review.fingerprint();
         var mismatch = "x" + fingerprint.substring(1);
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
@@ -523,6 +566,7 @@ public final class ShiftLifecyclePostgresCases {
         assertEquals(new CashierRemittanceReads.Totals(1, 0, 0, 125000, 125000, 0, 125000, 125000, 0, 0),
                 result.totals());
         assertEquals(count, result.requests().getFirst().count().orElseThrow().receiptId());
+        assertEquals(proof,tx.execute(s -> mobile.receipt(access,people,courier,site,originalKey,holder)));
         assertThrows(IllegalStateException.class, () -> read.execute(s -> historical.history(reader, manager, desk,
                 Optional.empty(), CashierRemittanceReads.Filter.ALL, Optional.empty(), 10)));
     }

@@ -12,12 +12,14 @@ const assets = new Map<string, { body: string | Buffer; contentType: string }>()
 const countAssets: typeof assets = new Map();
 const openingAssets: typeof assets = new Map();
 const closingAssets: typeof assets = new Map();
+const holderAssets: typeof assets = new Map();
 async function compile(assets: Map<string, { body: string | Buffer; contentType: string }>, count: boolean, opening = false) {
   const result = await build({
     configFile: false, root: process.cwd(), logLevel: 'error', plugins: [react()],
     define: {
       'import.meta.env.VITE_CASHIER_ASSIGNMENT': JSON.stringify(assets === closingAssets ? 'TEST' : ''),
-      'import.meta.env.VITE_CASHIER_CLOSING': JSON.stringify(assets === closingAssets ? 'TEST' : ''),
+      'import.meta.env.VITE_CASHIER_CLOSING': JSON.stringify(assets === closingAssets || assets === holderAssets ? 'TEST' : ''),
+      'import.meta.env.VITE_CASHIER_HOLDER': JSON.stringify(assets === holderAssets ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_OPENING': JSON.stringify(opening ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_COUNT': JSON.stringify(count ? 'TEST' : ''),
       'import.meta.env.VITE_PORTAL_MODE': JSON.stringify('customer'),
@@ -42,6 +44,7 @@ test.beforeAll(async () => {
   await compile(countAssets, true);
   await compile(openingAssets, true, true);
   await compile(closingAssets, false);
+  await compile(holderAssets, true);
 });
 
 test('Cashier chỉ đọc đúng trạm, bỏ sổ khi đổi ca hoặc mất quyền', async ({ page }) => {
@@ -129,7 +132,9 @@ test('Đếm theo phiếu đã xác minh và tra lệnh gốc sau khi mất ph�
 test('Kiểm lại thời điểm đếm khi quay về sổ sau gián đoạn', ({ page }) => recoverCount(page, 'hidden'));
 test('Đổi thu ngân không được tra phiếu đếm đang chờ', ({ page }) => recoverCount(page, 'switched'));
 
-async function recoverCount(page: Page, mode: 'lost' | 'hidden' | 'switched') {
+test('Thu ngân chỉ tra lời khai gốc sau mất phản hồi và từ chối biên nhận sai', ({ page }) => recoverCount(page, 'attest'));
+
+async function recoverCount(page: Page, mode: 'attest' | 'lost' | 'hidden' | 'switched') {
   const time = Date.now(), csrf = 'synthetic-cashier-challenge';
   const shift = { id: id(2), version: 3 }, assignment = { id: id(3), version: 1 };
   const desk = { shift, assignment, start: new Date(time - 3600000).toISOString(), end: new Date(time + 3600000).toISOString() };
@@ -147,7 +152,7 @@ async function recoverCount(page: Page, mode: 'lost' | 'hidden' | 'switched') {
   await page.route(origin + '/**', async route => {
     const req = route.request(), url = new URL(req.url()), api = url.pathname;
     if (!api.startsWith('/api/')) {
-      const asset = countAssets.get(api === '/finance/cashier' ? '/index.html' : api);
+      const asset = (mode === 'attest' ? holderAssets : countAssets).get(api === '/finance/cashier' ? '/index.html' : api);
       return asset ? route.fulfill(asset) : route.abort();
     }
     const json = (payload: unknown) => route.fulfill({ contentType: 'application/json',
@@ -174,6 +179,24 @@ async function recoverCount(page: Page, mode: 'lost' | 'hidden' | 'switched') {
       return json({ requestId: row.requestId, courierId: row.courierId, policyVersion: 'SIMULATED_VND_1',
         original: { shift, shiftAssignment: assignment, items } });
     }
+    if (mode === 'attest') {
+      const holder = path.replace(/journal$/, 'holder');
+      if (api === holder) {
+        writes++;
+        key = req.headers()['idempotency-key'];
+        expect(key).toMatch(/^[a-f0-9-]{36}$/);
+        sent = req.postData()!;
+        expect(req.postDataJSON()).toEqual({ shiftId: id(2), shiftVersion: 3, shiftAssignmentId: id(3),
+          shiftAssignmentVersion: 1, requestId: id(4), collectionId: id(7), holder: 'CASHIER' });
+        return route.abort();
+      }
+      expect(api).toBe(holder + '/receipt');
+      expect(req.headers()['idempotency-key']).toBe(key);
+      expect(req.postData()).toBe(sent);
+      lookups++;
+      return json({ receiptId: id(8), holder: lookups === 1 ? 'COURIER' : 'CASHIER',
+        recordedAt: lookups === 2 ? desk.end : requested, ...(lookups === 3 ? { actorId: id(5) } : {}) });
+    }
     if (api === prefix + 'confirm') {
       writes++;
       key = req.headers()['idempotency-key'];
@@ -195,6 +218,29 @@ async function recoverCount(page: Page, mode: 'lost' | 'hidden' | 'switched') {
   });
   await page.goto(origin + '/finance/cashier');
   await page.getByRole('button', { name: 'Xem phiếu đếm' }).click();
+  if (mode === 'attest') {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByText('Ghi người giữ tiền khi chưa đếm').click();
+    const submit = page.getByRole('button', { name: 'Xác nhận lời khai' });
+    await expect(submit).toBeDisabled();
+    await page.getByRole('radio', { name: 'Thu ngân' }).check();
+    await submit.click();
+    const recover = page.getByRole('button', { name: 'Tra biên nhận lời khai' });
+    const review = page.getByRole('button', { name: 'Kiểm tra trước khi ghi' });
+    for (let i = 1; i <= 4; i++) {
+      await expect(recover).toBeEnabled();
+      await expect(review).toBeDisabled();
+      await expect(page.getByRole('radio', { name: 'Thu ngân' })).toBeDisabled();
+      await recover.click();
+      await expect.poll(() => lookups).toBe(i);
+    }
+    await expect(page.getByText('Đã ghi lời khai.', { exact: false })).toContainText(id(8));
+    await expect(review).toBeEnabled();
+    expect(writes).toBe(1);
+    await expect(page.locator('body')).not.toContainText(key);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    return;
+  }
   await page.getByLabel(/^50[.,]000/).fill('1');
   await page.getByRole('button', { name: 'Kiểm tra trước khi ghi' }).click();
   await page.getByRole('button', { name: 'Xác nhận số thực đếm' }).click();
@@ -336,7 +382,7 @@ for (const failure of ['lost', 'expired', 'stale', 'closed', 'revoked', 'hidden'
   });
 }
 
-for (const mode of ['lost', 'changed', 'hidden', 'pending', 'denied', 'wrong-actor', 'wrong-receipt']) {
+for (const mode of ['lost', 'changed', 'hidden', 'pending', 'holder', 'missing-holder', 'holder-leak', 'denied', 'wrong-actor', 'wrong-receipt']) {
   test('Đóng ca theo toàn sổ và tra chứng từ gốc · ' + mode, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const time = Date.now();
@@ -344,7 +390,8 @@ for (const mode of ['lost', 'changed', 'hidden', 'pending', 'denied', 'wrong-act
       start: new Date(time - 3600000).toISOString(), end: new Date(time + 3600000).toISOString() };
     const closed = { ...desk, shift: { id: id(2), version: 3 } };
     const fingerprint = 'b'.repeat(64);
-    const waiting = mode === 'pending';
+    const detailed = mode.includes('holder');
+    const waiting = mode === 'pending' || detailed;
     const count = { receiptId: id(9), recordedAt: new Date(time - 60000).toISOString(), countedVnd: 90000,
       acceptedVnd: 90000, outstandingVnd: 10000, excessVnd: 0, discrepancies: 1 };
     const row = { requestId: id(4), courierId: id(5), collections: 1, recordedAt: new Date(time - 180000).toISOString(),
@@ -359,7 +406,7 @@ for (const mode of ['lost', 'changed', 'hidden', 'pending', 'denied', 'wrong-act
       const url = new URL(request.url());
       const api = url.pathname;
       if (!api.startsWith('/api/')) {
-        const asset = closingAssets.get(api === '/finance/cashier' ? '/index.html' : api);
+        const asset = (detailed ? holderAssets : closingAssets).get(api === '/finance/cashier' ? '/index.html' : api);
         return asset ? route.fulfill(asset) : route.abort();
       }
       const json = (data: unknown, status = 200) => route.fulfill({ contentType: 'application/json', status,
@@ -378,6 +425,10 @@ for (const mode of ['lost', 'changed', 'hidden', 'pending', 'denied', 'wrong-act
         expect(request.postDataJSON()).toEqual({ desk });
         expect(k).toBeUndefined();
         if (mode === 'denied') return json({ code: 'AUTHORITY_REQUIRED' }, 403);
+        if (mode === 'holder' || mode === 'holder-leak') return json({ desk, totals, fingerprint, pending: [
+          { collectionId: id(7), holder: 'UNKNOWN', dueVnd: 100000,
+            ...(mode === 'holder-leak' ? { actor: id(8) } : {}) },
+        ] });
         return json({ desk, totals: mode === 'changed' ? { ...totals, dueVnd: 200000 } : totals, fingerprint });
       }
       if (api === prefix + 'confirm') {
@@ -395,14 +446,15 @@ for (const mode of ['lost', 'changed', 'hidden', 'pending', 'denied', 'wrong-act
     });
     await page.goto(origin + '/finance/cashier');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
-    if (waiting) {
+    if (waiting && !detailed) {
       await expect(page.getByText(/Còn khoản chưa kiểm đếm/)).toBeVisible();
       await expect(button('Xem trước khi đóng ca')).toHaveCount(0);
       expect([reads, writes]).toEqual([0, 0]);
       return;
     }
     await button('Xem trước khi đóng ca').click();
-    if (mode === 'changed' || mode === 'denied') {
+    if (mode === 'holder') await expect(page.getByText('Chưa xác định', { exact: true })).toBeVisible();
+    if (mode === 'changed' || mode === 'denied' || mode === 'missing-holder' || mode === 'holder-leak') {
       await expect(page.getByRole('alert')).toBeVisible();
       await expect(button('Xác nhận đóng ca')).toHaveCount(0);
       expect(writes).toBe(0);

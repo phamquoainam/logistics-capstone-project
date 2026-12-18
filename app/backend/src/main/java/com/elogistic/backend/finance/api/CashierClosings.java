@@ -6,7 +6,15 @@ import java.util.UUID;
 
 /** An authenticated Finance session supplies the actor. No client totals or holder assertions. */
 public interface CashierClosings {
-    record Review(Desk desk, Totals totals, String fingerprint) {
+    record Waiting(UUID collectionId, RemittanceHolders.Holder holder, long dueVnd) {
+        @Override public String toString() { return "PendingLine[redacted]"; }
+    }
+
+    record Review(Desk desk, Totals totals, String fingerprint, java.util.List<Waiting> pending) {
+        public Review { pending = java.util.List.copyOf(pending); }
+        public Review(Desk desk, Totals totals, String fingerprint) {
+            this(desk, totals, fingerprint, java.util.List.of());
+        }
         @Override public String toString() { return "ClosingReview[redacted]"; }
     }
 

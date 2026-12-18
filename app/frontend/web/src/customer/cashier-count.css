@@ -99,6 +99,7 @@
 .cc-desk :focus-visible { outline: 3px solid var(--iw-navy); outline-offset: 3px; }
 .cc-zero { min-height: 44px; cursor: pointer; }
 .cc-zero input { width: 18px; height: 18px; margin: 0; accent-color: var(--iw-navy); }
+.cc-holder { margin-top: 16px; padding-top: 10px; border-top: 1px solid #dce4ef; overflow-wrap: anywhere; }
 .cc-subtotal { margin: 8px 0; border-top: 1px solid #dce4ef; padding-top: 10px; }
 .cc-subtotal output { font-size: 1.25rem; font-weight: 700; }
 .cc-desk fieldset button, .cc-controls { margin-top: 12px; }
