@@ -51,8 +51,16 @@ Với mỗi kiện, giữ riêng `delivery_pod_evidence.accepted_at` và `create
 Tính theo kiện cuối cùng đã giao và mốc ghi cuối cùng của toàn bộ tập kiện.
 Chứng từ tới đúng cutoff chuyển sang kỳ sau. Thiếu nguồn, lệch tập kiện, sai
 chứng từ hoặc thay đổi trong khi đọc phải chặn. Orders tự kiểm lại trước commit.
-Chỉ ghép trong TEST có V74/V91. Không tự đăng ký bean. Kiểm soát tranh chấp,
-giữ tiền và việc xác minh khoản chưa thu vẫn cần nguồn riêng. Không tự gán CLEAR.
+Chỉ ghép trong TEST có V74/V91. Không tự đăng ký bean. Kiểm soát tranh chấp và giữ tiền vẫn cần nguồn riêng. Không tự gán CLEAR.
+
+Với khoản chưa thu, Finance đối chiếu nghĩa vụ V91 và khóa Booking gốc trong
+giao dịch R24. `ReconciliationDeliveryBridge.pending` ghép `JdbcPendingCodDeliveries`
+để so tập kiện từ Booking và biên nhận Organization. Khóa chia sẻ theo thứ tự
+ID kiện của V71 trước khi đọc lại. Từng kiện phải có đúng revision 1 NONE còn
+hiệu lực thuộc nguồn hiện hành, cùng vận đơn và khóa Booking. Khi có chứng từ
+giao, POD, nhóm giao COD mâu thuẫn hoặc nguồn không đầy đủ thì dừng. Kiểm lại
+nguồn của Orders trước commit. Finance vẫn phải kiểm soát kỳ, khóa nghĩa vụ,
+quyền và chứng từ độc lập trước bất kỳ thao tác ghi nào.
 
 ### Kiểm tra lưu trữ và khóa kỳ trong TEST
 

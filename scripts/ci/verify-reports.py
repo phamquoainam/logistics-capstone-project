@@ -938,6 +938,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'followsOnlyOneRequestAtCutoffAcrossShifts',
     'midnightHandoverDoesNotReplaceTheOriginalPendingClaim',
     'rejectsUnscopedStaleAndClosedPeriodReads',
+    'requiresOrdersProofBeforeReportingAnUncollectedShipment',
     'comparesEveryReceiptMemberAndExpiresTheDeliveryCallback',
     'excludesTheWholeReceiptWhenOnePodOrDeliveryIsRecordedAtCutoff',
     'stopsOnIncompleteOrSubstitutedReceiptsAndUnverifiedSources',
@@ -2019,6 +2020,8 @@ REQUIRED.update(STATION_RELEASE_ADAPTER_REQUIRED)
 
 # Bounded Delivery/POD source/test read projection; fixtures are not genuine completion acceptance.
 REQUIRED[BASE + 'orders.internal.infrastructure.CodReconciliationDeliveryReadsTests'] = [
+    'requiresExplicitNoneForEveryParcelOfTheOriginalBooking',
+    'rejectsALaterDeliveryOrAConflictingGroupBeforeCommit',
     'retainsSeparatePodAndTerminalRecordingTimesOnTheOriginalResource',
     'rejectsIncompleteDuplicateSwappedAndForeignReceiptMembers',
     'refusesWrongScopeStaleAssignmentOrMissingProof',

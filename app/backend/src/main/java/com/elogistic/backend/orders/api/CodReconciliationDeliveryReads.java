@@ -52,6 +52,14 @@ public interface CodReconciliationDeliveryReads {
     /** Returns the complete booked set or throws Unavailable. Missing evidence never proves absence. */
     List<Timing> requireCollected(Access access);
 
+    record Pending(UUID organization, UUID shipment, UUID obligation, UUID quote, UUID bookingKey) {
+        public Pending { check(organization); check(shipment); check(obligation); check(quote); check(bookingKey); }
+        @Override public String toString() { return "CodPending[redacted]"; }
+    }
+
+    interface PendingAccess { Pending requireCurrent(Object resource); }
+    interface PendingReads { List<UUID> requirePending(PendingAccess access); }
+
     private static void check(UUID id) {
         if (id == null || id.equals(new UUID(0,0))) throw new Unavailable();
     }

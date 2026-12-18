@@ -20,6 +20,12 @@ public interface ReconciliationDeliveryEvidence {
         @Override public String toString() { return "DeliveryTime[redacted]"; }
     }
 
+    record Pending(UUID organization, UUID shipment, UUID obligation, UUID quote, UUID bookingKey) {
+        @Override public String toString() { return "PendingObligation[redacted]"; }
+    }
+    interface PendingAccess { Pending requireCurrent(Object resource); }
+    interface PendingReads { List<UUID> requirePending(PendingAccess access); }
+
     interface Access { Receipt requireCurrent(Object resource); }
 
     List<Time> verify(Access access);

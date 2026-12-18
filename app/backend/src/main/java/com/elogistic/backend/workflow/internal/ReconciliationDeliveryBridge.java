@@ -13,6 +13,15 @@ final class ReconciliationDeliveryBridge implements ReconciliationDeliveryEviden
         this.orders = Objects.requireNonNull(orders);
     }
 
+    static PendingReads pending(CodReconciliationDeliveryReads.PendingReads source) {
+        Objects.requireNonNull(source);
+        return access -> source.requirePending(resource -> {
+            var due = access.requireCurrent(resource);
+            return new CodReconciliationDeliveryReads.Pending(due.organization(),due.shipment(),
+                    due.obligation(),due.quote(),due.bookingKey());
+        });
+    }
+
     @Override public List<Time> verify(Access access) {
         var facts = orders.requireCollected(resource -> {
             var receipt = access.requireCurrent(resource);

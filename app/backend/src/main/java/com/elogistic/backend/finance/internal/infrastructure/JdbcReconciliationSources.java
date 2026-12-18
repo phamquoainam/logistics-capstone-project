@@ -27,20 +27,22 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
     record Control(Restriction restriction, EvidenceTime observed) {}
     interface Controls {
         Control requireCurrent(Object resource, CodReconciliationDay day, Obligation obligation);
-        Checks requireUncollected(Object resource, CodReconciliationDay day, Obligation obligation);
     }
 
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final ReconciliationDeliveryEvidence deliveries;
     private final Controls controls;
+    private final ReconciliationDeliveryEvidence.PendingReads pendingReads;
 
-    JdbcReconciliationSources(DataSource source, ReconciliationDeliveryEvidence deliveries, Controls controls) {
+    JdbcReconciliationSources(DataSource source, ReconciliationDeliveryEvidence deliveries,
+                              ReconciliationDeliveryEvidence.PendingReads pendingReads, Controls controls) {
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
         jdbc.setQueryTimeout(5);
         this.deliveries = Objects.requireNonNull(deliveries);
         this.controls = Objects.requireNonNull(controls);
+        this.pendingReads = Objects.requireNonNull(pendingReads);
     }
 
     @Override public List<Checks> verify(JdbcReconciliationJournal.Scope scope, CodReconciliationDay day,
@@ -55,10 +57,7 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
             var item = pending.remove(due.id());
             if (item == null || !scope.assignment().organizationId().equals(due.organization())) throw new Unavailable();
             if (item.isEmpty()) {
-                var proof = controls.requireUncollected(scope.resource(), day, due);
-                if (proof == null || !proof.obligation().equals(due) || proof.delivered().isPresent()
-                        || !proof.pods().isEmpty()) throw new Unavailable();
-                result.add(proof);
+                result.add(pending(scope,day,due));
             } else {
                 result.add(collected(scope, day, due, item.orElseThrow()));
             }
@@ -67,29 +66,71 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
         return List.copyOf(result);
     }
 
+    private ReconciliationDeliveryEvidence.Pending uncollected(Obligation due) {
+        var rows = jdbc.query("""
+            SELECT o.quote_id,o.booking_operation_key FROM finance.cod_obligation o
+            WHERE o.id=? AND o.shipment_id=? AND o.organization_id=? AND o.revision=1
+              AND o.environment='TEST' AND o.currency='VND' AND o.policy_version='BUSINESS_COD_CASH_V1'
+              AND o.amount_vnd=? AND NOT EXISTS (SELECT 1 FROM finance.cod_collection c WHERE c.obligation_id=o.id)
+            """, (r,n) -> new ReconciliationDeliveryEvidence.Pending(due.organization(),due.shipment(),due.id(),
+                    r.getObject(1,UUID.class),r.getObject(2,UUID.class)),
+                due.id(),due.shipment(),due.organization(),due.expectedVnd());
+        if (rows.size()!=1 || rows.getFirst().quote()==null || rows.getFirst().bookingKey()==null)
+            throw new Unavailable();
+        return rows.getFirst();
+    }
+
+    private Checks pending(JdbcReconciliationJournal.Scope scope, CodReconciliationDay day, Obligation due) {
+        if (TransactionSynchronizationManager.getResource(source) != scope.resource()) throw new Unavailable();
+        var binding = uncollected(due);
+        var access = new Admission(scope);
+        List<UUID> parcels;
+        try {
+            parcels = List.copyOf(pendingReads.requirePending(resource -> {
+                access.check(resource);
+                return binding;
+            }));
+        } finally {
+            access.open = false;
+        }
+        var members = java.util.Set.copyOf(parcels);
+        if (!access.verified || members.isEmpty() || members.size()!=parcels.size()
+                || !binding.equals(uncollected(due))) throw new Unavailable();
+        var control = controls.requireCurrent(scope.resource(),day,due);
+        if (control == null) throw new Unavailable();
+        return new Checks(due,members,java.util.Map.of(),Optional.empty(),control.restriction(),control.observed());
+    }
+
+    private final class Admission {
+        private final Thread thread = Thread.currentThread();
+        private final JdbcReconciliationJournal.Scope scope;
+        private boolean open = true;
+        private boolean verified;
+
+        Admission(JdbcReconciliationJournal.Scope scope) { this.scope = scope; }
+
+        void check(Object resource) {
+            if (thread != Thread.currentThread() || !open || resource != scope.resource()
+                    || TransactionSynchronizationManager.getResource(source) != resource
+                    || !scope.assignment().equals(scope.access().requireCurrent(resource,scope.assignment().organizationId())))
+                throw new SecurityException();
+            verified = true;
+        }
+    }
+
     private Checks collected(JdbcReconciliationJournal.Scope scope, CodReconciliationDay day,
                              Obligation due, Collection cash) {
         if (!cash.organization().equals(due.organization()) || !cash.shipment().equals(due.shipment())
                 || !cash.obligation().equals(due.id()) || cash.receivedVnd() != due.expectedVnd()
                 || TransactionSynchronizationManager.getResource(source) != scope.resource()) throw new Unavailable();
         var receipt = load(cash);
-        var thread = Thread.currentThread();
-        class Admission implements ReconciliationDeliveryEvidence.Access {
-            boolean open = true;
-            boolean verified;
-            public Receipt requireCurrent(Object resource) {
-                if (thread != Thread.currentThread() || !open || resource != scope.resource()
-                        || TransactionSynchronizationManager.getResource(source) != resource
-                        || !scope.assignment().equals(scope.access().requireCurrent(resource, due.organization())))
-                    throw new SecurityException();
-                verified = true;
-                return receipt;
-            }
-        }
-        var access = new Admission();
+        var access = new Admission(scope);
         List<ReconciliationDeliveryEvidence.Time> times;
         try {
-            times = List.copyOf(deliveries.verify(access));
+            times = List.copyOf(deliveries.verify(resource -> {
+                access.check(resource);
+                return receipt;
+            }));
         } finally {
             access.open = false;
         }

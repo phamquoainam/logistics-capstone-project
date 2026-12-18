@@ -3,6 +3,7 @@ package com.elogistic.backend.orders.internal.infrastructure;
 import com.elogistic.backend.orders.api.CodReconciliationDeliveryReads.Collection;
 import com.elogistic.backend.orders.api.CodReconciliationDeliveryReads.Item;
 import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable;
+import com.elogistic.backend.orders.api.CodReconciliationDeliveryReads.Pending;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -68,6 +69,49 @@ class CodReconciliationDeliveryReadsTests {
     private Collection collection(Item... items) {
         return new Collection(organization, shipment, obligation, receipt, group, courier,
                 midnight.minusNanos(1000), List.of(items));
+    }
+
+    private final UUID quote = UUID.randomUUID(), operation = UUID.randomUUID();
+    private JdbcPendingCodDeliveries pending() {
+        // Separate H2 fixture state, before any physical delivery or receipt.
+        for (String name : List.of("delivery_attempt","delivery_pod_evidence","delivery_pod_reservation",
+                "cod_delivery_attempt","terminal_delivery_revision")) sql.execute("DELETE FROM orders." + name);
+        sql.execute("ALTER TABLE orders.pilot_shipment ADD quote_id UUID");
+        sql.update("UPDATE orders.pilot_shipment SET quote_id=?",quote);
+        sql.execute("CREATE TABLE orders.organization_booking_receipt(target_id UUID,quote_id UUID,operation_key UUID)");
+        sql.update("INSERT INTO orders.organization_booking_receipt VALUES(?,?,?)",shipment,quote,operation);
+        for (var item : List.of(first,second))
+            sql.update("""
+                INSERT INTO orders.terminal_delivery_revision
+                    (parcel_id,shipment_id,revision,source_reference,booking_operation_key,observation,created_at)
+                VALUES (?,?,1,?,?,'NONE',?)
+                """,item.parcel(),shipment,fixture.catalog,operation,Timestamp.from(midnight.minusSeconds(60)));
+        return new JdbcPendingCodDeliveries(fixture.ds, () -> true);
+    }
+
+    private Pending due() { return new Pending(organization,shipment,obligation,quote,operation); }
+
+    @Test void requiresExplicitNoneForEveryParcelOfTheOriginalBooking() {
+        var source = pending();
+        var rows = fixture.tx.execute(status -> source.requirePending(holder -> {
+            assertSame(TransactionSynchronizationManager.getResource(fixture.ds),holder);
+            return due();
+        }));
+        assertEquals(java.util.Set.of(first.parcel(),second.parcel()),java.util.Set.copyOf(rows));
+        assertThrows(Unavailable.class, () -> fixture.tx.execute(status ->
+                source.requirePending(holder -> new Pending(organization,shipment,obligation,quote,UUID.randomUUID()))));
+        sql.update("DELETE FROM orders.terminal_delivery_revision WHERE parcel_id=?",second.parcel());
+        assertThrows(Unavailable.class, () -> fixture.tx.execute(status -> source.requirePending(holder -> due())));
+    }
+
+    @Test void rejectsALaterDeliveryOrAConflictingGroupBeforeCommit() {
+        var source = pending();
+        assertThrows(Unavailable.class, () -> fixture.tx.executeWithoutResult(status -> {
+            assertEquals(2,source.requirePending(holder -> due()).size());
+            sql.update("INSERT INTO orders.terminal_delivery_revision(parcel_id,revision) VALUES (?,2)",first.parcel());
+        }));
+        sql.update("INSERT INTO orders.cod_delivery_attempt(shipment_id,obligation_id) VALUES (?,?)",shipment,obligation);
+        assertThrows(Unavailable.class, () -> fixture.tx.execute(status -> source.requirePending(holder -> due())));
     }
 
     private void rejects(Collection binding) {
