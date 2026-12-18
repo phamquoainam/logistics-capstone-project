@@ -23,4 +23,5 @@ public interface CounterStationInputs {
 
     Fingerprint fingerprint(Selection selected);
     void verify(Selection selected, Fingerprint locked);
+    com.elogistic.backend.pricing.api.CounterQuotes.Input forPricing(Selection selected, Fingerprint locked);
 }

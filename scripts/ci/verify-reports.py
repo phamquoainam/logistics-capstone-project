@@ -616,6 +616,8 @@ REQUIRED[BASE + 'workflow.internal.CounterStationInputTests'] = [
     'normalizedContactAndRotatedKeyPreserveTheOriginalProof',
     'bindsRevisionOperatorStationRouteAndService',
     'bindsExplicitNullsContactsAndOrderedParcelDetails',
+    'onlyVerifiedStandardGoodsProjectToAnonymousPricingFacts',
+    'noCounterReadsOrQuotesOutsideTheirOriginalTestTransaction',
     'rejectsPartnerCodMissingProofAndInvalidInputs',
 ]
 REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
@@ -829,6 +831,7 @@ BASELINE_PG_INSERTIONS = [
     ('adminNotificationsCurrentEventReplayReassignmentAndReadPurity', [
         'biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners',
         'nwsV44DedicatedOperationsSchemaAndAudience',
+        'stationCounterOrdersRequiresCurrentVerifiedRevision',
         'nwsOperationsInvitationAndAudienceIsolation',
         'nwsNetworkOperatorReceiptAndRuntimeAclAreBound',
         'nwsOperationsOutboxFailureRetryAndCancellationArePurposeBound',

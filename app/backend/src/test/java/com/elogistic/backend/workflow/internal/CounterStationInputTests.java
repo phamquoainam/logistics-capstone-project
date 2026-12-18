@@ -88,6 +88,41 @@ class CounterStationInputTests {
             assertThrows(IllegalStateException.class, () -> signer.verify(selection(scope, route, other), proof));
     }
 
+    @Test void onlyVerifiedStandardGoodsProjectToAnonymousPricingFacts() {
+        var proof = signer.fingerprint(selected);
+        var authorized = signer.forPricing(selected, proof);
+        assertEquals(site.id(), authorized.station());
+        assertEquals(site.version(), authorized.stationVersion());
+        assertEquals(tx.id(), authorized.transaction());
+        assertEquals(tx.version(), authorized.version());
+        assertEquals(scope.operator(), authorized.operator());
+        assertEquals(route, authorized.route());
+        assertEquals(2, authorized.parcels().size());
+        assertEquals(501, authorized.parcels().getFirst().weightGrams());
+        assertEquals(502, authorized.parcels().getLast().weightGrams());
+        authorized.inputMac()[0] ^= 1;
+        assertArrayEquals(proof.digest(), authorized.inputMac());
+        assertEquals("CounterQuoteInput[redacted]", authorized.toString());
+        var changed = selection(scope, route, new Input(null,null,receiver,sender,parcels));
+        assertThrows(IllegalStateException.class, () -> signer.forPricing(changed, proof));
+        var unsupported = new Selection(scope,route,"OTHER",true,true,input);
+        assertThrows(IllegalArgumentException.class, () -> signer.forPricing(unsupported,signer.fingerprint(unsupported)));
+    }
+
+    @Test void noCounterReadsOrQuotesOutsideTheirOriginalTestTransaction() {
+        var source = new DriverManagerDataSource();
+        var keys = Map.of("quote", first);
+        assertThrows(com.elogistic.backend.pricing.api.PilotQuoteFailure.class,
+                () -> new com.elogistic.backend.pricing.internal.infrastructure.JdbcCounterQuotes(
+                        source, "PRODUCTION", keys, "quote"));
+        var quotes = new com.elogistic.backend.pricing.internal.infrastructure.JdbcCounterQuotes(
+                source, "TEST", keys, "quote");
+        var key = UUID.randomUUID();
+        assertThrows(IllegalStateException.class, () -> quotes.issue(r -> fail(),key));
+        assertThrows(IllegalStateException.class, () -> quotes.recover(r -> fail(),key));
+        assertThrows(IllegalStateException.class, () -> quotes.consume(r -> fail(),key,UUID.randomUUID()));
+    }
+
     @Test void rejectsPartnerCodMissingProofAndInvalidInputs() {
         var partner = new Scope(tx, new Partner(site, UUID.randomUUID(), tx, site), scope.operator());
         for (var invalid : List.of(selection(partner, route, input),
