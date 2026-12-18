@@ -326,7 +326,16 @@ final class NetworkRegistryPostgresCases {
                     organization=UUID.randomUUID();UUID customer=jdbc.queryForObject("SELECT account_id FROM identity.customer_identifier WHERE exact_email='customer@example.invalid' AND status='ACTIVE'",UUID.class);
                     database.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+organization+"','Owned Business physical composition','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.label.read'],'Synthetic Business physical composition'); SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+organization+"','ACTIVATE',0,'Synthetic Business physical composition'); COMMIT;");
                 }
-                S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization);
+                // CSRF rechecks borrow a separate runtime connection while the Ops transaction is open.
+                // Scope this pool to the browser, keeping operator and downstream checks independent.
+                var browserPool = new com.zaxxer.hikari.HikariConfig();
+                browserPool.setDataSource(source);
+                browserPool.setMaximumPoolSize(4);
+                browserPool.setMinimumIdle(0);
+                browserPool.setPoolName("owned-s003-operations-browser");
+                try (var pool = new com.zaxxer.hikari.HikariDataSource(browserPool)) {
+                    S003CustomerBrowserRuntime.runOperations(pool,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization);
+                }
                 if(mode==ReceivingCase.COMPLETION){
                     // Upgrade genuine populated V73 Booking/Intake/V69/V71 history,
                     // then continue the same records to release/completion on V74.
