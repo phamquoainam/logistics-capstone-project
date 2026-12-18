@@ -146,25 +146,29 @@ function HandoverRow({ item }: { item: PickupHandover }) {
   </View>;
 }
 
-export function CourierPickupPanel({ service, sites }: Props) {
-  const [view, renderView] = useState<Display>(() => AppState.currentState !== 'active'
-    ? { mode: 'hidden' } : { mode: 'loading' });
-  const generation = useRef(0);
-  const sending = useRef(false);
-  // Retire old press handlers synchronously, even if blur and focus are batched
-  // before React removes the previous confirmation button.
+// A blur or scope change retires existing presses before React renders the next screen.
+function usePickupView<T extends Display | TeamScreen>(initial: () => T) {
+  const [view, renderView] = useState<T>(initial);
   const currentView = useRef(view);
-  const setView = useCallback((next: Display) => {
+  const setView = useCallback((next: T) => {
     currentView.current = next;
     renderView(next);
   }, []);
+  return { view, setView, isCurrent: () => currentView.current === view };
+}
+
+export function CourierPickupPanel({ service, sites }: Props) {
+  const { view, setView, isCurrent } = usePickupView<Display>(() => AppState.currentState !== 'active'
+    ? { mode: 'hidden' } : { mode: 'loading' });
+  const generation = useRef(0);
+  const sending = useRef(false);
   const hide = useCallback(() => {
     generation.current++;
     service.dismiss();
     setView({ mode: 'hidden' });
   }, [service, setView]);
   const visible = useCourierFocus(hide);
-  function canAct() { return visible() && currentView.current === view; }
+  function canAct() { return visible() && isCurrent(); }
   const station = (id: string) => sites.find(site => site.id === id && site.type === 'STATION')?.name;
 
   const read = useCallback((cursors: string[], selected?: PickupSelection) => {
@@ -436,7 +440,7 @@ type TeamScreen = { state: 'choose' | 'loading' | 'hidden' }
 export function PickupTeamPanel({ service, sites }: Props) {
   const stations = sites.filter(s => s.type === 'STATION');
   const single = stations.length === 1 ? stations[0].id : null;
-  const [view, setView] = useState<TeamScreen>(() =>
+  const { view, setView, isCurrent } = usePickupView<TeamScreen>(() =>
     AppState.currentState !== 'active'
       ? { state: 'hidden' } : { state: single ? 'loading' : 'choose' });
   const [onlyOverdue, setOnlyOverdue] = useState(false);
@@ -459,8 +463,9 @@ export function PickupTeamPanel({ service, sites }: Props) {
         : 'Chưa xác minh được công việc của đội. Hãy thử lại.' });
     });
   }, [service, setView]);
+  function canAct() { return visible() && isCurrent(); }
   function load(stationId: string) {
-    if (!visible()) return;
+    if (!canAct()) return;
     setOnlyOverdue(false);
     setView({ state: 'loading' });
     return read(stationId);
@@ -485,7 +490,7 @@ export function PickupTeamPanel({ service, sites }: Props) {
   </View>;
   const controls = <View style={styles.paging}>
     <Action title="Tải lại công việc" onPress={() => void load(selected.id)} />
-    {stations.length > 1 && <Action title="Đổi trạm" onPress={() => setView({ state: 'choose' })} />}
+    {stations.length > 1 && <Action title="Đổi trạm" onPress={() => { if (canAct()) setView({ state: 'choose' }); }} />}
   </View>;
   if (view.state === 'error') return <View style={styles.panel}>
     <Text accessibilityRole="alert" style={styles.error}>{view.message}</Text>
@@ -500,7 +505,7 @@ export function PickupTeamPanel({ service, sites }: Props) {
     {controls}
     {team.openCount === 0 && <Text style={styles.text}>Đội chưa có việc lấy hàng đang mở trong ca này.</Text>}
     {team.overdueCount > 0 && <Action title={onlyOverdue ? 'Xem cả đội' : 'Chỉ xem người có việc quá hạn'}
-      onPress={() => setOnlyOverdue(value => !value)} />}
+      onPress={() => { if (canAct()) setOnlyOverdue(value => !value); }} />}
     {people.map((member, index) => <View key={index} style={styles.row}>
       <Text style={styles.label} accessibilityRole="header">{member.displayName}</Text>
       <Text style={member.overdueCount > 0 ? styles.error : styles.text}>

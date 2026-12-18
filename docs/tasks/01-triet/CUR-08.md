@@ -304,6 +304,25 @@ quyền, container và volume. Mã hàng đợi và journal trùng giữa hai SH
 Bằng chứng này chưa bao gồm camera, Android Keystore, mất mạng thật,
 HTTPS, COLLECT hoặc Station Receiving trên cùng lô.
 
+### Chặn thao tác cũ trên màn hình đội
+
+Triết · 19/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·
+SOURCE/TEST trên nền `a650ee031`, tệp [CourierPickupPanel](../../../app/frontend/mobile/src/features/pickup/CourierPickupPanel.tsx)
+ở Git blob `e06afcea2029b5d04e902ae6df6c3dfd6e32ce72`.
+
+Hai ca tái hiện trước sửa trong [CourierPickup.test.tsx](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx)
+dùng sự kiện và HTTP mô phỏng. Khi Android mất rồi lấy lại tiêu điểm trong cùng lượt xử lý,
+thao tác chọn trạm cũ gửi thêm một GET. Khi phiên bản quyền đổi rồi trở lại,
+nút tải lại cũ làm hiện lại tên thành viên. Màn hình đội nay dùng chung cách
+vô hiệu hóa thao tác cũ với màn hình lấy hàng cá nhân, ngay cả khi React chưa vẽ lại.
+
+Sau sửa, cả hai thao tác cũ đều không gửi GET. Khi người dùng chọn trạm trên màn hình mới,
+ứng dụng gửi đúng một GET. Pickup và nhật ký quét đạt 97/97, toàn bộ Mobile đạt
+701/701 trên 23 bộ Jest. TypeScript và ESLint đều đạt. SHA-256 log Mobile
+`ADC9F330E1683FB9D41137802287FAEAE9514776D5E2052E8EB0A3D474A36BBD`.
+Khi kiểm APK qua HTTPS, cần lặp lại trên ca thật, kiểm trạm thứ hai và thu hồi
+quyền trong lúc đang xem. Giữ nguyên API, cờ mặc định tắt và quyền của trưởng đội.
+
 ### Ẩn đội khi Android mất tiêu điểm
 
 Triết · 17/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·

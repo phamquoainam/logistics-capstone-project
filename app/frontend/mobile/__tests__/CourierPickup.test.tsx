@@ -726,15 +726,43 @@ describe('CUR-08.a · team workload', () => {
     } finally { if (!existingMock) listeners.mockRestore(); }
   });
 
+  it('ignores a delayed Station choice after Android blurs and refocuses in the same turn', async () => {
+    const existingMock = jest.isMockFunction(AppState.addEventListener);
+    const listeners = jest.spyOn(AppState, 'addEventListener');
+    try {
+      const { home, auth, fetchImpl } = setup();
+      const prior = auth.getSnapshot();
+      auth.replace({ ...prior, sites: [...prior.sites, { ...prior.sites[0], id: id(9), name: 'Second', code: 'B' }] });
+      const screen = await render(home());
+      await fireEvent.press(screen.getByRole('tab', { name: 'Đội lấy hàng' }));
+      const oldStation = screen.getByText('Station · A');
+      const event = (type: 'blur' | 'focus') => listeners.mock.calls.find(([name]) => name === type)![1];
+      await act(async () => {
+        event('blur')('active');
+        event('focus')('active');
+        await fireEvent.press(oldStation);
+      });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(screen.queryByText('Lan')).toBeNull();
+      await fireEvent.press(screen.getByText('Second · B'));
+      await screen.findByText('Đội T-1 · Second');
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(fetchImpl).toHaveBeenCalledWith(expect.stringContaining('stationId=' + id(9)), expect.anything());
+      await screen.unmount();
+    } finally { if (!existingMock) listeners.mockRestore(); }
+  });
+
   it('removes visible team rows on transient authorization changes until explicitly reloaded', async () => {
     const { home, auth, fetchImpl } = setup();
     const screen = await render(home());
     await fireEvent.press(screen.getByRole('tab', { name: 'Đội lấy hàng' }));
     await screen.findByText('Lan');
     const current = auth.getSnapshot();
+    const oldReload = screen.getByText('Tải lại công việc');
     await act(async () => {
       auth.replace({ ...current, subject: { ...current.subject!, securityVersion: 2 } });
       auth.replace(current);
+      await fireEvent.press(oldReload);
     });
     expect(screen.queryByText('Lan')).toBeNull();
     expect(screen.queryByText('Mai')).toBeNull();
