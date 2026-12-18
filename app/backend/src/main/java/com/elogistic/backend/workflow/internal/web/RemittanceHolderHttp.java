@@ -34,6 +34,7 @@ public final class RemittanceHolderHttp {
     private final StaffRequestContext couriers;
     private final StaffRequestContext cashiers;
     private final RemittanceWorkflow workflow;
+    private final RemittanceWorkflow.HolderAdmission holderAdmission;
     private final RemittanceHolders mobile;
     private final RemittanceHolders web;
     private final RemittanceHolders.Issuer issuer;
@@ -41,6 +42,7 @@ public final class RemittanceHolderHttp {
 
     public RemittanceHolderHttp(@Qualifier("courierRequests") StaffRequestContext couriers,
             @Qualifier("financeRequests") StaffRequestContext cashiers, RemittanceWorkflow workflow,
+            RemittanceWorkflow.HolderAdmission holderAdmission,
             @Qualifier("courierHolderStatements") RemittanceHolders mobile,
             @Qualifier("cashierHolderStatements") RemittanceHolders web,
             RemittanceHolders.Issuer issuer, Environment env) {
@@ -49,6 +51,7 @@ public final class RemittanceHolderHttp {
         this.couriers = couriers;
         this.cashiers = cashiers;
         this.workflow = workflow;
+        this.holderAdmission = java.util.Objects.requireNonNull(holderAdmission);
         this.mobile = mobile;
         this.web = web;
         this.issuer = issuer;
@@ -107,7 +110,9 @@ public final class RemittanceHolderHttp {
             return new View(result.receiptId(), result.holder().name(), result.recordedAt().toString());
         };
         View result = courier ? workflow.courier(session.encodedAccess(), session.requestId(), station, action, work)
-                : workflow.cashier(session.encodedAccess(), session.requestId(), station, action, work);
+                : workflow.cashierHolder(holderAdmission, write ? RemittanceWorkflow.HolderOperation.DECLARE
+                        : RemittanceWorkflow.HolderOperation.RECEIPT, session.encodedAccess(), session.requestId(),
+                        station, originalKey, work);
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(result);
     }
 

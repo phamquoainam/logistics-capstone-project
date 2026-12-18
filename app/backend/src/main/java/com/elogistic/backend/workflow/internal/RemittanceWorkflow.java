@@ -37,6 +37,25 @@ public final class RemittanceWorkflow {
         }, station, action, work));
     }
 
+    public enum HolderOperation { DECLARE, RECEIPT }
+
+    /** Identity must bind the actual authenticated HTTPS request to this operation, Station and key. */
+    @FunctionalInterface
+    public interface HolderAdmission {
+        CashierAdmission bind(HolderOperation operation, UUID station, UUID key);
+    }
+
+    public <T> T cashierHolder(HolderAdmission issuer, HolderOperation operation, String encoded, UUID request,
+                               UUID station, UUID key, Work<T> work) {
+        if (issuer == null || operation == null || station == null || key == null
+                || station.equals(new UUID(0, 0)) || key.equals(new UUID(0, 0))) throw denied();
+        var admission = issuer.bind(operation, station, key);
+        if (admission == null) throw denied();
+        // The journal session may only read the desk. Both holder operations require their own CLOSE admission.
+        return new RemittanceWorkflow(couriers, admission, stations)
+                .cashier(encoded, request, station, RemittanceAccess.Action.CLOSE, work);
+    }
+
     public <T> T cashier(String encoded, UUID request, UUID station, RemittanceAccess.Action action, Work<T> work) {
         if (action != RemittanceAccess.Action.CASHIER_HISTORY && action != RemittanceAccess.Action.COUNT
                 && action != RemittanceAccess.Action.CLOSE) throw denied();

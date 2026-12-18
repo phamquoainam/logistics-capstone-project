@@ -473,7 +473,8 @@ class CourierRemittanceReceiptHttpTests {
                 .withProperty("identity.finance-charges.environment","TEST")
                 .withProperty("customer.security.origin","https://test.invalid");
         var mvc = standaloneSetup(new RemittanceHolderHttp(requests, mock(StaffRequestContext.class),
-                workflow, mobile, mock(RemittanceHolders.class), (action,account,station,access) -> {
+                workflow, (operation,site,key) -> { throw new AssertionError("Courier cannot enter Cashier"); },
+                mobile, mock(RemittanceHolders.class), (action,account,station,access) -> {
                     assertEquals(RemittanceAccess.Action.SUBMIT,action);
                     return (r,s,c,k)->{};
                 },env)).build();

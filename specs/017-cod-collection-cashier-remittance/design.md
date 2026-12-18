@@ -488,6 +488,11 @@ không query. Cả khi tra lại sau đóng ca phải giữ [quyền hiện hàn
 [RemittanceHolderHttp](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/RemittanceHolderHttp.java)
 yêu cầu `shipping.pilot.remittance-holder-enabled=true` trong TEST và issuer độc lập.
 Route Courier dùng SUBMIT, route Cashier dùng CLOSE cho cả hai thao tác.
+Web cần thêm `RemittanceWorkflow.HolderAdmission.bind(operation, station, key)`.
+Identity đối chiếu POST thật DECLARE hoặc RECEIPT, đúng trạm, khóa gốc,
+phiên, origin và CSRF trước khi trao CashierAdmission cho đúng yêu cầu.
+Không dùng phiên đọc Journal hay route chốt ca để khai hoặc tra người giữ tiền.
+Thiếu adapter này phải giữ tắt tính năng. Chờ ghép [Identity](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7831899307).
 Gửi cùng `Idempotency-Key` UUID và JSON gốc khi tra cứu. Body chỉ gồm
 `shiftId`, `shiftVersion`, `shiftAssignmentId`, `shiftAssignmentVersion`,
 `requestId`, `collectionId`, `holder` (COURIER, CASHIER hoặc UNKNOWN).

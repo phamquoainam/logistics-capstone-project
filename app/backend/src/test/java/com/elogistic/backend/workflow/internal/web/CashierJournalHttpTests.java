@@ -275,7 +275,15 @@ class CashierJournalHttpTests {
         var result=new RemittanceHolders.Receipt(receipt,RemittanceHolders.Holder.CASHIER,now);
         when(web.declare(any(),any(),eq(actor),eq(station),eq(key),any())).thenReturn(result);
         when(web.receipt(any(),any(),eq(actor),eq(station),eq(key),any())).thenReturn(result);
-        var mvc=standaloneSetup(new RemittanceHolderHttp(mock(StaffRequestContext.class),requests,workflow,
+        var calls = new ArrayList<RemittanceWorkflow.HolderOperation>();
+        var readOnly = mock(CashierAdmission.class);
+        var journalOnly = new RemittanceWorkflow(mock(CourierAdmission.class), readOnly, stations);
+        var mvc=standaloneSetup(new RemittanceHolderHttp(mock(StaffRequestContext.class),requests,journalOnly,
+                (operation,site,original) -> {
+                    if (!station.equals(site) || !key.equals(original)) throw new SecurityException();
+                    calls.add(operation);
+                    return sessions;
+                },
                 mock(RemittanceHolders.class),web,(action,user,site,access)->{
                     assertEquals(RemittanceAccess.Action.CLOSE,action);
                     action.requireScope(holder,access,user,site);
@@ -289,6 +297,12 @@ class CashierJournalHttpTests {
             assertEquals(Set.of("receiptId","holder","recordedAt"),data.propertyNames());
             assertEquals("CASHIER",data.get("holder").asString());
         }
+        assertEquals(List.of(RemittanceWorkflow.HolderOperation.DECLARE, RemittanceWorkflow.HolderOperation.RECEIPT), calls);
+        verifyNoInteractions(readOnly);
+        assertEquals(403,mvc.perform(call(url,payload).header("Idempotency-Key",UUID.randomUUID()))
+                .andReturn().getResponse().getStatus());
+        assertEquals(403,mvc.perform(call(url.replace(station.toString(),UUID.randomUUID().toString()),payload)
+                .header("Idempotency-Key",key)).andReturn().getResponse().getStatus());
         verify(web).declare(any(),any(),eq(actor),eq(station),eq(key),any());
         verify(web).receipt(any(),any(),eq(actor),eq(station),eq(key),any());
         assertEquals(403,mvc.perform(call(url,payload).secure(false).header("Idempotency-Key",key))
