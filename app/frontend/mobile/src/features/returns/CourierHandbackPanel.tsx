@@ -6,14 +6,14 @@ import { CourierApiError, type CourierSite } from '../../platform/api/courierNat
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
 import type { HandbackConfirmation, HandbackPage, HandbackSelection } from './courierHandbacks';
 
-type Inbox = { station: CourierSite; page: HandbackPage; unresolved: HandbackSelection[] };
+type Inbox = { station: CourierSite; page: HandbackPage; unresolved: HandbackSelection[]; ticket: symbol };
 type State =
   | { kind: 'stations' }
   | { kind: 'loading' | 'sending' | 'checking' }
   | { kind: 'failed'; station: CourierSite; message: string }
   | { kind: 'list'; inbox: Inbox }
   | { kind: 'review'; inbox: Inbox; selection: HandbackSelection; ticket: symbol }
-  | { kind: 'unknown'; station: CourierSite; selection: HandbackSelection }
+  | { kind: 'unknown'; station: CourierSite; selection: HandbackSelection; ticket: symbol; listUnavailable?: boolean }
   | { kind: 'confirmed'; station: CourierSite; result: HandbackConfirmation };
 
 function Action({ label, press, primary }: { label: string; press: () => void; primary?: boolean }) {
@@ -50,19 +50,34 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
       const page = await service.pendingHandbacks(station.id, after);
       if (turn.current !== id) return;
       const unresolved = service.unresolvedHandbacks(station.id);
-      set({ kind: 'list', inbox: { station, page, unresolved } });
-    } catch (error) { if (turn.current === id) failed(station, error); }
+      set({ kind: 'list', inbox: { station, page, unresolved, ticket: id } });
+    } catch (error) {
+      if (turn.current !== id) return;
+      // A temporary inbox outage does not settle a prior confirmation. Never guess between requests.
+      if (error instanceof CourierApiError && error.status === 503) {
+        try {
+          const pending = service.unresolvedHandbacks(station.id);
+          const selection = state.kind === 'unknown' ? pending.find(row => row === state.selection)
+            : pending.length === 1 ? pending[0] : undefined;
+          if (selection) {
+            set({ kind: 'unknown', station, selection, ticket: id, listUnavailable: true });
+            return;
+          }
+        } catch (scopeError) { failed(station, scopeError); return; }
+      }
+      failed(station, error);
+    }
   }
 
   function review(inbox: Inbox, selection: HandbackSelection) {
-    if (!turn.current) return;
+    if (turn.current !== inbox.ticket) return;
     const ticket = Symbol();
     turn.current = ticket;
     set({ kind: 'review', inbox, selection, ticket });
   }
 
-  async function confirm(station: CourierSite, selection: HandbackSelection, receipt: boolean, ticket?: symbol) {
-    if (!turn.current || (!receipt && ticket !== turn.current)) return;
+  async function confirm(station: CourierSite, selection: HandbackSelection, receipt: boolean, ticket: symbol) {
+    if (ticket !== turn.current) return;
     const id = Symbol();
     turn.current = id;
     const active = () => turn.current === id;
@@ -74,7 +89,7 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
     } catch (error) {
       if (!active()) return;
       if (error instanceof CourierApiError && (error.status === 401 || error.status === 403)) failed(station, error);
-      else if (service.unresolvedHandbacks(station.id).includes(selection)) set({ kind: 'unknown', station, selection });
+      else if (service.unresolvedHandbacks(station.id).includes(selection)) set({ kind: 'unknown', station, selection, ticket: id });
       else failed(station, error);
     }
   }
@@ -92,7 +107,7 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
       <Text style={styles.heading}>{inbox.station.name}</Text>
       {inbox.unresolved.length > 0 && <Text style={styles.text}>Chưa rõ kết quả. Chỉ tra biên nhận, không xác nhận lại.</Text>}
       {inbox.unresolved.map(row => <Action key={row.requestId} label={'Tra biên nhận · ' + row.requestId}
-        press={() => void confirm(inbox.station, row, true)} />)}
+        press={() => void confirm(inbox.station, row, true, inbox.ticket)} />)}
       <Text accessibilityLiveRegion="polite" style={styles.text}>{rows.length
         ? 'Chọn yêu cầu để đối chiếu từng kiện.' : 'Không có yêu cầu mới trên trang này.'}</Text>
       {rows.map(row => <Action key={row.requestId} label={row.parcels.length + ' kiện · ' + row.requestId}
@@ -114,8 +129,9 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
         press={() => void confirm(state.inbox.station, state.selection, false, state.ticket)} />
       <Action label="Quay lại danh sách" press={() => {
         if (turn.current !== state.ticket) return;
-        turn.current = Symbol();
-        set({ kind: 'list', inbox: state.inbox });
+        const ticket = Symbol();
+        turn.current = ticket;
+        set({ kind: 'list', inbox: { ...state.inbox, ticket } });
       }} />
     </>}
     {state.kind === 'failed' && <>
@@ -125,8 +141,10 @@ export function CourierHandbackPanel({ service, sites }: { service: CourierDeliv
     </>}
     {state.kind === 'unknown' && <>
       <Text accessibilityRole="alert" style={styles.text}>Chưa rõ kết quả. Giữ phiên này để tra biên nhận. Không xác nhận lại.</Text>
-      <Action primary label="Tra biên nhận" press={() => void confirm(state.station, state.selection, true)} />
+      {state.listUnavailable && <Text style={styles.text}>Chưa tải được danh sách tại {state.station.name}. Bạn có thể tra lại xác nhận đã gửi.</Text>}
+      <Action primary label="Tra biên nhận" press={() => void confirm(state.station, state.selection, true, state.ticket)} />
       <Action label="Tải lại danh sách" press={() => void load(state.station)} />
+      {state.listUnavailable && <Action label="Chọn trạm khác" press={reset} />}
     </>}
     {state.kind === 'confirmed' && <>
       <Text accessibilityLiveRegion="polite" style={styles.heading}>Đã ghi nhận xác nhận của bạn</Text>

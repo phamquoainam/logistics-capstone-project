@@ -455,12 +455,13 @@ export function createCourierNativeApiClient(config: {
   const baseUrl = normalizeBaseUrl(config.baseUrl);
   const fetchFn = config.fetchImpl ?? globalThis.fetch;
 
-  async function protectedResponse(url: string, init: RequestInit, operation?: 'remittance-receipt' | 'remittance-selection') {
+  async function protectedResponse(url: string, init: RequestInit,
+    operation?: 'remittance-receipt' | 'remittance-selection' | 'handback') {
     let response: Response;
     try {
       response = await fetchFn(url, { ...init, credentials: 'omit', redirect: 'error' });
     } catch { throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' }); }
-    if (response.redirected || response.url && response.url !== url)
+    if (response.redirected || ((operation === 'handback' || response.url) && response.url !== url))
       throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
     if (response.status >= 400) {
       // Never echo an error payload containing private evidence. Even 404 preserves the original.
@@ -794,7 +795,7 @@ export function createCourierNativeApiClient(config: {
       const { body } = await protectedResponse(`${baseUrl}/api/v1/courier/sites/${station.id}/handbacks/pending`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json',
           'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ after }),
-      });
+      }, 'handback');
       try { return handbackPage(body, station.id, station.version, after); }
       catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     } : undefined,
@@ -808,7 +809,7 @@ export function createCourierNativeApiClient(config: {
       const { body } = await protectedResponse(url, {
         method: 'POST', headers: { ...wire.headers, Authorization: `Bearer ${token}`, Accept: 'application/json',
           'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: wire.body,
-      });
+      }, 'handback');
       try { return handbackConfirmation(body, original); }
       catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     } : undefined,
