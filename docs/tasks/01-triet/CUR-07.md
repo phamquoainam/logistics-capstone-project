@@ -482,6 +482,15 @@ và Spring MockMvc. Nguồn phân quyền và Dispatch dùng dữ liệu kiểm 
 Còn kiểm trên APK qua HTTPS, đối chiếu biên nhận Station và người giữ từng kiện
 trên cùng lô Business.
 
+[Đối chiếu hai chỉ định riêng](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7847399900)
+· 19/12, PR #144 `1bae9501c`. Sau khi mất phản hồi xác nhận kiện thứ nhất,
+danh sách chỉ còn kiện thứ hai. Cả hai chuỗi năm yêu cầu đều giữ đúng
+mã kiện, chỉ định, phiên bản và khóa của lệnh đầu khi tra lại. Sau 401 và
+một lần làm mới phiên, Mobile nhận đúng biên nhận hoặc giữ lệnh chưa rõ
+kết quả khi gặp 403. Kiểm trên TypeScript và MockMvc, có thay thế nguồn
+phân quyền và Dispatch. Đã đối chiếu liên kết từng kiện ở V93, V95.15 và
+V95.16 trên mã nguồn. Còn kiểm Android và Station cùng lô.
+
 ### Giữ kết quả tra cứu khi có thao tác đồng thời
 
 18/12 · [PR144, 330b8511a](https://github.com/phamquoainam/logistics-capstone-project/commit/330b8511a24cc8e6d8da55ab20faf2926be47c27)

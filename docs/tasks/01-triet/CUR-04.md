@@ -966,6 +966,23 @@ trả `SESSION_INVALID`. Đã xác minh thu hồi sáu quyền tạm, chưa cấ
 Hoàng và Triết cần đối chiếu phiên Driver trước lượt mới. Còn xác minh
 Release, POD từng kiện, thu một lần và tra biên nhận trên cùng lô.
 
+[Lượt 128](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7847997829)
+· Bản TEST `3cdc67f73` ghép [đồng hồ PostgreSQL của Driver](https://github.com/phamquoainam/logistics-capstone-project/commit/4c7b62017c2b1f1a4ca0b078adfe16a6113d2356).
+Cả hai chặng qua DEPART và ARRIVE với kiểm tra hoạt động trên phiên gốc.
+Trên cùng lô Business hai kiện, Edge HTTPS và PG18 qua Assignment, Release.
+Backend trả 200 cho cả hai lần đọc chế độ COD và lần đọc số tiền.
+APK `f30ac0be` đạt kiểm tra ba điều khiển. Sau `LOGIN_READY`, bộ thử
+dừng trước khi xác minh trang chủ. Đã thu hồi 34/34 quyền gồm hai quyền COD,
+kiểm phiên và dọn thiết bị. Chưa ghi nhận POD hay biên nhận thu tiền.
+
+[Lượt 130](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7848790710)
+· 19/12, TEST `441ed72fc`. Lô Business mới qua Booking và Intake.
+APK `7e6c1639` đúng mã băm. Bộ thử dừng khi chờ xác nhận đọc màn hình số 8.
+Sau đó đã thấy xác nhận hợp lệ trên emulator, cách số 7 khoảng 19 giây.
+Phiên đóng trước khi cấp quyền Native. Không có bằng chứng riêng cho từng
+dòng thu hồi quyền Web. Đã kiểm thiết bị, các cổng và container đều đóng,
+43 volume không đổi. Còn kiểm đăng nhập, POD và thu hộ cùng lô.
+
 ### 7.40. Nộp quỹ và khai báo người giữ
 
 18/12 · [Mobile aa5e6db1c](https://github.com/phamquoainam/logistics-capstone-project/commit/aa5e6db1c994fc9f23c9d8dbfe3cd12066f406cd)
