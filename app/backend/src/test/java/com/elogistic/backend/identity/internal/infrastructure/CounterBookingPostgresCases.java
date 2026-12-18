@@ -345,9 +345,21 @@ final class CounterBookingPostgresCases {
         var selection = input(1);
         var token = "scoped-issued-ops";
         var key = randomUUID();
-        assertEquals(1, record(1,randomUUID(),bytes()));
+        var revisionKey = randomUUID();
+        assertThrows(IllegalStateException.class, () ->
+                stationFlow.revise(token,randomUUID(),selection,versionId,true,true,revisionKey));
         assertThrows(IllegalStateException.class, () -> stationFlow.quote(token,randomUUID(),selection,key,false));
         enabled.set(true);
+        assertThrows(IllegalStateException.class, () ->
+                stationFlow.revise(token,randomUUID(),selection,versionId,false,true,revisionKey));
+        assertThrows(IllegalStateException.class, () ->
+                stationFlow.revise(token,randomUUID(),selection,versionId,true,false,revisionKey));
+        assertThrows(org.springframework.dao.DataAccessException.class, () ->
+                stationFlow.revise(token,randomUUID(),selection,randomUUID(),true,true,revisionKey));
+        assertEquals(1,stationFlow.revise(token,randomUUID(),selection,versionId,true,true,revisionKey));
+        assertEquals(1,stationFlow.revise(token,randomUUID(),selection,versionId,true,true,revisionKey));
+        assertThrows(org.springframework.dao.DataAccessException.class, () ->
+                stationFlow.revise(token,randomUUID(),selection,versionId,true,true,randomUUID()));
         assertThrows(IllegalStateException.class, () -> transaction.execute(status ->
                 stationFlow.quote(token,randomUUID(),selection,key,false)));
         var wrong = new Selection(new Scope(selection.scope().transaction(),selection.scope().counter(),randomUUID()),

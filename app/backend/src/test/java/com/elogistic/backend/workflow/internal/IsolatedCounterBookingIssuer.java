@@ -49,6 +49,39 @@ public final class IsolatedCounterBookingIssuer {
         this.enabled = enabled;
     }
 
+    /** Only a server-selected, covered Station revision may be acknowledged at the counter. */
+    public long revise(String access, UUID request, Selection selected, UUID siteVersionId,
+                       boolean checkedInPerson, boolean consent, UUID key) {
+        if (!checkedInPerson || !consent || siteVersionId == null || key == null
+                || !enabled.getAsBoolean() || TransactionSynchronizationManager.isActualTransactionActive())
+            throw denied();
+        return identity.execute(access, request, ctx -> {
+            var lock = guard(ctx, selected);
+            var scope = selected.scope();
+            var tx = scope.transaction();
+            var site = scope.counter().station();
+            var mac = inputs.fingerprint(selected);
+            // The MAC binds the complete selection, including both versions. The two
+            // attestations can only be true. Bind the original key and physical site row too.
+            var command = java.nio.ByteBuffer.allocate(64).put(mac.digest())
+                    .putLong(siteVersionId.getMostSignificantBits()).putLong(siteVersionId.getLeastSignificantBits())
+                    .putLong(key.getMostSignificantBits()).putLong(key.getLeastSignificantBits());
+            byte[] digest;
+            try {
+                digest = java.security.MessageDigest.getInstance("SHA-256").digest(command.array());
+            } catch (java.security.NoSuchAlgorithmException unavailable) {
+                throw denied();
+            }
+            var version = jdbc.queryForObject("SELECT dispatch.record_counter_revision(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    Long.class, ctx.actor().accountId(), ctx.sessionId(), ctx.actor().securityVersion(),
+                    tx.id(), tx.version() - 1, site.id(), site.version(), siteVersionId, checkedInPerson, consent,
+                    mac.keyId(), mac.digest(), key, digest);
+            if (version == null || version != tx.version()) throw denied();
+            inputs.verify(selected, lock.apply(TransactionSynchronizationManager.getResource(jdbc.getDataSource())).input());
+            return version;
+        });
+    }
+
     public CounterQuotes.Receipt quote(String access, UUID request, Selection selected, UUID key, boolean recovery) {
         return execute(access, request, selected, lock -> {
             CounterQuotes.Access admission = resource -> inputs.forPricing(selected, lock.apply(resource));
