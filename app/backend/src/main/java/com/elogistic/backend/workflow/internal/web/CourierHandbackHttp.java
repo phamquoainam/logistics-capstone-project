@@ -9,13 +9,16 @@ import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
@@ -36,14 +39,28 @@ public final class CourierHandbackHttp {
     private final CourierAdmission courier;
     private final StaffRequestContext requests;
     private final CourierHandbacks source;
+    private final Environment environment;
 
     public CourierHandbackHttp(CourierAdmission courier, @Qualifier("courierRequests") StaffRequestContext requests,
-                               CourierHandbacks source, org.springframework.core.env.Environment environment) {
-        if (!"TEST".equals(environment.getProperty("shipping.pilot.environment")))
-            throw new IllegalStateException("TEST_HANDBACK_ONLY");
+                               CourierHandbacks source, Environment environment) {
+        this.environment = environment;
+        requireEnabled();
         this.courier = courier;
         this.requests = requests;
         this.source = source;
+    }
+
+    private void requireEnabled() {
+        var profiles = Set.of(environment.getActiveProfiles());
+        if (!profiles.containsAll(Set.of("customer", "identity", "postgres"))
+                || profiles.stream().anyMatch(name -> Set.of("prod", "production", "demo", "migration")
+                        .contains(name.toLowerCase(Locale.ROOT)))
+                || !"TEST".equals(environment.getProperty("shipping.pilot.environment"))
+                || !"TEST".equals(environment.getProperty("identity.courier-native.environment"))
+                || !"SANDBOX".equals(environment.getProperty("customer.rollout"))
+                || !"true".equals(environment.getProperty("identity.courier-native.enabled"))
+                || !"true".equals(environment.getProperty("shipping.pilot.courier-handback-enabled")))
+            throw new IllegalStateException("TEST_HANDBACK_ONLY");
     }
 
     @PostMapping(value = "/pending", consumes = "application/json")
@@ -105,11 +122,21 @@ public final class CourierHandbackHttp {
     private <T> ResponseEntity<T> admitted(String station, boolean command,
             BiFunction<DeliveryAssignments.CourierAccess, UUID, T> callback) {
         try {
-            if (TransactionSynchronizationManager.isActualTransactionActive()) throw unavailable();
+            if (TransactionSynchronizationManager.isActualTransactionActive()
+                    || TransactionSynchronizationManager.isSynchronizationActive()) throw unavailable();
+            requireEnabled();
             var request = requests.current();
             var result = courier.execute(request.encodedAccess(), request.requestId(), context -> {
+                requireEnabled();
+                if (!TransactionSynchronizationManager.isActualTransactionActive()
+                        || !TransactionSynchronizationManager.isSynchronizationActive()
+                        || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) throw unavailable();
                 var value = callback.apply(courierAccess(courier, context), uuid(station));
                 courier.requireCurrent(context);
+                requireEnabled();
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void beforeCommit(boolean readOnly) { requireEnabled(); }
+                });
                 if (command) courier.meaningfulAction(context);
                 return value;
             });

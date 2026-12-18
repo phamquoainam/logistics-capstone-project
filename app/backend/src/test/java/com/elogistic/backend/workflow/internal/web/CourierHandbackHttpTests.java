@@ -33,18 +33,27 @@ class CourierHandbackHttpTests {
     private final CourierHandbacks source = mock(CourierHandbacks.class);
     private final CourierAdmission.Context context = new CourierAdmission.Context(randomUUID(), randomUUID(),
             new CourierAdmission.Subject(account, "Synthetic", 5));
-    private boolean revoked, rollback, live;
+    private boolean revoked, rollback, live, missingTransaction, readOnly;
+    private Runnable beforeCommit = () -> {};
     private int actions;
     private final CourierAdmission courier = new CourierAdmission() {
         public <T> T execute(String token, UUID id, Function<Context,T> work) {
             assertEquals(context.requestId(), id);
             assertEquals("native", token);
             live = true;
+            TransactionSynchronizationManager.initSynchronization();
             try {
+                TransactionSynchronizationManager.setActualTransactionActive(!missingTransaction);
+                TransactionSynchronizationManager.setCurrentTransactionReadOnly(readOnly);
                 T value = work.apply(context);
                 if (rollback) throw new TransactionSystemException("private");
+                beforeCommit.run();
+                org.springframework.transaction.support.TransactionSynchronizationUtils.triggerBeforeCommit(readOnly);
                 return value;
-            } finally { live = false; }
+            } finally {
+                TransactionSynchronizationManager.clear();
+                live = false;
+            }
         }
         public void requireCurrent(Context c) {
             assertTrue(live);
@@ -55,8 +64,18 @@ class CourierHandbackHttpTests {
         public void meaningfulAction(Context c) { requireCurrent(c); actions++; }
     };
     private final StaffRequestContext requests = () -> new StaffRequestContext.Request(context.requestId(), "native");
-    private final CourierHandbackHttp http = new CourierHandbackHttp(courier, requests, source,
-            new MockEnvironment().withProperty("shipping.pilot.environment", "TEST"));
+    private final MockEnvironment environment = pilot();
+    private final CourierHandbackHttp http = new CourierHandbackHttp(courier, requests, source, environment);
+
+    private static MockEnvironment pilot() {
+        var env = new MockEnvironment().withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("customer.rollout", "SANDBOX")
+                .withProperty("identity.courier-native.enabled", "true")
+                .withProperty("identity.courier-native.environment", "TEST")
+                .withProperty("shipping.pilot.courier-handback-enabled", "true");
+        env.setActiveProfiles("customer", "identity", "postgres", "test");
+        return env;
+    }
     private final String body = """
             {"stationVersion":2,"parcels":[{"parcelId":"%s","assignmentId":"%s","assignmentVersion":3}],"confirmed":true}
             """.formatted(item.parcelId(), item.assignmentId());
@@ -91,6 +110,9 @@ class CourierHandbackHttpTests {
         if (extra != null) app.getEnvironment().addActiveProfile(extra);
         var properties = new java.util.HashMap<String, Object>();
         properties.put("shipping.pilot.environment", "TEST");
+        properties.put("identity.courier-native.environment", "TEST");
+        properties.put("identity.courier-native.enabled", "true");
+        properties.put("customer.rollout", "SANDBOX");
         if (enabled) properties.put("shipping.pilot.courier-handback-enabled", "true");
         app.getEnvironment().getPropertySources().addFirst(
                 new org.springframework.core.env.MapPropertySource("isolated", properties));
@@ -219,6 +241,48 @@ class CourierHandbackHttpTests {
         duplicate.addHeader("Idempotency-Key", key.toString());
         status(400, () -> http.receipt(site.toString(), ref.toString(), duplicate));
         status(400, () -> http.pending(site.toString(), action("{\"after\":null}")));
+        verifyNoInteractions(source);
+    }
+
+    @Test void rejectsConfigurationDriftAfterStartupBeforeAnySourceAccess() {
+        for (String key : List.of("shipping.pilot.courier-handback-enabled", "shipping.pilot.environment",
+                "identity.courier-native.environment", "identity.courier-native.enabled", "customer.rollout")) {
+            var env = pilot();
+            var route = new CourierHandbackHttp(courier, requests, source, env);
+            env.setProperty(key, "DISABLED");
+            status(503, () -> route.pending(site.toString(), input("{\"after\":null}")));
+            status(503, () -> route.confirm(site.toString(), ref.toString(), action(body)));
+            status(503, () -> route.receipt(site.toString(), ref.toString(), action(body)));
+        }
+        environment.addActiveProfile("Production");
+        status(503, () -> http.confirm(site.toString(), ref.toString(), action(body)));
+        verifyNoInteractions(source);
+        assertEquals(0, actions);
+    }
+
+    @Test void stopsIfCourierEnvironmentChangesDuringConfirmation() {
+        when(source.confirm(any(), eq(original), eq(key))).thenAnswer(call -> {
+            environment.setProperty("identity.courier-native.environment", "LOCAL");
+            return result;
+        });
+        status(503, () -> http.confirm(site.toString(), ref.toString(), action(body)));
+        assertEquals(0, actions);
+    }
+
+    @Test void rechecksHandbackSwitchAtCommit() {
+        when(source.recover(any(), eq(original), eq(key))).thenReturn(result);
+        beforeCommit = () -> environment.setProperty("shipping.pilot.courier-handback-enabled", "false");
+        status(503, () -> http.receipt(site.toString(), ref.toString(), action(body)));
+        verify(source).recover(any(), eq(original), eq(key));
+        verify(source, never()).confirm(any(), any(), any());
+    }
+
+    @Test void requiresWritableAdmissionTransactionEvenWhenLookingUpReceipt() {
+        missingTransaction = true;
+        status(503, () -> http.confirm(site.toString(), ref.toString(), action(body)));
+        missingTransaction = false;
+        readOnly = true;
+        status(503, () -> http.receipt(site.toString(), ref.toString(), action(body)));
         verifyNoInteractions(source);
     }
 

@@ -476,6 +476,21 @@ nếu còn dòng được phép xem. Kiểm riêng không đăng ký khi thiếu
 bật lẫn profile production, prod, demo, migration. Chưa chạy HTTPS với
 nguồn thật hoặc cài APK cho chức năng này.
 
+[Kiểm tra lệnh gốc trên PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7833842450)
+dùng client và service Mobile biên dịch sang JavaScript, chạy bằng Node qua
+MockMvc với phiên và nguồn thử. Hai kiện thuộc một yêu cầu. Sau khi bỏ phản
+hồi xác nhận, danh sách rỗng. Mobile chặn gửi lần hai và tra đúng biên nhận
+bằng nội dung lệnh, phiên bản và khóa gốc.
+
+Lần kiểm tiếp theo đạt 79/79 ca Java và 4/4 trao đổi trên sau khi bổ sung
+kiểm tra cấu hình đến trước commit. Host phải giữ `customer.rollout=SANDBOX`,
+`identity.courier-native.enabled=true`, `identity.courier-native.environment=TEST`,
+`shipping.pilot.environment=TEST` và `shipping.pilot.courier-handback-enabled=true`.
+Không nhận giao dịch bao ngoài. Cả ba đường dẫn dùng giao dịch của Identity
+để kiểm quyền và khóa dữ liệu. Khi cấu hình mất hiệu lực, trả 503 và không
+công bố biên nhận. Tra cứu không ghi nhận hoạt động xác nhận mới.
+Còn kiểm tra HTTPS, PostgreSQL và Android trên cùng lô Station.
+
 18/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
 · Nền [55c9debed](https://github.com/phamquoainam/logistics-capstone-project/commit/55c9debed81ccab89f2c568e310b63abf83227e6).
 Mục **Trả về trạm** trong Nhiệm vụ chỉ có trên Android debug khi đặt
