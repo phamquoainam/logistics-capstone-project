@@ -467,6 +467,21 @@ fixture và kiểm tra không còn container của lượt chạy. SHA-256 log �
 
 [Hoàng đã kiểm sau khi trạm nhận trên lô Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829295443).
 
+### Giữ kết quả tra cứu khi có thao tác đồng thời
+
+18/12 · [PR144, 330b8511a](https://github.com/phamquoainam/logistics-capstone-project/commit/330b8511a24cc8e6d8da55ab20faf2926be47c27)
+· BC-077. Bấm tra biên nhận và tải lại danh sách cùng lúc từng gửi hai
+yêu cầu đọc. Nay thao tác đầu tiên vô hiệu hóa các nút còn lại ngay trong
+cùng màn hình. Khi tra trước, chỉ gọi đường dẫn biên nhận với lệnh gốc.
+Không đọc danh sách khi ứng dụng bị che hoặc chạy nền. Sau khi mất rồi
+có lại quyền, Courier phải chọn lại trạm.
+
+Tái hiện bốn lỗi bằng kiểm thử Mobile. Sau sửa đạt 114/114 ca trả kiện
+và Pickup, 676/676 toàn Mobile, TypeScript, ESLint và xuất Android Hermes.
+Pickup dùng chung `src/platform/useCourierFocus.ts`, giữ nguyên logic đã
+bàn giao ở `39b915e0e`. Chưa nghiệm thu trên thiết bị với HTTPS và
+biên nhận thật của trạm. Không thay đổi quyền hoặc custody.
+
 ### Tra biên nhận khi lỗi tải danh sách
 
 18/12 · [PR144, Mobile 06760ac6d](https://github.com/phamquoainam/logistics-capstone-project/commit/06760ac6d953163db1af6b6515a04064ac3a8f4a)
