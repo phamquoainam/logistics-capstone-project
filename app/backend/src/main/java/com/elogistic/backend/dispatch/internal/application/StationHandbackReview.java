@@ -32,9 +32,21 @@ public final class StationHandbackReview {
     // V95.6 compares scanIds with ORDER BY uuid. Java UUID.compareTo uses signed longs.
     private static final Comparator<UUID> SCAN_ORDER = Comparator.comparing(UUID::toString);
 
+    public sealed interface RetryEvidence permits Reattempt, PendingRetry {
+        AttemptEvidence approval();
+    }
+
+    /** Only the admitted pending view may compare this pair with the original release. */
+    public record PendingRetry(HandbackRequestReads.Undelivered attempts) implements RetryEvidence {
+        @Override public AttemptEvidence approval() { return attempts.approval().orElseThrow(); }
+        @Override public String toString() { return "PendingRetry[redacted]"; }
+    }
+
     /** Supplied by the owner of the original physical release, only for a second attempt. */
     public record Reattempt(DeliveryReattemptLink link, StationDeliveryRelease.Load load,
-                            StationDeliveryRelease.Result receipt) {}
+                            StationDeliveryRelease.Result receipt) implements RetryEvidence {
+        @Override public AttemptEvidence approval() { return link.approvalEvidence(); }
+    }
 
     /** Original selection only. It supplies no evidence, assignment, authorization or possession. */
     public record Target(UUID station, long stationVersion, UUID clerk, Revision request, UUID confirmationId) {}
@@ -188,7 +200,7 @@ public final class StationHandbackReview {
     }
 
     /** Use persisted scan times and the same transaction_timestamp() as the V95.6 receipt. */
-    public record Physical(List<Current> held, List<Scan> scans, Map<Binding, Reattempt> retries, Instant observedAt) {
+    public record Physical(List<Current> held, List<Scan> scans, Map<Binding, ? extends RetryEvidence> retries, Instant observedAt) {
         public Physical {
             held = List.copyOf(held);
             scans = List.copyOf(scans);
@@ -363,8 +375,15 @@ public final class StationHandbackReview {
                 && failed.disposition() instanceof FailedDeliveryReads.NoDecision;
     }
 
-    private static boolean matchesRetry(Expected item, AttemptEvidence second, Reattempt retry) {
-        if (retry == null || retry.link() == null) return false;
+    private static boolean matchesRetry(Expected item, AttemptEvidence second, RetryEvidence supplied) {
+        if (supplied instanceof PendingRetry pending) {
+            var original = pending.approval().failure().release();
+            return pending.attempts().current().equals(second)
+                    && original.binding().equals(item.released().binding())
+                    && original.movementId().equals(item.releaseMovementId())
+                    && original.custodyVersion() == item.released().custodyVersion();
+        }
+        if (!(supplied instanceof Reattempt retry) || retry.link() == null) return false;
         var link = retry.link();
         var first = link.approvalEvidence().failure();
         var original = first.release();

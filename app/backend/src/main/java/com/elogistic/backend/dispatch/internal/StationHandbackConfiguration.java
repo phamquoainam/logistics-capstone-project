@@ -1,7 +1,5 @@
 package com.elogistic.backend.dispatch.internal;
 
-import com.elogistic.backend.dispatch.api.DeliveryAssignments;
-import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
 import com.elogistic.backend.dispatch.api.StationHandbackInbox;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackCommands;
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationHandbackRecovery;
@@ -13,7 +11,6 @@ import com.elogistic.backend.orders.api.HandbackRequestReads;
 import java.util.Locale;
 import java.util.Set;
 import javax.sql.DataSource;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,22 +25,19 @@ import org.springframework.core.env.Environment;
 public class StationHandbackConfiguration {
     @Bean
     StationHandbackInbox stationHandbackInbox(DataSource source, Environment environment,
-            HandbackRequestReads orders, JdbcStationHandbackQueue.Admission issuer,
-            ObjectProvider<DeliveryAssignments> assignments, ObjectProvider<StationDeliveryRelease> releases) {
+            HandbackRequestReads orders, JdbcStationHandbackQueue.Admission issuer) {
         if (!current(environment)) throw new IllegalStateException("HANDBACK_CONFIGURATION_INVALID");
         var queue = new JdbcStationHandbackQueue(source, () -> current(environment), orders);
         if (!(orders instanceof FailedDeliveryReads attempts)) return queue.bind(issuer);
         var commands = new JdbcStationHandbackCommands(source, () -> current(environment), orders, attempts);
         JdbcStationHandbackQueue.ScanWriter scan = (tx, actor, scope, station, input) -> commands.scanPending(tx, actor, scope,
                 station, input.stationVersion(), input.confirmation(), input.key(),
-                new Binding(input.parcel(), input.shipment()), input.label(), assignments.getObject(),
-                releases.getObject()).id();
+                new Binding(input.parcel(), input.shipment()), input.label()).id();
         if (!(orders instanceof HandbackRequestReads.StationHistory history)) return queue.bind(issuer, scan);
         var reader = new JdbcStationHandbackRecovery(source, () -> current(environment));
         return queue.bind(issuer, scan, (tx, actor, scope, station, input) -> {
             var saved = commands.confirmPending(tx, actor, scope, station, input.stationVersion(),
-                    input.confirmation(), input.shipment(), input.key(), input.scanIds(), input.confirmed(),
-                    assignments.getObject(), releases.getObject());
+                    input.confirmation(), input.shipment(), input.key(), input.scanIds(), input.confirmed());
             return new StationReceipt(saved.id(), saved.items().size());
         }, (tx, actor, scope, station, input) -> {
             var saved = reader.lookupRecorded(tx, actor, scope, station, input.stationVersion(),

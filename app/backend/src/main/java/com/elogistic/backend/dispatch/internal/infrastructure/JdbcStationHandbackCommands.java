@@ -9,7 +9,8 @@ import com.elogistic.backend.dispatch.internal.application.StationHandbackReview
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.KeyState;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Physical;
-import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Reattempt;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.PendingRetry;
+import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.RetryEvidence;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Target;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackScans;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackScans.Recorded;
@@ -59,7 +60,7 @@ public final class JdbcStationHandbackCommands {
     }
 
     /** Original release evidence is required for each second failure and only those failures. */
-    public record Evidence(Designation designation, Committed courier, List<Scan> scans, Map<Binding,Reattempt> retries) {
+    public record Evidence(Designation designation, Committed courier, List<Scan> scans, Map<Binding,? extends RetryEvidence> retries) {
         public Evidence { scans = List.copyOf(scans); retries = Map.copyOf(retries); }
         JdbcStationHandbackJournal.Evidence history() {
             return new JdbcStationHandbackJournal.Evidence(designation, courier, scans);
@@ -72,8 +73,23 @@ public final class JdbcStationHandbackCommands {
     public Scan scanPending(Object resource, OpsAccess actor, StationReceivingScope scope,
             UUID station, long stationVersion, UUID confirmation, UUID key,
             Binding parcel, String label, DeliveryAssignments assignments, StationDeliveryRelease releases) {
+        Objects.requireNonNull(assignments);
+        Objects.requireNonNull(releases);
+        return scanPending(resource, actor, scope, station, stationVersion, confirmation, key, parcel, label,
+                failure -> JdbcHandbackOriginalRelease.require(jdbc, resource, actor, station, failure, assignments, releases));
+    }
+
+    public Scan scanPending(Object resource, OpsAccess actor, StationReceivingScope scope,
+            UUID station, long stationVersion, UUID confirmation, UUID key,
+            Binding parcel, String label) {
+        return scanPending(resource, actor, scope, station, stationVersion, confirmation, key, parcel, label, PendingRetry::new);
+    }
+
+    private Scan scanPending(Object resource, OpsAccess actor, StationReceivingScope scope,
+            UUID station, long stationVersion, UUID confirmation, UUID key,
+            Binding parcel, String label, Resolver resolver) {
         if (key == null || key.equals(new UUID(0, 0)) || parcel == null || label == null || label.isBlank()
-                || stationVersion < 1 || assignments == null || releases == null) throw unavailable();
+                || stationVersion < 1) throw unavailable();
         journal.lockCommandKey(resource, actor, scope, station, stationVersion, key);
         return queue.withDetail(resource, actor, scope, station, confirmation, verified -> {
             var detail = verified.detail();
@@ -81,7 +97,7 @@ public final class JdbcStationHandbackCommands {
             if (detail.stationVersion() != stationVersion || !designation.shipmentId().equals(parcel.shipmentId())
                     || detail.parcels().stream().noneMatch(item -> item.parcel().equals(parcel.parcelId())))
                 throw unavailable();
-            var ready = prepare(resource, actor, station, verified, assignments, releases);
+            var ready = prepare(resource, actor, station, verified, resolver);
             return scan(resource, actor, scope, ready.target(), key, ready.evidence(), parcel, label);
         });
     }
@@ -90,8 +106,24 @@ public final class JdbcStationHandbackCommands {
     public Receipt confirmPending(Object resource, OpsAccess actor, StationReceivingScope scope,
             UUID station, long stationVersion, UUID confirmation, UUID shipment, UUID key,
             List<UUID> scanIds, boolean confirmed, DeliveryAssignments assignments, StationDeliveryRelease releases) {
+        Objects.requireNonNull(assignments);
+        Objects.requireNonNull(releases);
+        return confirmPending(resource, actor, scope, station, stationVersion, confirmation, shipment, key, scanIds, confirmed,
+                failure -> JdbcHandbackOriginalRelease.require(jdbc, resource, actor, station, failure, assignments, releases));
+    }
+
+    public Receipt confirmPending(Object resource, OpsAccess actor, StationReceivingScope scope,
+            UUID station, long stationVersion, UUID confirmation, UUID shipment, UUID key,
+            List<UUID> scanIds, boolean confirmed) {
+        return confirmPending(resource, actor, scope, station, stationVersion, confirmation, shipment, key, scanIds, confirmed,
+                PendingRetry::new);
+    }
+
+    private Receipt confirmPending(Object resource, OpsAccess actor, StationReceivingScope scope,
+            UUID station, long stationVersion, UUID confirmation, UUID shipment, UUID key,
+            List<UUID> scanIds, boolean confirmed, Resolver resolver) {
         if (!confirmed || key == null || key.equals(new UUID(0, 0)) || stationVersion < 1 || shipment == null
-                || scanIds == null || scanIds.isEmpty() || assignments == null || releases == null) throw unavailable();
+                || scanIds == null || scanIds.isEmpty()) throw unavailable();
         var selected = List.copyOf(scanIds);
         journal.lockCommandKey(resource, actor, scope, station, stationVersion, key);
         return queue.withDetail(resource, actor, scope, station, confirmation,
@@ -101,7 +133,7 @@ public final class JdbcStationHandbackCommands {
                     || detail.parcels().size() != selected.size()
                     || !selected.stream().sorted().toList().equals(detail.parcels().stream()
                         .map(item -> item.scan()).filter(Objects::nonNull).sorted().toList())) throw unavailable();
-            var ready = prepare(resource, actor, station, verified, assignments, releases);
+            var ready = prepare(resource, actor, station, verified, resolver);
             return confirm(resource, actor, scope, ready.target(), key, ready.evidence(), selected, true);
         });
     }
@@ -110,8 +142,13 @@ public final class JdbcStationHandbackCommands {
         @Override public String toString() { return "PreparedHandback[redacted]"; }
     }
 
+    @FunctionalInterface
+    private interface Resolver {
+        RetryEvidence read(HandbackRequestReads.Undelivered failure);
+    }
+
     private Prepared prepare(Object resource, OpsAccess actor, UUID station, JdbcStationHandbackQueue.Verified verified,
-                             DeliveryAssignments assignments, StationDeliveryRelease releases) {
+                             Resolver resolver) {
         var detail = verified.detail();
         var designation = verified.designation();
         var confirmation = detail.summary().confirmation();
@@ -128,13 +165,12 @@ public final class JdbcStationHandbackCommands {
             previous.add(new Scan(item.scan(), confirmation, station, target.clerk(),
                     new Binding(item.parcel(), designation.shipmentId()), item.scannedAt(), digest));
         }
-        var retries = new java.util.HashMap<Binding, Reattempt>();
+        var retries = new java.util.HashMap<Binding, RetryEvidence>();
         for (var item : designation.items()) {
             var binding = item.release().binding();
             var failure = verified.retries().get(binding);
             if (failure == null) continue;
-            retries.put(binding, JdbcHandbackOriginalRelease.require(jdbc, resource, actor, station, failure,
-                    assignments, releases));
+            retries.put(binding, resolver.read(failure));
         }
         actor.requireCurrent(resource);
         return new Prepared(target, new Evidence(designation, courier, previous, retries));
@@ -145,7 +181,7 @@ public final class JdbcStationHandbackCommands {
         if (expected == null || label == null || label.isBlank()) throw unavailable();
         var digest = StationHandbackScans.digest(label);
         return journal.with(resource, actor, scope, target, key, facts.history(), null, expected, digest, locked -> {
-            var store = new Store(resource, target, key, locked, facts);
+            var store = new Store(resource, target, key, locked, facts, actor);
             var id = StationHandbackScans.register(scope, target, key, expected, label,
                     store, store, store, failures, store, resource);
             var scan = locked.scan(key);
@@ -159,7 +195,7 @@ public final class JdbcStationHandbackCommands {
         if (!confirmed) throw unavailable();
         var selected = List.copyOf(scanIds);
         return journal.with(resource, actor, scope, target, key, facts.history(), selected, null, null, locked -> {
-            var store = new Store(resource, target, key, locked, facts);
+            var store = new Store(resource, target, key, locked, facts, actor);
             return StationHandbackReview.confirm(scope, target, key, selected,
                     store, store, store, failures, store, resource);
         });
@@ -167,6 +203,7 @@ public final class JdbcStationHandbackCommands {
 
     private final class Store implements StationHandbackReview.ConfirmationStore, StationHandbackScans.Store,
             HandbackRequestReads, HandbackRequestReads.Access, FailedDeliveryReads.Access {
+        private final OpsAccess actor;
         private final Object resource;
         private final Target target;
         private final UUID key;
@@ -175,7 +212,8 @@ public final class JdbcStationHandbackCommands {
         private HandbackRequestReads.View current;
         private Physical observed;
 
-        Store(Object resource, Target target, UUID key, JdbcStationHandbackJournal.Locked locked, Evidence facts) {
+        Store(Object resource, Target target, UUID key, JdbcStationHandbackJournal.Locked locked, Evidence facts, OpsAccess actor) {
+            this.actor = actor;
             this.resource = resource;
             this.target = target;
             this.key = key;
@@ -253,8 +291,18 @@ public final class JdbcStationHandbackCommands {
                         || !item.attempt().equals(proof.current().failure().attempt())
                         || !item.history().equals(proof.current().failure().source().history())
                         || proof.approval().isPresent() != (retry != null)
-                        || retry != null && !proof.approval().orElseThrow().equals(retry.link().approvalEvidence()))
+                        || retry != null && !proof.approval().orElseThrow().equals(retry.approval()))
                     throw unavailable();
+                if (retry instanceof PendingRetry pending && !proof.equals(pending.attempts()))
+                    throw unavailable();
+            }
+            // The SQL proof re-enters STATION_DETAIL and can take Dispatch locks.
+            // Resolve every Orders item first, even if the first parcel is a retry.
+            for (var item : items) {
+                if (facts.retries().get(item.release().binding()) instanceof PendingRetry pending) {
+                    current.requireCurrent(resource);
+                    JdbcHandbackOriginalRelease.verifyPending(jdbc, resource, actor, target, pending.attempts());
+                }
             }
             var held = new ArrayList<StationHandback.Current>();
             for (var item : items) {

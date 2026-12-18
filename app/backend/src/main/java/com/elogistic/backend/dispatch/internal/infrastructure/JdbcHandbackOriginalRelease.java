@@ -13,10 +13,50 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Read the clerk's own V73 confirmation under current Release and Assignment authority.
+/** Verify a pending V94 lineage privately or replay the releasing clerk's own V73 confirmation.
  * The V94 successor identifies the original load. Never recover a different actor's receipt. */
 final class JdbcHandbackOriginalRelease {
     private JdbcHandbackOriginalRelease() {}
+
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+
+    /** V95.13 returns a boolean, never the releasing operator, key, receipt or other parcels.
+     * Called inside the locked pending projection before the command consumes it. V95.6 and
+     * the journal retain their independent custody, receipt and admission checks to commit. */
+    static void verifyPending(JdbcTemplate jdbc, Object tx, OpsAccess clerk,
+                              com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Target target,
+                              Undelivered proof) {
+        clerk.requireCurrent(tx);
+        var approval = proof.approval().orElseThrow();
+        var first = approval.failure();
+        var second = proof.current().failure();
+        var prior = first.release();
+        var current = second.release();
+        if (!target.clerk().equals(clerk.accountId()) || !(first.disposition() instanceof Decision decision))
+            throw unavailable();
+        var input = JSON.createObjectNode();
+        input.put("confirmation", target.confirmationId().toString());
+        input.put("stationVersion", target.stationVersion());
+        input.put("parcel", current.binding().parcelId().toString());
+        input.put("shipment", current.binding().shipmentId().toString());
+        input.put("movement", prior.movementId().toString());
+        input.put("custodyVersion", prior.custodyVersion());
+        input.put("original", prior.assignment().id().toString());
+        input.put("version", prior.assignment().version());
+        input.put("successor", current.assignment().id().toString());
+        input.put("successorVersion", current.assignment().version());
+        input.put("source", first.source().history().id().toString());
+        input.put("firstAttempt", first.attempt().id().toString());
+        input.put("approval", decision.reference().id().toString());
+        input.put("revision", decision.reference().version());
+        input.put("secondAttempt", second.attempt().id().toString());
+        var matched = jdbc.queryForObject("""
+                SELECT dispatch.station_handback_read(?,?,?,'TEST',?,'STATION_ORIGINAL_PROOF',?::jsonb)::text
+                """, String.class, clerk.accountId(), clerk.sessionId(), clerk.securityVersion(),
+                target.station(), JSON.writeValueAsString(input));
+        clerk.requireCurrent(tx);
+        if (!"true".equals(matched)) throw unavailable();
+    }
 
     static Reattempt require(JdbcTemplate jdbc, Object tx, OpsAccess clerk, UUID site, Undelivered proof,
                              DeliveryAssignments assignments, StationDeliveryRelease releases) {

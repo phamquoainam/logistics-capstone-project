@@ -81,6 +81,41 @@ public final class StationHandbackCommandPostgresCases {
                     return json.readTree(reply);
                 });
             }
+            Map<String, Object> originalProof(Binding parcel, Reattempt retry) {
+                var item = original.items().stream().filter(i -> i.release().binding().equals(parcel))
+                        .findFirst().orElseThrow();
+                var first = retry.link().approvalEvidence().failure();
+                var approval = ((FailedDeliveryReads.Decision) first.disposition()).reference();
+                var release = first.release();
+                var input = new java.util.HashMap<String, Object>();
+                input.put("confirmation", target.confirmationId());
+                input.put("stationVersion", target.stationVersion());
+                input.put("parcel", parcel.parcelId());
+                input.put("shipment", parcel.shipmentId());
+                input.put("movement", release.movementId());
+                input.put("custodyVersion", release.custodyVersion());
+                input.put("original", release.assignment().id());
+                input.put("version", release.assignment().version());
+                input.put("successor", item.release().assignment().id());
+                input.put("successorVersion", item.release().assignment().version());
+                input.put("source", first.source().history().id());
+                input.put("firstAttempt", first.attempt().id());
+                input.put("approval", approval.id());
+                input.put("revision", approval.version());
+                input.put("secondAttempt", item.attempt().id());
+                return input;
+            }
+            void verifyOriginal(Binding parcel, Reattempt retry) {
+                var input = originalProof(parcel, retry);
+                var result = queue("STATION_ORIGINAL_PROOF", input);
+                assertTrue(result.isBoolean() && result.asBoolean());
+                for (var field : List.of("parcel", "movement", "approval", "secondAttempt", "operationKey")) {
+                    var forged = new java.util.HashMap<>(input);
+                    forged.put(field, UUID.randomUUID());
+                    var denied = queue("STATION_ORIGINAL_PROOF", forged);
+                    assertTrue(denied.isBoolean() && !denied.asBoolean());
+                }
+            }
             void pending(int expected) {
                 var page = (StationHandbackInbox.Page) calls.execute((tx, actor, scope) ->
                         inbox.pending(tx, actor, scope, target.station(), null, 20));
@@ -177,6 +212,7 @@ public final class StationHandbackCommandPostgresCases {
         }
         var steps = new Steps();
         steps.pending(1);
+        retries.forEach(steps::verifyOriginal);
         steps.detail(List.of());
         assertThrows(DataAccessException.class, () -> steps.queue("STATION_PENDING", Map.of("limit", 21)));
         assertThrows(DataAccessException.class, () -> steps.queue("STATION_PENDING",
@@ -365,6 +401,8 @@ public final class StationHandbackCommandPostgresCases {
         steps.pending(1);
         var receipt = steps.confirmPending(key, shipment, ids.reversed(), true, false);
         steps.pending(0);
+        retries.forEach((parcel, retry) -> assertThrows(DataAccessException.class,
+                () -> steps.queue("STATION_ORIGINAL_PROOF", steps.originalProof(parcel, retry))));
         afterReceipt.run();
         assertThrows(DataAccessException.class, () -> pending.read(scanKey, binding, one.barcode()));
         assertThrows(DataAccessException.class, () -> steps.detail(scans));
