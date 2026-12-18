@@ -48,8 +48,11 @@ final class ReconciliationSnapshot {
         @Override public String toString() { return "ReconciliationEntry[redacted]"; }
     }
 
-    record Snapshot(List<Entry> entries, long matchedVnd) {
-        Snapshot { entries = List.copyOf(entries); }
+    record Snapshot(List<Entry> entries, long matchedVnd, Map<UUID,String> evidence, String digest) {
+        Snapshot {
+            entries = List.copyOf(entries);
+            evidence = Map.copyOf(evidence);
+        }
         @Override public String toString() { return "ReconciliationSnapshot[redacted]"; }
     }
 
@@ -65,7 +68,10 @@ final class ReconciliationSnapshot {
             if (checks.putIfAbsent(check.obligation().id(), check) != null) throw invalid();
             for (var id : check.parcels()) if (!parcels.add(id)) throw invalid();
         }
-        CodRemittanceReport.checkClosingActors(resource, issuer, assignment, day, obligations, rows, cashiers);
+        var actors = Map.copyOf(cashiers);
+        CodRemittanceReport.checkClosingActors(resource, issuer, assignment, day, obligations, rows, actors);
+        var period = ReconciliationDigest.period(day, assignment);
+        var evidence = new HashMap<UUID,String>();
         var cash = new HashMap<UUID,Optional<CodRemittanceComparison.Line>>();
         for (var row : rows) cash.put(row.obligation(), row.line());
         var entries = new ArrayList<Entry>();
@@ -78,10 +84,19 @@ final class ReconciliationSnapshot {
                     day, assignment.organizationId(), line.collection(), line.submission(), line.count()));
             var result = classify(day, visible, proof);
             if (result == Result.MATCHED) matched = Math.addExact(matched, due.expectedVnd());
-            entries.add(new Entry(due, visible, result));
+            var entry = new Entry(due, visible, result);
+            var clerk = visible.flatMap(CodRemittanceComparison.Line::count)
+                    .map(count -> actors.get(count.receipt())).orElse(null);
+            var digest = ReconciliationDigest.evidence(entry, proof, clerk);
+            evidence.put(due.id(), digest);
+            period.include(digest);
+            entries.add(entry);
         }
         if (!checks.isEmpty() || entries.isEmpty()) throw invalid();
-        return new Snapshot(entries, matched);
+        if (!assignment.equals(issuer.requireCurrent(resource, assignment.organizationId()))) {
+            throw new SecurityException("COD_RECONCILIATION_CLOSE_DENIED");
+        }
+        return new Snapshot(entries, matched, evidence, period.finish());
     }
 
     private static Result classify(CodReconciliationDay day, Optional<CodRemittanceComparison.Line> cash, Checks proof) {

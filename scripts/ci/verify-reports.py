@@ -902,6 +902,7 @@ REQUIRED[BASE + 'finance.internal.domain.CodRemittanceReportTests'] = [
     'matchNeedsExactParcelDeliveryAndNoCurrentBlocksEvenWithCountedCash',
     'midnightEvidenceAndLateClearanceCannotRetroactivelyMatch',
     'pendingAndDiscrepantRowsSurviveAlongsideAnIndependentMatch',
+    'snapshotBindsReceiptAndAssignmentEvenWhenMoneyIsUnchanged',
     'closeChecksEveryParticipantOnceIncludingDiscrepancies',
     'closeRejectsMissingSubstitutedOrSelfCountedReceipt',
     'readOnlyStaleRevokedForeignOrAliasedCloserCannotClose',

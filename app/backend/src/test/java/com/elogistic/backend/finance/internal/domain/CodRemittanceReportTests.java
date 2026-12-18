@@ -137,6 +137,30 @@ class CodRemittanceReportTests {
                 && entry.result() == Result.DISCREPANCY));
     }
 
+    @Test void snapshotBindsReceiptAndAssignmentEvenWhenMoneyIsUnchanged() {
+        var first = exact(a);
+        var second = exact(b);
+        var proofA = proof(a, Restriction.CLEAR, Map.of(parcel, now, otherParcel, now));
+        var p = randomUUID();
+        var proofB = new Checks(b, java.util.Set.of(p), Map.of(p, now), Optional.of(now), Restriction.CLEAR, now);
+        var value = ReconciliationSnapshot.closeView(tx, new Issuer(), closing, day, List.of(a,b),
+                List.of(first,second), Map.of(receipt,cashier), List.of(proofA,proofB));
+        assertEquals(64, value.digest().length());
+        assertEquals(value, ReconciliationSnapshot.closeView(tx, new Issuer(), closing, day, List.of(b,a),
+                List.of(second,first), Map.of(receipt,cashier), List.of(proofB,proofA)));
+        var changed = ReconciliationSnapshot.closeView(tx, new Issuer(), closing, day, List.of(a,b),
+                List.of(first,second), Map.of(receipt,randomUUID()), List.of(proofA,proofB));
+        assertEquals(value.matchedVnd(), changed.matchedVnd());
+        assertNotEquals(value.digest(), changed.digest());
+        assertNotEquals(value.evidence(), changed.evidence());
+        var issuer = new Issuer();
+        issuer.current = new Assignment(actor, closing.assignmentId(), closing.version()+1, org, Action.CLOSE);
+        var renewed = ReconciliationSnapshot.closeView(tx, issuer, issuer.current, day, List.of(a,b),
+                List.of(first,second), Map.of(receipt,cashier), List.of(proofA,proofB));
+        assertEquals(value.evidence(), renewed.evidence());
+        assertNotEquals(value.digest(), renewed.digest());
+    }
+
     @Test void closeChecksEveryParticipantOnceIncludingDiscrepancies() {
         var issuer = new Issuer();
         var shortItem = counted(b, randomUUID(), request, receipt, 80, Optional.of(randomUUID()), now);

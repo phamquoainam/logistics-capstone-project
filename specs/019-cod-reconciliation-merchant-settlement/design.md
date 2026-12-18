@@ -48,6 +48,11 @@ có thẩm quyền. Thiếu nguồn phải dừng. Nếu nguồn xác nhận cò
 giữ dòng chờ và giá trị thiếu. Một dòng tranh chấp, bị giữ hoặc thừa thiếu tiền
 không làm thay đổi số tiền của dòng độc lập. Bằng chứng hoàn tất hoặc gỡ chặn
 ghi nhận từ đúng 00 giờ ngày tiếp theo chỉ được xét từ kỳ sau.
+Mỗi dòng có SHA-256 trên các trường được mã hóa UTF-8 với độ dài từng trường,
+sắp thứ tự mã kiện. Digest kỳ gắn với mốc UTC, lịch địa phương, tổ chức, người chốt,
+phân công và phiên bản, cùng mọi digest dòng theo thứ tự mã nghĩa vụ.
+Thay Cashier hoặc phiên bản phân công dù tổng tiền trùng phải đối chiếu lại.
+Không dùng digest thay cho quyền hoặc chứng cứ nguồn.
 Kết quả phân loại chưa ghi đóng kỳ. Khi ghi cần kiểm lại tập nguồn đến commit,
 digest, tính duy nhất xuyên kỳ và quyền R24.
 
