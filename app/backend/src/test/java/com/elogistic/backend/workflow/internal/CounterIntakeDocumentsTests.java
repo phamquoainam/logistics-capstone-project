@@ -4,6 +4,8 @@ import com.elogistic.backend.dispatch.api.CounterIntakeReview;
 import com.elogistic.backend.dispatch.api.OperationalStationIntake.OperationalSite;
 import com.elogistic.backend.finance.api.CounterFeeReceipts;
 import com.elogistic.backend.finance.api.CounterFeeReceipts.CommittedCash;
+import com.elogistic.backend.finance.api.CounterFreightPayments;
+import com.elogistic.backend.finance.api.CounterFreightPayments.Command;
 import com.elogistic.backend.orders.api.CounterBookingReads;
 import com.elogistic.backend.orders.api.CounterBookingReads.*;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
@@ -258,5 +260,94 @@ class CounterIntakeDocumentsTests {
         };
         assertThrows(IllegalStateException.class, lane::review);
         assertEquals(0, lane.scanReads);
+    }
+
+    private final class CashAdmission implements CounterIntakeDocuments.PaymentAdmission {
+        private final UUID cashier = randomUUID();
+        private boolean consent = true;
+        @Override public UUID actor() { return cashier; }
+        @Override public Instant now() { return now; }
+        @Override public CounterIntakeReview.Verification verified() {
+            var evidence = new CounterEvidence();
+            evidence.consent = consent;
+            return evidence.verification(transaction);
+        }
+        @Override public void requireCurrent(Object resource, Scope issued, UUID operation) {
+            admit(resource, issued, operation);
+        }
+    }
+
+    private final CashAdmission cashier = new CashAdmission();
+    private final Command cash = new Command(randomUUID(), key, 43000);
+
+    private CommittedCash collect(Command command, CounterFreightPayments payments) {
+        return new CounterIntakeDocuments(orders, pricing, finance)
+                .collect(physical, cashier, scope, command, payments);
+    }
+
+    @Test void collectsOnlyAgainstConfirmedStationBookingAndConsumedQuote() {
+        scope = new Scope(transaction, new Station(station), clerk);
+        var expected = receipt(key, transaction, pointId(), 43000, now);
+        var escaped = new AtomicReference<CounterFreightPayments.Access>();
+        assertSame(expected, collect(cash, (access, command) -> {
+            escaped.set(access);
+            assertEquals(cash, command);
+            assertEquals(new CounterFreightPayments.Binding(cashier.actor(), transaction.id(), transaction.version(),
+                    station.id(), quote, shipment, 43000), access.requireCurrent(physical, command));
+            return expected;
+        }));
+        assertThrows(IllegalStateException.class, () -> escaped.get().requireCurrent(physical, cash));
+        assertEquals(0, cashReads);
+    }
+
+    @Test void blocksPartnerWrongAmountMissingConsentAndForeignConsumptionBeforeCollection() {
+        CounterFreightPayments forbidden = (access, command) -> fail("unexpected collection");
+        assertThrows(SecurityException.class, () -> collect(cash, forbidden));
+        scope = new Scope(transaction, new Station(station), clerk);
+        assertThrows(SecurityException.class, () -> collect(new Command(cash.obligation(), key, 43001), forbidden));
+        cashier.consent = false;
+        assertThrows(SecurityException.class, () -> collect(cash, forbidden));
+        cashier.consent = true;
+        pricing = (access, id) -> {
+            access.requireQuote(physical, id);
+            return consumption(randomUUID(), now, 43000);
+        };
+        assertThrows(IllegalStateException.class, () -> collect(cash, forbidden));
+    }
+
+    @Test void collectionFailsClosedOnChangedCommandResourceOrRevocation() {
+        scope = new Scope(transaction, new Station(station), clerk);
+        for (var altered : List.of(new Command(randomUUID(), key, 43000),
+                new Command(cash.obligation(), randomUUID(), 43000), new Command(cash.obligation(), key, 42999))) {
+            assertThrows(IllegalStateException.class, () -> collect(cash, (access, issued) -> {
+                access.requireCurrent(physical, issued);
+                assertThrows(IllegalStateException.class, () -> access.requireCurrent(physical, altered));
+                return receipt(key, transaction, pointId(), 43000, now);
+            }));
+        }
+        assertThrows(IllegalStateException.class, () -> collect(cash, (access, issued) -> {
+            access.requireCurrent(new Object(), issued);
+            return null;
+        }));
+        assertThrows(SecurityException.class, () -> collect(cash, (access, issued) -> {
+            access.requireCurrent(physical, issued);
+            revoked = true;
+            return receipt(key, transaction, pointId(), 43000, now);
+        }));
+    }
+
+    @Test void uncertainOrMismatchedCashCanOnlyBeRecoveredWithTheOriginalKey() {
+        scope = new Scope(transaction, new Station(station), clerk);
+        assertThrows(IllegalStateException.class, () -> collect(cash, (access, issued) -> {
+            access.requireCurrent(physical, issued);
+            return receipt(randomUUID(), transaction, pointId(), 43000, now);
+        }));
+        assertThrows(IllegalStateException.class, () -> collect(cash, (access, issued) -> {
+            access.requireCurrent(physical, issued);
+            return null;
+        }));
+        assertEquals(0, cashReads);
+        read();
+        assertEquals(1, cashReads);
     }
 }

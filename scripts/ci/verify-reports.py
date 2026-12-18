@@ -623,6 +623,10 @@ REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
     'missingReceiptOrUncheckedProviderNeverPermitsProjection',
     'admissionIsBoundToOriginalThreadResourceAndOneOwnerRead',
     'revokedBeforeReadDuringMissingPaymentOrDuringProjectionAborts',
+    'collectsOnlyAgainstConfirmedStationBookingAndConsumedQuote',
+    'blocksPartnerWrongAmountMissingConsentAndForeignConsumptionBeforeCollection',
+    'collectionFailsClosedOnChangedCommandResourceOrRevocation',
+    'uncertainOrMismatchedCashCanOnlyBeRecoveredWithTheOriginalKey',
 ]
 REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests'] = [
     'normalizationPreservesVietnameseAndPersonalCompatibility', 'merchantNeverAcquiresCarrierLifecycleAuthority',
