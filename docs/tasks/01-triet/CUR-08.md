@@ -122,6 +122,26 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+### Mất quyền khi đọc hàng đợi
+
+18/12 · CUR-08.b và CUR-05 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· SOURCE/TEST Mobile trên nền `899bd5d9`.
+
+Khi ứng dụng nhận thay đổi quyền trạm trong lúc đọc bộ nhớ, thao tác cũ
+hết hiệu lực dù quyền được cấp lại ngay. Courier phải mở lại chi tiết
+trước khi thêm lượt quét. Nếu đã rời màn hình, kết quả đọc cũ không
+hiện lại. Nếu đổi quyền trong lúc tìm khóa lệnh, ứng dụng không gọi
+máy chủ bằng thao tác cũ. Giữ nguyên các lượt đã lưu và kiểm quyền ở máy chủ.
+
+Bốn ca hồi quy trong `CourierPickup.test.tsx` đều lỗi trước sửa và đạt sau sửa.
+TypeScript, ESLint và Jest đạt trên PR144 (618/618) và khi ghép hai tệp
+Mobile vào [PR217](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7829594384)
+nền `3ca74ffd` (421/421). Trên SQLite lưu ra đĩa với AES-GCM của Node,
+thu hồi trước khi nhận lệnh để lại 0 lượt. Sau một lượt hợp lệ, thao tác
+đọc bị hủy trả lỗi nội bộ 409 và phiên dịch vụ mới đọc lại đúng 1 lượt.
+Khóa và phiên thử đều giả lập. Còn kiểm APK với kho khóa Android, đổi
+quyền qua HTTPS và đối chiếu biên nhận với PostgreSQL trên cùng lô.
+
 ### Thời điểm thử lại từng lượt quét
 
 18/12 · CUR-08.b và CUR-05 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
