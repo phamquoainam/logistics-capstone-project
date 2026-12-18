@@ -1,6 +1,7 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.api.CodSettlementPreview;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation;
@@ -16,7 +17,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** DEC-19 preview only. Runs inside the signed Finance transaction, with no default bean. */
-final class JdbcSettlementPeriod {
+final class JdbcSettlementPeriod implements CodSettlementPreview {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final ZoneId zone;
@@ -43,6 +44,13 @@ final class JdbcSettlementPeriod {
         this.balances = Objects.requireNonNull(balances);
         jdbc = new JdbcTemplate(source);
         jdbc.setQueryTimeout(5);
+    }
+
+    @Override public Summary summarize(CodSettlementAccess access, UUID organization, LocalDate date) {
+        var value = preview(access, organization, date);
+        var period = value.period();
+        return new Summary(period.organization(), period.id(), period.businessDate(), value.items().size(),
+                value.deductions().size(), value.grossVnd(), value.deductionsVnd(), value.sourceDigest());
     }
 
     Preview preview(CodSettlementAccess access, UUID organization, LocalDate date) {

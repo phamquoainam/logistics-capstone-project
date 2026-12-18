@@ -136,7 +136,20 @@ Chưa nối HTTP, giao diện, PostgreSQL hoặc chi tiền trong increment tín
 
 Phân biệt dữ liệu không hợp lệ, phiên hết hạn, thiếu quyền, xung đột phiên bản
 hoặc khóa và nguồn không khả dụng. Không công bố thông tin nhân viên hay dữ liệu
-Courier nội bộ. Sáu route Finance chưa được đăng ký.
+Courier nội bộ. Năm route ghi và tra cứu còn lại chưa được đăng ký.
+
+[Xem trước](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementPreviewHttp.java)
+dùng POST JSON v1 tại `/api/v1/finance-operations/organizations/{organizationId}/settlements/preview`.
+Chỉ trong TEST SANDBOX với `finance.settlement.preview.enabled=true`, mặc định tắt.
+Dùng HTTPS, Origin và CSRF của phiên FINANCE hiện hành. Không query, không khóa ghi.
+Body chỉ có `businessDate` dạng YYYY-MM-DD. Identity phải giữ đúng request, kiểm
+`COD_SETTLEMENT_READ` cho tổ chức tới commit. Không dùng quyền đọc đối soát thay thế.
+Kết quả 200 no-store gồm `periodId`, `businessDate`, `shipmentCount`, `deductionCount`,
+`grossVnd`, `deductionsVnd`, `netVnd` dạng chuỗi số nguyên và `sourceDigest`.
+Số âm yêu cầu xác minh. Không ghi phân bổ, không cấp quyền duyệt hoặc chi.
+Đầu vào sai trả 400, sai quyền 403, nguồn thiếu hoặc khác kỳ trả 503.
+Chờ tích hợp guard và admission Identity trên request gốc, nguồn khấu trừ và
+phân bổ. Kiểm thử MockMvc không thay thế nghiệm thu HTTPS.
 
 Bản đọc chi tiết phải kiểm tra `BusinessWorkspaces.Scope` trước và sau khi đọc.
 Chỉ nhận đúng tổ chức, membership và phiên bản quyền ban đầu. Kiểm

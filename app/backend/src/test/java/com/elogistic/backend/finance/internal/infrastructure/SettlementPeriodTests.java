@@ -113,12 +113,17 @@ public class SettlementPeriodTests {
         control(second,2,true);
         var held = preview();
         assertEquals(100,held.netVnd());
+        var summary = tx.execute(s -> reader.summarize(proof,org,date));
+        assertEquals(held.sourceDigest(),summary.sourceDigest());
+        assertEquals(period,summary.period());
+        assertEquals(1,summary.shipmentCount());
+        assertEquals(100,summary.netVnd());
         assertEquals(first,held.items().getFirst().obligation());
         assertNotEquals(initial.sourceDigest(),held.sourceDigest());
         assertEquals(150,held.period().matchedVnd());
         control(null,2,true);
         assertThrows(IllegalStateException.class,this::preview);
-        assertEquals(2,reads);
+        assertEquals(3,reads);
         assertEquals(3,db.queryForObject("select count(*) from finance.cod_reconciliation_line",Integer.class));
     }
 

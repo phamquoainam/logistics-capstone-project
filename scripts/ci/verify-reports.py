@@ -917,6 +917,13 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'detailUsesStoredFinanceBindingAndReadmitsAfterOrdersCollaboration',
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
+REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
+    'disabledUnlessExplicitlyConfiguredInSandboxTest',
+    'returnsOnlyServerTotalsAndExactStringsEvenForNegativeNet',
+    'rejectsClientMoneyKeysInvalidDaysAndDuplicateInputBeforeLookup',
+    'requiresOriginalSessionAndWithholdsAllTotalsOnLateDenial',
+    'stopsOnWrongScopeWrongDayOrMissingSourceWithoutDisclosure',
+]
 REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
     'readsOnlyMatchedLinesAndAppliesCurrentItemAndMerchantControls',
     'requiresCommittedCompleteClosedPeriodAndOriginalObligations',
