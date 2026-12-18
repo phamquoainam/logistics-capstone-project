@@ -388,6 +388,38 @@ class IdentityGrantApplicationTests {
             assertTrue(rows.next());assertFalse(rows.getBoolean(1));assertFalse(rows.getBoolean(2));assertTrue(rows.getBoolean(3));
         }
     }
+    @Test void stationCounterOrdersRequiresCurrentVerifiedRevision() throws Exception {
+        var original = db;
+        try (var fresh = com.elogistic.backend.testsupport.IsolatedAdminTestDatabase.create(POSTGRES)) {
+            CounterBookingPostgresCases.migrate(fresh.database(), SCOPE, true);
+        }
+        try (var upgrade = com.elogistic.backend.testsupport.IsolatedAdminTestDatabase.create(POSTGRES)) {
+            db = upgrade.database();
+            db.flyway("latest", SCOPE).migrate();
+            CounterBookingPostgresCases.migrate(db, SCOPE, false);
+            ensureStaffOperator();
+            var operator = nwsOperator();
+            var actor = nwsStaff(operator);
+            var station = nwsSite(operator,"SIM-DROP-A1","STATION","SIM-A1",UUID.randomUUID());
+            nwsAssignment(operator,actor,station,"SITE_READ",false);
+            nwsAssignment(operator,actor,station,"STATION_INTAKE",false);
+            var source = outboxDataSource();
+            var sessions = com.elogistic.backend.identity.internal.application.IdentitySessions.staff(
+                    new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),
+                    (operation,request,session,present)->{},Clock.systemUTC());
+            try (var login = sessions.loginIdentity(new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(
+                    "operations@example.invalid", SESSION_PASSWORD, UUID.randomUUID()))) {
+                assertEquals(actor,login.access().accountId());
+                var verify = new CounterBookingPostgresCases(source,login.access(),station);
+                verify.currentRevision();
+                nwsAssignment(operator,actor,station,"STATION_INTAKE",true);
+                verify.revoked();
+            }
+        } finally {
+            db = original;
+        }
+    }
+
     @Test void nwsOperationsInvitationAndAudienceIsolation() throws Exception {
         ensureStaffOperator();var operator=nwsOperator();var provisioner=LocalSupportStaffProvisioner.operations(operator,staffProtection());
         var input=new LocalSupportStaffProvisioner.OfflineStaffProvision(UUID.randomUUID(),"Synthetic Operations Staff","operations@example.invalid","NWS isolated verification");

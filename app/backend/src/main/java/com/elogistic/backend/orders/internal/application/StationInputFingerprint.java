@@ -5,6 +5,8 @@ import com.elogistic.backend.orders.api.CounterStationInputs;
 import com.elogistic.backend.orders.api.ShippingDrafts.Contact;
 import com.elogistic.backend.orders.internal.domain.ShippingPreparation;
 import com.elogistic.backend.pricing.api.CounterInputProtection;
+import com.elogistic.backend.pricing.api.CounterQuotes;
+import com.elogistic.backend.pricing.api.PilotQuotes;
 import java.security.MessageDigest;
 import java.util.List;
 import java.util.Objects;
@@ -26,6 +28,18 @@ public final class StationInputFingerprint implements CounterStationInputs {
     @Override public void verify(Selection selected, Fingerprint locked) {
         if (locked == null || !MessageDigest.isEqual(locked.digest(), sign(selected, locked.keyId()).digest()))
             throw new IllegalStateException("COUNTER_INPUT_MISMATCH");
+    }
+
+    @Override public CounterQuotes.Input forPricing(Selection selected, Fingerprint locked) {
+        verify(selected, locked);
+        if (!"ROAD_STANDARD".equals(selected.service())) throw new IllegalArgumentException("COUNTER_SERVICE_INVALID");
+        var scope = selected.scope();
+        var revision = scope.transaction();
+        var station = scope.counter().station();
+        var facts = ShippingPreparation.normalize(selected.snapshot()).parcels().stream().map(p ->
+                new PilotQuotes.Parcel(p.weightGrams(), p.lengthMm(), p.widthMm(), p.heightMm())).toList();
+        return new CounterQuotes.Input(revision.id(), revision.version(), station.id(), station.version(),
+                scope.operator(), selected.route(), facts, locked.digest());
     }
 
     private Fingerprint sign(Selection selected, String keyId) {
