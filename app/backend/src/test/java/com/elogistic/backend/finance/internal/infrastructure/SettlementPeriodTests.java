@@ -249,6 +249,56 @@ public class SettlementPeriodTests {
                 return ledger==null ? null : ledger.deductions();
             });
 
+    @Test void journalBalancesReadTheVerifiedPeriodAndRefuseDuplicatePreparationEvenBeforePayout() {
+        settlementTables();
+        var live=JdbcSettlementPeriod.withJournal(source,"TEST",zone,(holder,current) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source),holder);
+            assertEquals(period,current.id());
+            return ledger.deductions();
+        });
+        var request=review(tx.execute(s -> live.preview(proof,org,date)));
+        var actor=new Proof(new Operation(org,Action.PREPARE,request.key()));
+        var receipt=tx.execute(s -> live.prepare(actor,request));
+        assertEquals(receipt,tx.execute(s -> live.prepare(actor,request)));
+        var blocked=assertThrows(IllegalStateException.class,() -> tx.execute(s -> live.preview(proof,org,date)));
+        assertEquals("SETTLEMENT_ALREADY_ALLOCATED",blocked.getMessage());
+        assertEquals(1,journalSize());
+    }
+
+    @Test void journalBalancesRejectMissingOrChangedSourceAndNeverAssumeZeroDeductions() {
+        settlementTables();
+        var snapshot=preview().period();
+        var unavailable=JdbcSettlementPeriod.withJournal(source,"TEST",zone,(holder,current) -> null);
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> unavailable.preview(proof,org,date)));
+        for (String sql:List.of("delete from finance.cod_reconciliation_line where obligation_id=?",
+                "update finance.cod_reconciliation_line set accepted_vnd=45 where obligation_id=?",
+                "update finance.cod_reconciliation_line set xmin=2 where obligation_id=?")) {
+            tx.executeWithoutResult(status -> {
+                db.update(sql,first);
+                assertThrows(IllegalStateException.class,() -> JdbcSettlementJournal.allocations(db,snapshot));
+                status.setRollbackOnly();
+            });
+        }
+        assertEquals(0,journalSize());
+    }
+
+    @Test void journalBalancesCatchEitherReservedIdentifierAndIgnoreHeldReviewRows() {
+        settlementTables();
+        var snapshot=preview().period();
+        var shipment=snapshot.matched().stream().filter(l -> l.obligation().equals(first)).findFirst().orElseThrow().shipment();
+        for (boolean sameShipment:List.of(false,true)) {
+            tx.executeWithoutResult(status -> {
+                db.update("insert into finance.cod_settlement_item values(?,?,?,?,?,100,false)",
+                        randomUUID(),period,sameShipment?randomUUID():first,sameShipment?shipment:randomUUID(),randomUUID());
+                assertEquals(Allocation.UNALLOCATED,JdbcSettlementJournal.allocations(db,snapshot).get(first));
+                db.update("update finance.cod_settlement_item set included=true");
+                assertEquals(Allocation.ALLOCATED,JdbcSettlementJournal.allocations(db,snapshot).get(first));
+                assertEquals(Allocation.UNALLOCATED,JdbcSettlementJournal.allocations(db,snapshot).get(second));
+                status.setRollbackOnly();
+            });
+        }
+    }
+
     private final UUID approver=randomUUID(),executor=randomUUID();
     private final class ExecutorProof implements CodSettlementAccess {
         private final Assignment issued;

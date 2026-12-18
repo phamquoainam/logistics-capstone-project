@@ -149,6 +149,13 @@ với khóa, kỳ, ngày và dấu xác minh của lệnh ban đầu. Chỉ tr�
 nhưng khác nội dung trong cùng tổ chức bị từ chối. Không dùng biên nhận
 cũ để duyệt hoặc chi. Đây là thao tác nội bộ trong TEST, chưa mở route.
 
+`JdbcSettlementPeriod.withJournal` dùng cùng khóa tổ chức khi kiểm phân bổ
+V97.3. Đối chiếu đủ các dòng đã khớp theo kỳ, tổ chức, ngày, dấu xác minh
+và số tiền. Chặn lập lại ngay khi nghĩa vụ hoặc vận đơn đã nằm trong một
+phân bổ, kể cả trước khi chi hoặc khi lệnh chi thất bại. Dòng bị loại
+không giữ chỗ. Thiếu dòng đối soát hay nguồn khấu trừ không cho phép lập
+quyết toán mới. Biên nhận gốc vẫn tra được theo quyền hiện hành.
+
 [Duyệt quyết toán](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSettlementApproval.java)
 dùng `COD_SETTLEMENT_APPROVE` cùng quyền đọc và khóa riêng của tổ chức.
 Lệnh phải khớp revision 1, biên nhận lập, quyết toán và dấu xác minh đã xem.

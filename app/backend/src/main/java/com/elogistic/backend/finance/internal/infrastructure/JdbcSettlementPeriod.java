@@ -29,6 +29,26 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         Ledger locked(Object resource, Period period);
     }
 
+    /** The owning freight provider must attest the whole set, even when no charge applies. */
+    interface Outstanding {
+        Deductions current(Object resource, Period period);
+    }
+
+    /** New V97.3 preparations only. Existing commands recover through the original journal first. */
+    static JdbcSettlementPeriod withJournal(DataSource source, String environment, ZoneId zone, Outstanding charges) {
+        Objects.requireNonNull(charges);
+        var journal=new JdbcTemplate(source);
+        journal.setQueryTimeout(5);
+        return new JdbcSettlementPeriod(source,environment,zone,(holder,period) -> {
+            var allocations=JdbcSettlementJournal.allocations(journal,period);
+            if (allocations.containsValue(Allocation.ALLOCATED))
+                throw new IllegalStateException("SETTLEMENT_ALREADY_ALLOCATED");
+            var deductions=charges.current(holder,period);
+            if (deductions==null) throw unavailable();
+            return new Ledger(allocations,deductions);
+        });
+    }
+
     record Ledger(Map<UUID,Allocation> allocations, Deductions deductions) {
         Ledger {
             allocations = Map.copyOf(allocations);

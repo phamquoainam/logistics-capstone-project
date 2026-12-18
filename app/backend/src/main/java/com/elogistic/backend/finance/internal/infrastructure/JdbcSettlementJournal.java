@@ -5,8 +5,10 @@ import com.elogistic.backend.finance.internal.domain.SettlementCalculation.*;
 import com.elogistic.backend.finance.internal.domain.SettlementStatement;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,6 +21,38 @@ final class JdbcSettlementJournal {
     }
 
     private JdbcSettlementJournal() {}
+
+    /**
+     * Under the caller's organization lock, start from every verified MATCHED line, not from
+     * the subset already paid. An included reservation consumes both identifiers even if its
+     * payout is still pending or failed. Excluded lines never reserve either identifier.
+     */
+    static Map<UUID,Allocation> allocations(JdbcTemplate jdbc,Period period) {
+        return jdbc.query("""
+                SELECT l.shipment_id,l.obligation_id,l.accepted_vnd,
+                       EXISTS (SELECT 1 FROM finance.cod_settlement_item i
+                               WHERE i.included AND i.obligation_id=l.obligation_id) AS obligation_used,
+                       EXISTS (SELECT 1 FROM finance.cod_settlement_item i
+                               WHERE i.included AND i.shipment_id=l.shipment_id) AS shipment_used
+                  FROM finance.cod_reconciliation_line l
+                  JOIN finance.cod_reconciliation_period p ON p.id=l.period_id
+                 WHERE p.id=? AND p.organization_id=? AND p.business_date=? AND p.snapshot_digest=?
+                   AND p.policy_version='DEC-19' AND p.revision=1 AND l.outcome='MATCHED'
+                   AND p.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+                   AND l.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+                 ORDER BY l.obligation_id
+                """,rs -> {
+            Map<UUID,Allocation> used=new HashMap<>();
+            while (rs.next()) {
+                var line=new ClosedLine(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getLong(3));
+                if (!period.matched().contains(line) || used.containsKey(line.obligation())) throw unavailable();
+                used.put(line.obligation(),rs.getBoolean(4) || rs.getBoolean(5)
+                        ? Allocation.ALLOCATED : Allocation.UNALLOCATED);
+            }
+            if (used.size()!=period.matched().size()) throw unavailable();
+            return Map.copyOf(used);
+        },period.id(),period.organization(),period.businessDate(),HexFormat.of().parseHex(period.snapshotDigest()));
+    }
 
     static Optional<Batch> find(JdbcTemplate jdbc,ZoneId zone,UUID org,LocalDate day,UUID settlement) {
         if (org==null || (day==null)==(settlement==null)) throw unavailable();
