@@ -208,6 +208,7 @@ public class SettlementPeriodTests {
             create table finance.cod_settlement_event(id uuid primary key,settlement_id uuid,revision bigint,kind text,
                 actor_id uuid,assignment_id uuid,assignment_version bigint,original_key uuid,content_digest binary(32),
                 audit_id uuid,xmin bigint default 1,previous_id uuid,result_receipt_id uuid,
+                recorded_at timestamp with time zone default CURRENT_TIMESTAMP not null,
                 command_key uuid generated always as (case when revision<4 then original_key end),
                 unique(actor_id,command_key),unique(settlement_id,revision));
             """);
@@ -633,6 +634,48 @@ public class SettlementPeriodTests {
         db.update("update finance.cod_settlement_event set kind='FAILED' where revision=4");
         evidence.set(new SettlementStatement.Result(org,id,attempt,key,receipt,150,false));
         assertEquals(Payment.FAILED,tx.execute(s -> provider.onDate(() -> org,date)).orElseThrow().payment());
+    }
+
+    @Test void financeHistoryIncludesPreparationAndRequiresIndependentProofForFinalState() {
+        settlementTables();
+        var evidence=new java.util.concurrent.atomic.AtomicReference<SettlementStatement.Result>();
+        var history=new JdbcSettlementHistory(source,"TEST",zone,(o,a,r) -> evidence.get());
+        assertTrue(tx.execute(s -> history.onDate(proof,org,date)).isEmpty());
+        var prepared=batch();
+        var id=prepared.settlement();
+        var initial=tx.execute(s -> history.onDate(proof,org,date)).orElseThrow();
+        assertEquals(prepared.receipt(),initial.events().getFirst().reference());
+        assertEquals(150,initial.netVnd());
+        assertEquals(2,initial.shipments().size());
+        assertTrue(tx.execute(s -> statements.detail(() -> org,id)).isEmpty());
+        var approval=event(id,2,"APPROVED",prepared.receipt(),approver,randomUUID(),null);
+        var key=randomUUID();
+        var attempt=event(id,3,"PAYOUT_REQUESTED",approval,executor,key,null);
+        var pending=tx.execute(s -> history.onDate(proof,org,date)).orElseThrow();
+        assertEquals("PAYOUT_REQUESTED",pending.events().getLast().stage().name());
+        assertNull(pending.events().getLast().resultReceipt());
+        var receipt=randomUUID();
+        event(id,4,"SUCCEEDED",attempt,executor,key,receipt);
+        assertThrows(IllegalArgumentException.class,() -> tx.execute(s -> history.onDate(proof,org,date)));
+        evidence.set(new SettlementStatement.Result(org,id,attempt,key,receipt,150,true));
+        var paid=tx.execute(s -> history.onDate(proof,org,date)).orElseThrow();
+        assertEquals(receipt,paid.events().getLast().resultReceipt());
+        assertEquals(pending.events(),paid.events().subList(0,3));
+        assertEquals(paid,tx.execute(s -> history.onDate(proof,org,date)).orElseThrow());
+        assertEquals(4,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
+    }
+
+    @Test void financeHistoryRejectsWrongDutyLateRevocationAndBrokenChain() {
+        settlementTables();
+        var history=new JdbcSettlementHistory(source,"TEST",zone,(o,a,r) -> fail());
+        assertThrows(IllegalStateException.class,() -> history.onDate(proof,org,date));
+        assertThrows(SecurityException.class,() -> tx.execute(s -> history.onDate(proof,randomUUID(),date)));
+        var prepared=batch();
+        var withdrawn=new Proof();
+        withdrawn.revoke=true;
+        assertThrows(SecurityException.class,() -> tx.execute(s -> history.onDate(withdrawn,org,date)));
+        event(prepared.settlement(),2,"APPROVED",randomUUID(),approver,randomUUID(),null);
+        assertThrows(IllegalArgumentException.class,() -> tx.execute(s -> history.onDate(proof,org,date)));
     }
 
     @Test void approvedZeroNetStatementMustNeverHaveAPaymentAttempt() {

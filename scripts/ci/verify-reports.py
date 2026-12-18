@@ -918,6 +918,8 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
 REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
+    'financeHistoryReturnsFrozenAllocationsAndReceiptReferencesOnly',
+    'financeHistoryRequiresSeparateFlagStrictInputAndCurrentReadScope',
     'disabledUnlessExplicitlyConfiguredInSandboxTest',
     'returnsOnlyServerTotalsAndExactStringsEvenForNegativeNet',
     'rejectsClientMoneyKeysInvalidDaysAndDuplicateInputBeforeLookup',
@@ -925,6 +927,8 @@ REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
     'stopsOnWrongScopeWrongDayOrMissingSourceWithoutDisclosure',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'financeHistoryIncludesPreparationAndRequiresIndependentProofForFinalState',
+    'financeHistoryRejectsWrongDutyLateRevocationAndBrokenChain',
     'journalBalancesReadTheVerifiedPeriodAndRefuseDuplicatePreparationEvenBeforePayout',
     'journalBalancesRejectMissingOrChangedSourceAndNeverAssumeZeroDeductions',
     'journalBalancesCatchEitherReservedIdentifierAndIgnoreHeldReviewRows',

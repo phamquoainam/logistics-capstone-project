@@ -2,6 +2,11 @@ package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.finance.api.CodSettlementPreview;
+import com.elogistic.backend.finance.api.CodSettlementHistory;
+import com.elogistic.backend.finance.api.MerchantCodStatement;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import com.elogistic.backend.finance.api.CodSettlementPreview.Summary;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import java.time.LocalDate;
@@ -31,6 +36,7 @@ class SettlementPreviewHttpTests {
     private final StaffRequestContext.Request session = new StaffRequestContext.Request(randomUUID(), "test-session");
     private final CodSettlementAccess access = mock(CodSettlementAccess.class);
     private final CodSettlementPreview source = mock(CodSettlementPreview.class);
+    private final CodSettlementHistory history = mock(CodSettlementHistory.class);
     private final MockEnvironment env = new MockEnvironment()
             .withProperty("identity.finance-charges.environment", "TEST")
             .withProperty("identity.finance-charges.enabled", "true")
@@ -50,13 +56,68 @@ class SettlementPreviewHttpTests {
                 return result;
             }
         };
-        return MockMvcBuilders.standaloneSetup(new SettlementPreviewHttp(() -> session, admission, source, env)).build();
+        return MockMvcBuilders.standaloneSetup(new SettlementPreviewHttp(() -> session, admission, source, env),
+                new SettlementHistoryHttp(() -> session, admission, history, env)).build();
     }
 
     private MockHttpServletRequestBuilder request() {
-        return post(path).secure(true).contentType("application/json").header("Origin",origin)
+        return request(path);
+    }
+
+    private MockHttpServletRequestBuilder request(String endpoint) {
+        return post(endpoint).secure(true).contentType("application/json").header("Origin",origin)
                 .header("X-CSRF-Token","test").header("Authorization","Bearer test-session")
                 .content("{\"businessDate\":\"2026-12-17\"}");
+    }
+
+    private final String historyPath=path.replace("/preview","/history");
+    private final UUID shipment=randomUUID(),settlement=randomUUID(),charge=randomUUID(),approval=randomUUID(),event=randomUUID();
+
+    private CodSettlementHistory.History prepared(UUID owner, LocalDate date) {
+        return new CodSettlementHistory.History(owner,period,settlement,date,
+                List.of(new MerchantCodStatement.Shipment(shipment,53000)),
+                List.of(new CodSettlementHistory.Deduction(charge,approval,1,1000)),53000,1000,52000,
+                List.of(new CodSettlementHistory.Event(event,CodSettlementHistory.Stage.PREPARED,
+                        Instant.parse("2026-12-18T03:00:00Z"),null)));
+    }
+
+    @Test void financeHistoryReturnsFrozenAllocationsAndReceiptReferencesOnly() throws Exception {
+        var mvc=servlet();
+        when(history.onDate(access,org,day)).thenReturn(Optional.of(prepared(org,day))).thenReturn(Optional.empty());
+        mvc.perform(request(historyPath)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("""
+                    {"periodId":"%s","settlementId":"%s","businessDate":"2026-12-17",
+                    "shipments":[{"shipmentId":"%s","amountVnd":"53000"}],
+                    "deductions":[{"chargeId":"%s","evidenceId":"%s","version":"1","amountVnd":"1000"}],
+                    "grossVnd":"53000","deductionsVnd":"1000","netVnd":"52000",
+                    "events":[{"reference":"%s","stage":"PREPARED","recordedAt":"2026-12-18T03:00:00Z","resultReceipt":null}]}
+                    """.formatted(period,settlement,shipment,charge,approval,event),JsonCompareMode.STRICT));
+        mvc.perform(request(historyPath)).andExpect(status().isNoContent())
+                .andExpect(header().string("Cache-Control","no-store")).andExpect(content().string(""));
+        verifyNoInteractions(source);
+    }
+
+    @Test void financeHistoryRequiresSeparateFlagStrictInputAndCurrentReadScope() throws Exception {
+        var gate=SettlementHistoryHttp.class.getAnnotation(ConditionalOnProperty.class);
+        assertArrayEquals(new String[]{"finance.settlement.history.enabled"},gate.name());
+        assertFalse(gate.matchIfMissing());
+        assertEquals("true",gate.havingValue());
+        var mvc=servlet();
+        mvc.perform(request(historyPath).secure(false)).andExpect(status().isForbidden());
+        mvc.perform(request(historyPath).queryParam("day","1")).andExpect(status().isBadRequest());
+        mvc.perform(request(historyPath).header("Idempotency-Key",randomUUID())).andExpect(status().isBadRequest());
+        mvc.perform(request(historyPath).content("{\"businessDate\":\"2026-12-17\",\"netVnd\":\"1\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(history);
+        when(history.onDate(access,org,day)).thenReturn(Optional.of(prepared(randomUUID(),day)))
+                .thenReturn(Optional.of(prepared(org,day.plusDays(1))))
+                .thenThrow(new IllegalStateException("private source")).thenReturn(Optional.of(prepared(org,day)));
+        for (int n=0;n<3;n++) mvc.perform(request(historyPath)).andExpect(status().isServiceUnavailable())
+                .andExpect(content().json("{\"code\":\"SETTLEMENT_HISTORY_UNAVAILABLE\"}", JsonCompareMode.STRICT));
+        revoke=true;
+        mvc.perform(request(historyPath)).andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("{\"code\":\"ACCESS_DENIED\"}",JsonCompareMode.STRICT));
     }
 
     @Test void disabledUnlessExplicitlyConfiguredInSandboxTest() {

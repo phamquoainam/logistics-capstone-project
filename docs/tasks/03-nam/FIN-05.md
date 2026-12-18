@@ -226,6 +226,29 @@ Số âm yêu cầu xác minh. Không ghi phân bổ, không cấp quyền duy�
 Đã kiểm tra biên dịch với [Identity TEST 19e17c8b](https://github.com/phamquoainam/logistics-capstone-project/pull/231#issuecomment-7845647490).
 Còn kiểm chứng request gốc bằng HTTPS và nối nguồn khấu trừ, phân bổ.
 
+**19/12 · Lịch sử quyết toán của Finance.**
+[Controller](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementHistoryHttp.java)
+và [nguồn đọc](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSettlementHistory.java)
+dùng POST JSON v1 tại `/api/v1/finance-operations/organizations/{organizationId}/settlements/history`.
+Mặc định tắt. Chỉ ghép trong TEST SANDBOX với `finance.settlement.history.enabled=true`,
+profile `customer`, phiên FINANCE và `COD_SETTLEMENT_READ` đúng tổ chức.
+Chỉ nhận `businessDate` dạng YYYY-MM-DD như preview. Không query, khóa lệnh hay số tiền đầu vào.
+Kiểm tra lại cùng phân công sau khóa đọc tổ chức và trước khi trả về.
+
+- 200 no-store trả `periodId`, `settlementId`, `businessDate`, `shipments`, `deductions`,
+  `grossVnd`, `deductionsVnd`, `netVnd` và `events` theo thứ tự revision.
+  Ghi số VND và phiên bản chứng từ dưới dạng chuỗi số nguyên. Dòng khấu trừ gồm
+  `chargeId`, `evidenceId`, `version`, `amountVnd`. Sự kiện chỉ gồm `reference`,
+  `stage`, `recordedAt` UTC và `resultReceipt` khi có kết quả đã xác minh.
+  Không trả actor, khóa lệnh, POD hoặc dữ liệu nội bộ của Courier.
+- Finance được đọc từ `PREPARED`. Merchant vẫn phải chờ duyệt. `PAYOUT_REQUESTED`
+  còn chờ kết quả. Chỉ trả `SUCCEEDED` hoặc `FAILED` sau đối chiếu bằng chứng
+  độc lập của đúng lần chi. Không gọi chức năng phục hồi ghi khi xem lịch sử.
+- 204 khi truy vấn thành công và chưa có bản quyết toán cho ngày đó trong tổ chức.
+  Không dùng 204 để kết luận về nghĩa vụ chi. Đầu vào sai trả 400, sai quyền 403,
+  bản quyết toán thiếu chuỗi sự kiện hoặc nguồn kết quả không khớp trả 503.
+  Còn ghép bộ lọc Identity cho đúng đường dẫn và kiểm phiên qua HTTPS. Không bật target chung.
+
 Bản đọc chi tiết phải kiểm tra `BusinessWorkspaces.Scope` trước và sau khi đọc.
 Chỉ nhận đúng tổ chức, membership và phiên bản quyền ban đầu. Kiểm
 `permits("cod.statement.read", null)` cho toàn tổ chức. V35 hiện giới hạn

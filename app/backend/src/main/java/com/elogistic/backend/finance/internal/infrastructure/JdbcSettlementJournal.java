@@ -15,8 +15,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Immutable V97.3 inputs under the caller's organization lock. Does not establish current eligibility. */
 final class JdbcSettlementJournal {
-    record Batch(UUID id, Preview allocations, List<SettlementStatement.Entry> entries) {
-        Batch { entries=List.copyOf(entries); }
+    record Batch(UUID id, Preview allocations, List<SettlementStatement.Entry> entries,
+                 List<java.time.Instant> recordedAt) {
+        Batch {
+            entries=List.copyOf(entries);
+            recordedAt=List.copyOf(recordedAt);
+            if (recordedAt.size()!=entries.size()) throw unavailable();
+        }
         @Override public String toString() { return "SettlementBatch[redacted]"; }
     }
 
@@ -123,17 +128,19 @@ final class JdbcSettlementJournal {
         if (!batch.digest().equals(value.sourceDigest()) || batch.gross()!=value.grossVnd()
                 || batch.withheld()!=value.deductionsVnd() || batch.items()!=value.items().size()
                 || batch.deductions()!=deductions.size()) throw unavailable();
+        var times=new java.util.ArrayList<java.time.Instant>(4);
         var journal=jdbc.query("""
-                SELECT id,revision,kind,previous_id,actor_id,original_key,content_digest,result_receipt_id,
+                SELECT id,revision,kind,previous_id,actor_id,original_key,content_digest,result_receipt_id,recorded_at,
                        xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid) AS committed
                   FROM finance.cod_settlement_event WHERE settlement_id=? ORDER BY revision
                 """,(rs,n)-> {
                     if (!rs.getBoolean("committed")) throw unavailable();
+                    times.add(rs.getTimestamp("recorded_at").toInstant());
                     return new SettlementStatement.Entry(rs.getObject(1,UUID.class),rs.getLong(2),rs.getString(3),
                             rs.getObject(4,UUID.class),rs.getObject(5,UUID.class),rs.getObject(6,UUID.class),
                             rs.getBytes(7),rs.getObject(8,UUID.class));
                 },batch.id());
-        return new Batch(batch.id(),value,journal);
+        return new Batch(batch.id(),value,journal,times);
     }
 
     private static IllegalStateException unavailable() { return new IllegalStateException("STATEMENT_UNAVAILABLE"); }
