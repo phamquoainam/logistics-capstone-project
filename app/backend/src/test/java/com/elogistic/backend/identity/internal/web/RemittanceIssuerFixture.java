@@ -9,6 +9,8 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.identity.api.finance.CashierAdmission;
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
 import com.elogistic.backend.identity.internal.application.port.CustomerAccessVerifier;
 import com.elogistic.backend.identity.internal.application.port.IdentityRateLimiter;
@@ -38,6 +40,8 @@ public final class RemittanceIssuerFixture {
         UUID station();
         <T> T reconcile(IsolatedReconciliationIssuer issuer, CodReconciliationAccess.Action action,
                         UUID organization, Function<CodReconciliationAccess,T> work) throws Exception;
+        <T> T settle(IsolatedReconciliationIssuer issuer, CodSettlementAccess.Operation operation,
+                     Function<CodSettlementAccess,T> work) throws Exception;
         <T> T execute(RemittanceAccess.Action operation, RemittanceWorkflow.Work<T> work) throws Exception;
     }
 
@@ -74,6 +78,13 @@ public final class RemittanceIssuerFixture {
             public UUID station() { return station; }
             public <T> T reconcile(IsolatedReconciliationIssuer issuer, CodReconciliationAccess.Action action,
                                    UUID organization, Function<CodReconciliationAccess,T> work) throws Exception {
+                return signed(session -> issuer.issue(session, action, organization, work));
+            }
+            public <T> T settle(IsolatedReconciliationIssuer issuer, CodSettlementAccess.Operation operation,
+                                Function<CodSettlementAccess,T> work) throws Exception {
+                return signed(session -> issuer.issueSettlement(session, operation, work));
+            }
+            private <T> T signed(Function<CashierAdmission.Session,T> work) throws Exception {
                 if (Thread.currentThread() != owner || !active || TransactionSynchronizationManager.isActualTransactionActive())
                     throw new IllegalStateException("REMITTANCE_FIXTURE_SCOPE");
                 var request = UUID.randomUUID();
@@ -84,8 +95,7 @@ public final class RemittanceIssuerFixture {
                 http.setCookies(new Cookie("__Host-argopost.finance.csrf", challenge.cookie()));
                 http.addHeader("X-CSRF-Token", challenge.token());
                 try (var ignored = staff.enter(request, financeToken, cashier.sessionId(), http)) {
-                    return finance.execute(financeToken, request, session ->
-                            issuer.issue(session, action, organization, work));
+                    return finance.execute(financeToken, request, work);
                 }
             }
             public <T> T execute(RemittanceAccess.Action action, RemittanceWorkflow.Work<T> work) throws Exception {

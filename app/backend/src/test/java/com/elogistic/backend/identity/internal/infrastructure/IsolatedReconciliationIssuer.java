@@ -1,5 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.finance.api.CodCaseAccess;
 import com.elogistic.backend.finance.api.CodCaseAccess.Binding;
 import com.elogistic.backend.finance.api.RemittanceAccess;
@@ -296,6 +297,132 @@ public final class IsolatedReconciliationIssuer {
                 var result = work.apply(proof);
                 if (!proof.distinct) throw denied();
                 proof.requireCurrent(holder, operation);
+                return result;
+            } finally { proof.live = false; }
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        } finally { if (!registered) lock.unlock(); }
+    }
+
+    public enum SettlementPermission {
+        COD_SETTLEMENT_READ, COD_SETTLEMENT_PREPARE, COD_SETTLEMENT_APPROVE, COD_PAYOUT_EXECUTE
+    }
+
+    public record SettlementDuty(UUID realm, CodSettlementAccess.Assignment assignment, Instant from,
+                                 Instant until, Set<SettlementPermission> permissions) {
+        public SettlementDuty {
+            if (!valid(realm) || assignment == null || from == null || until == null || !from.isBefore(until)
+                    || Instant.MIN.equals(from) || Instant.MAX.equals(until) || permissions == null) throw denied();
+            permissions = Set.copyOf(permissions);
+        }
+        @Override public String toString() { return "SettlementDuty[redacted]"; }
+    }
+
+    private SettlementDuty settlement;
+    private boolean settlementRevoked;
+
+    public void assignSettlement(SettlementDuty selected) {
+        if (selected == null || !lock.tryLock()) throw denied();
+        try {
+            if (committing != 0 || settlement != null || !realm.equals(selected.realm())
+                    || !known(selected.assignment().actorId())) throw denied();
+            settlement = selected;
+        } finally { lock.unlock(); }
+    }
+
+    public void revokeSettlement(UUID id, long version) {
+        if (!lock.tryLock()) throw denied();
+        try {
+            if (committing != 0 || settlement == null || settlementRevoked
+                    || !settlement.assignment().assignmentId().equals(id)
+                    || settlement.assignment().version() != version) throw denied();
+            settlementRevoked = true;
+        } finally { lock.unlock(); }
+    }
+
+    /** Internal TEST only. The locked Finance approval supplies the original account for PAYOUT. */
+    public <T> T issueSettlement(CashierAdmission.Session session, CodSettlementAccess.Operation operation,
+                                 Function<CodSettlementAccess,T> work) {
+        if (session == null || operation == null || work == null
+                || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
+                || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly() || !lock.tryLock()) throw denied();
+        boolean registered = false;
+        try {
+            var selected = settlement;
+            if (committing != 0 || selected == null || !selected.assignment().operation().equals(operation)
+                    || !session.accountId().equals(selected.assignment().actorId())) throw denied();
+            var owner = Thread.currentThread();
+            var connection = holder.getConnection();
+            var required = switch (operation.action()) {
+                case READ -> SettlementPermission.COD_SETTLEMENT_READ;
+                case PREPARE -> SettlementPermission.COD_SETTLEMENT_PREPARE;
+                case APPROVE -> SettlementPermission.COD_SETTLEMENT_APPROVE;
+                case PAYOUT -> SettlementPermission.COD_PAYOUT_EXECUTE;
+            };
+            final class Proof implements CodSettlementAccess, TransactionSynchronization {
+                boolean live = true;
+                boolean checked, failed, sealed;
+                UUID approver;
+
+                private void verify() {
+                    if (failed || owner != Thread.currentThread() || !lock.isHeldByCurrentThread()
+                            || TransactionSynchronizationManager.getResource(source) != holder || holder.isRollbackOnly()
+                            || holder.getConnection() != connection || selected != settlement || settlementRevoked
+                            || !selected.permissions().contains(SettlementPermission.COD_SETTLEMENT_READ)
+                            || !selected.permissions().contains(required)) throw denied();
+                    requireActive(selected.assignment().actorId(), selected.from(), selected.until(),
+                            approver == null ? null : List.of(approver));
+                }
+                public Assignment requireCurrent(Object resource, Operation requested) {
+                    if (!live || owner != Thread.currentThread()) throw denied();
+                    try {
+                        if (resource != holder || !operation.equals(requested)) throw denied();
+                        session.requireCurrent(holder);
+                        verify();
+                        checked = true;
+                        return selected.assignment();
+                    } catch (RuntimeException | Error failure) {
+                        failed = true;
+                        throw failure;
+                    }
+                }
+                public void requireDistinct(Object resource, Operation requested, UUID approvalAccountId) {
+                    if (!live || owner != Thread.currentThread()) throw denied();
+                    if (operation.action() != CodSettlementAccess.Action.PAYOUT || !valid(approvalAccountId)
+                            || approver != null && !approver.equals(approvalAccountId)) {
+                        failed = true;
+                        throw denied();
+                    }
+                    approver = approvalAccountId;
+                    requireCurrent(resource, requested);
+                }
+                void complete() {
+                    if (!checked || operation.action() == CodSettlementAccess.Action.PAYOUT && approver == null) throw denied();
+                    verify();
+                }
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly || sealed) throw denied();
+                    complete();
+                    sealed = true;
+                    committing++;
+                }
+                @Override public void afterCompletion(int status) {
+                    if (sealed) committing--;
+                    lock.unlock();
+                }
+            }
+            var proof = new Proof();
+            session.requireCurrent(holder);
+            proof.verify();
+            TransactionSynchronizationManager.registerSynchronization(proof);
+            registered = true;
+            try {
+                var result = work.apply(proof);
+                proof.complete();
+                session.requireCurrent(holder);
                 return result;
             } finally { proof.live = false; }
         } catch (RuntimeException | Error failure) {
