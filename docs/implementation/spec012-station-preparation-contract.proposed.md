@@ -60,6 +60,9 @@ requires PARCEL_SORT and PARCEL_INVENTORY_READ. All permission checks are Backen
 Root `/api/v1/ops/sites/{siteId}`; reuse current OPS HTTPS/cookie/CSRF transport.
 No actor, owner, Organization, custody holder or timestamp authority in bodies.
 All reads recheck permission before existence, pagination or receipt disclosure.
+The table/DTO list below describes the complete proposed SPM scope. API01/02
+use the explicit section4.1 projections for the independent first increment;
+neither scope is approved or activated by this document.
 
 | ID | Method/path relative to root | Input/result |
 |---|---|---|
@@ -114,10 +117,80 @@ Error contract:400 VALIDATION_FAILED;401 SESSION_INVALID;403 AUTHORITY_REQUIRED;
 checks current authority and full original digest before returning a receipt,
 even after original ETag is stale. Different input or actor/site is rejected.
 
+### 4.1. Inventory-only first increment [PROPOSED bounded amendment, 2026-12-01]
+
+Decision record: `CR-SPM-INVENTORY-FIRST-20261130` in the single consolidated
+`V16-S2S3-L3-20261130` package. Previous full SPM contract is PR60 `e20f199`,
+blob `79ef54a70bf4edfd2557fe1a02fc02dd245d276f`.
+[Hoang's exact first-subset request](https://github.com/phamquoainam/logistics-capstone-project/pull/60#issuecomment-7285362954)
+and [Nam's functional consumer/privacy ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/60#issuecomment-7285724429)
+agree the reduced field intent only. This immutable-review candidate does not
+approve capability/API/DDL/ACL, appoint an L3 reviewer, acquire a source lock or
+authorize runtime. New runtime tests remain NOT_RUN.
+
+This first increment binds **only API01/02 and the two read methods of PORT01**
+to the following explicit first projections of DTO01/02/03. Section4's full
+`InventoryQuery`, `InventoryPage`, `ParcelDetail` and `ManifestDetail` remain
+unchanged proposals for the later complete SPM scope; their preparation fields
+are not the first increment's response contract. Type names below distinguish
+the projections without adding JSON fields or changing existing Task IDs:
+
+- `InventoryReadQuery {query?,serviceCode?,destinationArea?,page,size}`.
+  Keep the original code-only query max80, page>=0 and size1-50 limits. No
+  `preparationState` filter is accepted by this increment.
+- `InventoryReadPage {items,total,page,size,generatedAt}`; same DTO02 envelope,
+  with `items` containing only `InventoryParcelDetail` below.
+- `InventoryParcelDetail {parcelId,barcode,shipmentId,shipmentCode,ownerType,
+  parcelNumber,weightGrams,lengthMm,widthMm,heightMm,serviceCode,destinationArea,
+  siteId,acceptanceId,acceptedAt}`. Exactly these 15 operational fields; use
+  canonical Parcel/immutable Booking facts and genuine current accepted custody.
+  No contact, address, fee, label content or private receipt/proof references.
+
+`preparationVersion`, `preparationState`, `sortDecision` and `manifestId` are
+**absent**, not 0, null, empty or fabricated UNSORTED. They cannot be reconstructed
+from missing preparation tables or used as evidence that Sorting/Manifest ran.
+
+API01 returns `InventoryReadPage`; API02 returns `InventoryParcelDetail`.
+Proposed first PORT01 signatures, instead of activating the full signatures in
+section5, are:
+
+```java
+InventoryReadPage inventory(OperationalStaffAdmission.Context actor, UUID siteId, InventoryReadQuery query);
+InventoryParcelDetail parcel(OperationalStaffAdmission.Context actor, UUID siteId, UUID parcelId);
+```
+
+No Sort/Manifest method is exposed or implied. A later full-projection/port
+transition requires its own reviewed contract revision, genuine implemented
+sources and effective approval; it is not an automatic expansion of this read.
+
+**Proposed explicit unsupported-filter disposition:** after current OPS/site
+authorization, an API01 request containing `preparationState` returns the
+existing proposed 400 `VALIDATION_FAILED`, including an empty value. Do not
+silently ignore it, report a successful empty query or expose private counts.
+This transport choice is submitted for exact-revision review, not reported as
+an already-approved rule.
+
+List, total, code search, other filters and detail share the same currently
+authorized accepted-Station-custody cohort. List/count use one consistent read
+and identical predicates, without duplicate Parcel counts. Origin acceptance
+history alone is not current-holder proof. Recheck genuine current Staff/site
+admission; deny wrong-site/revoked/expired/unaccepted/foreign resources before
+private existence/count, retain no cached foreign detail, and distinguish
+unavailable canonical source 503 from a genuinely authorized empty result.
+Read creates no custody, receipt, balance, reservation, preparation or event.
+
+The first capability amendment is limited to `PARCEL_INVENTORY_READ` plus
+existing SITE_READ, never implicit STATION_INTAKE or Sort/Transfer rights.
+Exact forward-only V45 constraint/operator/ACL delta, migration registry,
+approved first paths and one writer/different qualified accepted reviewer
+remain required gates. This subsection supplies none of those approvals.
+
 ## 5. Java/domain composition [PROPOSED SPM-PORT-01]
 
 One new Dispatch-owned public interface `dispatch.api.StationParcelPreparation`;
-methods correspond exactly to11 operations above:
+the following full-scope signatures correspond to the11 operations above.
+They remain the later complete proposal; first-only API01/02 use section4.1's
+explicit signatures instead, not both incompatible projections simultaneously:
 
 ```java
 InventoryPage inventory(OperationalStaffAdmission.Context actor, UUID siteId, InventoryQuery query);
@@ -227,6 +300,15 @@ rows; no reset/repair/outOfOrder. Proposed changes are isolated source/test only
    pending/conflict/denial states and desktop/mobile; affected lint/typecheck/build/
    architecture checks only. Reuse Slice1 evidence when source is unchanged.
 
+For the section4.1 first increment, attach to existing SPM-T-02/06 (no new
+test IDs): exact 15 detail/item fields and unchanged page envelope; four absent
+preparation fields; unsupported `preparationState` 400 after current admission;
+list/count/search/detail cohort agreement, no duplicate counts, source-unavailable
+distinct from empty, revoked access clears private UI state, and zero read-side
+business writes. Actual Personal/Business UI->HTTPS->PG18/read-back, capability
+forward-upgrade/ACL/security and exact-source consumer ACK are still NOT_RUN
+until their effective authority and implementation exist.
+
 ## 9. Coverage and next approval checkpoint
 
 Maps bounded source requirements BC-263 inventory, BC-254/256 sort provenance,
@@ -237,6 +319,7 @@ separate dependencies; no FULL Spec012 READY claim for this foundation.
 
 **One consolidated review:** SPM-POL-01–04 plus SPM-PERM-01–03, API/DTO/port,
 DB/SQL/ACL items above. Open policy choices must be resolved before runtime code.
-No implementation, reservation of V50, real grants, deployment or Git publication
-has been performed. Following this bounded acceptance, Spec013 owns sender/
+Publication is review-only: no implementation, reservation of V50, real grants
+or deployment is authorized or performed by this proposal. After effective
+bounded acceptance, Spec013 owns sender/
 receiver transfer and Hub custody; Spec014 then owns Dispatch.
