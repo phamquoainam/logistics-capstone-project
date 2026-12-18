@@ -11,7 +11,7 @@ type Step =
 export type CounterCommand = Step & { key: string };
 export type CounterResult =
   | { action: 'revision'; version: number }
-  | { action: 'quote'; quote: string; amountVnd: number; expiresAt: string }
+  | { action: 'quote'; quote: string; amountVnd: number; parcels: number; expiresAt: string }
   | { action: 'booking'; shipment: string; amountVnd: number }
   | { action: 'payment'; receipt: string; receivedVnd: number }
   | { action: 'scans'; scan: string }
@@ -53,8 +53,10 @@ export function counterResult(step: Step, input: unknown, id: (v: unknown) => v 
       if (size === 1 && data.version === 1) return { action, version: 1 };
       break;
     case 'quote':
-      if (size === 3 && id(data.quote) && validVnd(data.amountVnd) && typeof data.expiresAt === 'string'
-          && Number.isFinite(Date.parse(data.expiresAt))) return { action, quote: data.quote, amountVnd: data.amountVnd, expiresAt: data.expiresAt };
+      if (size === 4 && id(data.quote) && validVnd(data.amountVnd) && typeof data.expiresAt === 'string'
+          && typeof data.parcels === 'number' && Number.isInteger(data.parcels) && data.parcels >= 1 && data.parcels <= 5
+          && Number.isFinite(Date.parse(data.expiresAt)))
+        return { action, quote: data.quote, amountVnd: data.amountVnd, parcels: data.parcels, expiresAt: data.expiresAt };
       break;
     case 'booking':
       if (size === 2 && id(data.shipment) && validVnd(data.amountVnd)) return { action, shipment: data.shipment, amountVnd: data.amountVnd };

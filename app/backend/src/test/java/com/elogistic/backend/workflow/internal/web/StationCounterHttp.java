@@ -104,7 +104,8 @@ public final class StationCounterHttp {
                 case "quote" -> {
                     body(request,Set.of(),64);
                     var quote = issuer.quote(token,requestId,selected,key,recover);
-                    yield ResponseEntity.ok(Map.of("quote",quote.id(),"amountVnd",quote.totalVnd(),"expiresAt",quote.expiresAt()));
+                    yield ResponseEntity.ok(Map.of("quote",quote.id(),"amountVnd",quote.totalVnd(),
+                            "parcels",quote.lines().size(),"expiresAt",quote.expiresAt()));
                 }
                 case "booking" -> {
                     var input = body(request,Set.of("quote"),256);

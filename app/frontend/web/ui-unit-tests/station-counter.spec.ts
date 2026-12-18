@@ -1,0 +1,70 @@
+import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+
+// Presentation only. No backend, authority, payment or custody acceptance is inferred.
+for (const width of [390, 1280]) test('Station counter protects payment and requires both labels at '+width, async ({page,context}) => {
+  await page.setViewportSize({width, height: 900});
+  const origin = 'https://operations.example.invalid';
+  const site = randomUUID(), actor = randomUUID(), transaction = randomUUID(), quote = randomUUID();
+  const shipment = randomUUID(), cash = randomUUID(), acceptance = randomUUID();
+  const payments: string[] = [];
+  let recovered = '', operation = '', scans = 0;
+  await context.route(origin+'/**', async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (!path.startsWith('/api/')) return route.fulfill({ response:await context.request.get('http://127.0.0.1:5181'+path) });
+    if (path.endsWith('/csrf')) return route.fulfill({ json:{csrfToken:'synthetic-counter-csrf-token'} });
+    if (path.endsWith('/refresh')) return route.fulfill({ json:{accessToken:'t'.repeat(128),accountId:actor,expiresAt:new Date(Date.now()+900000).toISOString()} });
+    if (path.endsWith('/me')) return route.fulfill({ json:{accountId:actor,displayName:'Nhân viên quầy',principalType:'STAFF',purpose:'OPERATIONS',environment:'TEST'} });
+    if (path.endsWith('/ops/sites')) return route.fulfill({ json:{sites:[{id:site,code:'SIM-DROP-A1',type:'STATION',name:'Trạm thử nghiệm',state:'ACTIVE',
+      version:1,capabilities:['SITE_READ','STATION_INTAKE'],effectiveFrom:'2026-01-01T00:00:00Z',effectiveTo:null}]} });
+    if (!path.startsWith('/api/v1/ops/sites/'+site+'/counter/'+transaction+'/')) return route.abort();
+    switch(path.split('/').pop()){
+      case 'revision': return route.fulfill({json:{version:1}});
+      case 'quote': return route.fulfill({json:{quote,amountVnd:42000,parcels:2,expiresAt:new Date(Date.now()+300000).toISOString()}});
+      case 'booking': return route.fulfill({json:{shipment,amountVnd:42000}});
+      case 'payment': payments.push(req.headers()['idempotency-key']); return route.abort();
+      case 'receipt':
+        recovered=req.headers()['idempotency-key']; operation=req.headers()['x-counter-operation'];
+        return route.fulfill({json:{receipt:cash,receivedVnd:42000}});
+      case 'scans': scans++; return route.fulfill({json:{scan:randomUUID()}});
+      case 'acceptance': return route.fulfill({json:{receipt:acceptance,parcels:req.postDataJSON().scans.length}});
+      default: return route.abort();
+    }
+  });
+  await page.goto(origin+'/ops/counter');
+  if (process.env.VITE_STATION_COUNTER !== 'true') {
+    await expect(page).toHaveURL(origin+'/ops/station');
+    await expect(page.getByRole('link',{name:'Gửi hàng tại quầy'})).toHaveCount(0);
+    return;
+  }
+  const click = (name:string) => page.getByRole('button',{name,exact:true}).click();
+  await page.getByLabel('Mã phiếu tại quầy').fill(transaction);
+  await page.getByLabel(/Tôi đã kiểm tra/).check();
+  await page.getByLabel(/Người gửi đã đồng ý/).check();
+  await click('Xác nhận thông tin');
+  await click('Lấy báo giá');
+  await click('Lập đơn với giá này');
+  await page.getByLabel('Tiền mặt đã nhận').fill('41999');
+  await expect(page.getByRole('button',{name:'Xác nhận đã thu đủ'})).toBeDisabled();
+  await page.getByLabel('Tiền mặt đã nhận').fill('42000');
+  await click('Xác nhận đã thu đủ');
+  await expect(page.getByRole('alert')).toContainText('Không thu cước lần nữa');
+  await expect(page.getByRole('button',{name:'Xác nhận đã thu đủ'})).toBeDisabled();
+  await click('Tra chứng từ gốc');
+  await expect(page.getByText(cash)).toBeVisible();
+  expect(payments).toEqual([recovered]); expect(operation).toBe('payment');
+  for(const digit of ['a','a','b']){
+    await page.getByLabel('Mã kiện').fill('AP-P-'+digit.repeat(32));
+    await click('Ghi nhận mã');
+    if (digit==='a') {
+      await expect(page.getByText(/Đã quét 1/)).toBeVisible();
+      await expect(page.getByRole('button',{name:'Nhận đủ 2 kiện'})).toHaveCount(0);
+    }
+  }
+  await page.getByLabel(/Tôi đã đối chiếu đủ kiện/).check();
+  await click('Nhận đủ 2 kiện');
+  await expect(page.getByText(acceptance)).toBeVisible();
+  expect(scans).toBe(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

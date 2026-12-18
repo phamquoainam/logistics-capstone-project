@@ -396,6 +396,7 @@ final class CounterBookingPostgresCases {
         assertEquals(0,db.queryForObject("SELECT count(*) FROM pricing.pilot_quote WHERE operation_key=?",
                 Integer.class,key));
         var webQuote = web.submit("quote",key,Map.of());
+        assertEquals(2,webQuote.get("parcels").asInt());
         assertEquals(webQuote,web.recover("quote",key,Map.of()));
         var issued = stationFlow.quote(token,randomUUID(),selection,key,false);
         assertEquals(issued.id().toString(),webQuote.get("quote").asString());
