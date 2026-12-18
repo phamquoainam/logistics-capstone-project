@@ -104,6 +104,14 @@ final class JdbcReconciliationClose implements CodReconciliationClose {
                 UUID.class, original.period()));
         if (obligations.size()!=original.lines()) throw new Unavailable();
         actors.addAll(JdbcReconciliationSources.reviewersAtClose(jdbc,command.organization(),obligations,original.closedAt()));
+        // Include the correction desk even for a held line. A later correction cannot change the replay roster.
+        var corrections = java.util.Set.copyOf(jdbc.queryForList("""
+                SELECT obligation_id FROM finance.cod_reconciliation_line
+                 WHERE period_id=? AND discrepancy_id IS NOT NULL
+                """,UUID.class,original.period()));
+        var resolutions = JdbcReconciliationSources.resolutions(jdbc,command.organization(),
+                new CodReconciliationDay(command.day(),zone),corrections);
+        resolutions.values().forEach(r -> actors.add(r.correctionCashier()));
         if (actors.contains(assignment.actorId())) throw new SecurityException();
         access.requireDistinct(holder,command.organization(),List.copyOf(actors));
         return original;
@@ -147,9 +155,11 @@ final class JdbcReconciliationClose implements CodReconciliationClose {
         var due = entry.obligation();
         var line = entry.cash();
         var receipt = line.flatMap(l -> l.count());
-        var discrepancy = receipt.flatMap(Count::discrepancy)
-                .map(ref -> openCase(due.id(),ref,actor)).orElse(null);
         boolean matched = entry.result()==Result.MATCHED;
+        boolean corrected = matched && entry.resolution().isPresent();
+        var discrepancy = corrected ? entry.resolution().orElseThrow().id() : receipt.flatMap(Count::discrepancy)
+                .map(ref -> openCase(due.id(),ref,actor)).orElse(null);
+        Long accepted = corrected ? Long.valueOf(due.expectedVnd()) : receipt.map(Count::acceptedVnd).orElse(null);
         if (jdbc.update("""
             INSERT INTO finance.cod_reconciliation_line
                (period_id,obligation_id,shipment_id,collection_id,request_id,count_receipt_id,
@@ -159,7 +169,7 @@ final class JdbcReconciliationClose implements CodReconciliationClose {
                 line.flatMap(l -> l.submission()).map(Submission::request).orElse(null),
                 receipt.map(Count::receipt).orElse(null),discrepancy,HexFormat.of().parseHex(evidence),
                 due.expectedVnd(),line.map(l -> l.collection().receivedVnd()).orElse(null),
-                receipt.map(Count::acceptedVnd).orElse(null),matched ? "MATCHED" : "EXCLUDED",
+                accepted,matched ? "MATCHED" : "EXCLUDED",
                 matched ? null : entry.result().name())!=1) throw new Unavailable();
     }
 

@@ -37,7 +37,12 @@ public final class ReconciliationSnapshot {
     /** Explicit observations only. An unavailable reader must abort instead of supplying empty observations. */
     public record Checks(Obligation obligation, Set<UUID> parcels, Map<UUID,EvidenceTime> pods,
                   Optional<EvidenceTime> delivered, Restriction restriction, EvidenceTime clearance,
-                  Review organizationReview, Review obligationReview) {
+                  Review organizationReview, Review obligationReview, Optional<Resolution> resolution) {
+        public Checks(Obligation obligation, Set<UUID> parcels, Map<UUID,EvidenceTime> pods,
+                      Optional<EvidenceTime> delivered, Restriction restriction, EvidenceTime clearance,
+                      Review organizationReview, Review obligationReview) {
+            this(obligation,parcels,pods,delivered,restriction,clearance,organizationReview,obligationReview,Optional.empty());
+        }
         public Checks {
             Objects.requireNonNull(obligation);
             parcels = Set.copyOf(parcels);
@@ -45,6 +50,7 @@ public final class ReconciliationSnapshot {
             Objects.requireNonNull(delivered);
             Objects.requireNonNull(restriction);
             Objects.requireNonNull(clearance);
+            Objects.requireNonNull(resolution);
             if (organizationReview.id().equals(obligationReview.id())) throw invalid();
             if (parcels.isEmpty() || parcels.contains(new UUID(0,0)) || !parcels.containsAll(pods.keySet()))
                 throw invalid();
@@ -55,7 +61,33 @@ public final class ReconciliationSnapshot {
         @Override public String toString() { return "ReconciliationChecks[redacted]"; }
     }
 
-    public record Entry(Obligation obligation, Optional<CodRemittanceComparison.Line> cash, Result result) {
+    /** Only the committed resolution and the exact pair of physical receipts can clear a discrepancy. */
+    public record Resolution(UUID id, UUID source, UUID collection, UUID first, UUID second,
+                             UUID correctionCashier, UUID reviewer, long difference, EvidenceTime time) {
+        public Resolution {
+            for (var value : List.of(id,source,collection,first,second,correctionCashier,reviewer))
+                if (value.equals(new UUID(0,0))) throw invalid();
+            if (first.equals(second) || correctionCashier.equals(reviewer) || difference<=0 || time==null)
+                throw invalid();
+        }
+        void validate(CodRemittanceComparison.Line line, UUID originalCashier) {
+            var count = line.count().orElseThrow(ReconciliationSnapshot::invalid);
+            var due = line.submission().orElseThrow().dueVnd();
+            if (!count.discrepancy().filter(source::equals).isPresent()
+                    || !line.collection().collection().equals(collection)
+                    || line.submission().orElseThrow().declaredVnd()!=due
+                    || count.acceptedVnd()!=Math.min(due,count.countedVnd())
+                    || Math.abs(due-count.countedVnd())!=difference
+                    || time.occurredAt().isBefore(count.time().occurredAt())
+                    || correctionCashier.equals(line.collection().courier())
+                    || reviewer.equals(originalCashier) || reviewer.equals(line.collection().courier()))
+                throw invalid();
+        }
+        @Override public String toString() { return "Resolution[redacted]"; }
+    }
+
+    public record Entry(Obligation obligation, Optional<CodRemittanceComparison.Line> cash, Result result,
+                        Optional<Resolution> resolution) {
         @Override public String toString() { return "ReconciliationEntry[redacted]"; }
     }
 
@@ -79,6 +111,7 @@ public final class ReconciliationSnapshot {
         for (var proof : verified) {
             reviewers.add(proof.organizationReview().actor());
             reviewers.add(proof.obligationReview().actor());
+            proof.resolution().ifPresent(r -> reviewers.add(r.correctionCashier()));
         }
         CodRemittanceReport.checkClosingActors(resource, issuer, assignment, day, obligations, rows, actors, reviewers);
         return classifyAll(resource, issuer, assignment, day, obligations, rows, actors, verified);
@@ -124,10 +157,13 @@ public final class ReconciliationSnapshot {
                     day, assignment.organizationId(), line.collection(), line.submission(), line.count()));
             var result = classify(day, visible, proof);
             if (result == Result.MATCHED) matched = Math.addExact(matched, due.expectedVnd());
-            var entry = new Entry(due, visible, result);
+            var entry = new Entry(due, visible, result, proof.resolution());
             var clerk = visible.flatMap(CodRemittanceComparison.Line::count)
                     .map(count -> actors.get(count.receipt())).orElse(null);
+            proof.resolution().ifPresent(r -> r.validate(visible.orElseThrow(ReconciliationSnapshot::invalid),clerk));
             for (var review : List.of(proof.organizationReview(), proof.obligationReview())) {
+                if (proof.resolution().filter(r -> r.correctionCashier().equals(review.actor())).isPresent())
+                    throw new SecurityException("RECONCILIATION_REVIEW_CONFLICT");
                 if (review.actor().equals(clerk) || visible.filter(l -> review.actor().equals(l.collection().courier())).isPresent())
                     throw new SecurityException("RECONCILIATION_REVIEW_CONFLICT");
             }
@@ -156,7 +192,10 @@ public final class ReconciliationSnapshot {
         var line = cash.orElseThrow();
         if (line.submission().isEmpty()) return Result.SUBMISSION_PENDING;
         if (line.count().isEmpty()) return Result.COUNT_PENDING;
-        if (!line.amountsAgree()) return Result.DISCREPANCY;
+        if (!line.amountsAgree()) {
+            if (proof.resolution().isEmpty()) return Result.DISCREPANCY;
+            if (!day.knownBeforeCutoff(proof.resolution().orElseThrow().time())) return Result.AFTER_CUTOFF;
+        }
         var earliest = CodReconciliationDay.earliestMatchDay(day.zone(), proof.parcels(), proof.pods(),
                 proof.delivered().orElseThrow(), line.collection().time(),
                 line.submission().orElseThrow().time(), line.count().orElseThrow().time());

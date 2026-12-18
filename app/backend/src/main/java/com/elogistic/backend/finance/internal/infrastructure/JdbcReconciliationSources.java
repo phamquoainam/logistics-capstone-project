@@ -11,6 +11,7 @@ import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Obligat
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Checks;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Restriction;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Review;
+import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Resolution;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,6 +58,7 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
         var organization = scope.assignment().organizationId();
         var keys = Set.copyOf(pending.keySet());
         var decisions = reviews(jdbc, organization, keys, null);
+        var resolved = resolutions(scope,day);
         var result = new ArrayList<Checks>();
         for (var due : obligations) {
             var item = pending.remove(due.id());
@@ -65,7 +67,7 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
             if (item.isEmpty()) {
                 result.add(pending(scope,due,controls));
             } else {
-                result.add(collected(scope, due, item.orElseThrow(), controls));
+                result.add(collected(scope, due, item.orElseThrow(), controls,Optional.ofNullable(resolved.get(due.id()))));
             }
         }
         if (!pending.isEmpty()) throw new Unavailable();
@@ -74,7 +76,8 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void beforeCommit(boolean readOnly) {
                 if (Thread.currentThread() != thread || TransactionSynchronizationManager.getResource(source) != holder
-                        || holder.getConnection() != connection || !decisions.equals(reviews(jdbc, organization, keys, null)))
+                        || holder.getConnection() != connection || !decisions.equals(reviews(jdbc, organization, keys, null))
+                        || !resolved.equals(resolutions(scope,day)))
                     throw new Unavailable();
             }
         });
@@ -191,7 +194,74 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
         }
     }
 
-    private Checks collected(JdbcReconciliationJournal.Scope scope, Obligation due, Collection cash, Controls control) {
+    /** Only owner-committed pairs predating cutoff can affect this period. Never mutate the old count. */
+    private Map<UUID,Resolution> resolutions(JdbcReconciliationJournal.Scope scope, CodReconciliationDay day) {
+        var items = new HashSet<UUID>();
+        for (var row : scope.observations()) {
+            if (row.line().flatMap(l -> l.count()).filter(c -> day.knownBeforeCutoff(c.time())
+                    && c.discrepancy().isPresent()).isPresent()) items.add(row.obligation());
+        }
+        return resolutions(jdbc,scope.assignment().organizationId(),day,items);
+    }
+
+    static Map<UUID,Resolution> resolutions(JdbcTemplate jdbc, UUID organization, CodReconciliationDay day,
+                                            Set<UUID> items) {
+        if (items.isEmpty()) return Map.of();
+        var params = new MapSqlParameterSource().addValue("org",organization)
+                .addValue("items",items).addValue("cutoff",java.sql.Timestamp.from(day.cutoff()));
+        return new NamedParameterJdbcTemplate(jdbc).query("""
+            SELECT d.obligation_id,d.id,d.source_ref,d.actor_id,d.recorded_at,a.id first_id,z.id second_id,
+                   a.actor_id first_actor,z.actor_id second_actor,z.collection_id,z.amount_vnd,z.action,
+                   c.courier_id,h.cashier_id
+              FROM finance.cod_discrepancy_revision d
+              JOIN finance.cod_discrepancy_revision o ON o.case_id=d.case_id AND o.revision=1
+              JOIN finance.cod_discrepancy_correction z ON z.id=d.correcting_receipt_id AND z.case_id=o.case_id
+              JOIN finance.cod_discrepancy_correction a ON a.id=z.previous_id AND a.case_id=z.case_id
+              JOIN finance.cod_collection c ON c.id=z.collection_id AND c.obligation_id=d.obligation_id
+              JOIN finance.cod_cashier_shift_revision h ON h.shift_id=z.shift_id AND h.revision=z.shift_version
+              JOIN finance.cod_count_item i ON i.request_id=z.request_id AND i.collection_id=c.id
+              JOIN finance.cod_remittance_request r ON r.id=i.request_id AND r.courier_id=c.courier_id
+              JOIN finance.cod_cashier_shift_revision s ON s.shift_id=r.shift_id AND s.revision=r.shift_version
+                  AND s.station_id=h.station_id AND s.environment='TEST'
+             WHERE d.obligation_id IN (:items) AND d.revision=2 AND d.decision='RESOLVED'
+               AND d.recorded_at<:cutoff AND o.obligation_id=d.obligation_id AND o.source_ref=d.source_ref
+               AND i.discrepancy_id=d.source_ref AND o.decision='OPEN' AND d.source_version=1 AND o.source_version=1
+               AND a.source_revision=1 AND z.source_revision=1 AND a.organization_id=:org AND z.organization_id=:org
+               AND a.request_id=z.request_id AND a.collection_id=z.collection_id AND a.amount_vnd=z.amount_vnd
+               AND a.previous_id IS NULL AND a.actor_id<>z.actor_id AND a.shift_id=z.shift_id
+               AND a.shift_version=z.shift_version AND a.station_id=z.station_id AND z.station_id=h.station_id
+               AND h.environment='TEST' AND h.shift_action='OPEN' AND NOT h.closed
+               AND o.recorded_at<=a.recorded_at AND a.recorded_at<=z.recorded_at AND z.recorded_at<=d.recorded_at
+               AND ((a.action='SUBMIT_SHORTAGE' AND z.action='ACCEPT_SHORTAGE' AND z.amount_vnd=i.outstanding_vnd)
+                 OR (a.action='ISSUE_EXCESS' AND z.action='ACK_EXCESS' AND z.amount_vnd=i.excess_vnd))
+               AND a.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+               AND z.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+               AND d.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+               AND NOT EXISTS (SELECT 1 FROM finance.cod_discrepancy_revision other
+                    WHERE other.obligation_id=d.obligation_id AND other.revision=1 AND other.case_id<>d.case_id)
+            """,params,rs -> {
+                var result = new HashMap<UUID,Resolution>();
+                while (rs.next()) {
+                    boolean shortage = rs.getString("action").equals("ACCEPT_SHORTAGE");
+                    var desk = rs.getObject("cashier_id",UUID.class);
+                    var courier = rs.getObject("courier_id",UUID.class);
+                    if (!desk.equals(rs.getObject(shortage ? "second_actor" : "first_actor",UUID.class))
+                            || !courier.equals(rs.getObject(shortage ? "first_actor" : "second_actor",UUID.class)))
+                        throw new Unavailable();
+                    var at = rs.getTimestamp("recorded_at").toInstant();
+                    var resolution = new Resolution(rs.getObject("id",UUID.class),rs.getObject("source_ref",UUID.class),
+                            rs.getObject("collection_id",UUID.class),rs.getObject("first_id",UUID.class),
+                            rs.getObject("second_id",UUID.class),desk,rs.getObject("actor_id",UUID.class),
+                            rs.getLong("amount_vnd"),new EvidenceTime(at,at));
+                    if (result.putIfAbsent(rs.getObject("obligation_id",UUID.class),resolution)!=null)
+                        throw new Unavailable();
+                }
+                return Map.copyOf(result);
+            });
+    }
+
+    private Checks collected(JdbcReconciliationJournal.Scope scope, Obligation due, Collection cash, Controls control,
+                             Optional<Resolution> resolution) {
         if (!cash.organization().equals(due.organization()) || !cash.shipment().equals(due.shipment())
                 || !cash.obligation().equals(due.id()) || cash.receivedVnd() != due.expectedVnd()
                 || TransactionSynchronizationManager.getResource(source) != scope.resource()) throw new Unavailable();
@@ -224,7 +294,7 @@ final class JdbcReconciliationSources implements JdbcReconciliationJournal.Sourc
         if (!pods.keySet().equals(expected)) throw new Unavailable();
         return new Checks(due,expected,pods,Optional.of(new EvidenceTime(occurred,recorded)),
                 control.restriction(),control.observed(),
-                control.organization.review,control.obligation.review);
+                control.organization.review,control.obligation.review,resolution);
     }
 
     private Receipt load(Collection cash) {

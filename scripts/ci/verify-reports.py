@@ -948,6 +948,8 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'resolvingExcessRequiresExactOriginalPartiesAmountAndOrganization',
     'collectionPreviewSelectsOnlyAnOpenCaseForTheOriginalCourierAndStation',
     'controlRecoveryReturnsOnlyTheOriginalVerifiedDecision',
+    'excessRequiresCommittedResolutionBeforeCutoffAndCurrentControls',
+    'matchesOnlyTheCorrectedShortageInTheNextPeriodAndReplaysTheSameRoster',
     'controlRecordingRequiresCurrentIndependentEvidenceThroughCommit',
     'caseAccessBindsPermissionScopeRevisionAndOriginalCommand',
     'closesOnePeriodAndRecoversOnlyTheOriginalReceipt',

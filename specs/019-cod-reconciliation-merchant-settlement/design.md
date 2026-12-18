@@ -196,8 +196,12 @@ gốc. Identity phải xác minh R24 độc lập với cả người thu, nộp
 Ghi phiên bản 2 RESOLVED đúng một lần. HTTP 200 chỉ trả `caseId`, `revision`,
 `receiptId`, `recordedAt`. Mất phản hồi thì chỉ POST `/receipt` bằng khóa và
 nội dung gốc với quyền hiện hành. Cùng quy tắc 400/403/409/503 như sửa lệch.
-Số dư kỳ cũ và kết quả đếm giữ nguyên. Phải xét riêng cutoff và điều kiện
-đối soát của kỳ tiếp theo.
+Số dư kỳ cũ và kết quả đếm giữ nguyên. Ở kỳ tiếp theo, Finance đối chiếu
+hai biên nhận sửa lệch với khoản nộp, trạm, ca và số chênh gốc. Cả hai biên nhận
+và quyết định R24 phải đã commit trước mốc kết thúc kỳ. Đúng mốc thì chờ kỳ sau.
+Vẫn kiểm tra đủ POD, quyền và các điều kiện chặn. Chỉ dòng khớp mới ghi số đủ
+và tham chiếu quyết định đã xử lý. Dấu kiểm chứng gắn cả ba chứng từ. Đóng kỳ
+và tra lại lệnh đóng đều kiểm tra Cashier ban đầu cùng Cashier xử lý chênh lệch.
 
 [JdbcReconciliationJournal](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcReconciliationJournal.java)
 đọc phần tiền của kỳ mở trong một truy vấn với quyền READ của R24 và giao dịch

@@ -101,6 +101,18 @@ final class ReconciliationDigest {
                 count.discrepancy().ifPresent(out::add);
             });
         });
+        entry.resolution().ifPresent(r -> {
+            out.add("RESOLVED/v1");
+            out.add(r.id());
+            out.add(r.source());
+            out.add(r.collection());
+            out.add(r.first());
+            out.add(r.second());
+            out.add(r.correctionCashier());
+            out.add(r.reviewer());
+            out.add(r.difference());
+            out.time(r.time());
+        });
         return out.finish();
     }
 }
