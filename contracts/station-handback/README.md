@@ -1082,3 +1082,38 @@ Web typecheck, targeted lint, five client checks and two intercepted Edge cases
 at 390 and 1280 px passed. The API and guard checks passed 11/11. The UI cases
 are separate from the HTTPS service test. Full Web/Android acceptance, a joined
 Orders cursor and confirmation race, final Web receipt and recovery remain open.
+
+### Receipt for a complete pending Station handback
+
+[Source c2abf1f7](https://github.com/phamquoainam/logistics-capstone-project/commit/c2abf1f7688cb7713fa620b57800d5760aaee0b5)
+adds the internal confirmPending command for isolated TEST. Use the existing
+Station admission in the same transaction. Bind the clerk, Station and
+version, Courier confirmation, shipment and original key. Supply explicit
+consent and the complete scan ID set in any order. Resolve the designation,
+V94 predecessor and exact current clerk scans from the locked sources. A
+missing, repeated or foreign scan cannot move custody.
+
+The original key is locked before the pending request. Success removes the
+row from the queue. Identity rechecks the session and the command journal
+rechecks the recorded receipt and its scope at commit. Calling the expired
+request callback there failed with SESSION_INVALID in the first implementation.
+Ordinary detail and scan reads still retain their original pending projection.
+
+On 18 December 2026, the isolated Personal two-parcel PG18 V95.11 cohort
+passed with a V94 reattempt and the same releasing and receiving clerk.
+Edge signed into Operations over HTTPS, opened the pending detail, entered
+the first parcel label, verified no-store, reread that exact saved scan at
+1/2 and logged out. The TEST runner used the original browser key for
+replay and lookup, then scanned the second parcel through the Station service.
+StationHandbackCommandPostgresCases checked missing consent, another shipment,
+incomplete, duplicate and foreign scans, plus withdrawal before commit.
+The failed attempts left both parcels with the Courier. A complete reversed
+set produced one movement for both parcels, removed the pending entry and
+returned the original receipt after a fresh JVM. Two Station grants and one
+Courier grant were revoked. New sessions were denied and the cluster stopped.
+
+- Filter, configuration, HTTP and domain JUnit cases passed 60/60.
+- Redacted runner log SHA-256 `762C11E592AACA62E2D741C76474B03CD06AA592CD9AE3C9B376AF761F0D35C7`.
+- The browser tested the first scan only. Final HTTP confirmation, lost response
+  recovery after removal from the queue, cross-clerk retry evidence, Android
+  and shared target acceptance are still open. This adds no route or grant.
