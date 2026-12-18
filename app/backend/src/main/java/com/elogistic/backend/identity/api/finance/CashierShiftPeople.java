@@ -6,6 +6,21 @@ import java.util.function.Function;
 
 /** Internal port. No person identifier is returned to the caller or accepted from a client. */
 public interface CashierShiftPeople {
+    record Candidate(UUID accountId, String displayName) {
+        public Candidate {
+            if (accountId == null || accountId.equals(new UUID(0, 0)) || displayName == null
+                    || displayName.isBlank() || displayName.codePoints().anyMatch(Character::isISOControl))
+                throw new IllegalArgumentException("INVALID_CASHIER_CANDIDATE");
+        }
+        @Override public String toString() { return "CashierCandidate[redacted]"; }
+    }
+
+    /** Explicit TEST adapter only. Discovery cannot authorize an assignment. */
+    interface Directory extends CashierShiftPeople {
+        List<Candidate> candidates(Object resource, UUID manager, UUID station,
+                                   java.util.function.Predicate<UUID> eligible);
+    }
+
     interface Proof {
         Object resource();
         void requireDistinct(List<UUID> assigningActors);

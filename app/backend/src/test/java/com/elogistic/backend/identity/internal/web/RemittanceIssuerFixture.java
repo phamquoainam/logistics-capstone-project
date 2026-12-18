@@ -101,6 +101,7 @@ public final class RemittanceIssuerFixture {
     }
 
     public interface ShiftSession {
+        java.util.List<com.elogistic.backend.identity.api.finance.CashierShiftPeople.Candidate> candidates(UUID site) throws Exception;
         UUID manager();
         UUID cashier();
         UUID station();
@@ -130,6 +131,13 @@ public final class RemittanceIssuerFixture {
         var thread = Thread.currentThread();
         class Bound implements ShiftSession {
             boolean active = true;
+            public java.util.List<com.elogistic.backend.identity.api.finance.CashierShiftPeople.Candidate> candidates(UUID site) throws Exception {
+                current();
+                UUID request = UUID.randomUUID();
+                try (var ignored = ops.enter(request)) {
+                    return shifts.candidates(ops.token, request, site);
+                }
+            }
             public UUID manager() { return manager.accountId(); }
             public UUID cashier() { return cashier.accountId(); }
             public UUID station() { return station; }

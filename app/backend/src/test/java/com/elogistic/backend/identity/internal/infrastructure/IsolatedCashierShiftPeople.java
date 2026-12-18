@@ -12,7 +12,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** One synthetic cohort. Never a Spring bean or a durable Workforce source. */
-public final class IsolatedCashierShiftPeople implements CashierShiftPeople {
+public final class IsolatedCashierShiftPeople implements CashierShiftPeople.Directory {
     public enum Role { R19, R23 }
     public record Membership(UUID id, long revision, UUID account, UUID station, Role role,
                              Instant from, Instant until, boolean revoked) {
@@ -121,7 +121,53 @@ public final class IsolatedCashierShiftPeople implements CashierShiftPeople {
         } finally { if (!registered) lock.unlock(); }
     }
 
+    @Override public List<Candidate> candidates(Object resource, UUID manager, UUID station,
+                                                java.util.function.Predicate<UUID> eligible) {
+        if (!valid(manager) || !valid(station) || !(resource instanceof ConnectionHolder holder)
+                || TransactionSynchronizationManager.getResource(source) != holder
+                || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly() || !lock.tryLock()) throw denied();
+        boolean registered = false;
+        try {
+            var actor = current(manager, station, Role.R19);
+            var bindings = new LinkedHashMap<UUID, Binding>();
+            var rows = new ArrayList<Candidate>();
+            var accounts = history.values().stream().map(List::getLast)
+                    .filter(m -> m.role() == Role.R23 && m.station().equals(station) && !m.revoked())
+                    .map(Membership::account).distinct().sorted().toList();
+            for (var account : accounts) {
+                if (manager.equals(account) || actor.person().equals(people.get(account))) continue;
+                var target = eligibleBinding(account, station, Role.R23);
+                if (target.isEmpty() || !eligible.test(account)) continue;
+                bindings.put(account, target.get());
+                rows.add(new Candidate(account, jdbc.queryForObject(
+                        "SELECT display_name FROM identity.user_account WHERE id=?", String.class, account)));
+            }
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly || !lock.isHeldByCurrentThread() || holder.isRollbackOnly()
+                            || TransactionSynchronizationManager.getResource(source) != holder
+                            || !actor.equals(current(manager, station, Role.R19))) throw denied();
+                    bindings.forEach((id, expected) -> {
+                        if (!expected.equals(current(id, station, Role.R23))) throw denied();
+                    });
+                }
+                @Override public void afterCompletion(int status) { lock.unlock(); }
+            });
+            registered = true;
+            return List.copyOf(rows);
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        } finally { if (!registered) lock.unlock(); }
+    }
+
     private Binding current(UUID account, UUID station, Role role) {
+        return eligibleBinding(account, station, role).orElseThrow(IsolatedCashierShiftPeople::denied);
+    }
+
+    private Optional<Binding> eligibleBinding(UUID account, UUID station, Role role) {
         var instant = jdbc.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class).toInstant();
         Membership active = null;
         for (var rows : history.values()) {
@@ -131,15 +177,17 @@ public final class IsolatedCashierShiftPeople implements CashierShiftPeople {
             if (active != null || member.role() != role) throw denied();
             active = member;
         }
-        if (active == null || !valid(people.get(account))) throw denied();
+        if (active == null) return Optional.empty();
+        if (!valid(people.get(account))) throw denied();
         var versions = jdbc.query("""
                 SELECT a.auth_version FROM identity.user_account a WHERE a.id=?
                 AND CASE WHEN ? THEN identity.operations_staff_eligible(a.id)
                          ELSE identity.finance_staff_eligible(a.id) END
                 FOR SHARE OF a NOWAIT
                 """, (row, n) -> row.getLong(1), account, role == Role.R19);
+        if (versions.isEmpty()) return Optional.empty();
         if (versions.size() != 1 || versions.getFirst() < 1) throw denied();
-        return new Binding(people.get(account), active, versions.getFirst());
+        return Optional.of(new Binding(people.get(account), active, versions.getFirst()));
     }
 
     private static boolean valid(UUID id) { return id != null && !id.equals(new UUID(0,0)); }

@@ -445,3 +445,29 @@ CLOSE. Tắt cờ ở beforeCommit trả 403 và xác minh STATUS_ROLLED_BACK. L
 thu hồi, không còn phiên hoặc grant của fixture, không ghi Finance, cluster đã dừng.
 SHA-256 log `A130CB034D38240CDA6AECA1C8F5F54CF681035EFC48D906C8391069292D8336`.
 Chưa kiểm controller/list, phân công ca trên trình duyệt, TLS thật hoặc E2E.
+
+### FIN03 R19 cashier candidates
+
+[Internal TEST request](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7828869484).
+Reuse the isolated shift issuer and original V91.1 shift profile. No route, grant,
+schema, Spring registration or change to the Finance commands. Call
+`CashierShiftWorkflow.candidates(encoded, request, station)` inside the original
+OPS request admission. Both directory adapters must exist. The TEST adapter
+uses the synthetic R19/R23 memberships already supplied to the fixture.
+
+Return an immutable list of `CashierShiftPeople.Candidate(accountId, displayName)`.
+The actor needs current R19 membership, SITE_READ and COD_CASHIER_ASSIGN at the Station.
+The selected R23 needs a different underlying person, an eligible Finance account,
+active membership and finite READ, COUNT and CLOSE grants there. Keep the same
+transaction and revalidate the selected identities, memberships and grants before
+commit. No person reference is returned. Recheck with `withAssignment` on submission.
+
+For isolated PG18 verification use `RemittanceWorkforceFixture.verifyShift` with
+`CashierShiftProofChecks.verify`. Exercise `verifySamePerson` on an independent
+synthetic membership set for the same session pair. The combined test rejected
+missing membership and the wrong Station, filtered expired and revoked Cashiers,
+returned one current target and rejected revoked manager access. It also excluded
+two accounts for one person. All eight original test grants were revoked and no
+Finance rows were written. Private run log SHA-256
+`6E68ADA21AA1E31F40278C32FAA05F60FF3F9A9FAE6E917566D286DF2BB10BA8`.
+This evidence concerns R19/R23 only. Courier versus R23 is a separate check.

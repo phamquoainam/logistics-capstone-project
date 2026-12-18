@@ -20,6 +20,17 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class CashierShiftProofChecks {
     private CashierShiftProofChecks() {}
 
+    public static void verifySamePerson(ShiftSession session, IsolatedCashierShiftPeople people) throws Exception {
+        var person = randomUUID();
+        var start = Instant.now().minusSeconds(5);
+        people.append(person, new Membership(randomUUID(), 1, session.manager(), session.station(),
+                Role.R19, start, start.plusSeconds(240), false));
+        people.append(person, new Membership(randomUUID(), 1, session.cashier(), session.station(),
+                Role.R23, start, start.plusSeconds(240), false));
+        assertTrue(session.candidates(session.station()).isEmpty());
+        assertThrows(SecurityException.class, () -> session.execute(Action.ASSIGN, (actor, proof) -> fail()));
+    }
+
     public static void verify(DataSource source, ShiftSession session, IsolatedCashierShiftPeople people)
             throws Exception {
         var station = session.station();
@@ -30,13 +41,23 @@ public final class CashierShiftProofChecks {
         var managerPerson = randomUUID();
         var cashierPerson = randomUUID();
         var managerRole = new Membership(randomUUID(), 1, manager, station, Role.R19, start, end, false);
+        assertThrows(SecurityException.class, () -> session.candidates(station));
         people.append(managerPerson, managerRole);
+        assertThrows(com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged.class,
+                () -> session.candidates(randomUUID()));
         people.append(cashierPerson, new Membership(randomUUID(), 1, cashier, randomUUID(), Role.R23, start, end, false));
         people.append(cashierPerson, new Membership(randomUUID(), 1, cashier, station, Role.R23,
                 start.minusSeconds(60), start, false));
         assertThrows(SecurityException.class, () -> session.execute(Action.ASSIGN, (actor, proof) -> fail()));
+        assertTrue(session.candidates(station).isEmpty());
         var role = new Membership(randomUUID(), 1, cashier, station, Role.R23, start, end, false);
         people.append(cashierPerson, role);
+        var rows = session.candidates(station);
+        assertEquals(1, rows.size());
+        assertEquals(cashier, rows.getFirst().accountId());
+        assertFalse(rows.getFirst().displayName().isBlank());
+        assertEquals("CashierCandidate[redacted]", rows.getFirst().toString());
+        assertThrows(UnsupportedOperationException.class, rows::clear);
         assertThrows(SecurityException.class, () -> people.append(managerPerson,
                 new Membership(role.id(), 2, cashier, station, Role.R23, start, end, false)));
 
@@ -94,6 +115,10 @@ public final class CashierShiftProofChecks {
             return true;
         }));
         assertTrue(reached.get());
+        assertTrue(session.candidates(station).isEmpty());
+        assertThrows(SecurityException.class, () -> session.execute(Action.ASSIGN, (actor, proof) -> fail()));
+        people.append(managerPerson, new Membership(managerRole.id(), 2, manager, station, Role.R19, start, end, true));
+        assertThrows(SecurityException.class, () -> session.candidates(station));
         assertThrows(SecurityException.class, () -> session.execute(Action.ASSIGN, (actor, proof) -> fail()));
     }
 

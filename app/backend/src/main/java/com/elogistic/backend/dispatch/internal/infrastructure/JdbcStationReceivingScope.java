@@ -332,7 +332,41 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
     /** Explicit isolated TEST composition. The Cashier is a target, never a nested login. */
     public static CashierShiftStations cashierShiftStations(DataSource source, BooleanSupplier enabled) {
         var gate = new JdbcStationReceivingScope(source, "TEST", enabled);
-        return new CashierShiftStations() {
+        return new CashierShiftStations.Directory() {
+            public <T> T candidates(LinehaulHandover.OpsAccess manager, UUID site,
+                    java.util.function.BiFunction<Object, java.util.function.Predicate<UUID>, T> work) {
+                return gate.with(manager, site, Operation.SHIFT_ASSIGN,
+                        (tx, station) -> StationReceivingScope.shift(Operation.SHIFT_ASSIGN, "TEST", manager, tx, site, station),
+                        (tx, actor, scope) -> {
+                            var original = gate.physical(false);
+                            var admitted = AdmissionKey.current(manager);
+                            class Filter implements java.util.function.Predicate<UUID> {
+                                boolean live = true;
+                                public boolean test(UUID account) {
+                                    if (!live || Thread.currentThread() != original.thread()) throw new ScopeChanged();
+                                    gate.same(original);
+                                    admitted.requireSame(manager, tx);
+                                    if (account == null || actor.equals(account)) return false;
+                                    Consumer<Station> check;
+                                    try {
+                                        check = scope.cashierTarget(account, gate.read(account, site, true));
+                                    } catch (ScopeChanged ineligible) {
+                                        return false;
+                                    }
+                                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                                        @Override public void beforeCommit(boolean readOnly) {
+                                            gate.same(original);
+                                            check.accept(gate.read(account, site, true));
+                                        }
+                                    });
+                                    return true;
+                                }
+                            }
+                            var filter = new Filter();
+                            try { return work.apply(tx, filter); }
+                            finally { filter.live = false; }
+                        });
+            }
             public <T> T assign(LinehaulHandover.OpsAccess manager, UUID station, UUID cashier,
                                 Function<Consumer<Object>, T> work) {
                 return gate.shift(manager, station, Operation.SHIFT_ASSIGN, Objects.requireNonNull(cashier), work);

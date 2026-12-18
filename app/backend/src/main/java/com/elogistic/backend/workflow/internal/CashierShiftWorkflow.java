@@ -36,18 +36,33 @@ public final class CashierShiftWorkflow {
         this.remittance = Objects.requireNonNull(remittance);
     }
 
+    private LinehaulHandover.OpsAccess managerAccess(OperationalStaffAdmission.Context context) {
+        var manager = context.actor().accountId();
+        return new LinehaulHandover.OpsAccess() {
+            public UUID accountId() { return manager; }
+            public UUID sessionId() { return context.sessionId(); }
+            public long securityVersion() { return context.actor().securityVersion(); }
+            public UUID requestId() { return context.requestId(); }
+            public void requireCurrent(Object resource) { managers.requireCurrent(context, resource); }
+        };
+    }
+
+    public List<CashierShiftPeople.Candidate> candidates(String encoded, UUID request, UUID station) {
+        if (!(stations instanceof CashierShiftStations.Directory grants)
+                || !(people instanceof CashierShiftPeople.Directory directory)) throw denied();
+        return managers.execute(encoded, request, context -> {
+            var manager = managerAccess(context);
+            return grants.candidates(manager, station, (resource, eligible) ->
+                    List.copyOf(directory.candidates(resource, manager.accountId(), station, eligible)));
+        });
+    }
+
     public <T> T withAssignment(String encoded, UUID request, UUID station, UUID cashier, Action action,
                                 BiFunction<UUID, CashierShiftAccess, T> work) {
         if (action != Action.ASSIGN && action != Action.REASSIGN) throw denied();
         return managers.execute(encoded, request, context -> {
             var manager = context.actor().accountId();
-            var access = new LinehaulHandover.OpsAccess() {
-                public UUID accountId() { return manager; }
-                public UUID sessionId() { return context.sessionId(); }
-                public long securityVersion() { return context.actor().securityVersion(); }
-                public UUID requestId() { return context.requestId(); }
-                public void requireCurrent(Object resource) { managers.requireCurrent(context, resource); }
-            };
+            var access = managerAccess(context);
             return stations.assign(access, station, cashier, check ->
                     people.manager(manager, station, cashier, proof ->
                             issue(action, manager, station, cashier, check, proof, work)));
