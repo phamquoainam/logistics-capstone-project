@@ -107,7 +107,7 @@ public final class ReconciliationReceiptHttp {
                 result.hasMore() ? rows.getLast().shipmentId() : null));
     }
 
-    private static Original parse(String organization, HttpServletRequest request) {
+    static Original parse(String organization, HttpServletRequest request) {
         var fields = Set.of("businessDate", "snapshotDigest");
         var body = NetworkInput.body(request, fields);
         if (!body.propertyNames().equals(fields) || !body.get("businessDate").isString()

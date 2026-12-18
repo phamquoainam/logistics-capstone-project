@@ -9,6 +9,8 @@ import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Resu
 import com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence;
 import com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.Time;
 import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Obligation;
+import com.elogistic.backend.finance.api.CodReconciliationReceipts.Original;
+import com.elogistic.backend.finance.api.CodReconciliationReceipts.Conflict;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -27,7 +29,7 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Scoped query tests only. They cannot establish real delivery, a closed period or payment. */
-class ReconciliationJournalTests {
+public class ReconciliationJournalTests {
     private final UUID org = randomUUID(), courier = randomUUID(), cashier = randomUUID();
     private final UUID due = randomUUID(), cash = randomUUID(), request = randomUUID();
     private final CodReconciliationDay day = new CodReconciliationDay(LocalDate.of(2026,12,18),
@@ -71,8 +73,8 @@ class ReconciliationJournalTests {
                 recorded_at timestamp with time zone);
             create table finance.cod_count_item(request_id uuid,collection_id uuid,counted_vnd bigint,
                 accepted_vnd bigint,discrepancy_id uuid,outstanding_vnd bigint,excess_vnd bigint);
-            create table finance.cod_reconciliation_period(organization_id uuid,business_date date);
-            create table finance.cod_reconciliation_line(obligation_id uuid,outcome text);
+            create table finance.cod_reconciliation_period(organization_id uuid,business_date date,id uuid DEFAULT random_uuid() NOT NULL);
+            create table finance.cod_reconciliation_line(obligation_id uuid,outcome text,period_id uuid DEFAULT random_uuid() NOT NULL);
             """);
         obligation(due,org);
     }
@@ -98,8 +100,8 @@ class ReconciliationJournalTests {
         obligation(randomUUID(),randomUUID());
         var paid = randomUUID();
         obligation(paid,org);
-        db.update("insert into finance.cod_reconciliation_line values(?,'MATCHED')",paid);
-        db.update("insert into finance.cod_reconciliation_line values(?,'EXCLUDED')",due);
+        db.update("insert into finance.cod_reconciliation_line(obligation_id,outcome) values(?,'MATCHED')",paid);
+        db.update("insert into finance.cod_reconciliation_line(obligation_id,outcome) values(?,'EXCLUDED')",due);
         obligation(randomUUID(),org);
         collect();
         submit(request,null,day.start());
@@ -142,7 +144,7 @@ class ReconciliationJournalTests {
         var reader = new Reader();
         reader.revoked = true;
         assertThrows(SecurityException.class, () -> tx.execute(s -> journal.read(reader,org,day)));
-        db.update("insert into finance.cod_reconciliation_period values(?,?)",org,day.date());
+        db.update("insert into finance.cod_reconciliation_period(organization_id,business_date) values(?,?)",org,day.date());
         assertThrows(Unavailable.class, () -> tx.execute(s -> journal.read(new Reader(),org,day)));
     }
     private final class Closer implements CodReconciliationAccess {
@@ -160,6 +162,142 @@ class ReconciliationJournalTests {
             assertFalse(accounts.isEmpty());
             participants = accounts;
         }
+    }
+
+    // Syntax-only H2 shims. Real xid visibility, trigger enforcement and contention require PostgreSQL.
+    public static long fixtureHash(String label,long seed) { return label.hashCode()+seed; }
+    public static int fixtureLock(long key) { return 0; }
+    public static long fixtureXid() { return 2; }
+    public static java.sql.Timestamp fixtureClock() {
+        return java.sql.Timestamp.from(java.time.Instant.parse("2026-12-18T17:00:00Z"));
+    }
+
+    private final Closer closing = new Closer();
+    private final UUID parcel = randomUUID();
+    private final JdbcReconciliationJournal.Sources stableChecks = (scope,period,items) ->
+        items.stream().map(o -> {
+            var id=o.id().equals(due) ? parcel : o.id();
+            return new Checks(o,Set.of(id),Map.of(id,o.time()),Optional.of(o.time()),Restriction.CLEAR,o.time());
+        }).toList();
+    private final JdbcReconciliationClose close = new JdbcReconciliationClose(source,"TEST",day.zone(),stableChecks);
+
+    private void closeSchema() {
+        tx.setReadOnly(false);
+        String owner = ReconciliationJournalTests.class.getName();
+        db.execute("CREATE ALIAS pg_catalog.hashtextextended FOR \"" + owner + ".fixtureHash\"");
+        db.execute("CREATE ALIAS pg_catalog.pg_advisory_xact_lock FOR \"" + owner + ".fixtureLock\"");
+        db.execute("CREATE ALIAS clock_timestamp FOR \"" + owner + ".fixtureClock\"");
+        db.execute("CREATE ALIAS pg_current_xact_id_if_assigned FOR \"" + owner + ".fixtureXid\"");
+        db.execute("CREATE DOMAIN xid AS bigint");
+        db.execute("""
+            ALTER TABLE finance.cod_remittance_request ADD shift_id UUID DEFAULT random_uuid();
+            ALTER TABLE finance.cod_reconciliation_period ADD (
+                zone_id text, starts_at timestamp with time zone, ends_at timestamp with time zone, policy_version text,
+                assignment_id uuid,assignment_version bigint,revision bigint,snapshot_digest binary(32),
+                line_count integer,matched_vnd bigint,actor_id uuid,original_key uuid,audit_id uuid,
+                closed_at timestamp with time zone default clock_timestamp(),xmin bigint default 1);
+            ALTER TABLE finance.cod_reconciliation_line ADD (
+                shipment_id uuid, collection_id uuid,request_id uuid,count_receipt_id uuid,discrepancy_id uuid,
+                evidence_digest binary(32),expected_vnd bigint,collected_vnd bigint,accepted_vnd bigint,exclusion_reason text);
+            CREATE TABLE finance.cod_discrepancy_revision(
+                id uuid,case_id uuid,revision bigint,obligation_id uuid,source_ref uuid,source_version bigint,
+                reason_code text,decision text,actor_id uuid,original_key uuid,audit_id uuid);
+            """);
+    }
+
+    private Original reviewed() {
+        var proof = closing.issued;
+        var reader = new Reader() {
+            @Override public Assignment requireCurrent(Object resource, UUID organization) {
+                super.requireCurrent(resource,organization);
+                return new Assignment(proof.actorId(),proof.assignmentId(),proof.version(),org,Action.READ);
+            }
+        };
+        var preview = journal.previews(day.zone(),stableChecks);
+        var result = tx.execute(s -> preview.preview(reader,org,day.date()));
+        return new Original(org,day.date(),randomUUID(),result.digest());
+    }
+
+    @Test void closesOnePeriodAndRecoversOnlyTheOriginalReceipt() {
+        collect();
+        submit(request,null,day.start());
+        count(request,100,cashier);
+        obligation(randomUUID(),org);
+        closeSchema();
+        var cmd = reviewed();
+        var receipt = tx.execute(s -> close.close(closing,cmd));
+        assertEquals(2,receipt.lines());
+        assertEquals(100,receipt.matchedVnd());
+        assertEquals(day.cutoff(),receipt.closedAt());
+        closing.participants = null;
+        assertEquals(receipt,tx.execute(s -> close.close(closing,cmd)));
+        assertEquals(List.of(courier,cashier).stream().sorted().toList(),closing.participants);
+        closing.revokeAfterCheck = true;
+        closing.participants = null;
+        assertThrows(SecurityException.class, () -> tx.execute(s -> close.close(closing,cmd)));
+        closing.revokeAfterCheck = false;
+        assertEquals(1,db.queryForObject("""
+                SELECT count(*) FROM finance.cod_reconciliation_line WHERE outcome='EXCLUDED'
+                AND exclusion_reason='COLLECTION_PENDING' AND collected_vnd IS NULL AND accepted_vnd IS NULL
+                """,Integer.class));
+        assertEquals(receipt,tx.execute(s -> close.close(closing,cmd)));
+        assertThrows(Conflict.class, () -> tx.execute(s -> close.close(closing,
+                new Original(org,day.date(),cmd.key(),"00".repeat(32)))));
+        assertThrows(Conflict.class, () -> tx.execute(s -> close.close(closing,
+                new Original(org,day.date(),randomUUID(),cmd.digest()))));
+        assertThrows(SecurityException.class, () -> tx.execute(s -> close.close(new Reader(),cmd)));
+        assertEquals(1,db.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_period",Integer.class));
+        assertEquals(2,db.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_line",Integer.class));
+    }
+
+    @Test void opensOneLinkedCaseAndNeverAllocatesAShortPayment() {
+        collect();
+        submit(request,null,day.start());
+        count(request,60,cashier);
+        closeSchema();
+        var cmd = reviewed();
+        var receipt = tx.execute(s -> close.close(closing,cmd));
+        assertEquals(0,receipt.matchedVnd());
+        assertEquals(receipt,tx.execute(s -> close.close(closing,cmd)));
+        assertEquals(1,db.queryForObject("""
+            SELECT count(*) FROM finance.cod_reconciliation_line l
+              JOIN finance.cod_discrepancy_revision d ON d.id=l.discrepancy_id
+              JOIN finance.cod_count_item i ON i.discrepancy_id=d.source_ref
+             WHERE l.accepted_vnd=60 AND l.expected_vnd=100 AND l.exclusion_reason='DISCREPANCY'
+               AND l.outcome='EXCLUDED' AND d.decision='OPEN' AND d.obligation_id=l.obligation_id
+            """,Integer.class));
+    }
+
+    @Test void refusesFutureOrStalePreviewAndRollsBackAnInterruptedClose() {
+        collect();
+        submit(request,null,day.start());
+        closeSchema();
+        var stale = reviewed();
+        assertThrows(Conflict.class, () -> tx.execute(s -> close.close(closing,
+                new Original(org,day.date().plusDays(1),stale.key(),stale.digest()))));
+        count(request,60,cashier);
+        assertThrows(Conflict.class, () -> tx.execute(s -> close.close(closing,stale)));
+        var fresh = reviewed();
+        db.execute("ALTER TABLE finance.cod_reconciliation_line ADD CONSTRAINT simulated_failure CHECK (accepted_vnd>60)");
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> tx.execute(s -> close.close(closing,fresh)));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.cod_discrepancy_revision",Integer.class));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_period",Integer.class));
+    }
+
+    @Test void rechecksOutstandingItemsAfterWriteAndRejectsLateRevocation() {
+        collect();
+        submit(request,null,day.start());
+        closeSchema();
+        var original = reviewed();
+        assertThrows(Unavailable.class, () -> tx.executeWithoutResult(s -> {
+            close.close(closing,original);
+            count(request,100,cashier);
+        }));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_period",Integer.class));
+        closing.revokeAfterCheck=true;
+        assertThrows(SecurityException.class, () -> tx.execute(s -> close.close(closing,original)));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM finance.cod_reconciliation_line",Integer.class));
     }
 
     private final JdbcReconciliationJournal.Sources complete = (resource, period, obligations) -> {

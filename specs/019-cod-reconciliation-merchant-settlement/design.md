@@ -62,6 +62,29 @@ giao, POD, nhóm giao COD mâu thuẫn hoặc nguồn không đầy đủ thì d
 nguồn của Orders trước commit. Finance vẫn phải kiểm soát kỳ, khóa nghĩa vụ,
 quyền và chứng từ độc lập trước bất kỳ thao tác ghi nào.
 
+### Chốt kỳ và tra lại biên nhận của R24
+
+Trong TEST cô lập, `ReconciliationCloseHttp` chỉ nhận POST tại
+`/api/v1/finance-operations/organizations/{organizationId}/reconciliation/close`
+khi bật `finance.reconciliation.close.enabled=true` và có đủ dependency.
+Gửi qua HTTPS với phiên FINANCE, CSRF, `Idempotency-Key` UUID và JSON gồm
+`businessDate` cùng `snapshotDigest` SHA-256 chữ thường từ lần xem trước.
+Không gửi số tiền hay line items. Nếu mất phản hồi, gọi `/receipt` với khóa
+và nội dung gốc. Không tự gửi lại lệnh ghi. Phản hồi không được lưu cache.
+Trả 400 với đầu vào sai, 403 khi quyền bị từ chối, 409 khi xung đột và 503
+khi không thể xác minh nguồn hoặc kết quả.
+
+`CloseAdmission` phải cấp chứng minh CLOSE hiện hành cho đúng tổ chức và
+duy trì kiểm tra đến commit trên cùng kết nối READ COMMITTED. Trong giao
+dịch này, `JdbcReconciliationClose` khóa theo mã lệnh của người thực hiện,
+tổ chức, nghĩa vụ, ca và khoản thu. Đọc lại sau khi khóa, kiểm cutoff,
+tách người thực hiện khỏi bên thu, nộp và đếm, so digest trước khi ghi
+kỳ và từng dòng V97. Kiểm lại nguồn trước commit, loại đúng kỳ đang tạo
+khỏi phép so. Gặp lỗi phải rollback. Tra lệnh đã chốt vẫn kiểm quyền và
+tách nhiệm vụ. Chênh lệch V96 có chứng từ chỉ được mở hồ sơ, chưa xử lý
+hoặc chi trả. Chưa đăng ký bộ ghi mặc định. Còn thiếu ghép nguồn kiểm soát
+tài chính, quyền R24 và nghiệm thu đồng thời trên PostgreSQL.
+
 ### Kiểm tra lưu trữ và khóa kỳ trong TEST
 
 [V97](../../app/backend/src/test/resources/cod-reconciliation-migration/V97__cod_reconciliation.sql)

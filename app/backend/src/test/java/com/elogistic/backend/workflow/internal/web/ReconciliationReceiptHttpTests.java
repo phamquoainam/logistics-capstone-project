@@ -67,6 +67,75 @@ class ReconciliationReceiptHttpTests {
                 .header("Idempotency-Key",key.toString()).content(body);
     }
 
+    private final com.elogistic.backend.finance.api.CodReconciliationClose writer =
+            mock(com.elogistic.backend.finance.api.CodReconciliationClose.class);
+
+    private ReconciliationCloseHttp commandAdapter() {
+        return new ReconciliationCloseHttp(() -> session,(request,org,originalKey,work) -> {
+            assertSame(session,request);
+            assertEquals(organization,org);
+            assertEquals(key,originalKey);
+            var value = work.apply(access);
+            if (revoked) throw new SecurityException("private");
+            return value;
+        },writer,env);
+    }
+
+    private MockHttpServletRequestBuilder closeRequest() {
+        return page("close").header("Idempotency-Key",key.toString()).content(body);
+    }
+
+    @Test void closeRequiresItsOwnGateAndReturnsOnlyTheBoundReceipt() throws Exception {
+        var gate = ReconciliationCloseHttp.class.getAnnotation(
+                org.springframework.boot.autoconfigure.condition.ConditionalOnProperty.class);
+        assertFalse(gate.matchIfMissing());
+        assertArrayEquals(new String[]{"finance.reconciliation.close.enabled"},gate.name());
+        assertEquals("true",gate.havingValue());
+        var mvc = MockMvcBuilders.standaloneSetup(commandAdapter()).build();
+        var period = randomUUID();
+        var stamp = Instant.parse("2026-12-17T17:00:00Z");
+        when(writer.close(access,original)).thenReturn(new Receipt(period,day,stamp,2,53000));
+        mvc.perform(closeRequest()).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("""
+                    {"periodId":"%s","businessDate":"2026-12-17","closedAt":"2026-12-17T17:00:00Z",
+                     "lineCount":2,"matchedVnd":"53000"}
+                    """.formatted(period),org.springframework.test.json.JsonCompareMode.STRICT));
+        verify(writer).close(access,original);
+        verifyNoInteractions(receipts,history);
+        env.setProperty("customer.rollout","OTHER");
+        assertThrows(IllegalStateException.class,this::commandAdapter);
+    }
+
+    @Test void closeNeverAcceptsCallerTotalsDuplicateKeysQueryOrInvalidAuthorization() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(commandAdapter()).build();
+        mvc.perform(closeRequest().content(body.replace("}",",\"matchedVnd\":\"1\"}"))).andExpect(status().isBadRequest());
+        mvc.perform(closeRequest().header("Idempotency-Key",randomUUID().toString())).andExpect(status().isBadRequest());
+        mvc.perform(page("close").content(body)).andExpect(status().isBadRequest());
+        mvc.perform(closeRequest().queryParam("digest","private")).andExpect(status().isBadRequest());
+        mvc.perform(closeRequest().secure(false)).andExpect(status().isForbidden());
+        mvc.perform(closeRequest().header("Authorization","other")).andExpect(status().isForbidden());
+        verifyNoInteractions(writer,receipts,history);
+    }
+
+    @Test void closeNeverReportsSuccessAfterRevocationFailureOrReceiptMismatch() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(commandAdapter()).build();
+        var stamp = Instant.parse("2026-12-17T17:00:00Z");
+        when(writer.close(access,original)).thenThrow(new CodReconciliationReceipts.Conflict())
+                .thenThrow(new IllegalStateException("private " + key))
+                .thenReturn(new Receipt(randomUUID(),day.minusDays(1),stamp,1,100))
+                .thenReturn(new Receipt(randomUUID(),day,stamp,1,100));
+        mvc.perform(closeRequest()).andExpect(status().isConflict())
+                .andExpect(header().string("Cache-Control","no-store"));
+        for (int i=0;i<2;i++) mvc.perform(closeRequest()).andExpect(status().isServiceUnavailable())
+            .andExpect(content().json("{\"code\":\"RECONCILIATION_CLOSE_UNAVAILABLE\"}",
+                    org.springframework.test.json.JsonCompareMode.STRICT));
+        revoked=true;
+        mvc.perform(closeRequest()).andExpect(status().isForbidden())
+                .andExpect(content().json("{\"code\":\"ACCESS_DENIED\"}",org.springframework.test.json.JsonCompareMode.STRICT));
+        verify(writer,times(4)).close(access,original);
+        verifyNoInteractions(receipts,history);
+    }
+
     private MockHttpServletRequestBuilder preview() {
         return page("preview").content("{\"businessDate\":\"2026-12-17\"}");
     }

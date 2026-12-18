@@ -934,6 +934,10 @@ REQUIRED[BASE + 'workflow.internal.ReconciliationDeliveryBridgeTests'] = [
     'forwardsOnlyExactReceiptMembersAndUsesTheLaterTerminalPosting',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
+    'closesOnePeriodAndRecoversOnlyTheOriginalReceipt',
+    'opensOneLinkedCaseAndNeverAllocatesAShortPayment',
+    'refusesFutureOrStalePreviewAndRollsBackAnInterruptedClose',
+    'rechecksOutstandingItemsAfterWriteAndRejectsLateRevocation',
     'keepsOutstandingAmountsSeparateAndSkipsAllocatedOrForeignItems',
     'followsOnlyOneRequestAtCutoffAcrossShifts',
     'midnightHandoverDoesNotReplaceTheOriginalPendingClaim',
@@ -970,6 +974,9 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
 REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
+    'closeRequiresItsOwnGateAndReturnsOnlyTheBoundReceipt',
+    'closeNeverAcceptsCallerTotalsDuplicateKeysQueryOrInvalidAuthorization',
+    'closeNeverReportsSuccessAfterRevocationFailureOrReceiptMismatch',
     'previewHasAnIndependentOptInAndOnlyDisclosesTheSelectedDaysSummary',
     'previewRejectsCallerEvidenceWrongScopeAndRevocationWithoutReturningData',
     'readsOriginalReceiptWithoutExposingAuthorityOrRoundingMoney',

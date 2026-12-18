@@ -32,12 +32,12 @@ final class ReconciliationReadTransaction {
         return withAuthority(access, organization, CodReconciliationAccess.Action.READ, inspect);
     }
 
-    /** Only for inspecting close inputs in the issuer's original writable transaction. */
+    /** For review and close in the issuer's original writable transaction. */
     <T> T forClose(CodReconciliationAccess access, UUID organization,
                    BiFunction<ConnectionHolder,CodReconciliationAccess.Assignment,T> inspect) {
         var holder = current();
         try {
-            if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) throw new Unavailable();
+            if (TransactionSynchronizationManager.isCurrentTransactionReadOnly() || readOnly(holder)) throw new Unavailable();
             return withAuthority(access, organization, CodReconciliationAccess.Action.CLOSE, inspect);
         } catch (RuntimeException | Error rejected) {
             holder.setRollbackOnly();
@@ -61,8 +61,17 @@ final class ReconciliationReadTransaction {
         return result;
     }
 
+    boolean bound(ConnectionHolder expected, Connection connection) {
+        return current() == expected && expected.getConnection() == connection && !readOnly(expected);
+    }
+
     private void requireSame(ConnectionHolder expected, Connection connection) {
         if (current() != expected || expected.getConnection() != connection) throw new Unavailable();
+    }
+
+    private boolean readOnly(ConnectionHolder holder) {
+        try { return holder.getConnection().isReadOnly(); }
+        catch (SQLException failure) { throw new Unavailable(); }
     }
 
     private ConnectionHolder current() {

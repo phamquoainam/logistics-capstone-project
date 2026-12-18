@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** R24 cash totals and pre-close evidence checks. Never inserts receipts or authorizes payment. */
@@ -49,9 +50,9 @@ final class JdbcReconciliationJournal {
           LEFT JOIN finance.cod_count_item k ON k.request_id=r.id AND k.collection_id=c.id
          WHERE o.environment='TEST' AND o.organization_id=? AND o.created_at<?
            AND NOT EXISTS (SELECT 1 FROM finance.cod_reconciliation_period p
-                            WHERE p.organization_id=o.organization_id AND p.business_date>=?)
+                            WHERE p.organization_id=o.organization_id AND p.business_date>=? AND p.id IS DISTINCT FROM ?)
            AND NOT EXISTS (SELECT 1 FROM finance.cod_reconciliation_line l
-                            WHERE l.obligation_id=o.id AND l.outcome='MATCHED')
+                            WHERE l.obligation_id=o.id AND l.outcome='MATCHED' AND l.period_id IS DISTINCT FROM ?)
            AND (i.previous_request_id IS NULL OR r.recorded_at<?)
            AND NOT EXISTS (SELECT 1 FROM finance.cod_remittance_item next_item
                               JOIN finance.cod_remittance_request next_request ON next_request.id=next_item.request_id
@@ -97,15 +98,47 @@ final class JdbcReconciliationJournal {
     /** Read and recheck before a close. This snapshot alone does not authorize a write. */
     ReconciliationSnapshot.Snapshot reviewForClose(CodReconciliationAccess access, UUID organization,
                                                    CodReconciliationDay day, Sources sources) {
+        return reviewForClose(access,organization,day,sources,null,null);
+    }
+
+    ReconciliationSnapshot.Snapshot reviewForClose(CodReconciliationAccess access, UUID organization,
+            CodReconciliationDay day, Sources sources, UUID closingPeriod,
+            java.util.function.BiConsumer<List<UUID>,List<UUID>> locks) {
         return reads.forClose(access, organization, (resource, assignment) -> {
-            var input = load(organization, day);
-            var verified = sources.verify(new Scope(resource,access,assignment,input.observations()), day, input.obligations());
-            var snapshot = ReconciliationSnapshot.closeView(resource, access, assignment, day,
-                    input.obligations(), input.observations(), input.cashiers(), verified);
-            // A new statement at READ_COMMITTED detects a changed request, receipt or set of obligations.
-            if (!input.equals(load(organization, day))) throw new Unavailable();
-            return snapshot;
+            if (closingPeriod != null) {
+                var probe = load(organization,day);
+                var order = java.util.Comparator.comparing(UUID::toString);
+                locks.accept(probe.obligations().stream().map(Obligation::id).sorted(order).toList(),
+                        probe.observations().stream().flatMap(r -> r.line().stream())
+                            .map(l -> l.collection().collection()).distinct().sorted(order).toList());
+                if (!probe.equals(load(organization,day))) throw new Unavailable();
+                if (!assignment.equals(access.requireCurrent(resource,organization))) throw new SecurityException();
+                return inspectLocked(access,organization,day,sources,closingPeriod,resource,assignment,probe);
+            }
+            return inspectLocked(access,organization,day,sources,null,resource,assignment,load(organization,day));
         });
+    }
+
+    private ReconciliationSnapshot.Snapshot inspectLocked(CodReconciliationAccess access, UUID organization,
+            CodReconciliationDay day, Sources sources, UUID closingPeriod,
+            org.springframework.jdbc.datasource.ConnectionHolder resource,
+            CodReconciliationAccess.Assignment assignment, CashInput input) {
+        var verified = sources.verify(new Scope(resource,access,assignment,input.observations()), day, input.obligations());
+        var snapshot = ReconciliationSnapshot.closeView(resource, access, assignment, day,
+                input.obligations(), input.observations(), input.cashiers(), verified);
+        if (!input.equals(load(organization, day))) throw new Unavailable();
+        if (closingPeriod != null) {
+            var thread = Thread.currentThread();
+            var connection = resource.getConnection();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    // Ignore only this transaction's own period. Never retain the issuer's public Access.
+                    if (readOnly || Thread.currentThread()!=thread || !reads.bound(resource,connection)
+                            || !input.equals(load(organization,day,closingPeriod))) throw new Unavailable();
+                }
+            });
+        }
+        return snapshot;
     }
 
     private record CashInput(List<Obligation> obligations, List<Observation> observations, Map<UUID, UUID> cashiers) {
@@ -113,6 +146,10 @@ final class JdbcReconciliationJournal {
     }
 
     private CashInput load(UUID organization, CodReconciliationDay day) {
+        return load(organization,day,null);
+    }
+
+    private CashInput load(UUID organization, CodReconciliationDay day, UUID ownPeriod) {
         var cutoff = Timestamp.from(day.cutoff());
         return jdbc.query(SQL, rs -> {
             var obligations = new ArrayList<Obligation>();
@@ -136,7 +173,7 @@ final class JdbcReconciliationJournal {
             // No open journal is not a verified zero balance.
             if (obligations.isEmpty()) throw new Unavailable();
             return new CashInput(List.copyOf(obligations), List.copyOf(observations), Map.copyOf(cashiers));
-        }, organization,cutoff,day.date(),cutoff,cutoff);
+        }, organization,cutoff,day.date(),ownPeriod,ownPeriod,cutoff,cutoff);
     }
 
     private static Optional<Line> cash(ResultSet rs, Obligation due) throws SQLException {
