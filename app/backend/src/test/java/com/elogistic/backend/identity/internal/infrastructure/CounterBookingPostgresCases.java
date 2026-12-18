@@ -2,6 +2,8 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
 import com.elogistic.backend.orders.api.CounterBookingReads;
+import com.elogistic.backend.orders.api.CounterStationLabels;
+import com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer;
 import com.elogistic.backend.finance.api.CounterObligations;
 import com.elogistic.backend.finance.api.CounterFreightPayments;
 import com.elogistic.backend.finance.api.CounterFeeReceipts;
@@ -328,6 +330,66 @@ final class CounterBookingPostgresCases {
         denied("23505",()->record(3,randomUUID(),bytes()));
     }
 
+    private void verifyLabels(JdbcCounterCash cash, CounterFeeReceipts.Access reader, CounterFeeReceipts.CommittedCash paid) {
+        var source=db.getDataSource();
+        var orders=new JdbcCounterBookingReads(source,"TEST",signer);
+        var scope=input(2).scope();
+        class Access implements CounterStationLabels.Access {
+            int checks;
+            boolean withdraw;
+            public void requireBooking(Object resource,Scope selected) {
+                assertSame(TransactionSynchronizationManager.getResource(source),resource);
+                assertEquals(scope,selected);
+                signer.verify(input(2),lockCurrent(2));
+            }
+            public void requireLabel(Object resource,Booking booking) {
+                requireBooking(resource,booking.scope());
+                if (++checks==2 && withdraw) throw new SecurityException();
+                var receipt=cash.byOriginalKey(reader,counter,2,paid.originalKey());
+                assertEquals(paid,receipt);
+                assertEquals(booking.shipment(),receipt.shipment());
+                assertEquals(booking.quote(),receipt.quote());
+                assertEquals(booking.amountVnd(),receipt.receivedVnd());
+                assertEquals(station,receipt.station());
+            }
+        }
+        var access=new Access();
+        var booked=transaction.execute(s -> orders.confirmed(access,scope));
+        assertThrows(IllegalStateException.class,()->orders.render(access,booked));
+        for (var wrong:List.of(booked.parcels().reversed(),booked.parcels().subList(0,1))) {
+            var changed=new Booking(scope,booked.quote(),booked.shipment(),booked.amountVnd(),
+                    true,true,booked.bookedAt(),wrong);
+            assertThrows(IllegalStateException.class,()->transaction.execute(s->orders.render(access,changed)));
+        }
+        assertEquals(0,access.checks);
+        var late=new Access();
+        late.withdraw=true;
+        assertThrows(SecurityException.class,()->transaction.execute(s->orders.render(late,booked)));
+        assertEquals(2,late.checks);
+        var pdf=transaction.execute(s -> {
+            checkAtCommit(2);
+            return orders.render(access,booked);
+        });
+        assertEquals(2,access.checks);
+        try(var document=org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            assertEquals(2,document.getNumberOfPages());
+            var text=new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+            assertTrue(text.contains("GỬI TẠI QUẦY"));
+            assertFalse(text.contains("UNPAID"));
+            assertFalse(text.contains(paid.originalKey().toString()));
+            var renderer=new org.apache.pdfbox.rendering.PDFRenderer(document);
+            for(int page=0;page<2;page++) {
+                var bitmap=new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
+                        new com.google.zxing.client.j2se.BufferedImageLuminanceSource(renderer.renderImageWithDPI(page,300))));
+                var decoded=new com.google.zxing.MultiFormatReader().decode(bitmap,java.util.Map.of(
+                        com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,List.of(com.google.zxing.BarcodeFormat.CODE_128),
+                        com.google.zxing.DecodeHintType.TRY_HARDER,true));
+                assertEquals(booked.parcels().get(page).parcelId(),PilotLabelRenderer.parcelId(decoded.getText()));
+            }
+        } catch(Exception failure) { throw new AssertionError("J3_LABEL_INVALID",failure); }
+        finally { java.util.Arrays.fill(pdf,(byte)0); }
+    }
+
     private void verifyCash(UUID obligation, UUID shipment, UUID quote) {
         var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
         var source = db.getDataSource();
@@ -413,6 +475,7 @@ final class CounterBookingPostgresCases {
         assertEquals(shipment,paid.shipment());
         assertEquals(quote,paid.quote());
         assertEquals(paid,transaction.execute(s->cash.byOriginalKey(reader,counter,2,key)));
+        verifyLabels(cash,reader,paid);
         assertThrows(IllegalStateException.class,
                 ()->transaction.execute(s->cash.byOriginalKey(reader,counter,2,randomUUID())));
         assertThrows(SecurityException.class,()->transaction.execute(s->cash.byOriginalKey(

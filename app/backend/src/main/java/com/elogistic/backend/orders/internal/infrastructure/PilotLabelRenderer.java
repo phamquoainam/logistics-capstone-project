@@ -28,6 +28,12 @@ public final class PilotLabelRenderer {
         return render(shipment.code(),shipment.input(),shipment.quote().route(),shipment.parcels());
     }
     byte[] render(String code,ShippingDrafts.Input input,com.elogistic.backend.pricing.api.PilotQuotes.Route route,List<PilotShipments.Parcel> parcels){
+        return render(code,input,route,parcels,"UNPAID - CHƯA THU TIỀN / KHÔNG COD");
+    }
+    byte[] renderStation(String code,ShippingDrafts.Input input,com.elogistic.backend.pricing.api.PilotQuotes.Route route,List<PilotShipments.Parcel> parcels){
+        return render(code,input,route,parcels,"GỬI TẠI QUẦY / KHÔNG COD");
+    }
+    private byte[] render(String code,ShippingDrafts.Input input,com.elogistic.backend.pricing.api.PilotQuotes.Route route,List<PilotShipments.Parcel> parcels,String freightNote){
         if(parcels.isEmpty()||parcels.size()>5)throw new IllegalArgumentException("BOOKED_PARCELS_REQUIRED");
         try(var document=new PDDocument();var fontData=resource("NotoSans-Regular.ttf");var logoData=resource("argopost-logo-primary.png");var output=new ByteArrayOutputStream()){
             var font=PDType0Font.load(document,fontData,true);var logo=PDImageXObject.createFromByteArray(document,logoData.readAllBytes(),"ArgoPost");
@@ -51,7 +57,7 @@ public final class PilotLabelRenderer {
                     float y=CONTACT_TOP;
                     for(var row:pages.get(index)){text(stream,font,row.value(),row.heading()?8:CONTACT_SIZE,MARGIN,y);y-=LEADING;}
                     text(stream,font,"Khối lượng: "+parcel.facts().weightGrams()+" g",8,MARGIN,49);
-                    text(stream,font,"UNPAID - CHƯA THU TIỀN / KHÔNG COD",8,MARGIN,31);
+                    text(stream,font,freightNote,8,MARGIN,31);
                     text(stream,font,"Nhãn mô phỏng; không phải biên nhận Carrier hoặc hóa đơn.",6.5f,MARGIN,16);
                 }
               }
