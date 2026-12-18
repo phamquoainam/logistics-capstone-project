@@ -1,5 +1,5 @@
 import React from 'react';
-import { AppState } from 'react-native';
+import { AppState, ScrollView } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { HomeScreen } from '../src/features/tasks/HomeScreen';
 import { CourierPickupPanel } from '../src/features/pickup/CourierPickupPanel';
@@ -106,6 +106,10 @@ function refreshOnce(auth: ReturnType<typeof session>, after401: () => void | Pr
     }
   };
 }
+
+// React Native loads ScrollView lazily. Resolve the framework module during suite setup
+// so the first Home test times the real render, presses and session change even with a cold Jest cache.
+void ScrollView;
 
 describe('CUR-05 Home and private task detail', () => {
   const first = { items: [selected], nextAfter: null };
