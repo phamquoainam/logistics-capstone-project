@@ -350,8 +350,9 @@ class ReportGuardTests(unittest.TestCase):
         # Seven assignment group checks run in both database modes.
         # Sixteen Courier handback and three BC-077 assignment checks in both modes.
         # Six CUR-07 assignment guard and six failure command checks in both modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1885, 17),
-                                      ('postgres', 2595, 5), ('foundation', 5, 0)]:
+        # BC-077 adds six pending-page and thirteen HTTP cases to both database modes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1904, 17),
+                                      ('postgres', 2614, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

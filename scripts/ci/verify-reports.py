@@ -2375,6 +2375,15 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.CourierHandbackTransactionTest
     'aNewTransactionOnTheSameThreadDoesNotInheritAWrite',
 ]
 
+REQUIRED[BASE + 'dispatch.internal.infrastructure.JdbcCourierHandbacksTests'] = [
+    'cursorNeverDisclosesAHiddenCandidateOrLosesTheNextVisibleOne',
+    'confirmedTailDoesNotExposeACursorOrPretendThereIsAnotherPage',
+    'sourceAbsenceOrFaultCannotBeAnEmptyInbox',
+    'denyRepeatedProjectionAndNonAdvancingCursor',
+    'rejectSubstitutedRequestOrStation',
+    'partialReorderedWrongParcelAndStaleAssignmentNeverMatchTheServerDesignation',
+]
+
 REQUIRED[BASE + 'dispatch.internal.infrastructure.DeliveryReattemptsTests'] = [
     'onlyFirstFailureAndExactHistoryAreAccepted',
     'requiresLocalTestBothGatesAndAnExistingTransaction',
@@ -2393,6 +2402,22 @@ REQUIRED[BASE + 'workflow.internal.CourierHandbackRequestsTests'] = [
     'stationChangeOrLostAuthorityOnSecondParcelAbortsTheEntireRequest',
     'codOrAnUnverifiedReleaseCannotBecomeARequest',
 ]
+REQUIRED[BASE + 'workflow.internal.web.CourierHandbackHttpTests'] = [
+    'commandAndReceiptUseTheExactSelectionButOnlyCommandIsMeaningful',
+    'denyMalformedOrAmbiguousOriginalBeforeThePort',
+    'stopsIfCourierEnvironmentChangesDuringConfirmation',
+    'rechecksHandbackSwitchAtCommit',
+    'unknownRevokedOrRolledBackRecoveryCannotFallBackToAWrite',
+    'mvcSerializesExactMobileSelectionAndReceiptWithNoStore',
+    'noForeignOrRepeatedSelectionCanEscape',
+    'requiresWritableAdmissionTransactionEvenWhenLookingUpReceipt',
+    'rejectsConfigurationDriftAfterStartupBeforeAnySourceAccess',
+    'oneParcelCannotBelongToTwoPendingRequestsOnTheSamePage',
+    'refusesNonTestEnvironmentsAndProvisionalTransactions',
+    'listingIsPrivateAndDoesNotExtendTheSession',
+    'defaultOffAndMixedProfilesDoNotRegisterHandbackRoutes',
+]
+
 REQUIRED[BASE + 'workflow.internal.DispatcherFirstFailureTests'] = [
     'firstAttemptUsesOnlyResolvedEvidenceAndClosesTheCallback',
     'recordedDecisionCannotIssueNewApproval',
