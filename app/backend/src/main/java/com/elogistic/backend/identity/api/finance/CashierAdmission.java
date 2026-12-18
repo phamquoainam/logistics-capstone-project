@@ -56,6 +56,21 @@ public interface CashierAdmission {
         CashierAdmission bind(ClosingRequest expected);
     }
 
+    enum HolderOperation { DECLARE, RECEIPT }
+
+    record HolderRequest(HolderOperation operation, UUID station, UUID key) {
+        public HolderRequest {
+            if (operation == null || station == null || key == null
+                    || station.equals(new UUID(0, 0)) || key.equals(new UUID(0, 0)))
+                throw new IllegalArgumentException("CASHIER_HOLDER_REQUEST_INVALID");
+        }
+        @Override public String toString() { return "HolderRequest[redacted]"; }
+    }
+
+    interface Holder {
+        CashierAdmission bind(HolderRequest expected);
+    }
+
     interface Session {
         UUID accountId();
         UUID sessionId();

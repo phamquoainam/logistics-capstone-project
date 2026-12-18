@@ -33,7 +33,8 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
     private final CashierAdmission.Count count;
     private final CashierAdmission.Opening opening;
     private final CashierAdmission.Closing closing;
-    private ProductionFinanceChargesGuard(){tokens=null;requests=null;staff=null;authenticator=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;opening=null;closing=null;count=null;journal=null;available=journalEnabled=()->false;}
+    private final CashierAdmission.Holder holder;
+    private ProductionFinanceChargesGuard(){tokens=null;requests=null;staff=null;authenticator=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;opening=null;closing=null;holder=null;count=null;journal=null;available=journalEnabled=()->false;}
     public static ProductionFinanceChargesGuard disabled(){return new ProductionFinanceChargesGuard();}
     public ProductionFinanceChargesGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,FinanceChargesAdmission staff,FinanceRequestAuthentication authenticator,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
@@ -55,14 +56,15 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
             String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
             CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening) {
         this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter, origin, environment,
-                available, journalEnabled, journal, count, opening, null);
+                available, journalEnabled, journal, count, opening, null, null);
     }
     public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
             FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
             StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
             String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
             CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening,
-            CashierAdmission.Closing closing) {
+            CashierAdmission.Closing closing, CashierAdmission.Holder holder) {
+        this.holder = holder;
         this.closing = closing;
         this.opening = opening;
         this.count = count;
@@ -113,6 +115,9 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
                 } else if ("TEST".equals(environment) && closing != null
                         && ProductionStaffRequestAdmission.closingOperation(request) != null) {
                     closing.bind(requests.requestedClosing()).execute(encoded, requestId, CashierAdmission.Session::accountId);
+                } else if ("TEST".equals(environment) && holder != null
+                        && ProductionStaffRequestAdmission.holderOperation(request) != null) {
+                    holder.bind(requests.requestedHolder()).execute(encoded, requestId, CashierAdmission.Session::accountId);
                 } else {
                     if(!chargesOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
                     if(bodyPresent(request)){deny(response,400,"VALIDATION_FAILED");return;}

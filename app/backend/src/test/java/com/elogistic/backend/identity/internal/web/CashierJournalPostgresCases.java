@@ -13,6 +13,8 @@ import com.elogistic.backend.workflow.internal.CashierOpeningConfiguration;
 import com.elogistic.backend.workflow.internal.CashierCountWorkflow;
 import com.elogistic.backend.workflow.internal.CashierCountConfiguration;
 import com.elogistic.backend.finance.api.CashierShiftAccess;
+import com.elogistic.backend.identity.api.finance.CashierAdmission.HolderOperation;
+import com.elogistic.backend.identity.api.finance.CashierAdmission.HolderRequest;
 import com.elogistic.backend.identity.api.finance.FinanceChargesAdmission;
 import java.time.Instant;
 import jakarta.servlet.FilterChain;
@@ -54,14 +56,20 @@ public final class CashierJournalPostgresCases {
 
     private CashierJournalPostgresCases(DataSource source, InvitationProtection protection,
                                         boolean count, boolean opening, boolean closing) throws Exception {
+        this(source, protection, count, opening, closing, false);
+    }
+
+    private CashierJournalPostgresCases(DataSource source, InvitationProtection protection,
+                                        boolean count, boolean opening, boolean closing, boolean holder) throws Exception {
         this.source = source;
         byte[] secret = new byte[32];
         new SecureRandom().nextBytes(secret);
         services = ProductionFinanceChargesComposition.create(source, RemittanceIssuerFixture.tokens("FINANCE"),
                 protection, new JdbcIdentityRateLimiter(source, secret), mock(SmtpCustomerDelivery.class),
-                ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && !closing && enabled.get(),
-                () -> count && enabled.get(), () -> opening && enabled.get(), () -> closing && enabled.get());
-        workflow = count || opening || closing ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
+                ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && !closing && !holder && enabled.get(),
+                () -> count && enabled.get(), () -> opening && enabled.get(), () -> closing && enabled.get(),
+                () -> holder && enabled.get());
+        workflow = count || opening || closing || holder ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
                 JdbcStationReceivingScope.remittanceStations(source, enabled::get));
     }
 
@@ -253,6 +261,97 @@ public final class CashierJournalPostgresCases {
         assertEquals(!scenario.equals("missing-grant"), entered.get());
         assertEquals(scenario.equals("accepted"), completed.get());
         assertEquals(scenario.equals("changed-key"), rolledBack.get());
+    }
+
+    public static void verifyHolder(DataSource source, InvitationProtection protection, UUID station,
+            UUID cashier, String email, String password, boolean canClose) throws Exception {
+        var session = new CashierJournalPostgresCases(source, protection, false, false, false, true);
+        assertNull(session.services.journal());
+        assertNull(session.services.count());
+        assertNull(session.services.closing());
+        assertNull(session.services.opening());
+        session.signIn("login", JSON.writeValueAsBytes(Map.of("email", email, "password", password)), cashier);
+        try {
+            for (var operation : HolderOperation.values()) {
+                session.holderRoute(operation, station, cashier, canClose, false);
+                if (canClose) session.holderRoute(operation, station, cashier, true, true);
+            }
+            if (canClose) session.rejectHolderAliases(station);
+        } finally {
+            session.exchange(session.post(AUTH + "logout"), STOP, 204);
+        }
+    }
+
+    private void rejectHolderAliases(UUID station) throws Exception {
+        var path = "/api/v1/finance-operations/sites/" + station + "/remittances/holder";
+        var http = post(path);
+        http.addHeader("Authorization", "Bearer " + access);
+        exchange(http, STOP, 400);
+        http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
+        for (String alias : List.of(path + "/", path + "/receipt/", path + "/%72eceipt",
+                path + "/receipt;anything", path.replace("/holder", "//holder"))) {
+            http.setRequestURI(alias);
+            exchange(http, STOP, 403);
+        }
+        http.setRequestURI(path);
+        http.setQueryString("extra=1");
+        exchange(http, STOP, 400);
+        http.setQueryString(null);
+        http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
+        exchange(http, STOP, 400);
+        http.removeHeader("Idempotency-Key");
+        http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
+        http.setSecure(false);
+        exchange(http, STOP, 401);
+        http.setSecure(true);
+        http.removeHeader("Origin");
+        exchange(http, STOP, 401);
+        http.addHeader("Origin", ORIGIN);
+        http.removeHeader("X-CSRF-Token");
+        exchange(http, STOP, 403);
+    }
+
+    private void holderRoute(HolderOperation operation, UUID station, UUID cashier,
+                             boolean allowed, boolean changeKey) throws Exception {
+        var http = post("/api/v1/finance-operations/sites/" + station + "/remittances/holder"
+                + (operation == HolderOperation.RECEIPT ? "/receipt" : ""));
+        var key = UUID.randomUUID();
+        http.addHeader("Authorization", "Bearer " + access);
+        http.addHeader("Idempotency-Key", key.toString());
+        http.setContent(JSON.writeValueAsBytes(Map.of()));
+        var reached = new AtomicBoolean();
+        var rolledBack = new AtomicBoolean();
+        exchange(http, (q, r) -> {
+            var request = services.requests().current();
+            var opposite = operation == HolderOperation.DECLARE ? HolderOperation.RECEIPT : HolderOperation.DECLARE;
+            for (var wrong : List.of(new HolderRequest(opposite, station, key),
+                    new HolderRequest(operation, UUID.randomUUID(), key),
+                    new HolderRequest(operation, station, UUID.randomUUID()))) {
+                assertThrows(FinanceChargesAdmission.Failure.class, () -> services.holder().bind(wrong)
+                        .execute(request.encodedAccess(), request.requestId(), actor -> fail()));
+            }
+            var admission = services.holder().bind(new HolderRequest(operation, station, key));
+            var bound = new RemittanceWorkflow(mock(CourierAdmission.class), admission,
+                    JdbcStationReceivingScope.remittanceStations(source, enabled::get));
+            bound.cashier(request.encodedAccess(), request.requestId(), station, Action.CLOSE, (actor, grant) -> {
+                assertEquals(cashier, actor);
+                Action.CLOSE.requireScope(TransactionSynchronizationManager.getResource(source), grant, actor, station);
+                reached.set(true);
+                if (changeKey) TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public int getOrder() { return Integer.MIN_VALUE; }
+                    @Override public void beforeCommit(boolean readOnly) {
+                        http.removeHeader("Idempotency-Key");
+                        http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
+                    }
+                    @Override public void afterCompletion(int status) {
+                        rolledBack.set(status == STATUS_ROLLED_BACK);
+                    }
+                });
+                return null;
+            });
+        }, changeKey ? 403 : allowed ? 200 : 503);
+        assertEquals(allowed, reached.get());
+        assertEquals(changeKey, rolledBack.get());
     }
 
     public static void verifyClosing(DataSource source, InvitationProtection protection, UUID station,

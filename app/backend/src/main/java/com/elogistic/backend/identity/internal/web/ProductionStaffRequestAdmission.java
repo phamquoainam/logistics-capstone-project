@@ -5,6 +5,8 @@ import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.identity.internal.application.port.*;
 import jakarta.servlet.http.HttpServletRequest;
 import com.elogistic.backend.identity.api.finance.CashierAdmission.OpeningOperation;
+import com.elogistic.backend.identity.api.finance.CashierAdmission.HolderOperation;
+import com.elogistic.backend.identity.api.finance.CashierAdmission.HolderRequest;
 import com.elogistic.backend.identity.api.finance.CashierAdmission.ClosingOperation;
 import com.elogistic.backend.identity.api.finance.CashierAdmission.ClosingRequest;
 import com.elogistic.backend.identity.api.finance.CashierAdmission.OpeningRequest;
@@ -121,6 +123,20 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         if (op == null) throw invalidMetadata();
         var site = station(http, "/remittances/closing/" + op.name().toLowerCase(java.util.Locale.ROOT));
         return new ClosingRequest(op, site, originalKey(http, op != ClosingOperation.REVIEW));
+    }
+
+    static HolderOperation holderOperation(HttpServletRequest http) {
+        if (station(http, "/remittances/holder") != null) return HolderOperation.DECLARE;
+        if (station(http, "/remittances/holder/receipt") != null) return HolderOperation.RECEIPT;
+        return null;
+    }
+
+    public HolderRequest requestedHolder() {
+        var http = financeRequest();
+        var operation = holderOperation(http);
+        if (operation == null) throw invalidMetadata();
+        String suffix = operation == HolderOperation.DECLARE ? "/remittances/holder" : "/remittances/holder/receipt";
+        return new HolderRequest(operation, station(http, suffix), originalKey(http, true));
     }
 
     public CountRequest requestedCount() {
