@@ -175,6 +175,23 @@ phiên bản ca trong cùng giao dịch READ COMMITTED của issuer. Cần ghép
 chứng từ thực tế độc lập và đối chiếu chủ tiền thừa. Hai biên nhận không tự
 giải quyết hồ sơ hoặc sửa tổng kỳ cũ. R24 giải quyết ở bước riêng.
 
+#### Xác minh sửa lệch và giải quyết hồ sơ
+
+Trong TEST cô lập, dưới `/api/v1/finance-operations/organizations/{organizationId}/reconciliation/exceptions`,
+POST `/resolve` yêu cầu READ và `COD_DISCREPANCY_RESOLVE` trên hồ sơ được giao.
+Cờ `finance.reconciliation.resolution.enabled` mặc định tắt. Tách hai đường
+này khỏi bộ lọc chỉ đọc. Phiên FINANCE qua HTTPS, Origin và CSRF hợp lệ,
+không query, không cache. JSON chỉ gồm `caseId`, `caseRevision` bằng 1 và
+`correctingReceiptId` của bước thứ hai. Gửi khóa UUID trong `Idempotency-Key`.
+
+Máy chủ kiểm hai biên nhận đã commit cùng khoản, ca và số tiền với chứng từ
+gốc. Identity phải xác minh R24 độc lập với cả người thu, nộp, đếm và sửa lệch.
+Ghi phiên bản 2 RESOLVED đúng một lần. HTTP 200 chỉ trả `caseId`, `revision`,
+`receiptId`, `recordedAt`. Mất phản hồi thì chỉ POST `/receipt` bằng khóa và
+nội dung gốc với quyền hiện hành. Cùng quy tắc 400/403/409/503 như sửa lệch.
+Số dư kỳ cũ và kết quả đếm giữ nguyên. Phải xét riêng cutoff và điều kiện
+đối soát của kỳ tiếp theo.
+
 [JdbcReconciliationJournal](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcReconciliationJournal.java)
 đọc phần tiền của kỳ mở trong một truy vấn với quyền READ của R24 và giao dịch
 chỉ đọc. Lấy nghĩa vụ V91 của đúng tổ chức trước cutoff, bỏ khoản đã khớp ở V97.

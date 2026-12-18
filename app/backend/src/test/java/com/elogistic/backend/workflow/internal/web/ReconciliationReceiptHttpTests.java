@@ -2,6 +2,7 @@ package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.finance.api.CodCaseAccess;
 import com.elogistic.backend.finance.api.CodCorrections;
+import com.elogistic.backend.finance.api.CodDiscrepancyResolutions;
 import com.elogistic.backend.finance.api.CodControlRevisions;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.CodReconciliationPreview;
@@ -140,6 +141,48 @@ class ReconciliationReceiptHttpTests {
         }
         mvc.perform(correction(false,"preview",summary).header("X-CSRF-Token","other")).andExpect(status().isForbidden());
         verifyNoInteractions(service,admission);
+    }
+
+    @Test void resolvingACaseUsesDedicatedAdmissionAndOnlyRecoversByOriginalKey() throws Exception {
+        var service = mock(CodDiscrepancyResolutions.class);
+        var proof = mock(CodCaseAccess.class);
+        var http = new DiscrepancyResolutionHttp(() -> session,(current,binding,callback) -> {
+            assertSame(session,current);
+            if (revoked) throw new SecurityException();
+            return callback.apply(proof);
+        },service,env);
+        var flag = http.getClass().getAnnotation(org.springframework.boot.autoconfigure.condition.ConditionalOnProperty.class);
+        assertFalse(flag.matchIfMissing());
+        assertArrayEquals(new String[]{"finance.reconciliation.resolution.enabled"},flag.name());
+        var mvc = MockMvcBuilders.standaloneSetup(http).build();
+        var data = "{\"caseId\":\""+caseId+"\",\"caseRevision\":1,\"correctingReceiptId\":\""+evidence+"\"}";
+        var receipt = new CodDiscrepancyResolutions.Receipt(caseId,2,randomUUID(),Instant.parse("2026-12-18T11:00:00Z"));
+        for (var op : List.of("resolve","receipt")) {
+            var url = path.replace("/receipt","/exceptions/"+op);
+            Function<String,MockHttpServletRequestBuilder> send = body -> post(url).secure(true)
+                    .contentType("application/json").header("Authorization","Bearer session-test")
+                    .header("Origin",origin).header("X-CSRF-Token","test").header("Idempotency-Key",key).content(body);
+            var recovery = op.equals("receipt");
+            var command = new CodDiscrepancyResolutions.Command(new CodCaseAccess.Binding(
+                    CodCaseAccess.Action.COD_DISCREPANCY_RESOLVE,
+                    recovery ? CodCaseAccess.Operation.RECEIPT : CodCaseAccess.Operation.CONFIRM,
+                    organization,caseId,1,key),evidence);
+            if (recovery) when(service.receipt(proof,command)).thenReturn(receipt);
+            else when(service.resolve(proof,command)).thenReturn(receipt);
+            mvc.perform(send.apply(data)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                    .andExpect(jsonPath("$.length()").value(4)).andExpect(jsonPath("$.caseId").value(caseId.toString()))
+                    .andExpect(jsonPath("$.revision").value(2)).andExpect(jsonPath("$.receiptId").value(receipt.receiptId().toString()));
+            if (recovery) verify(service).receipt(proof,command);
+            else verify(service).resolve(proof,command);
+            mvc.perform(send.apply(data.replace("}",",\"amountVnd\":1}"))).andExpect(status().isBadRequest());
+            mvc.perform(send.apply(data.replace(":1",":2"))).andExpect(status().isBadRequest());
+            mvc.perform(send.apply(data).queryParam("key","x")).andExpect(status().isBadRequest());
+            mvc.perform(send.apply(data).secure(false)).andExpect(status().isForbidden());
+            revoked = true;
+            mvc.perform(send.apply(data)).andExpect(status().isForbidden()).andExpect(jsonPath("$.receiptId").doesNotExist());
+            revoked = false;
+            verifyNoMoreInteractions(service);
+        }
     }
 
     private MockHttpServletRequestBuilder control(String op) {

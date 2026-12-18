@@ -16,6 +16,7 @@ import com.elogistic.backend.finance.api.CodReconciliationReceipts.Original;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts.Conflict;
 import java.util.Map;
 import com.elogistic.backend.finance.api.CodCorrections;
+import com.elogistic.backend.finance.api.CodDiscrepancyResolutions;
 import com.elogistic.backend.finance.api.CodCorrections.Offer;
 import java.util.Optional;
 import java.util.Set;
@@ -420,7 +421,8 @@ public class ReconciliationJournalTests {
         tx.execute(s -> close.close(closing,cmd));
         discrepancy = db.queryForObject("select case_id from finance.cod_discrepancy_revision",UUID.class);
         db.execute("""
-            ALTER TABLE finance.cod_discrepancy_revision ADD xmin BIGINT DEFAULT 1;
+            ALTER TABLE finance.cod_discrepancy_revision ADD (xmin BIGINT DEFAULT 1,
+                correcting_receipt_id uuid, recorded_at timestamp with time zone default clock_timestamp());
             ALTER TABLE finance.cod_remittance_request ADD shift_version BIGINT DEFAULT 1;
             CREATE TABLE finance.cod_cashier_shift_revision(shift_id uuid,revision bigint,station_id uuid,
                 cashier_id uuid,starts_at timestamp with time zone,ends_at timestamp with time zone,
@@ -497,6 +499,69 @@ public class ReconciliationJournalTests {
         db.update("update finance.cod_cashier_shift_revision set ends_at=clock_timestamp()");
         assertThrows(Unavailable.class, () -> sender.confirm(offer,key));
         assertEquals(0,db.queryForObject("select count(*) from finance.cod_discrepancy_correction",Integer.class));
+    }
+
+    private final JdbcDiscrepancyResolutions resolver = new JdbcDiscrepancyResolutions(source,"TEST");
+    private CodDiscrepancyResolutions.Command resolution(Operation operation, UUID key, UUID correction) {
+        return new CodDiscrepancyResolutions.Command(new Binding(CodCaseAccess.Action.COD_DISCREPANCY_RESOLVE,
+                operation,org,discrepancy,1,key),correction);
+    }
+
+    @Test void resolverNeedsBothCommittedStepsAndAnIndependentCurrentReviewer() {
+        correctionSchema(60);
+        var key = randomUUID();
+        var sender = new CorrectionProof(courier);
+        var desk = new CorrectionProof(cashier);
+        var first = sender.confirm(sender.preview(),randomUUID());
+        var incomplete = resolution(Operation.CONFIRM,key,first.receiptId());
+        assertThrows(Unavailable.class, () -> tx.execute(s -> resolver.resolve(new Authority(),incomplete)));
+        var second = desk.confirm(desk.preview(),randomUUID());
+        var command = resolution(Operation.CONFIRM,key,second.receiptId());
+        var recovery = resolution(Operation.RECEIPT,key,second.receiptId());
+        db.update("update finance.cod_discrepancy_correction set xmin=2 where id=?",second.receiptId());
+        assertThrows(Unavailable.class, () -> tx.execute(s -> resolver.resolve(new Authority(),command)));
+        db.update("update finance.cod_discrepancy_correction set xmin=1");
+        assertThrows(SecurityException.class, () -> tx.execute(s -> resolver.resolve(sender,command)));
+        assertThrows(SecurityException.class, () -> tx.execute(s -> resolver.resolve(desk,command)));
+        var revoked = new Authority();
+        revoked.revoke = true;
+        assertThrows(SecurityException.class, () -> tx.execute(s -> resolver.resolve(revoked,command)));
+        assertThrows(Unavailable.class, () -> tx.execute(s -> resolver.receipt(new Authority(),recovery)));
+        assertEquals(1,db.queryForObject("select count(*) from finance.cod_discrepancy_revision",Integer.class));
+        var result = tx.execute(s -> resolver.resolve(new Authority(),command));
+        assertEquals(result,tx.execute(s -> resolver.receipt(new Authority(),recovery)));
+        assertEquals(result,tx.execute(s -> resolver.resolve(new Authority(),command)));
+        assertThrows(Conflict.class, () -> tx.execute(s -> resolver.resolve(new Authority(),incomplete)));
+        assertThrows(Conflict.class, () -> tx.execute(s -> resolver.resolve(new Authority(),
+                resolution(Operation.CONFIRM,randomUUID(),second.receiptId()))));
+        assertEquals(2,db.queryForObject("select count(*) from finance.cod_discrepancy_revision",Integer.class));
+        assertEquals(second.receiptId(),db.queryForObject("""
+             select correcting_receipt_id from finance.cod_discrepancy_revision
+             where revision=2 and decision='RESOLVED' and id=?
+             """,UUID.class,result.receiptId()));
+        assertEquals(60,db.queryForObject("select accepted_vnd from finance.cod_count_item",Integer.class));
+        assertEquals(0,db.queryForObject("select matched_vnd from finance.cod_reconciliation_period",Integer.class));
+    }
+
+    @Test void resolvingExcessRequiresExactOriginalPartiesAmountAndOrganization() {
+        correctionSchema(120);
+        var sender = new CorrectionProof(courier);
+        var desk = new CorrectionProof(cashier);
+        desk.excess = sender.excess = Optional.of(courier);
+        var first = desk.confirm(desk.preview(),randomUUID());
+        var second = sender.confirm(sender.preview(),randomUUID());
+        var command = resolution(Operation.CONFIRM,randomUUID(),second.receiptId());
+        var wrong = new CodDiscrepancyResolutions.Command(new Binding(CodCaseAccess.Action.COD_DISCREPANCY_RESOLVE,
+                Operation.CONFIRM,randomUUID(),discrepancy,1,randomUUID()),second.receiptId());
+        assertThrows(Unavailable.class, () -> tx.execute(s -> resolver.resolve(new Authority(),wrong)));
+        db.update("update finance.cod_discrepancy_correction set actor_id=? where id=?",randomUUID(),first.receiptId());
+        assertThrows(Unavailable.class, () -> tx.execute(s -> resolver.resolve(new Authority(),command)));
+        db.update("update finance.cod_discrepancy_correction set actor_id=?,amount_vnd=21 where id=?",cashier,first.receiptId());
+        assertThrows(Unavailable.class, () -> tx.execute(s -> resolver.resolve(new Authority(),command)));
+        db.update("update finance.cod_discrepancy_correction set amount_vnd=20");
+        assertEquals(2,tx.execute(s -> resolver.resolve(new Authority(),command)).revision());
+        assertEquals(100,db.queryForObject("select accepted_vnd from finance.cod_count_item",Integer.class));
+        assertEquals(0,db.queryForObject("select matched_vnd from finance.cod_reconciliation_period",Integer.class));
     }
 
     private final class Authority implements CodCaseAccess {

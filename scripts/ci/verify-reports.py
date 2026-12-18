@@ -944,6 +944,8 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'recoversBothShortageReceiptsAfterClosureWithoutReopeningCount',
     'excessNeedsOwnershipAndCommittedCashierEvidenceBeforeAcknowledgement',
     'staleCorrectionProofShiftExpiryAndRevocationRollBackTheCommand',
+    'resolverNeedsBothCommittedStepsAndAnIndependentCurrentReviewer',
+    'resolvingExcessRequiresExactOriginalPartiesAmountAndOrganization',
     'controlRecoveryReturnsOnlyTheOriginalVerifiedDecision',
     'controlRecordingRequiresCurrentIndependentEvidenceThroughCommit',
     'caseAccessBindsPermissionScopeRevisionAndOriginalCommand',
@@ -989,6 +991,7 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
 REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
     'correctionBindsEachChannelToTheExactCaseStepAndRecovery',
     'correctionRejectsUntrustedChannelsAndAmbiguousInputsBeforeIssuer',
+    'resolvingACaseUsesDedicatedAdmissionAndOnlyRecoversByOriginalKey',
     'controlRecordAndRecoveryUseDifferentProofsAndNeverPublishCaseEvidence',
     'controlTransportRejectsDecisionsScopeAndAmbiguousInputsBeforeIssuance',
     'closeRequiresItsOwnGateAndReturnsOnlyTheBoundReceipt',
