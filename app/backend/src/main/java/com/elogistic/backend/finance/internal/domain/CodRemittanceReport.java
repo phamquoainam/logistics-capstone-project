@@ -75,7 +75,7 @@ public final class CodRemittanceReport {
             });
         }
         if (!receipts.equals(cashiers.keySet())) throw inconsistent();
-        if (actors.contains(issued.actorId())) throw denied();
+        if (actors.isEmpty() || actors.contains(issued.actorId())) throw denied();
         access.requireDistinct(resource, issued.organizationId(), List.copyOf(actors));
         if (!issued.equals(access.requireCurrent(resource, issued.organizationId()))) throw denied();
         return totals;

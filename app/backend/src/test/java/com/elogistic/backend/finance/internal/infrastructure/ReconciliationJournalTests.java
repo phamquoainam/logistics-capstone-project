@@ -3,6 +3,12 @@ package com.elogistic.backend.finance.internal.infrastructure;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable;
 import com.elogistic.backend.finance.internal.domain.CodReconciliationDay;
+import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Checks;
+import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Restriction;
+import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Result;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -61,7 +67,7 @@ class ReconciliationJournalTests {
             create table finance.cod_count_receipt(id uuid,request_id uuid,environment text,cashier_id uuid,
                 recorded_at timestamp with time zone);
             create table finance.cod_count_item(request_id uuid,collection_id uuid,counted_vnd bigint,
-                accepted_vnd bigint,discrepancy_id uuid);
+                accepted_vnd bigint,discrepancy_id uuid,outstanding_vnd bigint,excess_vnd bigint);
             create table finance.cod_reconciliation_period(organization_id uuid,business_date date);
             create table finance.cod_reconciliation_line(obligation_id uuid,outcome text);
             """);
@@ -82,8 +88,8 @@ class ReconciliationJournalTests {
     }
     private void count(UUID id, long amount, UUID actor) {
         db.update("insert into finance.cod_count_receipt values(?,?,'TEST',?,?)",randomUUID(),id,actor,day.start().plusSeconds(90));
-        db.update("insert into finance.cod_count_item values(?,?,?,?,?)",id,cash,amount,Math.min(100,amount),
-                amount == 100 ? null : randomUUID());
+        db.update("insert into finance.cod_count_item values(?,?,?,?,?,?,?)",id,cash,amount,Math.min(100,amount),
+                amount == 100 ? null : randomUUID(), Math.max(0,100-amount), Math.max(0,amount-100));
     }
     @Test void keepsOutstandingAmountsSeparateAndSkipsAllocatedOrForeignItems() {
         obligation(randomUUID(),randomUUID());
@@ -136,6 +142,100 @@ class ReconciliationJournalTests {
         db.update("insert into finance.cod_reconciliation_period values(?,?)",org,day.date());
         assertThrows(Unavailable.class, () -> tx.execute(s -> journal.read(new Reader(),org,day)));
     }
+    private final class Closer implements CodReconciliationAccess {
+        private final Assignment issued = new Assignment(randomUUID(),randomUUID(),1,org,Action.CLOSE);
+        private List<UUID> participants;
+        private boolean revokeAfterCheck;
+
+        public Assignment requireCurrent(Object resource, UUID organization) {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            if (!org.equals(organization) || revokeAfterCheck && participants != null) throw new SecurityException();
+            return issued;
+        }
+        public void requireDistinct(Object resource, UUID organization, List<UUID> accounts) {
+            requireCurrent(resource, organization);
+            assertFalse(accounts.isEmpty());
+            participants = accounts;
+        }
+    }
+
+    private final JdbcReconciliationJournal.Sources complete = (resource, period, obligations) -> {
+        assertSame(TransactionSynchronizationManager.getResource(source), resource);
+        assertEquals(day, period);
+        assertThrows(UnsupportedOperationException.class, obligations::clear);
+        return obligations.stream().map(item -> {
+            var parcel = randomUUID();
+            return new Checks(item, Set.of(parcel), Map.of(parcel,item.time()), Optional.of(item.time()),
+                    Restriction.CLEAR, item.time());
+        }).toList();
+    };
+
+    @Test void bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing() {
+        collect();
+        submit(request,null,day.start());
+        count(request,100,cashier);
+        obligation(randomUUID(),org);
+        obligation(randomUUID(),randomUUID());
+        var closer = new Closer();
+        tx.setReadOnly(false);
+        var review = tx.execute(s -> journal.reviewForClose(closer,org,day,complete));
+        assertNotNull(review);
+        assertEquals(List.of(courier,cashier).stream().sorted().toList(),closer.participants);
+        assertEquals(2,review.entries().size());
+        assertEquals(100,review.matchedVnd());
+        var paid = review.entries().stream().filter(e -> e.obligation().id().equals(due)).findFirst().orElseThrow();
+        assertEquals(Result.MATCHED,paid.result());
+        assertTrue(review.entries().stream().anyMatch(e -> e.result() == Result.COLLECTION_PENDING));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_line",Integer.class));
+    }
+
+    @Test void forbidsReadAdmissionMissingSourcesEmptyActorsAndRevocationDuringCloseReview() {
+        assertThrows(Unavailable.class, () -> tx.execute(s -> journal.reviewForClose(new Closer(),org,day,complete)));
+        tx.setReadOnly(false);
+        assertThrows(SecurityException.class, () -> tx.execute(s -> journal.reviewForClose(new Reader(),org,day,
+                (r,d,items) -> fail("READ must not acquire checks"))));
+        assertThrows(SecurityException.class, () -> tx.execute(s -> journal.reviewForClose(new Closer(),org,day,complete)));
+        collect();
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(s -> journal.reviewForClose(
+                new Closer(),org,day,(r,d,items) -> List.of())));
+        var revoked = new Closer();
+        revoked.revokeAfterCheck = true;
+        assertThrows(SecurityException.class, () -> tx.execute(s -> journal.reviewForClose(revoked,org,day,complete)));
+        assertEquals(List.of(courier),revoked.participants);
+    }
+
+    @Test void rejectsSameAmountReceiptSubstitutionAndRollsBackEvenWhenCaught() {
+        collect();
+        submit(request,null,day.start());
+        count(request,100,cashier);
+        var original = db.queryForObject("select id from finance.cod_count_receipt",UUID.class);
+        tx.setReadOnly(false);
+        assertThrows(org.springframework.transaction.UnexpectedRollbackException.class, () -> tx.execute(s -> {
+            assertThrows(Unavailable.class, () -> journal.reviewForClose(new Closer(),org,day,(r,d,items) -> {
+                db.update("update finance.cod_count_receipt set id=?",randomUUID());
+                return complete.verify(r,d,items);
+            }));
+            assertTrue(s.isRollbackOnly());
+            return null;
+        }));
+        assertEquals(original,db.queryForObject("select id from finance.cod_count_receipt",UUID.class));
+    }
+
+    @Test void rejectsContradictoryCashierBalancesInsteadOfReconstructingThem() {
+        collect();
+        submit(request,null,day.start());
+        count(request,120,cashier);
+        var totals = tx.execute(s -> journal.read(new Reader(),org,day));
+        assertEquals(20, totals.excessVnd());
+        db.update("update finance.cod_count_item set excess_vnd=0");
+        assertThrows(Unavailable.class, () -> tx.execute(s -> journal.read(new Reader(),org,day)));
+        db.update("update finance.cod_count_item set excess_vnd=20, outstanding_vnd=1");
+        assertThrows(Unavailable.class, () -> tx.execute(s -> journal.read(new Reader(),org,day)));
+        db.update("update finance.cod_count_item set outstanding_vnd=null");
+        assertThrows(Unavailable.class, () -> tx.execute(s -> journal.read(new Reader(),org,day)));
+    }
+
     @Test void rejectsSelfCountAndIncompleteCountEvidence() {
         collect();
         submit(request,null,day.start());

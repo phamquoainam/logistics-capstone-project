@@ -6,6 +6,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -20,14 +22,34 @@ final class ReconciliationReadTransaction {
     }
 
     <T> T authorized(CodReconciliationAccess access, UUID organization,
-                             java.util.function.Function<CodReconciliationAccess.Assignment,T> read) {
+                     Function<CodReconciliationAccess.Assignment,T> read) {
+        return withAuthority(access, organization, CodReconciliationAccess.Action.READ,
+                (holder, assignment) -> read.apply(assignment));
+    }
+
+    /** Only for inspecting close inputs in the issuer's original writable transaction. */
+    <T> T forClose(CodReconciliationAccess access, UUID organization,
+                   BiFunction<ConnectionHolder,CodReconciliationAccess.Assignment,T> inspect) {
+        var holder = current();
+        try {
+            if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) throw new Unavailable();
+            return withAuthority(access, organization, CodReconciliationAccess.Action.CLOSE, inspect);
+        } catch (RuntimeException | Error rejected) {
+            holder.setRollbackOnly();
+            throw rejected;
+        }
+    }
+
+    private <T> T withAuthority(CodReconciliationAccess access, UUID organization,
+                                CodReconciliationAccess.Action action,
+                                BiFunction<ConnectionHolder,CodReconciliationAccess.Assignment,T> read) {
         var holder = current();
         var connection = holder.getConnection();
         var assignment = access.requireCurrent(holder, organization);
-        if (assignment == null || assignment.action() != CodReconciliationAccess.Action.READ
+        if (assignment == null || assignment.action() != action
                 || !organization.equals(assignment.organizationId())) throw new SecurityException();
         requireSame(holder, connection);
-        var result = read.apply(assignment);
+        var result = read.apply(holder, assignment);
         requireSame(holder, connection);
         if (!assignment.equals(access.requireCurrent(holder, organization))) throw new SecurityException();
         requireSame(holder, connection);

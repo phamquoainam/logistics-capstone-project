@@ -16,19 +16,19 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Classify a complete locked journal. Only owning readers can supply the checks, never a Web request. */
-final class ReconciliationSnapshot {
+public final class ReconciliationSnapshot {
     private ReconciliationSnapshot() {}
 
-    enum Restriction { CLEAR, DISPUTE, FINANCIAL_HOLD, RESTRICTED }
-    enum Result {
+    public enum Restriction { CLEAR, DISPUTE, FINANCIAL_HOLD, RESTRICTED }
+    public enum Result {
         MATCHED, DISPUTE, FINANCIAL_HOLD, RESTRICTED, DELIVERY_PENDING, POD_PENDING,
         COLLECTION_PENDING, SUBMISSION_PENDING, COUNT_PENDING, DISCREPANCY, AFTER_CUTOFF
     }
 
     /** Explicit observations only. An unavailable reader must abort instead of supplying empty observations. */
-    record Checks(Obligation obligation, Set<UUID> parcels, Map<UUID,EvidenceTime> pods,
+    public record Checks(Obligation obligation, Set<UUID> parcels, Map<UUID,EvidenceTime> pods,
                   Optional<EvidenceTime> delivered, Restriction restriction, EvidenceTime clearance) {
-        Checks {
+        public Checks {
             Objects.requireNonNull(obligation);
             parcels = Set.copyOf(parcels);
             pods = Map.copyOf(pods);
@@ -44,19 +44,19 @@ final class ReconciliationSnapshot {
         @Override public String toString() { return "ReconciliationChecks[redacted]"; }
     }
 
-    record Entry(Obligation obligation, Optional<CodRemittanceComparison.Line> cash, Result result) {
+    public record Entry(Obligation obligation, Optional<CodRemittanceComparison.Line> cash, Result result) {
         @Override public String toString() { return "ReconciliationEntry[redacted]"; }
     }
 
-    record Snapshot(List<Entry> entries, long matchedVnd, Map<UUID,String> evidence, String digest) {
-        Snapshot {
+    public record Snapshot(List<Entry> entries, long matchedVnd, Map<UUID,String> evidence, String digest) {
+        public Snapshot {
             entries = List.copyOf(entries);
             evidence = Map.copyOf(evidence);
         }
         @Override public String toString() { return "ReconciliationSnapshot[redacted]"; }
     }
 
-    static Snapshot closeView(Object resource, CodReconciliationAccess issuer,
+    public static Snapshot closeView(Object resource, CodReconciliationAccess issuer,
                               CodReconciliationAccess.Assignment assignment, CodReconciliationDay day,
                               List<Obligation> expected, List<Observation> observations,
                               Map<UUID,UUID> cashiers, List<Checks> verified) {

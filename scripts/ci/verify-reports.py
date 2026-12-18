@@ -935,6 +935,10 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'followsOnlyOneRequestAtCutoffAcrossShifts',
     'midnightHandoverDoesNotReplaceTheOriginalPendingClaim',
     'rejectsUnscopedStaleAndClosedPeriodReads',
+    'bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing',
+    'forbidsReadAdmissionMissingSourcesEmptyActorsAndRevocationDuringCloseReview',
+    'rejectsSameAmountReceiptSubstitutionAndRollsBackEvenWhenCaught',
+    'rejectsContradictoryCashierBalancesInsteadOfReconstructingThem',
     'rejectsSelfCountAndIncompleteCountEvidence',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.FinanceChargeReadsTests'] = [

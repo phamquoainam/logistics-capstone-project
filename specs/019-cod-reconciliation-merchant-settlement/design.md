@@ -49,6 +49,17 @@ Thiếu kết quả đếm vẫn là chờ đếm. Không có sổ mở khả d�
 Dữ liệu này chưa kiểm giao hàng, POD hoặc hold. Chốt kỳ phải đọc lại toàn bộ
 nguồn dưới khóa và kiểm phân tách nhiệm vụ.
 
+Trong TEST, `reviewForClose` kiểm đầu vào chốt kỳ với quyền CLOSE bên trong
+giao dịch ghi gốc của issuer. Giữ riêng truy vấn tổng tiền chỉ đọc ở trên.
+Xác minh số còn thiếu và thừa khớp từng dòng V96, lấy đúng Cashier từ biên
+nhận và tập người tham gia từ chứng từ. Nếu chưa có người tham gia để kiểm
+phân tách nhiệm vụ, issuer hiện từ chối CLOSE. Giữ các khoản chưa thu trong
+kỳ có cả khoản đã thu. Từng nguồn phải xác minh giao hàng, POD và hạn chế
+trên cùng tài nguyên rồi duy trì kiểm tra riêng đến commit. Đọc lại tập
+nghĩa vụ và chứng từ sau callback ở READ_COMMITTED. Thay biên nhận dù cùng
+số tiền cũng buộc rollback. Kết quả rà soát không thay khóa nguồn, không
+phải lệnh ghi V97 và không cho phép chi.
+
 [ReconciliationSnapshot](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/ReconciliationSnapshot.java)
 phân loại từng nghĩa vụ trong tập đã khóa. Finance lấy đầy đủ khoản chưa phân bổ
 có từ trước cutoff trong đúng tổ chức. Mỗi nghĩa vụ cần một kết quả đối chiếu
