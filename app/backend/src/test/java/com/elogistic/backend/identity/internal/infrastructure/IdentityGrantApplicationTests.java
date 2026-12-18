@@ -412,8 +412,10 @@ class IdentityGrantApplicationTests {
                 assertEquals(actor,login.access().accountId());
                 var verify = new CounterBookingPostgresCases(source,login.access(),station);
                 verify.currentRevision();
+                var checkRecovery = new CounterBookingPostgresCases(source,login.access(),station).stationWorkflow();
                 nwsAssignment(operator,actor,station,"STATION_INTAKE",true);
                 verify.revoked();
+                checkRecovery.run();
             }
         } finally {
             db = original;

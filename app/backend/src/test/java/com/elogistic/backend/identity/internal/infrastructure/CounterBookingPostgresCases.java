@@ -4,6 +4,7 @@ import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
 import com.elogistic.backend.orders.api.CounterBookingReads;
 import com.elogistic.backend.finance.api.CounterObligations;
 import com.elogistic.backend.workflow.internal.CounterBookingFreight;
+import com.elogistic.backend.workflow.internal.IsolatedCounterBookingIssuer;
 import com.elogistic.backend.finance.internal.infrastructure.JdbcCounterObligations;
 import com.elogistic.backend.orders.api.CounterBookings;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcCounterBookings;
@@ -288,6 +289,67 @@ final class CounterBookingPostgresCases {
                     "SELECT state FROM finance.pilot_shipping_obligation WHERE shipment_id=?",String.class,shipment));
         });
         denied("23505",()->record(3,randomUUID(),bytes()));
+    }
+
+    // Another original counter transaction in the same fixture, with the actual OPS transaction owner.
+    Runnable stationWorkflow() {
+        var source = db.getDataSource();
+        var session = StationSortingCommandPostgresCases.admission(source, ops);
+        var enabled = new java.util.concurrent.atomic.AtomicBoolean();
+        var stationFlow = new IsolatedCounterBookingIssuer(source, session, signer, quotes,
+                bookings(new JdbcCounterObligations(source,"TEST")), enabled::get);
+        var selection = input(1);
+        var token = "scoped-issued-ops";
+        var key = randomUUID();
+        assertEquals(1, record(1,randomUUID(),bytes()));
+        assertThrows(IllegalStateException.class, () -> stationFlow.quote(token,randomUUID(),selection,key,false));
+        enabled.set(true);
+        assertThrows(IllegalStateException.class, () -> transaction.execute(status ->
+                stationFlow.quote(token,randomUUID(),selection,key,false)));
+        var wrong = new Selection(new Scope(selection.scope().transaction(),selection.scope().counter(),randomUUID()),
+                selection.route(),selection.service(),true,true,selection.snapshot());
+        assertThrows(IllegalStateException.class, () -> stationFlow.quote(token,randomUUID(),wrong,key,false));
+        assertEquals(PilotQuoteFailure.Code.RESOURCE_NOT_FOUND, assertThrows(PilotQuoteFailure.class,
+                () -> stationFlow.quote(token,randomUUID(),selection,key,true)).code());
+        var revokedAtCommit = new java.util.concurrent.atomic.AtomicBoolean();
+        var interrupted = new IsolatedCounterBookingIssuer(source, session, signer, quotes,
+                bookings(new JdbcCounterObligations(source,"TEST")), () -> {
+                    if (TransactionSynchronizationManager.isSynchronizationActive() && !revokedAtCommit.get()) {
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            @Override public int getOrder() { return Integer.MIN_VALUE; }
+                            @Override public void beforeCommit(boolean readOnly) { revokedAtCommit.set(true); }
+                        });
+                    }
+                    return !revokedAtCommit.get();
+                });
+        assertThrows(IllegalStateException.class, () -> interrupted.quote(token,randomUUID(),selection,key,false));
+        assertTrue(revokedAtCommit.get());
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM pricing.pilot_quote WHERE operation_key=?",
+                Integer.class,key));
+        var issued = stationFlow.quote(token,randomUUID(),selection,key,false);
+        assertEquals(issued,stationFlow.quote(token,randomUUID(),selection,key,true));
+        var command = new CounterBookings.Command(selection,issued.id(),randomUUID());
+        assertThrows(IllegalStateException.class, () -> stationFlow.book(token,randomUUID(),command,true));
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE quote_id=?",
+                Integer.class,issued.id()));
+        var booked = stationFlow.book(token,randomUUID(),command,false);
+        assertEquals(issued.totalVnd(),booked.amountVnd());
+        assertEquals(booked,stationFlow.book(token,randomUUID(),command,true));
+        assertEquals(booked,stationFlow.book(token,randomUUID(),command,false));
+        assertEquals(1,db.queryForObject("""
+                SELECT count(*) FROM finance.pilot_shipping_obligation
+                 WHERE shipment_id=? AND id=? AND state='UNPAID'
+                """,Integer.class,booked.shipment(),booked.obligation()));
+        return () -> {
+            try {
+                stationFlow.book(token,randomUUID(),command,true);
+                fail("Revoked Station operator obtained a booking");
+            } catch (com.elogistic.backend.identity.api.IdentityCommandFailure failure) {
+                assertEquals(com.elogistic.backend.identity.api.IdentityCommandFailure.Code.SESSION_INVALID, failure.code());
+            } catch (DataAccessException failure) {
+                assertEquals("42501",assertInstanceOf(SQLException.class,failure.getMostSpecificCause()).getSQLState());
+            }
+        };
     }
 
     void currentRevision() {
