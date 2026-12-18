@@ -2,6 +2,7 @@ package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.CounterBookingReads;
 import com.elogistic.backend.orders.api.CounterStationLabels;
+import com.elogistic.backend.orders.api.CounterStationIntake;
 import com.elogistic.backend.orders.api.PilotShipments;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import com.elogistic.backend.orders.api.CounterStationInputs;
@@ -18,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** TEST only. The issuer holds the Station and counter locks and rechecks admission through commit.
  * Orders reads only immutable receipt and parcel identities, and verifies the snapshot MAC without disclosing contact data. */
-public final class JdbcCounterBookingReads implements CounterBookingReads, CounterStationLabels {
+public final class JdbcCounterBookingReads implements CounterBookingReads, CounterStationLabels, CounterStationIntake {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -44,12 +45,8 @@ public final class JdbcCounterBookingReads implements CounterBookingReads, Count
         if (expected==null || access==null) throw unavailable();
         var holder=resource(source);
         var connection=holder.getConnection();
-        var verified=load(access,expected.scope());
+        var verified=exact(access,expected);
         var booked=verified.booking();
-        if (!booked.equals(expected) || !booked.nonCod() || !booked.ordinaryGoods()
-                || !"ROAD_STANDARD".equals(verified.selected().service())
-                || !("AP-SIM-"+booked.shipment().toString().replace("-","")).equals(verified.code()))
-            throw unavailable();
         access.requireLabel(holder,booked);
         if (resource(source)!=holder || holder.getConnection()!=connection) throw unavailable();
         var input=verified.selected().snapshot();
@@ -67,6 +64,74 @@ public final class JdbcCounterBookingReads implements CounterBookingReads, Count
             return bytes;
         } catch (RuntimeException | Error failure) {
             java.util.Arrays.fill(bytes,(byte)0);
+            throw failure;
+        }
+    }
+
+    private Verified exact(CounterBookingReads.Access access, Booking expected) {
+        if (expected==null || access==null) throw unavailable();
+        var verified=load(access,expected.scope());
+        var booked=verified.booking();
+        if (!booked.equals(expected) || !booked.nonCod() || !booked.ordinaryGoods()
+                || !"ROAD_STANDARD".equals(verified.selected().service())
+                || !("AP-SIM-"+booked.shipment().toString().replace("-","")).equals(verified.code()))
+            throw unavailable();
+        return verified;
+    }
+
+    @Override public Binding resolve(CounterStationIntake.Access access, Booking booking, String barcode) {
+        var holder=resource(source);
+        var connection=holder.getConnection();
+        var current=exact(access,booking).booking();
+        access.requireIntake(holder,current);
+        if (resource(source)!=holder || holder.getConnection()!=connection) throw unavailable();
+        var match=current.parcels().stream()
+                .filter(p -> PilotLabelRenderer.barcode(p.parcelId()).equals(barcode))
+                .findFirst().orElseThrow(JdbcCounterBookingReads::unavailable);
+        access.requireIntake(holder,current);
+        if (resource(source)!=holder || holder.getConnection()!=connection) throw unavailable();
+        return match;
+    }
+
+    @Override public void append(CounterStationIntake.Accepted access, Booking booking) {
+        var holder=resource(source);
+        var connection=holder.getConnection();
+        try {
+            if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) throw unavailable();
+            var selected=exact(access,booking);
+            var current=selected.booking();
+            access.requireIntake(holder,current);
+            if (resource(source)!=holder || holder.getConnection()!=connection) throw unavailable();
+            var proof=access.requireAcceptance(holder,current);
+            if (resource(source)!=holder || holder.getConnection()!=connection || proof==null
+                    || !proof.stationCode().equals(selected.selected().route().dropOffCode())
+                    || proof.occurredAt().isBefore(current.bookedAt())) throw unavailable();
+            var event=UUID.randomUUID();
+            var at=java.sql.Timestamp.from(proof.occurredAt());
+            if (jdbc.update("""
+                    INSERT INTO orders.pilot_tracking_event(id,shipment_id,owner_type,owner_id,organization_id,
+                        facility_id,source_acceptance_id,event_type,station_code,actor_id,occurred_at,
+                        version,environment,provenance)
+                    SELECT ?,?,'WALK_IN',NULL,NULL,NULL,?,'CARRIER_ACCEPTED_AT_STATION',?,?,?,
+                        1,'TEST','SIMULATION'
+                     WHERE CAST(? AS timestamptz)<=clock_timestamp()
+                       AND NOT EXISTS (SELECT FROM orders.pilot_tracking_event
+                                        WHERE shipment_id=? OR source_acceptance_id=?)
+                    """,event,current.shipment(),proof.id(),proof.stationCode(),current.scope().operator(),
+                    at,at,current.shipment(),proof.id())!=1) throw unavailable();
+            for (var item:current.parcels()) {
+                if (jdbc.update("""
+                        INSERT INTO orders.pilot_parcel_event(event_id,shipment_id,parcel_id,event_type,occurred_at)
+                        VALUES (?,?,?,'CARRIER_ACCEPTED_AT_STATION',?)
+                        """,event,current.shipment(),item.parcelId(),at)!=1) throw unavailable();
+            }
+            access.requireIntake(holder,current);
+            if (resource(source)!=holder || holder.getConnection()!=connection
+                    || !proof.equals(access.requireAcceptance(holder,current))
+                    || resource(source)!=holder || holder.getConnection()!=connection) throw unavailable();
+            // V48 also verifies the Dispatch acceptance and all Parcel events at commit.
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
             throw failure;
         }
     }

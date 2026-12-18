@@ -3,6 +3,7 @@ package com.elogistic.backend.identity.internal.infrastructure;
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
 import com.elogistic.backend.orders.api.CounterBookingReads;
 import com.elogistic.backend.orders.api.CounterStationLabels;
+import com.elogistic.backend.orders.api.CounterStationIntake;
 import com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer;
 import com.elogistic.backend.finance.api.CounterObligations;
 import com.elogistic.backend.finance.api.CounterFreightPayments;
@@ -334,9 +335,15 @@ final class CounterBookingPostgresCases {
         var source=db.getDataSource();
         var orders=new JdbcCounterBookingReads(source,"TEST",signer);
         var scope=input(2).scope();
-        class Access implements CounterStationLabels.Access {
+        class Access implements CounterStationLabels.Access, CounterStationIntake.Accepted {
             int checks;
             boolean withdraw;
+            CounterStationIntake.Acceptance acceptance;
+            public CounterStationIntake.Acceptance requireAcceptance(Object resource,Booking booking) {
+                requireBooking(resource,booking.scope());
+                return acceptance;
+            }
+            public void requireIntake(Object resource,Booking booking) { requireLabel(resource,booking); }
             public void requireBooking(Object resource,Scope selected) {
                 assertSame(TransactionSynchronizationManager.getResource(source),resource);
                 assertEquals(scope,selected);
@@ -385,9 +392,28 @@ final class CounterBookingPostgresCases {
                         com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,List.of(com.google.zxing.BarcodeFormat.CODE_128),
                         com.google.zxing.DecodeHintType.TRY_HARDER,true));
                 assertEquals(booked.parcels().get(page).parcelId(),PilotLabelRenderer.parcelId(decoded.getText()));
+                assertEquals(booked.parcels().get(page),
+                        transaction.execute(s->orders.resolve(access,booked,decoded.getText())));
             }
         } catch(Exception failure) { throw new AssertionError("J3_LABEL_INVALID",failure); }
         finally { java.util.Arrays.fill(pdf,(byte)0); }
+        var code=PilotLabelRenderer.barcode(booked.parcels().getFirst().parcelId());
+        for (String invalid:List.of(code+" ",PilotLabelRenderer.barcode(randomUUID())))
+            assertThrows(IllegalStateException.class,()->transaction.execute(s->orders.resolve(access,booked,invalid)));
+        var revoked=new Access();
+        revoked.withdraw=true;
+        assertThrows(SecurityException.class,()->transaction.execute(s->orders.resolve(revoked,booked,code)));
+        assertThrows(IllegalArgumentException.class,()->new CounterStationIntake.Acceptance(
+                randomUUID(),1,input(2).route().dropOffCode(),paid.committedAt()));
+        assertThrows(IllegalStateException.class,()->transaction.executeWithoutResult(s->orders.append(access,booked)));
+        access.acceptance=new CounterStationIntake.Acceptance(randomUUID(),0,"WRONG",paid.committedAt());
+        assertThrows(IllegalStateException.class,()->transaction.executeWithoutResult(s->orders.append(access,booked)));
+        // A callback alone is not a Station acceptance. The exact V48 parent must exist.
+        access.acceptance=new CounterStationIntake.Acceptance(randomUUID(),0,input(2).route().dropOffCode(),paid.committedAt());
+        denied("23503",()->transaction.executeWithoutResult(s->orders.append(access,booked)));
+        for(String table:List.of("pilot_tracking_event","pilot_parcel_event"))
+            assertEquals(0,db.queryForObject("SELECT count(*) FROM orders."+table+" WHERE shipment_id=?",
+                    Integer.class,booked.shipment()));
     }
 
     private void verifyCash(UUID obligation, UUID shipment, UUID quote) {
