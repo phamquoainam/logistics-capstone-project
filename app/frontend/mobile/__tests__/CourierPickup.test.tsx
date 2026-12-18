@@ -822,6 +822,57 @@ describe('CUR-05 command receipts', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
+  function loseStation(auth: ReturnType<typeof session>) {
+    const snapshot = auth.getSnapshot();
+    auth.replace({ ...snapshot, sites: [] });
+    auth.replace(snapshot);
+  }
+
+  it('requires a new detail if Station access was lost before local SCAN admission', async () => {
+    const { auth, service, save, data, fetchImpl } = await offline();
+    const saving = save();
+    loseStation(auth);
+    await expect(saving).rejects.toThrow('PICKUP_SELECTION_CHANGED');
+    expect(data.size).toBe(0);
+    await expect(save()).rejects.toThrow();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await service.detail(selected);
+    await expect(save()).resolves.toMatchObject({ outcome: { state: 'PENDING_SYNC' } });
+    expect(auth.listeners.size).toBe(0);
+  });
+
+  it.each(['revoke', 'dismiss'])('discards a queue read after %s without erasing a saved scan', async action => {
+    const { auth, service, save, data, fetchImpl } = await offline();
+    await save();
+    const original = [...data.values()];
+    const reading = service.queued();
+    if (action === 'dismiss') service.dismiss();
+    else loseStation(auth);
+    await expect(reading).rejects.toThrow('PICKUP_SELECTION_CHANGED');
+    expect([...data.values()]).toEqual(original);
+    await expect(service.queued()).resolves.toMatchObject([{ outcome: { state: 'PENDING_SYNC' } }]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(auth.listeners.size).toBe(0);
+  });
+
+  it('does not start receipt HTTP if authority changes while reading the original key', async () => {
+    const { auth, service, fetchImpl } = await offline();
+    fetchImpl.mockRejectedValueOnce(new Error('lost response'));
+    await expect(service.submit(selected, response(), scan, scanInput)).rejects.toThrow('lost response');
+    const original = [...mockStorage.values()];
+    expect(original).toHaveLength(1);
+    fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+    const opening = service.recoverPending();
+    loseStation(auth);
+    await expect(opening).rejects.toMatchObject({ code: 'PICKUP_SELECTION_CHANGED' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect([...mockStorage.values()]).toEqual(original);
+    await expect(service.recoverPending()).resolves.toEqual(scanned);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(mockStorage.size).toBe(0);
+    expect(auth.listeners.size).toBe(0);
+  });
+
   it('requires an open online task, an exact label and an active owner before storing a SCAN only', async () => {
     const { open, data, fetchImpl, service, save, auth } = await offline();
     await expect(open().queueScan(selected, scanInput)).rejects.toThrow();

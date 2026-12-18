@@ -93,14 +93,27 @@ export class CourierPickupService {
 
   get showQueue() { return this.showCommands && !!this.queue; }
 
+  // Storage can resolve after the Station was revoked and restored. Retire
+  // only this turn, even when no panel is mounted to observe the transition.
+  private watchLocalScope(turn: number) {
+    return this.onScopeChange(() => {
+      if (turn === this.generation) this.dismiss();
+    });
+  }
+
   async queued() {
     const owner = this.owner();
     const scope = stationScope(this.session.getSnapshot());
     if (!this.queue || !this.showQueue || !scope) throw new Error('PICKUP_QUEUE_DISABLED');
-    const rows = await this.queue.list(owner);
-    const now = this.session.getSnapshot();
-    if (this.disposed || scope !== stationScope(now)) throw new Error('PICKUP_SELECTION_CHANGED');
-    return rows.filter(row => stationScope(now, row.stationId));
+    const turn = this.generation;
+    const unsubscribe = this.watchLocalScope(turn);
+    try {
+      const rows = await this.queue.list(owner);
+      const now = this.session.getSnapshot();
+      if (this.disposed || turn !== this.generation || scope !== stationScope(now))
+        throw new CourierApiError({ status: 409, code: 'PICKUP_SELECTION_CHANGED' });
+      return rows.filter(row => stationScope(now, row.stationId));
+    } finally { unsubscribe(); }
   }
 
   async queueScan(task: PickupSelection, input: PickupCommand) {
@@ -113,9 +126,12 @@ export class CourierPickupService {
         throw new Error('PICKUP_SELECTION_CHANGED');
     };
     check();
-    const saved = await reserveQueuedScan(owner, () => queue.enqueue(owner, task, opened.detail, input, check));
-    check();
-    return saved;
+    const unsubscribe = this.watchLocalScope(opened.turn);
+    try {
+      const saved = await reserveQueuedScan(owner, () => queue.enqueue(owner, task, opened.detail, input, check));
+      check();
+      return saved;
+    } finally { unsubscribe(); }
   }
 
   async syncScan(stationId: string, key: string) {
@@ -241,7 +257,10 @@ export class CourierPickupService {
     this.unknown = undefined;
     const turn = ++this.generation;
     const owner = this.owner();
-    const pending = await pendingPickup(owner);
+    const unsubscribe = this.watchLocalScope(turn);
+    let pending: PendingPickup | null;
+    try { pending = await pendingPickup(owner); }
+    finally { unsubscribe(); }
     const current = this.owner();
     if (turn !== this.generation || current.accountId !== owner.accountId || current.origin !== owner.origin)
       throw new CourierApiError({ status: 409, code: 'PICKUP_SELECTION_CHANGED' });
