@@ -92,6 +92,31 @@ public interface HandbackRequestReads {
         void requireLookup(Object resource, Revision request, UUID stationId, UUID courierId, UUID operationKey);
     }
 
+    /** Issuer checks the active Courier session, exact Station and read scope on this resource.
+     * It retains independent private checks through commit. The callback is never retained by Orders. */
+    interface CandidateAccess {
+        void requireCurrent(Object resource, UUID stationId, UUID courierId);
+    }
+
+    /** Internal V93 references only, before filtering against Dispatch confirmation and Station receipt. */
+    record CandidatePage(List<Revision> requests, Optional<Revision> nextAfter) {
+        public CandidatePage {
+            requests = List.copyOf(requests);
+            Objects.requireNonNull(nextAfter);
+            if (nextAfter.isPresent() && (requests.isEmpty() || !nextAfter.get().equals(requests.getLast())))
+                throw new IllegalArgumentException("INVALID_HANDBACK_CURSOR");
+        }
+        @Override public String toString() { return "HandbackCandidates[redacted]"; }
+    }
+
+    interface CourierCandidates {
+        /** Scan in PostgreSQL UUID order. Pass the previous nextAfter verbatim, or empty on refresh.
+         * Revalidate each reference via read in this transaction, plus Assignment, custody and V95.
+         * Never disclose raw candidates or use this page as action proof. Propagate source failures. */
+        <T> T withCandidates(CandidateAccess access, UUID stationId, UUID courierId, Optional<Revision> after,
+                             int limit, Function<CandidatePage,T> projection);
+    }
+
     interface CourierRecovery {
         /** Resolve only the original server command. The callback must invoke the supplied History
          * under an independently recorded V95 receipt. Never use the projection for a new operation. */

@@ -23,6 +23,7 @@ import static com.elogistic.backend.orders.internal.infrastructure.FailedDeliver
  * Issuers retain private commit checks. Public admission and designation callbacks never escape. */
 public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedDeliveryReads, HandbackRequestReads,
         HandbackRequestReads.History, HandbackRequestReads.StationHistory, HandbackRequestReads.CourierRecovery,
+        HandbackRequestReads.CourierCandidates,
         FirstFailureReads, FailureAttemptReads {
     private final DataSource data;
     private final BooleanSupplier policyEnabled;
@@ -444,6 +445,39 @@ public final class JdbcFailedDelivery implements FailedDeliveryCommands, FailedD
         access.requireRecorded(tx.resource,operationKey,stored);
         tx.check();
         return stored;
+    }
+
+    @Override public <T> T withCandidates(CandidateAccess access, UUID stationId, UUID courierId,
+                                           Optional<Revision> after, int limit, Function<CandidatePage,T> projection) {
+        var tx=new Scope();
+        if (limit<1 || limit>50 || after==null || stationId==null || courierId==null
+                || stationId.equals(new UUID(0,0)) || courierId.equals(new UUID(0,0)))
+            throw new IllegalArgumentException("INVALID_HANDBACK_PAGE");
+        Runnable authorize=()->{
+            tx.check();
+            access.requireCurrent(tx.resource,stationId,courierId);
+            tx.check();
+        };
+        authorize.run();
+        var page=candidates(tx,stationId,courierId,after,limit);
+        authorize.run();
+        var result=projection.apply(page);
+        authorize.run();
+        tx.retain(()->{
+            if (!page.equals(candidates(tx,stationId,courierId,after,limit))) throw invalid();
+        });
+        return result;
+    }
+
+    private CandidatePage candidates(Scope tx, UUID stationId, UUID courierId, Optional<Revision> after, int limit) {
+        // Seek inclusively to verify the boundary row belongs to this exact scope and version.
+        var start=after.map(Revision::id).orElse(new UUID(0,0));
+        int offset=after.isPresent()?1:0;
+        var refs=ledger.candidateRefs(stationId,courierId,start,limit+offset+1);
+        for (var ref:refs) tx.requireCommitted(Entry.HANDBACK,ref.id());
+        if (after.isPresent() && (refs.isEmpty() || !after.get().equals(refs.getFirst()))) throw invalid();
+        var page=refs.subList(offset,Math.min(refs.size(),offset+limit));
+        return new CandidatePage(page,refs.size()>offset+limit?Optional.of(page.getLast()):Optional.empty());
     }
 
     private HandbackRequestReads.Result load(Revision request) {

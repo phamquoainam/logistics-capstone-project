@@ -430,6 +430,33 @@ Kết quả lịch sử không cung cấp `Current`, quyền quét hoặc quyề
 Không dùng để tạo xác nhận mới, làm phương án thay thế khi nguồn hiện hành
 không khả dụng, hoặc suy ra trạm đã nhận. Không có endpoint hoặc bean mới.
 
+<a id="bc077-courier-candidates"></a>
+**BC-077 · Tìm yêu cầu trước khi Courier xác nhận.** Phiên mới chưa có
+khóa xác nhận gọi [CourierCandidates.withCandidates](../../app/backend/src/main/java/com/elogistic/backend/orders/api/HandbackRequestReads.java)
+trên `JdbcFailedDelivery`. Chỉ dùng trong backend SOURCE/TEST trên cùng
+giao dịch READ COMMITTED cho phép khóa dòng (không bật transaction readOnly).
+Không dùng phiên nhân viên trạm. Issuer lấy
+Courier từ phiên, xác minh trạm, quyền hiện hành và phạm vi non-COD.
+`CandidateAccess.requireCurrent` kiểm đúng resource trước đọc, trước và sau
+callback. Issuer giữ kiểm tra quyền riêng đến commit, Orders kiểm lại nguồn
+và trang trong cùng giao dịch. Không tái sử dụng callback đã hết hiệu lực.
+
+- Truyền `Optional.empty()` cho lần đầu. Giới hạn 1–50 yêu cầu, theo UUID
+  tăng dần của PostgreSQL. Dùng nguyên `nextAfter()` cho trang kế trong
+  cùng phạm vi, kể cả khi mọi dòng của trang vừa đọc đã được loại. Đổi
+  phiên hoặc tải lại thì đọc từ đầu. Con trỏ sai người, trạm hoặc phiên
+  bản bị từ chối. Các trang độc lập không tạo thành một snapshot cố định.
+- `requests()` chỉ gồm mã và phiên bản nội bộ của yêu cầu V93 đã commit,
+  đủ số kiện và đúng môi trường, chính sách. Không đưa trang thô lên Mobile.
+  Kiểm trạng thái xác nhận V95 và biên nhận trạm với Dispatch, loại yêu cầu
+  đã xác nhận hoặc đã nhận. Với từng ứng viên còn lại, gọi `read` trên đúng
+  phiên bản và kiểm [chỉ định từng kiện](#bc077-undelivered), phân công,
+  trạm và custody hiện hành trước khi cho thao tác. Không dùng trang làm
+  chứng cứ bàn giao hoặc quyền ghi.
+- Nguồn lỗi, không xác minh được quyền, chỉ định hoặc trạng thái thì dừng.
+  Chỉ trang truy vấn thành công mới được trả rỗng. Nếu đã gửi xác nhận và
+  mất phản hồi, dùng [khóa gốc](#bc077-courier-restart) để tra cứu.
+
 <a id="bc077-courier-restart"></a>
 **BC-077 · Tra lại từ phiên Courier mới.** Khi workflow không còn giữ chỉ định
 cũ, gọi `HandbackRequestReads.CourierRecovery.withOriginal` trên

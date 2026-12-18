@@ -83,6 +83,25 @@ final class FailedDeliveryLedger {
 
     private static UUID id(ResultSet r,String key) throws SQLException { return r.getObject(key,UUID.class); }
 
+    /** Scope the bounded page first. An incomplete or foreign source must fail, never disappear as empty. */
+    List<Revision> candidateRefs(UUID station, UUID courier, UUID start, int size) {
+        return jdbc.query("""
+                SELECT r.id,r.revision,r.item_count,(
+                    SELECT count(*) FROM orders.handback_request_item i
+                      JOIN orders.failed_delivery_source s ON s.id=i.source_id
+                      JOIN orders.failed_delivery_disposition d ON d.request_id=i.request_id
+                           AND d.source_id=s.id AND d.attempt_id=i.attempt_id AND d.kind='HANDBACK'
+                     WHERE i.request_id=r.id AND s.environment=? AND s.policy_reference=? AND s.policy_version=?
+                ) AS verified
+                FROM (SELECT id,revision,item_count FROM orders.handback_request
+                       WHERE courier_id=? AND station_id=? AND id>=? ORDER BY id LIMIT ?) r
+                ORDER BY r.id
+                """,(r,n)->{
+            if (r.getLong("verified")!=r.getInt("item_count")) throw invalid();
+            return new Revision(id(r,"id"),r.getLong("revision"));
+        },environment,POLICY.reference(),POLICY.version(),courier,station,start,size);
+    }
+
     /** Immutable request as designated, even if restrictions or possession have since changed. */
     HandbackRequestReads.Designation originalDesignation(Revision request) {
         record Row(Revision station, UUID courier, UUID shipment, int count, HandbackRequestReads.Item item) {}

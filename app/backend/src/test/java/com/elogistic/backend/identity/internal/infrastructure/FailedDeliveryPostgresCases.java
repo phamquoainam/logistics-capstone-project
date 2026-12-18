@@ -105,6 +105,74 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         };
     }
 
+    private void verifyCandidates(HandbackRequestReads.Designation designation, HandbackRequestReads.Access exact) {
+        HandbackRequestReads.CourierCandidates reader=new JdbcFailedDelivery(data,"TEST",enabled::get);
+        var site=designation.station().id();
+        var actor=designation.courierId();
+        var ref=designation.request();
+        var revoked=new AtomicBoolean();
+        HandbackRequestReads.CandidateAccess access=(resource,station,courier)->{
+            current(resource);
+            if (revoked.get() || !site.equals(station) || !actor.equals(courier)) throw new SecurityException();
+        };
+        var first=Optional.<Revision>empty();
+        assertThrows(IllegalStateException.class,()->tx.execute(s->new JdbcFailedDelivery(data,"LOCAL",enabled::get)
+                .withCandidates(access,site,actor,first,1,p->fail("foreign environment"))));
+        // Workflow owns a private session check which must outlive the public callback.
+        assertThrows(SecurityException.class,()->tx.executeWithoutResult(s->{
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (revoked.get()) throw new SecurityException();
+                }
+            });
+            reader.withCandidates(access,site,actor,first,1,p->p.requests());
+            revoked.set(true);
+        }));
+        revoked.set(false);
+        assertThrows(IllegalStateException.class,()->reader.withCandidates(access,site,actor,first,1,p->p));
+        assertEquals(designation,tx.execute(s->reader.withCandidates(access,site,actor,first,1,page->{
+            assertEquals(List.of(ref),page.requests());
+            assertTrue(page.nextAfter().isEmpty());
+            assertFalse(page.toString().contains(ref.id().toString()));
+            assertThrows(UnsupportedOperationException.class,()->page.requests().clear());
+            return store.read(exact,page.requests().getFirst(),view->
+                    assertInstanceOf(HandbackRequestReads.Current.class,view.result()).designation());
+        })));
+        assertTrue(tx.execute(s->reader.withCandidates(access,site,actor,Optional.of(ref),1,p->p.requests())).isEmpty());
+        for (var bad:List.of(new Revision(ref.id(),ref.version()+1),new Revision(UUID.randomUUID(),1)))
+            assertThrows(IllegalStateException.class,()->tx.execute(s->reader.withCandidates(access,site,actor,
+                    Optional.of(bad),1,p->fail("unknown cursor"))));
+        for (int limit:List.of(0,51))
+            assertThrows(IllegalArgumentException.class,()->tx.execute(s->reader.withCandidates(access,site,actor,
+                    first,limit,p->fail("invalid page size"))));
+        for (boolean wrongSite:List.of(true,false)) {
+            var station=wrongSite?UUID.randomUUID():site;
+            var courier=wrongSite?actor:UUID.randomUUID();
+            assertThrows(SecurityException.class,()->tx.execute(s->reader.withCandidates(access,station,courier,
+                    first,1,p->fail("foreign scope"))));
+            HandbackRequestReads.CandidateAccess other=(r,st,c)->current(r);
+            assertTrue(tx.execute(s->reader.withCandidates(other,station,courier,first,1,p->p.requests())).isEmpty());
+            assertThrows(IllegalStateException.class,()->tx.execute(s->reader.withCandidates(other,station,courier,
+                    Optional.of(ref),1,p->fail("foreign cursor"))));
+        }
+        assertThrows(SecurityException.class,()->tx.execute(s->reader.withCandidates(access,site,actor,first,1,p->{
+            revoked.set(true);
+            return p.requests();
+        })));
+        assertThrows(SecurityException.class,()->tx.execute(s->reader.withCandidates(access,site,actor,first,1,
+                p->fail("revoked before read"))));
+        revoked.set(false);
+        try {
+            assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+                reader.withCandidates(access,site,actor,first,1,p->p.requests());
+                enabled.set(false);
+            }));
+            assertThrows(IllegalStateException.class,()->tx.execute(s->reader.withCandidates(access,site,actor,
+                    first,1,p->fail("policy unavailable"))));
+        } finally { enabled.set(true); }
+        assertEquals(1,count("handback_request"));
+    }
+
     private void verifyCourierRestart(HandbackRequestReads.Designation expected) {
         HandbackRequestReads.CourierRecovery reader=new JdbcFailedDelivery(data,"TEST",enabled::get);
         var request=expected.request();
@@ -542,6 +610,8 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
         assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(stations(items,station,station),key,List.of(one,one))));
         tx.executeWithoutResult(s->{
             var pending=store.request(stations(items,station,station),key,items);
+            assertThrows(IllegalStateException.class,()->store.withCandidates((r,st,c)->current(r),site,
+                    pending.courierId(),Optional.empty(),1,p->fail("uncommitted candidate")));
             HandbackRequestReads.CourierLookupAccess lookup=(resource,r,st,c,k)->current(resource);
             assertThrows(IllegalStateException.class,()->store.withOriginal(lookup,pending.request(),site,
                     pending.courierId(),UUID.randomUUID(),(d,h)->fail("uncommitted request exposed to Dispatch")));
@@ -596,6 +666,7 @@ final class FailedDeliveryPostgresCases implements ReleasedCompletionCohortConsu
                 assertEquals(request,actual);
             }
         };
+        verifyCandidates(request,access);
         tx.executeWithoutResult(s->store.read(access,request.request(),view->{
             escaped.set(view);
             var result=assertInstanceOf(HandbackRequestReads.Current.class,view.result());
