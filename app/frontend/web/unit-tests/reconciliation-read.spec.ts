@@ -120,14 +120,15 @@ test('preview sends only the selected day and drops data after expiry or a cache
   await expect(cached.client.preview(businessDate)).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
 });
 
-function transport(respond: () => Response = () => Response.json(data, { headers: { 'Cache-Control': 'no-store' } })) {
+function transport(respond: () => Response = () => Response.json(data, { headers: { 'Cache-Control': 'no-store' } }),
+  account: () => string = () => a) {
   const calls: { path: string; init: RequestInit }[] = [];
   let now = Date.parse('2026-12-18T08:00:00Z');
   const client = reconciliationSession(org, { now: () => now, lock: work => work(), fetch: async (input, init) => {
     const path = String(input);
     calls.push({ path, init: init! });
     if (path.endsWith('/csrf')) return Response.json({ csrfToken: 't'.repeat(24) });
-    if (path.endsWith('/refresh')) return Response.json({ accountId: a, accessToken: 'x'.repeat(120),
+    if (path.endsWith('/refresh')) return Response.json({ accountId: account(), accessToken: 'x'.repeat(120),
       expiresAt: new Date(now + 300000).toISOString() });
     if (path.endsWith('/logout')) return new Response(null, { status: 204 });
     return respond();
@@ -175,4 +176,99 @@ test('R24 discards responses after logout or expiry and refuses cacheable report
   await revoked.client.logout();
   await expect(revoked.client.history('history', first)).rejects.toMatchObject({ status: 401 });
   expect(revoked.calls.filter(x => x.path.endsWith('/history'))).toHaveLength(1);
+});
+
+const reviewed = { businessDate, lineCount: 2, matchedCount: 0, matchedVnd: '0', snapshotDigest: 'ab'.repeat(32) };
+const safe = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+
+test('close binds one reviewed snapshot and can only recover the same key after response loss', async () => {
+  let phase = 0;
+  const { client, calls } = transport(() => {
+    if (++phase === 1) return safe(reviewed);
+    if (phase === 2) throw new TypeError();
+    if (phase === 3) return safe({ code: 'UNAVAILABLE' }, 503);
+    return safe(period);
+  });
+  await client.start();
+  const summary = await client.preview(businessDate);
+  expect(Object.isFrozen(summary)).toBe(true);
+  expect(() => client.close({ ...summary })).toThrow();
+  const sent = client.close(summary);
+  expect(() => client.close(summary)).toThrow();
+  await expect(sent).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+  expect(client.pendingDate()).toBe(businessDate);
+  await expect(client.recover()).rejects.toMatchObject({ status: 503 });
+  expect(() => client.close(summary)).toThrow();
+  expect(await client.recover()).toEqual(period);
+  expect(client.pendingDate()).toBeUndefined();
+  expect(() => client.recover()).toThrow();
+  expect(() => client.close(summary)).toThrow();
+  const commands = calls.filter(c => c.path.endsWith('/close') || c.path.endsWith('/receipt'));
+  expect(commands.map(c => c.path.split('/').at(-1))).toEqual(['close','receipt','receipt']);
+  const key = new Headers(commands[0].init.headers).get('Idempotency-Key');
+  expect(key).toMatch(/^[a-f0-9-]{36}$/);
+  for (const { init, path } of commands) {
+    expect(path).not.toContain('?');
+    expect(init.method).toBe('POST');
+    expect(new Headers(init.headers).get('Idempotency-Key')).toBe(key);
+    expect(JSON.parse(String(init.body))).toEqual({ businessDate, snapshotDigest: reviewed.snapshotDigest });
+  }
+});
+test('untrusted close receipts cannot confirm a different day, count, total or extra field', async () => {
+  for (const change of [{ businessDate: '2026-12-18' }, { lineCount: 1 }, { matchedVnd: '1' },
+    { actorId: a }, { closedAt: 'not-a-date' }, { periodId: '' }]) {
+    let firstRead = true;
+    const { client } = transport(() => {
+      if (firstRead) { firstRead = false; return safe(reviewed); }
+      return safe({ ...period, ...change });
+    });
+    await client.start();
+    await expect(client.close(await client.preview(businessDate))).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
+    await expect(client.recover()).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
+    expect(client.pendingDate()).toBe(businessDate);
+  }
+});
+test('a denied or conflicting command consumes the preview and never auto retries', async () => {
+  for (const status of [400,403,409]) {
+    let firstRead = true;
+    const { client, calls } = transport(() => {
+      if (firstRead) { firstRead = false; return safe(reviewed); }
+      return safe({ code: 'REQUEST_REJECTED' },status);
+    });
+    await client.start();
+    const summary = await client.preview(businessDate);
+    await expect(client.close(summary)).rejects.toMatchObject({ status });
+    expect(() => client.close(summary)).toThrow();
+    expect(client.pendingDate()).toBeUndefined();
+    expect(calls.filter(x => x.path.endsWith('/close'))).toHaveLength(1);
+  }
+});
+test('does not expose a pending receipt to a different Finance account', async () => {
+  let owner = a;
+  const { client, calls } = transport(() => { throw new TypeError(); }, () => owner);
+  await client.start();
+  await expect(client.preview(businessDate)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+  expect(() => client.close(reviewed)).toThrow();
+  expect(calls.filter(x => x.path.endsWith('/close'))).toHaveLength(0);
+  let firstRead = true;
+  const flow = transport(() => {
+    if (firstRead) { firstRead = false; return safe(reviewed); }
+    throw new TypeError();
+  }, () => owner);
+  await flow.client.start();
+  await expect(flow.client.close(await flow.client.preview(businessDate))).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+  await flow.client.logout();
+  owner = b;
+  await flow.client.start();
+  expect(flow.client.pendingDate()).toBeUndefined();
+  expect(() => flow.client.recover()).toThrow();
+  expect(flow.calls.filter(x => x.path.endsWith('/receipt'))).toHaveLength(0);
+  owner = a;
+  await flow.client.start();
+  expect(flow.client.pendingDate()).toBe(businessDate);
+  await expect(flow.client.recover()).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+  const lookup = flow.calls.filter(c => c.path.endsWith('/close') || c.path.endsWith('/receipt'));
+  expect(lookup.map(x => x.path.split('/').at(-1))).toEqual(['close','receipt']);
+  expect(new Headers(lookup[1].init.headers).get('Idempotency-Key'))
+    .toBe(new Headers(lookup[0].init.headers).get('Idempotency-Key'));
 });

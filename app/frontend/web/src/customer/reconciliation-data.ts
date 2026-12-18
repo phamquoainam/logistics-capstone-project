@@ -83,17 +83,27 @@ function row(value: unknown): Row {
   return value as Row;
 }
 
+export function closeReceipt(value: unknown, preview: ReconciliationPreview): Period {
+  const period = periodReceipt(value, preview.businessDate);
+  if (period.lineCount !== preview.lineCount || period.matchedVnd !== preview.matchedVnd) throw invalid();
+  return period;
+}
+
+function periodReceipt(p: unknown, date: string): Period {
+  if (!shape(p, 'periodId businessDate closedAt lineCount matchedVnd')
+    || !financeUuid(p.periodId) || p.businessDate !== date || !amount(p.matchedVnd)
+    || typeof p.lineCount !== 'number' || !Number.isSafeInteger(p.lineCount) || p.lineCount < 1
+    || typeof p.closedAt !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?Z$/.test(p.closedAt)
+    || !businessDate(p.closedAt.slice(0,10)) || !Number.isFinite(Date.parse(p.closedAt))) throw invalid();
+  return p as Period;
+}
+
 export function historyPage(raw: unknown, view: HistoryView, query: HistoryQuery,
   previous?: Period, prefix?: HistoryCursor): HistoryPage {
   if (query.afterShipment !== prefix?.afterShipment || (prefix && (!previous || prefix.view !== view))) throw invalid();
-  if (!shape(raw, 'period lines nextShipment') || !shape(raw.period, 'periodId businessDate closedAt lineCount matchedVnd')
-    || !Array.isArray(raw.lines) || raw.lines.length > query.limit) throw invalid();
-  const p = raw.period;
-  if (!financeUuid(p.periodId) || p.businessDate !== query.businessDate || !amount(p.matchedVnd)
-    || typeof p.lineCount !== 'number' || !Number.isSafeInteger(p.lineCount) || p.lineCount < 1
-    || typeof p.closedAt !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?Z$/.test(p.closedAt)
-    || !businessDate(p.closedAt.slice(0,10)) || !Number.isFinite(Date.parse(p.closedAt))
-    || (previous && Object.keys(previous).some(k => p[k] !== previous[k as keyof Period]))) throw invalid();
+  if (!shape(raw, 'period lines nextShipment') || !Array.isArray(raw.lines) || raw.lines.length > query.limit) throw invalid();
+  const p = periodReceipt(raw.period, query.businessDate);
+  if (previous && Object.keys(previous).some(k => p[k as keyof Period] !== previous[k as keyof Period])) throw invalid();
   const lines = raw.lines.map(row);
   const { nextShipment } = raw;
   if (lines.length > p.lineCount || (query.afterShipment && !lines.length)

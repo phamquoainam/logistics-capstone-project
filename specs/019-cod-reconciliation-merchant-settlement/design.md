@@ -276,7 +276,19 @@ tài nguyên yêu cầu. Máy chủ phải xác minh quyền R24 cho từng lầ
 Mỗi trang tối đa 20 vận đơn. Trang sau dùng mã vận đơn cuối của trang trước,
 giữ nguyên mã kỳ, ngày, thời điểm chốt, tổng tiền khớp và tổng số vận đơn.
 Khi đổi bộ lọc, ẩn tab, mất quyền hoặc hết phiên, Web loại bỏ kết quả cũ.
-Bản đọc này chưa cung cấp thao tác chốt kỳ, điều chỉnh hoặc chi tiền.
+Để hiển thị chốt kỳ trong TEST, bật thêm `VITE_RECONCILIATION_PREVIEW=TEST`
+và `VITE_RECONCILIATION_CLOSE=TEST` khi đã cấu hình đúng các route tương ứng.
+Các cờ chỉ điều khiển hiển thị. Quyền READ không đủ để chốt. Máy chủ kiểm
+quyền CLOSE và các chứng từ ở giao dịch ghi như trên.
+
+Sau khi xác nhận số liệu, Web chỉ gửi một lệnh chốt từ bản xem trước hiện hành.
+Khi chưa rõ kết quả, giữ khóa và nội dung gốc trong bộ nhớ của tab theo tài khoản
+và tổ chức. Chỉ cho tra biên nhận, không tự phát lại lệnh chốt. Kiểm ngày,
+số vận đơn và tổng khớp trước khi hiện biên nhận. Phiên khác tài khoản
+không được đọc lệnh chờ. Không lưu vào URL hoặc bộ nhớ bền của trình duyệt.
+Sau khi tải lại trang, tra lịch sử kỳ để đối chiếu. Nếu không xác minh được
+kết quả cũ, chuyển kiểm tra chứng từ gốc trước khi thực hiện tiếp.
+Chưa có điều chỉnh hoặc chi tiền trên màn hình này.
 
 ### Kỳ đối soát COD theo DEC-19
 

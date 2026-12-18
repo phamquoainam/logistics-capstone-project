@@ -1,4 +1,4 @@
-import { businessDate, previewSummary, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
+import { businessDate, previewSummary, closeReceipt, type ReconciliationPreview, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
 import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
 import type { ClaimEvidence } from './claim-evidence';
@@ -213,7 +213,12 @@ export function reconciliationSession(organization: string, ports: Ports = finan
   const path = 'finance-operations/organizations/' + requireId(organization) + '/reconciliation/';
   let access: { token: string; expires: number; accountId: string } | undefined;
   const { request, csrf, session } = staffTransport(ports, 'FINANCE', 'finance-auth', () => { access = undefined; });
-  function read<T>(view: HistoryView | 'preview', body: { businessDate: string }, decode: (value: unknown) => T) {
+  let reviewed: ReconciliationPreview | undefined;
+  type Command = { key: string; account: string; summary: ReconciliationPreview };
+  // Only the same signed-in account can look up its unresolved command in this tab.
+  const pending = new Map<string,Command>();
+  function send<T>(view: HistoryView | 'preview' | 'close' | 'receipt', body: { businessDate: string },
+    decode: (value: unknown) => T, command?: Command, beforeSend?: () => void) {
     const issued = access;
     return ports.lock(async () => {
       const current = () => {
@@ -222,27 +227,67 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       };
       current();
       const proof = await csrf();
+      const actor = current();
+      if (command && (actor.accountId !== command.account || command !== pending.get(actor.accountId))) throw invalid();
+      beforeSend?.();
       const result = await request(path + view, 'POST', body, {
         Authorization: 'Bearer ' + current().token, 'X-CSRF-Token': proof,
+        ...(command ? { 'Idempotency-Key': command.key } : {}),
       });
       current();
       return decode(result);
     });
   }
+  function submit(view: 'close' | 'receipt', command: Command) {
+    const { businessDate, snapshotDigest } = command.summary;
+    let sent = false;
+    const original = { businessDate, snapshotDigest };
+    return send<Period>(view, original, result => {
+      const receipt = closeReceipt(result, command.summary);
+      if (pending.get(command.account) !== command) throw invalid();
+      pending.delete(command.account);
+      return receipt;
+    }, command, () => { sent = true; }).catch(error => {
+      // An ambiguous transport failure must keep the original binding for a read-only lookup.
+      if (view === 'close' && pending.get(command.account) === command && (!sent || (error instanceof CustomerApiError
+          && [400,401,403,409].includes(error.status)))) pending.delete(command.account);
+      throw error;
+    });
+  }
   return {
     start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
       access = undefined;
+      reviewed = undefined;
       access = session(await request('finance-auth/' + (credentials ? 'login' : 'refresh'), 'POST', credentials,
         { 'X-CSRF-Token': await csrf() }));
       return access.expires;
     }),
     preview: (date: string) => {
       if (!businessDate(date)) throw new CustomerApiError('VALIDATION_FAILED');
-      return read('preview', { businessDate: date }, result => previewSummary(result, date));
+      reviewed = undefined;
+      return send('preview', { businessDate: date }, result => {
+        reviewed = Object.freeze(previewSummary(result, date));
+        return reviewed;
+      });
+    },
+    pendingDate: () => access && access.expires > ports.now() ? pending.get(access.accountId)?.summary.businessDate : undefined,
+    close: (summary: ReconciliationPreview) => {
+      if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      if (pending.has(access.accountId) || !reviewed || reviewed !== summary) throw invalid();
+      const command = { key: crypto.randomUUID(), summary, account: access.accountId };
+      pending.set(command.account, command);
+      reviewed = undefined;
+      return submit('close', command);
+    },
+    recover: () => {
+      const original = access && pending.get(access.accountId);
+      if (!original) throw invalid();
+      return submit('receipt', original);
     },
     history: (view: HistoryView, query: HistoryQuery, previous?: Period, prefix?: HistoryCursor) => {
       const body = historyBody(view, query);
-      return read(view, body, result => historyPage(result, view, body, previous, prefix));
+      reviewed = undefined;
+      return send(view, body, result => historyPage(result, view, body, previous, prefix));
     },
     logout: () => {
       access = undefined;
