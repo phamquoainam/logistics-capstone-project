@@ -113,6 +113,22 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 [Hoàng xác nhận tích hợp CUR-05 với OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7774549878) trên PR144 `86d3c3b2` và PR217 `2e5eea40`. PostgreSQL 18.6 cô lập, lô Business. Người cũ nhận 409 cho khóa chưa dùng, người khác nhận 404. Courier mới quét và xác nhận đủ hai kiện ở custody v1. Station nhận thiếu bị chặn, nhận đủ chuyển cả hai sang SITE v2. Phát lại giữ biên nhận, một sự kiện AT_STATION và hai sự kiện kiện hàng. Hết grant thử. Còn HTTPS, camera APK, Notice, Inventory và hậu kiểm trên bản tích hợp.
 
+### Kiểm tra URL phản hồi Pickup
+
+18/12 · [PR #144, aa4d32fe](https://github.com/phamquoainam/logistics-capstone-project/commit/aa4d32fe33bd5bee0ab8c29928b520b67179b194)
+· [Bản ghép thử trên #217](https://github.com/phamquoainam/logistics-capstone-project/commit/b33c162e4cbd559b24e894cc5320fcf3b7cd87c6).
+
+Trước khi sửa, Mobile nhận biên nhận quét từ phản hồi chuyển hướng và đọc
+địa chỉ từ URL khác. Nay yêu cầu Pickup dùng `redirect: 'error'`. App kiểm
+URL cuối và trạng thái trước khi đọc nội dung, kể cả lỗi. Nếu tra sai URL
+trả 404 thì giữ lệnh chờ. Kiểm thử ghi nhận một POST, sau đó hai GET cùng
+khóa. Chỉ biên nhận đúng từ lần tra cuối mới xóa lệnh.
+
+TypeScript và ESLint đạt ở cả hai bản. Jest đạt 85/85 ca Pickup và 651/651
+toàn Mobile trên #144. Áp riêng hai tệp trên mã Mobile của #217 đạt 424/424.
+HTTP giả lập. Còn kiểm URL do Android trả về qua HTTPS, camera và biên nhận
+Station trên cùng lô. Chưa thay APK đã chuẩn bị của Hoàng.
+
 ### Tra lệnh sau khi làm mới phiên
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
