@@ -66,28 +66,59 @@ final class ReturnHandoverReview {
         Objects.requireNonNull(resource);
         Objects.requireNonNull(authorization);
         evidence.requireCurrent(resource, authorization);
-        Boolean verified = orders.read(evidence, authorization, view -> {
-            view.requireCurrent(resource);
-            if (!(view.result() instanceof Current current))
-                throw new IllegalStateException("RETURN_SOURCE_UNAVAILABLE");
-            if (!authorization.equals(current.decision().authorization()))
-                throw new IllegalStateException("STALE_RETURN_DECISION");
-            evidence.requireHandover(resource, current);
-            var actual = evidence.lock(resource, authorization);
-            if (actual == null || !actual.verifiedNonCod())
-                throw new IllegalStateException("RETURN_NON_COD_REQUIRED");
-            if (!current.decision().equals(actual.original()) || !current.recipient().equals(actual.recipient()))
-                throw new SecurityException("RETURN_HANDOVER_MISMATCH");
+        // The source cannot replace an actual comparison with a positive return value.
+        // Its callback is valid once, synchronously on the original transaction thread.
+        var owner = Thread.currentThread();
+        class Comparison {
+            boolean open = true;
+            boolean started;
+            volatile boolean rejected;
+            Current checked;
 
-            var origin = current.decision().booking().origin();
-            var parcels = actual.observations().stream().map(row -> row.verified(origin).binding()).toList();
-            view.requireExact(resource, actual.point(), actual.recipient().accountId(), parcels);
-            evidence.requireUnchanged(resource, actual);
-            view.requireCurrent(resource);
-            return true;
-        });
-        if (!Boolean.TRUE.equals(verified)) throw new IllegalStateException("RETURN_SOURCE_UNAVAILABLE");
+            Boolean compare(ReturnHandoverReads.View view) {
+                if (Thread.currentThread() != owner || !open || started) {
+                    rejected = true;
+                    throw new IllegalStateException("RETURN_COMPARISON_EXPIRED");
+                }
+                started = true;
+                checked = comparePhysical(resource, authorization, evidence, view);
+                return true;
+            }
+        }
+        var comparison = new Comparison();
+        Boolean verified;
+        try {
+            verified = orders.read(evidence, authorization, comparison::compare);
+        } finally {
+            comparison.open = false;
+        }
+        if (!Boolean.TRUE.equals(verified) || comparison.rejected || comparison.checked == null)
+            throw new IllegalStateException("RETURN_SOURCE_UNAVAILABLE");
         evidence.requireCurrent(resource, authorization);
+        evidence.requireHandover(resource, comparison.checked);
+        evidence.requireCurrent(resource, authorization);
+    }
+
+    private static Current comparePhysical(Object resource, Revision authorization, Evidence evidence,
+                                           ReturnHandoverReads.View view) {
+        view.requireCurrent(resource);
+        if (!(view.result() instanceof Current current))
+            throw new IllegalStateException("RETURN_SOURCE_UNAVAILABLE");
+        if (!authorization.equals(current.decision().authorization()))
+            throw new IllegalStateException("STALE_RETURN_DECISION");
+        evidence.requireHandover(resource, current);
+        var actual = evidence.lock(resource, authorization);
+        if (actual == null || !actual.verifiedNonCod())
+            throw new IllegalStateException("RETURN_NON_COD_REQUIRED");
+        if (!current.decision().equals(actual.original()) || !current.recipient().equals(actual.recipient()))
+            throw new SecurityException("RETURN_HANDOVER_MISMATCH");
+
+        var origin = current.decision().booking().origin();
+        var parcels = actual.observations().stream().map(row -> row.verified(origin).binding()).toList();
+        view.requireExact(resource, actual.point(), actual.recipient().accountId(), parcels);
+        evidence.requireUnchanged(resource, actual);
+        view.requireCurrent(resource);
+        return current;
     }
 
     private static void requireId(UUID id) {

@@ -194,4 +194,57 @@ class ReturnHandoverReviewTests implements Evidence, ReturnHandoverReads {
         assertThrows(SecurityException.class, this::verify);
         assertEquals(2, rechecks);
     }
+
+    @Test void cannotSubstituteAResultForThePhysicalComparison() {
+        var skipped = new ReturnHandoverReads() {
+            @Override @SuppressWarnings("unchecked")
+            public <T> T read(Access access, Revision reference, Function<View, T> projection) {
+                return (T) Boolean.TRUE;
+            }
+        };
+        assertThrows(IllegalStateException.class, () -> ReturnHandoverReview.verify(tx, authorization, this, skipped));
+        assertEquals(0, locks);
+    }
+
+    @Test void duplicateAndExpiredProjectionsCannotReacquirePhysicalEvidence() {
+        var twice = new ReturnHandoverReads() {
+            Runnable escaped;
+            @Override public <T> T read(Access access, Revision reference, Function<View, T> projection) {
+                return ReturnHandoverReviewTests.this.read(access, reference, view -> {
+                    var first = projection.apply(view);
+                    escaped = () -> projection.apply(view);
+                    assertThrows(IllegalStateException.class, escaped::run);
+                    return first;
+                });
+            }
+        };
+        assertThrows(IllegalStateException.class, () -> ReturnHandoverReview.verify(tx, authorization, this, twice));
+        assertThrows(IllegalStateException.class, twice.escaped::run);
+        assertEquals(1, locks);
+    }
+
+    @Test void workerCannotOpenAComparisonForTheCallingTransaction() {
+        var foreign = new ReturnHandoverReads() {
+            @Override public <T> T read(Access access, Revision reference, Function<View, T> projection) {
+                return java.util.concurrent.CompletableFuture
+                        .supplyAsync(() -> ReturnHandoverReviewTests.this.read(access, reference, projection), Thread::startVirtualThread).join();
+            }
+        };
+        var failure = assertThrows(java.util.concurrent.CompletionException.class,
+                () -> ReturnHandoverReview.verify(tx, authorization, this, foreign));
+        assertInstanceOf(IllegalStateException.class, failure.getCause());
+        assertEquals(0, locks);
+    }
+
+    @Test void losingMembershipBeforeOrdersReturnsInvalidatesAnExactMatch() {
+        var withdrawn = new ReturnHandoverReads() {
+            @Override public <T> T read(Access access, Revision reference, Function<View, T> projection) {
+                var matched = ReturnHandoverReviewTests.this.read(access, reference, projection);
+                membership = false;
+                return matched;
+            }
+        };
+        assertThrows(SecurityException.class, () -> ReturnHandoverReview.verify(tx, authorization, this, withdrawn));
+        assertEquals(1, locks);
+    }
 }

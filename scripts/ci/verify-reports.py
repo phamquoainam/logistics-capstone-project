@@ -1980,6 +1980,10 @@ REQUIRED[BASE + 'dispatch.internal.application.ReturnHandoverReviewTests'] = [
     'comparesEveryCustodyVersionHolderAndMovementWithIndependentEvidence',
     'anyBlockedOrUnknownHoldRestrictionOrDisputeStopsTheSet',
     'detectsPhysicalChangesAndLossOfAccessAfterExactComparison',
+    'cannotSubstituteAResultForThePhysicalComparison',
+    'duplicateAndExpiredProjectionsCannotReacquirePhysicalEvidence',
+    'workerCannotOpenAComparisonForTheCallingTransaction',
+    'losingMembershipBeforeOrdersReturnsInvalidatesAnExactMatch',
 ]
 REQUIRED[BASE + 'dispatch.internal.application.StationHandbackReviewTests'] = [
     'registeredScanUsesLockedTimeAndReplaysWithoutASecondHolderRead',
