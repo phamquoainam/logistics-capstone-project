@@ -77,6 +77,11 @@ function status({ lookup, stationId, created, attempts, lastAttempt, outcome }: 
   return { lookup: { ...lookup }, stationId, created, attempts, lastAttempt, outcome: { ...outcome } };
 }
 
+export function scanRetryAt({ created, attempts, lastAttempt }: ScanStatus) {
+  return lastAttempt === null ? created
+    : lastAttempt + Math.min(60_000, 1000 * 2 ** Math.min(attempts - 1, 6));
+}
+
 function requireAttempt(row: Entry | undefined, ticket: ScanStatus): asserts row is Entry {
   if (!row || row.outcome.state === 'ACK' || row.stationId !== ticket.stationId
     || row.attempts !== ticket.attempts || row.lastAttempt !== ticket.lastAttempt
@@ -149,7 +154,7 @@ export class PickupScanQueue {
         return { ...row };
       }
       if (!row || row.outcome.state === 'ACK') invalid();
-      if (now < row.created || (row.lastAttempt && now < row.lastAttempt + Math.min(60_000, 1000 * 2 ** Math.min(row.attempts - 1, 6))))
+      if (now < scanRetryAt(row))
         return null; // Commit any expiry redaction even when retry must wait.
       row.attempts++;
       row.lastAttempt = now;

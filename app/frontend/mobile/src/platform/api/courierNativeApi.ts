@@ -466,8 +466,19 @@ export function createCourierNativeApiClient(config: {
     return (await response.json()) as TResponse;
   }
 
+  async function taskResponse(path: string, init: RequestInit) {
+    const url = baseUrl + path;
+    if (!path.startsWith('/api/v1/courier/pickup-')) return fetchFn(url, init);
+    const response = await fetchFn(url, { ...init, redirect: 'error' });
+    // A lookup error can authorize an explicit retry. Check its route before parsing even a 404.
+    if (response.redirected || response.url !== url
+      || (response.status >= 300 && response.status < 400))
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    return response;
+  }
+
   async function getWithBearerResponse(path: string, accessToken: string, context?: 'pickup-lookup' | 'pickup-detail'): Promise<Response> {
-    const response = await fetchFn(`${baseUrl}${path}`, {
+    const response = await taskResponse(path, {
       method: 'GET',
       headers: {
         Accept: 'application/json',
@@ -493,7 +504,7 @@ export function createCourierNativeApiClient(config: {
     read?: (response: Response) => Promise<TResponse>,
     context?: 'pickup-write',
   ): Promise<TResponse> {
-    const response = await fetchFn(`${baseUrl}${path}`, {
+    const response = await taskResponse(path, {
       method: 'POST',
       headers: {
         Accept: 'application/json',

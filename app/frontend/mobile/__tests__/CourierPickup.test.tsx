@@ -70,7 +70,13 @@ function client(body: unknown, cache = 'no-store', tag = '"1"', status = 200, re
   const fetchImpl = jest.fn(async () => ({ status, json,
     headers: { get: (key: string) => ({ 'Cache-Control': cache, ETag: tag, 'X-Request-Id': requestId }[key] ?? null) },
   } as unknown as Response));
-  const api = createCourierNativeApiClient({ baseUrl: 'https://native.example.test', fetchImpl });
+  const transport: typeof fetch = fetchImpl;
+  const api = createCourierNativeApiClient({ baseUrl: 'https://native.example.test',
+    fetchImpl: async (url, init) => {
+      const result = await transport(url, init);
+      return { ...result, url: result.url ?? String(url) };
+    },
+  });
   return { api, json, fetchImpl };
 }
 
@@ -268,6 +274,66 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(screen.getAllByText('Kiểm tra và đồng bộ')).toHaveLength(2);
     expect(screen.queryByTestId('pickup-sync-single')).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+    jest.useFakeTimers();
+    try {
+      fetchImpl.mockRejectedValueOnce(new TypeError('Network request failed'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Kiểm tra và đồng bộ, lượt quét 2' }));
+      expect(screen.getByRole('button', { name: 'Kiểm tra và đồng bộ, lượt quét 1' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Kiểm tra và đồng bộ, lượt quét 2' })).toBeDisabled();
+      await fireEvent.press(screen.getByText('Tải lại lịch lấy hàng'));
+      const sent = fetchImpl.mock.calls.length;
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(fetchImpl).toHaveBeenCalledTimes(sent);
+      expect(screen.queryByText(/Có thể thử lại lúc/)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('separates earlier acknowledgements from the current pending scan, lost reply and exact receipt', async () => {
+    const { store } = journal();
+    const owner = { accountId: id(7), origin: 'https://native.example.test' };
+    await store.change(owner, rows => {
+      for (let n = 1; n <= 11; n++) rows.push({
+        stationId: selected.stationId, created: 1700000000000 + n, attempts: 1, lastAttempt: 1700000001000 + n,
+        lookup: { kind: 'SCAN', assignmentId: id(100 + n), assignmentVersion: 1, operationKey: id(200 + n), parcelId: id(300 + n) },
+        outcome: { state: 'ACK', scanId: id(400 + n), recordedAt: '2026-12-15T12:05:00Z' }, payload: null,
+      });
+    });
+    const { screen, fetchImpl, service } = await mount(response(), new PickupScanQueue(store));
+    await fireEvent.press(screen.getByText('Quét để gửi sau'));
+    await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+    mockLabels.mockResolvedValueOnce([label(5)]);
+    await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+    await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
+    await screen.findByText('Lượt quét 12/12');
+    expect(screen.queryByText('Lượt quét 1/12')).toBeNull();
+    expect(screen.queryByText(/Máy chủ đã ghi nhận quét/)).toBeNull();
+    expect(screen.getByText('1 chờ đồng bộ · 0 cần đối soát')).toBeOnTheScreen();
+    expect(screen.queryByTestId('pickup-sync-single')).toBeNull();
+    await fireEvent.press(screen.getByText('Xem 11 lượt đã xác nhận'));
+    expect(screen.getByText('Lượt quét 11/12')).toBeOnTheScreen();
+    expect(screen.queryByText('Lượt quét 1/12')).toBeNull();
+    await fireEvent.press(screen.getByText('Xem thêm lượt đã xác nhận'));
+    expect(screen.getByText('Lượt quét 1/12')).toBeOnTheScreen();
+    expect(screen.getAllByText('Kiểm tra và đồng bộ')).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    jest.useFakeTimers();
+    try {
+      fetchImpl.mockRejectedValueOnce(new TypeError('offline'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Kiểm tra và đồng bộ, lượt quét 12' }));
+      expect(screen.queryByText(/Máy chủ đã ghi nhận quét/)).toBeNull();
+      expect(screen.queryByText('Lượt quét 1/12')).toBeNull();
+      await act(async () => { jest.advanceTimersByTime(1001); });
+      fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+      await fireEvent.press(screen.getByText('Kiểm tra và đồng bộ'));
+      expect(screen.getByText('Lượt quét 12/12')).toBeOnTheScreen();
+      expect(screen.getAllByText(/Máy chủ đã ghi nhận quét/)).toHaveLength(1);
+      expect(screen.queryByText('Kiểm tra và đồng bộ')).toBeNull();
+      expect(screen.queryAllByText(/AP-P-|Synthetic|Mã thao tác/)).toHaveLength(0);
+      expect(fetchImpl).toHaveBeenCalledTimes(4);
+      expect((await service.queued()).filter(row => row.outcome.state === 'ACK')).toHaveLength(12);
+    } finally { jest.useRealTimers(); }
   });
 
   it('keeps an offline label pending until explicit sync returns its exact receipt', async () => {
@@ -292,6 +358,37 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(screen.queryByTestId('pickup-sync-single')).toBeNull();
     expect(screen.queryByText('Kiểm tra và đồng bộ')).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(5);
+  });
+
+  it('shows the retry wait on the affected scan without sending on a timer', async () => {
+    const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
+    await fireEvent.press(screen.getByText('Quét để gửi sau'));
+    await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+    mockLabels.mockResolvedValueOnce([label(5)]);
+    await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+    await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
+    await screen.findByText('Kiểm tra và đồng bộ');
+    jest.useFakeTimers();
+    try {
+      fetchImpl.mockRejectedValueOnce(new TypeError('Network request failed'));
+      await fireEvent.press(screen.getByText('Kiểm tra và đồng bộ'));
+      const button = () => screen.getByRole('button', { name: /Kiểm tra và đồng bộ.*lượt quét 1/i });
+      expect(button()).toBeDisabled();
+      expect(screen.getByText(/Có thể thử lại lúc/)).toBeOnTheScreen();
+      await fireEvent.press(button());
+      await act(async () => { jest.advanceTimersByTime(999); });
+      expect(button()).toBeDisabled();
+      await act(async () => { jest.advanceTimersByTime(1); });
+      expect(button()).toBeEnabled();
+      expect(screen.queryByText(/Có thể thử lại lúc/)).toBeNull();
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+      fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+      await fireEvent.press(button());
+      expect(screen.getByText(/Máy chủ đã ghi nhận quét lúc/)).toBeOnTheScreen();
+      expect(fetchImpl).toHaveBeenCalledTimes(4);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('keeps the conflict but hides parcel and operation references when sync loses access', async () => {
@@ -576,7 +673,7 @@ describe('CUR-05 private detail', () => {
     for (let i = 0; i < 2; i++) expect(await service.detail(selected)).toEqual(response());
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(fetchImpl).toHaveBeenCalledWith(`https://native.example.test/api/v1/courier/pickup-assignments/${id(1)}`,
-      { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json', Authorization: 'Bearer test-access', 'Cache-Control': 'no-store' } });
+      { method: 'GET', credentials: 'omit', redirect: 'error', headers: { Accept: 'application/json', Authorization: 'Bearer test-access', 'Cache-Control': 'no-store' } });
     expect(auth.listeners.size).toBe(0);
     expect(validPickupSelection(response())).toBe(false);
   });
@@ -669,6 +766,35 @@ describe('CUR-05 command receipts', () => {
   const scanned = { ...scan, recordedAt, scanId: id(8) };
   const collect = { ...base, kind: 'COLLECT' } as const;
   const failure = { ...base, kind: 'FAIL', reason: 'INACCESSIBLE' } as const;
+
+  it('keeps the original scan pending across a redirected POST and a misplaced lookup 404', async () => {
+    const { api, fetchImpl, json } = client(scanned);
+    const wrong = client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404);
+    const posted = await fetchImpl();
+    const missing = await wrong.fetchImpl();
+    fetchImpl.mockClear().mockResolvedValueOnce({ ...posted, redirected: true, url: path + '/scans' })
+      .mockResolvedValueOnce({ ...missing, url: path + '/commands/' + id(12) });
+    const service = new CourierPickupService(api, session());
+    await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 502 });
+    expect(json).not.toHaveBeenCalled();
+    await expect(service.recoverPending()).rejects.toMatchObject({ status: 502 });
+    expect(wrong.json).not.toHaveBeenCalled();
+    expect(mockStorage.size).toBe(1);
+    await expect(service.recoverPending()).resolves.toEqual(scanned);
+    expect(mockStorage.size).toBe(0);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenNthCalledWith(1, path + '/scans',
+      expect.objectContaining({ method: 'POST', redirect: 'error' }));
+    for (const call of [2, 3]) expect(fetchImpl).toHaveBeenNthCalledWith(call, path + '/commands/' + id(11),
+      expect.objectContaining({ method: 'GET', redirect: 'error' }));
+  });
+
+  it.each(['', path + '?other'])('rejects an unbound task response before reading the Pickup address %#', async url => {
+    const { api, fetchImpl, json } = client(response());
+    fetchImpl.mockResolvedValueOnce({ ...await fetchImpl(), url });
+    await expect(api.getCourierPickupDetail!('test-access', selected)).rejects.toMatchObject({ status: 502 });
+    expect(json).not.toHaveBeenCalled();
+  });
 
   it('persists before POST and resolves a lost reply after restart without loading private detail', async () => {
     const { api, fetchImpl } = client(scanned);
@@ -1297,13 +1423,13 @@ describe('CUR-05 command receipts', () => {
     const service = new CourierPickupService(api, session());
     await expect(service.submit(selected, response(), scan, scanInput)).resolves.toEqual(scanned);
     expect(fetchImpl).toHaveBeenCalledWith(path + '/scans', {
-      method: 'POST', credentials: 'omit', body: JSON.stringify(scanInput.body),
+      method: 'POST', credentials: 'omit', redirect: 'error', body: JSON.stringify(scanInput.body),
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer test-access',
         'Cache-Control': 'no-store', 'Idempotency-Key': id(11), 'If-Match': '"1"' },
     });
     await expect(service.recover(selected, scan)).resolves.toEqual(scanned);
     expect(fetchImpl).toHaveBeenLastCalledWith(path + '/commands/' + id(11), {
-      method: 'GET', credentials: 'omit', headers: { Accept: 'application/json', Authorization: 'Bearer test-access', 'Cache-Control': 'no-store' },
+      method: 'GET', credentials: 'omit', redirect: 'error', headers: { Accept: 'application/json', Authorization: 'Bearer test-access', 'Cache-Control': 'no-store' },
     });
   });
 
