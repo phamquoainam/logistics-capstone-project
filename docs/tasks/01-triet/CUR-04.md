@@ -939,6 +939,20 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.32. Chọn lại ca khi đổi người trực quỹ
+
+[Bằng chứng ghép PR144 và PR229](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7829067834)
+· Mobile `b62bc138` và Finance `79623d514`. Bộ thử Node dùng client
+Courier với MockMvc và PostgreSQL 18 trong `ShiftLifecyclePostgresCases`.
+Tám lần đọc đều có `no-store`. Khi thu hồi quyền, nguồn trả 403. Bản cũ
+trả 503 cả trước lẫn sau khi người mới mở ca. Đọc lại đúng mã ca với
+hai phiên bản mới. Danh sách 26 ca chia hai trang 25 và 1, không lặp.
+
+Đạt 1/1 trong 61,97 giây với Identity và Station dùng fixture. Chưa có
+nghiệm thu Web và Android xuyên luồng. Không gửi lệnh nộp từ Mobile.
+SHA-256 log đã lọc
+`44148AE5C34BE52B231F355A6083182C54A7A3E435A4E9A53EB090F1AECE5512`.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

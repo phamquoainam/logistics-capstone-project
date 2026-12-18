@@ -436,6 +436,40 @@ Vẫn dùng bộ kiểm token thử và proof nghiệp vụ bổ sung của fixt
 thu hồi quyền IAM đồng thời trước commit. Còn thiếu issuer tích hợp đầy đủ,
 HTTP Courier, APK và biên nhận trả trạm. Không tính DONE.
 
+### Đọc yêu cầu bàn giao đang chờ
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [Orders 76fd2a0a](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829048089)
+· [Dispatch f65128f1](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7829052344).
+
+Bản ghép TEST cô lập dùng bộ thử Business từ `f2685e43` và hai nguồn trên.
+Giữ V93, V94 và V95 đến V95.11 trong thư mục migration thử riêng. Không có
+route Mobile mới. Hai kiện cùng vận đơn có hai chỉ định đã commit. Một
+kiện qua phân công giao lại, kiện kia có một lần giao thất bại.
+
+1. Trong giao dịch Courier READ COMMITTED cho phép khóa dòng, gọi
+   `withCandidates` với một yêu cầu mỗi trang. Với từng phiên bản, kiểm
+   `pending` trên cùng kết nối trước khi đọc người giữ kiện. Nếu có lỗi
+   thì dừng cả lượt. Khi bỏ hết một trang vẫn đi tiếp bằng `nextAfter`.
+2. Với yêu cầu còn chờ, dùng `Orders.read`, kiểm chứng từ chưa giao, Booking
+   non-COD, đúng trạm, phân công và người giữ từng kiện. Khi yêu cầu đầu đã
+   xác nhận, trang sau vẫn trả đúng yêu cầu thứ hai. Tra lại lệnh đầu bằng
+   khóa gốc phải khớp mã biên nhận.
+3. Chạy lệnh xác nhận thứ hai trong giao dịch độc lập khi lượt đọc còn
+   mở. PostgreSQL xác nhận giao dịch phải chờ khóa trước khi vào callback
+   Courier. Sau khi lượt đọc kết thúc, lệnh hoàn tất, tra lại đúng biên
+   nhận và cả hai trang đều được lọc. Courier còn giữ đủ hai kiện.
+
+Đạt 1/1 trong 363 giây trên PostgreSQL 18 và Edge HTTPS cho phần Web.
+Bộ thử gọi trực tiếp các lớp Java trong giao dịch Native. Đã thu hồi quyền
+fixture và kiểm tra không còn container của lượt chạy. SHA-256 log đã lọc
+`1E30E0A3B637A8168C5B63F954D1AF44DA59C19054ABC8FF55251CD9C1FA238C`.
+
+[Hoàng đã kiểm sau khi trạm nhận trên lô Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829295443).
+Còn [ghép bước Station nhận kiện đầu trên chính lô Business](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829332913)
+khi kiện sau vẫn ở Courier. Chưa nghiệm thu APK, chưa mở quyền hiển thị
+mới và chưa đánh dấu hoàn tất CUR-07.
+
 ### Kiểm tra phân công qua Spring khi báo thất bại
 
 [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
