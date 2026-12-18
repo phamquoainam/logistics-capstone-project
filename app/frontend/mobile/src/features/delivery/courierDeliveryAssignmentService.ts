@@ -324,7 +324,7 @@ export class CourierDeliveryAssignmentService {
           if (!active()) break;
           const item = pending[index];
           try {
-            const result = await this.lookupCod(owner, item.shipmentId, item.headers['Idempotency-Key'], active);
+            const result = await this.lookupCod(owner, item.shipmentId, item.fingerprint, active);
             current();
             if (result.state !== 'MATCHED') throw new CourierApiError({ status: 409, code: 'COD_RECEIPT_REQUIRED' });
             matched++;
@@ -349,17 +349,22 @@ export class CourierDeliveryAssignmentService {
     return this.lookupCod(owner, shipmentId);
   }
 
-  private async lookupCod(owner: CodPartition, shipmentId?: string, expectedKey?: string, active = () => true) {
+  private async lookupCod(owner: CodPartition, shipmentId?: string, fingerprint?: string, active = () => true) {
     const scope = Object.freeze({ ...owner });
     const { courierId, siteId, origin } = scope;
     if (origin !== this.api.origin) throw new CourierApiError({ status: 403, code: 'COD_CONTEXT_CHANGED' });
     const journal = this.codStore;
     if (!journal || !this.api.recoverStoredCodReceipt)
       throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
+    // runAuthenticated can call back again after a 401. A direct lookup, like a
+    // batch lookup, must not follow a replacement command during that refresh.
+    let first: string | undefined;
     const found = await this.withCodScope(courierId, siteId, async (token, current) => {
-      const original = await journal.find(scope, shipmentId);
-      if (!original || (shipmentId !== undefined && original.shipmentId !== shipmentId)
-        || (expectedKey !== undefined && original.headers['Idempotency-Key'] !== expectedKey) || !active()) return null;
+      const original = await journal.find(scope, shipmentId, fingerprint);
+      if (!original || (shipmentId !== undefined && original.shipmentId !== shipmentId) || !active()) return null;
+      const command = JSON.stringify(original);
+      if (first !== undefined && first !== command) return null;
+      first = command;
       current();
       const receipt = await this.api.recoverStoredCodReceipt!(token, origin, original);
       return { receipt, original };

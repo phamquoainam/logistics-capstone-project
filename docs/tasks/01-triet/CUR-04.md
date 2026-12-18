@@ -939,6 +939,25 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.33. Tra đúng lệnh COD khi đổi token
+
+18/12 · FIN-02 Mobile · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+trên nền `6d4c147ef`. Giữ nguyên nghiệm thu CUR-04 non-COD.
+
+Khi Courier mở danh sách đối chiếu, ứng dụng giữ trong bộ nhớ mã Shipment
+và SHA-256 của từng lệnh đã kiểm định dạng. Trước khi tra, đọc lại lệnh
+từ SQLite mã hóa và so khớp toàn bộ nội dung. Nếu đổi phân công, phiên bản
+nghĩa vụ, tiền hoặc POD dù giữ nguyên khóa, dừng trước khi gửi. Sau 401,
+chỉ tra lại đúng lệnh đã gửi lần đầu. Khi lệnh bị thay thế, giữ bản đang
+lưu để Courier kiểm tra lại. Không gửi lại lệnh thu, không đổi dữ liệu
+trên đĩa, hợp đồng HTTP, quyền hoặc thời hạn phiên.
+
+Sáu ca hồi quy từng lỗi và một ca đổi token hợp lệ đều đạt trong
+`CourierCodCollection.test.tsx`. TypeScript, ESLint và 625/625 Jest đạt.
+SQLite và AES-GCM chạy trên Node với khóa thử, HTTP mô phỏng. Đã ghép
+bốn tệp vào bản TEST cục bộ `1f697edfc` từ `81f3440a0`. Còn kiểm APK,
+camera, biên nhận và trạng thái Finance trên cùng lô Business hai kiện.
+
 ### 7.32. Chọn lại ca khi đổi người trực quỹ
 
 [Bằng chứng ghép PR144 và PR229](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7829067834)

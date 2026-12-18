@@ -1334,6 +1334,62 @@ describe('online collection with device-bound receipt recovery', () => {
     expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(lookup.original.request);
   });
 
+  it.each(['assignment', 'version', 'amount', 'pod'])('refuses a replaced COD envelope with the same key and changed %s', async field => {
+    const { service, lookup, fetchImpl } = mobileCod(courierCodJournal);
+    const saved = lookup.original.request;
+    await courierCodJournal.reserve(owner, saved);
+    const pending = await service.pendingCod(courierId, siteId);
+    const changed = JSON.parse(saved.body);
+    if (field === 'amount') changed.receivedVnd++;
+    if (field === 'pod') changed.pods[0].podId = id(93);
+    const replacement: typeof saved = { ...saved, body: JSON.stringify(changed),
+      assignmentId: field === 'assignment' ? id(94) : saved.assignmentId,
+      headers: { ...saved.headers, 'If-Match': field === 'version' ? '"98"' : saved.headers['If-Match'] } };
+    await courierCodJournal.clearMatched(owner, saved);
+    await courierCodJournal.reserve(owner, replacement);
+    await expect(pending.check(() => true)).rejects.toThrow('COD_RECEIPT_REQUIRED');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(replacement);
+  });
+
+  it.each(['unchanged', 'same-key', 'new-key'])('binds receipt lookup across token rotation (%s)', async change => {
+    const { lookup, fetchImpl, response, snapshot, url } = mobileCod(courierCodJournal);
+    const saved = lookup.original.request;
+    await courierCodJournal.reserve(owner, saved);
+    const replacement: typeof saved = change === 'new-key' ? wire().submit(id(71)).request
+      : { ...saved, headers: { ...saved.headers, 'If-Match': '"98"' } };
+    const api = createCourierNativeApiClient({ baseUrl: owner.origin, fetchImpl: fetchImpl as typeof fetch });
+    const service = new CourierDeliveryAssignmentService(api, {
+      getSnapshot: () => snapshot, subscribe: () => () => {},
+      runAuthenticated: async <T,>(request: (token: string) => Promise<T>) => {
+        try { return await request('expired'); }
+        catch (error) {
+          if ((error as { status: number }).status !== 401) throw error;
+          if (change !== 'unchanged') {
+            await courierCodJournal.clearMatched(owner, saved);
+            await courierCodJournal.reserve(owner, replacement);
+          }
+          return request('refreshed');
+        }
+      },
+    }, courierCodJournal);
+    fetchImpl.mockResolvedValueOnce(response(401));
+    const result = service.recoverStoredCod(owner, shipmentId);
+    if (change === 'unchanged') {
+      await expect(result).resolves.toMatchObject({ state: 'MATCHED' });
+      expect(await courierCodJournal.find(owner, shipmentId)).toBeNull();
+    } else {
+      await expect(result).resolves.toEqual({ state: 'UNVERIFIED' });
+      expect(await courierCodJournal.find(owner, shipmentId)).toStrictEqual(replacement);
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(change === 'unchanged' ? 2 : 1);
+    for (const [path, init] of fetchImpl.mock.calls) {
+      expect(path).toBe(url);
+      expect(init.body).toBe(saved.body);
+      expect(init.headers).toMatchObject(saved.headers);
+    }
+  });
+
   it('does not create a key to inspect a clean Station and never looks up a replacement key', async () => {
     const { service, lookup, fetchImpl } = mobileCod(courierCodJournal);
     expect((await service.pendingCod(courierId, siteId)).count).toBe(0);
