@@ -64,6 +64,49 @@ class CodDispatchConfigurationTests {
             .withProperty(PREFIX + "cod-policy-until", UNTIL.toString());
     }
 
+    @Test void managerAndClosingRequireIndependentTestIssuers() {
+        for (var mode : java.util.List.of("off", "assign", "close", "missing-orders", "missing-issuer", "production"))
+            new CodDispatchConfigurationTests().verifyShiftComposition(mode);
+    }
+
+    private void verifyShiftComposition(String mode) {
+        try (var ctx = setup()) {
+            env.addActiveProfile("postgres");
+            env.addActiveProfile("test");
+            if ("production".equals(mode)) env.addActiveProfile("production");
+            boolean roster = java.util.Set.of("assign","missing-issuer","production").contains(mode);
+            boolean closing = java.util.Set.of("close","missing-orders","production").contains(mode);
+            if (roster) env.withProperty(PREFIX + "cashier-assignment-enabled","true");
+            if (closing) env.withProperty(PREFIX + "cashier-closing-enabled","true");
+            env.withProperty("customer.security.origin","https://test.invalid");
+            for (var realm : java.util.List.of("operations","finance-charges")) {
+                env.withProperty("identity." + realm + ".environment","TEST");
+                env.withProperty("identity." + realm + ".enabled","true");
+            }
+            for (var port : java.util.List.of("operationsRequests","financeRequests"))
+                ctx.registerBean(port, com.elogistic.backend.identity.api.staff.StaffRequestContext.class,
+                        () -> mock(com.elogistic.backend.identity.api.staff.StaffRequestContext.class));
+            if (!"missing-issuer".equals(mode)) ctx.registerBean(CashierAssignmentWorkflow.class,
+                    () -> mock(CashierAssignmentWorkflow.class));
+            ctx.registerBean(CashierClosingWorkflow.class, () -> mock(CashierClosingWorkflow.class));
+            if (!"missing-orders".equals(mode)) ctx.registerBean(
+                    com.elogistic.backend.finance.api.RemittanceDeliveryEvidence.class,
+                    () -> mock(com.elogistic.backend.finance.api.RemittanceDeliveryEvidence.class));
+            ctx.register(com.elogistic.backend.workflow.internal.web.CashierAssignmentHttp.class,
+                    com.elogistic.backend.workflow.internal.web.CashierClosingHttp.class);
+            if (mode.startsWith("missing-")) {
+                assertThrows(BeansException.class, () -> start(ctx));
+            } else {
+                start(ctx);
+                assertEquals("assign".equals(mode), ctx.getBeanProvider(
+                        com.elogistic.backend.workflow.internal.web.CashierAssignmentHttp.class).getIfAvailable() != null);
+                assertEquals("close".equals(mode), ctx.getBeanProvider(
+                        com.elogistic.backend.workflow.internal.web.CashierClosingHttp.class).getIfAvailable() != null);
+            }
+            verifyNoInteractions(db);
+        }
+    }
+
     @Test void remittanceRequiresTestHostAndVerifiedOrdersSource() {
         for (var mode : java.util.List.of("missing-source", "missing-policy", "enabled"))
             new CodDispatchConfigurationTests().verifyRemittanceHost(mode);

@@ -1223,6 +1223,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.CourierCodViewTests'] = [
     'failedProjectionCannotLeakALiveView',
 ]
 REQUIRED[BASE + 'workflow.internal.CodDispatchConfigurationTests'] = [
+    'managerAndClosingRequireIndependentTestIssuers',
     'collectionRequiresIndependentOptInCurrentPolicyAndAllIssuers',
     'receiptLookupRequiresPostgresIndependentFlagAndStationAuthority',
     'remittanceRequiresTestHostAndVerifiedOrdersSource',

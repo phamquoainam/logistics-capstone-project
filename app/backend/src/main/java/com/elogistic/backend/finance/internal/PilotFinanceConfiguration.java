@@ -15,6 +15,37 @@ import org.springframework.core.env.Profiles;
 public class PilotFinanceConfiguration {
     @Bean
     @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = "shipping.pilot.cashier-assignment-enabled", havingValue = "true")
+    com.elogistic.backend.finance.api.CashierAssignments cashierAssignments(DataSource source, Environment env) {
+        requireCashierTest(env);
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcCashierAssignments(source, "TEST");
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = "shipping.pilot.cashier-assignment-enabled", havingValue = "true")
+    com.elogistic.backend.finance.api.CashierShiftDirectory cashierDirectory(DataSource source, Environment env) {
+        requireCashierTest(env);
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcCashierShiftDirectory(source, "TEST");
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = "shipping.pilot.cashier-closing-enabled", havingValue = "true")
+    com.elogistic.backend.finance.api.CashierClosings cashierClosings(DataSource source,
+            com.elogistic.backend.finance.api.RemittanceDeliveryEvidence orders, Environment env) {
+        requireCashierTest(env);
+        return new com.elogistic.backend.finance.internal.infrastructure.JdbcCashierClosings(source, orders, "TEST");
+    }
+
+    private static void requireCashierTest(Environment env) {
+        if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
+                || !"SANDBOX".equals(env.getProperty("customer.rollout")))
+            throw new IllegalStateException("COD_SHIFT_UNAVAILABLE");
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
     @ConditionalOnProperty(name = "shipping.pilot.cashier-opening-enabled", havingValue = "true")
     com.elogistic.backend.finance.api.CashierOpenings cashierOpenings(DataSource source, Environment env) {
         if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
