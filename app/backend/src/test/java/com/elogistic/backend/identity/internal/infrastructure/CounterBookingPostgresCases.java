@@ -2,6 +2,8 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
 import com.elogistic.backend.orders.api.CounterBookingReads;
+import com.elogistic.backend.dispatch.internal.infrastructure.IsolatedCounterIntake;
+import com.elogistic.backend.orders.api.PilotHandlingFailure;
 import com.elogistic.backend.orders.api.CounterStationLabels;
 import com.elogistic.backend.orders.api.CounterStationIntake;
 import com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer;
@@ -405,9 +407,11 @@ final class CounterBookingPostgresCases {
         assertEquals(booked.quote(),paid.quote());
         assertEquals(booked.amountVnd(),paid.receivedVnd());
         var pdf = stationFlow.labels(token,randomUUID(),selection,cash.originalKey(),print,orders,pricing,finance,orders);
+        var printedCodes = new java.util.ArrayList<String>();
         try (var rendered=org.apache.pdfbox.Loader.loadPDF(pdf)) {
             assertEquals(2,rendered.getNumberOfPages());
-        } catch(java.io.IOException failure) { throw new AssertionError(failure); }
+            for (int page=0;page<rendered.getNumberOfPages();page++) printedCodes.add(readBarcode(rendered,page));
+        } catch(Exception failure) { throw new AssertionError(failure); }
         finally { java.util.Arrays.fill(pdf,(byte)0); }
         var held = new java.util.concurrent.atomic.AtomicReference<byte[]>();
         assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
@@ -449,7 +453,65 @@ final class CounterBookingPostgresCases {
         payment.withdraw();
         assertThrows(SecurityException.class, () ->
                 session.execute(token,randomUUID(),ctx -> payment.recover(ctx,cash,orders,pricing,finance)));
+        // No collection or print duty remains. Intake independently requires current OPS and a paid receipt.
+        var clock = stationClock(source,java.time.ZoneOffset.UTC);
+        var stationIntake = new IsolatedCounterIntake(source,clock,session,orders);
+        var receiving = stationFlow.new Receiving(selection,cash.originalKey(),orders,pricing,finance,stationIntake);
+        var missing = stationFlow.new Receiving(selection,otherKey.originalKey(),orders,pricing,finance,stationIntake);
+        var scanKey = randomUUID();
+        assertThrows(IllegalStateException.class,() -> missing.scan(token,randomUUID(),printedCodes.getFirst(),scanKey));
+        assertThrows(IllegalStateException.class,() -> receiving.scan(token,randomUUID(),printedCodes.getFirst()+" ",scanKey));
+        var first = receiving.scan(token,randomUUID(),printedCodes.getFirst(),scanKey);
+        assertEquals(first,receiving.scan(token,randomUUID(),printedCodes.getFirst(),scanKey));
+        var second = receiving.scan(token,randomUUID(),printedCodes.getLast(),randomUUID());
+        var ids = List.of(first.id(),second.id());
+        var acceptKey = randomUUID();
+        for (var incomplete : List.of(List.of(first.id()),List.of(first.id(),first.id()),List.of(first.id(),randomUUID())))
+            assertThrows(PilotHandlingFailure.class,() -> receiving.accept(token,randomUUID(),incomplete,"MATCHED",acceptKey));
+        assertThrows(PilotHandlingFailure.class,() -> receiving.accept(token,randomUUID(),ids,"DAMAGED",acceptKey));
+        intakeCount(booked.shipment(),0);
+        var interruptedEvents = new CounterStationIntake() {
+            @Override public com.elogistic.backend.orders.api.StationParcelReads.Binding resolve(
+                    Access access, Booking booking, String code) { return orders.resolve(access,booking,code); }
+            @Override public void append(Accepted accepted, Booking booking) {
+                orders.append(accepted,booking);
+                intakeCount(booking.shipment(),1);
+                throw new IllegalStateException("AFTER_COUNTER_EVENT");
+            }
+        };
+        var faulted = stationFlow.new Receiving(selection,cash.originalKey(),orders,pricing,finance,
+                new IsolatedCounterIntake(source,clock,session,interruptedEvents));
+        assertEquals("AFTER_COUNTER_EVENT",assertThrows(IllegalStateException.class, () ->
+                faulted.accept(token,randomUUID(),ids,"MATCHED",acceptKey)).getMessage());
+        intakeCount(booked.shipment(),0);
+        assertThrows(PilotHandlingFailure.class, () -> receiving.recover(token,randomUUID(),ids,acceptKey));
+        intakeCount(booked.shipment(),0);
+        var receipt = receiving.accept(token,randomUUID(),ids,"MATCHED",acceptKey);
+        var recovered = receiving.recover(token,randomUUID(),ids.reversed(),acceptKey);
+        assertEquals(receipt.id(),recovered.targetId());
+        assertEquals("COMMITTED",recovered.outcome());
+        assertThrows(SecurityException.class, () -> receiving.recover(token,randomUUID(),ids,scanKey));
+        assertThrows(SecurityException.class, () -> receiving.recover(token,randomUUID(),List.of(first.id()),acceptKey));
+        assertThrows(IllegalStateException.class, () -> missing.recover(token,randomUUID(),ids,acceptKey));
+        assertTrue(receipt.newlyCommitted());
+        assertEquals(booked.shipment(),receipt.shipmentId());
+        var replay = faulted.accept(token,randomUUID(),ids.reversed(),"MATCHED",acceptKey);
+        assertFalse(replay.newlyCommitted());
+        assertEquals(receipt.id(),replay.id());
+        assertEquals(receipt.occurredAt(),replay.occurredAt());
+        assertThrows(PilotHandlingFailure.class,() -> receiving.accept(token,randomUUID(),ids,"MATCHED",randomUUID()));
+        assertThrows(PilotHandlingFailure.class,() -> receiving.accept(token,randomUUID(),List.of(first.id()),"MATCHED",acceptKey));
+        intakeCount(booked.shipment(),1);
         return () -> {
+            // V45 can revoke only the site scope. Workforce may also invalidate the OPS session.
+            try {
+                receiving.recover(token,randomUUID(),ids,acceptKey);
+                fail("Revoked Station operator recovered an acceptance");
+            } catch (com.elogistic.backend.identity.api.IdentityCommandFailure failure) {
+                assertEquals(com.elogistic.backend.identity.api.IdentityCommandFailure.Code.SESSION_INVALID, failure.code());
+            } catch (PilotHandlingFailure failure) {
+                assertEquals(PilotHandlingFailure.Code.AUTHORITY_REQUIRED, failure.code());
+            }
             try {
                 stationFlow.book(token,randomUUID(),command,true);
                 fail("Revoked Station operator obtained a booking");
@@ -459,6 +521,27 @@ final class CounterBookingPostgresCases {
                 assertEquals("42501",assertInstanceOf(SQLException.class,failure.getMostSpecificCause()).getSQLState());
             }
         };
+    }
+
+    private static String readBarcode(org.apache.pdfbox.pdmodel.PDDocument document, int page) throws Exception {
+        var renderer=new org.apache.pdfbox.rendering.PDFRenderer(document);
+        var bitmap=new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
+                new com.google.zxing.client.j2se.BufferedImageLuminanceSource(renderer.renderImageWithDPI(page,300))));
+        return new com.google.zxing.MultiFormatReader().decode(bitmap,java.util.Map.of(
+                com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,List.of(com.google.zxing.BarcodeFormat.CODE_128),
+                com.google.zxing.DecodeHintType.TRY_HARDER,true)).getText();
+    }
+
+    private void intakeCount(UUID shipment, int accepted) {
+        for (var table : List.of("dispatch.pilot_intake_acceptance","dispatch.pilot_custody",
+                "orders.pilot_tracking_event","orders.pilot_parcel_event")) {
+            int expected = table.endsWith("custody") || table.endsWith("parcel_event") ? accepted * 2 : accepted;
+            assertEquals(expected,db.queryForObject("SELECT count(*) FROM "+table+" WHERE shipment_id=?",
+                    Integer.class,shipment),table);
+        }
+        for (var table : List.of("dispatch.pilot_intake_audit","dispatch.pilot_intake_receipt"))
+            assertEquals(accepted,db.queryForObject("SELECT count(*) FROM "+table+" WHERE shipment_id=? AND operation='ACCEPT'",
+                    Integer.class,shipment),table);
     }
 
     private void verifyLabels(JdbcCounterCash cash, CounterFeeReceipts.Access reader, CounterFeeReceipts.CommittedCash paid) {
@@ -514,16 +597,11 @@ final class CounterBookingPostgresCases {
             assertTrue(text.contains("GỬI TẠI QUẦY"));
             assertFalse(text.contains("UNPAID"));
             assertFalse(text.contains(paid.originalKey().toString()));
-            var renderer=new org.apache.pdfbox.rendering.PDFRenderer(document);
             for(int page=0;page<2;page++) {
-                var bitmap=new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
-                        new com.google.zxing.client.j2se.BufferedImageLuminanceSource(renderer.renderImageWithDPI(page,300))));
-                var decoded=new com.google.zxing.MultiFormatReader().decode(bitmap,java.util.Map.of(
-                        com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,List.of(com.google.zxing.BarcodeFormat.CODE_128),
-                        com.google.zxing.DecodeHintType.TRY_HARDER,true));
-                assertEquals(booked.parcels().get(page).parcelId(),PilotLabelRenderer.parcelId(decoded.getText()));
+                var decoded=readBarcode(document,page);
+                assertEquals(booked.parcels().get(page).parcelId(),PilotLabelRenderer.parcelId(decoded));
                 assertEquals(booked.parcels().get(page),
-                        transaction.execute(s->orders.resolve(access,booked,decoded.getText())));
+                        transaction.execute(s->orders.resolve(access,booked,decoded)));
             }
         } catch(Exception failure) { throw new AssertionError("J3_LABEL_INVALID",failure); }
         finally { java.util.Arrays.fill(pdf,(byte)0); }

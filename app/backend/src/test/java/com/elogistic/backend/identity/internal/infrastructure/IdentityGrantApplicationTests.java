@@ -403,6 +403,8 @@ class IdentityGrantApplicationTests {
             var clock = CounterBookingPostgresCases.stationClock(source, java.time.ZoneOffset.UTC);
             var actor = nwsStaff(operator,"operations@example.invalid",clock);
             var station = nwsSite(operator,"SIM-DROP-A1","STATION","SIM-A1",UUID.randomUUID());
+            var hub = nwsSite(operator,"SIM-HUB-A","HUB","SIM-A1",UUID.randomUUID());
+            nwsLink(operator,station,hub);
             nwsAssignment(operator,actor,station,"SITE_READ",false,clock);
             nwsAssignment(operator,actor,station,"STATION_INTAKE",false,clock);
             var sessions = com.elogistic.backend.identity.internal.application.IdentitySessions.staff(

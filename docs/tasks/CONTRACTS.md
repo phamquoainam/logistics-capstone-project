@@ -123,10 +123,31 @@ quyền hiện hành, giữ khóa lệnh gốc, đối chiếu bản ghi quầy,
 mới. `COUNTER_PAYMENT_CONFLICT` chặn thu lặp khác khóa hoặc khác nội dung.
 Không có tác dụng lên COD, Intake, Partner hay quyền hoàn cước.
 
+**J3 Station · nhãn và tiếp nhận trong TEST**. Dùng cùng `JdbcCounterBookingReads`
+cho [nhãn](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CounterStationLabels.java)
+và [đối chiếu kiện](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CounterStationIntake.java).
+Trong `CounterIntakeDocuments.read`, dùng Booking vừa kiểm cùng báo giá và
+biên nhận đã commit. Issuer giữ phiên OPS, khóa quầy, đúng operator, Station
+và phiên bản tới commit. Chỉ trả PDF riêng sau commit, không lưu log hoặc cache.
+Nhãn không xác nhận thu tiền hay custody. Không dùng phiên Customer.
+
+`resolve` chỉ nhận Code 128 chính xác trong tập kiện của Booking. Dispatch kiểm
+scan vật lý và giữ khóa, ghi acceptance và custody trước khi gọi `append`.
+`requireAcceptance` đối chiếu bản ghi mới trên cùng connection, đủ kiện,
+trạm và phiên bản, operator, shipment và thời điểm PostgreSQL của giao dịch.
+`expectedVersion=0` là phiên bản trước tiếp nhận. Orders ghi một sự kiện nội bộ
+phiên bản 1 cùng các dòng kiện. Dispatch ghi audit và receipt trong cùng giao
+dịch. Sai lệch phải rollback. Phát lại tra receipt gốc của Dispatch trước khi
+vào nhánh ghi, không gọi lại `append`. Không mở Tracking công khai hoặc Notice.
+
 Trong cùng giao dịch, Hoàng nối kết quả với kiểm tra điểm, quyền và tập kiện
 thực nhận của Dispatch qua API công khai của module. Mỗi nguồn giữ khóa và kiểm
 tra riêng đến commit. Bản đối chiếu không cấp quyền Intake. Thiếu nguồn phải dừng.
-Chưa nối nguồn PostgreSQL, HTTP, IAM hay thao tác ghi trên môi trường dùng chung.
+Trong TEST cô lập, chỉ nhân viên lập đơn có phân công in riêng đúng phiên bản,
+còn thời hạn và đủ SITE_READ cùng STATION_INTAKE mới nhận PDF sau commit.
+Thu hồi trước commit phải hủy kết quả. Khi mất phản hồi nhận hàng, tra biên
+nhận của đúng trạm, người nhận, vận đơn, khóa và tập scan. Chưa mở HTTP hay
+kích hoạt trên môi trường dùng chung.
 
 Pricing M0: [Owner Nam decision2026-12-01](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01) is effective. R28 draft/publish within current granted scope; R29 proposal only; preserve R25/RBAC/SoD. Published tariff values are immutable and UTC effective-dated. New Quotes use the effective version; an unexpired issued Quote retains its historical snapshot with owner, current entitlement, eligibility, draft/contract and TTL checks. Guest estimates expose public data only, cannot be consumed for Booking, and do not reveal Merchant rates. LOCAL/TEST D1/D3/four routes is pilot scope, not a permanent product restriction.
 

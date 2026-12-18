@@ -1,5 +1,9 @@
 package com.elogistic.backend.workflow.internal;
 
+import com.elogistic.backend.dispatch.api.StationIntake;
+import com.elogistic.backend.dispatch.internal.infrastructure.IsolatedCounterIntake;
+import com.elogistic.backend.orders.api.CounterStationIntake;
+import java.util.List;
 import com.elogistic.backend.dispatch.api.CounterIntakeReview;
 import com.elogistic.backend.finance.api.CounterFeeReceipts;
 import com.elogistic.backend.orders.api.CounterBookingReads;
@@ -157,6 +161,68 @@ public final class IsolatedCounterBookingIssuer {
                     };
                     output.pdf = printer.render(checks, verified.booking());
                     return output.pdf;
+                });
+            });
+        }
+    }
+
+    /** Only a server-selected revision and original payment key are retained across Station calls. */
+    public final class Receiving {
+        private final Selection selected;
+        private final UUID paymentKey;
+        private final CounterIntakeDocuments documents;
+        private final IsolatedCounterIntake intake;
+
+        public Receiving(Selection selected, UUID paymentKey, CounterBookingReads bookings, CounterQuoteReads pricing,
+                         CounterFeeReceipts receipts, IsolatedCounterIntake intake) {
+            this.selected = selected;
+            this.paymentKey = paymentKey;
+            this.documents = new CounterIntakeDocuments(bookings, pricing, receipts);
+            this.intake = intake;
+        }
+
+        public StationIntake.Scan scan(String token, UUID request, String barcode, UUID key) {
+            return run(token,request,(ctx,guard,booking) ->
+                    intake.scan(ctx,guard,booking,selected.route().dropOffCode(),barcode,key));
+        }
+
+        public StationIntake.Acceptance accept(String token, UUID request, List<UUID> scans, String inspection, UUID key) {
+            return run(token,request,(ctx,guard,booking) ->
+                    intake.accept(ctx,guard,booking,selected.route().dropOffCode(),scans,inspection,key));
+        }
+
+        public StationIntake.Receipt recover(String token, UUID request, List<UUID> scans, UUID key) {
+            return run(token,request,(ctx,guard,booking) ->
+                    intake.recover(ctx,booking,selected.route().dropOffCode(),key,List.copyOf(scans)));
+        }
+
+        private interface Work<T> {
+            T apply(Context ctx, CounterStationIntake.Access guard, Booking booking);
+        }
+
+        private <T> T run(String token, UUID request, Work<T> work) {
+            if (!enabled.getAsBoolean() || TransactionSynchronizationManager.isActualTransactionActive())
+                throw denied();
+            return identity.execute(token,request,ctx -> {
+                var scope = selected.scope();
+                var holder = TransactionSynchronizationManager.getResource(jdbc.getDataSource());
+                intake.lockStation(ctx,scope.counter().station().id());
+                var lock = guard(ctx,selected);
+                CounterIntakeDocuments.Admission admission = (resource,issued,key) -> {
+                    if (holder != resource || !scope.equals(issued) || !paymentKey.equals(key)) throw denied();
+                    inputs.verify(selected,lock.apply(resource).input());
+                };
+                return documents.read(holder,admission,scope,paymentKey,observed(),verified -> {
+                    var checks = new CounterStationIntake.Access() {
+                        @Override public void requireBooking(Object resource, Scope issued) {
+                            admission.requireCurrent(resource,issued,paymentKey);
+                        }
+                        @Override public void requireIntake(Object resource, Booking booking) {
+                            requireBooking(resource,booking.scope());
+                            if (!verified.booking().equals(booking)) throw denied();
+                        }
+                    };
+                    return work.apply(ctx,checks,verified.booking());
                 });
             });
         }
