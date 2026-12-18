@@ -122,6 +122,30 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+### Khóa theo Courier khi đọc việc của đội
+
+18/12 · BC-244 · [PR #144 · 68aa9062d](https://github.com/phamquoainam/logistics-capstone-project/commit/68aa9062d770a1ef90b306bee232642e34923566)
+· SOURCE/TEST trên PostgreSQL 18.6, hai cơ sở dữ liệu Testcontainers độc lập.
+
+- **V89, nhánh #144**. Hai ca trong `PostgresTestcontainersTests` đạt 2/2,
+  không bỏ qua. Ca `pickupScheduleRequiresSlotLockAndSerializesCourierAcrossConnections`
+  kiểm thêm khóa của cả hai Courier trong đội bằng kết nối thứ hai. Courier
+  ngoài đội không bị khóa. Khóa được trả sau commit và sau rollback khi đổi
+  phiên bản danh sách đội hoặc chính sách Orders. Thiếu thành viên, sai trạm
+  hoặc đọc ngoài giao dịch đều bị chặn. Ca còn lại là
+  `pickupStationRequiresCurrentGrantsAndCommittedAssignmentBeforeOrders`.
+- **V90, bản ghép riêng** theo [hướng dẫn bên dưới](#ghép-team-read-với-dispatcher-pickup)
+  với #217 `b33c162e4` và #225 `1c5db61f0`. Ca kiểm riêng đạt 1/1.
+  `JdbcStationReceivingScope.pickupTeamAuthority()` chặn tài khoản thiếu
+  quyền trước khi đọc tên. Khi kiểm khóa, dùng quyền mô phỏng cho hai
+  thành viên, truy vấn Dispatch và Orders bằng tài khoản runtime thật.
+  Không có phân công, lượt lấy hoặc custody được tạo.
+
+Cả hai lượt đều giữ nguyên 43 volume. Đã đối chiếu từng container PostgreSQL
+và Ryuk sau khi dừng, còn 0/2 mỗi lượt. Không cấp quyền nghiệp vụ. Còn
+kiểm quyền thật trên đội có phân công, thu hồi quyền qua HTTPS và Android.
+Bằng chứng này không thay thế lượt Pickup trên thiết bị.
+
 ### Đối soát từng lượt quét Pickup
 
 [PR #144 · 83bb02e53](https://github.com/phamquoainam/logistics-capstone-project/commit/83bb02e536668447c9ad8bb649c3f1c71ef265be)
