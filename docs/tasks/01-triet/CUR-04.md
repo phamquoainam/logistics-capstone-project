@@ -939,6 +939,22 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.37. FIN-03 giữ đúng mã ca khi chọn khoản
+
+[PR #144 · 7e237fa40](https://github.com/phamquoainam/logistics-capstone-project/commit/7e237fa40bc8a16fafdc0546c59a5dbfb37e5fc1)
+· [Hợp đồng chọn ca #229](https://github.com/phamquoainam/logistics-capstone-project/blob/2b9901392962aee77f58b12d64a9bd138f12fe90/specs/017-cod-collection-cashier-remittance/design.md#fin03-courier-selection-http).
+
+Hai ca trùng giờ có thể bị nhầm sau khi chọn vì danh sách khoản thu chỉ
+còn hiển thị khung giờ. Đã tái hiện với hai ca và 26 khoản trên hai trang.
+Mobile giữ mã ca ngay trên danh sách, cho xem riêng các khoản đã đánh dấu
+mà không gọi mạng. Bỏ chọn khoản cuối sẽ trở lại danh sách. Đổi ca hoặc
+đổi phiên sẽ xóa lựa chọn, kể cả khi cùng mã khoản xuất hiện lại.
+
+SOURCE_READY · 79/79 ca FIN-03, 653/653 ca Mobile, TypeScript và ESLint đạt.
+Dùng HTTP giả lập với duy nhất đường dẫn chọn ca trong ca kiểm mới.
+Còn kiểm APK và HTTPS. Không thay đổi hợp đồng, lưu trên máy hay gửi
+đề nghị nộp tiền. Giữ nguyên nghiệm thu CUR-04 non-COD.
+
 ### 7.36. FIN-03 phân trang và tra biên nhận theo phiên
 
 18/12 · [PR #144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
