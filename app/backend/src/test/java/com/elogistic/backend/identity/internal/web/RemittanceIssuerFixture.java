@@ -4,6 +4,7 @@ import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationReceivi
 import com.elogistic.backend.finance.api.CashierShiftAccess;
 import com.elogistic.backend.finance.api.CashierShiftAccess.Action;
 import com.elogistic.backend.workflow.internal.CashierShiftWorkflow;
+import com.elogistic.backend.workflow.internal.StationCashierAssignmentWorkflow;
 import java.util.function.BiFunction;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
@@ -129,6 +130,7 @@ public final class RemittanceIssuerFixture {
         var shifts = new CashierShiftWorkflow(
                 new JdbcOperationalStaffAdmission(source, verifier(ops.keys), ops.requests, clock),
                 cashiers, JdbcStationReceivingScope.cashierShiftStations(source, () -> true), users, remit);
+        var assignments = new StationCashierAssignmentWorkflow(shifts);
         var thread = Thread.currentThread();
         class Bound implements ShiftSession {
             boolean active = true;
@@ -136,7 +138,9 @@ public final class RemittanceIssuerFixture {
                 current();
                 UUID request = UUID.randomUUID();
                 try (var ignored = ops.enter(request)) {
-                    return shifts.candidates(ops.token, request, site);
+                    return assignments.candidates(ops.token, request, site).stream()
+                            .map(row -> new com.elogistic.backend.identity.api.finance.CashierShiftPeople.Candidate(
+                                    row.accountId(), row.displayName())).toList();
                 }
             }
             public <T> T directory(UUID site, java.util.function.Function<java.util.function.BiConsumer<Object, UUID>, T> work) throws Exception {
@@ -147,7 +151,7 @@ public final class RemittanceIssuerFixture {
                     ops.http.setRequestURI(path);
                     ops.http.setContentType("application/json");
                     ops.requests.bindCashierAssignment(path, () -> true);
-                    return shifts.withDirectory(ops.token, request, site, work);
+                    return assignments.withDirectory(ops.token, request, site, proof -> work.apply(proof::requireManager));
                 }
             }
             public UUID manager() { return manager.accountId(); }
@@ -164,7 +168,7 @@ public final class RemittanceIssuerFixture {
                 try (var ignored = transport.enter(request)) {
                     return action == Action.OPEN
                             ? shifts.withCashier(transport.token, request, station, action, work)
-                            : shifts.withAssignment(transport.token, request, station, cashier(), action, work);
+                            : assignments.withAssignment(transport.token, request, station, cashier(), action, work);
                 }
             }
             public <T> T count(CashierShiftWorkflow.CountWork<T> work) throws Exception {
