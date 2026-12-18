@@ -1964,6 +1964,12 @@ REQUIRED[BASE + 'dispatch.api.DeliveryReattemptLinkTests'] = [
     'approvalMustBeFreshAndCannotReuseTheOriginalAssignmentOrChangeSite',
     'previouslyApprovedFailureDoesNotSurviveNewDecisionHistoryOrAttempt',
 ]
+REQUIRED[BASE + 'dispatch.internal.application.StationReceiptReviewTests'] = [
+    'exactSelectionAllowsOneOrSeveralCommittedReceipts',
+    'missingDuplicateOrDifferentDesignationFailsClosed',
+    'historicalReceiptCannotOverrideChangedOrUnavailableCustody',
+    'contradictoryReceiptMovementOrDesignationIsRejected',
+]
 REQUIRED[BASE + 'dispatch.internal.application.ReturnHandoverReviewTests'] = [
     'checksBothOriginsAndUnorderedFullSetsWithinOneObservation',
     'rejectsUnauthorizedLookupAndUnavailableOrSupersededDecisionsBeforeLock',
