@@ -983,6 +983,22 @@ Phiên đóng trước khi cấp quyền Native. Không có bằng chứng riên
 dòng thu hồi quyền Web. Đã kiểm thiết bị, các cổng và container đều đóng,
 43 volume không đổi. Còn kiểm đăng nhập, POD và thu hộ cùng lô.
 
+[Lượt 131](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7849705976)
+và [lượt 132](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7850373120)
+· 19/12, TEST cục bộ `73f8c3174`, hai lô Business riêng. Lượt 131 dừng
+trước cấp quyền Courier khi hộp thoại Android biến mất. Lượt 132 đã qua
+Booking, Intake, vận chuyển, phân công và Release. APK `71979b36` đăng nhập,
+mở đúng phân công và hiển thị hai mã kiện gốc. Đây là dữ liệu đọc từ danh
+sách kiện, chưa có bằng chứng quét bằng camera. Đã thu hồi 34/34 quyền,
+đóng phiên và đối chiếu đủ 43 volume.
+
+[Chẩn đoán](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7850505925)
+cho thấy bộ thử chờ biên nhận trước khi mở bảng “Nhận tải từ Station”.
+Bản TEST cục bộ `a75189488` mở bảng một lần, kiểm trạng thái hoàn tất
+và mã bàn giao trước khi vào chi tiết. Đã tái hiện lỗi cũ, kiểm 8/8 ca
+đọc biên nhận, 44/44 Jest Release và 148/148 Java. Còn xác minh biên nhận
+trên APK, ảnh POD của từng kiện và biên nhận thu hộ cả đơn trên cùng lô.
+
 ### 7.40. Nộp quỹ và khai báo người giữ
 
 18/12 · [Mobile aa5e6db1c](https://github.com/phamquoainam/logistics-capstone-project/commit/aa5e6db1c994fc9f23c9d8dbfe3cd12066f406cd)
