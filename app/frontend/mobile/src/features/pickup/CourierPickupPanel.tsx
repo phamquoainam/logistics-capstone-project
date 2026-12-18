@@ -145,11 +145,43 @@ function HandoverRow({ item }: { item: PickupHandover }) {
   </View>;
 }
 
+// Android may report active while the notification shade still covers the screen.
+// Returning to the app only enables explicit interaction, never an automatic read or POST.
+function usePickupFocus(hide: () => void) {
+  const focused = useRef(true);
+  const active = useRef(AppState.currentState === 'active');
+  useEffect(() => {
+    active.current = AppState.currentState === 'active';
+    const state = AppState.addEventListener('change', value => {
+      active.current = value === 'active';
+      if (!active.current) hide();
+    });
+    const blur = AppState.addEventListener('blur', () => { focused.current = false; hide(); });
+    const focus = AppState.addEventListener('focus', () => { focused.current = true; });
+    return () => { active.current = false; state.remove(); blur.remove(); focus.remove(); };
+  }, [hide]);
+  return useCallback(() => active.current && focused.current, []);
+}
+
 export function CourierPickupPanel({ service, sites }: Props) {
-  const [view, setView] = useState<Display>(() => AppState.currentState === 'background' || AppState.currentState === 'inactive'
+  const [view, renderView] = useState<Display>(() => AppState.currentState !== 'active'
     ? { mode: 'hidden' } : { mode: 'loading' });
   const generation = useRef(0);
   const sending = useRef(false);
+  // Retire old press handlers synchronously, even if blur and focus are batched
+  // before React removes the previous confirmation button.
+  const currentView = useRef(view);
+  const setView = useCallback((next: Display) => {
+    currentView.current = next;
+    renderView(next);
+  }, []);
+  const hide = useCallback(() => {
+    generation.current++;
+    service.dismiss();
+    setView({ mode: 'hidden' });
+  }, [service, setView]);
+  const visible = usePickupFocus(hide);
+  function canAct() { return visible() && currentView.current === view; }
   const station = (id: string) => sites.find(site => site.id === id && site.type === 'STATION')?.name;
 
   const read = useCallback((cursors: string[], selected?: PickupSelection) => {
@@ -174,14 +206,16 @@ export function CourierPickupPanel({ service, sites }: Props) {
       next => { if (turn === generation.current) setView(next); },
       error => { if (turn === generation.current) setView({ mode: 'error', message: failureMessage(error) }); },
     );
-  }, [service]);
+  }, [service, setView]);
 
   function load(cursors: string[], selected?: PickupSelection) {
+    if (!canAct()) return;
     setView({ mode: 'loading' });
     return read(cursors, selected);
   }
 
   async function handovers(stationId: string, state: HandoverState, cursors: string[] = []) {
+    if (!canAct()) return;
     const turn = ++generation.current;
     setView({ mode: 'loading' });
     try {
@@ -195,13 +229,14 @@ export function CourierPickupPanel({ service, sites }: Props) {
   }
 
   function chooseStation() {
+    if (!canAct()) return;
     const stations = sites.filter(s => s.type === 'STATION');
     if (stations.length === 1) void handovers(stations[0].id, 'PENDING');
     else setView({ mode: 'station' });
   }
 
   async function queueView(action?: ScanStatus | 'check') {
-    if (sending.current) return;
+    if (!canAct() || sending.current) return;
     const turn = ++generation.current;
     service.dismiss();
     sending.current = true;
@@ -242,7 +277,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
   }
 
   async function keep(command: PickupCommand) {
-    if (sending.current || view.mode !== 'detail') return;
+    if (!canAct() || sending.current || view.mode !== 'detail') return;
     sending.current = true;
     const turn = ++generation.current;
     setView({ mode: 'loading' });
@@ -255,7 +290,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
   }
 
   async function send(command: PickupCommand) {
-    if (sending.current || view.mode !== 'detail') return;
+    if (!canAct() || sending.current || view.mode !== 'detail') return;
     sending.current = true;
     const turn = ++generation.current;
     setView({ mode: 'sending' });
@@ -271,17 +306,11 @@ export function CourierPickupPanel({ service, sites }: Props) {
   }
 
   useEffect(() => {
-    const invalidate = () => {
-      generation.current++;
-      service.dismiss();
-    };
-    const hide = () => { invalidate(); setView({ mode: 'hidden' }); };
     const unsubscribe = service.onScopeChange(hide);
-    const state = AppState.addEventListener('change', next => { if (next !== 'active') hide(); });
-    const blur = AppState.addEventListener('blur', hide);
-    if (AppState.currentState !== 'background' && AppState.currentState !== 'inactive') void read([]);
-    return () => { unsubscribe(); invalidate(); state.remove(); blur.remove(); };
-  }, [service, read]);
+    if (visible()) void read([]);
+    function clear() { generation.current++; service.dismiss(); }
+    return () => { unsubscribe(); clear(); };
+  }, [service, read, hide, visible]);
 
   if (view.mode === 'loading' || view.mode === 'sending' || view.mode === 'checking') return <View style={styles.loading}>
     <ActivityIndicator color={courierTheme.colors.action} />
@@ -425,48 +454,40 @@ export function PickupTeamPanel({ service, sites }: Props) {
   const stations = sites.filter(s => s.type === 'STATION');
   const single = stations.length === 1 ? stations[0].id : null;
   const [view, setView] = useState<TeamScreen>(() =>
-    AppState.currentState === 'background' || AppState.currentState === 'inactive'
+    AppState.currentState !== 'active'
       ? { state: 'hidden' } : { state: single ? 'loading' : 'choose' });
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const generation = useRef(0);
-  // Android can report active while the notification shade still obscures the app.
-  const focused = useRef(true);
-  const active = useRef(AppState.currentState === 'active');
-  const read = useCallback(async (stationId: string) => {
-    if (!focused.current || !active.current) {
-      setView({ state: 'hidden' });
-      return;
-    }
+  const hide = useCallback(() => {
+    generation.current++;
+    service.dismiss();
+    setView({ state: 'hidden' });
+  }, [service, setView]);
+  const visible = usePickupFocus(hide);
+  const read = useCallback((stationId: string) => {
     const turn = ++generation.current;
-    try {
-      const team = await service.team(stationId);
+    return service.team(stationId).then(team => {
       if (turn === generation.current) setView({ state: 'ready', team, stationId });
-    } catch (error) {
+    }, error => {
       if (turn !== generation.current) return;
       const status = error instanceof CourierApiError ? error.status : null;
       setView({ state: 'error', stationId, message: status === 401 ? 'Phiên đã hết hạn. Vui lòng đăng nhập lại.'
         : status === 403 ? 'Bạn không có quyền xem đội lấy hàng tại trạm này trong ca hiện tại.'
         : 'Chưa xác minh được công việc của đội. Hãy thử lại.' });
-    }
+    });
   }, [service, setView]);
   function load(stationId: string) {
+    if (!visible()) return;
     setOnlyOverdue(false);
     setView({ state: 'loading' });
     return read(stationId);
   }
   useEffect(() => {
-    function clear() { generation.current++; service.dismiss(); }
-    function hide() { clear(); setView({ state: 'hidden' }); }
     const unsubscribe = service.onScopeChange(hide);
-    const state = AppState.addEventListener('change', value => {
-      active.current = value === 'active';
-      if (!active.current) hide();
-    });
-    const blur = AppState.addEventListener('blur', () => { focused.current = false; hide(); });
-    const focus = AppState.addEventListener('focus', () => { focused.current = true; });
-    if (service.showTeam && single) void read(single);
-    return () => { unsubscribe(); clear(); state.remove(); blur.remove(); focus.remove(); };
-  }, [read, service, single]);
+    if (service.showTeam && single && visible()) void read(single);
+    function clear() { generation.current++; service.dismiss(); }
+    return () => { unsubscribe(); clear(); };
+  }, [read, service, single, hide, visible]);
 
   if (!service.showTeam) return null;
   if (view.state === 'loading') return <View style={styles.loading}>

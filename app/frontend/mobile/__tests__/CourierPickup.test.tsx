@@ -55,6 +55,9 @@ jest.mock('expo-crypto', () => ({
   digestStringAsync: async (algorithm: string, input: string) =>
     jest.requireActual('node:crypto').createHash(algorithm).update(input).digest('hex'),
 }));
+const initialAppState = AppState.currentState;
+beforeEach(() => { AppState.currentState = 'active'; });
+afterEach(() => { AppState.currentState = initialAppState; });
 beforeEach(() => { mockStorage.clear(); jest.clearAllMocks(); });
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -166,6 +169,8 @@ describe('CUR-05 Home and private task detail', () => {
       await act(async () => { changed('background'); resolve(await client(response()).fetchImpl()); });
       expect(screen.queryByText(location)).toBeNull();
       expect(fetchImpl).toHaveBeenCalledTimes(2);
+      await act(async () => { changed('active'); });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
       await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
       expect(await screen.findByText('Xem nhiệm vụ')).toBeOnTheScreen();
       expect(fetchImpl).toHaveBeenCalledTimes(3);
@@ -208,6 +213,9 @@ describe('CUR-05 actions on the selected assignment', () => {
       mockPermission.granted = true;
       await act(async () => { resolve({ granted: true }); });
       expect(screen.queryByTestId('pickup-camera')).toBeNull();
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      const focus = listeners.mock.calls.find(([name]) => name === 'focus')![1];
+      await act(async () => { focus('active'); });
       expect(fetchImpl).toHaveBeenCalledTimes(2);
       await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
       fetchImpl.mockImplementationOnce(allowed ? client(fresh).fetchImpl
@@ -254,6 +262,63 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     await screen.unmount();
     expect(auth.listeners.size).toBe(0);
+  });
+
+  it.each(['COLLECT', 'FAIL', 'sync'])('ignores a delayed %s press after blur and immediate refocus', async kind => {
+    const existingMock = jest.isMockFunction(AppState.addEventListener);
+    const listeners = jest.spyOn(AppState, 'addEventListener');
+    try {
+      const { screen, fetchImpl, service } = await mount(kind === 'COLLECT' ? full : response(), new PickupScanQueue(journal().store));
+      if (kind === 'COLLECT') await fireEvent.press(screen.getByRole('checkbox'));
+      if (kind === 'FAIL') {
+        await fireEvent.press(screen.getByText('Báo không lấy được'));
+        await fireEvent.press(screen.getByText('Người gửi vắng mặt'));
+      }
+      if (kind === 'sync') {
+        await fireEvent.press(screen.getByText('Quét để gửi sau'));
+        await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+        mockLabels.mockResolvedValueOnce([label(5)]);
+        await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+        await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
+      }
+      const action = await screen.findByText(kind === 'COLLECT' ? 'Xác nhận đã lấy'
+        : kind === 'FAIL' ? 'Xác nhận không lấy được hàng' : 'Kiểm tra và đồng bộ');
+      const blur = listeners.mock.calls.find(([name]) => name === 'blur')![1];
+      const focus = listeners.mock.calls.find(([name]) => name === 'focus')![1];
+      await act(async () => {
+        blur('active');
+        focus('active');
+        await fireEvent.press(action);
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(mockStorage.size).toBe(0);
+      if (kind === 'sync') await expect(service.queued()).resolves.toMatchObject([{ attempts: 0, outcome: { state: 'PENDING_SYNC' } }]);
+      expect(screen.getByText('Tải lại danh sách lấy hàng')).toBeOnTheScreen();
+      expect(screen.queryByText(/Địa chỉ lấy hàng|Đã xác nhận lấy hàng|Chờ đồng bộ/)).toBeNull();
+    } finally { if (!existingMock) listeners.mockRestore(); }
+  });
+
+  it('blocks private reads and the local scan list until both active and focused', async () => {
+    const existingMock = jest.isMockFunction(AppState.addEventListener);
+    const listeners = jest.spyOn(AppState, 'addEventListener');
+    try {
+      const { screen, service, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
+      const queued = jest.spyOn(service, 'queued');
+      const event = (type: 'blur' | 'focus' | 'change') => listeners.mock.calls.find(([name]) => name === type)![1];
+      await act(async () => { event('blur')('active'); event('change')('active'); });
+      await fireEvent.press(screen.getByText('Hàng đợi quét nhãn'));
+      expect(queued).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      await act(async () => { event('change')('background'); event('focus')('active'); });
+      await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      await act(async () => { event('change')('active'); });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      await fireEvent.press(screen.getByText('Tải lại danh sách lấy hàng'));
+      await screen.findByText('Xem nhiệm vụ');
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+    } finally { if (!existingMock) listeners.mockRestore(); }
   });
 
   it('does not infer connectivity from local capture or submit a queued label when checking the service', async () => {
@@ -592,9 +657,6 @@ describe('CUR-05 actions on the selected assignment', () => {
 });
 
 describe('CUR-08.a · team workload', () => {
-  const initialAppState = AppState.currentState;
-  beforeEach(() => { AppState.currentState = 'active'; });
-  afterEach(() => { AppState.currentState = initialAppState; });
 
   const task = { assignmentId: id(77), parcelCount: 2, slot: selected.slot };
   const first = { displayName: 'Lan', openCount: 1, overdueCount: 1, tasks: [task] };
