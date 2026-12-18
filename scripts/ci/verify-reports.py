@@ -917,6 +917,21 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'detailUsesStoredFinanceBindingAndReadmitsAfterOrdersCollaboration',
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
+REQUIRED[BASE + 'finance.internal.domain.SettlementCalculationTests'] = [
+    'netsOnlyOutstandingApprovedAmountsAndKeepsTheInputsImmutable',
+    'preventsZeroOrNegativePayoutWithoutInventingDebt',
+    'separatesOrganizationHoldFromIndividualHolds',
+    'requiresExplicitEvidenceAndCompletePeriodMembership',
+    'rejectsPrepaidExhaustedHeldAndPreviouslyAllocatedDeductions',
+    'rejectsForeignOrDuplicateChargeAndApprovalReferences',
+    'refusesOverflowInsteadOfWrappingThroughZero',
+]
+REQUIRED[BASE + 'finance.internal.domain.SettlementPayoutTests'] = [
+    'distinguishesMissingHistoryFromAuthorizedFirstAttemptAndRejectsNonPositiveAmounts',
+    'blocksTheApproverAcrossSessionsAndRejectsForeignOrStaleApproval',
+    'recoversUncertainResultsOnlyThroughTheOriginalCommand',
+    'requiresExactPaymentEvidenceAndNeverPaysAgainOnReplay',
+]
 REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'authorityAndDependencyErrorsNeverReturnPrivateDetail',
     'validatesOriginDuplicateSelectorsAndGetBodyBeforeAnyRead',

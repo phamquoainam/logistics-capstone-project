@@ -1,0 +1,108 @@
+package com.elogistic.backend.finance.internal.domain;
+
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * DEC-19 payout decisions over one immutable settlement. Finance must authorize every call, including
+ * recovery, and lock the latest journal and source versions. A decision never transfers funds.
+ */
+final class SettlementPayout {
+    enum Outcome { FAILED, SUCCEEDED }
+    enum Next { REQUEST_ONCE, LOOK_UP_ORIGINAL, KEEP_OUTSTANDING, ALREADY_PAID }
+
+    /** Only the owner may supply the approved snapshot and underlying person, never a session or role id. */
+    record Approval(UUID organization, UUID settlement, long revision, UUID approver, long netVnd) {
+        Approval {
+            ids(organization, settlement, approver);
+            if (revision < 1 || netVnd <= 0) throw invalid();
+        }
+        @Override public String toString() { return "SettlementApproval[redacted]"; }
+    }
+
+    record Command(UUID organization, UUID settlement, long approvedRevision, UUID executor, UUID key) {
+        Command {
+            ids(organization, settlement, executor, key);
+            if (approvedRevision < 1) throw invalid();
+        }
+        @Override public String toString() { return "PayoutCommand[redacted]"; }
+    }
+
+    record Attempt(UUID id, Command original, long amountVnd) {
+        Attempt {
+            ids(id);
+            if (original == null || amountVnd <= 0) throw invalid();
+        }
+        @Override public String toString() { return "PayoutAttempt[redacted]"; }
+    }
+
+    /** A verified definitive result for the original payment, not an acknowledgement of its request. */
+    record Receipt(UUID id, UUID attempt, UUID organization, UUID settlement, long amountVnd, Outcome outcome) {
+        Receipt {
+            ids(id, attempt, organization, settlement);
+            if (amountVnd <= 0 || outcome == null) throw invalid();
+        }
+        @Override public String toString() { return "PayoutReceipt[redacted]"; }
+    }
+
+    /** Only an explicit, authoritative absence under lock can authorize an initial attempt. */
+    sealed interface History permits Unattempted, Pending, Resolved {
+        Approval approval();
+    }
+    record Unattempted(Approval approval) implements History {
+        Unattempted { Objects.requireNonNull(approval); }
+    }
+    record Pending(Approval approval, Attempt attempt) implements History {
+        Pending {
+            if (attempt == null) throw invalid();
+            verify(approval, attempt.original());
+            if (attempt.amountVnd() != approval.netVnd()) throw invalid();
+        }
+    }
+    record Resolved(Pending request, Receipt receipt) implements History {
+        public Approval approval() { return request.approval(); }
+        Resolved {
+            if (request == null || receipt == null || !receipt.attempt().equals(request.attempt().id())
+                    || !receipt.organization().equals(request.approval().organization())
+                    || !receipt.settlement().equals(request.approval().settlement())
+                    || receipt.amountVnd() != request.approval().netVnd()) throw invalid();
+        }
+    }
+
+    private SettlementPayout() {}
+
+    static Next decide(Approval current, Command command, History history) {
+        verify(current,command);
+        if (history == null || !current.equals(history.approval())) throw invalid();
+        return switch (history) {
+            case Unattempted none -> Next.REQUEST_ONCE;
+            case Pending existing -> {
+                requireOriginal(existing, command);
+                yield Next.LOOK_UP_ORIGINAL;
+            }
+            case Resolved result -> {
+                requireOriginal(result.request(), command);
+                yield result.receipt().outcome() == Outcome.SUCCEEDED ? Next.ALREADY_PAID : Next.KEEP_OUTSTANDING;
+            }
+        };
+    }
+
+    private static void requireOriginal(Pending pending, Command command) {
+        if (!pending.attempt().original().equals(command)) throw invalid();
+    }
+
+    private static void verify(Approval approval, Command command) {
+        if (approval == null || command == null || !approval.organization().equals(command.organization())
+                || !approval.settlement().equals(command.settlement())
+                || approval.revision() != command.approvedRevision()) throw invalid();
+        if (approval.approver().equals(command.executor())) throw new SecurityException("PAYOUT_SELF_EXECUTION");
+    }
+
+    private static void ids(UUID... ids) {
+        for (UUID id : ids) if (id == null || id.equals(new UUID(0,0))) throw invalid();
+    }
+
+    private static IllegalArgumentException invalid() {
+        return new IllegalArgumentException("PAYOUT_EVIDENCE_MISMATCH");
+    }
+}

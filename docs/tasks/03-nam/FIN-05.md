@@ -121,7 +121,22 @@ Settlement batch/items, statement, payout attempt/result, fee refs, ledger; uniq
 
 Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích hợp; test fresh + upgrade với dữ liệu test nếu đổi migration; transaction/replay/race khi có mutation cạnh tranh. Read-only task không sinh business events. SQL kiểm chứng dùng SELECT theo ID phát sinh trong test, không sửa dữ liệu để tạo PASS.
 
-## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
+## 7. Repository binding
+
+**FIN-05 · nhóm C · SOURCE/TEST cô lập** trên nền develop `9ef9b3ff8`.
+[DEC-19](../../../specs/019-cod-reconciliation-merchant-settlement/spec.md#dec19-settlement)
+áp dụng cho kỳ đã chốt của FIN-04. Phép tính trong Finance chỉ nhận tập khoản khớp
+đã kiểm đủ theo kỳ và nguồn khấu trừ đã xác minh. Thiếu nguồn phải chặn.
+Chưa nối HTTP, giao diện, PostgreSQL hoặc chi tiền trong increment tính toán.
+
+| Hợp đồng nhóm C, POST JSON mặc định tắt | Đầu vào và kết quả giới hạn |
+|---|---|
+| `/api/v1/finance-operations/organizations/{organizationId}/settlements` với `/preview`, `/prepare`, `/approve`, `/payout`, `/receipt`, `/history` | Tham chiếu kỳ hoặc quyết toán và phiên bản tương ứng. Ghi dùng khóa lệnh gốc và nội dung chuẩn hóa. Tra cứu kết quả chưa rõ theo lệnh gốc. Trả dòng vận đơn, căn cứ khấu trừ, tổng VND, số ròng, trạng thái và chứng từ theo quyền. Không nhận số dư từ client. Bắt buộc `COD_SETTLEMENT_READ` đúng nhiệm vụ và tổ chức. Lập, duyệt, chi lần lượt cần thêm `COD_SETTLEMENT_PREPARE`, `COD_SETTLEMENT_APPROVE`, `COD_PAYOUT_EXECUTE`. |
+| `/api/v1/customer/organizations/{organizationId}/cod-statements` với `/list`, `/detail` | Kỳ hoặc mã bảng kê trong tổ chức đang truy cập. Chỉ trả Merchant, kỳ, các dòng vận đơn, khấu trừ và chứng từ được công bố, tổng, số ròng và trạng thái. Cần membership hiện hành toàn tổ chức và `cod.statement.read`. Không cấp bằng quyền đọc dashboard, quyền theo cơ sở hoặc nhãn vai trò. |
+
+Phân biệt dữ liệu không hợp lệ, phiên hết hạn, thiếu quyền, xung đột phiên bản
+hoặc khóa và nguồn không khả dụng. Không công bố thông tin nhân viên hay dữ liệu
+Courier nội bộ. Hợp đồng này chưa phải route đã đăng ký.
 
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Settlement
@@ -138,7 +153,17 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID.
+**Ràng buộc hiện tại.** [SettlementCalculation](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/SettlementCalculation.java)
+đối chiếu từng Shipment, nghĩa vụ và số VND với cùng kỳ đã chốt. Kiểm trạng thái
+chặn theo từng khoản và toàn tổ chức riêng biệt. Khoản trừ phải có phê duyệt
+chưa dùng và đủ số dư sau các lần thanh toán, khấu trừ trước.
+[SettlementPayout](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/SettlementPayout.java)
+phân biệt chưa chi đã xác minh, yêu cầu đang chờ và kết quả có chứng từ.
+Thử lại khi chưa rõ kết quả chỉ dẫn tới tra cứu lệnh gốc.
+
+Phải nối các nguồn có thẩm quyền dưới khóa trong cùng giao dịch trước khi dùng để ghi.
+Các lớp này chưa kiểm quyền của phiên, chưa bảo đảm tính duy nhất ở PostgreSQL
+và chưa thực hiện chi. Không suy diễn khấu trừ hoặc lịch sử trống từ nguồn bị thiếu.
 
 
 ## 8. Implementation plan & Docker Compose
