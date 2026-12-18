@@ -35,6 +35,27 @@ Số tạm khớp không phải số được phép chi. Digest chỉ nhận di�
 Khi chốt phải đọc lại nguồn, xác minh quyền CLOSE, phiên bản, các bên liên quan
 và phân tách nhiệm vụ đến commit. Xem trước không ghi chứng từ hoặc giữ chỗ.
 
+### Chứng từ giao của khoản đã thu
+
+Trong cùng giao dịch READ_COMMITTED, `JdbcReconciliationSources` đọc từ
+`finance.cod_collection_item` và chỉ phát bằng chứng trong lời gọi hiện hành.
+`ReconciliationDeliveryBridge` chuyển ràng buộc nội bộ sang
+`CodReconciliationDeliveryReads.requireCollected`. Orders đối chiếu toàn bộ
+kiện của Booking với từng cặp lần giao và POD, cùng tổ chức, vận đơn, nghĩa vụ,
+nhóm giao, người giao, trạm, phiên bản phân công và lần xuất. Không dùng phiên
+CONFIRM của Courier để đọc thay R24. Không trả danh tính, ảnh hay vị trí lưu trữ.
+
+Với mỗi kiện, giữ riêng `delivery_pod_evidence.accepted_at` và `created_at`.
+Đối với Delivery dùng `delivery_attempt.occurred_at` và mốc ghi muộn hơn giữa
+`delivery_attempt.created_at` với `terminal_delivery_revision.created_at`.
+Tính theo kiện cuối cùng đã giao và mốc ghi cuối cùng của toàn bộ tập kiện.
+Chứng từ tới đúng cutoff chuyển sang kỳ sau. Thiếu nguồn, lệch tập kiện, sai
+chứng từ hoặc thay đổi trong khi đọc phải chặn. Orders tự kiểm lại trước commit.
+Chỉ ghép trong TEST có V74/V91. Không tự đăng ký bean. Kiểm soát tranh chấp,
+giữ tiền và việc xác minh khoản chưa thu vẫn cần nguồn riêng. Không tự gán CLEAR.
+
+### Kiểm tra lưu trữ và khóa kỳ trong TEST
+
 [V97](../../app/backend/src/test/resources/cod-reconciliation-migration/V97__cod_reconciliation.sql)
 chỉ nằm trong test. Khi ghép đủ V91, V96, V96.1 và V96.2, gọi
 `CodReconciliationPostgresCases.verify(POSTGRES)` từ bộ kiểm thử PostgreSQL cô lập.

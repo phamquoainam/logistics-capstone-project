@@ -6,6 +6,9 @@ import com.elogistic.backend.finance.internal.domain.CodReconciliationDay;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Checks;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Restriction;
 import com.elogistic.backend.finance.internal.domain.ReconciliationSnapshot.Result;
+import com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence;
+import com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence.Time;
+import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Obligation;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -160,7 +163,7 @@ class ReconciliationJournalTests {
     }
 
     private final JdbcReconciliationJournal.Sources complete = (resource, period, obligations) -> {
-        assertSame(TransactionSynchronizationManager.getResource(source), resource);
+        assertSame(TransactionSynchronizationManager.getResource(source), resource.resource());
         assertEquals(day, period);
         assertThrows(UnsupportedOperationException.class, obligations::clear);
         return obligations.stream().map(item -> {
@@ -169,6 +172,107 @@ class ReconciliationJournalTests {
                     Restriction.CLEAR, item.time());
         }).toList();
     };
+
+    private final UUID left = randomUUID(), right = randomUUID(), group = randomUUID();
+
+    private void collectedPair() {
+        collect();
+        submit(request,null,day.start());
+        count(request,100,cashier);
+        db.execute("ALTER TABLE finance.cod_collection ADD attempt_id UUID");
+        db.update("UPDATE finance.cod_collection SET attempt_id=?",group);
+        db.execute("""
+            CREATE TABLE finance.cod_collection_item(collection_id UUID,parcel_id UUID,
+                delivery_attempt_id UUID,pod_id UUID)
+            """);
+        for (var parcel : List.of(left,right))
+            db.update("INSERT INTO finance.cod_collection_item VALUES(?,?,?,?)",cash,parcel,randomUUID(),randomUUID());
+    }
+
+    private final JdbcReconciliationSources.Controls controls = new JdbcReconciliationSources.Controls() {
+        public JdbcReconciliationSources.Control requireCurrent(Object resource,CodReconciliationDay period,Obligation item) {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            assertEquals(due,item.id());
+            return new JdbcReconciliationSources.Control(Restriction.CLEAR,item.time());
+        }
+        public Checks requireUncollected(Object resource,CodReconciliationDay period,Obligation item) {
+            throw new Unavailable();
+        }
+    };
+
+    private Time timing(UUID parcel) {
+        return new Time(parcel,day.start(),day.start(),day.start(),day.start());
+    }
+
+    @Test void comparesEveryReceiptMemberAndExpiresTheDeliveryCallback() {
+        collectedPair();
+        var escaped = new java.util.concurrent.atomic.AtomicReference<ReconciliationDeliveryEvidence.Access>();
+        var sources = new JdbcReconciliationSources(source, access -> {
+            escaped.set(access);
+            var binding = access.requireCurrent(TransactionSynchronizationManager.getResource(source));
+            assertEquals(cash,binding.collection());
+            assertEquals(group,binding.group());
+            assertEquals(courier,binding.courier());
+            assertEquals(Set.of(left,right), Set.copyOf(binding.items().stream()
+                    .map(ReconciliationDeliveryEvidence.Item::parcel).toList()));
+            return List.of(timing(left),timing(right));
+        }, controls);
+        var preview = journal.previews(day.zone(),sources);
+        tx.executeWithoutResult(status -> {
+            assertEquals(100,preview.preview(new Reader(),org,day.date()).matchedVnd());
+            var resource = TransactionSynchronizationManager.getResource(source);
+            assertThrows(SecurityException.class, () -> escaped.get().requireCurrent(resource));
+        });
+        tx.setReadOnly(false);
+        var snapshot = tx.execute(s -> journal.reviewForClose(new Closer(),org,day,sources));
+        assertEquals(100,snapshot.matchedVnd());
+        assertEquals(Result.MATCHED,snapshot.entries().getFirst().result());
+    }
+
+    @Test void excludesTheWholeReceiptWhenOnePodOrDeliveryIsRecordedAtCutoff() {
+        collectedPair();
+        for (var late : List.of(new Time(left,day.start(),day.cutoff(),day.start(),day.start()),
+                new Time(left,day.start(),day.start(),day.start(),day.cutoff()))) {
+            var sources = new JdbcReconciliationSources(source, access -> {
+                access.requireCurrent(TransactionSynchronizationManager.getResource(source));
+                return List.of(late,timing(right));
+            },controls);
+            tx.setReadOnly(false);
+            var snapshot = tx.execute(s -> journal.reviewForClose(new Closer(),org,day,sources));
+            assertEquals(Result.AFTER_CUTOFF,snapshot.entries().getFirst().result());
+            assertEquals(0,snapshot.matchedVnd());
+        }
+    }
+
+    @Test void stopsOnIncompleteOrSubstitutedReceiptsAndUnverifiedSources() {
+        collectedPair();
+        for (var rows : List.of(List.of(timing(left)),List.of(timing(left),timing(left)),
+                List.of(timing(left),timing(randomUUID())))) {
+            var sources = new JdbcReconciliationSources(source, access -> {
+                access.requireCurrent(TransactionSynchronizationManager.getResource(source));
+                return rows;
+            },controls);
+            assertThrows(Unavailable.class, () -> tx.execute(s ->
+                    journal.previews(day.zone(),sources).preview(new Reader(),org,day.date())));
+        }
+        var noAccess = new JdbcReconciliationSources(source, access -> List.of(timing(left),timing(right)),controls);
+        assertThrows(Unavailable.class, () -> tx.execute(s ->
+                journal.previews(day.zone(),noAccess).preview(new Reader(),org,day.date())));
+        var foreign = new JdbcReconciliationSources(source, access -> {
+            access.requireCurrent(new Object());
+            return List.of(timing(left),timing(right));
+        },controls);
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                journal.previews(day.zone(),foreign).preview(new Reader(),org,day.date())));
+        var changed = new JdbcReconciliationSources(source, access -> {
+            access.requireCurrent(TransactionSynchronizationManager.getResource(source));
+            db.update("UPDATE finance.cod_collection_item SET pod_id=? WHERE parcel_id=?",randomUUID(),left);
+            return List.of(timing(left),timing(right));
+        },controls);
+        tx.setReadOnly(false);
+        assertThrows(Unavailable.class, () -> tx.execute(s ->
+                journal.reviewForClose(new Closer(),org,day,changed)));
+    }
 
     @Test void previewAndCloseSeeSameInputsButOnlyCloseChecksIndependence() {
         collect();
@@ -184,7 +288,7 @@ class ReconciliationJournalTests {
         };
         var parcel = randomUUID();
         JdbcReconciliationJournal.Sources stable = (holder, currentDay, items) -> items.stream().map(item -> {
-            assertSame(TransactionSynchronizationManager.getResource(source), holder);
+            assertSame(TransactionSynchronizationManager.getResource(source), holder.resource());
             var id = item.id().equals(due) ? parcel : item.id();
             return new Checks(item, Set.of(id), Map.of(id,item.time()), Optional.of(item.time()),
                     Restriction.CLEAR, item.time());

@@ -68,10 +68,15 @@ final class JdbcReconciliationJournal {
         });
     }
 
+    record Scope(Object resource, CodReconciliationAccess access, CodReconciliationAccess.Assignment assignment,
+                 List<Observation> observations) {
+        @Override public String toString() { return "ReconciliationScope[redacted]"; }
+    }
+
     /** Owner callback on the same resource. Missing authoritative observations must abort.
      * Owning producers retain their own locks and currentness checks through transaction completion. */
     interface Sources {
-        List<Checks> verify(Object resource, CodReconciliationDay day, List<Obligation> obligations);
+        List<Checks> verify(Scope scope, CodReconciliationDay day, List<Obligation> obligations);
     }
 
     /** Bind owning readers once at composition. READ may share Identity's writable connection, but issues no writes. */
@@ -81,7 +86,7 @@ final class JdbcReconciliationJournal {
         return (access, organization, date) -> reads.preview(access, organization, (resource, assignment) -> {
             var day = new CodReconciliationDay(date, businessZone);
             var input = load(organization, day);
-            var verified = sources.verify(resource, day, input.obligations());
+            var verified = sources.verify(new Scope(resource,access,assignment,input.observations()), day, input.obligations());
             var summary = ReconciliationSnapshot.preview(resource, access, assignment, day,
                     input.obligations(), input.observations(), input.cashiers(), verified);
             if (!input.equals(load(organization, day))) throw new Unavailable();
@@ -94,7 +99,7 @@ final class JdbcReconciliationJournal {
                                                    CodReconciliationDay day, Sources sources) {
         return reads.forClose(access, organization, (resource, assignment) -> {
             var input = load(organization, day);
-            var verified = sources.verify(resource, day, input.obligations());
+            var verified = sources.verify(new Scope(resource,access,assignment,input.observations()), day, input.obligations());
             var snapshot = ReconciliationSnapshot.closeView(resource, access, assignment, day,
                     input.obligations(), input.observations(), input.cashiers(), verified);
             // A new statement at READ_COMMITTED detects a changed request, receipt or set of obligations.

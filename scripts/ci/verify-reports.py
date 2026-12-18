@@ -930,11 +930,17 @@ REQUIRED[BASE + 'finance.internal.domain.CodReconciliationDayTests'] = [
     'rejectsMissingExtraForeignOrDuplicateParcelBindings',
     'missingEvidenceOrPolicyCannotYieldABusinessDay',
 ]
+REQUIRED[BASE + 'workflow.internal.ReconciliationDeliveryBridgeTests'] = [
+    'forwardsOnlyExactReceiptMembersAndUsesTheLaterTerminalPosting',
+]
 REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
     'keepsOutstandingAmountsSeparateAndSkipsAllocatedOrForeignItems',
     'followsOnlyOneRequestAtCutoffAcrossShifts',
     'midnightHandoverDoesNotReplaceTheOriginalPendingClaim',
     'rejectsUnscopedStaleAndClosedPeriodReads',
+    'comparesEveryReceiptMemberAndExpiresTheDeliveryCallback',
+    'excludesTheWholeReceiptWhenOnePodOrDeliveryIsRecordedAtCutoff',
+    'stopsOnIncompleteOrSubstitutedReceiptsAndUnverifiedSources',
     'previewAndCloseSeeSameInputsButOnlyCloseChecksIndependence',
     'previewRejectsMissingControlsLateRevocationAndConcurrentReceipts',
     'bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing',
@@ -2012,6 +2018,12 @@ REQUIRED.update(STATION_RELEASE_ADAPTER_REQUIRED)
 
 
 # Bounded Delivery/POD source/test read projection; fixtures are not genuine completion acceptance.
+REQUIRED[BASE + 'orders.internal.infrastructure.CodReconciliationDeliveryReadsTests'] = [
+    'retainsSeparatePodAndTerminalRecordingTimesOnTheOriginalResource',
+    'rejectsIncompleteDuplicateSwappedAndForeignReceiptMembers',
+    'refusesWrongScopeStaleAssignmentOrMissingProof',
+    'refusesEscapedAccessAndRechecksThePrivateSourceAtCommit',
+]
 REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTests'] = [
     'disabledSourceCannotReturnSuccessfulEmptyHistory',
     'missingSchemaIsUnavailableForEmptyAndExactEventReads',

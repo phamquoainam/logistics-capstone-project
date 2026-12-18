@@ -1,0 +1,141 @@
+package com.elogistic.backend.orders.internal.infrastructure;
+
+import com.elogistic.backend.orders.api.CodReconciliationDeliveryReads.Collection;
+import com.elogistic.backend.orders.api.CodReconciliationDeliveryReads.Item;
+import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** H2 decoder tests only. No operational receipt, role or delivery is issued. */
+class CodReconciliationDeliveryReadsTests {
+    private final CompletedDeliveryOccurrencesTests fixture = new CompletedDeliveryOccurrencesTests();
+    private final UUID organization = UUID.randomUUID(), shipment = UUID.randomUUID(), courier = UUID.randomUUID();
+    private final UUID group = UUID.randomUUID(), obligation = UUID.randomUUID(), receipt = UUID.randomUUID();
+    private final Instant midnight = Instant.parse("2026-12-17T17:00:00Z");
+    private JdbcCodReconciliationDeliveryReads reader;
+    private JdbcTemplate sql;
+    private Item first, second;
+
+    @BeforeEach void prepare() {
+        fixture.setup();
+        sql = fixture.jdbc;
+        first = parcel(1);
+        second = parcel(2);
+        UUID assignment = UUID.randomUUID(), site = UUID.randomUUID(), movement = UUID.randomUUID();
+        sql.execute("CREATE TABLE orders.pilot_shipment(id UUID,organization_id UUID,owner_type TEXT)");
+        sql.execute("CREATE TABLE orders.pilot_parcel(id UUID,shipment_id UUID)");
+        sql.execute("""
+                CREATE TABLE orders.cod_delivery_attempt(id UUID,obligation_id UUID,revision BIGINT,
+                    shipment_id UUID,environment TEXT,courier_id UUID,site_id UUID,assignment_id UUID,
+                    assignment_version BIGINT,release_movement_id UUID)
+                """);
+        sql.update("INSERT INTO orders.pilot_shipment VALUES (?,?,'BUSINESS')", shipment, organization);
+        sql.update("INSERT INTO orders.pilot_parcel VALUES (?,?),(?,?)", first.parcel(), shipment, second.parcel(), shipment);
+        sql.update("INSERT INTO orders.cod_delivery_attempt VALUES (?,?,1,?,'TEST',?,?,?,1,?)",
+                group, obligation, shipment, courier, site, assignment, movement);
+        for (String table : List.of("delivery_attempt", "delivery_pod_reservation", "delivery_pod_evidence")) {
+            String name = "orders." + table;
+            sql.execute("ALTER TABLE " + name + " ADD site_id UUID");
+            sql.execute("ALTER TABLE " + name + " ADD custody_version BIGINT DEFAULT 2");
+            if (!table.equals("delivery_attempt")) sql.execute("ALTER TABLE " + name + " ADD release_movement_id UUID");
+            sql.update("UPDATE " + name + " SET actor_id=?,assignment_id=?,site_id=?,release_movement_id=?",
+                    courier, assignment, site, movement);
+        }
+        sql.execute("ALTER TABLE orders.delivery_attempt ADD delivered_attested BOOLEAN DEFAULT TRUE");
+        sql.execute("ALTER TABLE orders.delivery_attempt ADD created_at TIMESTAMP WITH TIME ZONE");
+        sql.execute("ALTER TABLE orders.delivery_pod_evidence ADD created_at TIMESTAMP WITH TIME ZONE");
+        sql.execute("ALTER TABLE orders.terminal_delivery_revision ADD created_at TIMESTAMP WITH TIME ZONE");
+        sql.execute("UPDATE orders.delivery_attempt SET created_at=occurred_at");
+        sql.execute("UPDATE orders.delivery_pod_evidence SET created_at=accepted_at");
+        sql.execute("UPDATE orders.terminal_delivery_revision SET created_at=occurred_at");
+        reader = new JdbcCodReconciliationDeliveryReads(fixture.ds, () -> true);
+    }
+
+    private Item parcel(int n) {
+        var sample = fixture.sample(shipment, n, midnight.minusSeconds(3 - n));
+        return new Item(sample.parcel(), sample.attempt(), sample.evidence());
+    }
+
+    private Collection collection(Item... items) {
+        return new Collection(organization, shipment, obligation, receipt, group, courier,
+                midnight.minusNanos(1000), List.of(items));
+    }
+
+    private void rejects(Collection binding) {
+        assertThrows(Unavailable.class, () -> fixture.tx.execute(s -> reader.requireCollected(r -> binding)));
+    }
+
+    @Test void retainsSeparatePodAndTerminalRecordingTimesOnTheOriginalResource() {
+        sql.update("UPDATE orders.terminal_delivery_revision SET created_at=? WHERE parcel_id=?",
+                Timestamp.from(midnight), second.parcel());
+        sql.update("UPDATE orders.delivery_pod_evidence SET created_at=? WHERE parcel_id=?",
+                Timestamp.from(midnight.plusSeconds(1)), first.parcel());
+        var calls = new AtomicInteger();
+        var rows = fixture.tx.execute(status -> reader.requireCollected(holder -> {
+            assertSame(TransactionSynchronizationManager.getResource(fixture.ds), holder);
+            assertTrue(calls.incrementAndGet() <= 2);
+            return collection(second, first);
+        }));
+        assertEquals(2, calls.get());
+        assertEquals(2, rows.size());
+        var a = rows.stream().filter(r -> r.parcel().equals(first.parcel())).findFirst().orElseThrow();
+        var b = rows.stream().filter(r -> r.parcel().equals(second.parcel())).findFirst().orElseThrow();
+        assertEquals(midnight.minusSeconds(3), a.podAcceptedAt());
+        assertEquals(midnight.plusSeconds(1), a.podRecordedAt());
+        assertEquals(midnight.minusSeconds(1), b.deliveredAt());
+        assertEquals(midnight.minusSeconds(1), b.deliveryRecordedAt());
+        assertEquals(midnight, b.terminalRecordedAt());
+        assertFalse(rows.toString().contains(first.parcel().toString()));
+    }
+
+    @Test void rejectsIncompleteDuplicateSwappedAndForeignReceiptMembers() {
+        rejects(collection(first));
+        assertThrows(Unavailable.class, () -> collection(first, first));
+        rejects(collection(new Item(first.parcel(), first.attempt(), second.pod()),
+                new Item(second.parcel(), second.attempt(), first.pod())));
+        rejects(collection(first, new Item(UUID.randomUUID(), second.attempt(), second.pod())));
+        sql.update("INSERT INTO orders.pilot_parcel VALUES (?,?)", UUID.randomUUID(), shipment);
+        rejects(collection(first, second));
+    }
+
+    @Test void refusesWrongScopeStaleAssignmentOrMissingProof() {
+        var input = collection(first, second);
+        rejects(new Collection(UUID.randomUUID(), shipment, obligation, receipt, group, courier,
+                input.collectedAt(), input.items()));
+        rejects(new Collection(organization, shipment, obligation, receipt, group, UUID.randomUUID(),
+                input.collectedAt(), input.items()));
+        sql.update("UPDATE orders.cod_delivery_attempt SET assignment_version=2");
+        rejects(input);
+        sql.update("UPDATE orders.cod_delivery_attempt SET assignment_version=1");
+        sql.update("UPDATE orders.delivery_pod_evidence SET created_at=NULL WHERE parcel_id=?", first.parcel());
+        rejects(input);
+        sql.execute("UPDATE orders.delivery_pod_evidence SET created_at=accepted_at");
+        sql.update("DELETE FROM orders.terminal_delivery_revision WHERE parcel_id=?", second.parcel());
+        rejects(input);
+    }
+
+    @Test void refusesEscapedAccessAndRechecksThePrivateSourceAtCommit() {
+        var input = collection(first, second);
+        assertThrows(Unavailable.class, () -> reader.requireCollected(holder -> input));
+        var calls = new AtomicInteger();
+        assertThrows(SecurityException.class, () -> fixture.tx.execute(status -> reader.requireCollected(holder -> {
+            if (calls.incrementAndGet() > 1) throw new SecurityException();
+            return input;
+        })));
+        assertThrows(Unavailable.class, () -> fixture.tx.executeWithoutResult(status -> {
+            assertEquals(2, reader.requireCollected(holder -> input).size());
+            sql.update("UPDATE orders.terminal_delivery_revision SET created_at=?", Timestamp.from(midnight));
+        }));
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM orders.terminal_delivery_revision WHERE created_at=?",
+                Integer.class, Timestamp.from(midnight)));
+    }
+}
