@@ -16,7 +16,7 @@ import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** DEC-19 preview only. Runs inside the signed Finance transaction, with no default bean. */
+/** DEC-19 source checks inside the original Finance transaction. No writes or default bean. */
 final class JdbcSettlementPeriod implements CodSettlementPreview {
     private final DataSource source;
     private final JdbcTemplate jdbc;
@@ -54,7 +54,33 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
     }
 
     Preview preview(CodSettlementAccess access, UUID organization, LocalDate date) {
-        var operation = new Operation(organization,Action.READ,null);
+        return locked(access, new Operation(organization,Action.READ,null),date);
+    }
+
+    /** Request references only. Never accept line items, approver IDs or monetary values from a form. */
+    record Reviewed(UUID organization, UUID period, LocalDate day, String digest, UUID key) {
+        Reviewed {
+            if (period == null || period.equals(new UUID(0,0)) || day == null
+                    || digest == null || !digest.matches("[0-9a-f]{64}")) throw unavailable();
+            new Operation(organization,Action.PREPARE,key);
+        }
+        @Override public String toString() { return "ReviewedSettlement[redacted]"; }
+    }
+
+    /** For a new preparation only, after the owner has checked for a receipt under the original key.
+     * The caller must persist on this same resource. A returned calculation is not a payment approval. */
+    Preview requirePreparation(CodSettlementAccess access, Reviewed reviewed) {
+        if (reviewed == null || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) throw unavailable();
+        var operation = new Operation(reviewed.organization(),Action.PREPARE,reviewed.key());
+        var current = locked(access, operation, reviewed.day());
+        if (!reviewed.period().equals(current.period().id()) || !reviewed.digest().equals(current.sourceDigest()))
+            throw new IllegalStateException("SETTLEMENT_REVIEW_STALE");
+        if (current.netVnd() < 0) throw new IllegalStateException("SETTLEMENT_REVIEW_REQUIRED");
+        return current;
+    }
+
+    private Preview locked(CodSettlementAccess access, Operation operation, LocalDate date) {
+        UUID organization = operation.organization();
         if (date == null || date.getYear() < 1 || date.getYear() > 9999) throw unavailable();
         if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
             throw unavailable();
@@ -65,8 +91,12 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         if (issued == null || !operation.equals(issued.operation())) throw new SecurityException();
         requireBound(holder,connection,owner);
         // V97, V97.1 and V97.2 writers acquire this organization lock first.
-        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))",
-                (rs,n) -> 0,"finance.reconciliation/v1/org/" + organization);
+        var lock = switch (operation.action()) {
+            case READ -> "SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))";
+            case PREPARE -> "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))";
+            default -> throw new SecurityException();
+        };
+        jdbc.query(lock,(rs,n) -> 0,"finance.reconciliation/v1/org/" + organization);
         if (!issued.equals(access.requireCurrent(holder,operation))) throw new SecurityException();
         requireBound(holder,connection,owner);
         var period = closed(organization,date);

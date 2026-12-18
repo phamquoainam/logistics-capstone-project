@@ -1,6 +1,8 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
+import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation.*;
 import com.elogistic.backend.finance.internal.infrastructure.JdbcSettlementPeriod.Ledger;
 import java.time.*;
@@ -38,7 +40,9 @@ public class SettlementPeriodTests {
     });
 
     private final class Proof implements CodSettlementAccess {
-        final Assignment assignment = new Assignment(randomUUID(),randomUUID(),1,new Operation(org,Action.READ,null));
+        final Assignment assignment;
+        Proof() { this(new Operation(org,Action.READ,null)); }
+        Proof(Operation operation) { assignment = new Assignment(randomUUID(),randomUUID(),1,operation); }
         int calls;
         boolean revoke;
         public Assignment requireCurrent(Object resource,Operation operation) {
@@ -63,6 +67,7 @@ public class SettlementPeriodTests {
         var owner = getClass().getName();
         db.execute("create alias pg_catalog.hashtextextended for \""+owner+".hash\"");
         db.execute("create alias pg_catalog.pg_advisory_xact_lock_shared for \""+owner+".lock\"");
+        db.execute("create alias pg_catalog.pg_advisory_xact_lock for \""+owner+".lock\"");
         db.execute("create alias clock_timestamp for \""+owner+".clock\"");
         db.execute("create alias pg_current_xact_id_if_assigned for \""+owner+".xid\"");
         db.execute("""
@@ -181,6 +186,65 @@ public class SettlementPeriodTests {
         var fee = new Deduction(org,randomUUID(),randomUUID(),2,20,60,30,10,Control.CLEAR,Allocation.UNALLOCATED);
         ledger = new Ledger(allocations,new Deductions(org,period,List.of(fee)));
         assertEquals(130,preview().netVnd());
+    }
+
+    private JdbcSettlementPeriod.Reviewed review(Preview value) {
+        return new JdbcSettlementPeriod.Reviewed(org,period,date,value.sourceDigest(),randomUUID());
+    }
+
+    private Preview prepare(JdbcSettlementPeriod.Reviewed reviewed) {
+        var writer = new Proof(new Operation(org,Action.PREPARE,reviewed.key()));
+        return tx.execute(s -> reader.requirePreparation(writer,reviewed));
+    }
+
+    @Test void preparationRequiresOwnKeyLiveWriterAndAnActiveWritableTransaction() {
+        var reviewed = review(preview());
+        var operation = new Operation(org,Action.PREPARE,reviewed.key());
+        assertThrows(IllegalStateException.class,() -> reader.requirePreparation(new Proof(operation),reviewed));
+        var readOnly = new TransactionTemplate(tx.getTransactionManager());
+        readOnly.setReadOnly(true);
+        assertThrows(IllegalStateException.class,() -> readOnly.execute(
+                s -> reader.requirePreparation(new Proof(operation),reviewed)));
+        for (var wrong : List.of(proof,new Proof(new Operation(org,Action.PREPARE,randomUUID())),
+                new Proof(new Operation(org,Action.APPROVE,reviewed.key())),
+                new Proof(new Operation(randomUUID(),Action.PREPARE,reviewed.key()))))
+            assertThrows(SecurityException.class,() -> tx.execute(s -> reader.requirePreparation(wrong,reviewed)));
+        assertEquals(1,reads);
+        var revoked = new Proof(operation);
+        revoked.revoke = true;
+        assertThrows(SecurityException.class,() -> tx.execute(s -> reader.requirePreparation(revoked,reviewed)));
+        assertEquals(3,revoked.calls);
+        assertEquals(150,prepare(reviewed).netVnd());
+    }
+
+    @Test void preparationRechecksPeriodHoldAllocationAndSameNetEvidenceSubstitution() {
+        var fee = new Deduction(org,randomUUID(),randomUUID(),1,10,30,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        var original = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(fee)));
+        ledger = original;
+        var reviewed = review(preview());
+        assertEquals(140,prepare(reviewed).netVnd());
+        var wrong = new JdbcSettlementPeriod.Reviewed(org,randomUUID(),date,reviewed.digest(),reviewed.key());
+        assertThrows(IllegalStateException.class,() -> prepare(wrong));
+        ledger = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
+                new Deduction(org,fee.charge(),randomUUID(),2,10,30,0,0,Control.CLEAR,Allocation.UNALLOCATED))));
+        assertEquals(140,preview().netVnd());
+        assertEquals("SETTLEMENT_REVIEW_STALE",assertThrows(IllegalStateException.class,() -> prepare(reviewed)).getMessage());
+        ledger = new Ledger(Map.of(first,Allocation.ALLOCATED,second,Allocation.UNALLOCATED),original.deductions());
+        assertThrows(IllegalArgumentException.class,() -> prepare(reviewed));
+        ledger = original;
+        control(first,2,true);
+        assertThrows(IllegalStateException.class,() -> prepare(reviewed));
+    }
+
+    @Test void negativeNetStopsPreparationAndZeroNetHasNoPayout() {
+        for (long amount : List.of(150L,151L)) {
+            ledger = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
+                    new Deduction(org,randomUUID(),randomUUID(),1,amount,amount,0,0,Control.CLEAR,Allocation.UNALLOCATED))));
+            var reviewed = review(preview());
+            if (amount == 150L) assertEquals(Status.ZERO_NET,prepare(reviewed).status());
+            else assertEquals("SETTLEMENT_REVIEW_REQUIRED",
+                    assertThrows(IllegalStateException.class,() -> prepare(reviewed)).getMessage());
+        }
     }
 
     @Test void checksExactOrganizationResourceAndCurrentAdmissionAroundTheRead() {

@@ -930,6 +930,9 @@ REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
     'rejectsExpiredUncommittedOrChangedControlEvenWithTheSameAmount',
     'requiresExplicitAllocationAndDeductionEvidenceBeforeNetCalculation',
     'checksExactOrganizationResourceAndCurrentAdmissionAroundTheRead',
+    'preparationRequiresOwnKeyLiveWriterAndAnActiveWritableTransaction',
+    'preparationRechecksPeriodHoldAllocationAndSameNetEvidenceSubstitution',
+    'negativeNetStopsPreparationAndZeroNetHasNoPayout',
 ]
 REQUIRED[BASE + 'finance.internal.domain.SettlementCalculationTests'] = [
     'netsOnlyOutstandingApprovedAmountsAndKeepsTheInputsImmutable',

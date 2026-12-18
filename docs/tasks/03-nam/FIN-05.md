@@ -228,6 +228,12 @@ Chọn quyết định mới nhất cho tổ chức và từng khoản khớp tr
 Kiểm lại quyết định trước commit. Thiếu nguồn phân bổ hoặc chứng từ khấu trừ thì
 dừng tính. Kết quả xem trước không cấp quyền ghi hoặc chi.
 
+Khi chuẩn bị lập mới sau khi đã kiểm khóa lệnh gốc, `requirePreparation`
+yêu cầu nhiệm vụ PREPARE đúng tổ chức và khóa, giao dịch cho phép ghi và
+khóa độc quyền tổ chức trước khi đọc lại toàn bộ nguồn. Đổi kỳ hoặc chứng từ
+dù giữ nguyên số ròng thì phải kiểm lại. Số âm dừng, số 0 không tạo lệnh chi.
+Bước kiểm này chưa ghi phân bổ và không thay thế tra cứu lệnh đã hoàn tất.
+
 [Kiểm tra quyền chi tách nhiệm vụ](https://github.com/phamquoainam/logistics-capstone-project/pull/231#issuecomment-7844167036)
 và kiểm tra đọc kỳ dùng phiên có chữ ký trong TEST cô lập. PostgreSQL 18 V97.2
 đã từ chối kỳ chưa có, sai tổ chức và phân công đã thu hồi. Còn phải kiểm chứng
