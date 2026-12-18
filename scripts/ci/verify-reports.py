@@ -612,6 +612,12 @@ REQUIRED[BASE + 'finance.internal.domain.SimulatedFreightEntriesTests'] = [
     'rejectsSelfExecutionForeignReceiptAndStaleOrMissingApproval',
     'rejectsMissingWrongOrExhaustedFreightEvidence',
 ]
+REQUIRED[BASE + 'workflow.internal.CounterStationInputTests'] = [
+    'normalizedContactAndRotatedKeyPreserveTheOriginalProof',
+    'bindsRevisionOperatorStationRouteAndService',
+    'bindsExplicitNullsContactsAndOrderedParcelDetails',
+    'rejectsPartnerCodMissingProofAndInvalidInputs',
+]
 REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
     'dispatchMatchesBothLocationsAndRejectsPartialScansAgainstTheOfficialLoad',
     'dispatchChecksConsentAndActorBeforeAnyDocumentRead',
