@@ -939,6 +939,26 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.38. Xác minh URL trước khi đối soát
+
+18/12 · [PR144, fe4d4abe6](https://github.com/phamquoainam/logistics-capstone-project/commit/fe4d4abe6c2505d9812b7d7124389d62ab45adc8)
+· Trước sửa, client có thể báo khớp và xóa lệnh chờ khi biên nhận
+đúng nội dung nhưng thiếu URL phản hồi. Nay client kiểm URL đích
+trước mã trạng thái và nội dung. Phản hồi thiếu URL không được dùng
+để chọn nhánh non-COD, hiển thị tiền, ghi nhận thu, kết luận thiếu
+biên nhận hoặc tiếp tục chọn ca. Khi kết quả thu chưa rõ, lệnh gốc
+vẫn được giữ qua lần mở lại. Chỉ biên nhận khớp mới giải phóng lệnh.
+
+Tái hiện 10 ca lỗi trước sửa. Sau sửa đạt 211/211 ca liên quan,
+671/671 ca Mobile, TypeScript, ESLint và 29/29 ca Native trust.
+Bản xuất Android mặc định có header và checksum Hermes hợp lệ
+(SHA-256 `d0de97e6f019702fa930e7e5eb9f16646981319c2d2f42cc57cd60a26c25cdb0`).
+Kiểm riêng bản sao
+`ff7ef4b3f` với client đã sửa và 7 ca COD mới, đối chiếu 136 tệp,
+cây Mobile `730e0a74d880f89cda62624dceedc9f5589251a2` đạt
+512/512, TypeScript và ESLint. APK 100 đã chuẩn bị trước đó giữ
+nguyên phiên bản cũ. Chưa xác minh biên nhận qua Android và HTTPS.
+
 ### 7.37. FIN-03 giữ đúng mã ca khi chọn khoản
 
 [PR #144 · 7e237fa40](https://github.com/phamquoainam/logistics-capstone-project/commit/7e237fa40bc8a16fafdc0546c59a5dbfb37e5fc1)
