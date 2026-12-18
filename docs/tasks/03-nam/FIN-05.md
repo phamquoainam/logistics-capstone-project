@@ -166,6 +166,25 @@ xác minh lại tập khấu trừ, loại riêng phần giữ chỗ của chín
 khi kiểm số đã dùng. Thiếu nguồn thì dừng cả khi bản lập có tổng trừ bằng 0.
 V98.3 chỉ ghi thu cước Walk-in, chưa xác minh được khấu trừ Business.
 
+**Liên kết chứng từ khấu trừ trong PostgreSQL TEST**. Ghép các vị trí thử
+nghiệm của V97.3, `counter-migration` đến V98.3 (#224) rồi mới thêm
+[`settlement-freight-migration` V98.4](../../../app/backend/src/test/resources/settlement-freight-migration/V98_4__settlement_freight_approval.sql).
+Không thêm vào Flyway mặc định. Giữ duy nhất một lần thu cho từng nghĩa vụ
+Walk-in cùng hai bút toán đối ứng. Dòng duyệt DEC-19 không có quầy hoặc
+Station, không thể ghi bút toán thu tại quầy. Khóa ngoại buộc từng khoản
+khấu trừ khớp biên nhận duyệt, nghĩa vụ, phiên bản, số duyệt, cước gốc,
+số đã trả và số đã khấu trừ. Chặn dùng biên nhận ở tổ chức khác, trong
+cùng giao dịch lập chứng từ hoặc trước khi chứng từ được ghi. Lần duyệt
+tiếp theo phải đối chiếu số đã phân bổ ở phiên bản trước dưới cùng khóa
+tổ chức. Nếu có dòng cũ thiếu liên kết, dừng nâng cấp để xác minh.
+
+[Kiểm tra PG18](../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/SettlementFreightPostgresCases.java)
+dùng cơ sở dữ liệu mới với binding Staff TEST sau V91, kiểm riêng đường
+nâng cấp V98.3 và dữ liệu Booking. Cần nguồn Finance có thẩm quyền xác
+minh `source_receipt_ref`, số dư hiện hành, tranh chấp, lịch sử và phân
+công trước khi duyệt. Khóa ngoại không chứng minh các điều kiện này.
+Chưa bật ghi, chưa có bằng chứng quyết toán dương xuyên hệ thống.
+
 **Cước gốc và quyền theo chứng từ (nhóm C/D, TEST)**. Identity cấp
 [FreightAdjustmentAccess](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/FreightAdjustmentAccess.java)
 cho một nghĩa vụ bất biến, xác định bằng đúng Organization, Shipment và
