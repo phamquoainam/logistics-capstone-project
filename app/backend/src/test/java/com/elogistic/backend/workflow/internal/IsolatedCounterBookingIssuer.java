@@ -1,6 +1,12 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.CounterIntakeReview;
+import com.elogistic.backend.finance.api.CounterFeeReceipts;
+import com.elogistic.backend.orders.api.CounterBookingReads;
+import com.elogistic.backend.orders.api.CounterBookingReads.Booking;
+import com.elogistic.backend.orders.api.CounterBookingReads.Scope;
+import com.elogistic.backend.orders.api.CounterStationLabels;
+import com.elogistic.backend.pricing.api.CounterQuoteReads;
 import com.elogistic.backend.finance.api.CounterFreightPayments;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context;
@@ -78,6 +84,82 @@ public final class IsolatedCounterBookingIssuer {
             // V98 only stores revisions with both checks and returns the original verification time.
             return new CounterIntakeReview.Verification(payment, true, true, locked.verifiedAt());
         }, original);
+    }
+
+    /** Separate, finite test assignment. Neither a cash receipt nor a station grant enables printing alone. */
+    public static final class PrintDuty {
+        private final Scope scope;
+        private final Instant from, until;
+        private boolean withdrawn;
+
+        public PrintDuty(Scope scope, Instant from, Instant until) {
+            if (scope == null || !(scope.counter() instanceof Station) || from == null || until == null
+                    || !from.isBefore(until) || from.equals(Instant.MIN) || until.equals(Instant.MAX)) throw denied();
+            this.scope = scope;
+            this.from = from;
+            this.until = until;
+        }
+
+        public synchronized void withdraw() { withdrawn = true; }
+
+        private void require(Scope issued, Instant now) {
+            if (!Thread.holdsLock(this) || withdrawn || !scope.equals(issued)
+                    || now.isBefore(from) || !now.isBefore(until)) throw denied();
+        }
+    }
+
+    private Instant observed() {
+        return jdbc.queryForObject("SELECT clock_timestamp()", (rs,n) -> rs.getTimestamp(1).toInstant());
+    }
+
+    /** No HTTP or cache. The PDF is released only after Identity.execute returns from commit. */
+    public byte[] labels(String access, UUID request, Selection selected, UUID paymentKey, PrintDuty duty,
+                         CounterBookingReads bookings, CounterQuoteReads pricing, CounterFeeReceipts receipts,
+                         CounterStationLabels printer) {
+        if (duty == null) throw denied();
+        var documents = new CounterIntakeDocuments(bookings, pricing, receipts);
+        var scope = selected.scope();
+        synchronized (duty) {
+            return execute(access, request, selected, lock -> {
+                var holder = TransactionSynchronizationManager.getResource(jdbc.getDataSource());
+                duty.require(scope, observed());
+                var output = new TransactionSynchronization() {
+                    byte[] pdf;
+                    @Override public void beforeCommit(boolean readOnly) {
+                        if (readOnly || pdf == null || pdf.length == 0) throw denied();
+                        duty.require(scope, observed());
+                    }
+                    @Override public void afterCompletion(int status) {
+                        if (status != STATUS_COMMITTED && pdf != null) java.util.Arrays.fill(pdf, (byte)0);
+                    }
+                };
+                TransactionSynchronizationManager.registerSynchronization(output);
+                CounterIntakeDocuments.Admission admission = (resource, issued, key) -> {
+                    if (holder != resource || !scope.equals(issued) || !paymentKey.equals(key)) throw denied();
+                    inputs.verify(selected, lock.apply(resource));
+                    duty.require(scope, observed());
+                };
+                return documents.read(holder, admission, scope, paymentKey, observed(), verified -> {
+                    var checks = new CounterStationLabels.Access() {
+                        @Override public void requireBooking(Object resource, Scope issued) {
+                            admission.requireCurrent(resource, issued, paymentKey);
+                        }
+                        @Override public void requireLabel(Object resource, Booking booking) {
+                            requireBooking(resource, booking.scope());
+                            if (!verified.booking().equals(booking)) throw denied();
+                            var tx = scope.transaction();
+                            var receipt = receipts.byOriginalKey((physical,id,version,key) -> {
+                                if (!tx.id().equals(id) || version != tx.version()) throw denied();
+                                admission.requireCurrent(physical, scope, key);
+                            }, tx.id(), tx.version(), paymentKey);
+                            if (!verified.receipt().equals(receipt)) throw denied();
+                        }
+                    };
+                    output.pdf = printer.render(checks, verified.booking());
+                    return output.pdf;
+                });
+            });
+        }
     }
 
     private record Locked(Fingerprint input, Instant verifiedAt) {}

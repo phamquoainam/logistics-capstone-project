@@ -2,6 +2,9 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
 import com.elogistic.backend.orders.api.CounterBookingReads;
+import com.elogistic.backend.orders.api.CounterStationLabels;
+import com.elogistic.backend.orders.api.CounterStationIntake;
+import com.elogistic.backend.orders.internal.infrastructure.PilotLabelRenderer;
 import com.elogistic.backend.finance.api.CounterFeeReceipts;
 import com.elogistic.backend.finance.api.CounterFreightPayments;
 import com.elogistic.backend.finance.api.CounterObligations;
@@ -387,11 +390,41 @@ final class CounterBookingPostgresCases {
         assertEquals("COUNTER_FREIGHT_UNVERIFIED", assertThrows(SecurityException.class, () ->
                 session.execute(token,randomUUID(),ctx -> underpaid.collect(ctx,shortCash,orders,pricing,finance,
                         (access,issuedCash) -> fail("Underpayment reached Finance")))).getMessage());
+        var print = new IsolatedCounterBookingIssuer.PrintDuty(scope, duty.from(), duty.until());
+        var unauthorized = new IsolatedCounterBookingIssuer.PrintDuty(wrong.scope(), duty.from(), duty.until());
+        assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+                cash.originalKey(),unauthorized,orders,pricing,finance,orders));
+        var expired = new IsolatedCounterBookingIssuer.PrintDuty(scope,duty.from().minusSeconds(1),duty.from());
+        assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+                cash.originalKey(),expired,orders,pricing,finance,orders));
+        assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+                cash.originalKey(),print,orders,pricing,finance,orders));
         var payment = stationFlow.freight(selection,duty,cash);
         var paid = session.execute(token,randomUUID(),ctx -> payment.collect(ctx,cash,orders,pricing,finance,finance));
         assertEquals(booked.shipment(),paid.shipment());
         assertEquals(booked.quote(),paid.quote());
         assertEquals(booked.amountVnd(),paid.receivedVnd());
+        var pdf = stationFlow.labels(token,randomUUID(),selection,cash.originalKey(),print,orders,pricing,finance,orders);
+        try (var rendered=org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            assertEquals(2,rendered.getNumberOfPages());
+        } catch(java.io.IOException failure) { throw new AssertionError(failure); }
+        finally { java.util.Arrays.fill(pdf,(byte)0); }
+        var held = new java.util.concurrent.atomic.AtomicReference<byte[]>();
+        assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+                cash.originalKey(),print,orders,pricing,finance,(admission,booking) -> {
+                    var bytes=orders.render(admission,booking);
+                    held.set(bytes);
+                    TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override public int getOrder() { return 0; }
+                        @Override public void beforeCommit(boolean readOnly) { print.withdraw(); }
+                    });
+                    return bytes;
+                }));
+        assertNotNull(held.get());
+        assertTrue(held.get().length>0);
+        assertArrayEquals(new byte[held.get().length],held.get());
+        assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+                cash.originalKey(),print,orders,pricing,finance,orders));
         assertEquals(paid,session.execute(token,randomUUID(),ctx -> payment.recover(ctx,cash,orders,pricing,finance)));
         assertEquals("COUNTER_RECEIPT_REQUIRED", assertThrows(IllegalStateException.class, () ->
                 session.execute(token,randomUUID(),ctx -> payment.collect(ctx,cash,orders,pricing,finance,finance))).getMessage());
@@ -426,6 +459,91 @@ final class CounterBookingPostgresCases {
                 assertEquals("42501",assertInstanceOf(SQLException.class,failure.getMostSpecificCause()).getSQLState());
             }
         };
+    }
+
+    private void verifyLabels(JdbcCounterCash cash, CounterFeeReceipts.Access reader, CounterFeeReceipts.CommittedCash paid) {
+        var source=db.getDataSource();
+        var orders=new JdbcCounterBookingReads(source,"TEST",signer);
+        var scope=input(2).scope();
+        class Access implements CounterStationLabels.Access, CounterStationIntake.Accepted {
+            int checks;
+            boolean withdraw;
+            CounterStationIntake.Acceptance acceptance;
+            public CounterStationIntake.Acceptance requireAcceptance(Object resource,Booking booking) {
+                requireBooking(resource,booking.scope());
+                return acceptance;
+            }
+            public void requireIntake(Object resource,Booking booking) { requireLabel(resource,booking); }
+            public void requireBooking(Object resource,Scope selected) {
+                assertSame(TransactionSynchronizationManager.getResource(source),resource);
+                assertEquals(scope,selected);
+                signer.verify(input(2),lockCurrent(2));
+            }
+            public void requireLabel(Object resource,Booking booking) {
+                requireBooking(resource,booking.scope());
+                if (++checks==2 && withdraw) throw new SecurityException();
+                var receipt=cash.byOriginalKey(reader,counter,2,paid.originalKey());
+                assertEquals(paid,receipt);
+                assertEquals(booking.shipment(),receipt.shipment());
+                assertEquals(booking.quote(),receipt.quote());
+                assertEquals(booking.amountVnd(),receipt.receivedVnd());
+                assertEquals(station,receipt.station());
+            }
+        }
+        var access=new Access();
+        var booked=transaction.execute(s -> orders.confirmed(access,scope));
+        assertThrows(IllegalStateException.class,()->orders.render(access,booked));
+        for (var wrong:List.of(booked.parcels().reversed(),booked.parcels().subList(0,1))) {
+            var changed=new Booking(scope,booked.quote(),booked.shipment(),booked.amountVnd(),
+                    true,true,booked.bookedAt(),wrong);
+            assertThrows(IllegalStateException.class,()->transaction.execute(s->orders.render(access,changed)));
+        }
+        assertEquals(0,access.checks);
+        var late=new Access();
+        late.withdraw=true;
+        assertThrows(SecurityException.class,()->transaction.execute(s->orders.render(late,booked)));
+        assertEquals(2,late.checks);
+        var pdf=transaction.execute(s -> {
+            checkAtCommit(2);
+            return orders.render(access,booked);
+        });
+        assertEquals(2,access.checks);
+        try(var document=org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            assertEquals(2,document.getNumberOfPages());
+            var text=new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+            assertTrue(text.contains("GỬI TẠI QUẦY"));
+            assertFalse(text.contains("UNPAID"));
+            assertFalse(text.contains(paid.originalKey().toString()));
+            var renderer=new org.apache.pdfbox.rendering.PDFRenderer(document);
+            for(int page=0;page<2;page++) {
+                var bitmap=new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
+                        new com.google.zxing.client.j2se.BufferedImageLuminanceSource(renderer.renderImageWithDPI(page,300))));
+                var decoded=new com.google.zxing.MultiFormatReader().decode(bitmap,java.util.Map.of(
+                        com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,List.of(com.google.zxing.BarcodeFormat.CODE_128),
+                        com.google.zxing.DecodeHintType.TRY_HARDER,true));
+                assertEquals(booked.parcels().get(page).parcelId(),PilotLabelRenderer.parcelId(decoded.getText()));
+                assertEquals(booked.parcels().get(page),
+                        transaction.execute(s->orders.resolve(access,booked,decoded.getText())));
+            }
+        } catch(Exception failure) { throw new AssertionError("J3_LABEL_INVALID",failure); }
+        finally { java.util.Arrays.fill(pdf,(byte)0); }
+        var code=PilotLabelRenderer.barcode(booked.parcels().getFirst().parcelId());
+        for (String invalid:List.of(code+" ",PilotLabelRenderer.barcode(randomUUID())))
+            assertThrows(IllegalStateException.class,()->transaction.execute(s->orders.resolve(access,booked,invalid)));
+        var revoked=new Access();
+        revoked.withdraw=true;
+        assertThrows(SecurityException.class,()->transaction.execute(s->orders.resolve(revoked,booked,code)));
+        assertThrows(IllegalArgumentException.class,()->new CounterStationIntake.Acceptance(
+                randomUUID(),1,input(2).route().dropOffCode(),paid.committedAt()));
+        assertThrows(IllegalStateException.class,()->transaction.executeWithoutResult(s->orders.append(access,booked)));
+        access.acceptance=new CounterStationIntake.Acceptance(randomUUID(),0,"WRONG",paid.committedAt());
+        assertThrows(IllegalStateException.class,()->transaction.executeWithoutResult(s->orders.append(access,booked)));
+        // A callback alone is not a Station acceptance. The exact V48 parent must exist.
+        access.acceptance=new CounterStationIntake.Acceptance(randomUUID(),0,input(2).route().dropOffCode(),paid.committedAt());
+        denied("23503",()->transaction.executeWithoutResult(s->orders.append(access,booked)));
+        for(String table:List.of("pilot_tracking_event","pilot_parcel_event"))
+            assertEquals(0,db.queryForObject("SELECT count(*) FROM orders."+table+" WHERE shipment_id=?",
+                    Integer.class,booked.shipment()));
     }
 
     private void verifyCash(UUID obligation, UUID shipment, UUID quote) {
@@ -513,6 +631,7 @@ final class CounterBookingPostgresCases {
         assertEquals(shipment,paid.shipment());
         assertEquals(quote,paid.quote());
         assertEquals(paid,transaction.execute(s->cash.byOriginalKey(reader,counter,2,key)));
+        verifyLabels(cash,reader,paid);
         assertThrows(IllegalStateException.class,
                 ()->transaction.execute(s->cash.byOriginalKey(reader,counter,2,randomUUID())));
         assertThrows(SecurityException.class,()->transaction.execute(s->cash.byOriginalKey(
