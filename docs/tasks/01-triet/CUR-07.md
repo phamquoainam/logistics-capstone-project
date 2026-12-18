@@ -466,6 +466,24 @@ fixture và kiểm tra không còn container của lượt chạy. SHA-256 log �
 `1E30E0A3B637A8168C5B63F954D1AF44DA59C19054ABC8FF55251CD9C1FA238C`.
 
 [Hoàng đã kiểm sau khi trạm nhận trên lô Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829295443).
+### Trả về trạm trên Android
+
+18/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· Nền [55c9debed](https://github.com/phamquoainam/logistics-capstone-project/commit/55c9debed81ccab89f2c568e310b63abf83227e6).
+Mục **Trả về trạm** trong Nhiệm vụ chỉ có trên Android debug khi đặt
+`EXPO_PUBLIC_COURIER_HANDBACK=1`. Mặc định tắt. Chọn trạm gốc, đọc yêu cầu,
+kiểm từng mã kiện và phân công rồi xác nhận. Sau khi chuyển ứng dụng xuống
+nền, thao tác cũ không thể gửi lệnh. Nếu phản hồi đến muộn sau khi rời màn
+hình, chọn lại trạm để tra đúng biên nhận trong phiên. Mã của Courier không
+chứng minh Station đã nhận hàng.
+
+TypeScript và ESLint toàn Mobile đạt. Jest đạt 639/639 trong 23 bộ, gồm
+14 ca BC-077. SHA-256 Hermes debug
+`346C397381E23DC90C9A1A19DC9C22A722A355FF58FE1F36B44CCD8B89DC53A1`.
+Còn ghép host TEST, HTTPS và APK trên lô mới được phép. Cần đối chiếu
+người giữ từng kiện trước và sau biên nhận Station, thu hồi quyền, mất
+phản hồi và tra lại sau khi yêu cầu rời danh sách.
+
 ### Tra xác nhận bàn giao trong phiên Mobile
 
 18/12 · [API 807464d66](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7831783754)

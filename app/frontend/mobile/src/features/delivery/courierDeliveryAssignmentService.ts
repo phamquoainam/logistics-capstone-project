@@ -149,12 +149,12 @@ export class CourierDeliveryAssignmentService {
         if (!active()) throw conflict();
         // Authentication refresh may invoke this callback twice. Once sent,
         // only the same read-only lookup may run, even on the refreshed token.
-        const lookup = this.handbacks.has(slot);
+        const lookup = input === 'receipt' || this.handbacks.has(slot);
         this.handbacks.set(slot, original);
         return this.api.courierHandback!(token, original, lookup ? 'receipt' : 'confirm');
       }, () => [{ siteId, courierId }]);
       current();
-      this.handbacks.set(slot, result);
+      if (active()) this.handbacks.set(slot, result);
       return result;
     } finally {
       this.confirming.delete(slot);

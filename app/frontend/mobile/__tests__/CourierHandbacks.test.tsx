@@ -1,7 +1,15 @@
+import React from 'react';
+import { AppState } from 'react-native';
+import { HomeScreen } from '../src/features/tasks/HomeScreen';
+import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
+import { act, render, fireEvent } from '@testing-library/react-native';
+import { CourierHandbackPanel } from '../src/features/returns/CourierHandbackPanel';
 import { createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
 import { handbackPage } from '../src/features/returns/courierHandbacks';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-a000-000000000010' }));
 
 const id = (n: number) => '00000000-0000-4000-a000-' + String(n).padStart(12, '0');
 const site = id(1), courier = id(2), origin = 'https://127.0.0.1:17521';
@@ -35,7 +43,10 @@ function setup(refresh = false) {
       catch (error) { if (refresh) return call('new-token'); throw error; }
     },
   });
-  return { service, fetchImpl, change: (next: Partial<CourierAuthSnapshot>) => {
+  const manager = new CourierAuthSessionManager({ api, tokenStore: {
+    getRefreshToken: async () => null, setRefreshToken: async () => {}, clearRefreshToken: async () => {},
+  } });
+  return { service, fetchImpl, manager, subject: snapshot.subject, change: (next: Partial<CourierAuthSnapshot>) => {
     snapshot = { ...snapshot, ...next }; publish(snapshot);
   }, async select() {
     fetchImpl.mockResolvedValueOnce(response(list));
@@ -139,4 +150,87 @@ test('never interprets echoed key, Station receipt or cacheable response as conf
     await expect(service.confirmHandback(row, index ? 'receipt' : command, active)).rejects.toMatchObject({ status: 502 });
   }
   expect(service.unresolvedHandbacks(site)).toEqual([row]);
+});
+
+test('shows both parcels before confirmation and distinguishes Courier confirmation from Station receipt', async () => {
+  const { service, fetchImpl } = setup();
+  fetchImpl.mockResolvedValueOnce(response(list)).mockResolvedValueOnce(response(proof));
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  await fireEvent.press(view.getByText('Trạm · A'));
+  await fireEvent.press(view.getByText('2 kiện · ' + item.requestId));
+  for (const parcel of item.parcels) expect(view.getByText(parcel.parcelId)).toBeTruthy();
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  await fireEvent.press(view.getByText('Xác nhận đã bàn giao 2 kiện'));
+  expect(view.getByText('Mã xác nhận ' + proof.confirmationId)).toBeTruthy();
+  expect(view.getByText(/Trạm ghi nhận riêng/)).toBeTruthy();
+  expect(fetchImpl.mock.calls[1][0]).toBe(confirm);
+});
+
+test('unknown remains receipt-only across a reload, including an empty server list', async () => {
+  const { service, fetchImpl } = setup();
+  fetchImpl.mockResolvedValueOnce(response(list)).mockRejectedValueOnce(new Error('lost'))
+    .mockResolvedValueOnce(response({ items: [], nextAfter: null })).mockResolvedValueOnce(response(proof));
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  await fireEvent.press(view.getByText('Trạm · A'));
+  await fireEvent.press(view.getByText('2 kiện · ' + item.requestId));
+  await fireEvent.press(view.getByText('Xác nhận đã bàn giao 2 kiện'));
+  expect(view.getByText('Tra biên nhận')).toBeTruthy();
+  await fireEvent.press(view.getByText('Tải lại danh sách'));
+  expect(view.queryByText('Xác nhận đã bàn giao 2 kiện')).toBeNull();
+  await fireEvent.press(view.getByText('Tra biên nhận · ' + item.requestId));
+  expect(view.getByText('Mã xác nhận ' + proof.confirmationId)).toBeTruthy();
+  expect(fetchImpl.mock.calls.map(c => c[0])).toEqual([root + '/pending', confirm, root + '/pending', confirm + '/receipt']);
+});
+
+test('denial hides the request and prevents the review action', async () => {
+  const { service, fetchImpl } = setup();
+  fetchImpl.mockResolvedValueOnce(response(list)).mockResolvedValueOnce(response({}, 403));
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  await fireEvent.press(view.getByText('Trạm · A'));
+  await fireEvent.press(view.getByText('2 kiện · ' + item.requestId));
+  await fireEvent.press(view.getByText('Xác nhận đã bàn giao 2 kiện'));
+  expect(view.getByText(/không còn quyền/)).toBeTruthy();
+  expect(view.queryByText(item.parcels[0].parcelId)).toBeNull();
+  expect(view.queryByText('Tra biên nhận')).toBeNull();
+});
+
+test('a late response after leaving the view can still be reconciled without another write', async () => {
+  const { service, fetchImpl, select } = setup();
+  const row = await select();
+  let visible = true;
+  fetchImpl.mockImplementationOnce(async () => { visible = false; return response(proof); });
+  await service.confirmHandback(row, command, () => visible);
+  expect(service.unresolvedHandbacks(site)).toEqual([row]);
+  fetchImpl.mockResolvedValueOnce(response(proof));
+  await expect(service.confirmHandback(row, 'receipt', active)).resolves.toEqual(proof);
+  expect(fetchImpl.mock.calls[2][0]).toBe(confirm + '/receipt');
+});
+
+test('Home opens the dedicated return tab and retirement removes the visible parcel set', async () => {
+  const { service, fetchImpl, change, manager, subject } = setup();
+  fetchImpl.mockResolvedValueOnce(response({ items: [], nextAfter: null })).mockResolvedValueOnce(response(list));
+  const view = await render(<HomeScreen subject={subject} sites={[station]} sessionManager={manager} deliveryAssignments={service} />);
+  await fireEvent.press(view.getByRole('tab', { name: 'Trả về trạm' }));
+  await fireEvent.press(view.getByText('Trạm · A'));
+  await fireEvent.press(view.getByText('2 kiện · ' + item.requestId));
+  expect(view.getByText(item.parcels[0].parcelId)).toBeTruthy();
+  await act(() => change({ sites: [] }));
+  expect(view.queryByText(item.parcels[0].parcelId)).toBeNull();
+  expect(view.queryByText('Xác nhận đã bàn giao 2 kiện')).toBeNull();
+});
+
+test('unconfirmed draft is retired on background and cannot be submitted on resume', async () => {
+  const { service, fetchImpl } = setup();
+  fetchImpl.mockResolvedValueOnce(response(list));
+  const events = jest.mocked(AppState.addEventListener);
+  events.mockClear();
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  await fireEvent.press(view.getByText('Trạm · A'));
+  await fireEvent.press(view.getByText('2 kiện · ' + item.requestId));
+  const lifecycle = events.mock.calls.find(([event]) => event === 'change')![1];
+  const press = view.getByRole('button', { name: 'Xác nhận đã bàn giao 2 kiện' }).props.onClick;
+  await act(() => { lifecycle('background'); lifecycle('active'); press(); });
+  expect(view.queryByText('Xác nhận đã bàn giao 2 kiện')).toBeNull();
+  expect(view.queryByText(item.parcels[0].parcelId)).toBeNull();
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
