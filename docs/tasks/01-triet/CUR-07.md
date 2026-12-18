@@ -466,6 +466,19 @@ fixture và kiểm tra không còn container của lượt chạy. SHA-256 log �
 `1E30E0A3B637A8168C5B63F954D1AF44DA59C19054ABC8FF55251CD9C1FA238C`.
 
 [Hoàng đã kiểm sau khi trạm nhận trên lô Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7829295443).
+### Tra xác nhận bàn giao trong phiên Mobile
+
+18/12 · [API 807464d66](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7831783754)
+· PR144. Mobile chỉ chấp nhận dòng do máy chủ trả về cho trạm và phiên
+hiện tại. Giữ nguyên thứ tự kiện và phiên bản từng phân công. Khi mất
+phản hồi, giữ lệnh trong bộ nhớ của phiên để tra kể cả khi dòng đã rời
+danh sách chờ. Đổi token chỉ gọi đường tra biên nhận. Đổi tài khoản hoặc
+mất trạm hủy quyền dùng lựa chọn cũ. Không lưu xuống máy.
+
+TypeScript, ESLint và 633/633 Jest đạt, gồm tám ca Mobile mới. Còn ghép
+màn hình, đăng ký nguồn trong host TEST và kiểm bằng APK với biên nhận
+Station trên cùng lô. Chưa bật cấu hình hoặc cấp quyền.
+
 ### Bàn giao về trạm trên lô Business
 
 18/12 · [Kết quả 78a](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7830507916)

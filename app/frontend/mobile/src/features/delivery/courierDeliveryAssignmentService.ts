@@ -3,6 +3,8 @@ import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/cou
 import type { CourierDeliveryLoad, CourierDeliveryPage } from './courierDeliveryAssignments';
 import { matchesCodDetail, originalCodRequest, parseCourierCodDetail, type CourierCodLookup } from './courierCodCollection';
 import type { FailureObservation } from './courierFailureObservation';
+import { handbackEnvelope, type HandbackCommand, type HandbackConfirmation,
+  type HandbackSelection } from '../returns/courierHandbacks';
 import { failureEnvelope, type FailureCommand, type FailureResult } from './courierFailureReport';
 import type { SelectionQuery } from './courierRemittanceSelection';
 import type { CodPartition, CodReceiptStore } from './courierCodReceiptStore';
@@ -39,6 +41,7 @@ export class CourierDeliveryAssignmentService {
       this.currentScope = next;
       this.generation++;
       this.failures.clear();
+      this.handbacks.clear();
       for (const retire of this.scopeListeners) retire();
     });
   }
@@ -50,7 +53,7 @@ export class CourierDeliveryAssignmentService {
     this.scopeListeners.add(retire);
     return () => { this.scopeListeners.delete(retire); };
   }
-  dispose(): void { this.failures.clear(); this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
+  dispose(): void { this.failures.clear(); this.handbacks.clear(); this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
   private async read<T>(request: (token: string) => Promise<T>, owners: (value: T) => { courierId: string; siteId: string }[]): Promise<T> {
     this.watch();
     const initial = this.session.getSnapshot();
@@ -79,6 +82,85 @@ export class CourierDeliveryAssignmentService {
     }
     return value;
   }
+  // Only live rows issued to this authenticated session can initiate a confirmation.
+  private readonly offered = new WeakMap<HandbackSelection, number>();
+  private readonly handbacks = new Map<string, HandbackCommand | HandbackConfirmation>();
+  private readonly confirming = new Set<string>();
+
+  get routesHandbacks() { return !!this.api.pendingHandbacks && !!this.api.courierHandback; }
+
+  private handbackScope(siteId: string) {
+    this.watch();
+    const generation = this.generation;
+    const snapshot = this.session.getSnapshot();
+    const station = snapshot.sites.find(s => s.id === siteId && s.type === 'STATION');
+    const courierId = snapshot.accountId;
+    const origin = this.api.origin;
+    const denied = () => new CourierApiError({ status: 403, code: 'HANDBACK_CONTEXT_CHANGED' });
+    if (!this.routesHandbacks || !station || !courierId || !origin || snapshot.status !== 'AUTHENTICATED'
+      || snapshot.subject?.accountId !== courierId) throw denied();
+    const initial = scope(snapshot);
+    const current = () => {
+      if (generation !== this.generation || this.api.origin !== origin || initial !== scope(this.session.getSnapshot()))
+        throw denied();
+    };
+    return { origin, station, courierId, current, generation };
+  }
+
+  async pendingHandbacks(siteId: string, after: string | null = null) {
+    const { station, courierId, current, generation } = this.handbackScope(siteId);
+    const page = await this.read(token => {
+      current();
+      return this.api.pendingHandbacks!(token, station, after);
+    }, () => [{ siteId, courierId }]);
+    current();
+    for (const item of page.items) this.offered.set(item, generation);
+    return page;
+  }
+
+  unresolvedHandbacks(siteId: string) {
+    const { courierId, origin } = this.handbackScope(siteId);
+    return [...this.handbacks.values()].flatMap(value => 'selection' in value && value.courierId === courierId
+      && value.origin === origin && value.selection.stationId === siteId ? [value.selection] : []);
+  }
+
+  async confirmHandback(selection: HandbackSelection, input: { confirmed: true; key: string } | 'receipt',
+    active: () => boolean) {
+    const { requestId, stationId: siteId } = selection;
+    const { current, station, courierId, origin, generation } = this.handbackScope(siteId);
+    const slot = [origin, courierId, siteId, requestId].join('|');
+    const saved = this.handbacks.get(slot);
+    const conflict = () => new CourierApiError({ status: 409, code: 'HANDBACK_RECEIPT_REQUIRED' });
+    if (this.confirming.has(slot) || this.offered.get(selection) !== generation || selection.stationVersion !== station.version)
+      throw conflict();
+    let original: HandbackCommand;
+    if (input === 'receipt') {
+      if (!saved || !('selection' in saved) || saved.selection !== selection) throw conflict();
+      original = saved;
+    } else {
+      if (saved) throw conflict();
+      original = Object.freeze({ origin, courierId, selection, key: input.key, confirmed: input.confirmed });
+    }
+    handbackEnvelope(original);
+    this.confirming.add(slot);
+    try {
+      const result = await this.read(token => {
+        current();
+        if (!active()) throw conflict();
+        // Authentication refresh may invoke this callback twice. Once sent,
+        // only the same read-only lookup may run, even on the refreshed token.
+        const lookup = this.handbacks.has(slot);
+        this.handbacks.set(slot, original);
+        return this.api.courierHandback!(token, original, lookup ? 'receipt' : 'confirm');
+      }, () => [{ siteId, courierId }]);
+      current();
+      this.handbacks.set(slot, result);
+      return result;
+    } finally {
+      this.confirming.delete(slot);
+    }
+  }
+
   private readonly submittedShipments = new Set<string>();
 
   private codGuard(courierId: string, siteId: string) {

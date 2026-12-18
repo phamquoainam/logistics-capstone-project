@@ -1,6 +1,8 @@
 import { courierOrigin } from './courierOrigin';
 import { selectionRequest, type RemittancePage, type SelectionQuery } from '../../features/delivery/courierRemittanceSelection';
 import { lookupRemittanceReceipt, type ReceiptLookup } from '../../features/delivery/courierRemittanceHistory';
+import { handbackPage, handbackEnvelope, handbackConfirmation, type HandbackPage,
+  type HandbackCommand, type HandbackConfirmation } from '../../features/returns/courierHandbacks';
 import { failureEnvelope, failureResult, type FailureCommand, type FailureResult } from '../../features/delivery/courierFailureReport';
 import { codWireBinding, parseOriginalCodReceipt, originalCodRequest, parseCourierCodDetail, type parseCourierCodReceipt, type CourierCodLookup } from '../../features/delivery/courierCodCollection';
 import type { CodOriginal } from '../../features/delivery/courierCodReceiptStore';
@@ -294,6 +296,8 @@ export interface CourierNativeApiClient {
     Promise<ReturnType<typeof parseOriginalCodReceipt>>;
   remittanceSelection?(token: string, stationId: string, query: SelectionQuery): Promise<RemittancePage>;
   recoverRemittanceReceipt?(token: string, lookup: ReceiptLookup): ReturnType<typeof lookupRemittanceReceipt>;
+  pendingHandbacks?(token: string, station: CourierSite, after: string | null): Promise<HandbackPage>;
+  courierHandback?(token: string, original: HandbackCommand, action: 'confirm' | 'receipt'): Promise<HandbackConfirmation>;
   courierFailure?(token: string, original: FailureCommand, action: 'report' | 'receipt'): Promise<FailureResult>;
   getCourierCollectionMode?(accessToken: string, selected: CourierCompletionReference): Promise<'COD' | 'NON_COD'>;
   getCourierCodDetail?(accessToken: string, query: CourierCodQuery, actor: string, station: string):
@@ -443,6 +447,7 @@ export function createCourierNativeApiClient(config: {
   handoverRoutingV2?: boolean;
   transportRoutingV2?: boolean;
   collectionRouting?: boolean;
+  handbackRouting?: boolean;
   failureRouting?: boolean;
   remittanceHistory?: boolean;
   remittanceSelection?: boolean;
@@ -770,6 +775,31 @@ export function createCourierNativeApiClient(config: {
         }, 'remittance-receipt');
         return body;
       });
+    } : undefined,
+    pendingHandbacks: config.handbackRouting === true ? async (token, station, after) => {
+      if (!deliveryUuid(station.id) || station.type !== 'STATION' || !Number.isSafeInteger(station.version)
+        || station.version < 1 || (after !== null && !deliveryUuid(after)))
+        throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const { body } = await protectedResponse(`${baseUrl}/api/v1/courier/sites/${station.id}/handbacks/pending`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json',
+          'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ after }),
+      });
+      try { return handbackPage(body, station.id, station.version, after); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    } : undefined,
+    courierHandback: config.handbackRouting === true ? async (token, original, action) => {
+      if (original.origin !== baseUrl || (action !== 'confirm' && action !== 'receipt'))
+        throw new CourierApiError({ status: 403, code: 'HANDBACK_CONTEXT_CHANGED' });
+      let wire: ReturnType<typeof handbackEnvelope>;
+      try { wire = handbackEnvelope(original); }
+      catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+      const url = baseUrl + wire.path + (action === 'receipt' ? '/receipt' : '');
+      const { body } = await protectedResponse(url, {
+        method: 'POST', headers: { ...wire.headers, Authorization: `Bearer ${token}`, Accept: 'application/json',
+          'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: wire.body,
+      });
+      try { return handbackConfirmation(body, original); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     } : undefined,
     courierFailure: config.failureRouting === true && config.collectionRouting === true ? async (token, original, action) => {
       if (original.origin !== baseUrl || (action !== 'report' && action !== 'receipt'))

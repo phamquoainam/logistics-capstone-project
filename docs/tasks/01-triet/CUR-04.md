@@ -939,6 +939,21 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.35. FIN-02 trên APK và lô Business
+
+18/12 · [Lượt 83 và thời điểm trả thiết bị](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7832549876)
+· Bản TEST `719e856f`, Android debug x86_64 SHA-256
+`b7f9315b65e56bcc88d36c2e210563c43ec48e58572b9bd2b46eff3515c1560b`.
+Java 148/148. Edge mở bước xác nhận của cả hai đơn, Intake đủ hai kiện,
+Assignment và Release cùng lô. Cài APK khớp từng byte, ba lần kiểm màn
+đăng nhập đạt. JAR kiểm trước hai kiện và số tiền qua HTTPS trả 200.
+Các mã này do bước kiểm trước trên máy chủ ghi lại.
+
+Runner dừng `COD_DEVICE_PROGRESS_INVALID` tại vòng chờ POD. Chưa chứng minh
+đủ hai ảnh, chưa tới lệnh thu tiền hoặc nộp quỹ. Đã thu hồi 34/34 quyền
+thử, giữ 43/43 volume và đóng thiết bị, ADB, Metro, AV, host. Lượt đã hết.
+Cần xác định bước dừng trên Mobile và kiểm lại bằng lượt mới được phép.
+
 ### 7.34. Theo dõi đơn đối chứng FIN-02
 
 18/12 · [Lượt 81](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7830733641)
