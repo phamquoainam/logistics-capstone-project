@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
@@ -168,6 +168,34 @@ describe('own Courier assignment source', () => {
     expect(await screen.findByText(full.labels[0].barcode)).toBeOnTheScreen();
     expect(api.getCourierDeliveryLoad).toHaveBeenCalledTimes(2);
     service.dispose();
+  });
+
+  it.each(['station', 'account', 'security'])('retires visible labels across a transient %s change', async change => {
+    const full = load();
+    const api = { getCourierDeliveryAssignments: jest.fn(async () => ({ items: [summary()], nextAfter: null })),
+      getCourierDeliveryLoad: jest.fn(async () => full) } as unknown as CourierNativeApiClient;
+    const manager = session(), original = manager.getSnapshot();
+    const service = new CourierDeliveryAssignmentService(api, manager);
+    const screen = await render(<CourierDeliveryAssignmentsPanel service={service} accountId={ACCOUNT}
+      securityVersion={1} sites={original.sites} refreshSequence={0} />);
+    await fireEvent.press(await screen.findByTestId('delivery-assignment-' + ID));
+    const barcode = full.labels[0].barcode;
+    await screen.findByText(barcode);
+    await act(() => manager.set({ ...original, notice: 'same scope' }));
+    expect(screen.getByText(barcode)).toBeOnTheScreen();
+    await act(() => {
+      manager.set(change === 'station' ? { ...original, sites: [] } : { ...original,
+        subject: { ...original.subject!, ...(change === 'account' ? { accountId: SITE } : { securityVersion: 2 }) } });
+      manager.set(original);
+    });
+    expect(screen.queryByText(barcode)).toBeNull();
+    expect(screen.queryByTestId('delivery-assignment-' + ID)).toBeNull();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByText('Tải lại nhiệm vụ giao hàng'));
+    expect(await screen.findByTestId('delivery-assignment-' + ID)).toBeOnTheScreen();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(2);
+    expect(api.getCourierDeliveryLoad).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(barcode)).toBeNull();
   });
 
   it('opens the complete load and progressively renders all 201 immutable labels', async () => {

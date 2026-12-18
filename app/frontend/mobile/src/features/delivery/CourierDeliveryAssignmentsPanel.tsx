@@ -35,12 +35,30 @@ interface Props {
 
 /** Expand current assignment details in Home; this is not a release/scan action. */
 export function CourierDeliveryAssignmentsPanel({ service, releaseService, completionService, accountId, securityVersion, sites, refreshSequence, revealPod }: Props) {
-  const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.version]).sort()]);
-  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} accountId={accountId} service={service} releaseService={releaseService} completionService={completionService} sites={sites} revealPod={revealPod} />;
+  const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.type, site.version]).sort()]);
+  return <DeliveryScope key={JSON.stringify([scopeKey, refreshSequence])} accountId={accountId} service={service}
+    releaseService={releaseService} completionService={completionService} sites={sites} revealPod={revealPod} />;
 }
 
-/** A changed account/security/Site context remounts before old records can render. */
-function AssignmentPanel({ accountId, service, releaseService, completionService, sites, revealPod }: Pick<Props, 'accountId' | 'service' | 'releaseService' | 'completionService' | 'sites' | 'revealPod'>) {
+type ScopeProps = Omit<Props, 'securityVersion' | 'refreshSequence'>;
+
+function DeliveryScope(props: ScopeProps) {
+  const { service } = props;
+  const [interrupted, setInterrupted] = useState(false);
+  useEffect(() => service?.onDeliveryScopeChange(() => setInterrupted(true)), [service]);
+  // Retire the entire selection, including cached labels, camera and receipt
+  // controls. Reload starts with a new list and never resumes a command.
+  if (interrupted) return <View style={styles.section}>
+    <Text style={styles.title} accessibilityRole="header">Nhiệm vụ giao hàng</Text>
+    <Text style={styles.error} accessibilityRole="alert">Quyền truy cập đã thay đổi. Hãy tải lại để kiểm tra nhiệm vụ và biên nhận.</Text>
+    <Pressable accessibilityRole="button" style={styles.button} onPress={() => setInterrupted(false)}>
+      <Text style={styles.buttonText}>Tải lại nhiệm vụ giao hàng</Text>
+    </Pressable>
+  </View>;
+  return <AssignmentPanel {...props} />;
+}
+
+function AssignmentPanel({ accountId, service, releaseService, completionService, sites, revealPod }: ScopeProps) {
   const [rows, setRows] = useState<CourierDeliverySummary[]>([]);
   const rowsRef = useRef<CourierDeliverySummary[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);

@@ -16,14 +16,15 @@ type CodReceiptBatch = {
 };
 
 function scope(snapshot: CourierAuthSnapshot): string {
-  return JSON.stringify([snapshot.status, snapshot.accountId, snapshot.subject?.securityVersion,
-    snapshot.sites.map(site => [site.id, site.version]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
+  return JSON.stringify([snapshot.status, snapshot.accountId, snapshot.subject?.accountId, snapshot.subject?.securityVersion,
+    snapshot.sites.map(site => [site.id, site.type, site.version]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
 }
 
 /** Original native session only. Late results cannot restore a prior account/scope. */
 export class CourierDeliveryAssignmentService {
   private generation = 0;
   private currentScope: string;
+  private readonly scopeListeners = new Set<() => void>();
   private unsubscribe?: () => void;
   constructor(private readonly api: CourierNativeApiClient, private readonly session: Session,
     private readonly codStore?: CodReceiptStore) {
@@ -34,8 +35,20 @@ export class CourierDeliveryAssignmentService {
     this.currentScope = scope(this.session.getSnapshot());
     this.unsubscribe = this.session.subscribe(snapshot => {
       const next = scope(snapshot);
-      if (next !== this.currentScope) { this.currentScope = next; this.generation++; this.failures.clear(); }
+      if (next === this.currentScope) return;
+      this.currentScope = next;
+      this.generation++;
+      this.failures.clear();
+      for (const retire of this.scopeListeners) retire();
     });
+  }
+
+  // React can batch a loss and restoration of authority into identical props.
+  // Observe the same transitions that invalidate in-flight reads.
+  onDeliveryScopeChange(retire: () => void) {
+    this.watch();
+    this.scopeListeners.add(retire);
+    return () => { this.scopeListeners.delete(retire); };
   }
   dispose(): void { this.failures.clear(); this.generation++; this.unsubscribe?.(); this.unsubscribe = undefined; }
   private async read<T>(request: (token: string) => Promise<T>, owners: (value: T) => { courierId: string; siteId: string }[]): Promise<T> {

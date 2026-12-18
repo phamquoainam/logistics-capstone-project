@@ -1224,6 +1224,40 @@ describe('online collection with device-bound receipt recovery', () => {
     expect(ui.queryByText(/biên nhận thu hộ/)).toBeNull();
   });
 
+  it.each(['ready', 'checking', 'matched'])('retires COD recovery on a transient Station loss while %s', async phase => {
+    const { service, lookup, fetchImpl, snapshot, publish, response } = mobileCod(courierCodJournal);
+    jest.spyOn(service, 'list').mockResolvedValue({ items: [], nextAfter: null });
+    await courierCodJournal.reserve(owner, lookup.original.request);
+    const sites = snapshot.sites;
+    const ui = await render(<CourierDeliveryAssignmentsPanel accountId={courierId} securityVersion={1}
+      sites={sites} service={service} refreshSequence={0} />);
+    const action = { name: 'Đối chiếu biên nhận tại Destination' };
+    const button = await ui.findByRole('button', action);
+    const retired = button.props.onClick;
+    let finish!: (receipt: Response) => void;
+    const late = new Promise<Response>(resolve => { finish = resolve; });
+    if (phase === 'checking') fetchImpl.mockImplementationOnce(() => late);
+    if (phase !== 'ready') {
+      await fireEvent.press(button);
+      await ui.findByText(phase === 'matched' ? /Đã khớp 1 biên nhận/ : /Đang đối chiếu biên nhận/);
+    }
+    await act(() => {
+      snapshot.sites = [];
+      publish();
+      snapshot.sites = sites;
+      publish();
+    });
+    expect(ui.queryByText(/Thu hộ · Destination/)).toBeNull();
+    expect(ui.queryByRole('button', action)).toBeNull();
+    await act(async () => { finish(response()); await late; retired(); });
+    expect(ui.queryByText(/Đã khớp 1 biên nhận/)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(phase === 'ready' ? 0 : 1);
+    expect(await courierCodJournal.pending(owner)).toHaveLength(phase === 'matched' ? 0 : 1);
+    await fireEvent.press(ui.getByText('Tải lại nhiệm vụ giao hàng'));
+    if (phase !== 'matched') expect(await ui.findByRole('button', action)).toBeOnTheScreen();
+    expect(fetchImpl).toHaveBeenCalledTimes(phase === 'ready' ? 0 : 1);
+  });
+
   async function pendingStation(two = false) {
     const listeners = jest.mocked(AppState.addEventListener);
     listeners.mockClear();

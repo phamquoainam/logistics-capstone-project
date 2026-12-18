@@ -881,6 +881,33 @@ hai lần kiểm trước commit. Số đếm này chưa xác định nguyên nh
 của timeout hoặc thời gian đáp ứng PostgreSQL. Còn kiểm lại trên PostgreSQL,
 Android, POD, thu hộ, biên nhận gốc và đối chiếu cùng lô với Nam và Hoàng.
 
+### 7.30. Đổi quyền trong khi xem kiện hoặc tra thu hộ
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· LOCAL/TEST SOURCE_READY · Hồi quy CUR-04 và FIN-02. Trên `eec837252`,
+khi quyền bị thu hồi rồi khôi phục trước lần hiển thị tiếp theo, màn hình
+vẫn có thể hiện mã kiện hoặc trạng thái tra biên nhận cũ. Sáu ca tái hiện
+với trạm, định danh Courier, phiên bản bảo mật và ba trạng thái tra thu hộ
+gồm chờ tra, đang tra và đã khớp.
+
+Ứng dụng theo dõi từng thay đổi quyền trong phiên. Khi mất phạm vi,
+đóng chi tiết kiện và phần đối chiếu. Bấm **Tải lại nhiệm vụ giao hàng**
+để đọc lại danh sách từ đầu. Không tự mở lại kiện hay gửi lệnh. Phản hồi
+đến muộn không được khôi phục giao diện cũ hoặc xóa lệnh chưa xác minh.
+
+- TypeScript, ESLint và Jest 603/603 qua trên 22 bộ. Git blob của
+  `courierDeliveryAssignmentService.ts` là `d78043a54ce279d9114841a99b699ff77299e150`.
+- SHA-256 log Jest `A39A5A0945541F48626D6B45EA726569BCE28BD01D91D6F7D51A48BB833F731B`.
+- Bytecode Hermes Android debug có SHA-256 `7C13A82CEE6265E1C872553ADB773FA22E425811D0A106A9C8BFA856CB3AED29`.
+  Biên dịch thành công, cùng 64 cảnh báo như bản trước.
+- Ghép thử năm tệp Mobile trên nền FIN-02 cục bộ `81f3440a`. Nền này chưa
+  có tính năng báo giao thất bại nên chỉ ghép phần theo dõi quyền và kiểm
+  thử tương ứng. TypeScript, ESLint và Jest 504/504 qua trên 20 bộ.
+  SHA-256 log `EA647E6E0743158A0712F37E9CD480F35B3F58956F384C240FF088C24A3E0E43`.
+
+HTTP và thay đổi phiên trong các ca này được mô phỏng. APK đã chuẩn bị cho
+lượt 68 giữ nguyên. Còn kiểm trên Android qua HTTPS với quyền trạm thực.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
