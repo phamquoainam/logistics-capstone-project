@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
+import com.elogistic.backend.dispatch.api.StationHandbackReads;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Target;
@@ -27,6 +28,12 @@ public final class JdbcStationHandbackRecovery {
     }
 
     /** A read-only acknowledgement. Never use it as Courier proof or as input for a new confirmation. */
+    /** Isolated return review. Requires its own explicit gate and the current OPS actor. */
+    public static StationHandbackReads currentReturns(DataSource source, BooleanSupplier enabled,
+                                                       OpsAccess actor, UUID station) {
+        return new JdbcStationHandbackJournal(source, enabled).currentReturns(actor, station);
+    }
+
     public record Acknowledged(UUID id, UUID movementId, Instant confirmedAt, int count) {
         @Override public String toString() { return "StationHandbackAcknowledged[redacted]"; }
     }

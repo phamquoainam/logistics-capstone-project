@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
+import com.elogistic.backend.dispatch.api.StationHandbackReads;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Archived;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.History;
@@ -195,6 +196,92 @@ final class JdbcStationHandbackJournal {
             holder.setRollbackOnly();
             throw failure;
         }
+    }
+
+    /** Scope the reader to the live OPS invocation. Its proof cannot outlive the callback. */
+    StationHandbackReads currentReturns(OpsAccess actor, UUID station) {
+        Objects.requireNonNull(actor);
+        Objects.requireNonNull(station);
+        return new StationHandbackReads() {
+            @Override public <T> T withCurrent(Access access, Selection selected, Function<Proof,T> work) {
+                if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+                    throw unavailable();
+                try {
+                    var tx = new Physical(holder, holder.getConnection(), Thread.currentThread());
+                    verify(tx);
+                    actor.requireCurrent(holder);
+                    access.requireCurrent(holder, selected);
+                    var request = new Request(tx, actor.accountId(), actor.sessionId(), actor.securityVersion(),
+                            actor.requestId(), station, "T14_CURRENT", returnInput(selected));
+                    var snapshot = read(request);
+                    var rows = returnReceipts(snapshot, selected, station);
+                    final class Current implements Proof {
+                        boolean live = true;
+                        boolean checked;
+                        @Override public List<StationHandbackReads.Received> requireCurrent(Object resource, Selection input) {
+                            if (!live || tx.thread() != Thread.currentThread()) throw unavailable();
+                            try {
+                                verify(tx);
+                                if (resource != holder || !selected.equals(input)) throw unavailable();
+                                actor.requireCurrent(holder);
+                                access.requireCurrent(holder, selected);
+                                if (!request.clerk().equals(actor.accountId()) || !request.session().equals(actor.sessionId())
+                                        || request.version() != actor.securityVersion() || !request.correlation().equals(actor.requestId())
+                                        || !snapshot.equals(read(request))) throw unavailable();
+                                checked = true;
+                                return rows;
+                            } catch (RuntimeException | Error failure) {
+                                holder.setRollbackOnly();
+                                throw failure;
+                            }
+                        }
+                    }
+                    var proof = new Current();
+                    try {
+                        var result = work.apply(proof);
+                        if (!proof.checked) throw unavailable();
+                        proof.requireCurrent(holder, selected);
+                        retain(request, snapshot);
+                        return result;
+                    } finally { proof.live = false; }
+                } catch (RuntimeException | Error failure) {
+                    holder.setRollbackOnly();
+                    throw failure;
+                }
+            }
+        };
+    }
+
+    // UUID.compareTo uses signed longs. PostgreSQL locks UUIDs in unsigned byte order.
+    static String returnInput(StationHandbackReads.Selection selected) {
+        var parcels = selected.parcels().stream()
+                .sorted(java.util.Comparator.comparing(item -> item.parcelId().toString()))
+                .map(item -> Map.of("parcelId",item.parcelId(),"designationId",item.designation().id(),
+                        "designationVersion",item.designation().version())).toList();
+        return JSON.writeValueAsString(Map.of("actionId",selected.action().id(),"revision",selected.action().version(),
+                "shipmentId",selected.shipmentId(),"expected",parcels));
+    }
+
+    private static List<StationHandbackReads.Received> returnReceipts(JsonNode snapshot,
+            StationHandbackReads.Selection selected, UUID station) {
+        if (!snapshot.isArray() || snapshot.size() != selected.parcels().size()) throw unavailable();
+        var byId = new HashMap<UUID,StationHandbackReads.Received>();
+        for (var row : snapshot) {
+            exact(row, "shipmentId","parcelId","designationId","designationVersion","receiptId",
+                    "stationId","stationVersion","movementId","custodyVersion","confirmedAt");
+            var parcel = uuid(row,"parcelId");
+            var receipt = new StationHandbackReads.Received(new Binding(parcel,uuid(row,"shipmentId")),
+                    new Revision(uuid(row,"designationId"),version(row.get("designationVersion"))),
+                    uuid(row,"receiptId"),new Revision(uuid(row,"stationId"),version(row.get("stationVersion"))),
+                    uuid(row,"movementId"),version(row.get("custodyVersion")),Instant.parse(row.get("confirmedAt").asString()));
+            if (!station.equals(receipt.station().id()) || !selected.shipmentId().equals(receipt.parcel().shipmentId())
+                    || byId.putIfAbsent(parcel,receipt) != null) throw unavailable();
+        }
+        return selected.parcels().stream().map(expected -> {
+            var row = byId.get(expected.parcelId());
+            if (row == null || !expected.designation().equals(row.designation())) throw unavailable();
+            return row;
+        }).toList();
     }
 
     private record Request(Physical tx, UUID clerk, UUID session, long version, UUID correlation, UUID site,
