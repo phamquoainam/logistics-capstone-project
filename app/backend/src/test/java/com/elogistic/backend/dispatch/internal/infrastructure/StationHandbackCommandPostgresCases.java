@@ -160,6 +160,14 @@ public final class StationHandbackCommandPostgresCases {
                     return receipt;
                 });
             }
+            Receipt confirmPending(UUID key, UUID shipment, List<UUID> scanIds, boolean consent, boolean withdraw) {
+                return (Receipt) calls.execute((tx, actor, scope) -> {
+                    var receipt = service.confirmPending(tx, actor, scope, target.station(), target.stationVersion(),
+                            target.confirmationId(), shipment, key, scanIds, consent, assignments, releases);
+                    if (withdraw) enabled.set(false);
+                    return receipt;
+                });
+            }
             void courierStillHoldsBoth() {
                 assertEquals(2, jdbc.queryForObject("""
                         SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?
@@ -343,7 +351,19 @@ public final class StationHandbackCommandPostgresCases {
         assertTrue(failure.getMostSpecificCause().getMessage().contains("HANDBACK_COMMITTED_RECEIPT_REQUIRED"));
         steps.courierStillHoldsBoth();
         steps.pending(1);
-        var receipt = steps.confirm(key, scans, true, false);
+        assertThrows(IllegalStateException.class, () -> steps.confirmPending(key, shipment, ids, false, false));
+        assertThrows(IllegalStateException.class, () -> steps.confirmPending(key, UUID.randomUUID(), ids, true, false));
+        assertThrows(IllegalStateException.class, () -> steps.confirmPending(key, shipment, List.of(first.id()), true, false));
+        assertThrows(IllegalStateException.class, () -> steps.confirmPending(key, shipment,
+                List.of(first.id(), first.id()), true, false));
+        assertThrows(IllegalStateException.class, () -> steps.confirmPending(key, shipment,
+                List.of(first.id(), UUID.randomUUID()), true, false));
+        assertThrows(IllegalStateException.class, () -> steps.confirmPending(key, shipment, ids, true, true));
+        assertFalse(enabled.get());
+        enabled.set(true);
+        steps.courierStillHoldsBoth();
+        steps.pending(1);
+        var receipt = steps.confirmPending(key, shipment, ids.reversed(), true, false);
         steps.pending(0);
         afterReceipt.run();
         assertThrows(DataAccessException.class, () -> pending.read(scanKey, binding, one.barcode()));

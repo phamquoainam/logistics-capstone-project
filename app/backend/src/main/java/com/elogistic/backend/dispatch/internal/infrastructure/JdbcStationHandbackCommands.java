@@ -74,38 +74,70 @@ public final class JdbcStationHandbackCommands {
             Binding parcel, String label, DeliveryAssignments assignments, StationDeliveryRelease releases) {
         if (key == null || key.equals(new UUID(0, 0)) || parcel == null || label == null || label.isBlank()
                 || stationVersion < 1 || assignments == null || releases == null) throw unavailable();
-        journal.lockScanKey(resource, actor, scope, station, stationVersion, key);
+        journal.lockCommandKey(resource, actor, scope, station, stationVersion, key);
         return queue.withDetail(resource, actor, scope, station, confirmation, verified -> {
             var detail = verified.detail();
             var designation = verified.designation();
             if (detail.stationVersion() != stationVersion || !designation.shipmentId().equals(parcel.shipmentId())
                     || detail.parcels().stream().noneMatch(item -> item.parcel().equals(parcel.parcelId())))
                 throw unavailable();
-            var target = new Target(station, stationVersion, actor.accountId(), designation.request(), confirmation);
-            // STATION_DETAIL verifies the non-COD quote and committed confirmation before projection.
-            var courier = new Committed(designation, true, new StationHandback.Confirmation(confirmation,
-                    JdbcCourierHandbackEvidence.request(designation), designation.courierId(), detail.summary().confirmedAt()));
-            var previous = new ArrayList<Scan>();
-            for (var item : detail.parcels()) {
-                if (item.scan() == null) continue;
-                // V95.5 enforces this exact digest on insert. Orders independently checks every
-                // recorded label before a new scan. Never generate the pending parcel's input.
-                var digest = StationHandbackScans.digest("AP-P-" + item.parcel().toString().replace("-", ""));
-                previous.add(new Scan(item.scan(), confirmation, station, target.clerk(),
-                        new Binding(item.parcel(), designation.shipmentId()), item.scannedAt(), digest));
-            }
-            var retries = new java.util.HashMap<Binding, Reattempt>();
-            for (var item : designation.items()) {
-                var binding = item.release().binding();
-                var failure = verified.retries().get(binding);
-                if (failure == null) continue;
-                retries.put(binding, JdbcHandbackOriginalRelease.require(jdbc, resource, actor, station, failure,
-                        assignments, releases));
-            }
-            actor.requireCurrent(resource);
-            return scan(resource, actor, scope, target, key, new Evidence(designation, courier, previous, retries),
-                    parcel, label);
+            var ready = prepare(resource, actor, station, verified, assignments, releases);
+            return scan(resource, actor, scope, ready.target(), key, ready.evidence(), parcel, label);
         });
+    }
+
+    /** Resolve the immutable inputs under the request lock. The client supplies no history or custody proofs. */
+    public Receipt confirmPending(Object resource, OpsAccess actor, StationReceivingScope scope,
+            UUID station, long stationVersion, UUID confirmation, UUID shipment, UUID key,
+            List<UUID> scanIds, boolean confirmed, DeliveryAssignments assignments, StationDeliveryRelease releases) {
+        if (!confirmed || key == null || key.equals(new UUID(0, 0)) || stationVersion < 1 || shipment == null
+                || scanIds == null || scanIds.isEmpty() || assignments == null || releases == null) throw unavailable();
+        var selected = List.copyOf(scanIds);
+        journal.lockCommandKey(resource, actor, scope, station, stationVersion, key);
+        return queue.withDetail(resource, actor, scope, station, confirmation,
+                JdbcStationHandbackJournal.QueueRead.FOR_CONFIRM, verified -> {
+            var detail = verified.detail();
+            if (detail.stationVersion() != stationVersion || !shipment.equals(detail.summary().shipment())
+                    || detail.parcels().size() != selected.size()
+                    || !selected.stream().sorted().toList().equals(detail.parcels().stream()
+                        .map(item -> item.scan()).filter(Objects::nonNull).sorted().toList())) throw unavailable();
+            var ready = prepare(resource, actor, station, verified, assignments, releases);
+            return confirm(resource, actor, scope, ready.target(), key, ready.evidence(), selected, true);
+        });
+    }
+
+    private record Prepared(Target target, Evidence evidence) {
+        @Override public String toString() { return "PreparedHandback[redacted]"; }
+    }
+
+    private Prepared prepare(Object resource, OpsAccess actor, UUID station, JdbcStationHandbackQueue.Verified verified,
+                             DeliveryAssignments assignments, StationDeliveryRelease releases) {
+        var detail = verified.detail();
+        var designation = verified.designation();
+        var confirmation = detail.summary().confirmation();
+        var target = new Target(station, detail.stationVersion(), actor.accountId(), designation.request(), confirmation);
+        // STATION_DETAIL verifies the non-COD quote and committed confirmation before projection.
+        var courier = new Committed(designation, true, new StationHandback.Confirmation(confirmation,
+                JdbcCourierHandbackEvidence.request(designation), designation.courierId(), detail.summary().confirmedAt()));
+        var previous = new ArrayList<Scan>();
+        for (var item : detail.parcels()) {
+            if (item.scan() == null) continue;
+            // V95.5 enforces this exact digest on insert. Orders independently checks every
+            // recorded label before a new scan. Never generate the pending parcel's input.
+            var digest = StationHandbackScans.digest("AP-P-" + item.parcel().toString().replace("-", ""));
+            previous.add(new Scan(item.scan(), confirmation, station, target.clerk(),
+                    new Binding(item.parcel(), designation.shipmentId()), item.scannedAt(), digest));
+        }
+        var retries = new java.util.HashMap<Binding, Reattempt>();
+        for (var item : designation.items()) {
+            var binding = item.release().binding();
+            var failure = verified.retries().get(binding);
+            if (failure == null) continue;
+            retries.put(binding, JdbcHandbackOriginalRelease.require(jdbc, resource, actor, station, failure,
+                    assignments, releases));
+        }
+        actor.requireCurrent(resource);
+        return new Prepared(target, new Evidence(designation, courier, previous, retries));
     }
 
     public Scan scan(Object resource, OpsAccess actor, StationReceivingScope scope, Target target,

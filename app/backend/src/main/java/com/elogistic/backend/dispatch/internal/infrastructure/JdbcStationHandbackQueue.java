@@ -72,7 +72,7 @@ public final class JdbcStationHandbackQueue {
         if (limit < 1 || limit > 20) throw invalid();
         Map<String, Object> input = cursor == null ? Map.of("limit", limit)
                 : Map.of("limit", limit, "after", cursor.after(), "stationVersion", cursor.stationVersion());
-        return journal.queue(tx, actor, scope, station, false, input, (root, current) -> {
+        return journal.queue(tx, actor, scope, station, QueueRead.PAGE, input, (root, current) -> {
             long revision = version(root.get("stationVersion"));
             var rows = root.get("items");
             if (!rows.isArray() || rows.size() > limit || cursor != null && cursor.stationVersion() != revision)
@@ -105,7 +105,7 @@ public final class JdbcStationHandbackQueue {
             long stationVersion, UUID confirmation, Binding parcel, UUID key, String label) {
         if (key == null || key.equals(new UUID(0, 0)) || stationVersion < 1 || parcel == null
                 || label == null || label.isBlank()) throw invalid();
-        journal.lockScanKey(tx, actor, scope, station, stationVersion, key);
+        journal.lockCommandKey(tx, actor, scope, station, stationVersion, key);
         return withDetail(tx, actor, scope, station, confirmation, verified -> {
             var view = verified.detail();
             if (view.stationVersion() != stationVersion || !view.summary().shipment().equals(parcel.shipmentId()))
@@ -128,8 +128,14 @@ public final class JdbcStationHandbackQueue {
 
     <T> T withDetail(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station,
             UUID confirmation, java.util.function.Function<Verified, T> work) {
-        if (confirmation == null || confirmation.equals(new UUID(0, 0))) throw invalid();
-        return journal.queue(tx, actor, scope, station, true, Map.of("confirmation", confirmation), (root, current) -> {
+        return withDetail(tx, actor, scope, station, confirmation, QueueRead.DETAIL, work);
+    }
+
+    <T> T withDetail(Object tx, OpsAccess actor, StationReceivingScope scope, UUID station,
+            UUID confirmation, QueueRead mode, java.util.function.Function<Verified, T> work) {
+        if (confirmation == null || confirmation.equals(new UUID(0, 0))
+                || (mode != QueueRead.DETAIL && mode != QueueRead.FOR_CONFIRM)) throw invalid();
+        return journal.queue(tx, actor, scope, station, mode, Map.of("confirmation", confirmation), (root, current) -> {
             var rows = root.get("items");
             if (!root.get("next").isNull() || !rows.isArray() || rows.size() != 1) throw unavailable();
             var row = rows.get(0);

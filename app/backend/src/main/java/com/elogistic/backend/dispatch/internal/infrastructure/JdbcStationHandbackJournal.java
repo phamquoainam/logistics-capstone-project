@@ -70,7 +70,7 @@ final class JdbcStationHandbackJournal {
 
     // V95.5 locks the operation key before the handback request. STATION_DETAIL takes
     // the request lock, so take the same key lock first even for a lost response.
-    void lockScanKey(Object resource, OpsAccess actor, StationReceivingScope scope,
+    void lockCommandKey(Object resource, OpsAccess actor, StationReceivingScope scope,
                      UUID station, long stationVersion, UUID key) {
         if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
                 || resource != holder) throw unavailable();
@@ -96,8 +96,10 @@ final class JdbcStationHandbackJournal {
         });
     }
 
-    /** Queue reads retain the exact same private transaction guard as receipt recovery. */
-    <T> T queue(Object resource, OpsAccess actor, StationReceivingScope scope, UUID station, boolean detail,
+    enum QueueRead { PAGE, DETAIL, FOR_CONFIRM }
+
+    /** Confirmation consumes the pending row. The command journal retains its recorded receipt instead. */
+    <T> T queue(Object resource, OpsAccess actor, StationReceivingScope scope, UUID station, QueueRead mode,
                 Map<String, Object> input, java.util.function.BiFunction<JsonNode, Runnable, T> projection) {
         if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
             throw unavailable();
@@ -107,7 +109,7 @@ final class JdbcStationHandbackJournal {
             verify(tx);
             actor.requireCurrent(holder);
             var request = new Request(tx, actor.accountId(), actor.sessionId(), actor.securityVersion(),
-                    actor.requestId(), station, detail ? "STATION_DETAIL" : "STATION_PENDING",
+                    actor.requestId(), station, mode == QueueRead.PAGE ? "STATION_PENDING" : "STATION_DETAIL",
                     JSON.writeValueAsString(input));
             var snapshot = read(request);
             exact(snapshot, "stationVersion", "items", "next");
@@ -123,7 +125,14 @@ final class JdbcStationHandbackJournal {
             current.run();
             var result = projection.apply(snapshot, current);
             current.run();
-            retain(request, snapshot);
+            if (mode == QueueRead.FOR_CONFIRM) {
+                if (!(result instanceof Receipt receipt) || !request.clerk().equals(receipt.clerkId())
+                        || !receipt.confirmation().id().equals(input.get("confirmation")))
+                    throw unavailable();
+                // run() has already registered the immutable receipt read with this session,
+                // Station and command key. The OPS callback itself expires before beforeCommit.
+                verify(tx);
+            } else retain(request, snapshot);
             return result;
         } catch (RuntimeException | Error failure) {
             holder.setRollbackOnly();
