@@ -1,5 +1,8 @@
 package com.elogistic.backend.finance.internal.domain;
 
+import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
+import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -71,8 +74,25 @@ final class SettlementPayout {
 
     private SettlementPayout() {}
 
-    static Next decide(Approval current, Command command, History history) {
+    /** Check both account equality and Identity's private person mapping on every path, including replay. */
+    static Next decide(Object resource, CodSettlementAccess access, Approval current, Command command, History history) {
+        if (resource == null || access == null) throw denied();
         verify(current,command);
+        var operation = new Operation(command.organization(), Action.PAYOUT, command.key());
+        var admission = access.requireCurrent(resource,operation);
+        if (admission == null || !operation.equals(admission.operation())
+                || !command.executor().equals(admission.actorId())) throw denied();
+        access.requireDistinct(resource,operation,current.approver());
+        var next = resolve(current,command,history);
+        if (!admission.equals(access.requireCurrent(resource,operation))) throw denied();
+        return next;
+    }
+
+    private static SecurityException denied() {
+        return new SecurityException("SETTLEMENT_AUTHORITY_REQUIRED");
+    }
+
+    private static Next resolve(Approval current, Command command, History history) {
         if (history == null || !current.equals(history.approval())) throw invalid();
         return switch (history) {
             case Unattempted none -> Next.REQUEST_ONCE;

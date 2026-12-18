@@ -927,6 +927,8 @@ REQUIRED[BASE + 'finance.internal.domain.SettlementCalculationTests'] = [
     'refusesOverflowInsteadOfWrappingThroughZero',
 ]
 REQUIRED[BASE + 'finance.internal.domain.SettlementPayoutTests'] = [
+    'requiresAnExactIssuedPayoutOperationBeforeAndAfterCheckingPeople',
+    'deniesAccountAliasesAndLateRevocationEvenOnSuccessfulReceiptReplay',
     'distinguishesMissingHistoryFromAuthorizedFirstAttemptAndRejectsNonPositiveAmounts',
     'blocksTheApproverAcrossSessionsAndRejectsForeignOrStaleApproval',
     'recoversUncertainResultsOnlyThroughTheOriginalCommand',

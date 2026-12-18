@@ -161,6 +161,12 @@ chưa dùng và đủ số dư sau các lần thanh toán, khấu trừ trước
 phân biệt chưa chi đã xác minh, yêu cầu đang chờ và kết quả có chứng từ.
 Thử lại khi chưa rõ kết quả chỉ dẫn tới tra cứu lệnh gốc.
 
+[CodSettlementAccess](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/CodSettlementAccess.java)
+ràng buộc thao tác với đúng tổ chức, phân công hữu hạn, phiên bản và khóa gốc khi ghi.
+Trước khi xử lý lệnh chi hoặc replay, Identity phải xác minh người duyệt từ chứng từ
+đã khóa và người thực hiện là hai người khác nhau. Không gửi mã người gốc sang Finance.
+Kiểm lại quyền trước khi trả kết quả và giữ bảo vệ riêng của issuer tới commit.
+
 Phải nối các nguồn có thẩm quyền dưới khóa trong cùng giao dịch trước khi dùng để ghi.
 Các lớp này chưa kiểm quyền của phiên, chưa bảo đảm tính duy nhất ở PostgreSQL
 và chưa thực hiện chi. Không suy diễn khấu trừ hoặc lịch sử trống từ nguồn bị thiếu.
