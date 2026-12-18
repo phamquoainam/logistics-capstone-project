@@ -10,14 +10,16 @@ import java.util.UUID;
  * COUNT additionally requires the independent RemittanceAccess check.
  */
 public interface CashierShiftAccess {
-    default void requireDistinctSubmitter(Object resource, UUID stationId, UUID cashierId, UUID courierId) {
-        throw new SecurityException("COUNT_SUBMITTER_REQUIRED");
-    }
-
     enum Action { ASSIGN, REASSIGN, OPEN, COUNT }
 
     void requireCurrent(Object resource, Action action, UUID actorId,
                         UUID stationId, UUID cashierId);
+
+    /** COUNT only. Verify two distinct underlying people using the original Courier from Finance.
+     * Reject missing evidence even when the two accounts belong to different audiences. */
+    default void requireDistinctSubmitter(Object resource, UUID stationId, UUID cashierId, UUID courierId) {
+        throw new SecurityException("COD_SUBMITTER_PROOF_REQUIRED");
+    }
 
     /**
      * Called with every ASSIGN/REASSIGN actor in revision order, including repeats.

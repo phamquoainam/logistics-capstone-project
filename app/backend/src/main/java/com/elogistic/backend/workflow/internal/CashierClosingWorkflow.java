@@ -2,7 +2,8 @@ package com.elogistic.backend.workflow.internal;
 
 import java.util.UUID;
 
-/** Finance owns the locked shift and proof of custody for all outstanding amounts. */
+/** Identity binds the actual FINANCE route, Station and original key to one operation.
+ * Proofs and the physical transaction remain owned by the issuer through commit. */
 public interface CashierClosingWorkflow {
     <T> T review(String encoded, UUID request, UUID station, RemittanceWorkflow.Work<T> work);
     <T> T confirm(String encoded, UUID request, UUID station, UUID key, RemittanceWorkflow.Work<T> work);
