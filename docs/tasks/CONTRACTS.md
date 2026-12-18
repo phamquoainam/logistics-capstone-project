@@ -93,6 +93,18 @@ của Pricing. Chỉ cấu hình bộ khóa đã được phép cho mục đích
 sai phiên bản hoặc khác nội dung thì dừng. Không ghi đầu vào, HMAC hoặc khóa
 vào log. Chứng cứ này không cấp quyền thu cước hay thay digest lệnh từng bước.
 
+**Station TEST · [bản ghép V98 → V98.1 → V98.2](https://github.com/phamquoainam/logistics-capstone-project/pull/224#issuecomment-7847206430).**
+Mỗi lệnh dùng một giao dịch READ COMMITTED. Admission lấy phiên OPS và phiên bản xác thực
+đã kiểm, đặt hai tham số cục bộ theo [V98.2](../../app/backend/src/test/resources/counter-migration/V98_2__counter_current_ops_session.sql)
+rồi khóa bản ghi quầy hiện hành trên đúng kết nối. Kiểm lại thẩm quyền riêng đến commit.
+Orders dùng `forPricing` để xác minh HMAC trước khi đưa số đo từng kiện sang
+[CounterQuotes](../../app/backend/src/main/java/com/elogistic/backend/pricing/api/CounterQuotes.java).
+Sau commit báo giá mới gọi [CounterBookings](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CounterBookings.java).
+Workflow nối [CounterBookingFreight](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CounterBookingFreight.java)
+để ghi nghĩa vụ UNPAID cùng vận đơn, kiện và lần dùng báo giá. Chỉ trả biên nhận sau commit.
+Nếu mất phản hồi, gọi `recover` của đúng bước với khóa và nội dung gốc, không tự phát lệnh mới.
+Không cấp quyền thu tiền, nhận hàng, tạo dữ liệu khách hay ghi trên target dùng chung.
+
 Trong cùng giao dịch, Hoàng nối kết quả với kiểm tra điểm, quyền và tập kiện
 thực nhận của Dispatch qua API công khai của module. Mỗi nguồn giữ khóa và kiểm
 tra riêng đến commit. Bản đối chiếu không cấp quyền Intake. Thiếu nguồn phải dừng.
