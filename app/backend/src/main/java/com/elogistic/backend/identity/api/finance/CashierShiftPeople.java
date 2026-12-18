@@ -17,6 +17,8 @@ public interface CashierShiftPeople {
 
     /** Explicit TEST adapter only. Discovery cannot authorize an assignment. */
     interface Directory extends CashierShiftPeople {
+        <T> T withManager(Object resource, UUID manager, UUID station,
+                          Function<java.util.function.Consumer<Object>, T> work);
         List<Candidate> candidates(Object resource, UUID manager, UUID station,
                                    java.util.function.Predicate<UUID> eligible);
     }

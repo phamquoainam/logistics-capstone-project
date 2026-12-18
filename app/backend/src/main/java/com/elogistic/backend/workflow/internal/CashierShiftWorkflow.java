@@ -47,6 +47,37 @@ public final class CashierShiftWorkflow {
         };
     }
 
+    /** The issuer verifies R19 independently of the number of current Cashiers. */
+    public <T> T withDirectory(String encoded, UUID request, UUID station,
+            java.util.function.Function<java.util.function.BiConsumer<Object, UUID>, T> work) {
+        if (!(stations instanceof CashierShiftStations.Directory grants)
+                || !(people instanceof CashierShiftPeople.Directory directory)) throw denied();
+        return managers.execute(encoded, request, context -> {
+            var manager = managerAccess(context);
+            return grants.withManager(manager, station, (resource, guard) -> {
+                return directory.withManager(resource, manager.accountId(), station, proof -> {
+                    class Bound implements java.util.function.BiConsumer<Object, UUID> {
+                        boolean used;
+                        boolean failed;
+                        public void accept(Object actual, UUID site) {
+                            if (failed || !station.equals(site)) { failed = true; throw denied(); }
+                            failed = true;
+                            guard.accept(actual);
+                            proof.accept(actual);
+                            used = true;
+                            failed = false;
+                        }
+                    }
+                    var access = new Bound();
+                    var result = work.apply(access);
+                    if (!access.used || access.failed) throw denied();
+                    access.accept(resource, station);
+                    return result;
+                });
+            });
+        });
+    }
+
     public List<CashierShiftPeople.Candidate> candidates(String encoded, UUID request, UUID station) {
         if (!(stations instanceof CashierShiftStations.Directory grants)
                 || !(people instanceof CashierShiftPeople.Directory directory)) throw denied();

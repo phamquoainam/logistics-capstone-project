@@ -333,6 +333,12 @@ public final class JdbcStationReceivingScope implements PickupReceivingRecovery,
     public static CashierShiftStations cashierShiftStations(DataSource source, BooleanSupplier enabled) {
         var gate = new JdbcStationReceivingScope(source, "TEST", enabled);
         return new CashierShiftStations.Directory() {
+            public <T> T withManager(LinehaulHandover.OpsAccess manager, UUID site,
+                                     java.util.function.BiFunction<Object, Consumer<Object>, T> work) {
+                return gate.shift(manager, site, Operation.SHIFT_ASSIGN, null,
+                        guard -> work.apply(gate.physical(false).holder(), guard));
+            }
+
             public <T> T candidates(LinehaulHandover.OpsAccess manager, UUID site,
                     java.util.function.BiFunction<Object, java.util.function.Predicate<UUID>, T> work) {
                 return gate.with(manager, site, Operation.SHIFT_ASSIGN,

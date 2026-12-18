@@ -121,6 +121,44 @@ public final class IsolatedCashierShiftPeople implements CashierShiftPeople.Dire
         } finally { if (!registered) lock.unlock(); }
     }
 
+    @Override public <T> T withManager(Object resource, UUID manager, UUID station,
+                                        Function<java.util.function.Consumer<Object>, T> work) {
+        if (!valid(manager) || !valid(station) || !(resource instanceof ConnectionHolder holder)
+                || TransactionSynchronizationManager.getResource(source) != holder
+                || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly() || !lock.tryLock()) throw denied();
+        boolean registered = false;
+        try {
+            var expected = current(manager, station, Role.R19);
+            class Guard implements java.util.function.Consumer<Object>, TransactionSynchronization {
+                boolean live = true;
+                void verify() {
+                    if (!lock.isHeldByCurrentThread() || holder.isRollbackOnly()
+                            || TransactionSynchronizationManager.getResource(source) != holder
+                            || !expected.equals(current(manager, station, Role.R19))) throw denied();
+                }
+                public void accept(Object actual) {
+                    if (!live || holder != actual) throw denied();
+                    verify();
+                }
+                public void beforeCommit(boolean readOnly) {
+                    if (readOnly) throw denied();
+                    verify();
+                }
+                public void afterCompletion(int status) { lock.unlock(); }
+            }
+            var guard = new Guard();
+            TransactionSynchronizationManager.registerSynchronization(guard);
+            registered = true;
+            try { return work.apply(guard); }
+            finally { guard.live = false; }
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        } finally { if (!registered) lock.unlock(); }
+    }
+
     @Override public List<Candidate> candidates(Object resource, UUID manager, UUID station,
                                                 java.util.function.Predicate<UUID> eligible) {
         if (!valid(manager) || !valid(station) || !(resource instanceof ConnectionHolder holder)

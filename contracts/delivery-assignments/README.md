@@ -497,3 +497,33 @@ cleanup passed. No Finance row was written. Log SHA-256
 `9B91DBCFFA437920BA64B1566037FCC16D8E648AD35183F521C2D5998F1A9E27`.
 This checks the issuer with servlet request fixtures. The Finance controller,
 actual close command and Web acceptance remain separate.
+
+### FIN03 R19 Station history and assignment admission
+
+Only the isolated test profile with both Operations and shipping pilot in TEST
+may opt in with `shipping.pilot.cashier-assignment-enabled=true`. Default off.
+The OPS filter accepts these five JSON POSTs under
+`/api/v1/ops/sites/{stationId}/cashier-shifts/` with HTTPS, exact Origin and
+session-bound CSRF. No query, If-Match or additional route is accepted.
+
+| Operation | Idempotency-Key | Consumer |
+| --- | --- | --- |
+| candidates | absent | candidates, account ID and display name only |
+| list, history | absent | withDirectory, even when no R23 qualifies |
+| confirm, receipt | one original nonzero canonical UUID | Finance checks the original payload and actor |
+
+The request keeps its path, method and key through reauthorization.
+Use `CashierShiftWorkflow.withDirectory` and call the supplied check on the
+same resource and Station inside the Finance transaction. Do not use candidate
+presence as authority. Active R19 membership, SITE_READ and COD_CASHIER_ASSIGN
+must hold through commit. Use withAssignment for the target-specific command.
+
+Filter and configuration tests passed 19/19 including Finance regressions.
+The signed OPS servlet fixture used real PG18 V96 via verifyShift and
+CashierShiftProofChecks. Empty roster, incorrect resource, wrong Station,
+escaped callback and R19 withdrawal before commit were checked. All eight
+temporary grants were revoked. No Finance row was created. Isolated log SHA-256
+`0DC8B3A75DE457D835341F96CD613F20107F740BBBFD257AA18EA04B0620FBBC`.
+The controller, Finance persistence and integrated browser acceptance on
+[PR 229](https://github.com/phamquoainam/logistics-capstone-project/pull/229)
+remain separate.

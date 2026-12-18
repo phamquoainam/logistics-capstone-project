@@ -43,6 +43,22 @@ public final class CashierShiftProofChecks {
         var managerRole = new Membership(randomUUID(), 1, manager, station, Role.R19, start, end, false);
         assertThrows(SecurityException.class, () -> session.candidates(station));
         people.append(managerPerson, managerRole);
+        var directory = session.directory(station, access -> {
+            access.accept(resource(source), station);
+            return access;
+        });
+        assertThrows(com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged.class,
+                () -> directory.accept(new Object(), station));
+        assertThrows(SecurityException.class, () -> session.directory(station, access -> true));
+        assertThrows(SecurityException.class, () -> session.directory(station, access -> {
+            access.accept(resource(source), randomUUID());
+            return null;
+        }));
+        assertThrows(com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged.class,
+                () -> session.directory(station, access -> {
+                    access.accept(new Object(), station);
+                    return true;
+                }));
         assertThrows(com.elogistic.backend.dispatch.api.CourierSites.ScopeChanged.class,
                 () -> session.candidates(randomUUID()));
         people.append(cashierPerson, new Membership(randomUUID(), 1, cashier, randomUUID(), Role.R23, start, end, false));
@@ -117,7 +133,20 @@ public final class CashierShiftProofChecks {
         assertTrue(reached.get());
         assertTrue(session.candidates(station).isEmpty());
         assertThrows(SecurityException.class, () -> session.execute(Action.ASSIGN, (actor, proof) -> fail()));
-        people.append(managerPerson, new Membership(managerRole.id(), 2, manager, station, Role.R19, start, end, true));
+        var lost = new AtomicBoolean();
+        assertThrows(SecurityException.class, () -> session.directory(station, access -> {
+            access.accept(resource(source), station);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public int getOrder() { return Integer.MIN_VALUE; }
+                @Override public void beforeCommit(boolean readOnly) {
+                    people.append(managerPerson, new Membership(managerRole.id(), 2, manager, station, Role.R19, start, end, true));
+                    lost.set(true);
+                }
+            });
+            return true;
+        }));
+        assertTrue(lost.get());
+        assertThrows(SecurityException.class, () -> session.directory(station, access -> fail()));
         assertThrows(SecurityException.class, () -> session.candidates(station));
         assertThrows(SecurityException.class, () -> session.execute(Action.ASSIGN, (actor, proof) -> fail()));
     }

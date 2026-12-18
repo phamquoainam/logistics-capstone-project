@@ -16,7 +16,22 @@ import java.util.UUID;
 
 /** Staff-only request scope; never enters Customer ThreadLocal or accepts Customer cookies. */
 public final class ProductionStaffRequestAdmission implements CustomerRequestAdmission,StaffRequestContext {
-    private record State(Request request,UUID session,HttpServletRequest http) {}
+    private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck) {}
+
+    void bindCashierAssignment(String path, java.util.function.BooleanSupplier enabled) {
+        var state = current.get();
+        if (state == null || !"__Host-argopost.ops.csrf".equals(csrfCookie)) throw invalid();
+        var http = state.http();
+        boolean keyed = path.endsWith("/confirm") || path.endsWith("/receipt");
+        var original = originalKey(http, keyed);
+        Runnable check = () -> {
+            if (!enabled.getAsBoolean() || !"POST".equals(http.getMethod())
+                    || !(http.getContextPath() + path).equals(http.getRequestURI())
+                    || !Objects.equals(original, originalKey(http, keyed))) throw invalid();
+        };
+        check.run();
+        current.set(new State(state.request(), state.session(), http, check));
+    }
     private final ThreadLocal<State> current=new ThreadLocal<>();
     private final IdentityBrowserState browser;
     private final String origin;
@@ -38,7 +53,7 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
     }
     AutoCloseable enter(UUID request,String access,UUID session,HttpServletRequest http) {
         if(request==null || access==null || session==null || http==null || current.get()!=null)throw invalid();
-        current.set(new State(new Request(request,access),session,http));return current::remove;
+        current.set(new State(new Request(request,access),session,http,() -> {}));return current::remove;
     }
     @Override public Request current(){State state=current.get();if(state==null)throw invalid();return state.request();}
     /** The isolated Cashier issuer requires the Finance cookie even for receipt lookups. */
@@ -156,6 +171,7 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
 
     @Override public void authorize(UUID request,UUID session) {
         State state=current.get();if(state==null || !state.request().requestId().equals(request) || !state.session().equals(session))throw invalid();
+        state.recheck().run();
         var http=state.http();boolean mutation=!http.getMethod().equals("GET");
         var origins=Collections.list(http.getHeaders("Origin"));var bearers=Collections.list(http.getHeaders("Authorization"));
         if(!http.isSecure() || http.getParameter("access_token")!=null || origins.size()>1 || mutation&&origins.size()!=1

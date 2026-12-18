@@ -101,6 +101,7 @@ public final class RemittanceIssuerFixture {
     }
 
     public interface ShiftSession {
+        <T> T directory(UUID station, java.util.function.Function<java.util.function.BiConsumer<Object, UUID>, T> work) throws Exception;
         java.util.List<com.elogistic.backend.identity.api.finance.CashierShiftPeople.Candidate> candidates(UUID site) throws Exception;
         UUID manager();
         UUID cashier();
@@ -136,6 +137,17 @@ public final class RemittanceIssuerFixture {
                 UUID request = UUID.randomUUID();
                 try (var ignored = ops.enter(request)) {
                     return shifts.candidates(ops.token, request, site);
+                }
+            }
+            public <T> T directory(UUID site, java.util.function.Function<java.util.function.BiConsumer<Object, UUID>, T> work) throws Exception {
+                current();
+                UUID request = UUID.randomUUID();
+                try (var ignored = ops.enter(request)) {
+                    var path = "/api/v1/ops/sites/" + site + "/cashier-shifts/history";
+                    ops.http.setRequestURI(path);
+                    ops.http.setContentType("application/json");
+                    ops.requests.bindCashierAssignment(path, () -> true);
+                    return shifts.withDirectory(ops.token, request, site, work);
                 }
             }
             public UUID manager() { return manager.accountId(); }

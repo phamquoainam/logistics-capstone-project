@@ -66,6 +66,12 @@ public class ProductionOperationsConfiguration {
         return () -> "true".equals(env.getProperty(flag)) && assignment.getAsBoolean();
     }
     private static IdentityCommandFailure invalid(){return new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);}
+    static java.util.function.BooleanSupplier cashierAssignment(Environment env) {
+        return () -> "true".equals(env.getProperty("shipping.pilot.cashier-assignment-enabled"))
+                && Set.of(env.getActiveProfiles()).contains("test")
+                && "TEST".equals(env.getProperty("shipping.pilot.environment"))
+                && "TEST".equals(env.getProperty("identity.operations.environment")) && enabled(env);
+    }
     private static ProductionOperationsComposition.Services disabled(){
         var admission=new OperationalStaffAdmission(){
             public <T>T execute(String token,UUID request,Function<Context,T> work){throw invalid();}
@@ -92,7 +98,7 @@ public class ProductionOperationsConfiguration {
             for(byte[] key:verifiers.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             for(byte[] key:encryptors.values())if(Arrays.equals(limiter,key))throw new IllegalArgumentException();
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,receiving,assignment,reassignment);
+            return ProductionOperationsComposition.create(source,tokens,protection,new JdbcIdentityRateLimiter(source,limiter),ProductionCustomerConfiguration.customerTransport(environment,clock),environment.getRequiredProperty("customer.security.origin"),current,clock,available,receiving,assignment,reassignment,cashierAssignment(environment));
         }catch(Exception unavailable){throw new IllegalStateException("STAFF_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));if(limiter!=null)Arrays.fill(limiter,(byte)0);}
     }

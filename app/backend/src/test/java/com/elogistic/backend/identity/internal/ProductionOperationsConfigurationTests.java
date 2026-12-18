@@ -4,6 +4,24 @@ import org.springframework.mock.env.MockEnvironment;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionOperationsConfigurationTests {
+    @Test void cashierAssignmentNeedsAnIsolatedTestProfileAndIndependentSwitch() {
+        var env = valid().withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("identity.operations.environment", "TEST");
+        var enabled = ProductionOperationsConfiguration.cashierAssignment(env);
+        assertFalse(enabled.getAsBoolean());
+        env.setProperty("shipping.pilot.cashier-assignment-enabled", "true");
+        env.setActiveProfiles("customer", "identity", "postgres");
+        assertFalse(enabled.getAsBoolean());
+        env.addActiveProfile("test");
+        assertTrue(enabled.getAsBoolean());
+        for (String key : new String[]{"identity.operations.environment", "shipping.pilot.environment"}) {
+            env.setProperty(key, "LOCAL");
+            assertFalse(enabled.getAsBoolean());
+            env.setProperty(key, "TEST");
+        }
+        env.setProperty("shipping.pilot.cashier-assignment-enabled", "false");
+        assertFalse(enabled.getAsBoolean());
+    }
     @Test void dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout(){
         assertFalse(ProductionOperationsConfiguration.enabled(new MockEnvironment()));
         for(String profile:new String[]{"production","prod","demo","migration","PRODUCTION"}){

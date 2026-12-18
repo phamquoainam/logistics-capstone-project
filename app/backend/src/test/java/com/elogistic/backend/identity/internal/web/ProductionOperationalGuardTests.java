@@ -33,9 +33,13 @@ final class ProductionOperationalGuardTests {
         }
         Fixture(boolean available,boolean receiving,java.util.function.BooleanSupplier assignment,
                 java.util.function.BooleanSupplier reassignment){
+            this(available, receiving, assignment, reassignment, () -> false);
+        }
+        Fixture(boolean available, boolean receiving, java.util.function.BooleanSupplier assignment,
+                java.util.function.BooleanSupplier reassignment, java.util.function.BooleanSupplier cashier) {
             SecurityContextHolder.clearContext();
             var now=Instant.now();when(tokens.verify(TOKEN)).thenReturn(new CurrentSessionAdmission.Context(session,UUID.randomUUID(),1,now,now.plusSeconds(300)));
-            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available,receiving,assignment,reassignment);
+            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available,receiving,assignment,reassignment,cashier);
         }
         MockHttpServletRequest request(String method,String path){
             var r=new MockHttpServletRequest(method,path);r.setSecure(true);r.setScheme("https");r.addHeader("Authorization","Bearer "+TOKEN);
@@ -190,6 +194,74 @@ final class ProductionOperationalGuardTests {
                 f.guard.doFilter(missing, new MockHttpServletResponse(), blocked);
                 assertNull(blocked.getRequest());
             }
+            verifyNoInteractions(f.staff);
+        }
+    }
+
+    @Test void cashierAssignmentsOnlyAdmitTheFiveTestPostsAndRecheckKeyPathAndSwitch() throws Exception {
+        String root = BASE + "/cashier-shifts/";
+        for (var operation : List.of("candidates", "list", "history", "confirm", "receipt")) {
+            String path = root + operation;
+            rejected(new Fixture(true), "POST", path);
+            var on = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var f = new Fixture(true, false, () -> false, () -> false, on::get);
+            rejected(f, "GET", path);
+            rejected(f, "POST", path + "/extra");
+            rejected(f, "POST", path.replace(SITE, "invalid"));
+            var http = f.request("POST", path);
+            http.setContentType("application/json");
+            if (operation.equals("confirm") || operation.equals("receipt")) http.addHeader("Idempotency-Key", TRIP);
+            var response = new MockHttpServletResponse();
+            var reached = new java.util.concurrent.atomic.AtomicBoolean();
+            f.guard.doFilter(http, response, (req, res) -> {
+                reached.set(true);
+                var id = f.requests.current().requestId();
+                f.requests.authorize(id, f.session);
+                http.setRequestURI(path.replace(SITE, TRIP));
+                assertThrows(IdentityCommandFailure.class, () -> f.requests.authorize(id, f.session));
+                http.setRequestURI(path);
+                on.set(false);
+                assertThrows(IdentityCommandFailure.class, () -> f.requests.authorize(id, f.session));
+                on.set(true);
+                http.removeHeader("Idempotency-Key");
+                http.addHeader("Idempotency-Key", SITE);
+                assertThrows(IdentityCommandFailure.class, () -> f.requests.authorize(id, f.session));
+            });
+            assertTrue(reached.get());
+            assertEquals(200, response.getStatus());
+            assertEquals("no-store", response.getHeader("Cache-Control"));
+            assertThrows(IdentityCommandFailure.class, f.requests::current);
+            verify(f.browser, atLeastOnce()).verify("synthetic-cookie","synthetic-challenge",f.session,false);
+        }
+    }
+
+    @Test void cashierAssignmentsRejectAmbiguousMetadataAndMissingBrowserProof() throws Exception {
+        for (String error : List.of("unknown","query","read-key","missing","duplicate","invalid","zero","origin","tls","csrf")) {
+            var f = new Fixture(true, false, () -> false, () -> false, () -> true);
+            var http = f.request("POST", BASE + "/cashier-shifts/" + switch (error) {
+                case "unknown" -> "delete";
+                case "read-key" -> "history";
+                default -> "confirm";
+            });
+            http.setContentType("application/json");
+            if (!error.equals("missing")) http.addHeader("Idempotency-Key", switch (error) {
+                case "invalid" -> "bad";
+                case "zero" -> new UUID(0, 0).toString();
+                default -> TRIP;
+            });
+            switch (error) {
+                case "duplicate" -> http.addHeader("Idempotency-Key", TRIP);
+                case "query" -> http.setQueryString("a=1");
+                case "origin" -> http.removeHeader("Origin");
+                case "tls" -> { http.setScheme("http"); http.setSecure(false); }
+                case "csrf" -> doThrow(new IdentityCommandFailure(IdentityCommandFailure.Code.CSRF_REJECTED))
+                        .when(f.browser).verify(any(),any(),any(),eq(false));
+            }
+            var response = new MockHttpServletResponse();
+            var chain = new MockFilterChain();
+            f.guard.doFilter(http, response, chain);
+            assertNull(chain.getRequest(), error);
+            assertTrue(Set.of(400,401,403).contains(response.getStatus()), error);
             verifyNoInteractions(f.staff);
         }
     }
