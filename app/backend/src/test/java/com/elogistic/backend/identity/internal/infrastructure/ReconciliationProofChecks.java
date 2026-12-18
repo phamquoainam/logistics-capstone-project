@@ -99,15 +99,18 @@ public final class ReconciliationProofChecks {
         });
         assertThrows(SecurityException.class, () -> escaped.requireCurrent(null, org));
 
-        for (int failure = 0; failure < 5; failure++) {
+        for (int failure = 0; failure < 10; failure++) {
+            // Exercise mutations before admission rechecks and after them, including
+            // synchronizations registered later at the same default priority.
+            int order = failure < 5 ? Integer.MIN_VALUE : Integer.MAX_VALUE;
             var changed = new IsolatedReconciliationIssuer(session.source(), subjects);
             changed.append(active);
             var outcome = new AtomicInteger(-1);
-            int cause = failure;
+            int cause = failure % 5;
             assertThrows(SecurityException.class, () -> session.reconcile(changed, Action.CLOSE, org, proof -> {
                 proof.requireDistinct(resource(session), org, participants);
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override public int getOrder() { return Integer.MIN_VALUE; }
+                    @Override public int getOrder() { return order; }
                     @Override public void beforeCommit(boolean readOnly) {
                         if (cause < 3) changed.withdrawPerson(participants.get(cause));
                         else changed.append(new Duty(id, 2, realm, org, actor, start, until, both, cause == 4));
@@ -117,7 +120,12 @@ public final class ReconciliationProofChecks {
                 return true;
             }));
             assertEquals(TransactionSynchronization.STATUS_ROLLED_BACK, outcome.get());
-            if (cause == 4) assertThrows(SecurityException.class, () -> session.reconcile(changed, Action.READ, org, lookup));
+            if (order == Integer.MAX_VALUE) {
+                // The refused mutation can be retried once the transaction releases the lock.
+                assertEquals(actor, session.reconcile(changed, Action.READ, org, lookup).actorId());
+                changed.append(new Duty(id, 2, realm, org, actor, start, until, both, true));
+            }
+            if (cause == 4 || order == Integer.MAX_VALUE) assertThrows(SecurityException.class, () -> session.reconcile(changed, Action.READ, org, lookup));
         }
     }
 

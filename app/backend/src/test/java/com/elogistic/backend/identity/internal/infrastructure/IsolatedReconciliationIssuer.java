@@ -37,6 +37,9 @@ public final class IsolatedReconciliationIssuer {
     private final Map<UUID,UUID> people;
     private final Set<UUID> withdrawn = new HashSet<>();
     private Duty duty;
+    // tryLock also succeeds on the transaction thread. A later synchronization on that
+    // thread must not replace a checked duty or person after the final admission check.
+    private int committing;
 
     /** Only the TEST owner constructs this from independently bound accounts, never request data. */
     public IsolatedReconciliationIssuer(DataSource source, Map<UUID,UUID> accountPeople) {
@@ -56,7 +59,7 @@ public final class IsolatedReconciliationIssuer {
     public void append(Duty next) {
         if (next == null || !lock.tryLock()) throw denied();
         try {
-            if (!realm.equals(next.realm()) || !known(next.actor())) throw denied();
+            if (committing != 0 || !realm.equals(next.realm()) || !known(next.actor())) throw denied();
             if (duty == null) {
                 if (next.version() != 1 || next.revoked()) throw denied();
             } else if (duty.revoked() || !duty.id().equals(next.id()) || !duty.actor().equals(next.actor())
@@ -69,7 +72,7 @@ public final class IsolatedReconciliationIssuer {
     public void withdrawPerson(UUID account) {
         if (!lock.tryLock()) throw denied();
         try {
-            if (!known(account)) throw denied();
+            if (committing != 0 || !known(account)) throw denied();
             withdrawn.add(account);
         } finally { lock.unlock(); }
     }
@@ -85,6 +88,7 @@ public final class IsolatedReconciliationIssuer {
         boolean registered = false;
         try {
             session.requireCurrent(holder);
+            if (committing != 0) throw denied();
             var actor = session.accountId();
             var snapshot = duty;
             if (snapshot == null || !actor.equals(snapshot.actor()) || !organization.equals(snapshot.organization()))
@@ -94,6 +98,7 @@ public final class IsolatedReconciliationIssuer {
             final class Proof implements CodReconciliationAccess, TransactionSynchronization {
                 boolean live = true;
                 boolean checked;
+                boolean sealed;
                 boolean failed;
                 List<UUID> participants;
 
@@ -150,8 +155,14 @@ public final class IsolatedReconciliationIssuer {
                 @Override public void beforeCommit(boolean readOnly) {
                     if (readOnly) throw denied();
                     completed(); // Admission retains its own session guard after callback exit.
+                    if (sealed) throw denied();
+                    sealed = true;
+                    committing++;
                 }
-                @Override public void afterCompletion(int status) { lock.unlock(); }
+                @Override public void afterCompletion(int status) {
+                    if (sealed) committing--;
+                    lock.unlock();
+                }
             }
             var proof = new Proof();
             proof.verify();
