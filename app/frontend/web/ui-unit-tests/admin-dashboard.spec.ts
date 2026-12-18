@@ -722,3 +722,34 @@ async function networkV2(context: BrowserContext) {
     json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
   }));
 }
+
+for (const version of ['v1', 'v2']) {
+  test(`Platform Health tab ${version} works during an aggregate outage and rejects unrelated selectors`, async ({ page, context }) => {
+    const calls = await fixture(context);
+    if (version === 'v2') await networkV2(context);
+    let aggregates = 0;
+    await context.route(/\/api\/v1\/admin\/dashboard(?:\?.*)?$/, route => {
+      aggregates++;
+      return route.fulfill({ status: 503, json: { code: 'SOURCE_UNAVAILABLE' } });
+    });
+    const health = () => calls.filter(path => path.endsWith('/dashboard/platform'));
+    await page.goto(origin + '/admin?tab=platform');
+    const panel = page.getByRole('tabpanel', { name: 'Platform Health' });
+    await expect(panel.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Hôm nay' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Kiểm tra lại dịch vụ' })).toBeVisible();
+    expect(health()).toHaveLength(1);
+    expect(aggregates).toBe(0);
+
+    await page.goto(origin + '/admin?tab=platform&metric=BOOKINGS');
+    await expect(page.getByRole('alert')).toContainText('Bộ lọc tình trạng dịch vụ không hợp lệ');
+    expect(health()).toHaveLength(1);
+    expect(aggregates).toBe(0);
+    await page.getByRole('tab', { name: 'Tổng quan', exact: true }).click();
+    await expect.poll(() => aggregates).toBe(1);
+    await page.getByRole('tab', { name: 'Platform Health', exact: true }).click();
+    await expect(panel.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(origin + '/admin?tab=platform');
+    expect(aggregates).toBe(1);
+  });
+}

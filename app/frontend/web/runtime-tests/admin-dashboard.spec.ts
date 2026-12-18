@@ -72,8 +72,20 @@ test('real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('SIM-DROP');
   await page.getByRole('tab', { name: 'Decisions', exact: true }).click();
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('ApprovalTask');
+  const aggregates: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/v1/admin/dashboard') aggregates.push(path);
+  });
+  const tabRead = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/dashboard/platform');
   await page.getByRole('tab', { name: 'Platform Health', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Tình trạng API quản trị' })).toBeVisible();
+  expect((await tabRead).status()).toBe(200);
+  const technical = page.getByRole('tabpanel', { name: 'Platform Health' });
+  await expect(technical.getByRole('heading', { name: 'Tình trạng dịch vụ' })).toBeVisible();
+  await expect(technical.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+  await expect(technical.locator('[data-state="UNAVAILABLE"]')).toHaveCount(3);
+  await expect(technical.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
+  expect(aggregates).toEqual([]);
   const health = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/dashboard/platform');
   await page.goto('/admin/platform/health'); expect((await health).status()).toBe(200);
   await expect(page.getByRole('heading', { name: 'Tình trạng dịch vụ', exact: true })).toBeVisible();

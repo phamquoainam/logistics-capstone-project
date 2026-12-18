@@ -92,6 +92,8 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   }, [context, subject.id]);
   const tab = activeModule?.id === 'ADM-11' ? 'finance' : activeModule?.id === 'ADM-14' ? 'platform' : activeModule?.id === 'ADM-08' ? 'overview' : params.get('tab') ?? 'overview';
   const network = activeModule?.id === 'ADM-01' && tab === 'network';
+  const health = activeModule?.id === 'ADM-01' && tab === 'platform';
+  const independent = network || health;
   const tabs = context ? adminTabs(context.permissions) : [], tabAllowed = tabs.some(t => t.id === tab);
   const [clock, setClock] = useState(Date.now);
   useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 30000); return () => window.clearInterval(timer); }, []);
@@ -111,24 +113,24 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
     return () => { active = false; };
   }, [subject.id, contextAttempt]);
   useEffect(() => {
-    if (network || !context || !valid || !moduleAllowed || !supportedSurface || sourceMode === null || advanced) return;
+    if (independent || !tabAllowed || !context || !valid || !moduleAllowed || !supportedSurface || sourceMode === null || advanced) return;
     let active = true; setReport(null); setError(''); setRows(null);
     void adminSession.read('dashboard', queryParameters(query), v => parseDashboard(v, context, query)).then(value => { if (active) { setReport(value); setClock(Date.now()); } }).catch(e => { if (active) setError(text(e)); });
     return () => { active = false; };
-  }, [context, query, valid, refresh, moduleAllowed, supportedSurface, sourceMode, advanced, network]);
+  }, [context, query, valid, refresh, moduleAllowed, supportedSurface, sourceMode, advanced, independent, tabAllowed]);
   useEffect(() => {
-    if (network || !moduleAllowed || !supportedSurface || advanced || sourceMode === null || !context?.permissions.includes('ADMIN_TECHNICAL_READ')) return;
+    if (tab !== 'overview' || !tabAllowed || !valid || !moduleAllowed || !supportedSurface || advanced || sourceMode === null || !context?.permissions.includes('ADMIN_TECHNICAL_READ')) return;
     let active = true; setPlatform(null); setPlatformError('');
     void adminSession.read('platform', new URLSearchParams(), parsePlatform).then(value => { if (active) setPlatform(value); }).catch(e => { if (active) setPlatformError(text(e)); });
     return () => { active = false; };
-  }, [context, refresh, moduleAllowed, supportedSurface, sourceMode, advanced, network]);
+  }, [context, refresh, moduleAllowed, supportedSurface, sourceMode, advanced, tab, tabAllowed, valid]);
   useEffect(() => {
     setRows(null); setRowError(stale ? 'SNAPSHOT_EXPIRED' : ''); setSelectedShipment(null);
-    if (network || advanced || !moduleAllowed || !supportedSurface || !tabAllowed || stale || !currentReport || !metric?.drilldown || page < 0 || page > 10000) return;
+    if (independent || advanced || !moduleAllowed || !supportedSurface || !tabAllowed || stale || !currentReport || !metric?.drilldown || page < 0 || page > 10000) return;
     let active = true; const parameters = queryParameters(currentReport.query); parameters.set('snapshotId', currentReport.snapshotId); parameters.set('metric', metric.key); parameters.set('page', String(page)); parameters.set('size', '20');
     void adminSession.read('shipments', parameters, v => parseShipments(v, currentReport, metric.key, page, 20)).then(value => { if (active) setRows(value); }).catch(e => { if (active) setRowError(text(e)); });
     return () => { active = false; };
-  }, [currentReport, metric, page, moduleAllowed, supportedSurface, tabAllowed, stale, advanced, network]);
+  }, [currentReport, metric, page, moduleAllowed, supportedSurface, tabAllowed, stale, advanced, independent]);
   function filters(changes: Record<string, string | null>) { const next = new URLSearchParams(params); next.delete('metric'); next.delete('page'); for (const [key, value] of Object.entries(changes)) { if (value) next.set(key, value); else next.delete(key); } setParams(next); }
   function drill(metric: Metric) { if (!metric.drilldown || stale) return; const next = queryParameters(query); if (tab !== 'overview') next.set('tab', tab); next.set('metric', metric.key); setParams(next); }
   function back() { const next = new URLSearchParams(params); next.delete('metric'); next.delete('page'); if (activeModule?.id === 'ADM-08') navigate('/admin?' + next.toString()); else setParams(next); }
@@ -138,7 +140,7 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   const colors: Record<MetricKey, string> = { BOOKINGS: '#0B2D5B', WAITING_HANDOVER: '#d96200', ACCEPTED: '#118477', PARCELS: '#2460a1', CONFIRMED_FEES: '#0B2D5B', UNPAID_FEES: '#c65a00' };
   const allPoints = currentReport?.sections.flatMap(s => s.series) ?? [];
   return <InternalShell portal="admin" name={subject.displayName} environment={context?.environment} permissions={context?.permissions} domainCapabilities={domainCapabilities} identityManagement={adminSession.hasIdentityManagement()} authenticated path={location.pathname} logout={logout} busy={busy}>
-      <section className="ap-dashboard">{!(context && moduleAllowed && ['ADM-02', 'ADM-03'].includes(activeModule?.id ?? '')) && <div className="ap-dashboard-heading"><div><h1>{activeModule?.id === 'ADM-01' ? 'Tổng quan điều hành' : activeModule?.title ?? 'Tổng quan điều hành'}</h1><p>Dữ liệu nghiệp vụ theo quyền truy cập hiện hành.</p></div>{supportedSurface && !advanced && !network && <button className="ap-secondary" disabled={!contextError && (!context || !currentReport && !error)} onClick={() => { if (contextError) setContextAttempt(n => n + 1); else setRefresh(n => n + 1); }}>Làm mới</button>}</div>}
+      <section className="ap-dashboard">{!(context && moduleAllowed && ['ADM-02', 'ADM-03'].includes(activeModule?.id ?? '')) && <div className="ap-dashboard-heading"><div><h1>{activeModule?.id === 'ADM-01' ? 'Tổng quan điều hành' : activeModule?.title ?? 'Tổng quan điều hành'}</h1><p>Dữ liệu nghiệp vụ theo quyền truy cập hiện hành.</p></div>{supportedSurface && !advanced && !independent && <button className="ap-secondary" disabled={!contextError && (!context || !currentReport && !error)} onClick={() => { if (contextError) setContextAttempt(n => n + 1); else setRefresh(n => n + 1); }}>Làm mới</button>}</div>}
         {!context && !contextError && <p className="ap-loading" role="status">Đang kiểm tra quyền truy cập…</p>}
         {contextError && <section className="ap-panel ap-access-boundary" role="alert"><h2>{contextError === 'ACCESS_DENIED' ? 'Chưa có quyền xem dữ liệu điều hành' : 'Chưa tải được dữ liệu điều hành'}</h2><p>{contextError === 'ACCESS_DENIED' ? 'Quyền quản trị Identity hiện tại chưa bao gồm quyền đọc dữ liệu điều hành Carrier.' : problem(contextError)}</p><p>{contextError === 'ACCESS_DENIED' ? 'Không có dữ liệu Merchant, vận đơn hoặc tài chính nào được hiển thị. Liên hệ người phụ trách cấp quyền để được hướng dẫn.' : 'Bạn có thể thử tải lại hoặc tiếp tục các chức năng đang được cấp quyền.'}</p>{contextError !== 'ACCESS_DENIED' && <button className="ap-secondary" onClick={() => setContextAttempt(value => value + 1)}>Thử lại quyền truy cập</button>}{adminSession.hasIdentityManagement() && <Link className="ap-secondary" to="/admin/security/staff">Mở Nhân sự & Bảo mật</Link>}</section>}
         {context && !moduleAllowed && <ModuleDependency id={activeModule?.id} allowed={false} />}
@@ -153,12 +155,13 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
         {context && moduleAllowed && !supportedSurface && activeModule?.id !== 'ADM-05' && activeModule?.id !== 'ADM-13' && activeModule?.id !== 'ADM-14' && activeModule?.id !== 'ADM-17' && activeModule?.id !== 'ADM-02' && activeModule?.id !== 'ADM-03' && activeModule?.id !== 'ADM-16' && activeModule?.id !== 'ADM-18' && <ModuleDependency id={activeModule?.id} allowed />}
         {context && moduleAllowed && advanced && <DashboardV2View context={context} />}
         {context && moduleAllowed && supportedSurface && !advanced && sourceMode !== null && <>
-          {activeModule?.id === 'ADM-01' && <DashboardTabs tabs={tabs} active={tab} select={id => filters({ tab: id === 'overview' ? null : id })} />}
+          {activeModule?.id === 'ADM-01' && <DashboardTabs tabs={tabs} active={tab} select={id => id === 'platform' ? setParams({ tab: id }) : filters({ tab: id === 'overview' ? null : id })} />}
           <div id="admin-tab-panel" role={activeModule?.id === 'ADM-01' && tabAllowed ? 'tabpanel' : undefined} aria-labelledby={activeModule?.id === 'ADM-01' && tabAllowed ? 'admin-tab-' + tab : undefined} tabIndex={0}>
           {!tabAllowed && <SourceState state="FORBIDDEN" title="Tab chưa được cấp quyền">Chọn tab được phép trong context hiện hành. Thay đổi URL không mở quyền Finance hoặc Technical.</SourceState>}
           {network && tabAllowed && (valid && !params.has('metric') && !params.has('page')
             ? <CarrierSites overview /> : <p role="alert">Bộ lọc mạng lưới không hợp lệ.</p>)}
-          {!network && <>
+          {health && tabAllowed && (params.size === 1 ? <ServiceHealth /> : <p role="alert">Bộ lọc tình trạng dịch vụ không hợp lệ.</p>)}
+          {!independent && <>
           <form className="ap-filters" aria-label="Bộ lọc điều hành" onSubmit={e => e.preventDefault()}><div className="ap-presets">{[[1, 'Hôm nay'], [7, '7 ngày'], [30, '30 ngày'], [90, '90 ngày']].map(([days, label]) => <button type="button" key={days} className={to === today && from === daysBefore(today, Number(days) - 1) ? 'active' : ''} onClick={() => filters({ from: daysBefore(today, Number(days) - 1), to: today })}>{label}</button>)}</div><label>Từ ngày<input aria-label="Từ ngày" type="date" value={date(from) ? from : ''} max={today} onChange={e => filters({ from: e.target.value })} /></label><label>Đến ngày<input aria-label="Đến ngày" type="date" value={date(to) ? to : ''} max={today} onChange={e => filters({ to: e.target.value })} /></label><label>Trạng thái<select aria-label="Trạng thái" value={status ?? ''} onChange={e => filters({ shipmentStatus: e.target.value || null })}><option value="">Tất cả trạng thái hỗ trợ</option><option value="BOOKED">Chờ bàn giao</option><option value="AT_STATION">Đã tiếp nhận</option></select></label><label>Thống kê theo<select aria-label="Thống kê theo" value={rawGrain} onChange={e => filters({ grain: e.target.value })}><option value="DAY">Ngày</option><option value="WEEK">Tuần</option><option value="MONTH">Tháng</option></select></label></form>
           {!valid && <p className="ap-error" role="alert">Chọn khoảng thời gian hợp lệ, tối đa 366 ngày và không vượt quá hôm nay.</p>}
           {valid && !currentReport && !error && <p className="ap-loading" role="status">Đang tải dữ liệu điều hành…</p>}
@@ -177,7 +180,7 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
               {['overview', 'finance'].includes(tab) && !visibleMetrics.length && <div className="ap-panel ap-empty">Chưa có nguồn chỉ số khả dụng trong các quyền đọc được cấp.</div>}
             </>}
             {tab === 'risk' && <OperationalRisk merchant={context.permissions.includes('ADMIN_MERCHANT_READ')} work={domainCapabilities.includes('task.read') && domainCapabilities.includes('application.read')} />}
-            {['overview', 'platform'].includes(tab) && context.permissions.includes('ADMIN_TECHNICAL_READ') && <section className="ap-panel ap-technical"><h2>Tình trạng API quản trị</h2>{platform ? <><span className={platform.apiAvailability === 'UP' ? 'ap-up' : ''}>{platform.apiAvailability === 'UP' ? 'Đang phản hồi' : 'Chưa khả dụng'}</span><p>Kiểm tra tại {new Date(platform.checkedAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}. Chưa có telemetry cho queues, scheduled jobs và integration failures.</p></> : <p role={platformError ? 'alert' : 'status'}>{platformError ? problem(platformError) : 'Đang kiểm tra…'}</p>}</section>}
+            {tab === 'overview' && context.permissions.includes('ADMIN_TECHNICAL_READ') && <section className="ap-panel ap-technical"><h2>Tình trạng API quản trị</h2>{platform ? <><span className={platform.apiAvailability === 'UP' ? 'ap-up' : ''}>{platform.apiAvailability === 'UP' ? 'Đang phản hồi' : 'Chưa khả dụng'}</span><p>Kiểm tra tại {new Date(platform.checkedAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}. Chưa có telemetry cho queues, scheduled jobs và integration failures.</p></> : <p role={platformError ? 'alert' : 'status'}>{platformError ? problem(platformError) : 'Đang kiểm tra…'}</p>}</section>}
             <MetricMetadata report={currentReport} now={clock} /><Sources report={currentReport} />
           </>}
           </>}
