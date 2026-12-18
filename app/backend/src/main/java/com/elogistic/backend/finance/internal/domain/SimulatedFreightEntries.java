@@ -17,22 +17,56 @@ final class SimulatedFreightEntries {
         @Override public String toString() { return "FreightEntry[redacted]"; }
     }
 
-    static List<Entry> payment(Binding scope, Command command) {
-        if (scope.amountVnd() != command.receivedVnd()) throw invalid();
+    /** Locked Finance obligation. A command or a Booking total alone cannot establish the amount due. */
+    record Obligation(UUID id, UUID shipment, UUID quote, long amountVnd) {
+        Obligation {
+            requireIds(id, shipment, quote);
+            if (amountVnd <= 0) throw invalid();
+        }
+        @Override public String toString() { return "FreightObligation[redacted]"; }
+    }
+
+    /** From the current Finance approval, after verifying cancellation and the DEC-09 service milestone. */
+    record RefundApproval(UUID id, UUID approver, UUID obligation, UUID paymentReceipt,
+                          UUID cancellation, UUID executionProof, long amountVnd) {
+        RefundApproval {
+            requireIds(id, approver, obligation, paymentReceipt, cancellation, executionProof);
+            if (amountVnd <= 0) throw invalid();
+        }
+        @Override public String toString() { return "FreightApproval[redacted]"; }
+    }
+
+    private static void requireIds(UUID... ids) {
+        for (UUID id : ids) if (id == null || id.equals(new UUID(0, 0))) throw invalid();
+    }
+
+    private static void verify(Obligation due, Binding scope, Command command) {
+        if (due == null || scope == null || command == null || !due.id().equals(command.obligation())
+                || !due.shipment().equals(scope.shipment()) || !due.quote().equals(scope.quote())
+                || due.amountVnd() != scope.amountVnd() || due.amountVnd() != command.receivedVnd()) throw invalid();
+    }
+
+    static List<Entry> payment(Obligation due, Binding scope, Command command) {
+        verify(due, scope, command);
         return pair(scope.station(), command.receivedVnd(), Account.STATION_CASH, Account.FREIGHT_OFFSET);
     }
 
     /** Call only after DEC-09 approval. Already returned amounts come from locked successful entries. */
-    static List<Entry> refund(Binding original, Command payment, CommittedCash paid, long alreadyReturnedVnd) {
-        if (paid == null || paid.receiptId() == null || paid.receiptId().equals(new UUID(0, 0))
+    static List<Entry> refund(Obligation due, Binding original, Command payment, CommittedCash paid,
+                              RefundApproval approval, UUID executor, long alreadyReturnedVnd) {
+        verify(due, original, payment);
+        requireIds(executor);
+        if (paid == null || approval == null || approval.approver().equals(executor)
+                || !due.id().equals(approval.obligation()) || !approval.paymentReceipt().equals(paid.receiptId())
                 || !payment.originalKey().equals(paid.originalKey()) || payment.receivedVnd() != paid.receivedVnd() || paid.committedAt() == null
                 || !original.transaction().equals(paid.transaction()) || original.version() != paid.version()
                 || !original.station().equals(paid.station()) || paid.partnerPoint() == null || paid.partnerPoint().isPresent()
                 || !original.quote().equals(paid.quote()) || !original.shipment().equals(paid.shipment())
                 || paid.receivedVnd() != original.amountVnd() || alreadyReturnedVnd < 0
                 || alreadyReturnedVnd >= paid.receivedVnd()) throw invalid();
-        return pair(paid.station(), Math.subtractExact(paid.receivedVnd(), alreadyReturnedVnd),
-                Account.FREIGHT_OFFSET, Account.STATION_CASH);
+        long remaining = Math.subtractExact(paid.receivedVnd(), alreadyReturnedVnd);
+        if (approval.amountVnd() != remaining) throw invalid();
+        return pair(paid.station(), remaining, Account.FREIGHT_OFFSET, Account.STATION_CASH);
     }
 
     private static List<Entry> pair(UUID station, long vnd, Account debit, Account credit) {
