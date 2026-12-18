@@ -26,6 +26,9 @@ public interface CashierShiftPeople {
     interface Proof {
         Object resource();
         void requireDistinct(List<UUID> assigningActors);
+        default void requireDistinctSubmitter(UUID courierId) {
+            throw new SecurityException("COUNT_SUBMITTER_REQUIRED");
+        }
     }
     <T> T manager(UUID manager, UUID station, UUID cashier, Function<Proof, T> work);
     <T> T cashier(UUID cashier, UUID station, Function<Proof, T> work);

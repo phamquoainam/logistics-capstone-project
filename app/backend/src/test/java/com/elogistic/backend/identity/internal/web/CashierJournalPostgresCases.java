@@ -91,6 +91,7 @@ public final class CashierJournalPostgresCases {
                 IsolatedCashierShiftPeople.Role.R23, from, until, false));
         people.append(UUID.randomUUID(), new IsolatedCashierShiftPeople.Membership(UUID.randomUUID(), 1,
                 manager, station, IsolatedCashierShiftPeople.Role.R19, from, until, false));
+        people.bindSubmitter(UUID.randomUUID(), session.submitter);
         var count = new CashierCountConfiguration().cashierCountWorkflow(session.services.count(),
                 JdbcStationReceivingScope.remittanceStations(source, session.enabled::get),
                 people, mock(CourierAdmission.class));
@@ -107,6 +108,8 @@ public final class CashierJournalPostgresCases {
             session.exchange(session.post(AUTH + "logout"), STOP, 204);
         }
     }
+
+    private final UUID submitter = UUID.randomUUID();
 
     private void countRoute(CashierCountWorkflow count, UUID station, UUID cashier, UUID manager, String route,
                             Runnable withdraw) throws Exception {
@@ -126,6 +129,7 @@ public final class CashierJournalPostgresCases {
                 var tx = TransactionSynchronizationManager.getResource(source);
                 Action.COUNT.requireScope(tx, access, actor, station);
                 staff.requireDistinct(tx, CashierShiftAccess.Action.COUNT, actor, station, actor, List.of(manager));
+                staff.requireDistinctSubmitter(tx, station, actor, submitter);
                 entered.set(true);
                 if (withdraw != null) TransactionSynchronizationManager.registerSynchronization(
                         new TransactionSynchronization() {

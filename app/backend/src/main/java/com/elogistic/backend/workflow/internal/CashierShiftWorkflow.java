@@ -136,6 +136,16 @@ public final class CashierShiftWorkflow {
             boolean active = true;
             boolean failed;
             List<UUID> checked;
+            UUID submitter;
+            @Override public void requireDistinctSubmitter(Object actual, UUID station, UUID target, UUID courier) {
+                requireCurrent(actual, Action.COUNT, actor, station, target);
+                failed = true;
+                if (courier == null || courier.equals(new UUID(0, 0)) || courier.equals(target)
+                        || submitter != null && !submitter.equals(courier)) throw denied();
+                people.requireDistinctSubmitter(courier);
+                submitter = courier;
+                failed = false;
+            }
             public void requireCurrent(Object actual, Action operation, UUID who, UUID station, UUID target) {
                 if (!active || thread != Thread.currentThread()) throw denied();
                 if (failed || resource != actual || operation != action || !actor.equals(who)
@@ -162,7 +172,8 @@ public final class CashierShiftWorkflow {
         try {
             proof.requireCurrent(resource, action, actor, site, cashier);
             T result = work.apply(actor, proof);
-            if (proof.checked == null) throw denied();
+            if (proof.checked == null || action == Action.COUNT && proof.submitter == null) throw denied();
+            if (action == Action.COUNT) proof.requireDistinctSubmitter(resource, site, cashier, proof.submitter);
             proof.requireDistinct(resource, action, actor, site, cashier, proof.checked);
             return result;
         } finally { proof.active = false; }

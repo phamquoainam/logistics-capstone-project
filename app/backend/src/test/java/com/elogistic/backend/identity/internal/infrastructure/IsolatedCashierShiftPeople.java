@@ -25,6 +25,26 @@ public final class IsolatedCashierShiftPeople implements CashierShiftPeople.Dire
     private record Binding(UUID person, Membership member, long security) {}
     private final Map<UUID, UUID> people = new HashMap<>();
     private final Map<UUID, List<Membership>> history = new HashMap<>();
+    private final Set<UUID> submitters = new HashSet<>();
+    private final Set<UUID> withdrawn = new HashSet<>();
+
+    /** Fixture-owned subject binding only. It grants no role and cannot be rebound. */
+    public void bindSubmitter(UUID person, UUID courier) {
+        if (!valid(person) || !valid(courier) || !lock.tryLock()) throw denied();
+        try {
+            if (withdrawn.contains(courier) || !person.equals(people.getOrDefault(courier, person))) throw denied();
+            people.putIfAbsent(courier, person);
+            submitters.add(courier);
+        } finally { lock.unlock(); }
+    }
+
+    public void withdrawSubmitter(UUID courier) {
+        if (!lock.tryLock()) throw denied();
+        try {
+            if (!submitters.remove(courier)) throw denied();
+            withdrawn.add(courier);
+        } finally { lock.unlock(); }
+    }
     private final ReentrantLock lock = new ReentrantLock();
     private final DataSource source;
     private final JdbcTemplate jdbc;
@@ -78,7 +98,20 @@ public final class IsolatedCashierShiftPeople implements CashierShiftPeople.Dire
             final class Guard implements Proof, TransactionSynchronization {
                 boolean live = true;
                 List<UUID> checked;
+                UUID submitter;
+                private void verifySubmitter(UUID courier) {
+                    if (actor != null || !valid(courier) || courier.equals(cashier)
+                            || !submitters.contains(courier) || !valid(people.get(courier))
+                            || target.person().equals(people.get(courier))) throw denied();
+                }
+                @Override public void requireDistinctSubmitter(UUID courier) {
+                    resource();
+                    if (submitter != null && !submitter.equals(courier)) throw denied();
+                    verifySubmitter(courier);
+                    submitter = courier;
+                }
                 private void verify() {
+                    if (submitter != null) verifySubmitter(submitter);
                     if (!lock.isHeldByCurrentThread() || holder.isRollbackOnly()
                             || TransactionSynchronizationManager.getResource(source) != holder
                             || !target.equals(current(cashier, station, Role.R23))

@@ -106,7 +106,34 @@ public final class CashierShiftProofChecks {
                 }));
             }
         }
+        var submitter = randomUUID();
+        var alias = randomUUID();
+        people.bindSubmitter(randomUUID(), submitter);
+        people.bindSubmitter(cashierPerson, alias);
+        assertThrows(SecurityException.class, () -> people.bindSubmitter(randomUUID(), alias));
+        var other = randomUUID();
+        people.bindSubmitter(randomUUID(), other);
+        assertThrows(SecurityException.class, () -> session.count((actor, remit, proof) -> {
+            proof.requireDistinct(resource(source), Action.COUNT, actor, station, cashier, List.of(manager));
+            proof.requireDistinctSubmitter(resource(source), station, cashier, submitter);
+            assertThrows(SecurityException.class, () ->
+                    proof.requireDistinctSubmitter(resource(source), station, cashier, other));
+            return true;
+        }));
+        for (var invalid : List.of(cashier, alias, randomUUID())) {
+            assertThrows(SecurityException.class, () -> session.count((actor, remit, proof) -> {
+                proof.requireDistinct(resource(source), Action.COUNT, actor, station, cashier, List.of(manager));
+                proof.requireDistinctSubmitter(resource(source), station, cashier, invalid);
+                return null;
+            }));
+        }
+        assertThrows(SecurityException.class, () -> session.count((actor, remit, proof) -> {
+            proof.requireDistinct(resource(source), Action.COUNT, actor, station, cashier, List.of(manager));
+            return null;
+        }));
         session.count((actor, remit, proof) -> {
+            proof.requireDistinctSubmitter(resource(source), station, cashier, submitter);
+            proof.requireDistinctSubmitter(resource(source), station, cashier, submitter);
             assertEquals(cashier, actor);
             var resource = resource(source);
             RemittanceAccess.Action.COUNT.requireScope(resource, remit, actor, station);
@@ -114,8 +141,29 @@ public final class CashierShiftProofChecks {
             return true;
         });
         assertThrows(SecurityException.class, () -> session.count((actor, remit, proof) -> {
+            proof.requireDistinctSubmitter(resource(source), station, cashier, submitter);
             proof.requireDistinct(resource(source), Action.COUNT, actor, station, cashier, List.of(previous, manager));
             return null;
+        }));
+
+        var withdrawn = new AtomicBoolean();
+        assertThrows(SecurityException.class, () -> session.count((actor, remit, proof) -> {
+            proof.requireDistinct(resource(source), Action.COUNT, actor, station, cashier, List.of(manager));
+            proof.requireDistinctSubmitter(resource(source), station, cashier, submitter);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public int getOrder() { return Integer.MIN_VALUE; }
+                @Override public void beforeCommit(boolean readOnly) {
+                    people.withdrawSubmitter(submitter);
+                    withdrawn.set(true);
+                }
+            });
+            return true;
+        }));
+        assertTrue(withdrawn.get());
+        assertThrows(SecurityException.class, () -> people.bindSubmitter(randomUUID(), submitter));
+        assertThrows(SecurityException.class, () -> session.count((actor, remit, proof) -> {
+            proof.requireDistinctSubmitter(resource(source), station, cashier, submitter);
+            return true;
         }));
 
         var reached = new AtomicBoolean();
