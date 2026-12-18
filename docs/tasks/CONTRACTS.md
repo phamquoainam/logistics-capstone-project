@@ -81,6 +81,18 @@ Tra cứu công khai với loại khác phải trả cùng kết quả như mã 
 trước khi đọc các mốc vận chuyển hoặc giao hàng. Sự kiện Intake nội bộ không mở
 quyền tra cứu hoặc gửi Notice cho khách tại quầy.
 
+Tại Station, [CounterStationInputs](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CounterStationInputs.java)
+chuẩn hóa bản chụp V19 trong Orders. Workflow lấy Scope từ phiên đã kiểm, tuyến
+và dịch vụ từ nguồn có thẩm quyền, kiểm hàng thường non-COD, liên hệ và đồng ý
+trực tiếp. Khi ghi phiên bản quầy, gọi `fingerprint(selection)` và chỉ chuyển
+`keyId` cùng 32 byte HMAC sang Dispatch. Khi báo giá và đặt đơn, lấy lại đúng
+phiên bản đã khóa và gọi `verify(selection, locked)` với mã khóa gốc.
+`StationInputFingerprint` giữ vị trí trường rỗng và thứ tự kiện.
+`StationInputProtection` dùng miền `J3_STATION_INPUT_V1` riêng trong cơ chế HMAC
+của Pricing. Chỉ cấu hình bộ khóa đã được phép cho mục đích này. Thiếu khóa,
+sai phiên bản hoặc khác nội dung thì dừng. Không ghi đầu vào, HMAC hoặc khóa
+vào log. Chứng cứ này không cấp quyền thu cước hay thay digest lệnh từng bước.
+
 Trong cùng giao dịch, Hoàng nối kết quả với kiểm tra điểm, quyền và tập kiện
 thực nhận của Dispatch qua API công khai của module. Mỗi nguồn giữ khóa và kiểm
 tra riêng đến commit. Bản đối chiếu không cấp quyền Intake. Thiếu nguồn phải dừng.
