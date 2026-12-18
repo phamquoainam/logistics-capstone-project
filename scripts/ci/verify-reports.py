@@ -899,6 +899,9 @@ REQUIRED[BASE + 'identity.internal.web.ProductionFinanceCapabilitiesHttpTests'] 
     'revokeSeparatesTargetAndCapabilityVersionsAndRejectsMalformedCommandsBeforePort',
 ]
 REQUIRED[BASE + 'finance.internal.domain.CodRemittanceReportTests'] = [
+    'closeChecksEveryParticipantOnceIncludingDiscrepancies',
+    'closeRejectsMissingSubstitutedOrSelfCountedReceipt',
+    'readOnlyStaleRevokedForeignOrAliasedCloserCannotClose',
     'oppositeDifferencesStayVisibleAlongsideAnIndependentMatchedLine',
     'separatesConfirmedAbsenceUnsubmittedCashAndLateCountWithoutInventingShortage',
     'rejectsMissingDuplicatedOrForeignObservationsAndWrongOrganization',

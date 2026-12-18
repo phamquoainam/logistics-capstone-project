@@ -24,6 +24,22 @@ chứng từ, tiền và mã lý do theo quyền. Kỳ có thể chốt với d�
 chưa khớp hoặc đang tranh chấp. Không coi dữ liệu thiếu là 0 hay đủ điều kiện.
 Không tự xử lý lệch, không payout. Chỉ cho phép ba bảng TEST trong đề xuất.
 
+[V97](../../app/backend/src/test/resources/cod-reconciliation-migration/V97__cod_reconciliation.sql)
+chỉ nằm trong test. Khi ghép đủ V91, V96, V96.1 và V96.2, gọi
+`CodReconciliationPostgresCases.verify(POSTGRES)` từ bộ kiểm thử PostgreSQL cô lập.
+Đối chiếu ACL trước và sau nâng cấp, số dòng, tổng khớp và rollback khi thiếu dòng.
+Mỗi nghĩa vụ chỉ được khớp một lần xuyên kỳ. Dòng bị loại giữ nguyên lý do và
+dữ liệu còn thiếu. Khóa Organization trước rồi khóa từng nghĩa vụ theo thứ tự ổn định.
+Trước khi chốt phải có nguồn xác thực giao hàng, POD, hold, tranh chấp và quyền
+đến commit. Chưa có những nguồn này thì không cấp kết quả đủ điều kiện.
+
+Khoản thiếu cần chứng từ nộp bổ sung do Courier nộp và Cashier ghi số thực nhận.
+Khoản thừa cần chứng từ trả đúng người và xác nhận của người nhận. Chỉ R24
+được giao hồ sơ, độc lập với tất cả người thu, nộp, đếm và lập chứng từ sửa sai,
+mới được xác nhận xử lý. V97 chỉ mở hồ sơ từ sai lệch có bằng chứng ở V96.
+Quyền chốt kỳ không cấp quyền giải quyết. Chưa cho phép ghi chứng từ sửa sai,
+xóa nợ, bù trừ hoặc tự chuyển sang khớp.
+
 ### Kỳ đối soát COD theo DEC-19
 
 [CodReconciliationDay](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodReconciliationDay.java)
