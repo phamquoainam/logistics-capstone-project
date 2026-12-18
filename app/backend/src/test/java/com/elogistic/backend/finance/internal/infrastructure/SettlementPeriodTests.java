@@ -1,6 +1,8 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.api.MerchantCodStatement.Payment;
+import com.elogistic.backend.finance.internal.domain.SettlementStatement;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation.*;
@@ -123,8 +125,127 @@ public class SettlementPeriodTests {
                 evidence_version bigint,charge_vnd bigint,paid_vnd bigint,deducted_vnd bigint,approved_vnd bigint);
             create table finance.cod_settlement_event(id uuid primary key,settlement_id uuid,revision bigint,kind text,
                 actor_id uuid,assignment_id uuid,assignment_version bigint,original_key uuid,content_digest binary(32),
-                audit_id uuid,xmin bigint default 1, unique(actor_id,original_key));
+                audit_id uuid,xmin bigint default 1,previous_id uuid,result_receipt_id uuid,
+                command_key uuid generated always as (case when revision<4 then original_key end),
+                unique(actor_id,command_key),unique(settlement_id,revision));
             """);
+    }
+
+    private JdbcSettlementPeriod.Prepared batch() {
+        var request=review(preview());
+        var writer=new Proof(new Operation(org,Action.PREPARE,request.key()));
+        return tx.execute(s -> reader.prepare(writer,request));
+    }
+
+    // H2 only. Exercise the projection from a known event chain without authorizing payment.
+    private UUID event(UUID batch,int revision,String kind,UUID previous,UUID actor,UUID key,UUID receipt) {
+        UUID id=randomUUID();
+        assertEquals(1,db.update("""
+            insert into finance.cod_settlement_event(id,settlement_id,revision,kind,previous_id,actor_id,
+                assignment_id,assignment_version,original_key,content_digest,audit_id,result_receipt_id)
+            select ?,settlement_id,?,?,?,?,?,1,?,source_digest,?,? from finance.cod_settlement where settlement_id=?
+            """,id,revision,kind,previous,actor,randomUUID(),key,randomUUID(),receipt,batch));
+        return id;
+    }
+
+    private final JdbcMerchantStatementReads statements = new JdbcMerchantStatementReads(source,"TEST",zone,
+            (owner,attempt,receipt) -> fail("No payout result expected"));
+
+    @Test void merchantStatementUsesFrozenDecisionsAndHidesDraftsAndHeldItems() {
+        settlementTables();
+        assertTrue(tx.execute(s -> statements.onDate(() -> org,date)).isEmpty());
+        control(second,2,true);
+        UUID charge=randomUUID();
+        ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
+                new Deduction(org,charge,randomUUID(),1,15,50,20,5,Control.CLEAR,Allocation.UNALLOCATED))));
+        var batch=batch();
+        UUID id=batch.settlement();
+        assertTrue(tx.execute(s -> statements.detail(() -> org,id)).isEmpty());
+        event(id,2,"APPROVED",batch.receipt(),randomUUID(),randomUUID(),null);
+        control(second,3,false);
+        control(null,2,true);
+        ledger=null;
+        var row=tx.execute(s -> statements.onDate(() -> org,date)).orElseThrow();
+        assertEquals(row,tx.execute(s -> statements.detail(() -> org,id)).orElseThrow());
+        assertEquals(Payment.APPROVED,row.payment());
+        assertEquals(85,row.netVnd());
+        assertEquals(1,row.shipments().size());
+        assertEquals(100,row.shipments().getFirst().amountVnd());
+        assertEquals(charge,row.deductions().getFirst().charge());
+        assertEquals(2,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
+        db.update("update finance.cod_settlement_deduction set evidence_id=random_uuid()");
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> statements.detail(() -> org,id)));
+    }
+
+    @Test void merchantStatementRequiresCurrentOrganizationCommittedHistoryAndSameTransaction() {
+        settlementTables();
+        var batch=batch();
+        var id=batch.settlement();
+        event(id,2,"APPROVED",batch.receipt(),randomUUID(),randomUUID(),null);
+        assertThrows(IllegalStateException.class,() -> statements.detail(() -> org,id));
+        assertThrows(IllegalStateException.class,() -> new JdbcMerchantStatementReads(source,"LOCAL",zone,null));
+        UUID other=randomUUID();
+        assertTrue(tx.execute(s -> statements.detail(() -> other,id)).isEmpty());
+        assertTrue(tx.execute(s -> statements.onDate(() -> other,date)).isEmpty());
+        var scopes=List.of(org,org,other).iterator();
+        assertThrows(SecurityException.class,() -> tx.execute(s -> statements.detail(scopes::next,id)));
+        for (String change:List.of("xmin=2","previous_id=random_uuid()","content_digest=secure_rand(32)")) {
+            tx.executeWithoutResult(s -> {
+                db.update("update finance.cod_settlement_event set "+change+" where revision=2");
+                if (change.equals("xmin=2"))
+                    assertThrows(IllegalStateException.class,() -> statements.detail(() -> org,id));
+                else
+                    assertThrows(IllegalArgumentException.class,() -> statements.detail(() -> org,id));
+                s.setRollbackOnly();
+            });
+        }
+        db.update("delete from finance.cod_settlement_event");
+        assertThrows(IllegalArgumentException.class,() -> tx.execute(s -> statements.detail(() -> org,id)));
+    }
+
+    @Test void merchantStatementOnlyReportsPaymentWithMatchingIndependentReceipt() {
+        settlementTables();
+        var batch=batch();
+        UUID id=batch.settlement(), actor=randomUUID(), key=randomUUID(), receipt=randomUUID();
+        var approval=event(id,2,"APPROVED",batch.receipt(),randomUUID(),randomUUID(),null);
+        var attempt=event(id,3,"PAYOUT_REQUESTED",approval,actor,key,null);
+        assertEquals(Payment.AWAITING_RESULT,tx.execute(s -> statements.detail(() -> org,id)).orElseThrow().payment());
+        event(id,4,"SUCCEEDED",attempt,actor,key,receipt);
+        var evidence=new java.util.concurrent.atomic.AtomicReference<SettlementStatement.Result>();
+        var provider=new JdbcMerchantStatementReads(source,"TEST",zone,(owner,request,result) -> {
+            assertEquals(org,owner);
+            assertEquals(attempt,request);
+            assertEquals(receipt,result);
+            return evidence.get();
+        });
+        Runnable read=() -> tx.execute(s -> provider.detail(() -> org,id));
+        assertThrows(IllegalArgumentException.class,read::run);
+        for (var wrong:List.of(
+                new SettlementStatement.Result(org,id,attempt,key,receipt,151,true),
+                new SettlementStatement.Result(org,id,attempt,key,receipt,150,false),
+                new SettlementStatement.Result(org,id,randomUUID(),key,receipt,150,true),
+                new SettlementStatement.Result(org,id,attempt,randomUUID(),receipt,150,true),
+                new SettlementStatement.Result(randomUUID(),id,attempt,key,receipt,150,true))) {
+            evidence.set(wrong);
+            assertThrows(IllegalArgumentException.class,read::run);
+        }
+        evidence.set(new SettlementStatement.Result(org,id,attempt,key,receipt,150,true));
+        assertEquals(Payment.PAID,tx.execute(s -> provider.detail(() -> org,id)).orElseThrow().payment());
+        db.update("update finance.cod_settlement_event set kind='FAILED' where revision=4");
+        evidence.set(new SettlementStatement.Result(org,id,attempt,key,receipt,150,false));
+        assertEquals(Payment.FAILED,tx.execute(s -> provider.onDate(() -> org,date)).orElseThrow().payment());
+    }
+
+    @Test void approvedZeroNetStatementMustNeverHaveAPaymentAttempt() {
+        settlementTables();
+        ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
+                new Deduction(org,randomUUID(),randomUUID(),1,150,150,0,0,Control.CLEAR,Allocation.UNALLOCATED))));
+        var batch=batch();
+        var id=batch.settlement();
+        var approval=event(id,2,"APPROVED",batch.receipt(),randomUUID(),randomUUID(),null);
+        assertEquals(Payment.NOT_REQUIRED,tx.execute(s -> statements.detail(() -> org,id)).orElseThrow().payment());
+        event(id,3,"PAYOUT_REQUESTED",approval,randomUUID(),randomUUID(),null);
+        assertThrows(IllegalArgumentException.class,() -> tx.execute(s -> statements.onDate(() -> org,date)));
     }
 
     @Test void prepareStoresOnlyEligibleItemsAndReturnsTheOriginalAfterResponseLoss() {

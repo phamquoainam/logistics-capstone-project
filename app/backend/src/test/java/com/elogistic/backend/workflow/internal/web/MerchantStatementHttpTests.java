@@ -109,6 +109,11 @@ class MerchantStatementHttpTests {
         var http = servlet();
         when(finance.onDate(any(), any())).thenReturn(Optional.empty());
         http.perform(request("list", DATE)).andExpect(status().isOk()).andExpect(content().json("[]"));
+        when(finance.onDate(any(), any())).thenThrow(new IllegalStateException("private lookup " + id));
+        var unavailable = http.perform(request("list", DATE)).andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE")).andReturn();
+        assertFalse(unavailable.getResponse().getContentAsString().contains(id.toString()));
         var escaped = new java.util.concurrent.atomic.AtomicReference<MerchantStatementReads.Access>();
         when(finance.detail(any(), eq(id))).thenAnswer(call -> {
             MerchantStatementReads.Access access = call.getArgument(0);

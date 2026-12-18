@@ -207,7 +207,23 @@ có thể tiến triển. Không hiển thị số ròng như xác nhận đã n
   hoặc `PAID`. Không dùng trạng thái chờ để cho phép phát lệnh chi thay thế.
 - HTTP 400 khi sai dữ liệu, 401 khi phiên không hợp lệ, 403 khi sai Origin,
   404 khi không tìm thấy hoặc ngoài phạm vi, 503 khi thiếu nguồn.
-  Phiên thật, provider, biên nhận được phép công bố và lịch sử vẫn chờ tích hợp.
+  Phiên thật, nguồn kết quả chi, biên nhận được phép công bố và lịch sử vẫn chờ tích hợp.
+
+**19/12 · Đọc bản kê đã duyệt trong TEST.**
+[JdbcMerchantStatementReads](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcMerchantStatementReads.java)
+dùng giao dịch READ COMMITTED của Customer và khóa đọc theo tổ chức của FIN-04.
+Kiểm lại quyền theo tổ chức trước và sau khi đọc. Bản vừa lập chưa hiện với
+Merchant. Khi đã duyệt, đối chiếu kỳ đã chốt, đúng phiên bản kiểm soát lúc lập,
+toàn bộ dòng đã xem xét và chứng từ khấu trừ với mã băm gốc. Chỉ các khoản
+được phân bổ mới hiện trên bản kê. Thay đổi hold sau đó không sửa lịch sử.
+
+Một lệnh chi đang chờ cho kết quả `AWAITING_RESULT`. Khi nhật ký ghi kết quả,
+`SettlementStatement.Results` phải cung cấp biên nhận độc lập khớp tổ chức,
+quyết toán, lần chi, khóa gốc, số VND và kết quả. Thiếu hoặc sai bằng chứng
+thì trả 503. Không tự đăng ký bean hay dùng kết quả mô phỏng trong trình đọc.
+H2 kiểm các trạng thái bản kê bằng dữ liệu kiểm thử. PostgreSQL 18 cô lập
+mới kiểm giao dịch chỉ đọc trên nguồn rỗng và đổi phạm vi khi đọc. Còn kiểm
+kỳ có chứng từ thật qua Customer HTTPS, Web và PostgreSQL trước nghiệm thu.
 
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Settlement

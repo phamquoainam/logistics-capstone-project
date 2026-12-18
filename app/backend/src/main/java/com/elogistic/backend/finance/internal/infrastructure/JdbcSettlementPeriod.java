@@ -196,7 +196,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         lockOrganization(operation);
         if (!issued.equals(access.requireCurrent(holder,operation))) throw new SecurityException();
         requireBound(holder,connection,owner);
-        var period = closed(organization,date);
+        var period = closed(jdbc,zone,organization,date);
         var controls = controls(organization,period.id(),period.lines().size());
         var merchant = controls.get(Optional.empty());
         if (merchant.state() != Control.CLEAR) throw unavailable();
@@ -225,11 +225,11 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         return preview;
     }
 
-    private record Closed(UUID id, String digest, Set<ClosedLine> lines, long total) {
+    record Closed(UUID id, String digest, Set<ClosedLine> lines, long total) {
         @Override public String toString() { return "ClosedPeriod[redacted]"; }
     }
 
-    private Closed closed(UUID organization, LocalDate date) {
+    static Closed closed(JdbcTemplate jdbc, ZoneId zone, UUID organization, LocalDate date) {
         return jdbc.query("""
             SELECT p.id,p.snapshot_digest,p.line_count,p.matched_vnd,p.starts_at,p.ends_at,
                    l.obligation_id,l.shipment_id,l.expected_vnd,l.outcome,l.exclusion_reason,
@@ -309,6 +309,10 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
     }
 
     private void requireBound(ConnectionHolder holder, Connection connection, Thread owner) {
+        requireBound(source,holder,connection,owner);
+    }
+
+    static void requireBound(DataSource source, ConnectionHolder holder, Connection connection, Thread owner) {
         if (Thread.currentThread()!=owner || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
                 || TransactionSynchronizationManager.getResource(source)!=holder
