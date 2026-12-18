@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCourierFocus } from '../../platform/useCourierFocus';
 import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
 import type { PickupCommand, PickupDetail, PickupLookup, PickupPage, PickupReceipt, PickupSelection,
@@ -145,24 +146,6 @@ function HandoverRow({ item }: { item: PickupHandover }) {
   </View>;
 }
 
-// Android may report active while the notification shade still covers the screen.
-// Returning to the app only enables explicit interaction, never an automatic read or POST.
-function usePickupFocus(hide: () => void) {
-  const focused = useRef(true);
-  const active = useRef(AppState.currentState === 'active');
-  useEffect(() => {
-    active.current = AppState.currentState === 'active';
-    const state = AppState.addEventListener('change', value => {
-      active.current = value === 'active';
-      if (!active.current) hide();
-    });
-    const blur = AppState.addEventListener('blur', () => { focused.current = false; hide(); });
-    const focus = AppState.addEventListener('focus', () => { focused.current = true; });
-    return () => { active.current = false; state.remove(); blur.remove(); focus.remove(); };
-  }, [hide]);
-  return useCallback(() => active.current && focused.current, []);
-}
-
 export function CourierPickupPanel({ service, sites }: Props) {
   const [view, renderView] = useState<Display>(() => AppState.currentState !== 'active'
     ? { mode: 'hidden' } : { mode: 'loading' });
@@ -180,7 +163,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
     service.dismiss();
     setView({ mode: 'hidden' });
   }, [service, setView]);
-  const visible = usePickupFocus(hide);
+  const visible = useCourierFocus(hide);
   function canAct() { return visible() && currentView.current === view; }
   const station = (id: string) => sites.find(site => site.id === id && site.type === 'STATION')?.name;
 
@@ -463,7 +446,7 @@ export function PickupTeamPanel({ service, sites }: Props) {
     service.dismiss();
     setView({ state: 'hidden' });
   }, [service, setView]);
-  const visible = usePickupFocus(hide);
+  const visible = useCourierFocus(hide);
   const read = useCallback((stationId: string) => {
     const turn = ++generation.current;
     return service.team(stationId).then(team => {

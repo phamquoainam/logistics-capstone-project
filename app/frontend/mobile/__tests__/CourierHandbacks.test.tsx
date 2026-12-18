@@ -11,6 +11,10 @@ import { handbackPage } from '../src/features/returns/courierHandbacks';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-a000-000000000010' }));
 
+const initialAppState = AppState.currentState;
+beforeEach(() => { AppState.currentState = 'active'; });
+afterEach(() => { AppState.currentState = initialAppState; });
+
 const id = (n: number) => '00000000-0000-4000-a000-' + String(n).padStart(12, '0');
 const site = id(1), courier = id(2), origin = 'https://127.0.0.1:17521';
 const station = { id: site, name: 'Trạm', type: 'STATION' as const, code: 'A', version: 4 };
@@ -334,4 +338,73 @@ test('unconfirmed draft is retired on background and cannot be submitted on resu
   expect(view.queryByText('Xác nhận đã bàn giao 2 kiện')).toBeNull();
   expect(view.queryByText(item.parcels[0].parcelId)).toBeNull();
   expect(fetchImpl).toHaveBeenCalledTimes(1);
+});
+
+test('a late list reload or Station switch cannot displace a Courier confirmation', async () => {
+  const { service, fetchImpl } = setup();
+  fetchImpl.mockResolvedValueOnce(response(list)).mockResolvedValueOnce(response(proof))
+    .mockResolvedValueOnce(response(list));
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  await fireEvent.press(view.getByText('Trạm · A'));
+  const reload = view.getByRole('button', { name: 'Tải lại từ đầu' }).props.onClick;
+  const switchStation = view.getByRole('button', { name: 'Chọn trạm khác' }).props.onClick;
+  await fireEvent.press(view.getByText('2 kiện · ' + item.requestId));
+  const press = view.getByRole('button', { name: 'Xác nhận đã bàn giao 2 kiện' }).props.onClick;
+  await act(async () => { press(); reload(); switchStation(); });
+  expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([root + '/pending', confirm]);
+  expect(view.getByText('Mã xác nhận ' + proof.confirmationId)).toBeOnTheScreen();
+});
+
+test('an obscured Station selector cannot load requests until focus returns and the Courier chooses again', async () => {
+  const { service, fetchImpl } = setup();
+  fetchImpl.mockResolvedValue(response(list));
+  const events = jest.mocked(AppState.addEventListener);
+  events.mockClear();
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  const event = (type: 'blur' | 'focus' | 'change') => events.mock.calls.find(([name]) => name === type)?.[1];
+  const stale = view.getByRole('button', { name: 'Trạm · A' }).props.onClick;
+  await act(async () => { event('blur')!('active'); event('change')!('active'); });
+  await fireEvent.press(view.getByText('Trạm · A'));
+  expect(fetchImpl).not.toHaveBeenCalled();
+  await act(async () => { event('focus')?.('active'); stale(); });
+  expect(fetchImpl).not.toHaveBeenCalled();
+  await fireEvent.press(view.getByText('Trạm · A'));
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  expect(view.getByText('2 kiện · ' + item.requestId)).toBeOnTheScreen();
+});
+
+test('a station press queued before losing and regaining authority cannot open the old request list', async () => {
+  const { service, fetchImpl, change } = setup();
+  fetchImpl.mockResolvedValue(response(list));
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  const stale = view.getByRole('button', { name: 'Trạm · A' }).props.onClick;
+  await act(async () => { change({ sites: [] }); change({ sites: [station] }); stale(); });
+  expect(fetchImpl).not.toHaveBeenCalled();
+  await fireEvent.press(view.getByText('Trạm · A'));
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});
+
+test('mounting in the background permits no handback reads', async () => {
+  AppState.currentState = 'background';
+  const { service, fetchImpl } = setup();
+  fetchImpl.mockResolvedValue(response(list));
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  await fireEvent.press(view.getByText('Trạm · A'));
+  expect(fetchImpl).not.toHaveBeenCalled();
+});
+
+test('a simultaneous reload cannot replace a pending receipt lookup or a recovered confirmation', async () => {
+  const { service, fetchImpl, select } = setup();
+  const row = await select();
+  fetchImpl.mockRejectedValueOnce(new TypeError('lost'));
+  await expect(service.confirmHandback(row, command, active)).rejects.toMatchObject({ status: 503 });
+  fetchImpl.mockResolvedValueOnce(response(list)).mockResolvedValueOnce(response(proof))
+    .mockResolvedValueOnce(response(list));
+  const view = await render(<CourierHandbackPanel sites={[station]} service={service} />);
+  await fireEvent.press(view.getByText('Trạm · A'));
+  const check = view.getByRole('button', { name: 'Tra biên nhận · ' + item.requestId }).props.onClick;
+  const reload = view.getByRole('button', { name: 'Tải lại từ đầu' }).props.onClick;
+  await act(async () => { check(); reload(); });
+  expect(fetchImpl.mock.calls.slice(3).map(([url]) => url)).toEqual([confirm + '/receipt']);
+  expect(view.getByText('Mã xác nhận ' + proof.confirmationId)).toBeOnTheScreen();
 });
