@@ -65,6 +65,16 @@ xác minh báo giá đã dùng cho chính vận đơn và còn hiệu lực lúc
 tra biên nhận thu đủ cước VND bằng tiền mặt mô phỏng theo khóa gốc. Không ghi lại
 khi chưa rõ kết quả. Không dùng nghĩa vụ UNPAID hoặc chứng từ COD thay biên nhận quầy.
 
+Tại quầy của Station, [CounterFreightPayments](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CounterFreightPayments.java)
+nhận `record(Access, Command)` với mã nghĩa vụ, khóa gốc và số VND thực nhận.
+`Access.requireCurrent(resource, command)` kiểm phiên, phân công và quyền theo
+[DEC-11](../../specs/018-billing-ledger-fees-invoices/spec.md#dec11-station-cash), khóa giao dịch quầy trên cùng kết nối
+rồi trả actor, giao dịch và phiên bản, trạm, báo giá, vận đơn và cước từ nguồn đã xác minh.
+Finance phải kiểm nghĩa vụ dưới khóa, giữ kiểm tra đến commit và chỉ trả
+`CommittedCash` ra ngoài sau commit. Cùng khóa và cùng nội dung trả biên nhận gốc
+sau kiểm quyền hiện hành. Đổi nội dung phải báo xung đột. Khóa mới hay đổi phiên bản
+không cho phép thu hai lần. Luồng ghi này chưa áp dụng cho quầy Partner.
+
 Trong cùng giao dịch, Hoàng nối kết quả với kiểm tra điểm, quyền và tập kiện
 thực nhận của Dispatch qua API công khai của module. Mỗi nguồn giữ khóa và kiểm
 tra riêng đến commit. Bản đối chiếu không cấp quyền Intake. Thiếu nguồn phải dừng.

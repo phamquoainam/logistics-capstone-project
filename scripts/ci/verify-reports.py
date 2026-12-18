@@ -606,6 +606,10 @@ REQUIRED[IDENTITY_GRANTS] += ORGANIZATION_SUPPORT_PG_REQUIRED
 ORGANIZATION_SUPPORT_MIGRATION_REQUIRED = ['organizationSupportV35PreservesV34DataChecksumsAndTeamCeilings']
 CUSTOMER_MIGRATION_PG_REQUIRED += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
+REQUIRED[BASE + 'finance.internal.domain.SimulatedFreightEntriesTests'] = [
+    'cashAndOutstandingRefundBalanceAtOneStation',
+    'rejectsMissingWrongOrExhaustedFreightEvidence',
+]
 REQUIRED[BASE + 'workflow.internal.CounterIntakeDocumentsTests'] = [
     'readsStationAndPartnerDocumentsAfterQuoteExpiryWithoutRepricing',
     'rejectsMissingDuplicateAndForeignBookingParcels',
