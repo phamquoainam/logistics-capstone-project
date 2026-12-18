@@ -1,6 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
+import { useCourierFocus } from '../../platform/useCourierFocus';
 import type { Holder } from './courierRemittanceSubmission';
 import { reviewCourierRemittance } from './courierRemittanceReview';
 import { courierTheme } from '../../components/courierTheme';
@@ -16,7 +17,7 @@ type Quote = Awaited<ReturnType<Props['service']['reviewRemittance']>>;
 type Receipt = Awaited<ReturnType<Props['service']['remittanceReceipt']>>;
 const money = (vnd: number) => vnd.toLocaleString('vi-VN') + ' ₫';
 const holders = { COURIER: 'Tôi đang giữ', CASHIER: 'Thu ngân đang giữ', UNKNOWN: 'Chưa xác định' };
-type State = { kind: 'stations' | 'loading' | 'checking' } | { kind: 'error'; message: string }
+type State = { kind: 'stations'; epoch: number } | { kind: 'loading' | 'checking' } | { kind: 'error'; message: string }
   | { kind: 'review'; station: CourierSite; quote: Quote; amounts: Record<string, string>; confirming: boolean }
   | { kind: 'receipt'; station: CourierSite; key: string; receipt: Receipt;
       choice?: { collectionId: string; holder: Holder }; notice?: string }
@@ -36,35 +37,30 @@ function Choice({ label, press, checked }: { label: string; press: () => void; c
 }
 
 export function CourierRemittanceSelectionPanel({ courierId, sites, service }: Props) {
-  const [state, set] = useState<State>({ kind: 'stations' });
+  const [state, set] = useState<State>({ kind: 'stations', epoch: 0 });
   const turn = useRef<symbol | null>(null);
   const busy = useRef(false);
-  const focused = useRef(true);
   const visible = useRef<State | null>(null);
   useLayoutEffect(() => {
     visible.current = state;
     return () => { visible.current = null; };
   }, [state]);
-  function reset() {
+  const reset = useCallback(() => {
     visible.current = null;
     turn.current = null;
-    set({ kind: busy.current ? 'checking' : 'stations' });
-  }
+    // Remount the picker so a queued press cannot follow the new handler after focus returns.
+    if (busy.current) set({ kind: 'checking' });
+    else set(current => ({ kind: 'stations', epoch: current.kind === 'stations' ? current.epoch + 1 : 0 }));
+  }, []);
+  const focused = useCourierFocus(reset);
 
   useEffect(() => {
-    const loseFocus = () => { focused.current = false; reset(); };
-    const change = AppState.addEventListener('change', status => {
-      if (status !== 'active') loseFocus();
-      else focused.current = true;
-    });
-    const blur = AppState.addEventListener('blur', loseFocus);
-    const focus = AppState.addEventListener('focus', () => { focused.current = true; });
     const unsubscribe = service.onRemittanceContextChange(reset);
-    return () => { turn.current = null; unsubscribe(); change.remove(); blur.remove(); focus.remove(); };
-  }, [service]);
+    return () => { turn.current = null; unsubscribe(); };
+  }, [service, reset]);
 
   async function load(station: CourierSite, shift: RemittanceShift | null, prior?: List) {
-    if (!focused.current || busy.current || visible.current !== state) return;
+    if (!focused() || busy.current || visible.current !== state) return;
     const id = Symbol();
     turn.current = id;
     const active = () => turn.current === id;
@@ -91,10 +87,10 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
   const list = state.kind === 'list' ? state.list : null;
   const selected = new Set(state.kind === 'list' ? state.selected : []);
   async function run(operation: (active: () => boolean) => Promise<State>) {
-    if (!focused.current || visible.current !== state || busy.current) return;
+    if (!focused() || visible.current !== state || busy.current) return;
     const id = turn.current ?? Symbol();
     turn.current = id;
-    const active = () => focused.current && turn.current === id;
+    const active = () => focused() && turn.current === id;
     busy.current = true;
     set({ kind: 'checking' });
     try {
@@ -106,7 +102,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
         : 'Chưa xác minh được kết quả. Trở về danh sách trạm và tra biên nhận nếu đã gửi. Không gửi lại.' });
     } finally {
       busy.current = false;
-      if (!active()) set({ kind: 'stations' });
+      if (!active()) set({ kind: 'stations', epoch: 0 });
     }
   }
   const entries = state.kind === 'review' ? state.quote.items.map(({ collectionId }) =>
@@ -118,7 +114,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     <Text accessibilityRole="header" style={styles.heading}>Chọn khoản thu hộ</Text>
     {state.kind === 'stations' && <>
       <Text style={styles.text}>Chọn trạm nộp quỹ để kiểm tra ca đang mở.</Text>
-      {sites.filter(site => site.type === 'STATION').map(station => <View key={station.id} style={styles.group}>
+      {sites.filter(site => site.type === 'STATION').map(station => <View key={state.epoch + ':' + station.id} style={styles.group}>
         <Choice label={station.name + ' · ' + station.code} press={() => void load(station, null)} />
         {service.canSubmitRemittance && service.remittanceKeys(courierId, station.id).map((key, index) =>
           <Choice key={key} label={'Tra biên nhận lần nộp ' + (index + 1) + ' · ' + station.code}

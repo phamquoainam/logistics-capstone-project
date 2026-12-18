@@ -1,9 +1,14 @@
 import React from 'react';
+import { AppState } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { CourierApiError, createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import { CourierAuthSessionManager, type CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
 import { CourierRemittanceSelectionPanel } from '../src/features/delivery/CourierRemittanceSelectionPanel';
+
+const initialAppState = AppState.currentState;
+beforeEach(() => { AppState.currentState = 'active'; });
+afterEach(() => { AppState.currentState = initialAppState; });
 
 const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const station = { id: id(1), type: 'STATION' as const, version: 1, name: 'Trạm Bắc', code: 'ST1' };
@@ -367,6 +372,29 @@ it.each([{ items: [] }, { items: [{ ...due, assignmentVersion: 4 }] }, { items: 
   expect(service.remittanceKeys(actor, station.id)).toHaveLength(0);
 });
 
+it.each(['covered', 'background', 'stale press'])('requires a fresh, visible remittance selection after %s', async scenario => {
+  const fetch = jest.fn().mockResolvedValue(ok(first));
+  const { service } = await signedIn(fetch, false, true);
+  const events = jest.mocked(AppState.addEventListener);
+  events.mockClear();
+  const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
+  const event = (type: 'blur' | 'focus' | 'change') => events.mock.calls.find(([name]) => name === type)![1];
+  const stale = ui.getByRole('button', { name: 'Trạm Bắc · ST1' }).props.onClick;
+  await act(async () => {
+    event('blur')('active');
+    event('change')(scenario === 'background' ? 'background' : 'active');
+    if (scenario !== 'covered') event('focus')('active');
+  });
+  if (scenario === 'stale press') await act(async () => { stale(); });
+  else await fireEvent.press(ui.getByText('Trạm Bắc · ST1'));
+  expect(fetch).not.toHaveBeenCalled();
+  await act(async () => { event('change')('active'); event('focus')('active'); });
+  expect(fetch).not.toHaveBeenCalled();
+  await fireEvent.press(ui.getByText('Trạm Bắc · ST1'));
+  expect(await ui.findByText(new RegExp(shift.shiftId))).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 async function openReview(service: CourierDeliveryAssignmentService) {
   const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
   const tap = async (label: string | RegExp) => fireEvent.press(await ui.findByText(label));
@@ -394,6 +422,31 @@ it('requires a declaration and explicit review, shows pending after closure with
   await tap('Cập nhật biên nhận');
   expect(await ui.findByText('Chưa có biên nhận kiểm đếm')).toBeTruthy();
   expect(fetch.mock.calls.filter(([route]) => route === submitUrl)).toHaveLength(1);
+});
+
+it('requires a fresh receipt press after blur and reads only the original command', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
+    .mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+    .mockResolvedValueOnce(response('', { requestId: pending.requestId })).mockResolvedValue(response('/receipt', pending));
+  const { service } = await signedIn(fetch, false, true);
+  const events = jest.mocked(AppState.addEventListener);
+  events.mockClear();
+  const { ui, tap } = await openReview(service);
+  await fireEvent.changeText(await ui.findByLabelText('Số tiền khai nộp ' + id(7)), '120000');
+  await tap('Xem lại trước khi gửi');
+  await tap('Xác nhận gửi đề nghị nộp quỹ');
+  await tap('Chọn lại trạm');
+  const label = 'Tra biên nhận lần nộp 1 · ST1';
+  const stale = ui.getByRole('button', { name: label }).props.onClick;
+  await act(async () => { events.mock.calls.find(([name]) => name === 'blur')![1]('active'); });
+  await act(async () => { events.mock.calls.find(([name]) => name === 'focus')![1]('active'); stale(); });
+  expect(fetch).toHaveBeenCalledTimes(6);
+  expect(ui.queryByText(/Mã lần nộp/)).toBeNull();
+  await tap(label);
+  expect(await ui.findByText('Mã lần nộp ' + pending.requestId)).toBeTruthy();
+  expect(fetch.mock.calls.slice(4).map(([route]) => route)).toEqual([submitUrl, submitUrl + '/receipt', submitUrl + '/receipt']);
+  expect(fetch.mock.calls[6][1].body).toEqual(fetch.mock.calls[4][1].body);
+  expect(fetch.mock.calls[6][1].headers['Idempotency-Key']).toBe(fetch.mock.calls[4][1].headers['Idempotency-Key']);
 });
 
 it('keeps the station picker unavailable until the previous review settles after rotation', async () => {
