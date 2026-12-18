@@ -1,0 +1,119 @@
+package com.elogistic.backend.finance.internal.infrastructure;
+
+import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable;
+import com.elogistic.backend.finance.internal.domain.CodReconciliationDay;
+import com.elogistic.backend.finance.internal.domain.CodReconciliationDay.EvidenceTime;
+import com.elogistic.backend.finance.internal.domain.CodRemittanceComparison.*;
+import com.elogistic.backend.finance.internal.domain.CodRemittanceReport;
+import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.*;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.Optional;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** R24 open cash totals only. No delivery, hold, eligibility, closing or payout authority. */
+final class JdbcReconciliationJournal {
+    private final ReconciliationReadTransaction reads;
+    private final JdbcTemplate jdbc;
+
+    JdbcReconciliationJournal(DataSource source, String environment) {
+        reads = new ReconciliationReadTransaction(source,environment);
+        jdbc = new JdbcTemplate(source);
+    }
+
+    // One statement snapshot. A successor only supersedes the prior claim from its own posting date.
+    // V96 enforces a single successor backed by a closed shift, Courier custody and no prior count.
+    private static final String SQL = """
+        SELECT o.id due_id,o.shipment_id,o.organization_id,o.created_at,o.amount_vnd,o.currency,o.policy_version,
+               c.id cash_id,c.environment cash_env,c.courier_id,c.received_vnd,c.collected_at,c.cash_confirmed,c.method,
+               i.request_id,i.due_vnd,i.declared_vnd,r.environment req_env,r.courier_id submitter,r.recorded_at submitted,
+               t.id receipt_id,t.environment tally_env,t.cashier_id,t.recorded_at counted,
+               k.collection_id counted_cash,k.counted_vnd,k.accepted_vnd,k.discrepancy_id
+          FROM finance.cod_obligation o
+          LEFT JOIN finance.cod_collection c ON c.obligation_id=o.id
+          LEFT JOIN finance.cod_remittance_item i ON i.collection_id=c.id
+          LEFT JOIN finance.cod_remittance_request r ON r.id=i.request_id
+          LEFT JOIN finance.cod_count_receipt t ON t.request_id=r.id
+          LEFT JOIN finance.cod_count_item k ON k.request_id=r.id AND k.collection_id=c.id
+         WHERE o.environment='TEST' AND o.organization_id=? AND o.created_at<?
+           AND NOT EXISTS (SELECT 1 FROM finance.cod_reconciliation_period p
+                            WHERE p.organization_id=o.organization_id AND p.business_date>=?)
+           AND NOT EXISTS (SELECT 1 FROM finance.cod_reconciliation_line l
+                            WHERE l.obligation_id=o.id AND l.outcome='MATCHED')
+           AND (i.previous_request_id IS NULL OR r.recorded_at<?)
+           AND NOT EXISTS (SELECT 1 FROM finance.cod_remittance_item next_item
+                              JOIN finance.cod_remittance_request next_request ON next_request.id=next_item.request_id
+                             WHERE next_item.collection_id=c.id AND next_item.previous_request_id=i.request_id
+                               AND next_request.recorded_at<?)
+         ORDER BY o.id
+        """;
+
+    Totals read(CodReconciliationAccess access, UUID organization, CodReconciliationDay day) {
+        if (!TransactionSynchronizationManager.isCurrentTransactionReadOnly()) throw new Unavailable();
+        return reads.authorized(access,organization,assignment -> {
+            var cutoff = Timestamp.from(day.cutoff());
+            return jdbc.query(SQL, rs -> {
+                var obligations = new ArrayList<Obligation>();
+                var observations = new ArrayList<Observation>();
+                while (rs.next()) {
+                    if (!"BUSINESS_COD_CASH_V1".equals(rs.getString("policy_version"))
+                            || !"VND".equals(rs.getString("currency"))) throw new Unavailable();
+                    var due = new Obligation(id(rs,"organization_id"),id(rs,"shipment_id"),id(rs,"due_id"),
+                            amount(rs,"amount_vnd"),posting(rs,"created_at"));
+                    obligations.add(due);
+                    observations.add(new Observation(due.id(),cash(rs,due)));
+                }
+                // No open journal is not a verified zero balance.
+                if (obligations.isEmpty()) throw new Unavailable();
+                return CodRemittanceReport.summarize(day,assignment.organizationId(),obligations,observations);
+            }, organization,cutoff,day.date(),cutoff,cutoff);
+        });
+    }
+
+    private static Optional<Line> cash(ResultSet rs, Obligation due) throws SQLException {
+        var collection = id(rs,"cash_id");
+        if (collection == null) return Optional.empty();
+        if (!"TEST".equals(rs.getString("cash_env")) || !rs.getBoolean("cash_confirmed")
+                || !"SIMULATED_CASH".equals(rs.getString("method"))) throw new Unavailable();
+        var cash = new Collection(due.organization(),due.shipment(),due.id(),collection,
+                id(rs,"courier_id"),amount(rs,"received_vnd"),posting(rs,"collected_at"));
+        var request = id(rs,"request_id");
+        if (request == null) return Optional.of(new Line(cash,Optional.empty(),Optional.empty()));
+        if (!"TEST".equals(rs.getString("req_env"))) throw new Unavailable();
+        var submission = new Submission(request,collection,id(rs,"submitter"),amount(rs,"due_vnd"),
+                amount(rs,"declared_vnd"),posting(rs,"submitted"));
+        var receipt = id(rs,"receipt_id");
+        var counted = id(rs,"counted_cash");
+        if ((receipt == null) != (counted == null)) throw new Unavailable();
+        if (receipt == null) return Optional.of(new Line(cash,Optional.of(submission),Optional.empty()));
+        var cashier = id(rs,"cashier_id");
+        if (cashier == null || cashier.equals(new UUID(0,0)) || cashier.equals(cash.courier())
+                || !"TEST".equals(rs.getString("tally_env"))) throw new Unavailable();
+        var tally = new Count(receipt,request,counted,amount(rs,"counted_vnd"),amount(rs,"accepted_vnd"),
+                Optional.ofNullable(id(rs,"discrepancy_id")),posting(rs,"counted"));
+        return Optional.of(new Line(cash,Optional.of(submission),Optional.of(tally)));
+    }
+
+    private static UUID id(ResultSet rs,String field) throws SQLException {
+        return rs.getObject(field,UUID.class);
+    }
+
+    private static long amount(ResultSet rs,String field) throws SQLException {
+        var value = rs.getLong(field);
+        if (rs.wasNull()) throw new Unavailable();
+        return value;
+    }
+
+    /** V91 and V96 post synchronously. Each of these facts has one DB-issued posting instant. */
+    private static EvidenceTime posting(ResultSet rs,String field) throws SQLException {
+        var stamp = rs.getTimestamp(field);
+        if (stamp == null) throw new Unavailable();
+        return new EvidenceTime(stamp.toInstant(),stamp.toInstant());
+    }
+}

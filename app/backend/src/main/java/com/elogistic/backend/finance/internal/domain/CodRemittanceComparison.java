@@ -9,12 +9,12 @@ import java.util.UUID;
  * DEC-19 cash comparison for one V96 item from the authorized, current chain.
  * Independent of delivery, POD, holds, prior allocations and permission to close or pay.
  */
-final class CodRemittanceComparison {
+public final class CodRemittanceComparison {
     private CodRemittanceComparison() {}
 
-    record Collection(UUID organization, UUID shipment, UUID obligation, UUID collection,
+    public record Collection(UUID organization, UUID shipment, UUID obligation, UUID collection,
                       UUID courier, long receivedVnd, EvidenceTime time) {
-        Collection {
+        public Collection {
             requireIds(organization, shipment, obligation, collection, courier);
             Objects.requireNonNull(time);
             if (receivedVnd <= 0) throw invalid();
@@ -22,9 +22,9 @@ final class CodRemittanceComparison {
         @Override public String toString() { return "Collection[redacted]"; }
     }
 
-    record Submission(UUID request, UUID collection, UUID courier, long dueVnd,
+    public record Submission(UUID request, UUID collection, UUID courier, long dueVnd,
                       long declaredVnd, EvidenceTime time) {
-        Submission {
+        public Submission {
             requireIds(request, collection, courier);
             Objects.requireNonNull(time);
             if (dueVnd <= 0 || declaredVnd < 0) throw invalid();
@@ -32,9 +32,9 @@ final class CodRemittanceComparison {
         @Override public String toString() { return "Submission[redacted]"; }
     }
 
-    record Count(UUID receipt, UUID request, UUID collection, long countedVnd, long acceptedVnd,
+    public record Count(UUID receipt, UUID request, UUID collection, long countedVnd, long acceptedVnd,
                  Optional<UUID> discrepancy, EvidenceTime time) {
-        Count {
+        public Count {
             requireIds(receipt, request, collection);
             Objects.requireNonNull(time);
             discrepancy.ifPresent(CodRemittanceComparison::requireIds);
@@ -44,8 +44,8 @@ final class CodRemittanceComparison {
     }
 
     /** No receipt means the cash position is unknown. Never manufacture a zero count. */
-    record Line(Collection collection, Optional<Submission> submission, Optional<Count> count) {
-        Line {
+    public record Line(Collection collection, Optional<Submission> submission, Optional<Count> count) {
+        public Line {
             Objects.requireNonNull(collection);
             Objects.requireNonNull(submission);
             Objects.requireNonNull(count);

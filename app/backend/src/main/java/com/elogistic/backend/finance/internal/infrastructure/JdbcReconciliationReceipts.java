@@ -4,31 +4,26 @@ import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts;
 import com.elogistic.backend.finance.api.CodReconciliationHistory;
 import java.security.MessageDigest;
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.ConnectionHolder;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** V97 TEST only. Identity retains its private commit guard after the public callback expires. */
 public final class JdbcReconciliationReceipts implements CodReconciliationReceipts, CodReconciliationHistory {
-    private final DataSource source;
+    private final ReconciliationReadTransaction reads;
     private final JdbcTemplate jdbc;
 
     public JdbcReconciliationReceipts(DataSource source, String environment) {
-        if (!"TEST".equals(environment)) throw new Unavailable();
-        this.source = Objects.requireNonNull(source);
+        reads = new ReconciliationReadTransaction(source, environment);
         jdbc = new JdbcTemplate(source);
     }
 
     @Override public Receipt lookup(CodReconciliationAccess access, Original command) {
         Objects.requireNonNull(command);
-        var result = authorized(access, command.organization(), assignment -> jdbc.query("""
+        var result = reads.authorized(access, command.organization(), assignment -> jdbc.query("""
                 SELECT p.id, p.business_date, p.closed_at, p.line_count, p.matched_vnd, p.snapshot_digest
                   FROM finance.cod_reconciliation_period p
                  WHERE p.organization_id=? AND p.actor_id=? AND p.original_key=? AND p.revision=1
@@ -50,7 +45,7 @@ public final class JdbcReconciliationReceipts implements CodReconciliationReceip
     }
 
     @Override public Page history(CodReconciliationAccess access, Query query) {
-        return authorized(access, query.organization(), assignment -> {
+        return reads.authorized(access, query.organization(), assignment -> {
             var summaries = jdbc.query("""
                     SELECT p.id, p.business_date, p.closed_at, p.line_count, p.matched_vnd
                       FROM finance.cod_reconciliation_period p
@@ -93,39 +88,5 @@ public final class JdbcReconciliationReceipts implements CodReconciliationReceip
             result.verify(query);
             return result;
         });
-    }
-
-    private <T> T authorized(CodReconciliationAccess access, UUID organization,
-                             java.util.function.Function<CodReconciliationAccess.Assignment,T> read) {
-        var holder = current();
-        var connection = holder.getConnection();
-        var assignment = access.requireCurrent(holder, organization);
-        if (assignment == null || assignment.action() != CodReconciliationAccess.Action.READ
-                || !organization.equals(assignment.organizationId())) throw new SecurityException();
-        requireSame(holder, connection);
-        var result = read.apply(assignment);
-        requireSame(holder, connection);
-        if (!assignment.equals(access.requireCurrent(holder, organization))) throw new SecurityException();
-        requireSame(holder, connection);
-        return result;
-    }
-
-    private void requireSame(ConnectionHolder expected, Connection connection) {
-        if (current() != expected || expected.getConnection() != connection) throw new Unavailable();
-    }
-
-    private ConnectionHolder current() {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.isSynchronizationActive()
-                || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
-                || holder.isRollbackOnly()) throw new Unavailable();
-        try {
-            var connection = holder.getConnection();
-            if (connection.getAutoCommit() || connection.getTransactionIsolation() != Connection.TRANSACTION_READ_COMMITTED)
-                throw new Unavailable();
-            return holder;
-        } catch (SQLException e) {
-            throw new Unavailable();
-        }
     }
 }

@@ -930,6 +930,13 @@ REQUIRED[BASE + 'finance.internal.domain.CodReconciliationDayTests'] = [
     'rejectsMissingExtraForeignOrDuplicateParcelBindings',
     'missingEvidenceOrPolicyCannotYieldABusinessDay',
 ]
+REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
+    'keepsOutstandingAmountsSeparateAndSkipsAllocatedOrForeignItems',
+    'followsOnlyOneRequestAtCutoffAcrossShifts',
+    'midnightHandoverDoesNotReplaceTheOriginalPendingClaim',
+    'rejectsUnscopedStaleAndClosedPeriodReads',
+    'rejectsSelfCountAndIncompleteCountEvidence',
+]
 REQUIRED[BASE + 'finance.internal.infrastructure.FinanceChargeReadsTests'] = [
     'wrongObligationNamespaceNeverAuthorizesRows',
     'organizationCannotReadPersonalOrForeignOrganizationAndMissingIsIndistinguishable',

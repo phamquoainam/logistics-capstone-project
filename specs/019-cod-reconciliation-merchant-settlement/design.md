@@ -40,6 +40,15 @@ mới được xác nhận xử lý. V97 chỉ mở hồ sơ từ sai lệch có
 Quyền chốt kỳ không cấp quyền giải quyết. Chưa cho phép ghi chứng từ sửa sai,
 xóa nợ, bù trừ hoặc tự chuyển sang khớp.
 
+[JdbcReconciliationJournal](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcReconciliationJournal.java)
+đọc phần tiền của kỳ mở trong một truy vấn với quyền READ của R24 và giao dịch
+chỉ đọc. Lấy nghĩa vụ V91 của đúng tổ chức trước cutoff, bỏ khoản đã khớp ở V97.
+Một khoản chuyển ca chỉ dùng đề nghị kế tiếp từ lúc V96 ghi nhận đề nghị đó.
+Thời điểm nguồn ghi sổ là mốc của từng thao tác thu, nộp và đếm đồng bộ.
+Thiếu kết quả đếm vẫn là chờ đếm. Không có sổ mở khả dụng thì không trả số dư 0.
+Dữ liệu này chưa kiểm giao hàng, POD hoặc hold. Chốt kỳ phải đọc lại toàn bộ
+nguồn dưới khóa và kiểm phân tách nhiệm vụ.
+
 [ReconciliationSnapshot](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/ReconciliationSnapshot.java)
 phân loại từng nghĩa vụ trong tập đã khóa. Finance lấy đầy đủ khoản chưa phân bổ
 có từ trước cutoff trong đúng tổ chức. Mỗi nghĩa vụ cần một kết quả đối chiếu

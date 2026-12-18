@@ -16,11 +16,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 /** Cash columns for a complete, authorized set of V91 obligations in one open report. */
-final class CodRemittanceReport {
+public final class CodRemittanceReport {
     private CodRemittanceReport() {}
 
-    record Obligation(UUID organization, UUID shipment, UUID id, long expectedVnd, EvidenceTime time) {
-        Obligation {
+    public record Obligation(UUID organization, UUID shipment, UUID id, long expectedVnd, EvidenceTime time) {
+        public Obligation {
             requireId(organization);
             requireId(shipment);
             requireId(id);
@@ -31,15 +31,15 @@ final class CodRemittanceReport {
     }
 
     /** An empty line must be an explicit observation from the collection reader. */
-    record Observation(UUID obligation, Optional<Line> line) {
-        Observation {
+    public record Observation(UUID obligation, Optional<Line> line) {
+        public Observation {
             requireId(obligation);
             Objects.requireNonNull(line);
         }
         @Override public String toString() { return "Observation[redacted]"; }
     }
 
-    record Totals(long expectedVnd, long collectedVnd, long countedVnd, long acceptedVnd,
+    public record Totals(long expectedVnd, long collectedVnd, long countedVnd, long acceptedVnd,
                   long shortageVnd, long excessVnd, int awaitingCollection, int awaitingSubmission,
                   int awaitingCount, int discrepancies, int amountsAgreed) {
         @Override public String toString() { return "RemittanceTotals[redacted]"; }
@@ -86,7 +86,7 @@ final class CodRemittanceReport {
     }
 
     /** Build totals before pagination. Neither verifies POD nor authorizes match, close or settlement. */
-    static Totals summarize(CodReconciliationDay day, UUID organization,
+    public static Totals summarize(CodReconciliationDay day, UUID organization,
                             List<Obligation> obligations, List<Observation> observations) {
         Objects.requireNonNull(day);
         requireId(organization);
