@@ -9,6 +9,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
 import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
 import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.identity.api.finance.CashierAdmission;
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
@@ -40,6 +41,8 @@ public final class RemittanceIssuerFixture {
         UUID station();
         <T> T reconcile(IsolatedReconciliationIssuer issuer, CodReconciliationAccess.Action action,
                         UUID organization, Function<CodReconciliationAccess,T> work) throws Exception;
+        <T> T freight(IsolatedReconciliationIssuer issuer, FreightAdjustmentAccess.Binding operation,
+                      Function<FreightAdjustmentAccess,T> work) throws Exception;
         <T> T settle(IsolatedReconciliationIssuer issuer, CodSettlementAccess.Operation operation,
                      Function<CodSettlementAccess,T> work) throws Exception;
         <T> T execute(RemittanceAccess.Action operation, RemittanceWorkflow.Work<T> work) throws Exception;
@@ -83,6 +86,10 @@ public final class RemittanceIssuerFixture {
             public <T> T settle(IsolatedReconciliationIssuer issuer, CodSettlementAccess.Operation operation,
                                 Function<CodSettlementAccess,T> work) throws Exception {
                 return signed(session -> issuer.issueSettlement(session, operation, work));
+            }
+            public <T> T freight(IsolatedReconciliationIssuer issuer, FreightAdjustmentAccess.Binding operation,
+                                 Function<FreightAdjustmentAccess,T> work) throws Exception {
+                return signed(session -> issuer.issueFreight(session, operation, work));
             }
             private <T> T signed(Function<CashierAdmission.Session,T> work) throws Exception {
                 if (Thread.currentThread() != owner || !active || TransactionSynchronizationManager.isActualTransactionActive())

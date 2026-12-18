@@ -1,5 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
 import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.finance.api.CodCaseAccess;
 import com.elogistic.backend.finance.api.CodCaseAccess.Binding;
@@ -440,6 +441,114 @@ public final class IsolatedReconciliationIssuer {
             try {
                 var result = work.apply(proof);
                 proof.complete();
+                session.requireCurrent(holder);
+                return result;
+            } finally { proof.live = false; }
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        } finally { if (!registered) lock.unlock(); }
+    }
+
+    /** One independent TEST assignment per original freight document. Never infer it from COD or Station roles. */
+    public enum FreightPermission { FREIGHT_ADJUSTMENT_READ, FREIGHT_ADJUSTMENT_APPROVE }
+    public record FreightDuty(UUID realm, FreightAdjustmentAccess.Assignment assignment, Instant from, Instant until,
+                              Set<FreightPermission> permissions) {
+        public FreightDuty {
+            if (!valid(realm) || assignment == null || from == null || until == null || !from.isBefore(until)
+                    || Instant.MIN.equals(from) || Instant.MAX.equals(until) || permissions == null) throw denied();
+            permissions = Set.copyOf(permissions);
+        }
+        @Override public String toString() { return "FreightDuty[redacted]"; }
+    }
+
+    private FreightDuty freight;
+    private boolean freightRevoked;
+
+    public void assignFreight(FreightDuty selected) {
+        if (!lock.tryLock()) throw denied();
+        try {
+            if (committing != 0 || freight != null || selected == null || !realm.equals(selected.realm())
+                    || !known(selected.assignment().actorId())) throw denied();
+            freight = selected;
+        } finally { lock.unlock(); }
+    }
+
+    public void revokeFreight(UUID id, long version) {
+        if (!lock.tryLock()) throw denied();
+        try {
+            if (committing != 0 || freight == null || freightRevoked
+                    || !freight.assignment().assignmentId().equals(id) || freight.assignment().version() != version)
+                throw denied();
+            freightRevoked = true;
+        } finally { lock.unlock(); }
+    }
+
+    public <T> T issueFreight(CashierAdmission.Session session, FreightAdjustmentAccess.Binding binding,
+                              Function<FreightAdjustmentAccess,T> work) {
+        if (session == null || binding == null || work == null
+                || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder)
+                || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly() || !lock.tryLock()) throw denied();
+        boolean registered = false;
+        try {
+            var selected = freight;
+            if (committing != 0 || selected == null || !binding.equals(selected.assignment().binding())
+                    || !session.accountId().equals(selected.assignment().actorId())) throw denied();
+            var owner = Thread.currentThread();
+            var connection = holder.getConnection();
+            final class Proof implements FreightAdjustmentAccess, TransactionSynchronization {
+                boolean live = true;
+                boolean checked, failed, sealed;
+                void verify() {
+                    if (failed || owner != Thread.currentThread() || !lock.isHeldByCurrentThread()
+                            || TransactionSynchronizationManager.getResource(source) != holder || holder.isRollbackOnly()
+                            || holder.getConnection() != connection || selected != freight || freightRevoked
+                            || !selected.permissions().contains(FreightPermission.FREIGHT_ADJUSTMENT_READ)
+                            || binding.action() == Action.APPROVE
+                                && !selected.permissions().contains(FreightPermission.FREIGHT_ADJUSTMENT_APPROVE))
+                        throw denied();
+                    try {
+                        if (connection.getAutoCommit() || connection.isReadOnly()
+                                || connection.getTransactionIsolation() != java.sql.Connection.TRANSACTION_READ_COMMITTED)
+                            throw denied();
+                    } catch (java.sql.SQLException unavailable) { throw denied(); }
+                    requireActive(selected.assignment().actorId(), selected.from(), selected.until(), null);
+                }
+                @Override public Assignment requireCurrent(Object resource, Binding requested) {
+                    if (!live || owner != Thread.currentThread()) throw denied();
+                    try {
+                        if (resource != holder || !binding.equals(requested)) throw denied();
+                        session.requireCurrent(holder);
+                        verify();
+                        checked = true;
+                        return selected.assignment();
+                    } catch (RuntimeException | Error failure) {
+                        failed = true;
+                        throw failure;
+                    }
+                }
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (readOnly || sealed || !checked) throw denied();
+                    verify();
+                    sealed = true;
+                    committing++;
+                }
+                @Override public void afterCompletion(int status) {
+                    if (sealed) committing--;
+                    lock.unlock();
+                }
+            }
+            var proof = new Proof();
+            session.requireCurrent(holder);
+            proof.verify();
+            TransactionSynchronizationManager.registerSynchronization(proof);
+            registered = true;
+            try {
+                var result = work.apply(proof);
+                if (!proof.checked) throw denied();
+                proof.verify();
                 session.requireCurrent(holder);
                 return result;
             } finally { proof.live = false; }
