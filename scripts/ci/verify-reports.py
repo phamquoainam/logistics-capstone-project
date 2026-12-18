@@ -1784,6 +1784,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = 
     'publicCredentialNeverDecodesInternalOrLegacyIdentifiers',
     'disabledUnjoinedAndWritableTransactionsCannotReadPublicProjection',
     'referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks',
+    'unapprovedOwnersNeverDiscloseGeneratedReferencesOrReachPublicMilestones',
+    'ownerReferenceCannotCrossPersonalAndBusinessEvenWhenHandlingReturns',
     'repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects',
     'deliveryVersionPublishesOnlyWholeSetCoarseFactAndPreservesLegacyVersions',
     'deliveryVersionRejectsDuplicateNonfinalAndUnavailableFactsWithoutChangingKnownReferenceBehavior',
