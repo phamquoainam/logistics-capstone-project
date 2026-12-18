@@ -1,4 +1,6 @@
 import { createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
+import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
+import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
 import { readCourierRemittanceHistory } from '../src/features/delivery/courierRemittanceHistory';
 import { bindRemittanceOriginal } from '../src/features/delivery/courierRemittanceOriginal';
 import { reviewCourierRemittance, recheckCourierRemittance } from '../src/features/delivery/courierRemittanceReview';
@@ -111,6 +113,78 @@ describe('FIN-03 original remittance arguments in the current session', () => {
   function transport(fetchImpl: jest.Mock, baseUrl = origin) {
     return createCourierNativeApiClient({ baseUrl, remittanceHistory: true, fetchImpl }).recoverRemittanceReceipt!;
   }
+
+  async function signedIn(fetchImpl: jest.Mock, enabled = true) {
+    const credentials = { accountId: scope.courierId, accessToken: 'first', refreshToken: 'initial',
+      expiresAt: scope.startsAt, absoluteExpiresAt: scope.endsAt };
+    const site = { id: scope.stationId, type: 'STATION' as const, version: 1, name: 'Station', code: 'ST1' };
+    const api = { ...createCourierNativeApiClient({ baseUrl: origin, remittanceHistory: enabled, fetchImpl }),
+      login: async () => credentials,
+      refresh: jest.fn(async () => ({ ...credentials, accessToken: 'second', refreshToken: 'rotated' })),
+      getMe: async () => ({ accountId: scope.courierId, securityVersion: 1, displayName: 'Courier' }),
+      getSites: jest.fn(async () => ({ items: [site] })),
+    };
+    const session = new CourierAuthSessionManager({ api, tokenStore: {
+      origin, getRefreshToken: async () => credentials.refreshToken,
+      setRefreshToken: async () => {}, clearRefreshToken: async () => {},
+    } });
+    const login = () => session.login('courier@example.invalid', 'test');
+    await login();
+    const service = new CourierDeliveryAssignmentService(api, session);
+    const receipt = () => service.bindRemittanceReceipt(key,
+      reviewCourierRemittance(scope, selection, entries), scope, selection);
+    return { receipt, session, api, login };
+  }
+
+  it('rechecks the same original receipt after refresh and never posts a new remittance', async () => {
+    const fetch = jest.fn().mockResolvedValueOnce({ ...response(), status: 401 }).mockResolvedValueOnce(response());
+    const { receipt, api } = await signedIn(fetch);
+    await expect(receipt()(active)).resolves.toMatchObject({ requestId: counted.requestId });
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls.map(([path, init]) => [path, init.headers.Authorization, init.headers['Idempotency-Key']]))
+      .toEqual([[url, 'Bearer first', key], [url, 'Bearer second', key]]);
+    expect(fetch.mock.calls[1][1].body).toEqual(fetch.mock.calls[0][1].body);
+  });
+
+  it('refuses a disabled route, an inactive view and a later login by the same Courier', async () => {
+    const fetch = jest.fn();
+    expect((await signedIn(fetch, false)).receipt).toThrow();
+    const { receipt, login } = await signedIn(fetch);
+    const read = receipt();
+    await expect(read(() => false)).rejects.toMatchObject({ status: 403 });
+    await login();
+    await expect(read(active)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('denies a revoked Station even if the Station later reappears', async () => {
+    const fetch = jest.fn();
+    const { receipt, api, session } = await signedIn(fetch);
+    const read = receipt();
+    api.getSites.mockResolvedValueOnce({ items: [] });
+    await session.reloadContext();
+    await session.reloadContext();
+    await expect(read(active)).rejects.toMatchObject({ status: 403 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('ignores late receipt results and rejects concurrent lookups without hiding a later denial', async () => {
+    let finish!: (value: unknown) => void;
+    const fetch = jest.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ ...response(), status: 403 });
+    const { receipt, session, api } = await signedIn(fetch);
+    const read = receipt();
+    let visible = true;
+    const pending = read(() => visible);
+    await expect(read(active)).rejects.toMatchObject({ code: 'REMITTANCE_LOOKUP_IN_PROGRESS' });
+    visible = false;
+    finish(response());
+    await expect(pending).rejects.toMatchObject({ code: 'REMITTANCE_CONTEXT_CHANGED' });
+    await expect(read(active)).rejects.toMatchObject({ status: 403 });
+    expect(session.getSnapshot().status).toBe('AUTHENTICATED');
+    expect(api.refresh).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 
   it('keeps the receipt route off by default and binds a single POST to the original, even after close', async () => {
     const fetch = jest.fn().mockResolvedValue(response());

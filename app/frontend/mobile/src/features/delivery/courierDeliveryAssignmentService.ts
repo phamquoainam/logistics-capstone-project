@@ -7,10 +7,12 @@ import { handbackEnvelope, type HandbackCommand, type HandbackConfirmation,
   type HandbackSelection } from '../returns/courierHandbacks';
 import { failureEnvelope, type FailureCommand, type FailureResult } from './courierFailureReport';
 import type { SelectionQuery } from './courierRemittanceSelection';
+import { bindRemittanceOriginal } from './courierRemittanceOriginal';
 import type { CodPartition, CodReceiptStore } from './courierCodReceiptStore';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>
-  & Partial<Pick<CourierAuthSessionManager, 'getCredentialRevision'>>;
+  & Partial<Pick<CourierAuthSessionManager, 'getCredentialRevision' | 'captureCurrentSession'>>;
+type OriginalArgs = Parameters<typeof bindRemittanceOriginal>;
 
 type CodReceiptBatch = {
   count: number;
@@ -222,6 +224,43 @@ export class CourierDeliveryAssignmentService {
       } catch (error) {
         invalidated = true;
         throw error;
+      }
+    };
+  }
+
+  // Bind at the original command, never reconstruct it from a later selection or shift.
+  bindRemittanceReceipt(key: string, review: OriginalArgs[2], admission: OriginalArgs[3], fresh: OriginalArgs[4]) {
+    const { origin, recoverRemittanceReceipt } = this.api;
+    const { courierId, stationId } = review;
+    if (!origin || !recoverRemittanceReceipt || !this.session.captureCurrentSession)
+      throw new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' });
+    const session = this.session.captureCurrentSession(courierId);
+    const station = this.codGuard(courierId, stationId);
+    const bound = bindRemittanceOriginal(origin, key, review, admission, fresh, () => {
+      session();
+      station();
+      return this.api.origin === origin;
+    });
+    const reader = Object.freeze({ origin, courierId, stationId });
+    let reading = false;
+    return async (active: () => boolean) => {
+      const check = () => {
+        if (!active()) throw new CourierApiError({ status: 403, code: 'REMITTANCE_CONTEXT_CHANGED' });
+        bound(reader, key);
+      };
+      if (reading) throw new CourierApiError({ status: 409, code: 'REMITTANCE_LOOKUP_IN_PROGRESS' });
+      reading = true;
+      try {
+        check();
+        const receipt = await this.withCodScope(courierId, stationId, token => {
+          // A 401 can re-enter here with a refreshed token. Only /receipt may run again.
+          check();
+          return recoverRemittanceReceipt(token, { bound, reader, key });
+        });
+        check();
+        return receipt;
+      } finally {
+        reading = false;
       }
     };
   }
