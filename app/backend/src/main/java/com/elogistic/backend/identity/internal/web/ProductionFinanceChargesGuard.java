@@ -34,7 +34,8 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
     private final CashierAdmission.Opening opening;
     private final CashierAdmission.Closing closing;
     private final CashierAdmission.Holder holder;
-    private ProductionFinanceChargesGuard(){tokens=null;requests=null;staff=null;authenticator=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;opening=null;closing=null;holder=null;count=null;journal=null;available=journalEnabled=()->false;}
+    private final CashierAdmission reconciliation;
+    private ProductionFinanceChargesGuard(){tokens=null;requests=null;staff=null;authenticator=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;opening=null;closing=null;holder=null;reconciliation=null;count=null;journal=null;available=journalEnabled=()->false;}
     public static ProductionFinanceChargesGuard disabled(){return new ProductionFinanceChargesGuard();}
     public ProductionFinanceChargesGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,FinanceChargesAdmission staff,FinanceRequestAuthentication authenticator,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
@@ -64,6 +65,17 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
             String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
             CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening,
             CashierAdmission.Closing closing, CashierAdmission.Holder holder) {
+        this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter, origin,
+                environment, available, journalEnabled, journal, count, opening, closing, holder, null);
+    }
+    public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
+            FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
+            StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
+            String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
+            CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening,
+            CashierAdmission.Closing closing, CashierAdmission.Holder holder,
+            CashierAdmission reconciliation) {
+        this.reconciliation = reconciliation;
         this.holder = holder;
         this.closing = closing;
         this.opening = opening;
@@ -78,6 +90,14 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
         if(!Set.of("LOCAL","TEST").contains(environment))throw new IllegalArgumentException("STAFF_ENVIRONMENT_REQUIRED");
         this.environment=environment;this.available=Objects.requireNonNull(available);
     }
+    <T> T readReconciliation(com.elogistic.backend.identity.api.staff.StaffRequestContext.Request expected,
+                             UUID organization, java.util.function.Function<CashierAdmission.Session,T> work) {
+        if (!"TEST".equals(environment) || reconciliation == null || requests.current() != expected
+                || organization == null || !organization.equals(requests.boundReconciliationOrganization()))
+            throw new SecurityException();
+        return reconciliation.execute(expected.encodedAccess(), expected.requestId(), work);
+    }
+
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)throws ServletException,IOException {
         UUID requestId=UUID.randomUUID();response.setHeader("Cache-Control","no-store");response.setHeader("X-Request-Id",requestId.toString());
         response.setHeader("X-Content-Type-Options","nosniff");response.setHeader("Referrer-Policy","no-referrer");
@@ -101,7 +121,10 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
                     var result=staff.execute(encoded,requestId,c->Map.of("accountId",c.accountId(),"realmId",c.realmId(),"principalType","STAFF","purpose","FINANCE","environment",c.environment(),"permissions",c.permissions(),"permissionVersion",c.permissionVersion()));
                     response.setStatus(200);response.setContentType("application/json;charset=UTF-8");response.getWriter().write(JSON.writeValueAsString(result));return;
                 }
-                if ("TEST".equals(environment) && journal != null
+                if ("TEST".equals(environment) && reconciliation != null && requests.reconciliationOrganization() != null) {
+                    requests.bindReconciliationRead(path);
+                    reconciliation.execute(encoded, requestId, CashierAdmission.Session::accountId);
+                } else if ("TEST".equals(environment) && journal != null
                         && ProductionStaffRequestAdmission.journalStation(request) != null && journalEnabled.getAsBoolean()) {
                     requests.requestedJournalStation();
                     // A live FINANCE session only. The workflow performs Station admission in the Finance read.

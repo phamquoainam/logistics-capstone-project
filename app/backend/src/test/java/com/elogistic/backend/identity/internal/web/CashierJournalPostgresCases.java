@@ -61,15 +61,20 @@ public final class CashierJournalPostgresCases {
 
     private CashierJournalPostgresCases(DataSource source, InvitationProtection protection,
                                         boolean count, boolean opening, boolean closing, boolean holder) throws Exception {
+        this(source, protection, count, opening, closing, holder, false);
+    }
+
+    private CashierJournalPostgresCases(DataSource source, InvitationProtection protection, boolean count,
+            boolean opening, boolean closing, boolean holder, boolean reconciliation) throws Exception {
         this.source = source;
         byte[] secret = new byte[32];
         new SecureRandom().nextBytes(secret);
         services = ProductionFinanceChargesComposition.create(source, RemittanceIssuerFixture.tokens("FINANCE"),
                 protection, new JdbcIdentityRateLimiter(source, secret), mock(SmtpCustomerDelivery.class),
-                ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && !closing && !holder && enabled.get(),
+                ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && !closing && !holder && !reconciliation && enabled.get(),
                 () -> count && enabled.get(), () -> opening && enabled.get(), () -> closing && enabled.get(),
-                () -> holder && enabled.get());
-        workflow = count || opening || closing || holder ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
+                () -> holder && enabled.get(), () -> reconciliation && enabled.get());
+        workflow = count || opening || closing || holder || reconciliation ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
                 JdbcStationReceivingScope.remittanceStations(source, enabled::get));
     }
 
@@ -419,6 +424,82 @@ public final class CashierJournalPostgresCases {
         }, changeKey ? 403 : allowed ? 200 : 503);
         assertEquals(allowed, reached.get());
         assertEquals(changeKey, rolledBack.get());
+    }
+
+    /** Real FINANCE login, CSRF, request filter and R24 issuer. Controller and business data belong to Finance. */
+    public static void verifyReconciliation(DataSource source, InvitationProtection protection, UUID actor,
+                                             String email, String password) throws Exception {
+        var client = new CashierJournalPostgresCases(source, protection, false, false, false, false, true);
+        var org = UUID.randomUUID();
+        var realm = new org.springframework.jdbc.core.JdbcTemplate(source)
+                .queryForObject("SELECT identity.workforce_realm('TEST')", UUID.class);
+        var issuer = new IsolatedReconciliationIssuer(source, Map.of(actor, UUID.randomUUID()));
+        var id = UUID.randomUUID();
+        var from = Instant.now().minusSeconds(2);
+        var permissions = Set.of(IsolatedReconciliationIssuer.Permission.COD_RECONCILIATION_READ);
+        issuer.append(new IsolatedReconciliationIssuer.Duty(id, 1, realm, org, actor, from, from.plusSeconds(180), permissions, false));
+        var revoke = new IsolatedReconciliationIssuer.Duty(id, 2, realm, org, actor, from, from.plusSeconds(180), permissions, true);
+        var adapter = new IsolatedReconciliationRead(client.services.guard(), issuer);
+        client.signIn("login", JSON.writeValueAsBytes(Map.of("email", email, "password", password)), actor);
+        try {
+            String prefix = "/api/v1/finance-operations/organizations/" + org + "/reconciliation/";
+            for (var mode : List.of("history", "exceptions", "receipt", "close", "preview", "no_key", "extra_key",
+                    "query", "no_csrf", "disabled", "route_drift", "key_drift", "disable_late", "revoke_late")) {
+                boolean receipt = Set.of("receipt", "no_key", "key_drift").contains(mode);
+                var suffix = receipt ? "receipt" : Set.of("exceptions", "close", "preview").contains(mode) ? mode : "history";
+                var http = client.post(prefix + suffix);
+                http.addHeader("Authorization", "Bearer " + client.access);
+                if (receipt && !mode.equals("no_key") || mode.equals("extra_key"))
+                    http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
+                if (mode.equals("query")) http.setQueryString("limit=2");
+                if (mode.equals("no_csrf")) http.removeHeader("X-CSRF-Token");
+                if (mode.equals("disabled")) client.enabled.set(false);
+                int expected = switch (mode) {
+                    case "close", "preview", "disabled", "disable_late", "no_csrf" -> 403;
+                    case "query", "no_key", "extra_key" -> 400;
+                    case "route_drift", "key_drift" -> 401;
+                    default -> 200;
+                };
+                var rolledBack = new AtomicBoolean();
+                FilterChain chain = (q,r) -> {
+                    var request = client.services.requests().current();
+                    assertThrows(SecurityException.class, () -> adapter.read(request, UUID.randomUUID(), p -> fail()));
+                    assertThrows(SecurityException.class, () -> adapter.read(
+                            new com.elogistic.backend.identity.api.staff.StaffRequestContext.Request(
+                                    request.requestId(), request.encodedAccess()), org, p -> fail()));
+                    Runnable read = () -> adapter.read(request, org, proof -> {
+                        var binding = proof.requireCurrent(TransactionSynchronizationManager.getResource(source), org);
+                        assertEquals(actor, binding.actorId());
+                        assertEquals(com.elogistic.backend.finance.api.CodReconciliationAccess.Action.READ, binding.action());
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            public int getOrder() { return Integer.MIN_VALUE; }
+                            public void beforeCommit(boolean ignored) {
+                                switch (mode) {
+                                    case "route_drift" -> http.setRequestURI(prefix + "exceptions");
+                                    case "key_drift" -> {
+                                        http.removeHeader("Idempotency-Key");
+                                        http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
+                                    }
+                                    case "disable_late" -> client.enabled.set(false);
+                                    case "revoke_late" -> issuer.append(revoke);
+                                }
+                            }
+                            public void afterCompletion(int status) { rolledBack.set(status == STATUS_ROLLED_BACK); }
+                        });
+                        return true;
+                    });
+                    if (mode.equals("revoke_late")) assertThrows(SecurityException.class, read::run);
+                    else read.run();
+                };
+                client.exchange(http, expected == 200 || mode.endsWith("_drift") || mode.equals("disable_late")
+                        ? chain : STOP, expected);
+                assertEquals(mode.endsWith("_drift") || mode.endsWith("_late"), rolledBack.get(), mode);
+                client.enabled.set(true);
+            }
+        } finally {
+            client.enabled.set(true);
+            client.exchange(client.post(AUTH + "logout"), STOP, 204);
+        }
     }
 
     private void signIn(String endpoint, byte[] body, UUID actor) throws Exception {

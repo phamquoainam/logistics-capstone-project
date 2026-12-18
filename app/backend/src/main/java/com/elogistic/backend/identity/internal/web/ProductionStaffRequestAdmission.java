@@ -18,7 +18,45 @@ import java.util.UUID;
 
 /** Staff-only request scope; never enters Customer ThreadLocal or accepts Customer cookies. */
 public final class ProductionStaffRequestAdmission implements CustomerRequestAdmission,StaffRequestContext {
-    private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck) {}
+    private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck, UUID reconciliation) {}
+
+    /** Called only by the TEST Finance filter. Pin the exact read and original key until commit. */
+    void bindReconciliationRead(String path) {
+        var state = current.get();
+        var http = financeRequest();
+        var org = reconciliationOrganization();
+        if (org == null) throw invalid();
+        boolean keyed = path.endsWith("/receipt");
+        var original = originalKey(http, keyed);
+        Runnable check = () -> {
+            if (!"POST".equals(http.getMethod()) || !(http.getContextPath() + path).equals(http.getRequestURI())
+                    || !Objects.equals(original, originalKey(http, keyed))) throw invalid();
+        };
+        check.run();
+        current.set(new State(state.request(), state.session(), http, check, org));
+    }
+
+    UUID boundReconciliationOrganization() {
+        var state = current.get();
+        if (state == null || state.reconciliation() == null) throw invalid();
+        state.recheck().run();
+        return state.reconciliation();
+    }
+
+    UUID reconciliationOrganization() {
+        var http = financeRequest();
+        var path = http.getRequestURI().substring(http.getContextPath().length());
+        String prefix = "/api/v1/finance-operations/organizations/";
+        if (!"POST".equals(http.getMethod()) || !path.startsWith(prefix)) return null;
+        int end = path.indexOf('/', prefix.length());
+        if (end != prefix.length() + 36 || !java.util.Set.of("/reconciliation/receipt",
+                "/reconciliation/history", "/reconciliation/exceptions").contains(path.substring(end))) return null;
+        String value = path.substring(prefix.length(), end);
+        try {
+            UUID org = UUID.fromString(value);
+            return org.toString().equals(value) && !org.equals(new UUID(0,0)) ? org : null;
+        } catch (IllegalArgumentException invalid) { return null; }
+    }
 
     void bindCashierAssignment(String path, java.util.function.BooleanSupplier enabled) {
         var state = current.get();
@@ -32,7 +70,7 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
                     || !Objects.equals(original, originalKey(http, keyed))) throw invalid();
         };
         check.run();
-        current.set(new State(state.request(), state.session(), http, check));
+        current.set(new State(state.request(), state.session(), http, check, null));
     }
     private final ThreadLocal<State> current=new ThreadLocal<>();
     private final IdentityBrowserState browser;
@@ -55,7 +93,7 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
     }
     AutoCloseable enter(UUID request,String access,UUID session,HttpServletRequest http) {
         if(request==null || access==null || session==null || http==null || current.get()!=null)throw invalid();
-        current.set(new State(new Request(request,access),session,http,() -> {}));return current::remove;
+        current.set(new State(new Request(request,access),session,http,() -> {},null));return current::remove;
     }
     @Override public Request current(){State state=current.get();if(state==null)throw invalid();return state.request();}
     /** The isolated Cashier issuer requires the Finance cookie even for receipt lookups. */

@@ -131,12 +131,17 @@ public final class RemittanceWorkforceFixture {
     }
 
     /** Only a finite Station COD_CASHIER_READ. No charges, COUNT, CLOSE or shift writes. */
+    public static void verifyReconciliation(DataSource source, StaffAdministration admin,
+            InvitationProtection protection, UUID request, UUID station) throws Exception {
+        run(source, admin, protection, request, station, null, false, null, Browser.RECONCILIATION);
+    }
+
     public static void verifyJournal(DataSource source, StaffAdministration admin, InvitationProtection protection,
                                      UUID request, UUID station) throws Exception {
         run(source, admin, protection, request, station, null, false, null, Browser.JOURNAL);
     }
 
-    private enum Browser { NONE, JOURNAL, COUNT, OPENING, CLOSING, CLOSING_READ, HOLDER, HOLDER_READ }
+    private enum Browser { NONE, RECONCILIATION, JOURNAL, COUNT, OPENING, CLOSING, CLOSING_READ, HOLDER, HOLDER_READ }
 
     public static void verifyClosing(DataSource source, StaffAdministration admin, InvitationProtection protection,
                                      UUID request, UUID station, boolean canClose) throws Exception {
@@ -185,6 +190,11 @@ public final class RemittanceWorkforceFixture {
         var start = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var end = start.plusSeconds(300);
         try {
+            if (browser == Browser.RECONCILIATION) {
+                com.elogistic.backend.identity.internal.web.CashierJournalPostgresCases.verifyReconciliation(
+                        source, protection, cashier, staffEmail, staffPassword);
+                return;
+            }
             for (var actor : browserOnly ? List.of(cashier) : manager == null ? List.of(courier, cashier) : List.of(courier, cashier, manager)) {
                 long version = 2;
                 var permissions = actor.equals(courier)
