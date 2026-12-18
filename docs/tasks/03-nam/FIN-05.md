@@ -148,8 +148,8 @@ Kết quả 200 no-store gồm `periodId`, `businessDate`, `shipmentCount`, `ded
 `grossVnd`, `deductionsVnd`, `netVnd` dạng chuỗi số nguyên và `sourceDigest`.
 Số âm yêu cầu xác minh. Không ghi phân bổ, không cấp quyền duyệt hoặc chi.
 Đầu vào sai trả 400, sai quyền 403, nguồn thiếu hoặc khác kỳ trả 503.
-Chờ tích hợp guard và admission Identity trên request gốc, nguồn khấu trừ và
-phân bổ. Kiểm thử MockMvc không thay thế nghiệm thu HTTPS.
+Đã kiểm tra biên dịch với [Identity TEST 19e17c8b](https://github.com/phamquoainam/logistics-capstone-project/pull/231#issuecomment-7845647490).
+Còn kiểm chứng request gốc bằng HTTPS và nối nguồn khấu trừ, phân bổ.
 
 Bản đọc chi tiết phải kiểm tra `BusinessWorkspaces.Scope` trước và sau khi đọc.
 Chỉ nhận đúng tổ chức, membership và phiên bản quyền ban đầu. Kiểm
@@ -160,9 +160,12 @@ chưa chứa quyền này. Kiểm thử dùng binding TEST cô lập, chưa cấ
 Finance chiếu dòng vận đơn và tham chiếu khoản trừ được phép từ phân bổ đã chốt.
 Chỉ hiển thị đã chi khi biên nhận thành công khớp đúng lệnh và quyết toán.
 Khi duyệt, Finance phải giữ `source_digest` của phân bổ đã kiểm dưới khóa.
-Bản kê đối chiếu lại SHA-256 phiên bản `DEC-19/settlement/v1` trên tổ chức, kỳ,
-ngày, dấu xác minh kỳ đã chốt, toàn bộ dòng khớp, tập nghĩa vụ được phân bổ
-và chứng từ khấu trừ kèm phiên bản, số đã trả, đã trừ và số được duyệt.
+Bản kê đối chiếu SHA-256 phiên bản `DEC-19/settlement/v2` trên tổ chức, kỳ,
+ngày, dấu xác minh kỳ đã chốt, toàn bộ dòng khớp và chứng từ khấu trừ kèm
+phiên bản, số đã trả, đã trừ và số được duyệt. Dấu xác minh gắn cả mã, phiên bản
+và kết quả kiểm soát của tổ chức và từng nghĩa vụ, kể cả khoản đang bị giữ.
+Nếu kiểm soát thay đổi sau khi xem trước, cần xem lại trước khi lập quyết toán.
+Không dùng lại bản xem trước v1. Phiên bản HTTP vẫn là v1.
 Sắp theo mã nghĩa vụ và mã khoản phí trước khi tính. Cùng số ròng không đủ
 để dùng lại lần duyệt hoặc kết quả chi khi một chứng từ thay đổi.
 Không nhận dấu xác minh từ trình duyệt làm căn cứ cấp quyền.

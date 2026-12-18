@@ -17,19 +17,20 @@ class SettlementCalculationTests {
     private final Set<ClosedLine> lines = Set.of(closed(first),closed(second));
     private final java.time.LocalDate date = java.time.LocalDate.of(2026, 12, 1);
     private final String snapshot = "b".repeat(64);
-    private final Period source = new Period(org, period, date, snapshot, lines, 150_000, CLEAR);
+    private final Decision merchant = new Decision(randomUUID(), 1, CLEAR);
+    private final Period source = new Period(org, period, date, snapshot, lines, 150_000, merchant);
 
     private ClosedLine closed(Matched item) {
         return new ClosedLine(item.shipment(),item.obligation(),item.vnd());
     }
 
     private Matched blocked(Matched item) {
-        return new Matched(org,period,item.shipment(),item.obligation(),item.vnd(),BLOCKED,UNALLOCATED);
+        return new Matched(org,period,item.shipment(),item.obligation(),item.vnd(),new Decision(randomUUID(),2,BLOCKED),UNALLOCATED);
     }
     private final Deductions none = new Deductions(org,period,List.of());
 
     private Matched item(long amount, Control status) {
-        return new Matched(org,period,randomUUID(),randomUUID(),amount,status,UNALLOCATED);
+        return new Matched(org,period,randomUUID(),randomUUID(),amount,new Decision(randomUUID(),1,status),UNALLOCATED);
     }
 
     private Deduction charge(long amount) {
@@ -61,15 +62,15 @@ class SettlementCalculationTests {
         assertEquals(digest, reversed.sourceDigest());
         var revised = new Deduction(org, a.charge(), a.evidence(), 2, 12_000, 12_000, 0, 0, CLEAR, UNALLOCATED);
         assertNotEquals(digest, preview(revised, b).sourceDigest());
-        var other = new Period(org, period, date, "c".repeat(64), lines, 150_000, CLEAR);
-        var nextDay = new Period(org, period, date.plusDays(1), snapshot, lines, 150_000, CLEAR);
+        var other = new Period(org, period, date, "c".repeat(64), lines, 150_000, merchant);
+        var nextDay = new Period(org, period, date.plusDays(1), snapshot, lines, 150_000, merchant);
         for (var changed : List.of(other, nextDay))
             assertNotEquals(digest, calculate(changed, List.of(first, second),
                     new Deductions(org, period, List.of(a, b))).sourceDigest());
-        assertThrows(IllegalArgumentException.class, () -> new Period(org, period, date, null, lines, 150_000, CLEAR));
-        assertThrows(IllegalArgumentException.class, () -> new Period(org, period, date, "bad", lines, 150_000, CLEAR));
+        assertThrows(IllegalArgumentException.class, () -> new Period(org, period, date, null, lines, 150_000, merchant));
+        assertThrows(IllegalArgumentException.class, () -> new Period(org, period, date, "bad", lines, 150_000, merchant));
         var equal = item(first.vnd(), CLEAR);
-        var both = new Period(org, period, date, snapshot, Set.of(closed(first), closed(equal)), 200_000, CLEAR);
+        var both = new Period(org, period, date, snapshot, Set.of(closed(first), closed(equal)), 200_000, merchant);
         var left = calculate(both, List.of(first, blocked(equal)), none);
         var right = calculate(both, List.of(blocked(first), equal), none);
         assertEquals(left.netVnd(), right.netVnd());
@@ -87,7 +88,7 @@ class SettlementCalculationTests {
         var result = calculate(source,List.of(first,blocked(second)),none);
         assertEquals(List.of(first),result.items());
         assertEquals(100_000,result.netVnd());
-        var held = new Period(org,period,date,snapshot,lines,150_000,BLOCKED);
+        var held = new Period(org,period,date,snapshot,lines,150_000,new Decision(randomUUID(),1,BLOCKED));
         assertThrows(IllegalArgumentException.class,()->calculate(held,List.of(first,second),none));
         assertThrows(IllegalArgumentException.class,()->calculate(source,List.of(blocked(first),blocked(second)),none));
     }
@@ -97,15 +98,15 @@ class SettlementCalculationTests {
         assertThrows(IllegalArgumentException.class,()->calculate(source,List.of(first),none));
         assertThrows(IllegalArgumentException.class,()->calculate(source,List.of(first,item(49_999,CLEAR)),none));
         for (var bad : List.of(
-                new Matched(randomUUID(),period,second.shipment(),second.obligation(),50_000,CLEAR,UNALLOCATED),
-                new Matched(org,randomUUID(),second.shipment(),second.obligation(),50_000,CLEAR,UNALLOCATED),
-                new Matched(org,period,first.shipment(),second.obligation(),50_000,CLEAR,UNALLOCATED),
-                new Matched(org,period,second.shipment(),first.obligation(),50_000,CLEAR,UNALLOCATED),
-                new Matched(org,period,second.shipment(),second.obligation(),50_000,CLEAR,ALLOCATED)))
+                new Matched(randomUUID(),period,second.shipment(),second.obligation(),50_000,second.current(),UNALLOCATED),
+                new Matched(org,randomUUID(),second.shipment(),second.obligation(),50_000,second.current(),UNALLOCATED),
+                new Matched(org,period,first.shipment(),second.obligation(),50_000,second.current(),UNALLOCATED),
+                new Matched(org,period,second.shipment(),first.obligation(),50_000,second.current(),UNALLOCATED),
+                new Matched(org,period,second.shipment(),second.obligation(),50_000,second.current(),ALLOCATED)))
             assertThrows(IllegalArgumentException.class,()->calculate(source,List.of(first,bad),none));
         // Neither a matching total nor a matching row count establishes exact membership.
         assertThrows(IllegalArgumentException.class,()->calculate(source,List.of(first,item(50_000,CLEAR)),none));
-        var inconsistent = new Period(org,period,date,snapshot,lines,149_999,CLEAR);
+        var inconsistent = new Period(org,period,date,snapshot,lines,149_999,merchant);
         assertThrows(IllegalArgumentException.class,()->calculate(inconsistent,List.of(first,second),none));
         assertThrows(IllegalArgumentException.class,()->item(1,null));
         assertThrows(IllegalArgumentException.class,()->calculate(source,List.of(first,second),
@@ -131,7 +132,7 @@ class SettlementCalculationTests {
 
     @Test void refusesOverflowInsteadOfWrappingThroughZero() {
         var huge = item(Long.MAX_VALUE,CLEAR);
-        var full = new Period(org,period,date,snapshot,Set.of(closed(huge),closed(second)),Long.MAX_VALUE,CLEAR);
+        var full = new Period(org,period,date,snapshot,Set.of(closed(huge),closed(second)),Long.MAX_VALUE,merchant);
         assertThrows(ArithmeticException.class,()->calculate(full,List.of(huge,second),none));
         assertThrows(ArithmeticException.class,()->preview(charge(Long.MAX_VALUE),charge(1)));
     }

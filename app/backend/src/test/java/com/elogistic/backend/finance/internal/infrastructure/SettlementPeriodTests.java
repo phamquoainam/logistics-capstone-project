@@ -236,6 +236,27 @@ public class SettlementPeriodTests {
         assertThrows(IllegalStateException.class,() -> prepare(reviewed));
     }
 
+    @Test void rejectsOutdatedMerchantAndObligationControlRevisionsEvenWhenNetIsUnchanged() {
+        var firstReview = review(preview());
+        control(first,2,false);
+        assertEquals(150,preview().netVnd());
+        assertEquals("SETTLEMENT_REVIEW_STALE",assertThrows(IllegalStateException.class,
+                () -> prepare(firstReview)).getMessage());
+        var afterLineChange = review(preview());
+        control(null,2,false);
+        assertEquals(150,preview().netVnd());
+        assertEquals("SETTLEMENT_REVIEW_STALE",assertThrows(IllegalStateException.class,
+                () -> prepare(afterLineChange)).getMessage());
+
+        control(second,2,true);
+        var whileHeld = review(preview());
+        control(second,3,true);
+        assertEquals(100,preview().netVnd());
+        assertEquals("SETTLEMENT_REVIEW_STALE",assertThrows(IllegalStateException.class,
+                () -> prepare(whileHeld)).getMessage());
+        assertEquals(100,prepare(review(preview())).netVnd());
+    }
+
     @Test void negativeNetStopsPreparationAndZeroNetHasNoPayout() {
         for (long amount : List.of(150L,151L)) {
             ledger = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(

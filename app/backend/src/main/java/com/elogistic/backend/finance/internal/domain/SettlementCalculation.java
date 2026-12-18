@@ -19,6 +19,15 @@ public final class SettlementCalculation {
     public enum Control { CLEAR, BLOCKED }
     public enum Allocation { UNALLOCATED, ALLOCATED }
 
+    /** Immutable Finance control, including a revision even when the outcome did not change. */
+    public record Decision(UUID id, long revision, Control state) {
+        public Decision {
+            requireIds(id);
+            if (revision < 1 || state == null) throw invalid();
+        }
+        @Override public String toString() { return "SettlementDecision[redacted]"; }
+    }
+
     public record ClosedLine(UUID shipment, UUID obligation, long vnd) {
         public ClosedLine {
             requireIds(shipment, obligation);
@@ -29,7 +38,7 @@ public final class SettlementCalculation {
 
     /** The period reader supplies the complete closed MATCHED set, before current holds. */
     public record Period(UUID organization, UUID id, LocalDate businessDate, String snapshotDigest,
-                  Set<ClosedLine> matched, long matchedVnd, Control merchant) {
+                  Set<ClosedLine> matched, long matchedVnd, Decision merchant) {
         public Period {
             requireIds(organization, id);
             if (businessDate == null || businessDate.getYear() < 1 || businessDate.getYear() > 9999
@@ -41,7 +50,7 @@ public final class SettlementCalculation {
     }
 
     public record Matched(UUID organization, UUID period, UUID shipment, UUID obligation, long vnd,
-                   Control current, Allocation allocation) {
+                   Decision current, Allocation allocation) {
         public Matched {
             requireIds(organization, period, shipment, obligation);
             if (vnd <= 0 || current == null || allocation == null) throw invalid();
@@ -81,11 +90,11 @@ public final class SettlementCalculation {
 
         private Preview(Period period, List<Matched> items, List<Deduction> deductions, long gross, long withheld) {
             this.period = period;
-            this.items = items;
+            this.items = items.stream().filter(row -> row.current().state() == Control.CLEAR).toList();
             this.deductions = deductions;
             this.grossVnd = gross;
             this.deductionsVnd = withheld;
-            this.sourceDigest = digest(this);
+            this.sourceDigest = digest(this, items);
         }
 
         public Period period() { return period; }
@@ -103,7 +112,7 @@ public final class SettlementCalculation {
     }
 
     public static Preview calculate(Period period, List<Matched> matched, Deductions charges) {
-        if (period == null || matched == null || charges == null || period.merchant() != Control.CLEAR
+        if (period == null || matched == null || charges == null || period.merchant().state() != Control.CLEAR
                 || !period.organization().equals(charges.organization()) || !period.id().equals(charges.period()))
             throw invalid();
         var rows = List.copyOf(matched);
@@ -116,7 +125,7 @@ public final class SettlementCalculation {
                     || !obligations.add(row.obligation()) || !shipments.add(row.shipment())
                     || row.allocation() != Allocation.UNALLOCATED) throw invalid();
             total = Math.addExact(total, row.vnd());
-            if (row.current() == Control.CLEAR) gross = Math.addExact(gross, row.vnd());
+            if (row.current().state() == Control.CLEAR) gross = Math.addExact(gross, row.vnd());
         }
         if (total != period.matchedVnd() || gross == 0) throw invalid();
         Set<UUID> seenCharges = new HashSet<>(), approvals = new HashSet<>();
@@ -125,12 +134,11 @@ public final class SettlementCalculation {
                     || !seenCharges.add(line.charge()) || !approvals.add(line.evidence())) throw invalid();
             withheld = Math.addExact(withheld, line.approvedVnd());
         }
-        var eligible = rows.stream().filter(row -> row.current() == Control.CLEAR).toList();
-        return new Preview(period, eligible, charges.entries(), gross, withheld);
+        return new Preview(period, rows, charges.entries(), gross, withheld);
     }
 
     /** Commit to the FIN-04 snapshot and exact approved allocations, regardless of query order. */
-    private static String digest(Preview preview) {
+    private static String digest(Preview preview, List<Matched> reviewed) {
         MessageDigest hash;
         try {
             hash = MessageDigest.getInstance("SHA-256");
@@ -138,13 +146,14 @@ public final class SettlementCalculation {
             throw new IllegalStateException(e);
         }
         var period = preview.period();
-        include(hash, "DEC-19/settlement/v1", "VND", period.organization(), period.id(), period.businessDate(),
-                period.snapshotDigest(), period.matchedVnd(), period.matched().size());
-        period.matched().stream().sorted(Comparator.comparing(ClosedLine::obligation)).forEach(line ->
-                include(hash, line.obligation(), line.shipment(), line.vnd()));
-        include(hash, preview.items().size());
-        preview.items().stream().sorted(Comparator.comparing(Matched::obligation)).forEach(item ->
-                include(hash, item.obligation()));
+        var merchant = period.merchant();
+        include(hash, "DEC-19/settlement/v2", "VND", period.organization(), period.id(), period.businessDate(),
+                period.snapshotDigest(), period.matchedVnd(), reviewed.size(),
+                merchant.id(), merchant.revision(), merchant.state());
+        // Held lines are excluded from payout but still part of the reviewed decision set.
+        reviewed.stream().sorted(Comparator.comparing(Matched::obligation)).forEach(line ->
+                include(hash, line.obligation(), line.shipment(), line.vnd(), line.current().id(),
+                        line.current().revision(), line.current().state()));
         include(hash, preview.deductions().size());
         preview.deductions().stream().sorted(Comparator.comparing(Deduction::charge)).forEach(line ->
                 include(hash, line.charge(), line.evidence(), line.version(), line.approvedVnd(),

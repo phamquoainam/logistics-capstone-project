@@ -932,6 +932,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
     'checksExactOrganizationResourceAndCurrentAdmissionAroundTheRead',
     'preparationRequiresOwnKeyLiveWriterAndAnActiveWritableTransaction',
     'preparationRechecksPeriodHoldAllocationAndSameNetEvidenceSubstitution',
+    'rejectsOutdatedMerchantAndObligationControlRevisionsEvenWhenNetIsUnchanged',
     'negativeNetStopsPreparationAndZeroNetHasNoPayout',
 ]
 REQUIRED[BASE + 'finance.internal.domain.SettlementCalculationTests'] = [

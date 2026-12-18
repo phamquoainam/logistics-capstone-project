@@ -19,6 +19,8 @@ class SettlementStatementTests {
     private final UUID shipment = randomUUID(), obligation = randomUUID(), charge = randomUUID();
     private final LocalDate date = LocalDate.of(2026, 12, 1);
     private final UUID evidence = randomUUID();
+    private final Decision merchant = new Decision(randomUUID(), 1, Control.CLEAR);
+    private final Decision obligationControl = new Decision(randomUUID(), 1, Control.CLEAR);
     private final String digest = finalized(3_000).allocations().sourceDigest();
     private final Approval approval = new Approval(org, settlement, 2, randomUUID(), 50_000, digest);
     private final Command command = new Command(org, settlement, 2, randomUUID(), randomUUID());
@@ -30,8 +32,8 @@ class SettlementStatementTests {
 
     private Finalized finalized(long withheld, UUID proof) {
         var line = new ClosedLine(shipment, obligation, 53_000);
-        var closed = new Period(org, period, date, "a".repeat(64), Set.of(line), 53_000, Control.CLEAR);
-        var item = new Matched(org, period, shipment, obligation, 53_000, Control.CLEAR, Allocation.UNALLOCATED);
+        var closed = new Period(org, period, date, "a".repeat(64), Set.of(line), 53_000, merchant);
+        var item = new Matched(org, period, shipment, obligation, 53_000, obligationControl, Allocation.UNALLOCATED);
         var chargeLine = new Deduction(org, charge, proof, 1, withheld, 55_000, 0, 0,
                 Control.CLEAR, Allocation.UNALLOCATED);
         return new Finalized(org, period, date, settlement, 2,

@@ -103,7 +103,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         var controls = controls(organization,period.id(),period.lines().size());
         var merchant = controls.get(Optional.empty());
         if (merchant.state() != Control.CLEAR) throw unavailable();
-        var input = new Period(organization,period.id(),date,period.digest(),period.lines(),period.total(),merchant.state());
+        var input = new Period(organization,period.id(),date,period.digest(),period.lines(),period.total(),merchant);
         var ledger = balances.locked(holder,input);
         requireBound(holder,connection,owner);
         if (ledger == null || ledger.allocations().size()!=period.lines().size()) throw unavailable();
@@ -113,7 +113,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
             var allocation = ledger.allocations().get(line.obligation());
             if (decision==null || allocation==null) throw unavailable();
             items.add(new Matched(organization,period.id(),line.shipment(),line.obligation(),
-                    line.vnd(),decision.state(),allocation));
+                    line.vnd(),decision,allocation));
         }
         var preview = SettlementCalculation.calculate(input,items,ledger.deductions());
         if (!issued.equals(access.requireCurrent(holder,operation))) throw new SecurityException();
@@ -179,10 +179,6 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
             if (expected!=obligations.size() || sum!=total) throw unavailable();
             return new Closed(id,HexFormat.of().formatHex(digest),Collections.unmodifiableSet(lines),sum);
         },organization,date,zone.getId());
-    }
-
-    private record Decision(UUID id, long revision, Control state) {
-        @Override public String toString() { return "SettlementDecision[redacted]"; }
     }
 
     private Map<Optional<UUID>,Decision> controls(UUID organization, UUID period, int count) {
