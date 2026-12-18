@@ -2,7 +2,10 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.identity.api.IdentitySessionCommands.AccessGrant;
 import com.elogistic.backend.orders.api.CounterBookingReads;
+import com.elogistic.backend.finance.api.CounterFeeReceipts;
+import com.elogistic.backend.finance.api.CounterFreightPayments;
 import com.elogistic.backend.finance.api.CounterObligations;
+import com.elogistic.backend.workflow.internal.IsolatedCounterFreightIssuer;
 import com.elogistic.backend.workflow.internal.CounterBookingFreight;
 import com.elogistic.backend.workflow.internal.IsolatedCounterBookingIssuer;
 import com.elogistic.backend.finance.internal.infrastructure.JdbcCounterObligations;
@@ -336,6 +339,28 @@ final class CounterBookingPostgresCases {
         assertEquals(issued.totalVnd(),booked.amountVnd());
         assertEquals(booked,stationFlow.book(token,randomUUID(),command,true));
         assertEquals(booked,stationFlow.book(token,randomUUID(),command,false));
+        var scope = selection.scope();
+        var duty = new IsolatedCounterFreightIssuer.Duty(ops.accountId(), IsolatedCounterFreightIssuer.Role.CLERK,
+                scope.counter().station(), scope.transaction(), true, true, booked.bookedAt(), booked.bookedAt().plusSeconds(60));
+        var orders = new JdbcCounterBookingReads(source,"TEST",signer);
+        var pricing = new JdbcCounterQuoteReads(source,"TEST");
+        var cash = new CounterFreightPayments.Command(booked.obligation(),randomUUID(),booked.amountVnd());
+        var shortCash = new CounterFreightPayments.Command(booked.obligation(),randomUUID(),booked.amountVnd()-1);
+        CounterFeeReceipts unavailable = (access,id,revision,original) -> {
+            access.requireReceipt(TransactionSynchronizationManager.getResource(source),id,revision,original);
+            assertEquals(scope.transaction(), new Revision(id,revision));
+            assertEquals(cash.originalKey(),original);
+            throw new IllegalStateException("RECEIPT_UNAVAILABLE");
+        };
+        var underpaid = stationFlow.freight(selection,duty,shortCash);
+        assertEquals("COUNTER_FREIGHT_UNVERIFIED", assertThrows(SecurityException.class, () ->
+                session.execute(token,randomUUID(),ctx -> underpaid.collect(ctx,shortCash,orders,pricing,unavailable,
+                        (access,issuedCash) -> fail("Underpayment reached Finance")))).getMessage());
+        var payment = stationFlow.freight(selection,duty,cash);
+        assertEquals("RECEIPT_UNAVAILABLE", assertThrows(IllegalStateException.class, () ->
+                session.execute(token,randomUUID(),ctx -> payment.recover(ctx,cash,orders,pricing,unavailable))).getMessage());
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE shipment_id=?",
+                Integer.class,booked.shipment()));
         assertEquals(1,db.queryForObject("""
                 SELECT count(*) FROM finance.pilot_shipping_obligation
                  WHERE shipment_id=? AND id=? AND state='UNPAID'

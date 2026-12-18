@@ -38,7 +38,11 @@ public final class IsolatedCounterFreightIssuer {
     private final JdbcTemplate jdbc;
     private final OperationalStaffAdmission identity;
     private final Duty duty;
-    private final Verification proof;
+    @FunctionalInterface
+    interface Proof {
+        Verification lock(Context context, ConnectionHolder resource);
+    }
+    private final Proof verification;
     private final Command original;
     private final ReentrantLock lock = new ReentrantLock();
     private boolean withdrawn;
@@ -46,11 +50,17 @@ public final class IsolatedCounterFreightIssuer {
 
     public IsolatedCounterFreightIssuer(DataSource source, OperationalStaffAdmission identity,
                                          Duty duty, Verification proof, Command original) {
+        this(source, identity, duty, (context, resource) -> proof, original);
+        Objects.requireNonNull(proof);
+    }
+
+    IsolatedCounterFreightIssuer(DataSource source, OperationalStaffAdmission identity,
+                                 Duty duty, Proof verification, Command original) {
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
         this.identity = Objects.requireNonNull(identity);
         this.duty = Objects.requireNonNull(duty);
-        this.proof = Objects.requireNonNull(proof);
+        this.verification = Objects.requireNonNull(verification);
         this.original = Objects.requireNonNull(original);
     }
 
@@ -83,6 +93,7 @@ public final class IsolatedCounterFreightIssuer {
         try {
             identity.requireCurrent(context, resource);
             var actor = context.actor().accountId();
+            var proof = verification.lock(context, resource);
             var selection = proof.selection();
             if (selection == null || !(selection.counter() instanceof Station station)
                     || !station.station().equals(duty.station()) || !Objects.equals(selection.transaction(), duty.transaction()) || duty.transaction() == null
