@@ -55,8 +55,13 @@ export function selectionRequest(station: string, query: SelectionQuery) {
     if (shift === null ? collectionIds.length !== 0
       : rows.length !== 1 || JSON.stringify(rows[0]) !== JSON.stringify(shift)) invalid();
     const ids = shift === null ? rows.map(row => row.shiftId) : collectionIds;
-    if (new Set(ids).size !== ids.length || (after !== null && ids.includes(after))
-      || (next !== null && (ids.length !== 25 || next !== ids.at(-1)))) invalid();
+    // Finance orders both lists by UUID. Canonical lowercase UUIDs preserve that byte order.
+    let previous = after;
+    for (const id of ids) {
+      if (previous !== null && id <= previous) invalid();
+      previous = id;
+    }
+    if (next !== null && (ids.length !== 25 || next !== ids.at(-1))) invalid();
     return Object.freeze({ shifts: Object.freeze(rows), collectionIds: Object.freeze([...collectionIds]), next });
   } };
 }

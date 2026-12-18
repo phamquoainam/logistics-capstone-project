@@ -66,6 +66,29 @@ it.each([
   await expect(read('native', station.id, { shift, after: id(7) })).rejects.toMatchObject({ status: 502 });
 });
 
+it.each([
+  { scope: 'shift', after: null, ids: [id(9), id(8)] },
+  { scope: 'shift', after: id(7), ids: [id(6)] },
+  { scope: 'collection', after: null, ids: [id(9), id(8)] },
+  { scope: 'collection', after: id(7), ids: [id(6), id(8)] },
+])('rejects a backward $scope sequence even without a repeated ID %#', async ({ scope, after, ids }) => {
+  const shifts = scope === 'shift';
+  const page = shifts ? { ...first, shifts: ids.map(shiftId => ({ ...shift, shiftId })) }
+    : { ...first, collectionIds: ids };
+  const read = api(jest.fn().mockResolvedValue(ok(page))).remittanceSelection!;
+  await expect(read('native', station.id, { shift: shifts ? null : shift, after }))
+    .rejects.toMatchObject({ status: 502 });
+});
+
+it('accepts Finance UUID order across the high bit and an empty remainder', async () => {
+  const after = '7fffffff-ffff-4fff-8fff-ffffffffffff';
+  const nextId = '80000000-0000-4000-8000-000000000000';
+  const read = api(jest.fn().mockResolvedValueOnce(ok({ ...first, collectionIds: [nextId] }))
+    .mockResolvedValueOnce(ok(first))).remittanceSelection!;
+  await expect(read('native', station.id, { shift, after })).resolves.toMatchObject({ collectionIds: [nextId] });
+  await expect(read('native', station.id, { shift, after: nextId })).resolves.toMatchObject({ collectionIds: [] });
+});
+
 it('denies a different Station, changed session and resuming a failed selection', async () => {
   const fetch = jest.fn().mockResolvedValue(ok(first));
   const { service, change } = fixture(fetch);
