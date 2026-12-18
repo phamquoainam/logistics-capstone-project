@@ -15,10 +15,11 @@ final class SettlementPayout {
     enum Next { REQUEST_ONCE, LOOK_UP_ORIGINAL, KEEP_OUTSTANDING, ALREADY_PAID }
 
     /** Only the owner may supply the approved snapshot and underlying person, never a session or role id. */
-    record Approval(UUID organization, UUID settlement, long revision, UUID approver, long netVnd) {
+    record Approval(UUID organization, UUID settlement, long revision, UUID approver, long netVnd, String sourceDigest) {
         Approval {
             ids(organization, settlement, approver);
-            if (revision < 1 || netVnd <= 0) throw invalid();
+            if (revision < 1 || netVnd <= 0 || sourceDigest == null
+                    || !sourceDigest.matches("[0-9a-f]{64}")) throw invalid();
         }
         @Override public String toString() { return "SettlementApproval[redacted]"; }
     }

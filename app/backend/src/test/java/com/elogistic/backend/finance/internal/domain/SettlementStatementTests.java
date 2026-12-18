@@ -18,15 +18,21 @@ class SettlementStatementTests {
     private final UUID org = randomUUID(), period = randomUUID(), settlement = randomUUID();
     private final UUID shipment = randomUUID(), obligation = randomUUID(), charge = randomUUID();
     private final LocalDate date = LocalDate.of(2026, 12, 1);
-    private final Approval approval = new Approval(org, settlement, 2, randomUUID(), 50_000);
+    private final UUID evidence = randomUUID();
+    private final String digest = finalized(3_000).allocations().sourceDigest();
+    private final Approval approval = new Approval(org, settlement, 2, randomUUID(), 50_000, digest);
     private final Command command = new Command(org, settlement, 2, randomUUID(), randomUUID());
     private final Pending pending = new Pending(approval, new Attempt(randomUUID(), command, 50_000));
 
     private Finalized finalized(long withheld) {
+        return finalized(withheld, evidence);
+    }
+
+    private Finalized finalized(long withheld, UUID proof) {
         var line = new ClosedLine(shipment, obligation, 53_000);
-        var closed = new Period(org, period, Set.of(line), 53_000, Control.CLEAR);
+        var closed = new Period(org, period, date, "a".repeat(64), Set.of(line), 53_000, Control.CLEAR);
         var item = new Matched(org, period, shipment, obligation, 53_000, Control.CLEAR, Allocation.UNALLOCATED);
-        var chargeLine = new Deduction(org, charge, randomUUID(), 1, withheld, 55_000, 0, 0,
+        var chargeLine = new Deduction(org, charge, proof, 1, withheld, 55_000, 0, 0,
                 Control.CLEAR, Allocation.UNALLOCATED);
         return new Finalized(org, period, date, settlement, 2,
                 calculate(closed, List.of(item), new Deductions(org, period, List.of(chargeLine))));
@@ -47,6 +53,15 @@ class SettlementStatementTests {
         assertEquals("MerchantCodStatement[redacted]", statement.toString());
     }
 
+    @Test void refusesAnotherDeductionProofDespiteIdenticalSettlementAndNet() {
+        var original = finalized(3_000);
+        var paid = result(Outcome.SUCCEEDED);
+        assertEquals(Payment.PAID, approved(original, paid).payment());
+        var changed = finalized(3_000, randomUUID());
+        assertNotEquals(original.allocations().deductions(), changed.allocations().deductions());
+        assertThrows(IllegalArgumentException.class, () -> approved(changed, paid));
+    }
+
     @Test void requiresDefinitiveSuccessBeforeShowingPaid() {
         var snapshot = finalized(3_000);
         assertEquals(Payment.APPROVED, approved(snapshot, new Unattempted(approval)).payment());
@@ -58,14 +73,16 @@ class SettlementStatementTests {
 
     @Test void rejectsStaleOrForeignApprovalAndWrongNet() {
         var snapshot = finalized(3_000);
-        for (var other : List.of(new Approval(randomUUID(), settlement, 2, randomUUID(), 50_000),
-                new Approval(org, randomUUID(), 2, randomUUID(), 50_000),
-                new Approval(org, settlement, 3, randomUUID(), 50_000),
-                new Approval(org, settlement, 2, randomUUID(), 49_999))) {
+        for (var other : List.of(new Approval(randomUUID(), settlement, 2, randomUUID(), 50_000, digest),
+                new Approval(org, randomUUID(), 2, randomUUID(), 50_000, digest),
+                new Approval(org, settlement, 3, randomUUID(), 50_000, digest),
+                new Approval(org, settlement, 2, randomUUID(), 49_999, digest))) {
             assertThrows(IllegalArgumentException.class, () -> approved(snapshot, new Unattempted(other)));
         }
         assertThrows(IllegalArgumentException.class, () ->
                 new Finalized(org, randomUUID(), date, settlement, 2, snapshot.allocations()));
+        assertThrows(IllegalArgumentException.class, () ->
+                new Finalized(org, period, date.plusDays(1), settlement, 2, snapshot.allocations()));
     }
 
     @Test void distinguishesZeroFromNegativeAndRejectsCorruptOrRepeatedLines() {

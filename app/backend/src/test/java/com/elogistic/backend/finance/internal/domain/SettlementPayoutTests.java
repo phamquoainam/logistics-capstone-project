@@ -14,7 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SettlementPayoutTests {
     private final UUID org = randomUUID(), settlement = randomUUID(), actor = randomUUID();
-    private final Approval approved = new Approval(org,settlement,2,randomUUID(),75_000);
+    private final String digest = "b".repeat(64);
+    private final Approval approved = new Approval(org,settlement,2,randomUUID(),75_000,digest);
     private final Command command = new Command(org,settlement,2,actor,randomUUID());
     private final Attempt attempt = new Attempt(randomUUID(),command,75_000);
     private final Pending pending = new Pending(approved,attempt);
@@ -92,7 +93,7 @@ class SettlementPayoutTests {
         assertThrows(IllegalArgumentException.class,()->decide(approved,command,null));
         assertEquals(Next.REQUEST_ONCE,decide(approved,command,new Unattempted(approved)));
         for (long invalid : List.of(0L,-1L))
-            assertThrows(IllegalArgumentException.class,()->new Approval(org,settlement,2,actor,invalid));
+            assertThrows(IllegalArgumentException.class,()->new Approval(org,settlement,2,actor,invalid,digest));
     }
 
     @Test void blocksTheApproverAcrossSessionsAndRejectsForeignOrStaleApproval() {
@@ -103,7 +104,10 @@ class SettlementPayoutTests {
                 new Command(org,randomUUID(),2,actor,command.key()),
                 new Command(org,settlement,1,actor,command.key())))
             assertThrows(IllegalArgumentException.class,()->decide(approved,foreign,new Unattempted(approved)));
-        var other = new Approval(org,settlement,2,approved.approver(),75_001);
+        var changed = new Approval(org, settlement, 2, approved.approver(), 75_000, "a".repeat(64));
+        assertThrows(IllegalArgumentException.class, () -> decide(changed, command, pending));
+        assertThrows(IllegalArgumentException.class, () -> new Approval(org, settlement, 2, actor, 75_000, null));
+        var other = new Approval(org,settlement,2,approved.approver(),75_001,digest);
         assertThrows(IllegalArgumentException.class,()->decide(approved,command,new Unattempted(other)));
     }
 

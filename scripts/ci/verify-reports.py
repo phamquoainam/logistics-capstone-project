@@ -919,6 +919,7 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
 ]
 REQUIRED[BASE + 'finance.internal.domain.SettlementCalculationTests'] = [
     'netsOnlyOutstandingApprovedAmountsAndKeepsTheInputsImmutable',
+    'bindsClosedSnapshotEligibleSetAndDeductionRevisionRegardlessOfReadOrder',
     'preventsZeroOrNegativePayoutWithoutInventingDebt',
     'separatesOrganizationHoldFromIndividualHolds',
     'requiresExplicitEvidenceAndCompletePeriodMembership',
@@ -936,6 +937,7 @@ REQUIRED[BASE + 'finance.internal.domain.SettlementPayoutTests'] = [
 ]
 REQUIRED[BASE + 'finance.internal.domain.SettlementStatementTests'] = [
     'publishesOnlyShipmentAndChargeReferencesWithMatchingVndTotals',
+    'refusesAnotherDeductionProofDespiteIdenticalSettlementAndNet',
     'requiresDefinitiveSuccessBeforeShowingPaid',
     'rejectsStaleOrForeignApprovalAndWrongNet',
     'distinguishesZeroFromNegativeAndRejectsCorruptOrRepeatedLines',

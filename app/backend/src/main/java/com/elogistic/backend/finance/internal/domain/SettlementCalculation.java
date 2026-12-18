@@ -1,5 +1,11 @@
 package com.elogistic.backend.finance.internal.domain;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -22,9 +28,12 @@ final class SettlementCalculation {
     }
 
     /** The period reader supplies the complete closed MATCHED set, before current holds. */
-    record Period(UUID organization, UUID id, Set<ClosedLine> matched, long matchedVnd, Control merchant) {
+    record Period(UUID organization, UUID id, LocalDate businessDate, String snapshotDigest,
+                  Set<ClosedLine> matched, long matchedVnd, Control merchant) {
         Period {
             requireIds(organization, id);
+            if (businessDate == null || businessDate.getYear() < 1 || businessDate.getYear() > 9999
+                    || snapshotDigest == null || !snapshotDigest.matches("[0-9a-f]{64}")) throw invalid();
             matched = Set.copyOf(matched);
             if (matched.isEmpty() || matchedVnd < 1 || merchant == null) throw invalid();
         }
@@ -68,6 +77,7 @@ final class SettlementCalculation {
         private final List<Deduction> deductions;
         private final long grossVnd;
         private final long deductionsVnd;
+        private final String sourceDigest;
 
         private Preview(Period period, List<Matched> items, List<Deduction> deductions, long gross, long withheld) {
             this.period = period;
@@ -75,9 +85,11 @@ final class SettlementCalculation {
             this.deductions = deductions;
             this.grossVnd = gross;
             this.deductionsVnd = withheld;
+            this.sourceDigest = digest(this);
         }
 
         Period period() { return period; }
+        String sourceDigest() { return sourceDigest; }
         List<Matched> items() { return items; }
         List<Deduction> deductions() { return deductions; }
         long grossVnd() { return grossVnd; }
@@ -115,6 +127,38 @@ final class SettlementCalculation {
         }
         var eligible = rows.stream().filter(row -> row.current() == Control.CLEAR).toList();
         return new Preview(period, eligible, charges.entries(), gross, withheld);
+    }
+
+    /** Commit to the FIN-04 snapshot and exact approved allocations, regardless of query order. */
+    private static String digest(Preview preview) {
+        MessageDigest hash;
+        try {
+            hash = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        var period = preview.period();
+        include(hash, "DEC-19/settlement/v1", "VND", period.organization(), period.id(), period.businessDate(),
+                period.snapshotDigest(), period.matchedVnd(), period.matched().size());
+        period.matched().stream().sorted(Comparator.comparing(ClosedLine::obligation)).forEach(line ->
+                include(hash, line.obligation(), line.shipment(), line.vnd()));
+        include(hash, preview.items().size());
+        preview.items().stream().sorted(Comparator.comparing(Matched::obligation)).forEach(item ->
+                include(hash, item.obligation()));
+        include(hash, preview.deductions().size());
+        preview.deductions().stream().sorted(Comparator.comparing(Deduction::charge)).forEach(line ->
+                include(hash, line.charge(), line.evidence(), line.version(), line.approvedVnd(),
+                        line.chargeVnd(), line.paidVnd(), line.deductedVnd()));
+        return HexFormat.of().formatHex(hash.digest());
+    }
+
+    // Only canonical scalar values. Domain records intentionally redact their string representation.
+    private static void include(MessageDigest hash, Object... values) {
+        for (var value : values) {
+            var bytes = value.toString().getBytes(StandardCharsets.UTF_8);
+            hash.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());
+            hash.update(bytes);
+        }
     }
 
     private static void requireIds(UUID... ids) {

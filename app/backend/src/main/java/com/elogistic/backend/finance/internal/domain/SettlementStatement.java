@@ -11,7 +11,8 @@ final class SettlementStatement {
                      SettlementCalculation.Preview allocations) {
         Finalized {
             if (allocations == null || !allocations.period().organization().equals(organization)
-                    || !allocations.period().id().equals(period) || businessDate == null || settlement == null
+                    || !allocations.period().id().equals(period) || !allocations.period().businessDate().equals(businessDate)
+                    || settlement == null
                     || settlement.equals(new UUID(0, 0)) || revision < 1 || allocations.netVnd() < 0)
                 throw invalid();
         }
@@ -25,6 +26,7 @@ final class SettlementStatement {
         var approval = history.approval();
         if (!snapshot.organization().equals(approval.organization())
                 || !snapshot.settlement().equals(approval.settlement()) || snapshot.revision() != approval.revision()
+                || !snapshot.allocations().sourceDigest().equals(approval.sourceDigest())
                 || snapshot.allocations().netVnd() != approval.netVnd()) throw invalid();
         return project(snapshot, switch (history) {
             case SettlementPayout.Unattempted initial -> Payment.APPROVED;

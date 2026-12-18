@@ -146,6 +146,13 @@ chưa chứa quyền này. Kiểm thử dùng binding TEST cô lập, chưa cấ
 
 Finance chiếu dòng vận đơn và tham chiếu khoản trừ được phép từ phân bổ đã chốt.
 Chỉ hiển thị đã chi khi biên nhận thành công khớp đúng lệnh và quyết toán.
+Khi duyệt, Finance phải giữ `source_digest` của phân bổ đã kiểm dưới khóa.
+Bản kê đối chiếu lại SHA-256 phiên bản `DEC-19/settlement/v1` trên tổ chức, kỳ,
+ngày, dấu xác minh kỳ đã chốt, toàn bộ dòng khớp, tập nghĩa vụ được phân bổ
+và chứng từ khấu trừ kèm phiên bản, số đã trả, đã trừ và số được duyệt.
+Sắp theo mã nghĩa vụ và mã khoản phí trước khi tính. Cùng số ròng không đủ
+để dùng lại lần duyệt hoặc kết quả chi khi một chứng từ thay đổi.
+Không nhận dấu xác minh từ trình duyệt làm căn cứ cấp quyền.
 Số ròng bằng 0 không có lệnh chi. Thiếu nguồn kết quả khác với chưa khởi tạo lệnh.
 Chỉ hai POST Customer có controller SOURCE/TEST. Cờ `finance.merchant-statements.enabled`
 mặc định tắt, cần profile `customer`, rollout `SANDBOX`, môi trường pilot `TEST`
