@@ -8,7 +8,8 @@ const selectionScope = { courierId: id(1), stationId: id(2), shiftId: id(3), shi
   shiftAssignmentId: id(10), shiftAssignmentVersion: 11 };
 const a = { collectionId: id(4), assignmentVersion: 2, dueVnd: 125000 };
 const b = { collectionId: id(5), assignmentVersion: 7, dueVnd: 50000 };
-const scope = { ...selectionScope, cashierOpened: true, submitAuthorized: true };
+const scope = { ...selectionScope, cashierOpened: true, submitAuthorized: true,
+  startsAt: '2026-12-17T12:00:00.000000002Z', endsAt: '2026-12-17T12:00:00.000000004Z' };
 const selection = { ...selectionScope, items: [a, b] };
 const entries = [{ collectionId: b.collectionId, declaredVnd: 75000 }, { collectionId: a.collectionId, declaredVnd: 100000 }];
 const unavailable = 'REMITTANCE_REVIEW_UNAVAILABLE';
@@ -124,6 +125,43 @@ describe('FIN-03 original remittance arguments in the current session', () => {
       shiftAssignmentId: scope.shiftAssignmentId, shiftAssignmentVersion: 11,
       items: [{ ...a, declaredVnd: 100000 }, { ...b, declaredVnd: 75000 }] });
     expect(receipt.lines).toEqual([{ ...first, dueVnd: a.dueVnd }, { ...second, dueVnd: b.dueVnd }]);
+  });
+
+  it.each([
+    { startsAt: undefined }, { endsAt: '' }, { startsAt: '2026-02-30T12:00:00Z' },
+    { endsAt: scope.startsAt }, { startsAt: scope.endsAt, endsAt: scope.startsAt },
+  ])('refuses to bind an invalid desk interval %j', change => {
+    const current = JSON.parse(JSON.stringify({ ...scope, ...change }));
+    expect(() => bindRemittanceOriginal(origin, key, reviewCourierRemittance(scope, selection, entries),
+      current, selection, active)).toThrow('REMITTANCE_ORIGINAL_UNAVAILABLE');
+  });
+
+  it.each([
+    ['2026-12-17T12:00:00.000000001Z', null],
+    [scope.endsAt, null],
+    ['2026-12-17T12:00:00.000000001Z', countedAt],
+    [submittedAt, scope.endsAt],
+    [submittedAt, '2026-12-17T12:00:00.000000005Z'],
+  ])('rejects out-of-shift submission %s or count %s after closure', async (requested, time) => {
+    const current = { ...scope };
+    const bound = bindRemittanceOriginal(origin, key, reviewCourierRemittance(scope, selection, entries),
+      current, selection, active);
+    current.startsAt = '2026-12-17T11:00:00Z';
+    current.endsAt = '2026-12-17T13:00:00Z';
+    const lines = wire.lines.map(row => ({ ...row, count: time && { ...row.count, countedAt: time } }));
+    const fetch = jest.fn().mockResolvedValue(response({ ...wire, submittedAt: requested, lines }));
+    const closed = { ...reader, ...current, shiftVersion: 5 };
+    await expect(transport(fetch)('session', { bound, reader: closed, key })).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts equal submission and count times at shift start with different UTC precision', async () => {
+    const current = { ...scope, startsAt: '2026-12-17T12:00:00Z' };
+    const bound = bindRemittanceOriginal(origin, key, reviewCourierRemittance(scope, selection, entries),
+      current, selection, active);
+    const lines = wire.lines.map(row => ({ ...row, count: { ...row.count, countedAt: current.startsAt } }));
+    const fetch = jest.fn().mockResolvedValue(response({ ...wire, submittedAt: '2026-12-17T12:00:00.000Z', lines }));
+    await expect(transport(fetch)('session', { bound, reader, key })).resolves.toMatchObject({ requestId: id(91) });
   });
 
   it('sends nothing on a different host, Station, account, session or key', async () => {

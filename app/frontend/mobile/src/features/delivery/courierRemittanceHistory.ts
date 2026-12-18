@@ -1,5 +1,5 @@
 import { deliveryUuid } from './courierDeliveryAssignments';
-import { completionInstant } from './courierDeliveryCompletion';
+import { remittanceInstant } from './courierRemittanceSelection';
 import type { bindRemittanceOriginal } from './courierRemittanceOriginal';
 import { reviewCourierRemittance } from './courierRemittanceReview';
 
@@ -19,13 +19,14 @@ type History = Readonly<{
 
 function unavailable(): never { throw new Error('REMITTANCE_HISTORY_UNAVAILABLE'); }
 
-function instant(value: string) {
-  if (!completionInstant(value)) unavailable();
-  return value.slice(0, 19) + value.slice(20, -1).padEnd(9, '0');
+function inShift(value: string, { start, end }: Bound['window']) {
+  const time = remittanceInstant(value);
+  if (!time || time < start || time >= end) unavailable();
+  return time;
 }
 
-function allocation(count: Allocation, due: number, declared: number, submitted: string) {
-  if (!count || !deliveryUuid(count.receiptId) || instant(count.countedAt) < submitted) unavailable();
+function allocation(count: Allocation, due: number, declared: number, submitted: string, window: Bound['window']) {
+  if (!count || !deliveryUuid(count.receiptId) || inShift(count.countedAt, window) < submitted) unavailable();
   const { receiptId, countedAt, countedVnd, acceptedVnd, outstandingVnd, excessVnd, discrepancy } = count;
   if (!Number.isSafeInteger(countedVnd) || countedVnd < 0 || acceptedVnd !== Math.min(due, countedVnd)
     || outstandingVnd !== due - acceptedVnd || excessVnd !== countedVnd - acceptedVnd
@@ -85,7 +86,7 @@ export async function readCourierRemittanceHistory(bound: Bound, reader: Paramet
   const loaded = await history(original);
   if (bound(reader, key) !== original || !loaded || !deliveryUuid(loaded.requestId)
     || !loaded.reviewed || !Array.isArray(loaded.lines)) unavailable();
-  const submitted = instant(loaded.submittedAt);
+  const submitted = inShift(loaded.submittedAt, bound.window);
   const expected = reviewCourierRemittance(original.reviewed, original.reviewed, original.submitted);
   const checked = reviewCourierRemittance(original.reviewed, loaded.reviewed, original.submitted);
   const selected = new Map(checked.lines.map(row => [row.collectionId, row]));
@@ -98,7 +99,7 @@ export async function readCourierRemittanceHistory(bound: Bound, reader: Paramet
     const row = byId.get(item.collectionId), due = selected.get(item.collectionId);
     if (!row || !due || row.declaredVnd !== item.declaredVnd || due.dueVnd !== item.dueVnd
       || due.assignmentVersion !== item.assignmentVersion) unavailable();
-    const count = row.count === null ? null : allocation(row.count, item.dueVnd, item.declaredVnd, submitted);
+    const count = row.count === null ? null : allocation(row.count, item.dueVnd, item.declaredVnd, submitted, bound.window);
     if (receipt !== undefined && (receipt?.receiptId !== count?.receiptId || receipt?.countedAt !== count?.countedAt))
       unavailable();
     receipt = count;

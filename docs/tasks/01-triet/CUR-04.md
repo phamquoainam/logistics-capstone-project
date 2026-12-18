@@ -908,6 +908,37 @@ gồm chờ tra, đang tra và đã khớp.
 HTTP và thay đổi phiên trong các ca này được mô phỏng. APK đã chuẩn bị cho
 lượt 68 giữ nguyên. Còn kiểm trên Android qua HTTPS với quyền trạm thực.
 
+### 7.31. Đối chiếu biên nhận với ca gốc
+
+[PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· FIN-03 Courier LOCAL/TEST · [Bàn giao Cashier tại PR229](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7828754566).
+
+Khi tra lệnh nộp sau mất phản hồi, Mobile dùng thời gian của ca đã chọn.
+Truyền `startsAt` và `endsAt` từ kết quả chọn ca vào `current` khi gọi
+`bindRemittanceOriginal`. Giữ hai mốc này trong bộ nhớ cùng phiên. Giờ nộp
+phải từ đầu ca đến trước cuối ca. Giờ đếm phải từ lúc nộp và trước cuối ca.
+So sánh UTC đến nano giây. Đóng ca không làm mất khả năng đọc khi còn
+quyền. Lệnh, khóa, cấu hình mặc định tắt và dữ liệu trả về giữ nguyên.
+
+- Trước sửa tại `e4b81b0c`, 10 ca không chặn được thời gian sai hoặc thiếu.
+  Sau sửa, hai bộ FIN-03 đạt 69/69, toàn bộ Mobile 614/614 trên 22 bộ.
+  TypeScript và ESLint đạt. SHA-256 log Jest
+  `A9BE9076BAD6F8EF23121CD8793C7BDBDA8AA5660038BD30AF67F4CF80FB1365`.
+- Đối chiếu riêng hàm thời gian Cashier `79623d514` và bộ đọc Courier
+  trên 156 mẫu. Hai phía nhận cùng 21 mẫu và từ chối cùng 135 mẫu.
+- Bản ghép TEST riêng với Finance `79623d514`, PostgreSQL 18 và
+  `IdentityGrantApplicationTests#cashierRemittanceRejectsDuplicateClaimsAndLateCounts`
+  đạt 1/1 trong 63,49 giây. Bộ thử truyền mốc của đúng ca từ Finance cho
+  bộ đọc Mobile chạy qua Node. Bốn POST MockMvc với đúng khóa và lệnh
+  gốc đều trả 200 no-store. Hai khoản thiếu và dư được giữ riêng. Kết quả
+  sau đóng ca khớp trước đóng. Mất phiên trong lượt cuối làm Mobile bỏ
+  phản hồi. SHA-256 log đã lọc
+  `5843912564E2EA41CD4548DB883D49C355C7417FBE6B269609C89A9F33A3A64D`.
+
+Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọn ca
+xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
+lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

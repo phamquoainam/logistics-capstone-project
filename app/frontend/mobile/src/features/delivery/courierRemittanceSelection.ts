@@ -18,16 +18,23 @@ function fields(value: unknown, names: string[]): asserts value is Record<string
     || Object.keys(value).length !== names.length || names.some(name => !Object.hasOwn(value, name))) invalid();
 }
 
-function instant(value: string) {
+// Keep UTC nanoseconds when comparing Finance instants, even across different wire precisions.
+export function remittanceInstant(value: string) {
+  if (!completionInstant(value)) return null;
   return value.slice(0, 19) + value.slice(20, -1).padEnd(9, '0');
+}
+
+export function remittanceWindow({ startsAt, endsAt }: Pick<RemittanceShift, 'startsAt' | 'endsAt'>) {
+  const start = remittanceInstant(startsAt), end = remittanceInstant(endsAt);
+  return start && end && start < end ? Object.freeze({ start, end }) : null;
 }
 
 function readShift(value: unknown): RemittanceShift {
   fields(value, ['shiftId', 'shiftVersion', 'shiftAssignmentId', 'shiftAssignmentVersion', 'startsAt', 'endsAt']);
   const { shiftId, shiftVersion, shiftAssignmentId, shiftAssignmentVersion, startsAt, endsAt } = value;
   if (!deliveryUuid(shiftId) || !deliveryUuid(shiftAssignmentId) || !releaseVersion(shiftVersion)
-    || !releaseVersion(shiftAssignmentVersion) || !completionInstant(startsAt) || !completionInstant(endsAt)
-    || instant(startsAt) >= instant(endsAt)) invalid();
+    || !releaseVersion(shiftAssignmentVersion) || typeof startsAt !== 'string' || typeof endsAt !== 'string'
+    || !remittanceWindow({ startsAt, endsAt })) invalid();
   return Object.freeze({ shiftId, shiftVersion, shiftAssignmentId, shiftAssignmentVersion, startsAt, endsAt });
 }
 
