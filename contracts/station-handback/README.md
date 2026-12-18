@@ -1193,5 +1193,10 @@ authority were revoked. Fresh access failed and the owned cluster stopped.
 
 - PG18 log SHA-256 `8BC0C0BBBA83DA5CBFC08AA92B85F301C69A06B91A1A35C2847197514290C5F2`.
 - 81 Java tests passed including the architecture and Web guards.
-- Business with a different receiving clerk, Android on the same cohort,
-  and the later Return decision still need separate evidence.
+- A separate Business run on the same source passed with two parcels,
+  a V94 retry and different releasing and receiving clerks. It covered
+  the same five altered inputs, Edge scan and confirmation, queue removal,
+  recovery, a fresh JVM, withdrawal of access and cluster shutdown.
+  PG18 log SHA-256 `D398395F34A33D41CA0B9E82F51CDFD1CA3915A1AFB9E1A18F7BE97FFF1F4B01`.
+- Both runs used the Courier service. Android on the same cohort and
+  the later Return decision still need separate evidence.
