@@ -123,6 +123,52 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
         }
       }
     }
+    async function reviewPreparation(creator: Page, source: 'PRIMARY' | 'SHADOW') {
+      const started = performance.now();
+      const events: { method: 'POST' | 'GET'; event: string; elapsedMs: number; status?: number }[] = [];
+      const elapsedMs = () => Math.round(performance.now() - started);
+      const record = (request: Request, event: string, status?: number) => {
+        if (!organization || events.length >= 24) return;
+        const url = new URL(request.url());
+        if (url.origin !== origin) return;
+        const method = request.method();
+        const path = '/api/v1/merchant-organizations/' + organization + '/shipment-preparations';
+        if (method !== 'POST' && method !== 'GET') return;
+        if (method === 'POST' ? url.pathname !== path :
+          method !== 'GET' || !url.pathname.startsWith(path + '/') ||
+          !/^[\da-f-]{36}$/i.test(url.pathname.slice(path.length + 1))) return;
+        events.push({ method, event, elapsedMs: elapsedMs(), status });
+      };
+      const requested = (request: Request) => record(request, 'REQUEST');
+      const responded = (response: Response) => record(response.request(), 'RESPONSE', response.status());
+      const finished = (request: Request) => record(request, 'FINISHED');
+      const failed = (request: Request) => record(request,
+        /ABORTED|CANCELLED|CANCELED/i.test(request.failure()?.errorText ?? '') ? 'CANCELLED' : 'FAILED');
+      let stage = 'SUBMIT';
+      if (organization) {
+        creator.on('request', requested);
+        creator.on('response', responded);
+        creator.on('requestfinished', finished);
+        creator.on('requestfailed', failed);
+      }
+      try {
+        await creator.getByRole('button', { name: organization ? 'Xem lại thông tin' : 'Tiếp tục báo giá →', exact: true }).click();
+        stage = 'WAITING_FOR_REVIEW';
+        await expect(creator.getByRole('heading', { name: organization ? 'Xác nhận thông tin doanh nghiệp' : 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
+        stage = 'REVIEW_READY';
+      } finally {
+        if (organization) {
+          creator.off('request', requested);
+          creator.off('response', responded);
+          creator.off('requestfinished', finished);
+          creator.off('requestfailed', failed);
+          try {
+            writeFileSync(directory + '/business-review-' + source.toLowerCase() + '-safe.json',
+              JSON.stringify({ source, stage, elapsedMs: elapsedMs(), events }), { flag: 'wx', mode: 0o600 });
+          } catch { console.warn('BUSINESS_REVIEW_TRACE_UNAVAILABLE'); }
+        }
+      }
+    }
     async function createBooking(creator: Page, source: 'PRIMARY' | 'SHADOW') {
     await openBookingForm(creator, source);
     if (organization) {
@@ -138,7 +184,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     }
     for (const prefix of ['sender', 'recipient']) for (const [field, value] of [['name', 'Synthetic ' + prefix], ['phone', '0901234567'], ['administrativeArea', 'Synthetic area'], ['locality', 'Synthetic locality'], ['addressLine', 'Synthetic test location']]) await creator.locator('#' + prefix + '-' + field).fill(value);
     for (let i = 0; i < 2; i++) await creator.locator('#parcel-description-' + i).fill('Synthetic ordinary parcel ' + (i + 1));
-    await creator.getByRole('button', { name: organization ? 'Xem lại thông tin' : 'Tiếp tục báo giá →', exact: true }).click(); await expect(creator.getByRole('heading', { name: organization ? 'Xác nhận thông tin doanh nghiệp' : 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
+    await reviewPreparation(creator, source);
     await creator.locator('#pilot-origin').selectOption('SIM-A1'); await creator.locator('#pilot-destination').selectOption('SIM-A2'); await creator.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await creator.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(creator.locator('.pb-total')).toContainText('53.000');
     // Preserve the original UI assertion/timeout; retain only existing private
     // protocol metadata if fresh Booking fails before the Operations/native flow.
