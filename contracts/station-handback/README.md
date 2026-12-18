@@ -1117,3 +1117,46 @@ Courier grant were revoked. New sessions were denied and the cluster stopped.
 - The browser tested the first scan only. Final HTTP confirmation, lost response
   recovery after removal from the queue, cross-clerk retry evidence, Android
   and shared target acceptance are still open. This adds no route or grant.
+
+### Confirm and recover after queue removal
+
+[Station Web implementation](https://github.com/phamquoainam/logistics-capstone-project/commit/ff69c2b511c7a67d3953d30b6a964deeabf3e5c3)
+uses [V95.12](../../app/backend/src/test/resources/handback-migration/V95_12__station_handback_receipt_locator.sql)
+in isolated TEST only. Apply it after V95.11 in the joint fixture. Keep the
+same default-off Web and server flags. The guarded Orders provider must also
+implement StationHistory. An incomplete host cannot accept a final confirmation.
+
+After scanning every designated parcel, the clerk checks the physical load and
+explicitly confirms receipt. POST to the Station handbacks endpoint with suffix
+`/confirm`, the current OPS session, Origin, CSRF and the original Idempotency-Key.
+Supply exactly `operation: CONFIRM`, stationVersion, confirmation, shipment,
+scanIds and `confirmed: true`. On an uncertain outcome keep that command in
+memory and use only `/recovery` with the same body and key. A missing or
+malformed receipt proves neither custody nor permission to resubmit. Never
+cache the submitted labels or keys in browser storage. If the page or session
+is lost, the in-memory key is lost too. Do not infer receipt from an empty queue.
+
+The database locks the clerk, site and original operation key. STATION_LOCATOR
+uses the existing historical receipt verification with the exact scan set
+before returning the internal request revision to Dispatch. The normal Orders
+history lookup and commit checks still apply. The browser receives only receipt
+ID and count. No new Runtime signature, table grants or cross-clerk disclosure.
+
+On 18 December 2026 the isolated Personal two-parcel PG18 cohort included a V94
+reattempt. Edge over HTTPS recorded and reread the first label. The Station
+service recorded the second. The same clerk signed back in and used the Web
+confirmation with both scans. The response contained only receipt and count.
+The queue was empty. Both parcels shared one Station movement. The original key
+and reversed scans recovered the same receipt using V95.12. A fresh JVM also
+verified the receipt and movement. Wrong version, confirmation, shipment, key,
+partial and duplicate sets failed. Two Station grants and one Courier grant were
+revoked. Fresh access failed and the owned cluster stopped.
+
+- PG18 log SHA-256 `333CC12633401BBA775706F2C1666089C4AD66D7CA53DF13A81240CA184A2099`.
+- 81 Java tests passed including architecture, Station Sorting and Handback.
+  The CI inventory checks passed 2/2 and the Web client suite passed 5/5.
+- Separate intercepted Edge tests at 390 and 1280 px verified lost response,
+  wrong count and read-only recovery with the original key. The real database
+  run exercised the successful Web response and the internal recovery path.
+- Business, cross-clerk reattempts, Mobile on the integrated target and the
+  later Return decision remain separate acceptance items.
