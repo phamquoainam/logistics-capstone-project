@@ -36,6 +36,8 @@ function failureMessage(error: unknown) {
   if (error instanceof CourierApiError) {
     if (error.status === 401) return 'Phiên đã hết hạn. Vui lòng đăng nhập lại.';
     if (error.status === 403) return 'Bạn chưa có quyền xem nhiệm vụ lấy hàng tại trạm này.';
+    if (error.code === 'PICKUP_OUTCOME_UNKNOWN')
+      return 'Chưa tìm thấy biên nhận. Tải lại danh sách để kiểm tra lệnh gốc trước khi thử lại.';
     if (error.code === 'PICKUP_COMMAND_CLOSED')
       return 'Phân công đã thay đổi. Máy chủ xác nhận thao tác trước chưa được ghi nhận. Hãy tải lại danh sách.';
     if ([404, 409, 412].includes(error.status)) return 'Phân công hoặc quyền truy cập đã thay đổi. Hãy tải lại danh sách.';
@@ -191,7 +193,8 @@ export function CourierPickupPanel({ service, sites }: Props) {
       if (generation.current === turn) setView({ mode: 'receipt', saved, selected: view.selected, cursors: view.cursors });
     } catch (error) {
       if (generation.current === turn) setView({ mode: 'error', message: error instanceof CourierApiError
-        && [400, 401, 403, 409, 412].includes(error.status) ? failureMessage(error)
+        && (error.code === 'PICKUP_OUTCOME_UNKNOWN' || [400, 401, 403, 409, 412].includes(error.status))
+        ? failureMessage(error)
         : 'Chưa xác minh được kết quả. Tải lại để tra biên nhận trước khi thực hiện tiếp.' });
     } finally { sending.current = false; }
   }
