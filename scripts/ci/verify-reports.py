@@ -1132,6 +1132,8 @@ REQUIRED[BASE + 'finance.internal.domain.CashierShiftTests'] = [
 ]
 
 REQUIRED[BASE + 'finance.internal.domain.CashierCountReviewTests'] = [
+    'dualStatementsResolveEachPendingCollectionWithoutAcceptingMoney',
+    'missingOrSubstitutedStatementsCannotBecomeAnUnknownFinding',
     'reversedCountsStillMatchTheExactOutstandingReceipts',
     'identicalBatchTotalsCannotHideAShortageAndAnExcess',
     'zeroCountPreservesDebtAndOverflowsCannotProduceAReview',

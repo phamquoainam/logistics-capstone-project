@@ -28,7 +28,7 @@ final class CodRemittancePostgresCases {
         proof.verify();
         // An unclosed revision from V96 is deliberately not an opening.
         var legacy = proof.unverifiedAssignment();
-        var next = isolated(sample);
+        var next = Flyway.configure().configuration(isolated(sample).getConfiguration()).target("96.1").load();
         try (var c=sample.migrationConnection(); var s=c.createStatement()) {
             s.execute("SET ROLE "+sample.owner());
             var before=CourierCompletionStoragePostgresCases.inventory(c);
@@ -38,6 +38,8 @@ final class CodRemittancePostgresCases {
             assertTrue(next.validateWithResult().validationSuccessful);
             assertEquals(0,next.migrate().migrationsExecuted);
         }
+        proof.verifyHistorical(legacy);
+        holderUpgrade(sample);
         proof.verifyHistorical(legacy);
 
         var fresh=PostgresTestcontainersSupport.database(pg);
@@ -80,21 +82,56 @@ final class CodRemittancePostgresCases {
         assertEquals(baseline,Arrays.stream(applied).limit(baseline.size()).map(m->m.getChecksum()).toList());
         assertTrue(next.validateWithResult().validationSuccessful);
         assertEquals(0,next.migrate().migrationsExecuted);
-        checkPrivileges(db);
+        checkPrivileges(db,TABLES);
+    }
+
+    private static final String HOLDER = "cod_pending_holder_statement";
+
+    private static void holderUpgrade(Database db) throws Exception {
+        var next = isolated(db);
+        try (var c=db.migrationConnection(); var s=c.createStatement()) {
+            s.execute("SET ROLE "+db.owner());
+            var before=CourierCompletionStoragePostgresCases.inventory(c);
+            assertEquals(1,next.migrate().migrationsExecuted);
+            var after=CourierCompletionStoragePostgresCases.inventory(c);
+            before.forEach((k,v)->assertEquals(v,after.get(k),k));
+            var added=new HashSet<>(after.keySet());
+            added.removeAll(before.keySet());
+            var expected=new HashSet<String>();
+            try(var r=s.executeQuery("""
+                    SELECT 'r:'||'finance.cod_pending_holder_statement'::regclass::oid
+                    UNION ALL SELECT 'r:'||indexrelid FROM pg_index
+                     WHERE indrelid='finance.cod_pending_holder_statement'::regclass
+                    """)) {
+                while(r.next())expected.add(r.getString(1));
+            }
+            try(var r=s.executeQuery("SELECT 'f:'||oid,prosecdef,has_function_privilege('"+db.runtime()
+                    +"',oid,'EXECUTE'),proconfig::text FROM pg_proc WHERE oid="
+                    +"'finance.guard_pending_holder_statement()'::regprocedure")) {
+                assertTrue(r.next()); expected.add(r.getString(1)); assertFalse(r.getBoolean(2));
+                assertFalse(r.getBoolean(3)); assertEquals("{search_path=pg_catalog}",r.getString(4));
+            }
+            assertEquals(expected,added);
+        }
+        assertEquals("96.2",next.info().current().getVersion().toString());
+        assertTrue(next.validateWithResult().validationSuccessful);
+        assertEquals(0,next.migrate().migrationsExecuted);
+        checkPrivileges(db,List.of(HOLDER));
     }
 
     static void verifyFresh(Database db) throws Exception {
         var next=isolated(db);
         next.migrate();
-        assertEquals("96.1",next.info().current().getVersion().toString());
-        checkPrivileges(db);
+        assertEquals("96.2",next.info().current().getVersion().toString());
+        checkPrivileges(db,TABLES);
+        checkPrivileges(db,List.of(HOLDER));
         assertTrue(next.validateWithResult().validationSuccessful);
         assertEquals(0,next.migrate().migrationsExecuted);
     }
 
-    private static void checkPrivileges(Database db) throws Exception {
+    private static void checkPrivileges(Database db,List<String> tables) throws Exception {
         try (var c=db.runtimeConnection(); var s=c.createStatement()) {
-            for(var t:TABLES) {
+            for(var t:tables) {
                 String table="finance."+t;
                 try(var rs=s.executeQuery("""
                      SELECT p,has_table_privilege(c.oid,p),has_table_privilege(c.oid,p||' WITH GRANT OPTION'),
@@ -120,7 +157,7 @@ final class CodRemittancePostgresCases {
                     assertEquals("42501",error.getSQLState());
                 }
                 String field=t.equals("cod_count_receipt") ? "cashier_id" :
-                        (t.endsWith("_item") ? "collection_id" : "shift_id");
+                        (t.endsWith("_item") || t.equals(HOLDER) ? "collection_id" : "shift_id");
                 assertEquals("42501",assertThrows(SQLException.class,()->s.execute(
                         "UPDATE "+table+" SET "+field+"="+field)).getSQLState());
             }

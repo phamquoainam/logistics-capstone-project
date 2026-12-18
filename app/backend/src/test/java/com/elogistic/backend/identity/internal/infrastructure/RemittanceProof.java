@@ -143,6 +143,37 @@ final class RemittanceProof {
               FROM finance.cod_cashier_shift_revision WHERE shift_id=? ORDER BY revision DESC LIMIT 1
             """;
 
+    private static final String STATEMENT = """
+            INSERT INTO finance.cod_pending_holder_statement
+                (id,environment,request_id,collection_id,side,actor_id,holder,original_key,audit_id)
+            VALUES (gen_random_uuid(),'TEST',?,?,?,?,?,?,gen_random_uuid())
+            """;
+
+    private void holderStatements(UUID replacement) throws SQLException {
+        var original = randomUUID();
+        denied("23514",c -> write(c,STATEMENT,request,b,"COURIER",courier,"COURIER",original));
+        denied("23514",c -> write(c,STATEMENT,request,a,"COURIER",replacement,"CASHIER",original));
+        denied("23514",c -> write(c,STATEMENT,request,a,"CASHIER",cashier,"COURIER",original));
+        denied("23514",c -> write(c,STATEMENT,request,a,"COURIER",courier,"OTHER",original));
+        denied("23502",c -> write(c,STATEMENT,request,a,"COURIER",courier,null,original));
+        assertThrows(IllegalStateException.class,()-> transaction(c -> {
+            write(c,STATEMENT,request,a,"COURIER",courier,"COURIER",original);
+            throw new IllegalStateException("ROLLBACK_TEST");
+        }));
+        assertRows("cod_pending_holder_statement",0);
+        transaction(c -> write(c,STATEMENT,request,a,"COURIER",courier,"COURIER",original));
+        denied("23505",c -> write(c,STATEMENT,request,a,"COURIER",courier,"UNKNOWN",randomUUID()));
+        transaction(c -> write(c,STATEMENT,request,a,"CASHIER",replacement,"CASHIER",randomUUID()));
+        assertRows("cod_pending_holder_statement",2);
+        assertRows("cod_count_receipt",0);
+        try(var c=db.migrationConnection();var s=c.createStatement()) {
+            s.execute("SET ROLE "+db.owner());
+            for(String sql:java.util.List.of("UPDATE finance.cod_pending_holder_statement SET holder='UNKNOWN'",
+                    "DELETE FROM finance.cod_pending_holder_statement","TRUNCATE finance.cod_pending_holder_statement"))
+                assertEquals("23514",assertThrows(SQLException.class,()->s.execute(sql)).getSQLState());
+        }
+    }
+
     void verifyShiftLifecycle() throws Exception {
         var manager=randomUUID();
         var replacement=randomUUID();
@@ -166,12 +197,14 @@ final class RemittanceProof {
             write(c,ITEM,request,a,100001,100001);
         });
         denied("23514",c -> write(c,REPLACE,randomUUID(),manager,"STAFF_CHANGE",shift));
+        holderStatements(replacement);
         denied("23514",c -> write(c,RECEIPT,receipt,request,cashier,countKey));
         transaction(c -> {
             write(c,RECEIPT,receipt,request,replacement,countKey);
             write(c,COUNT,request,a,"{1,0,0,0,0,0,0,1,0,0}",100001,100001,0,null);
         });
         denied("23514",c -> write(c,REPLACE,randomUUID(),manager,"STAFF_CHANGE",shift));
+        denied("23514",c -> write(c,STATEMENT,request,a,"COURIER",courier,"COURIER",randomUUID()));
         assertRows("cod_cashier_shift_revision",4);
         assertRows("cod_count_receipt",1);
         com.elogistic.backend.finance.internal.infrastructure.ShiftLifecyclePostgresCases.verify(

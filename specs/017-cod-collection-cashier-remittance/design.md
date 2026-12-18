@@ -472,8 +472,22 @@ Với mỗi khoản chờ, [CashierShiftSummary.pendingItem](../../app/backend/s
 đối chiếu hai khai báo theo trạm, ca và phiên bản phân công, đề nghị, khoản thu
 và đúng hai chủ thể. Hai bên không khớp hoặc cùng chưa rõ thì giữ `UNKNOWN`.
 Cả ba kết quả đều giữ nguyên nghĩa vụ và cần đối chiếu. Phép so sánh này chỉ
-xử lý dữ liệu đã xác thực. Nguồn lưu và kiểm tra từng xác nhận vẫn còn thiếu.
-Web tiếp tục chặn đóng ca có khoản chờ cho đến khi có nguồn hợp lệ.
+xử lý dữ liệu đã xác thực. [V96.2](../../app/backend/src/test/resources/cod-remittance-migration/V96_2__cod_pending_holder_statement.sql)
+triển khai phần lưu trữ của [quyết định A](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7830471790).
+Chỉ trong PostgreSQL TEST cô lập. Mỗi bên ghi một khai báo bất biến trên từng
+dòng đề nghị, gắn với phiên bản ca đã mở qua khóa ngoại, nằm trong cùng khóa
+giao dịch ca với đếm và đóng. Khóa nội dung là bộ đề nghị, khoản, bên và
+kết luận đã lưu nguyên vẹn. Không có quyền sửa, không suy ra receipt đếm.
+Khi hai bên khớp thì bằng chứng giữ tiền là ID khai báo của Cashier sau
+kiểm cả cặp. UNKNOWN vẫn kiểm đủ cặp dù V96 yêu cầu proof ID rỗng.
+
+Bốn POST JSON theo hai tiền tố `/api/v1/courier/sites/{stationId}/remittances`
+và `/api/v1/finance-operations/sites/{stationId}/remittances`, mỗi bên có
+`/holder` và `/holder/receipt`. Chỉ TEST, mặc định tắt, HTTPS, CSRF, no-store,
+không query. Cả khi tra lại sau đóng ca phải giữ [quyền hiện hành của bên khai](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7830572328).
+Chỉ trả khai báo của chính actor, mã biên nhận và UTC. Không tiết lộ bên kia.
+Kiểm người gốc khác nhau trên dòng đã khóa đến commit. Web tiếp tục chặn đóng
+ca có khoản chờ cho đến khi ghép được nguồn và guard này.
 Chứng cứ người giữ khoản chờ phải được kiểm lại độc lập. Thiếu nguồn hoặc
 thu hồi quyền trước commit thì hủy giao dịch. Sau commit, `recover` chỉ tra
 đúng biên nhận và nội dung gốc theo quyền lịch sử hiện hành.
