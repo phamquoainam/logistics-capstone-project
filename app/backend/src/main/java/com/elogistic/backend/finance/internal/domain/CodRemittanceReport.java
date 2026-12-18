@@ -59,6 +59,14 @@ public final class CodRemittanceReport {
         var rows = List.copyOf(observations);
         var cashiers = Map.copyOf(cashierByReceipt);
         var totals = summarize(day, issued.organizationId(), obligations, rows);
+        var actors = participants(rows, cashiers);
+        if (actors.isEmpty() || actors.contains(issued.actorId())) throw denied();
+        access.requireDistinct(resource, issued.organizationId(), actors);
+        if (!issued.equals(access.requireCurrent(resource, issued.organizationId()))) throw denied();
+        return totals;
+    }
+
+    static List<UUID> participants(List<Observation> rows, Map<UUID, UUID> cashiers) {
         var actors = new TreeSet<UUID>();
         var receipts = new HashSet<UUID>();
         for (var row : rows) {
@@ -75,10 +83,7 @@ public final class CodRemittanceReport {
             });
         }
         if (!receipts.equals(cashiers.keySet())) throw inconsistent();
-        if (actors.isEmpty() || actors.contains(issued.actorId())) throw denied();
-        access.requireDistinct(resource, issued.organizationId(), List.copyOf(actors));
-        if (!issued.equals(access.requireCurrent(resource, issued.organizationId()))) throw denied();
-        return totals;
+        return List.copyOf(actors);
     }
 
     private static SecurityException denied() {

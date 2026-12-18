@@ -935,6 +935,8 @@ REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = 
     'followsOnlyOneRequestAtCutoffAcrossShifts',
     'midnightHandoverDoesNotReplaceTheOriginalPendingClaim',
     'rejectsUnscopedStaleAndClosedPeriodReads',
+    'previewAndCloseSeeSameInputsButOnlyCloseChecksIndependence',
+    'previewRejectsMissingControlsLateRevocationAndConcurrentReceipts',
     'bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing',
     'forbidsReadAdmissionMissingSourcesEmptyActorsAndRevocationDuringCloseReview',
     'rejectsSameAmountReceiptSubstitutionAndRollsBackEvenWhenCaught',
@@ -961,6 +963,8 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
 REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
+    'previewHasAnIndependentOptInAndOnlyDisclosesTheSelectedDaysSummary',
+    'previewRejectsCallerEvidenceWrongScopeAndRevocationWithoutReturningData',
     'readsOriginalReceiptWithoutExposingAuthorityOrRoundingMoney',
     'blocksAmbiguousSelectorsAndCallerSuppliedAuthorityBeforeLookup',
     'discardsLateRevokedResultAndDistinguishesConflictFromUncertainty',

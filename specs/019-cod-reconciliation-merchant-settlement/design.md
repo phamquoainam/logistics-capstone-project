@@ -24,6 +24,17 @@ chứng từ, tiền và mã lý do theo quyền. Kỳ có thể chốt với d�
 chưa khớp hoặc đang tranh chấp. Không coi dữ liệu thiếu là 0 hay đủ điều kiện.
 Không tự xử lý lệch, không payout. Chỉ cho phép ba bảng TEST trong đề xuất.
 
+`/preview` nhận duy nhất `businessDate` (YYYY-MM-DD) trong JSON. Bật riêng
+`finance.reconciliation.preview.enabled=true` trên TEST/SANDBOX và
+`VITE_RECONCILIATION_PREVIEW=TEST` trên Web HTTPS đã cấu hình đọc R24.
+Dùng chứng thực READ theo tổ chức trong giao dịch gốc. Kiểm lại sổ sau khi
+nguồn nghiệp vụ đối chiếu chứng từ. Nếu thiếu nguồn, kỳ đã chốt hoặc sổ thay
+đổi thì dừng. Kết quả gồm `businessDate`, `lineCount`, `matchedCount`,
+`matchedVnd` (chuỗi VND nguyên) và `snapshotDigest` (SHA-256 hex).
+Số tạm khớp không phải số được phép chi. Digest chỉ nhận diện đầu vào đã xem.
+Khi chốt phải đọc lại nguồn, xác minh quyền CLOSE, phiên bản, các bên liên quan
+và phân tách nhiệm vụ đến commit. Xem trước không ghi chứng từ hoặc giữ chỗ.
+
 [V97](../../app/backend/src/test/resources/cod-reconciliation-migration/V97__cod_reconciliation.sql)
 chỉ nằm trong test. Khi ghép đủ V91, V96, V96.1 và V96.2, gọi
 `CodReconciliationPostgresCases.verify(POSTGRES)` từ bộ kiểm thử PostgreSQL cô lập.

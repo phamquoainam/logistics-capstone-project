@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { historyBody, historyPage } from '../src/customer/reconciliation-data';
+import { historyBody, historyPage, previewSummary } from '../src/customer/reconciliation-data';
 import { reconciliationSession } from '../src/customer/staff-client';
 
 const org = '10000000-0000-4000-8000-000000000001';
@@ -84,6 +84,40 @@ test('Finance rejects inconsistent cash evidence and non-canonical close times',
     expect(() => historyPage({ ...data, lines: [bad] }, 'exceptions', first)).toThrow();
   }
   expect(() => historyPage({ ...data, period: { ...period, closedAt: '2026-12-18T24:00:00Z' } }, 'history', first)).toThrow();
+});
+
+const summary = { businessDate, lineCount: 4, matchedCount: 2, matchedVnd: '9223372036854775807',
+  snapshotDigest: '12'.repeat(32) };
+
+test('preview refuses contradictory money, missing digest, stale day or extra evidence', () => {
+  expect(previewSummary(summary, businessDate)).toEqual(summary);
+  const pendingOnly = { ...summary, matchedCount: 0, matchedVnd: '0' };
+  expect(previewSummary(pendingOnly, businessDate)).toEqual(pendingOnly);
+  for (const edit of [{ businessDate: '2026-02-29' }, { actor: org }, { matchedVnd: 50000 }, { lineCount: 0 },
+    { matchedVnd: '1' }, { matchedCount: -1 }, { matchedCount: 5 }, { matchedCount: 0 }, { matchedVnd: null },
+    { matchedCount: 1.5 }, { matchedVnd: '9223372036854775808' }, { snapshotDigest: undefined }, { snapshotDigest: 'a' }]) {
+    expect(() => previewSummary({ ...summary, ...edit }, businessDate)).toThrow('RESPONSE_INVALID');
+  }
+});
+
+test('preview sends only the selected day and drops data after expiry or a cacheable response', async () => {
+  const reply = () => Response.json(summary, { headers: { 'Cache-Control': 'no-store' } });
+  const { calls, client } = transport(reply);
+  await expect(client.preview(businessDate)).rejects.toMatchObject({ status: 401 });
+  await client.start();
+  expect(() => client.preview('0000-01-01')).toThrow('VALIDATION_FAILED');
+  expect(await client.preview(businessDate)).toEqual(summary);
+  const { path, init } = calls.at(-1)!;
+  expect(path).toBe('/api/v1/finance-operations/organizations/' + org + '/reconciliation/preview');
+  expect(init).toMatchObject({ method: 'POST', cache: 'no-store', mode: 'same-origin' });
+  expect(JSON.parse(String(init.body))).toEqual({ businessDate });
+  expect(new Headers(init.headers).has('Idempotency-Key')).toBe(false);
+  const stale = transport(() => { stale.expire(); return reply(); });
+  await stale.client.start();
+  await expect(stale.client.preview(businessDate)).rejects.toMatchObject({ status: 401 });
+  const cached = transport(() => Response.json(summary));
+  await cached.client.start();
+  await expect(cached.client.preview(businessDate)).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
 });
 
 function transport(respond: () => Response = () => Response.json(data, { headers: { 'Cache-Control': 'no-store' } })) {

@@ -39,6 +39,23 @@ export function businessDate(value: unknown): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === value;
 }
 
+export type ReconciliationPreview = Readonly<{
+  businessDate: string; lineCount: number; matchedCount: number; matchedVnd: string; snapshotDigest: string;
+}>;
+
+export function previewSummary(value: unknown, day: string): ReconciliationPreview {
+  if (!businessDate(day) || !shape(value, 'businessDate lineCount matchedCount matchedVnd snapshotDigest')
+    || value.businessDate !== day || !amount(value.matchedVnd)
+    || typeof value.snapshotDigest !== 'string' || !/^[0-9a-f]{64}$/.test(value.snapshotDigest)
+    || typeof value.lineCount !== 'number' || !Number.isInteger(value.lineCount)
+    || value.lineCount < 1 || value.lineCount > 2147483647
+    || typeof value.matchedCount !== 'number' || !Number.isInteger(value.matchedCount)
+    || value.matchedCount < 0 || value.matchedCount > value.lineCount
+    || BigInt(value.matchedVnd) < BigInt(value.matchedCount)
+    || value.matchedCount === 0 && value.matchedVnd !== '0') throw invalid();
+  return value as ReconciliationPreview;
+}
+
 export function historyBody(view: HistoryView, query: HistoryQuery): HistoryQuery {
   if ((view !== 'history' && view !== 'exceptions') || !businessDate(query.businessDate)
     || !Number.isInteger(query.limit) || query.limit < 1 || query.limit > 50

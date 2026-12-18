@@ -8,8 +8,8 @@ import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import jakarta.servlet.http.HttpServletRequest;
 import com.elogistic.backend.finance.api.CodReconciliationHistory;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.util.Collections;
+import static com.elogistic.backend.workflow.internal.web.ReconciliationHttpGuard.date;
+import static com.elogistic.backend.workflow.internal.web.ReconciliationHttpGuard.response;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -19,7 +19,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,22 +33,14 @@ public final class ReconciliationReceiptHttp {
                      Function<CodReconciliationAccess, T> work);
     }
 
-    private final StaffRequestContext requests;
+    private final ReconciliationHttpGuard guard;
     private final ReadAdmission admission;
     private final CodReconciliationReceipts receipts;
     private final CodReconciliationHistory history;
-    private final String origin;
 
     public ReconciliationReceiptHttp(@Qualifier("financeRequests") StaffRequestContext requests,
             ReadAdmission admission, CodReconciliationReceipts receipts, CodReconciliationHistory history, Environment env) {
-        if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
-                || !"TEST".equals(env.getProperty("identity.finance-charges.environment"))
-                || !"true".equals(env.getProperty("identity.finance-charges.enabled"))
-                || !"SANDBOX".equals(env.getProperty("customer.rollout")))
-            throw new IllegalStateException("RECONCILIATION_DISABLED");
-        origin = env.getRequiredProperty("customer.security.origin");
-        if (!origin.startsWith("https://")) throw new IllegalStateException("RECONCILIATION_DISABLED");
-        this.requests = Objects.requireNonNull(requests);
+        guard = new ReconciliationHttpGuard(requests,env);
         this.admission = Objects.requireNonNull(admission);
         this.history = Objects.requireNonNull(history);
         this.receipts = Objects.requireNonNull(receipts);
@@ -62,23 +53,12 @@ public final class ReconciliationReceiptHttp {
     @PostMapping(value = "/api/v1/finance-operations/organizations/{organizationId}/reconciliation/receipt",
             consumes = "application/json", produces = "application/json")
     public ResponseEntity<View> lookup(@PathVariable String organizationId, HttpServletRequest http) {
-        var session = authenticate(http);
+        var session = guard.authenticate(http);
         var command = parse(organizationId, http);
         var receipt = admission.read(session, command.organization(), access -> receipts.lookup(access, command));
         if (receipt == null || !command.day().equals(receipt.day())) throw new CodReconciliationReceipts.Unavailable();
         return response(200).body(new View(receipt.period(), receipt.day().toString(), receipt.closedAt().toString(),
                 receipt.lines(), Long.toString(receipt.matchedVnd())));
-    }
-
-    private StaffRequestContext.Request authenticate(HttpServletRequest http) {
-        if (!http.isSecure() || !origin.equals(required(http, "Origin"))) throw new SecurityException();
-        required(http, "X-CSRF-Token");
-        var session = requests.current();
-        if (session == null || session.requestId() == null || session.encodedAccess() == null
-                || session.encodedAccess().isBlank()
-                || !required(http, "Authorization").equals("Bearer " + session.encodedAccess()))
-            throw new SecurityException();
-        return session;
     }
 
     record Row(UUID shipmentId, String expectedVnd, UUID collectionId, String collectedVnd,
@@ -109,7 +89,7 @@ public final class ReconciliationReceiptHttp {
 
     private ResponseEntity<History> page(String organizationId, HttpServletRequest http,
                                           CodReconciliationHistory.Filter filter) {
-        var session = authenticate(http);
+        var session = guard.authenticate(http);
         if (http.getHeader("Idempotency-Key") != null) throw NetworkInput.invalid();
         var input = NetworkInput.body(http,Set.of("businessDate","afterShipment","limit"));
         var count = input.get("limit");
@@ -127,19 +107,6 @@ public final class ReconciliationReceiptHttp {
                 result.hasMore() ? rows.getLast().shipmentId() : null));
     }
 
-    private static LocalDate date(tools.jackson.databind.JsonNode input) {
-        var date = NetworkInput.string(input,"businessDate",10);
-        if (!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || date.startsWith("0000-")) throw NetworkInput.invalid();
-        try { return LocalDate.parse(date); }
-        catch (DateTimeParseException invalid) { throw NetworkInput.invalid(); }
-    }
-
-    private static String required(HttpServletRequest request, String name) {
-        var values = Collections.list(request.getHeaders(name));
-        if (values.size() != 1 || values.getFirst().isBlank()) throw new SecurityException();
-        return values.getFirst();
-    }
-
     private static Original parse(String organization, HttpServletRequest request) {
         var fields = Set.of("businessDate", "snapshotDigest");
         var body = NetworkInput.body(request, fields);
@@ -151,11 +118,6 @@ public final class ReconciliationReceiptHttp {
         } catch (IllegalArgumentException invalid) {
             throw NetworkInput.invalid();
         }
-    }
-
-    private static ResponseEntity.BodyBuilder response(int status) {
-        return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
-                .header("X-Content-Type-Options","nosniff").header("Referrer-Policy","no-referrer");
     }
 
     @ExceptionHandler(Exception.class)

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import InternalShell from '../internal/InternalShell';
 import { CustomerApiError } from './client';
 import { reconciliationSession } from './staff-client';
-import { outcomes, type HistoryCursor, type HistoryPage, type HistoryView, type Period } from './reconciliation-data';
+import { outcomes, type ReconciliationPreview, type HistoryCursor, type HistoryPage, type HistoryView, type Period } from './reconciliation-data';
 import './finance-charges.css';
 import './reconciliation.css';
 
@@ -14,6 +14,20 @@ const clock = new Intl.DateTimeFormat('vi-VN', {
 const vnd = (money: string) => amount.format(BigInt(money)) + ' ₫';
 type Selection = { date: string; view: HistoryView; cursors: HistoryCursor[]; period?: Period };
 type Client = ReturnType<typeof reconciliationSession>;
+type Request = Selection | { date: string; view: 'preview' };
+const canPreview = import.meta.env.VITE_RECONCILIATION_PREVIEW === 'TEST' && window.location.protocol === 'https:';
+
+function Preview({ data }: { data: ReconciliationPreview }) {
+  return <section className="rc-period" aria-label="Kết quả xem trước">
+    <header>
+      <div><h2>Kỳ {data.businessDate.split('-').reverse().join('/')} · Chưa chốt</h2>
+        <p>{amount.format(data.matchedCount)} trên {amount.format(data.lineCount)} vận đơn đủ điều kiện đối soát</p>
+      </div>
+      <div><span>Tổng tạm khớp</span><strong>{vnd(data.matchedVnd)}</strong></div>
+    </header>
+    <p className="rc-reference">Còn {amount.format(data.lineCount - data.matchedCount)} vận đơn chưa khớp. Số liệu có thể thay đổi trước khi chốt kỳ.</p>
+  </section>;
+}
 
 function Ledger({ data, selection, change }: {
   data: HistoryPage; selection: Selection; change: (selection: Selection) => void;
@@ -60,26 +74,32 @@ function Ledger({ data, selection, change }: {
 
 function History({ client, expire }: { client: Client; expire: () => void }) {
   const [date, setDate] = useState('');
-  const [view, setView] = useState<HistoryView>('history');
+  const [view, setView] = useState<Request['view']>('history');
+  const [preview, setPreview] = useState<ReconciliationPreview>();
   const [result, setResult] = useState<{ selection: Selection; data: HistoryPage }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [retry, setRetry] = useState<Selection>();
+  const [retry, setRetry] = useState<Request>();
   const sequence = useRef(0);
   const heading = useRef<HTMLDivElement>(null);
-  function clear() { setResult(undefined); setError(''); setRetry(undefined); }
+  function clear() { setPreview(undefined); setResult(undefined); setError(''); setRetry(undefined); }
   useEffect(() => {
     const invalidate = () => { sequence.current++; };
     const hide = () => {
-      if (document.hidden) { invalidate(); setBusy(false); setResult(undefined); setRetry(undefined); }
+      if (document.hidden) { invalidate(); setBusy(false); setPreview(undefined); setResult(undefined); setRetry(undefined); }
     };
     document.addEventListener('visibilitychange', hide);
     return () => { document.removeEventListener('visibilitychange', hide); invalidate(); };
   }, []);
-  async function change(selection: Selection) {
+  async function change(selection: Request) {
     const serial = ++sequence.current;
     clear(); setBusy(true);
     try {
+      if (selection.view === 'preview') {
+        const summary = await client.preview(selection.date);
+        if (serial === sequence.current && !document.hidden) setPreview(summary);
+        return;
+      }
       const prefix = selection.cursors.at(-1);
       const data = await client.history(selection.view, {
         businessDate: selection.date, limit: 20, afterShipment: prefix?.afterShipment,
@@ -93,7 +113,9 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
       else if (status === 400 || failure instanceof CustomerApiError && failure.code === 'VALIDATION_FAILED')
         setError('Hãy chọn ngày nghiệp vụ hợp lệ.');
       else {
-        setError('Chưa xác minh được kỳ đã chốt. Kiểm tra ngày nghiệp vụ hoặc thử lại.');
+        setError(selection.view === 'preview'
+          ? 'Chưa xác minh được số liệu kỳ mở. Nếu kỳ đã chốt, hãy tra cứu lịch sử.'
+          : 'Chưa xác minh được kỳ đã chốt. Kiểm tra ngày nghiệp vụ hoặc thử lại.');
         setRetry(selection);
       }
     } finally {
@@ -104,20 +126,23 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
     }
   }
   return <section className="fc-workbench rc-workbench">
-    <header><h1>Đối soát COD</h1><p>Tra cứu số tiền và chứng từ tại thời điểm chốt kỳ theo ngày nghiệp vụ ở Việt Nam.</p></header>
-    <form className="fc-filters" onSubmit={event => { event.preventDefault(); if (!busy) void change({ date,view,cursors: [] }); }}>
+    <header><h1>Đối soát COD</h1><p>{canPreview ? 'Xem trước kỳ mở hoặc tra cứu kỳ đã chốt theo ngày nghiệp vụ ở Việt Nam.'
+      : 'Tra cứu số tiền và chứng từ tại thời điểm chốt kỳ theo ngày nghiệp vụ ở Việt Nam.'}</p></header>
+    <form className="fc-filters" onSubmit={event => { event.preventDefault(); if (!busy) void change(view === 'preview' ? { date, view } : { date, view, cursors: [] }); }}>
       <label>Ngày nghiệp vụ<input type="date" required value={date} disabled={busy} max="9999-12-31"
         onChange={e => { setDate(e.target.value); clear(); }} /></label>
       <label>Phạm vi hiển thị<select value={view} disabled={busy}
-        onChange={e => { setView(e.target.value === 'exceptions' ? 'exceptions' : 'history'); clear(); }}>
-        <option value="history">Tất cả vận đơn</option><option value="exceptions">Chỉ vận đơn bị loại</option>
+        onChange={e => { setView(canPreview && e.target.value === 'preview' ? 'preview' : e.target.value === 'exceptions' ? 'exceptions' : 'history'); clear(); }}>
+        <option value="history">{canPreview ? 'Đã chốt · Tất cả vận đơn' : 'Tất cả vận đơn'}</option>
+        <option value="exceptions">Chỉ vận đơn bị loại</option>
+        {canPreview && <option value="preview">Xem trước kỳ chưa chốt</option>}
       </select></label>
       <button className="cp-primary" type="submit" disabled={busy}>Tra cứu</button>
     </form>
     <div tabIndex={-1} ref={heading} aria-busy={busy} aria-label="Kết quả tra cứu" role="region">
       {busy ? <p role="status">Đang đọc kỳ đối soát…</p> : error ? <>
         <p role="alert">{error}</p>{retry && <button className="ap-secondary" onClick={() => void change(retry)}>Thử lại</button>}
-      </> : result ? <Ledger {...result} change={change} /> : <p>Chọn ngày và nhấn Tra cứu để xem kết quả.</p>}
+      </> : preview ? <Preview data={preview} /> : result ? <Ledger {...result} change={change} /> : <p>Chọn ngày và nhấn Tra cứu để xem kết quả.</p>}
     </div>
   </section>;
 }

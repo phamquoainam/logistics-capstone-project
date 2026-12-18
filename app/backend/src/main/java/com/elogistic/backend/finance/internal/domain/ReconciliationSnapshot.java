@@ -1,6 +1,7 @@
 package com.elogistic.backend.finance.internal.domain;
 
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodReconciliationPreview;
 import com.elogistic.backend.finance.internal.domain.CodReconciliationDay.EvidenceTime;
 import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Obligation;
 import com.elogistic.backend.finance.internal.domain.CodRemittanceReport.Observation;
@@ -62,14 +63,37 @@ public final class ReconciliationSnapshot {
                               Map<UUID,UUID> cashiers, List<Checks> verified) {
         var obligations = List.copyOf(expected);
         var rows = List.copyOf(observations);
+        var actors = Map.copyOf(cashiers);
+        CodRemittanceReport.checkClosingActors(resource, issuer, assignment, day, obligations, rows, actors);
+        return classifyAll(resource, issuer, assignment, day, obligations, rows, actors, verified);
+    }
+
+    public static CodReconciliationPreview.Summary preview(Object resource, CodReconciliationAccess issuer,
+            CodReconciliationAccess.Assignment assignment, CodReconciliationDay day,
+            List<Obligation> expected, List<Observation> observations, Map<UUID,UUID> cashiers, List<Checks> verified) {
+        if (resource == null || assignment.action() != CodReconciliationAccess.Action.READ
+                || !assignment.equals(issuer.requireCurrent(resource, assignment.organizationId())))
+            throw new SecurityException();
+        var obligations = List.copyOf(expected);
+        var rows = List.copyOf(observations);
+        var actors = Map.copyOf(cashiers);
+        CodRemittanceReport.summarize(day, assignment.organizationId(), obligations, rows);
+        CodRemittanceReport.participants(rows, actors);
+        var view = classifyAll(resource, issuer, assignment, day, obligations, rows, actors, verified);
+        int matched = Math.toIntExact(view.entries().stream().filter(e -> e.result() == Result.MATCHED).count());
+        return new CodReconciliationPreview.Summary(assignment.organizationId(), day.date(), view.entries().size(),
+                matched, view.matchedVnd(), view.digest());
+    }
+
+    private static Snapshot classifyAll(Object resource, CodReconciliationAccess issuer,
+            CodReconciliationAccess.Assignment assignment, CodReconciliationDay day,
+            List<Obligation> obligations, List<Observation> rows, Map<UUID,UUID> actors, List<Checks> verified) {
         var checks = new HashMap<UUID,Checks>();
         var parcels = new HashSet<UUID>();
         for (var check : List.copyOf(verified)) {
             if (checks.putIfAbsent(check.obligation().id(), check) != null) throw invalid();
             for (var id : check.parcels()) if (!parcels.add(id)) throw invalid();
         }
-        var actors = Map.copyOf(cashiers);
-        CodRemittanceReport.checkClosingActors(resource, issuer, assignment, day, obligations, rows, actors);
         var period = ReconciliationDigest.period(day, assignment);
         var evidence = new HashMap<UUID,String>();
         var cash = new HashMap<UUID,Optional<CodRemittanceComparison.Line>>();
@@ -94,7 +118,7 @@ public final class ReconciliationSnapshot {
         }
         if (!checks.isEmpty() || entries.isEmpty()) throw invalid();
         if (!assignment.equals(issuer.requireCurrent(resource, assignment.organizationId()))) {
-            throw new SecurityException("COD_RECONCILIATION_CLOSE_DENIED");
+            throw new SecurityException("COD_RECONCILIATION_DENIED");
         }
         return new Snapshot(entries, matched, evidence, period.finish());
     }

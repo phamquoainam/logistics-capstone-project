@@ -27,6 +27,11 @@ final class ReconciliationReadTransaction {
                 (holder, assignment) -> read.apply(assignment));
     }
 
+    <T> T preview(CodReconciliationAccess access, UUID organization,
+                  BiFunction<ConnectionHolder,CodReconciliationAccess.Assignment,T> inspect) {
+        return withAuthority(access, organization, CodReconciliationAccess.Action.READ, inspect);
+    }
+
     /** Only for inspecting close inputs in the issuer's original writable transaction. */
     <T> T forClose(CodReconciliationAccess access, UUID organization,
                    BiFunction<ConnectionHolder,CodReconciliationAccess.Assignment,T> inspect) {

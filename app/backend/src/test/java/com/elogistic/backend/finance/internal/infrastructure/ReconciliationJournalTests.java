@@ -170,6 +170,72 @@ class ReconciliationJournalTests {
         }).toList();
     };
 
+    @Test void previewAndCloseSeeSameInputsButOnlyCloseChecksIndependence() {
+        collect();
+        submit(request,null,day.start());
+        count(request,100,cashier);
+        obligation(randomUUID(),org);
+        var closer = new Closer();
+        var reader = new Reader() {
+            @Override public Assignment requireCurrent(Object resource, UUID organization) {
+                super.requireCurrent(resource,organization);
+                return new Assignment(closer.issued.actorId(),closer.issued.assignmentId(),1,org,Action.READ);
+            }
+        };
+        var parcel = randomUUID();
+        JdbcReconciliationJournal.Sources stable = (holder, currentDay, items) -> items.stream().map(item -> {
+            assertSame(TransactionSynchronizationManager.getResource(source), holder);
+            var id = item.id().equals(due) ? parcel : item.id();
+            return new Checks(item, Set.of(id), Map.of(id,item.time()), Optional.of(item.time()),
+                    Restriction.CLEAR, item.time());
+        }).toList();
+        var previews = journal.previews(day.zone(),stable);
+        var first = tx.execute(s -> previews.preview(reader,org,day.date()));
+        assertNotNull(first);
+        assertEquals(2,first.lineCount());
+        assertEquals(1,first.matchedCount());
+        assertEquals(100,first.matchedVnd());
+        assertFalse(first.toString().contains(first.digest()));
+        assertNull(closer.participants);
+        tx.setReadOnly(false);
+        assertEquals(first,tx.execute(s -> previews.preview(reader,org,day.date())));
+        assertThrows(SecurityException.class, () -> tx.execute(s -> previews.preview(closer,org,day.date())));
+        assertThrows(SecurityException.class, () -> tx.execute(s -> journal.reviewForClose(reader,org,day,stable)));
+        var checked = tx.execute(s -> journal.reviewForClose(closer,org,day,stable));
+        assertEquals(first.digest(),checked.digest());
+        assertEquals(2,closer.participants.size());
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_period",Integer.class));
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_reconciliation_line",Integer.class));
+    }
+
+    @Test void previewRejectsMissingControlsLateRevocationAndConcurrentReceipts() {
+        var reader = new Reader();
+        var missing = journal.previews(day.zone(),(resource,period,items) -> List.of());
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(s -> missing.preview(reader,org,day.date())));
+        var available = journal.previews(day.zone(),complete);
+        var pending = tx.execute(s -> available.preview(reader,org,day.date()));
+        assertEquals(0,pending.matchedCount());
+        assertEquals(0,pending.matchedVnd());
+        assertThrows(SecurityException.class, () -> tx.execute(s -> available.preview(reader,randomUUID(),day.date())));
+        var revoked = journal.previews(day.zone(),(resource,period,items) -> {
+            reader.revoked = true;
+            return complete.verify(resource,period,items);
+        });
+        assertThrows(SecurityException.class, () -> tx.execute(s -> revoked.preview(reader,org,day.date())));
+        collect();
+        submit(request,null,day.start());
+        var other = new TransactionTemplate(new DataSourceTransactionManager(source));
+        other.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+        var changed = journal.previews(day.zone(),(resource,period,items) -> {
+            other.executeWithoutResult(s -> count(request,100,cashier));
+            return complete.verify(resource,period,items);
+        });
+        assertThrows(Unavailable.class, () -> tx.execute(s -> changed.preview(new Reader(),org,day.date())));
+        var updated = tx.execute(s -> available.preview(new Reader(),org,day.date()));
+        assertEquals(1,updated.matchedCount());
+        assertEquals(100,updated.matchedVnd());
+    }
+
     @Test void bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing() {
         collect();
         submit(request,null,day.start());

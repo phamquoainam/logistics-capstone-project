@@ -1,6 +1,8 @@
 package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodReconciliationPreview;
+import com.elogistic.backend.finance.api.CodReconciliationPreview.Summary;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts.Original;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts.Receipt;
@@ -44,7 +46,11 @@ class ReconciliationReceiptHttpTests {
     private boolean revoked;
 
     private ReconciliationReceiptHttp transport() {
-        return new ReconciliationReceiptHttp(() -> session, new ReconciliationReceiptHttp.ReadAdmission() {
+        return new ReconciliationReceiptHttp(() -> session, admission(), receipts, history, env);
+    }
+
+    private ReconciliationReceiptHttp.ReadAdmission admission() {
+        return new ReconciliationReceiptHttp.ReadAdmission() {
             public <T> T read(StaffRequestContext.Request current, UUID org, Function<CodReconciliationAccess,T> work) {
             assertSame(session, current);
             assertEquals(organization, org);
@@ -52,13 +58,61 @@ class ReconciliationReceiptHttpTests {
             if (revoked) throw new SecurityException("private");
             return receipt;
             }
-        }, receipts, history, env);
+        };
     }
 
     private MockHttpServletRequestBuilder request() {
         return post(path).secure(true).contentType("application/json").header("Origin",origin)
                 .header("X-CSRF-Token","test").header("Authorization","Bearer session-test")
                 .header("Idempotency-Key",key.toString()).content(body);
+    }
+
+    private MockHttpServletRequestBuilder preview() {
+        return page("preview").content("{\"businessDate\":\"2026-12-17\"}");
+    }
+
+    @Test void previewHasAnIndependentOptInAndOnlyDisclosesTheSelectedDaysSummary() throws Exception {
+        var gate = ReconciliationPreviewHttp.class.getAnnotation(
+                org.springframework.boot.autoconfigure.condition.ConditionalOnProperty.class);
+        assertFalse(gate.matchIfMissing());
+        assertArrayEquals(new String[]{"finance.reconciliation.preview.enabled"},gate.name());
+        assertEquals("true",gate.havingValue());
+        var source = mock(CodReconciliationPreview.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new ReconciliationPreviewHttp(() -> session,admission(),source,env)).build();
+        when(source.preview(access,organization,day)).thenReturn(new Summary(organization,day,5,3,Long.MAX_VALUE,digest));
+        mvc.perform(preview()).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("""
+                    {"businessDate":"2026-12-17","lineCount":5,"matchedCount":3,
+                     "matchedVnd":"9223372036854775807","snapshotDigest":"%s"}
+                    """.formatted(digest),org.springframework.test.json.JsonCompareMode.STRICT));
+        verifyNoInteractions(receipts,history);
+        env.setProperty("shipping.pilot.environment","OTHER");
+        assertThrows(IllegalStateException.class, () -> new ReconciliationPreviewHttp(() -> session,admission(),source,env));
+    }
+
+    @Test void previewRejectsCallerEvidenceWrongScopeAndRevocationWithoutReturningData() throws Exception {
+        var source = mock(CodReconciliationPreview.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new ReconciliationPreviewHttp(() -> session,admission(),source,env)).build();
+        mvc.perform(preview().content(body)).andExpect(status().isBadRequest());
+        mvc.perform(preview().content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(preview().queryParam("key","private")).andExpect(status().isBadRequest());
+        mvc.perform(preview().header("Idempotency-Key",key.toString())).andExpect(status().isBadRequest());
+        mvc.perform(preview().secure(false)).andExpect(status().isForbidden());
+        mvc.perform(preview().header("Authorization","Bearer other")).andExpect(status().isForbidden());
+        verifyNoInteractions(source);
+        when(source.preview(access,organization,day))
+                .thenReturn(new Summary(randomUUID(),day,2,1,100,digest))
+                .thenReturn(new Summary(organization,day.plusDays(1),2,1,100,digest))
+                .thenThrow(new CodReconciliationReceipts.Unavailable())
+                .thenReturn(new Summary(organization,day,2,1,100,digest));
+        for (int i=0;i<3;i++) mvc.perform(preview()).andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("{\"code\":\"RECONCILIATION_PREVIEW_UNAVAILABLE\"}",
+                        org.springframework.test.json.JsonCompareMode.STRICT));
+        revoked = true;
+        mvc.perform(preview()).andExpect(status().isForbidden()).andExpect(jsonPath("$.snapshotDigest").doesNotExist());
+        assertThrows(CodReconciliationReceipts.Unavailable.class, () -> new Summary(organization,day,1,0,1,digest));
+        assertThrows(CodReconciliationReceipts.Unavailable.class, () -> new Summary(organization,day,1,2,100,digest));
     }
 
     @Test void readsOriginalReceiptWithoutExposingAuthorityOrRoundingMoney() throws Exception {

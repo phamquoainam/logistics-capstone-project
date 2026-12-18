@@ -1,6 +1,7 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodReconciliationAccess;
+import com.elogistic.backend.finance.api.CodReconciliationPreview;
 import com.elogistic.backend.finance.api.CodReconciliationReceipts.Unavailable;
 import com.elogistic.backend.finance.internal.domain.CodReconciliationDay;
 import com.elogistic.backend.finance.internal.domain.CodReconciliationDay.EvidenceTime;
@@ -71,6 +72,21 @@ final class JdbcReconciliationJournal {
      * Owning producers retain their own locks and currentness checks through transaction completion. */
     interface Sources {
         List<Checks> verify(Object resource, CodReconciliationDay day, List<Obligation> obligations);
+    }
+
+    /** Bind owning readers once at composition. READ may share Identity's writable connection, but issues no writes. */
+    CodReconciliationPreview previews(java.time.ZoneId businessZone, Sources sources) {
+        java.util.Objects.requireNonNull(businessZone);
+        java.util.Objects.requireNonNull(sources);
+        return (access, organization, date) -> reads.preview(access, organization, (resource, assignment) -> {
+            var day = new CodReconciliationDay(date, businessZone);
+            var input = load(organization, day);
+            var verified = sources.verify(resource, day, input.obligations());
+            var summary = ReconciliationSnapshot.preview(resource, access, assignment, day,
+                    input.obligations(), input.observations(), input.cashiers(), verified);
+            if (!input.equals(load(organization, day))) throw new Unavailable();
+            return summary;
+        });
     }
 
     /** Read and recheck before a close. This snapshot alone does not authorize a write. */

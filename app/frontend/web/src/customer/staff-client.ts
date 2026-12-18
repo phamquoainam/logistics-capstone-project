@@ -1,4 +1,4 @@
-import { historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
+import { businessDate, previewSummary, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
 import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
 import type { ClaimEvidence } from './claim-evidence';
@@ -213,6 +213,22 @@ export function reconciliationSession(organization: string, ports: Ports = finan
   const path = 'finance-operations/organizations/' + requireId(organization) + '/reconciliation/';
   let access: { token: string; expires: number; accountId: string } | undefined;
   const { request, csrf, session } = staffTransport(ports, 'FINANCE', 'finance-auth', () => { access = undefined; });
+  function read<T>(view: HistoryView | 'preview', body: { businessDate: string }, decode: (value: unknown) => T) {
+    const issued = access;
+    return ports.lock(async () => {
+      const current = () => {
+        if (!issued || issued !== access || issued.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+        return issued;
+      };
+      current();
+      const proof = await csrf();
+      const result = await request(path + view, 'POST', body, {
+        Authorization: 'Bearer ' + current().token, 'X-CSRF-Token': proof,
+      });
+      current();
+      return decode(result);
+    });
+  }
   return {
     start: (credentials?: { email: string; password: string }) => ports.lock(async () => {
       access = undefined;
@@ -220,22 +236,13 @@ export function reconciliationSession(organization: string, ports: Ports = finan
         { 'X-CSRF-Token': await csrf() }));
       return access.expires;
     }),
+    preview: (date: string) => {
+      if (!businessDate(date)) throw new CustomerApiError('VALIDATION_FAILED');
+      return read('preview', { businessDate: date }, result => previewSummary(result, date));
+    },
     history: (view: HistoryView, query: HistoryQuery, previous?: Period, prefix?: HistoryCursor) => {
-      const issued = access;
       const body = historyBody(view, query);
-      return ports.lock(async () => {
-        const current = () => {
-          if (!issued || issued !== access || issued.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
-          return issued;
-        };
-        current();
-        const proof = await csrf();
-        const result = await request(path + view, 'POST', body, {
-          Authorization: 'Bearer ' + current().token, 'X-CSRF-Token': proof,
-        });
-        current();
-        return historyPage(result, view, body, previous, prefix);
-      });
+      return read(view, body, result => historyPage(result, view, body, previous, prefix));
     },
     logout: () => {
       access = undefined;
