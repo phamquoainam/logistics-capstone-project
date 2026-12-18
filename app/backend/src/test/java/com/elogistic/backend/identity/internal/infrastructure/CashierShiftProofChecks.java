@@ -9,7 +9,10 @@ import com.elogistic.backend.identity.internal.web.RemittanceIssuerFixture.Shift
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -146,6 +149,35 @@ public final class CashierShiftProofChecks {
             return null;
         }));
 
+        // The issued proof owns the lock through transaction completion. A competing fixture
+        // withdrawal must fail closed and may only succeed on a new call after completion.
+        var committed = new AtomicInteger(-1);
+        var contested = new AtomicBoolean();
+        session.count((actor, remit, proof) -> {
+            proof.requireDistinct(resource(source), Action.COUNT, actor, station, cashier, List.of(manager));
+            proof.requireDistinctSubmitter(resource(source), station, cashier, other);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    CompletableFuture.runAsync(() -> {
+                        assertThrows(SecurityException.class, () -> people.withdrawSubmitter(other));
+                        contested.set(true);
+                    }).orTimeout(5, TimeUnit.SECONDS).join();
+                }
+                @Override public void afterCompletion(int status) { committed.set(status); }
+            });
+            return true;
+        });
+        assertTrue(contested.get());
+        assertEquals(TransactionSynchronization.STATUS_COMMITTED, committed.get());
+        // Retry on a different thread to detect a leaked reentrant lock on the issuing thread.
+        CompletableFuture.runAsync(() -> people.withdrawSubmitter(other)).get(5, TimeUnit.SECONDS);
+        assertThrows(SecurityException.class, () -> session.count((actor, remit, proof) -> {
+            proof.requireDistinct(resource(source), Action.COUNT, actor, station, cashier, List.of(manager));
+            proof.requireDistinctSubmitter(resource(source), station, cashier, other);
+            return true;
+        }));
+
+        var rolledBack = new AtomicInteger(-1);
         var withdrawn = new AtomicBoolean();
         assertThrows(SecurityException.class, () -> session.count((actor, remit, proof) -> {
             proof.requireDistinct(resource(source), Action.COUNT, actor, station, cashier, List.of(manager));
@@ -156,10 +188,14 @@ public final class CashierShiftProofChecks {
                     people.withdrawSubmitter(submitter);
                     withdrawn.set(true);
                 }
+                @Override public void afterCompletion(int status) {
+                    rolledBack.set(status);
+                }
             });
             return true;
         }));
         assertTrue(withdrawn.get());
+        assertEquals(TransactionSynchronization.STATUS_ROLLED_BACK, rolledBack.get());
         assertThrows(SecurityException.class, () -> people.bindSubmitter(randomUUID(), submitter));
         assertThrows(SecurityException.class, () -> session.count((actor, remit, proof) -> {
             proof.requireDistinctSubmitter(resource(source), station, cashier, submitter);
