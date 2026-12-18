@@ -4,6 +4,7 @@ import com.elogistic.backend.dispatch.api.CourierSites;
 import com.elogistic.backend.dispatch.api.RemittanceStations;
 import com.elogistic.backend.finance.api.CourierRemittanceHistory;
 import com.elogistic.backend.finance.api.CourierRemittanceHistory.*;
+import com.elogistic.backend.finance.api.RemittanceHolders;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.finance.api.CourierRemittanceSubmissions;
 import com.elogistic.backend.finance.api.CourierRemittanceSelections;
@@ -442,5 +443,72 @@ class CourierRemittanceReceiptHttpTests {
         }
         env.withProperty("shipping.pilot.environment", "PRODUCTION");
         assertThrows(IllegalStateException.class, this::mvc);
+    }
+    @Test void holderReceiptRequiresSubmitAndReturnsOnlyOwnStatement() throws Exception {
+        expectedAction = RemittanceStations.Action.SUBMIT;
+        var endpoint = root + "/holder";
+        var payload = """
+                {"shiftId":"%s","shiftVersion":2,"shiftAssignmentId":"%s","shiftAssignmentVersion":1,
+                 "requestId":"%s","collectionId":"%s","holder":"UNKNOWN"}""".formatted(shift,desk,request,item);
+        var calls = new ArrayList<String>();
+        var mobile = new RemittanceHolders() {
+            public RemittanceHolders.Receipt declare(RemittanceAccess access, People pair, UUID owner, UUID station,
+                                                     UUID original, Statement line) {
+                calls.add("write");
+                assertEquals(actor,owner);
+                assertEquals(site,station);
+                assertEquals(key,original);
+                assertEquals(new Statement(new Reference(shift,2),new Reference(desk,1),request,item,Holder.UNKNOWN),line);
+                RemittanceAccess.Action.SUBMIT.requireScope(resource,access,owner,station);
+                return new RemittanceHolders.Receipt(receipt,Holder.UNKNOWN,now);
+            }
+            public RemittanceHolders.Receipt receipt(RemittanceAccess access, People pair, UUID owner, UUID station,
+                                                     UUID original, Statement line) {
+                calls.add("read");
+                RemittanceAccess.Action.SUBMIT.requireScope(resource,access,owner,station);
+                return new RemittanceHolders.Receipt(receipt,Holder.UNKNOWN,now);
+            }
+        };
+        env.withProperty("identity.finance-charges.enabled","true")
+                .withProperty("identity.finance-charges.environment","TEST")
+                .withProperty("customer.security.origin","https://test.invalid");
+        var mvc = standaloneSetup(new RemittanceHolderHttp(requests, mock(StaffRequestContext.class),
+                workflow, mobile, mock(RemittanceHolders.class), (action,account,station,access) -> {
+                    assertEquals(RemittanceAccess.Action.SUBMIT,action);
+                    return (r,s,c,k)->{};
+                },env)).build();
+        var value = send(mvc,endpoint,payload,200,key.toString());
+        var result = JsonMapper.builder().build().readTree(value);
+        assertEquals(Set.of("holder","recordedAt","receiptId"),result.propertyNames());
+        assertEquals("UNKNOWN",result.get("holder").asString());
+        assertEquals(receipt.toString(),result.get("receiptId").asString());
+        assertEquals(now.toString(),result.get("recordedAt").asString());
+        assertEquals(value,send(mvc,endpoint+"/receipt",payload,200,key.toString()));
+        assertEquals(List.of("write","read"),calls);
+        assertEquals(Set.of("SITE_READ","COD_REMITTANCE_READ","COD_REMITTANCE_SUBMIT"),required);
+        send(mvc,endpoint,payload,400);
+        send(mvc,endpoint+"?holder=x",payload,400,key.toString());
+        send(mvc,endpoint,payload.replace("UNKNOWN","OTHER"),400,key.toString());
+        send(mvc,endpoint,payload.replace("{","{\"actor\":null,"),400,key.toString());
+        send(mvc,endpoint,payload.replace("{","{\"holder\":\"CASHIER\","),400,key.toString());
+        assertEquals(2,calls.size());
+        denied = "COD_REMITTANCE_SUBMIT";
+        send(mvc,endpoint+"/receipt",payload,403,key.toString());
+        denied = null;
+        expired = true;
+        send(mvc,endpoint,payload,401,key.toString());
+        expired = false;
+        late = true;
+        send(mvc,endpoint,payload,403,key.toString());
+    }
+
+    @Test void holderRoutesStayOffWithoutDedicatedTestFlag() {
+        try (var ctx = new AnnotationConfigApplicationContext()) {
+            env.setActiveProfiles("customer","identity","postgres","test");
+            ctx.setEnvironment(env);
+            ctx.register(RemittanceHolderHttp.class);
+            ctx.refresh();
+            assertTrue(ctx.getBeansOfType(RemittanceHolderHttp.class).isEmpty());
+        }
     }
 }

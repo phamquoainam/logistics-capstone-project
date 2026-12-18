@@ -5,6 +5,7 @@ import com.elogistic.backend.finance.api.CashierClosings;
 import com.elogistic.backend.finance.api.CashierRemittanceReads;
 import com.elogistic.backend.finance.api.CashierRemittanceReads.*;
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.api.RemittanceHolders;
 import com.elogistic.backend.finance.api.RemittanceAccess;
 import com.elogistic.backend.identity.api.finance.CashierAdmission;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
@@ -259,5 +260,44 @@ class CashierJournalHttpTests {
         }
         env.setProperty("identity.finance-charges.environment","LOCAL");
         assertThrows(IllegalStateException.class, () -> new CashierJournalHttp(requests, workflow, reads, env));
+    }
+    @Test void cashierHolderUsesCloseAuthorityForBothStatementAndReceipt() throws Exception {
+        expected = RemittanceStations.Action.CLOSE;
+        env.withProperty("identity.courier-native.enabled","true")
+                .withProperty("identity.courier-native.environment","TEST");
+        var url=path.replace("/journal","/holder");
+        var key=UUID.randomUUID();
+        var payload="""
+                {"shiftId":"%s","shiftVersion":2,"shiftAssignmentId":"%s","shiftAssignmentVersion":1,
+                 "requestId":"%s","collectionId":"%s","holder":"CASHIER"}"""
+                .formatted(desk.shift().id(), desk.assignment().id(), pending, UUID.randomUUID());
+        var web=mock(RemittanceHolders.class);
+        var result=new RemittanceHolders.Receipt(receipt,RemittanceHolders.Holder.CASHIER,now);
+        when(web.declare(any(),any(),eq(actor),eq(station),eq(key),any())).thenReturn(result);
+        when(web.receipt(any(),any(),eq(actor),eq(station),eq(key),any())).thenReturn(result);
+        var mvc=standaloneSetup(new RemittanceHolderHttp(mock(StaffRequestContext.class),requests,workflow,
+                mock(RemittanceHolders.class),web,(action,user,site,access)->{
+                    assertEquals(RemittanceAccess.Action.CLOSE,action);
+                    action.requireScope(holder,access,user,site);
+                    return (r,s,c,k)->{};
+                },env)).build();
+        for (String suffix:List.of("","/receipt")) {
+            var response=mvc.perform(call(url+suffix,payload).header("Idempotency-Key",key)).andReturn().getResponse();
+            assertEquals(200,response.getStatus());
+            assertEquals("no-store",response.getHeader("Cache-Control"));
+            var data=JsonMapper.builder().build().readTree(response.getContentAsString());
+            assertEquals(Set.of("receiptId","holder","recordedAt"),data.propertyNames());
+            assertEquals("CASHIER",data.get("holder").asString());
+        }
+        verify(web).declare(any(),any(),eq(actor),eq(station),eq(key),any());
+        verify(web).receipt(any(),any(),eq(actor),eq(station),eq(key),any());
+        assertEquals(403,mvc.perform(call(url,payload).secure(false).header("Idempotency-Key",key))
+                .andReturn().getResponse().getStatus());
+        assertEquals(403,mvc.perform(call(url,payload).header("X-CSRF-Token","duplicate").header("Idempotency-Key",key))
+                .andReturn().getResponse().getStatus());
+        revoked=true;
+        assertEquals(403,mvc.perform(call(url+"/receipt",payload).header("Idempotency-Key",key))
+                .andReturn().getResponse().getStatus());
+        verifyNoMoreInteractions(web);
     }
 }

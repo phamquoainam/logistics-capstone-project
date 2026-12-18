@@ -2201,6 +2201,7 @@ REQUIRED[BASE + 'workflow.internal.web.CashierCountHttpTests'] = [
     'countRequiresIsolatedFinanceConfiguration',
 ]
 REQUIRED[BASE + 'workflow.internal.web.CashierJournalHttpTests'] = [
+    'cashierHolderUsesCloseAuthorityForBothStatementAndReceipt',
     'readsOwnOpenDeskAndPreservesTotalsAcrossPages',
     'stationPermissionAndLateRevocationPreventDisclosure',
     'rejectsUntrustedParametersAndTransportBeforeFinance',
@@ -2210,6 +2211,8 @@ REQUIRED[BASE + 'workflow.internal.web.CashierJournalHttpTests'] = [
     'journalRequiresSeparateTestOptIn',
 ]
 REQUIRED[BASE + 'workflow.internal.web.CourierRemittanceReceiptHttpTests'] = [
+    'holderReceiptRequiresSubmitAndReturnsOnlyOwnStatement',
+    'holderRoutesStayOffWithoutDedicatedTestFlag',
     'originalRequestRecoversOnlyOwnedPendingAndCountedFields',
     'foreignOrMismatchedOriginalNeverDisclosesExistence',
     'stationGrantsSessionAndLateRevocationProtectEveryResponse',

@@ -1,6 +1,14 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport.Database;
+import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
+import com.elogistic.backend.finance.api.RemittanceAccess;
+import com.elogistic.backend.finance.api.RemittanceHolders;
+import com.elogistic.backend.finance.api.RemittanceHolders.Holder;
+import com.elogistic.backend.finance.api.RemittanceHolders.Statement;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcRemittanceHolders;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.sql.*;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -149,7 +157,91 @@ final class RemittanceProof {
             VALUES (gen_random_uuid(),'TEST',?,?,?,?,?,?,gen_random_uuid())
             """;
 
-    private void holderStatements(UUID replacement) throws SQLException {
+    private Runnable verifiedStatements(UUID replacement, UUID original) throws Exception {
+        var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                db.url(), db.runtime(), db.runtimePassword());
+        var tx = new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        var mobile = JdbcRemittanceHolders.courier(source);
+        var web = JdbcRemittanceHolders.cashier(source);
+        var claim = new Statement(new Reference(shift,4),new Reference(desk,2),request,a,Holder.COURIER);
+        var other = new Statement(claim.shift(),claim.assignment(),request,a,Holder.CASHIER);
+        var changed = new Statement(claim.shift(),new Reference(desk,1),request,a,Holder.COURIER);
+        RemittanceHolders.People pair = (resource,site,submitter,clerk) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            assertEquals(station,site);
+            assertEquals(courier,submitter);
+            assertEquals(replacement,clerk);
+        };
+        var revoked = new java.util.concurrent.atomic.AtomicBoolean();
+        var seen = java.util.EnumSet.noneOf(RemittanceAccess.Permission.class);
+        RemittanceAccess access = (resource,audience,actor,site,permission) -> {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            if (!site.equals(station) || !actor.equals(audience==RemittanceAccess.Audience.COURIER
+                    ? courier : replacement)) throw new SecurityException();
+            synchronized (seen) { seen.add(permission); }
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (revoked.get()) throw new SecurityException();
+                }
+            });
+        };
+        assertThrows(SecurityException.class,()->tx.execute(s->mobile.declare(access,pair,otherCourier,station,original,claim)));
+        assertThrows(SecurityException.class,()->tx.execute(s->mobile.declare(access,pair,courier,randomUUID(),original,claim)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->mobile.declare(access,pair,courier,station,original,changed)));
+        assertThrows(SecurityException.class,()->tx.execute(s->mobile.declare(access,
+                (r,site,submitter,clerk)->{throw new SecurityException();},courier,station,original,claim)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->{
+            mobile.declare(access,pair,courier,station,original,claim);
+            return mobile.receipt(access,pair,courier,station,original,claim);
+        }));
+        assertThrows(SecurityException.class,()->tx.execute(s->{
+            var receipt = mobile.declare(access,pair,courier,station,original,claim);
+            revoked.set(true);
+            return receipt;
+        }));
+        revoked.set(false);
+        assertRows("cod_pending_holder_statement",0);
+        seen.clear();
+        var start = new CountDownLatch(1);
+        Callable<RemittanceHolders.Receipt> declare = () -> {
+            assertTrue(start.await(10,TimeUnit.SECONDS));
+            return tx.execute(s->mobile.declare(access,pair,courier,station,original,claim));
+        };
+        RemittanceHolders.Receipt committed;
+        try(var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(declare);
+            var second = pool.submit(declare);
+            start.countDown();
+            committed = first.get(15,TimeUnit.SECONDS);
+            assertEquals(committed,second.get(15,TimeUnit.SECONDS));
+        }
+        assertEquals(Holder.COURIER,committed.holder());
+        assertEquals(java.util.Set.of(RemittanceAccess.Permission.SITE_READ,
+                RemittanceAccess.Permission.COD_REMITTANCE_READ,RemittanceAccess.Permission.COD_REMITTANCE_SUBMIT),seen);
+        assertRows("cod_pending_holder_statement",1);
+        assertEquals("HOLDER_CONFLICT",assertThrows(IllegalStateException.class,
+                ()->tx.execute(s->mobile.declare(access,pair,courier,station,original,other))).getMessage());
+        assertThrows(IllegalStateException.class,()->tx.execute(s->mobile.receipt(access,pair,courier,station,randomUUID(),claim)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->web.receipt(access,pair,replacement,station,original,claim)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->mobile.declare(access,pair,courier,station,randomUUID(),claim)));
+        seen.clear();
+        var webKey=randomUUID();
+        var webReceipt=tx.execute(s->web.declare(access,pair,replacement,station,webKey,other));
+        assertEquals(java.util.Set.of(RemittanceAccess.Permission.COD_CASHIER_READ,
+                RemittanceAccess.Permission.COD_CASHIER_CLOSE),seen);
+        assertEquals(Holder.CASHIER,webReceipt.holder());
+        assertNotEquals(committed.receiptId(),webReceipt.receiptId());
+        return () -> {
+            assertEquals(committed,tx.execute(s->mobile.receipt(access,pair,courier,station,original,claim)));
+            assertEquals(webReceipt,tx.execute(s->web.receipt(access,pair,replacement,station,webKey,other)));
+            assertThrows(IllegalStateException.class,()->tx.execute(s->mobile.declare(access,pair,courier,station,randomUUID(),claim)));
+            revoked.set(true);
+            assertThrows(SecurityException.class,()->tx.execute(s->web.receipt(access,pair,replacement,station,webKey,other)));
+        };
+    }
+
+    private Runnable holderStatements(UUID replacement) throws Exception {
         var original = randomUUID();
         denied("23514",c -> write(c,STATEMENT,request,b,"COURIER",courier,"COURIER",original));
         denied("23514",c -> write(c,STATEMENT,request,a,"COURIER",replacement,"CASHIER",original));
@@ -161,9 +253,8 @@ final class RemittanceProof {
             throw new IllegalStateException("ROLLBACK_TEST");
         }));
         assertRows("cod_pending_holder_statement",0);
-        transaction(c -> write(c,STATEMENT,request,a,"COURIER",courier,"COURIER",original));
+        var afterCount = verifiedStatements(replacement,original);
         denied("23505",c -> write(c,STATEMENT,request,a,"COURIER",courier,"UNKNOWN",randomUUID()));
-        transaction(c -> write(c,STATEMENT,request,a,"CASHIER",replacement,"CASHIER",randomUUID()));
         assertRows("cod_pending_holder_statement",2);
         assertRows("cod_count_receipt",0);
         try(var c=db.migrationConnection();var s=c.createStatement()) {
@@ -172,6 +263,7 @@ final class RemittanceProof {
                     "DELETE FROM finance.cod_pending_holder_statement","TRUNCATE finance.cod_pending_holder_statement"))
                 assertEquals("23514",assertThrows(SQLException.class,()->s.execute(sql)).getSQLState());
         }
+        return afterCount;
     }
 
     void verifyShiftLifecycle() throws Exception {
@@ -197,7 +289,7 @@ final class RemittanceProof {
             write(c,ITEM,request,a,100001,100001);
         });
         denied("23514",c -> write(c,REPLACE,randomUUID(),manager,"STAFF_CHANGE",shift));
-        holderStatements(replacement);
+        var afterCount = holderStatements(replacement);
         denied("23514",c -> write(c,RECEIPT,receipt,request,cashier,countKey));
         transaction(c -> {
             write(c,RECEIPT,receipt,request,replacement,countKey);
@@ -205,6 +297,7 @@ final class RemittanceProof {
         });
         denied("23514",c -> write(c,REPLACE,randomUUID(),manager,"STAFF_CHANGE",shift));
         denied("23514",c -> write(c,STATEMENT,request,a,"COURIER",courier,"COURIER",randomUUID()));
+        afterCount.run();
         assertRows("cod_cashier_shift_revision",4);
         assertRows("cod_count_receipt",1);
         com.elogistic.backend.finance.internal.infrastructure.ShiftLifecyclePostgresCases.verify(

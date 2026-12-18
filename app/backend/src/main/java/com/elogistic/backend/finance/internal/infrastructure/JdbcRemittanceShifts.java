@@ -85,6 +85,12 @@ final class JdbcRemittanceShifts {
                 scope.shift(), scope.assignment(), scope, null, staff);
     }
 
+    CashierShift forHolder(RemittanceAccess access, Action action, UUID actor, UUID station,
+                           Reference shift, Reference assignment) {
+        if (action != Action.CLOSE && action != Action.SUBMIT) throw unavailable();
+        return lock(access, action, actor, station, shift, assignment, null, null, null);
+    }
+
     CashierShift forClose(RemittanceAccess access, UUID cashier, UUID station, Reference shift,
                           Reference assignment, UUID closeKey) {
         if (closeKey == null || closeKey.equals(new UUID(0, 0))) throw unavailable();
@@ -136,7 +142,7 @@ final class JdbcRemittanceShifts {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {
                     var latest = current(tx, station, shift.id());
-                    if (action != Action.CLOSE) {
+                    if (action != Action.CLOSE || operationKey == null) {
                         if (!candidate.equals(latest)) throw unavailable();
                         if (preview && request != null) requirePendingOrSameKey(request, null);
                     } else {

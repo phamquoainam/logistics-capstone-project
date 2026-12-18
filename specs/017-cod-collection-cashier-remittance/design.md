@@ -485,7 +485,21 @@ Bốn POST JSON theo hai tiền tố `/api/v1/courier/sites/{stationId}/remittan
 và `/api/v1/finance-operations/sites/{stationId}/remittances`, mỗi bên có
 `/holder` và `/holder/receipt`. Chỉ TEST, mặc định tắt, HTTPS, CSRF, no-store,
 không query. Cả khi tra lại sau đóng ca phải giữ [quyền hiện hành của bên khai](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7830572328).
-Chỉ trả khai báo của chính actor, mã biên nhận và UTC. Không tiết lộ bên kia.
+[RemittanceHolderHttp](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/RemittanceHolderHttp.java)
+yêu cầu `shipping.pilot.remittance-holder-enabled=true` trong TEST và issuer độc lập.
+Route Courier dùng SUBMIT, route Cashier dùng CLOSE cho cả hai thao tác.
+Gửi cùng `Idempotency-Key` UUID và JSON gốc khi tra cứu. Body chỉ gồm
+`shiftId`, `shiftVersion`, `shiftAssignmentId`, `shiftAssignmentVersion`,
+`requestId`, `collectionId`, `holder` (COURIER, CASHIER hoặc UNKNOWN).
+Dùng UUID chuẩn và version nguyên dương. Chỉ trả khai báo của chính actor
+(`holder`), `receiptId` và `recordedAt` UTC. Không tiết lộ bên kia.
+Sai dữ liệu trả 400, hết phiên 401, thiếu quyền 403, xung đột khai báo 409,
+không xác minh được biên nhận 503. Nếu mất phản hồi chỉ tra khóa và nội dung cũ,
+không tự gửi lại, đổi khóa hoặc tạo lưu trữ Mobile. Không suy ra giao dịch thất bại.
+[RemittanceHolders.Issuer](../../app/backend/src/main/java/com/elogistic/backend/finance/api/RemittanceHolders.java)
+gắn hành động, actor, Station và quyền trong callback của RemittanceWorkflow.
+Trong `People.requireDistinct`, gọi `withHolder` cho đúng cặp do Finance đọc,
+kiểm qua `pair.requireDistinct` ngay trong callback và giữ guard riêng đến commit.
 Kiểm người gốc khác nhau trên dòng đã khóa đến commit. Web tiếp tục chặn đóng
 ca có khoản chờ cho đến khi ghép được nguồn và guard này.
 Chứng cứ người giữ khoản chờ phải được kiểm lại độc lập. Thiếu nguồn hoặc

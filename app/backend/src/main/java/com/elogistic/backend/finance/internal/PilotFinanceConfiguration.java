@@ -38,6 +38,22 @@ public class PilotFinanceConfiguration {
         return new com.elogistic.backend.finance.internal.infrastructure.JdbcCashierClosings(source, orders, "TEST");
     }
 
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = "shipping.pilot.remittance-holder-enabled", havingValue = "true")
+    com.elogistic.backend.finance.api.RemittanceHolders courierHolderStatements(DataSource source, Environment env) {
+        requireCashierTest(env);
+        return com.elogistic.backend.finance.internal.infrastructure.JdbcRemittanceHolders.courier(source);
+    }
+
+    @Bean
+    @Profile("identity & postgres & test & !production & !prod & !migration & !demo")
+    @ConditionalOnProperty(name = "shipping.pilot.remittance-holder-enabled", havingValue = "true")
+    com.elogistic.backend.finance.api.RemittanceHolders cashierHolderStatements(DataSource source, Environment env) {
+        requireCashierTest(env);
+        return com.elogistic.backend.finance.internal.infrastructure.JdbcRemittanceHolders.cashier(source);
+    }
+
     private static void requireCashierTest(Environment env) {
         if (!"TEST".equals(env.getProperty("shipping.pilot.environment"))
                 || !"SANDBOX".equals(env.getProperty("customer.rollout")))
