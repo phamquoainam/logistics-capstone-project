@@ -1040,3 +1040,45 @@ Keep the original-key recovery path for an uncertain command. A pending check
 cannot prove the outcome of a particular key. For a joined PG18 test, invoke
 `CourierHandbackPostgresCases.verifyPending` before confirmation and
 `verifyNotPending` after each committed confirmation and Station receipt.
+
+### Station scan and uncertain response
+
+[Implementation b98c38fa](https://github.com/phamquoainam/logistics-capstone-project/commit/b98c38faa729e3d86d775e3a8ab3bde35d7ff83d).
+POST to `/api/v1/ops/sites/{siteId}/handbacks/scans` with the exact fields and
+headers defined for [recovery](#recover-a-pending-clerk-scan). Use the current
+clerk session, CSRF and a fresh key per physical scan. The service resolves the
+designation, committed Courier confirmation, prior scans of this clerk and retries
+under locks. A scan never transfers custody. Only a successful private response
+and the same scan ID for the same parcel on a fresh detail read advance the UI.
+
+On an uncertain response the screen retains the original command in memory.
+It permits an explicit recovery lookup and blocks a second write. A different
+parcel's receipt cannot complete the command. After loss of the page or session,
+read the pending detail again. No label or operation key goes into browser storage.
+
+For a V94 successor, current code replays the original V73 confirmation only if
+this clerk owns it and still has Assignment read and Release access. It does not
+submit a release on a miss. Another clerk cannot read a colleague's V73 receipt.
+Cross-clerk scan on such retries still needs an independent private proof.
+
+On 18 December 2026 an isolated PG18 Personal cohort with two parcels and a
+second attempt exercised V95.11. The Courier pending filter returned true before
+confirmation, false after commit and false after Station receipt. Wrong Station,
+missing request, wrong revision, provisional confirmation and lost flag failed.
+Fresh login after revocation was denied. Assignment, Release and Handback switches
+were withdrawn separately before commit with no retained scan or custody change.
+
+The first HTTPS run used an unpooled fixture and exceeded 15 seconds. A diagnostic
+run returned 503 after 15.503 s. Sampling showed repeated browser verification
+opening JDBC connections. Using Hikari in the isolated host with unchanged CSRF
+and a 15 s client deadline, POST returned 200 in 794 ms. Two lookups returned the
+same ID, missing CSRF returned 403 and a different key returned 404. The service
+confirmed both parcels and checked the receipt on restart. Logout, temporary grant
+revocation and PG18 shutdown passed. Private log SHA-256
+`067E97D7580C2AC66C4FF62EA2567415AF9ADC906D627E9E223F8528415AD128`.
+This timing describes one isolated run.
+
+Web typecheck, targeted lint, five client checks and two intercepted Edge cases
+at 390 and 1280 px passed. The API and guard checks passed 11/11. The UI cases
+are separate from the HTTPS service test. Full Web/Android acceptance, a joined
+Orders cursor and confirmation race, final Web receipt and recovery remain open.
