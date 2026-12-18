@@ -19,7 +19,7 @@ const conflicts = {
 type Props = { service: CourierPickupService; sites: CourierSite[] };
 type Display = { mode: 'loading' } | { mode: 'hidden' } | { mode: 'error'; message: string }
   | { mode: 'sending' } | { mode: 'checking' }
-  | { mode: 'queue'; rows: ScanStatus[]; error?: string; connection?: string }
+  | { mode: 'queue'; rows: ScanStatus[]; confirmedKey?: string; error?: string; connection?: string }
   | { mode: 'station' }
   | { mode: 'handovers'; page: PickupHandovers; cursors: string[] }
   | { mode: 'receipt'; saved: PickupReceipt; selected?: PickupSelection; cursors: string[] }
@@ -45,11 +45,11 @@ function failureMessage(error: unknown) {
   return 'Chưa tải được nhiệm vụ lấy hàng. Kiểm tra kết nối rồi thử lại.';
 }
 
-function Action({ title, onPress, testID, disabled, label }: {
-  title: string; onPress: () => void; testID?: string; disabled?: boolean; label?: string;
+function Action({ title, onPress, testID, disabled, label, expanded }: {
+  title: string; onPress: () => void; testID?: string; disabled?: boolean; label?: string; expanded?: boolean;
 }) {
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
-    disabled={disabled} accessibilityState={{ disabled: !!disabled }} onPress={onPress}
+    disabled={disabled} accessibilityState={{ disabled: !!disabled, expanded }} onPress={onPress}
     style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
     <Text style={disabled ? styles.unavailable : styles.link}>{title}</Text>
   </Pressable>;
@@ -75,6 +75,47 @@ function ScanAction({ row, number, single, onPress }: {
     <Action title={title} disabled={waiting} label={title + ', lượt quét ' + number}
       testID={single && row.outcome.state === 'PENDING_SYNC' && row.attempts === 0 ? 'pickup-sync-single' : undefined}
       onPress={onPress} />
+  </>;
+}
+
+function ScanRows({ rows, confirmedKey, sync }: {
+  rows: ScanStatus[]; confirmedKey?: string; sync: (row: ScanStatus) => void;
+}) {
+  const [shown, setShown] = useState(0);
+  if (!rows.length) return <Text style={styles.text}>Chưa có lượt quét được lưu.</Text>;
+  // Keep the original ordinal for review. History never becomes a target for synchronization.
+  const indexed = rows.map((row, index) => ({ row, number: index + 1 }));
+  const current = indexed.filter(({ row }) => row.outcome.state !== 'ACK');
+  const pending = current.filter(({ row }) => row.outcome.state === 'PENDING_SYNC').length;
+  const receipt = indexed.find(({ row }) => row.outcome.state === 'ACK' && row.lookup.operationKey === confirmedKey);
+  const history = indexed.filter(item => item.row.outcome.state === 'ACK' && item !== receipt).reverse();
+  function renderRow({ row, number }: typeof indexed[number]) {
+    return <View style={styles.row} key={row.lookup.operationKey}>
+      <Text style={styles.label}>Lượt quét {number}/{rows.length}{row.outcome.state === 'CONFLICT' ? ' cần đối soát' : ''}</Text>
+      <Text style={styles.text}>Đã lưu trên máy lúc {new Date(row.created).toLocaleString('vi-VN')}</Text>
+      <Text style={styles.code}>Số lần đối soát {row.attempts}</Text>
+      {row.outcome.state === 'ACK' ? <Text accessibilityLiveRegion={number === receipt?.number ? 'polite' : 'none'} style={styles.text}>
+        Máy chủ đã ghi nhận quét lúc {new Date(row.outcome.recordedAt).toLocaleString('vi-VN')}</Text> : <>
+        {row.outcome.state === 'CONFLICT'
+          ? <Text accessibilityRole="alert" style={styles.error}>{conflicts[row.outcome.reason]} Giữ lại để đối soát với trạm.</Text>
+          : <Text style={styles.text}>Chờ đồng bộ · Máy chủ chưa xác nhận.</Text>}
+        <ScanAction row={row} number={number} single={rows.length === 1} onPress={() => sync(row)} />
+      </>}
+    </View>;
+  }
+  return <>
+    <Text style={styles.label} accessibilityLiveRegion="polite">{current.length
+      ? pending + ' chờ đồng bộ · ' + (current.length - pending) + ' cần đối soát'
+      : 'Không còn lượt quét chờ xử lý.'}</Text>
+    {receipt && renderRow(receipt)}
+    {current.map(renderRow)}
+    {history.length > 0 && <>
+      <Action expanded={shown > 0} title={shown ? 'Thu gọn lịch sử' : 'Xem ' + history.length + ' lượt đã xác nhận'}
+        onPress={() => setShown(shown ? 0 : 10)} />
+      {history.slice(0, shown).map(renderRow)}
+      {shown > 0 && shown < history.length && <Action title="Xem thêm lượt đã xác nhận"
+        onPress={() => setShown(value => value + 10)} />}
+    </>}
   </>;
 }
 
@@ -166,7 +207,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
     sending.current = true;
     setView({ mode: action === 'check' ? 'checking' : action ? 'sending' : 'loading' });
     try {
-      let error, connection;
+      let error, connection, confirmedKey;
       if (action === 'check') {
         try {
           await service.list(undefined, 1);
@@ -180,7 +221,10 @@ export function CourierPickupPanel({ service, sites }: Props) {
           else connection = 'Chưa xác minh được kết nối. Hãy thử lại.';
         }
       } else if (action) {
-        try { await service.syncScan(action.stationId, action.lookup.operationKey); }
+        try {
+          const result = await service.syncScan(action.stationId, action.lookup.operationKey);
+          if (result.outcome.state === 'ACK') confirmedKey = result.lookup.operationKey;
+        }
         catch (failure) {
           if (failure instanceof CourierApiError && [401, 403].includes(failure.status)) throw failure;
           error = failure instanceof Error && failure.message === 'PICKUP_RETRY_LATER'
@@ -190,7 +234,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
       }
       if (generation.current !== turn) return;
       const rows = await service.queued();
-      if (generation.current === turn) setView({ mode: 'queue', rows, error, connection });
+      if (generation.current === turn) setView({ mode: 'queue', rows, confirmedKey, error, connection });
     } catch (error) {
       if (generation.current === turn) setView({ mode: 'error', message: error instanceof CourierApiError
         ? failureMessage(error) : 'Chưa mở được hàng đợi bảo mật. Hãy thử lại.' });
@@ -294,19 +338,7 @@ export function CourierPickupPanel({ service, sites }: Props) {
       <Action title="Tải lại lịch lấy hàng" onPress={() => void load([])} />
     </View>
     {view.error && <Text accessibilityRole="alert" style={styles.error}>{view.error}</Text>}
-    {!view.rows.length && <Text style={styles.text}>Chưa có lượt quét được lưu.</Text>}
-    {view.rows.map((row, index) => <View style={styles.row} key={row.lookup.operationKey}>
-      <Text style={styles.label}>Lượt quét {index + 1}/{view.rows.length}{row.outcome.state === 'CONFLICT' ? ' cần đối soát' : ''}</Text>
-      <Text style={styles.text}>Đã lưu trên máy lúc {new Date(row.created).toLocaleString('vi-VN')}</Text>
-      <Text style={styles.code}>Số lần đối soát {row.attempts}</Text>
-      {row.outcome.state === 'ACK' ? <Text accessibilityLiveRegion="polite" style={styles.text}>
-        Máy chủ đã ghi nhận quét lúc {new Date(row.outcome.recordedAt).toLocaleString('vi-VN')}</Text> : <>
-        {row.outcome.state === 'CONFLICT'
-          ? <Text accessibilityRole="alert" style={styles.error}>{conflicts[row.outcome.reason]} Giữ lại để đối soát với trạm.</Text>
-          : <Text style={styles.text}>Chờ đồng bộ · Máy chủ chưa xác nhận.</Text>}
-        <ScanAction row={row} number={index + 1} single={view.rows.length === 1} onPress={() => void queueView(row)} />
-      </>}
-    </View>)}
+    <ScanRows rows={view.rows} confirmedKey={view.confirmedKey} sync={row => void queueView(row)} />
   </View>;
 
   if (view.mode === 'receipt') {

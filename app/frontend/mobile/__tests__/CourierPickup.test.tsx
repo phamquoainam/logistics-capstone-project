@@ -333,6 +333,52 @@ describe('CUR-05 actions on the selected assignment', () => {
     }
   });
 
+  it('separates earlier acknowledgements from the current pending scan, lost reply and exact receipt', async () => {
+    const { store } = journal();
+    const owner = { accountId: id(7), origin: 'https://native.example.test' };
+    await store.change(owner, rows => {
+      for (let n = 1; n <= 11; n++) rows.push({
+        stationId: selected.stationId, created: 1700000000000 + n, attempts: 1, lastAttempt: 1700000001000 + n,
+        lookup: { kind: 'SCAN', assignmentId: id(100 + n), assignmentVersion: 1, operationKey: id(200 + n), parcelId: id(300 + n) },
+        outcome: { state: 'ACK', scanId: id(400 + n), recordedAt: '2026-12-15T12:05:00Z' }, payload: null,
+      });
+    });
+    const { screen, fetchImpl, service } = await mount(response(), new PickupScanQueue(store));
+    await fireEvent.press(screen.getByText('Quét để gửi sau'));
+    await fireEvent(screen.getByTestId('pickup-camera'), 'cameraReady');
+    mockLabels.mockResolvedValueOnce([label(5)]);
+    await fireEvent.press(screen.getByText('Đọc mã và lưu chờ gửi'));
+    await fireEvent.press(await screen.findByText('Hàng đợi quét nhãn'));
+    await screen.findByText('Lượt quét 12/12');
+    expect(screen.queryByText('Lượt quét 1/12')).toBeNull();
+    expect(screen.queryByText(/Máy chủ đã ghi nhận quét/)).toBeNull();
+    expect(screen.getByText('1 chờ đồng bộ · 0 cần đối soát')).toBeOnTheScreen();
+    expect(screen.queryByTestId('pickup-sync-single')).toBeNull();
+    await fireEvent.press(screen.getByText('Xem 11 lượt đã xác nhận'));
+    expect(screen.getByText('Lượt quét 11/12')).toBeOnTheScreen();
+    expect(screen.queryByText('Lượt quét 1/12')).toBeNull();
+    await fireEvent.press(screen.getByText('Xem thêm lượt đã xác nhận'));
+    expect(screen.getByText('Lượt quét 1/12')).toBeOnTheScreen();
+    expect(screen.getAllByText('Kiểm tra và đồng bộ')).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    jest.useFakeTimers();
+    try {
+      fetchImpl.mockRejectedValueOnce(new TypeError('offline'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Kiểm tra và đồng bộ, lượt quét 12' }));
+      expect(screen.queryByText(/Máy chủ đã ghi nhận quét/)).toBeNull();
+      expect(screen.queryByText('Lượt quét 1/12')).toBeNull();
+      await act(async () => { jest.advanceTimersByTime(1001); });
+      fetchImpl.mockImplementationOnce(client(scanned).fetchImpl);
+      await fireEvent.press(screen.getByText('Kiểm tra và đồng bộ'));
+      expect(screen.getByText('Lượt quét 12/12')).toBeOnTheScreen();
+      expect(screen.getAllByText(/Máy chủ đã ghi nhận quét/)).toHaveLength(1);
+      expect(screen.queryByText('Kiểm tra và đồng bộ')).toBeNull();
+      expect(screen.queryAllByText(/AP-P-|Synthetic|Mã thao tác/)).toHaveLength(0);
+      expect(fetchImpl).toHaveBeenCalledTimes(4);
+      expect((await service.queued()).filter(row => row.outcome.state === 'ACK')).toHaveLength(12);
+    } finally { jest.useRealTimers(); }
+  });
+
   it('keeps an offline label pending until explicit sync returns its exact receipt', async () => {
     const { screen, fetchImpl } = await mount(response(), new PickupScanQueue(journal().store));
     await fireEvent.press(screen.getByText('Quét để gửi sau'));
