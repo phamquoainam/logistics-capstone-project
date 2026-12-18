@@ -747,6 +747,50 @@ Kiểm tra đúng người, khoảng hiệu lực `[start,end)`, phiên bản v�
 Lỗi 400 khi sai tham số, 401 khi phiên không hợp lệ, 403 khi thiếu quyền,
 503 khi không xác minh được nguồn hoặc phiên bản. Không suy ra kết quả ghi từ lỗi.
 
+<a id="fin03-manager-assignments"></a>
+**Phân công ca R19 tại Carrier Operations** theo [quyết định Web](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7828869484).
+Chỉ SOURCE/TEST cô lập. [CashierAssignments](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CashierAssignments.java)
+dùng chung writer V96.1. Màn hình chỉ nhận mã và tên hiển thị Cashier thử nghiệm
+đủ điều kiện từ [nguồn của Identity](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7829070823).
+Khi phân công hoặc tra lệnh gốc, issuer kiểm lại trạm, phiên Operations, người
+quản lý và người nhận ca. Phải gọi `withAssignment` theo đúng ASSIGN hoặc
+REASSIGN. Chọn người từ danh sách không cấp quyền.
+
+- `Assign(start,end)` dùng hai mốc UTC. `Replace(shift,assignment,reason)`
+  giữ đủ hai phiên bản trước lệnh và mã lý do. Đổi người bị chặn khi đã có
+  khoản nộp. Cashier mới phải mở ca riêng.
+- `confirm` ghi hoặc trả chứng từ cùng khóa và nội dung. `receipt` chỉ tra
+  lệnh gốc. Kết quả gồm phiên bản ca, phiên bản phân công và thời điểm ghi,
+  không trả định danh người gốc hay số liệu tài chính.
+- Khi kiểm đếm, [CashierShiftAccess.requireDistinctSubmitter](../../app/backend/src/main/java/com/elogistic/backend/finance/api/CashierShiftAccess.java)
+  yêu cầu issuer xác minh Cashier và người nộp là hai người khác nhau.
+  Dùng Courier từ đề nghị bị khóa, kiểm cả preview, xác nhận và replay.
+  Thiếu proof thì từ chối. Giữ kiểm tra riêng cho mọi người đã phân ca.
+  Tra biên nhận đã ghi vẫn yêu cầu quyền đọc hiện hành.
+
+<a id="fin03-cashier-closing-http"></a>
+**Đóng ca R23 tại Carrier Business & Finance** theo cùng quyết định Web.
+Trên TEST cô lập, cả `shipping.pilot.cashier-closing-enabled=true` và
+`VITE_CASHIER_CLOSING=TEST` mặc định tắt. Cần cấu hình sổ ca, HTTPS, phiên
+FINANCE, Origin, CSRF, issuer riêng và Station đúng tài nguyên đến commit.
+[CashierClosingHttp](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CashierClosingHttp.java)
+chỉ nhận POST JSON, không query, không cache dưới
+`/api/v1/finance-operations/sites/{stationId}/remittances/closing`.
+
+| Thao tác | Liên kết lệnh và điều kiện |
+| --- | --- |
+| `/review` | `desk` đúng hai phiên bản và hai mốc UTC của sổ. Không khóa lệnh. Cần READ và CLOSE. Trả desk, tổng toàn ca và fingerprint SHA-256 của chứng từ bất biến. |
+| `/confirm` | Cùng desk, fingerprint, `confirmed=true` và một `Idempotency-Key` UUID. Cần READ và CLOSE. Kiểm lại toàn bộ sổ dưới khóa ghi, V91 và Orders. Không nhận số tiền hay kết luận giữ tiền từ Web. |
+| `/receipt` | Cùng khóa và nội dung. Chỉ đọc theo quyền hiện hành, đúng Cashier, trạm và hai phiên bản liên tiếp. Cả hai thao tác cuối chỉ trả desk đã đóng. |
+
+Bản xem trước không mang quyền ghi. Từ chối khi chứng từ thay đổi dù tổng
+tiền trùng. Chưa có nguồn xác minh người giữ tiền cho khoản chờ, Web chặn
+đóng ca đó. Lỗi 400 khi sai cấu trúc, 401/403 khi phiên hoặc quyền không hợp
+lệ, 503 khi chưa xác minh được nguồn. Nếu mất phản hồi, giữ khóa và nội dung
+trong bộ nhớ trang, chỉ tra lệnh gốc cả khi xác thực lại. Đổi người hoặc
+trạm thì không gửi khóa. Chưa hỗ trợ phục hồi khóa sau tải lại toàn trang.
+Không lưu khóa trong bộ nhớ bền của trình duyệt. Không tự gửi lại lệnh.
+
 <a id="fin03-courier-selection-http"></a>
 
 **[FIN03-COURIER-SELECTION-HTTP-1](https://github.com/phamquoainam/logistics-capstone-project/pull/229#issuecomment-7813540283) · tìm lại ca và khoản chưa nộp**

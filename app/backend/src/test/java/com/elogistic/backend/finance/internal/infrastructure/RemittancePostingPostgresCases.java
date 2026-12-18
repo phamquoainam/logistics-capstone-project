@@ -483,6 +483,9 @@ public final class RemittancePostingPostgresCases {
                 station, countKey, new Command(form, List.of(observations.getFirst(),
                         new Observation(y, false, List.of(new Note(1000, 134))))))));
         readOnly.set(false);
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                counter.confirm(grants, ShiftLifecyclePostgresCases.noSubmitterProof(authority),
+                        cashier, station, countKey, command)));
         var mismatchedManagers = ShiftLifecyclePostgresCases.countProof(source, station, cashier, List.of(randomUUID()));
         assertThrows(SecurityException.class, () -> tx.execute(s ->
                 counter.confirm(grants, mismatchedManagers, cashier, station, countKey, command)));

@@ -11,10 +11,12 @@ const assets = new Map<string, { body: string | Buffer; contentType: string }>()
 // Compile a separate opt-in build. No credentials, TEST flags or Station are installed on the normal Web host.
 const countAssets: typeof assets = new Map();
 const openingAssets: typeof assets = new Map();
+const closingAssets: typeof assets = new Map();
 async function compile(assets: Map<string, { body: string | Buffer; contentType: string }>, count: boolean, opening = false) {
   const result = await build({
     configFile: false, root: process.cwd(), logLevel: 'error', plugins: [react()],
     define: {
+      'import.meta.env.VITE_CASHIER_CLOSING': JSON.stringify(assets === closingAssets ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_OPENING': JSON.stringify(opening ? 'TEST' : ''),
       'import.meta.env.VITE_CASHIER_COUNT': JSON.stringify(count ? 'TEST' : ''),
       'import.meta.env.VITE_PORTAL_MODE': JSON.stringify('customer'),
@@ -38,6 +40,7 @@ test.beforeAll(async () => {
   await compile(assets, false);
   await compile(countAssets, true);
   await compile(openingAssets, true, true);
+  await compile(closingAssets, false);
 });
 
 test('Cashier chỉ đọc đúng trạm, bỏ sổ khi đổi ca hoặc mất quyền', async ({ page }) => {
@@ -329,5 +332,103 @@ for (const failure of ['lost', 'expired', 'stale', 'closed', 'revoked', 'hidden'
     }
     expect([current, writes, lookups]).toEqual([1, 1, 1]);
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  });
+}
+
+for (const mode of ['lost', 'changed', 'hidden', 'pending', 'denied', 'wrong-actor', 'wrong-receipt']) {
+  test('Đóng ca theo toàn sổ và tra chứng từ gốc · ' + mode, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const time = Date.now();
+    const desk = { shift: { id: id(2), version: 2 }, assignment: { id: id(3), version: 1 },
+      start: new Date(time - 3600000).toISOString(), end: new Date(time + 3600000).toISOString() };
+    const closed = { ...desk, shift: { id: id(2), version: 3 } };
+    const fingerprint = 'b'.repeat(64);
+    const waiting = mode === 'pending';
+    const count = { receiptId: id(9), recordedAt: new Date(time - 60000).toISOString(), countedVnd: 90000,
+      acceptedVnd: 90000, outstandingVnd: 10000, excessVnd: 0, discrepancies: 1 };
+    const row = { requestId: id(4), courierId: id(5), collections: 1, recordedAt: new Date(time - 180000).toISOString(),
+      dueVnd: 100000, declaredVnd: 100000, count: waiting ? null : count };
+    const totals = { collections: 1, dueVnd: 100000, declaredVnd: 100000, excessVnd: 0,
+      pending: waiting ? 1 : 0, discrepancies: waiting ? 0 : 1, pendingVnd: waiting ? 100000 : 0,
+      countedVnd: waiting ? 0 : 90000, acceptedVnd: waiting ? 0 : 90000, shortageVnd: waiting ? 0 : 10000 };
+    const prefix = path.replace(/journal$/, 'closing/');
+    let reads = 0, writes = 0, lookups = 0, refreshes = 0, key = '', original = '';
+    await page.route(origin + '/**', async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const api = url.pathname;
+      if (!api.startsWith('/api/')) {
+        const asset = closingAssets.get(api === '/finance/cashier' ? '/index.html' : api);
+        return asset ? route.fulfill(asset) : route.abort();
+      }
+      const json = (data: unknown, status = 200) => route.fulfill({ contentType: 'application/json', status,
+        headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(data) });
+      if (api.endsWith('/csrf')) return json({ csrfToken: 'synthetic-cashier-challenge' });
+      if (api.endsWith('/refresh')) return json({ accountId: id(++refreshes > 1 && mode === 'wrong-actor' ? 8 : 6),
+        accessToken: 'f'.repeat(128), expiresAt: new Date(time + 900000).toISOString() });
+      expect(request.method()).toBe('POST');
+      expect(url.search).toBe('');
+      expect(request.headers()['x-csrf-token']).toBe('synthetic-cashier-challenge');
+      expect(request.headers().authorization).toBe('Bearer ' + 'f'.repeat(128));
+      if (api === path) return json({ desk, totals, nextAfter: null, requests: [row] });
+      const k = request.headers()['idempotency-key'];
+      if (api === prefix + 'review') {
+        reads++;
+        expect(request.postDataJSON()).toEqual({ desk });
+        expect(k).toBeUndefined();
+        if (mode === 'denied') return json({ code: 'AUTHORITY_REQUIRED' }, 403);
+        return json({ desk, totals: mode === 'changed' ? { ...totals, dueVnd: 200000 } : totals, fingerprint });
+      }
+      if (api === prefix + 'confirm') {
+        writes++;
+        key = k; original = request.postData()!;
+        expect(k).toMatch(/^[0-9a-f-]{36}$/);
+        expect(request.postDataJSON()).toEqual({ desk, fingerprint, confirmed: true });
+        return route.abort('connectionreset');
+      }
+      expect(api).toBe(prefix + 'receipt');
+      expect(k).toBe(key);
+      expect(request.postData()).toBe(original);
+      lookups++;
+      return json(mode === 'wrong-receipt' ? desk : closed);
+    });
+    await page.goto(origin + '/finance/cashier');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    if (waiting) {
+      await expect(page.getByText(/Còn khoản chưa kiểm đếm/)).toBeVisible();
+      await expect(button('Xem trước khi đóng ca')).toHaveCount(0);
+      expect([reads, writes]).toEqual([0, 0]);
+      return;
+    }
+    await button('Xem trước khi đóng ca').click();
+    if (mode === 'changed' || mode === 'denied') {
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(button('Xác nhận đóng ca')).toHaveCount(0);
+      expect(writes).toBe(0);
+      return;
+    }
+    await button('Xác nhận đóng ca').click();
+    await expect(button('Tra cứu đóng ca')).toBeEnabled();
+    if (mode === 'hidden' || mode === 'wrong-actor') {
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await button('Kiểm tra lại ca').click();
+      if (mode === 'wrong-actor') {
+        await expect(page.getByRole('alert')).toContainText('không có quyền');
+        expect([writes, lookups]).toEqual([1, 0]);
+        return;
+      }
+    } else {
+      await button('Tra cứu đóng ca').click();
+      if (mode === 'wrong-receipt') {
+        await expect(button('Tra cứu đóng ca')).toBeEnabled();
+        expect([writes, lookups]).toEqual([1, 1]);
+        return;
+      }
+      await button('Xem biên nhận đóng ca').click();
+    }
+    await expect(page.getByRole('heading', { name: 'Đã đóng ca' })).toBeVisible();
+    expect(writes).toBe(1);
+    expect(lookups).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }

@@ -15,7 +15,7 @@ export type CashierJournalSource = Readonly<{
   history?: (query: JournalQuery) => Promise<JournalPage | Failure>;
   opening?: Opening;
   closing?: Closing;
-} & ({ readOnly: true; first: JournalPage } | {
+} & ({ readOnly: true; first: JournalPage; reviewClosing?: Closing } | {
   readOnly?: false;
   pending: (id: string) => Promise<CashDesk | Failure>;
   actions: CashierCountActions;
@@ -56,8 +56,9 @@ export default function CashierJournal({ scope, source }: Props) {
 }
 
 function Journal({ scope, source }: Props) {
-  const [closingKey, setClosingKey] = useState(source.closing?.mode === 'recover' ? source.closing.originalKey : undefined);
-  const closing = closingKey !== undefined || source.closing?.mode === 'recover';
+  const closeCommand = source.readOnly ? source.reviewClosing : source.closing;
+  const [closingKey, setClosingKey] = useState(closeCommand?.mode === 'recover' ? closeCommand.originalKey : undefined);
+  const closing = closingKey !== undefined || closeCommand?.mode === 'recover';
   const [query, setQuery] = useState(initial);
   const [pages, setPages] = useState<(string | null)[]>([]);
   const [courier, setCourier] = useState('');
@@ -110,7 +111,7 @@ function Journal({ scope, source }: Props) {
     setInvalid(false);
   }
   if (closing) {
-    const command = source.closing;
+    const command = closeCommand;
     const valid = command && admitted(scope, command) && command.originalKey === closingKey;
     const totals = data && typeof data === 'object' && 'totals' in data ? data.totals : undefined;
     return <CashierClosing command={valid ? command : undefined} totals={totals} back={() => {
@@ -144,13 +145,15 @@ function Journal({ scope, source }: Props) {
     <header>
       <div><p className="cc-context">{scope.stationName} · Thu ngân · Tiền mặt mô phỏng</p>
         <h1>Đề nghị nộp COD</h1></div>
-      <div>{scope.state === 'CLOSED' ? 'Ca đã đóng · Chỉ xem lịch sử' : source.readOnly && !source.reviewCount ? 'Ca đang mở · Chỉ xem' : 'Ca đang mở'}<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
+      <div>{scope.state === 'CLOSED' ? 'Ca đã đóng · Chỉ xem lịch sử' : source.readOnly && !source.reviewCount && !closeCommand ? 'Ca đang mở · Chỉ xem' : 'Ca đang mở'}<br/><strong>{display.format(new Date(scope.desk.start))} – {display.format(new Date(scope.desk.end))}</strong></div>
     </header>
-    {data && scope.state === 'OPEN' && admitted(scope, source.closing) && <div className="fc-actions">
-      <button className="ap-secondary" type="button" onClick={() => setClosingKey(source.closing?.originalKey)}>
+    {data && scope.state === 'OPEN' && admitted(scope, closeCommand) && (source.readOnly && data.totals.pending > 0
+      ? <p className="cc-warning">Còn khoản chưa kiểm đếm. Hãy kiểm tra người giữ tiền trước khi đóng ca.</p>
+      : <div className="fc-actions">
+      <button className="ap-secondary" type="button" onClick={() => setClosingKey(closeCommand?.originalKey)}>
         Xem trước khi đóng ca
       </button>
-    </div>}
+    </div>)}
     {data && <ShiftTotals totals={data.totals} />}
     <div className="cc-journal">
       <form className="fc-filters" onSubmit={event => {

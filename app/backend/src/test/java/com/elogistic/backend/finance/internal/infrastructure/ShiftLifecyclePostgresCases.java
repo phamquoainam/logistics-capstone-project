@@ -1,5 +1,6 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.CashierAssignments;
 import com.elogistic.backend.finance.api.CashierRemittanceReads;
 import com.elogistic.backend.finance.api.CourierRemittanceSelections;
 import com.elogistic.backend.finance.api.CourierRemittanceSelections.Choice;
@@ -55,12 +56,29 @@ public final class ShiftLifecyclePostgresCases {
             });
         }
 
+        @Override public void requireDistinctSubmitter(Object resource, UUID stationId, UUID cashier, UUID courier) {
+            requireCurrent(resource, Action.COUNT, cashier, stationId, cashier);
+            if (courier == null || cashier.equals(courier)) throw new SecurityException();
+        }
+
         @Override public void requireDistinct(Object resource, Action action, UUID actorId, UUID stationId,
                                               UUID cashier, List<UUID> managers) {
             requireCurrent(resource, action, actorId, stationId, cashier);
             if (!history.equals(managers) || managers.contains(cashier)) throw new SecurityException();
             assertThrows(UnsupportedOperationException.class, () -> managers.add(randomUUID()));
         }
+    }
+
+    /** All normal actor checks pass but the two account records cannot prove distinct people. */
+    static CashierShiftAccess noSubmitterProof(CashierShiftAccess delegate) {
+        return new CashierShiftAccess() {
+            public void requireCurrent(Object r, Action a, UUID actor, UUID site, UUID target) {
+                delegate.requireCurrent(r, a, actor, site, target);
+            }
+            public void requireDistinct(Object r, Action a, UUID actor, UUID site, UUID target, List<UUID> managers) {
+                delegate.requireDistinct(r, a, actor, site, target, managers);
+            }
+        };
     }
 
     public static void verify(DataSource source, UUID courier, UUID collection) throws Exception {
@@ -114,6 +132,14 @@ public final class ShiftLifecyclePostgresCases {
             assertEquals(original, b.get(15, TimeUnit.SECONDS));
         }
         var assigned = original.shift();
+        CashierAssignments operations = new JdbcCashierAssignments(source, "TEST");
+        var initialPlan = new CashierAssignments.Assign(start, end);
+        var initial = new CashierAssignments.Receipt(assigned.shift(), assigned.assignment(), original.recordedAt());
+        assertEquals(initial, tx.execute(s -> operations.confirm(assign, manager, site, first, key, initialPlan)));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                operations.receipt(assign, manager, site, first, randomUUID(), initialPlan)));
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                operations.receipt(assign, manager, randomUUID(), first, key, initialPlan)));
         assertEquals(State.ASSIGNED, assigned.state());
         assertThrows(IllegalStateException.class, () -> tx.execute(s ->
                 shifts.assign(assign, manager, site, first, key, start, end.plusSeconds(1))));
@@ -251,6 +277,15 @@ public final class ShiftLifecyclePostgresCases {
         var changed = tx.execute(s -> shifts.reassign(replace, manager, site, second, changeKey,
                 before.shift(), before.assignment(), "STAFF_CHANGE"));
         var next = changed.shift();
+        var replacement = new CashierAssignments.Replace(before.shift(), before.assignment(), "STAFF_CHANGE");
+        var revised = new CashierAssignments.Receipt(next.shift(), next.assignment(), changed.recordedAt());
+        assertEquals(revised, preview.execute(s ->
+                operations.receipt(replace, manager, site, second, changeKey, replacement)));
+        assertEquals(revised, tx.execute(s ->
+                operations.confirm(replace, manager, site, second, changeKey, replacement)));
+        assertEquals(initial, preview.execute(s -> operations.receipt(assign, manager, site, first, key, initialPlan)));
+        assertThrows(IllegalStateException.class, () -> preview.execute(s -> operations.receipt(replace, manager,
+                site, second, changeKey, new CashierAssignments.Replace(before.shift(), before.assignment(), "OTHER"))));
         assertThrows(IllegalStateException.class, () -> preview.execute(s -> openings.current(opener, first, site)));
         assertTrue(preview.execute(s -> finder.select(submitAccess, courier, site, Optional.empty(), Optional.empty()))
                 .shifts().isEmpty());
@@ -383,6 +418,11 @@ public final class ShiftLifecyclePostgresCases {
         var journal = new com.elogistic.backend.workflow.internal.web.CashierJournalPostgresCases(
                 source, JdbcCashierRemittanceReads.testJournal(source), cashier, site, request, courier);
         journal.assertOpen(null);
+        var unverified = noSubmitterProof(authority);
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                writer.pendingCount(access, cashier, site, request, unverified)));
+        assertThrows(SecurityException.class, () -> tx.execute(s ->
+                writer.count(access, unverified, receipt, cashier, site, request, key, counts)));
         var partial = countProof(source, site, cashier, List.of(manager));
         assertThrows(SecurityException.class, () -> tx.execute(s ->
                 writer.count(access, partial, receipt, cashier, site, request, key, counts)));
@@ -411,6 +451,23 @@ public final class ShiftLifecyclePostgresCases {
                         new CashierShiftSummary.Counted(new Reference(count, 1), cashier, 125000, 125000, Optional.empty()))));
         var closure = new JdbcRemittanceClosures(source, "TEST", shifts.openings());
         var closingKey = randomUUID();
+        var target = new CashierRemittanceReads.Desk(site, current.shift(), current.assignment(), current.start(), current.end());
+        var review = tx.execute(s -> closure.reviewBinding(closure.review(access, receipt, cashier, target,
+                null, Map.of(), Map.of())));
+        assertEquals(125000, review.totals().acceptedVnd());
+        var fingerprint = review.fingerprint();
+        var mismatch = "x" + fingerprint.substring(1);
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                closure.lookupReviewed(access, cashier, target, closingKey, fingerprint)));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                closure.confirmReviewed(access, receipt, cashier, target, closingKey, mismatch)));
+        tx.executeWithoutResult(s -> {
+            var closedDesk = closure.confirmReviewed(access, receipt, cashier, target, closingKey, fingerprint);
+            assertEquals(current.shift().version() + 1, closedDesk.shift().version());
+            assertThrows(IllegalStateException.class, () ->
+                    closure.lookupReviewed(access, cashier, target, closingKey, fingerprint));
+            s.setRollbackOnly();
+        });
         var closed = tx.execute(s -> closure.close(access, receipt, null, cashier, closingKey, summary, Map.of()));
         journal.assertClosed();
         var desk = new CashierRemittanceReads.Desk(site, closed, current.assignment(), current.start(), current.end());
@@ -424,6 +481,12 @@ public final class ShiftLifecyclePostgresCases {
         };
         var before = new CashierRemittanceReads.Desk(site, current.shift(), current.assignment(), current.start(), current.end());
         assertEquals(desk, read.execute(s -> historical.recoverClosing(reader, cashier, before, closingKey)));
+        assertEquals(desk, read.execute(s -> closure.lookupReviewed(reader, cashier, before, closingKey, fingerprint)));
+        assertEquals(desk, tx.execute(s -> closure.confirmReviewed(access, receipt, cashier, target, closingKey, fingerprint)));
+        assertThrows(IllegalStateException.class, () -> read.execute(s ->
+                closure.lookupReviewed(reader, cashier, before, closingKey, mismatch)));
+        assertThrows(IllegalStateException.class, () -> tx.execute(s ->
+                closure.confirmReviewed(access, receipt, cashier, target, closingKey, mismatch)));
         assertThrows(IllegalStateException.class, () -> read.execute(s ->
                 historical.recoverClosing(reader, manager, before, closingKey)));
         var result = read.execute(s -> historical.history(reader, cashier, desk, Optional.empty(),

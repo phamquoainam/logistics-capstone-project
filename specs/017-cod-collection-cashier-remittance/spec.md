@@ -77,10 +77,10 @@ Nam duyệt [FIN03-WORKFORCE-ISOLATED-1](https://github.com/phamquoainam/logisti
 | Courier xem khoản của mình, tra đề nghị gốc | Phiên COURIER, `SITE_READ` và `COD_REMITTANCE_READ` |
 | Courier [chọn ca và khoản](design.md#fin03-courier-selection-http), [kiểm tra và nộp mới](design.md#fin03-courier-submission-http) | Toàn bộ điều kiện đọc, thêm `COD_REMITTANCE_SUBMIT` và ca mở trước khi trả khoản. Gửi trùng qua POST nộp vẫn cần quyền nộp. Tra lịch sử riêng chỉ cần quyền đọc. |
 | Cashier xem [sổ ca đang mở](design.md#fin03-cashier-journal-http) hoặc tra chứng từ được giao | Phiên FINANCE và CSRF theo V57, đúng phân công và phiên bản, `COD_CASHIER_READ` |
-| Station Manager chỉ định hoặc thay Cashier | Phiên OPS, `SITE_READ` và `COD_CASHIER_ASSIGN` hữu hạn tại đúng Station, kiểm điều kiện của người nhận ca |
+| [Station Manager chỉ định hoặc thay Cashier](design.md#fin03-manager-assignments) | Phiên OPS, `SITE_READ` và `COD_CASHIER_ASSIGN` hữu hạn tại đúng Station, kiểm điều kiện của người nhận ca |
 | Cashier [mở ca](design.md#fin03-cashier-opening-http) | Phiên FINANCE, đúng ca và trạm, đồng thời có `COD_CASHIER_READ`, `COD_CASHIER_COUNT` và `COD_CASHIER_CLOSE` |
 | Cashier [kiểm đếm](design.md#fin03-cashier-count-http) | Toàn bộ điều kiện đọc, thêm `COD_CASHIER_COUNT`, tách nhiệm vụ và ca mở. Tra biên nhận gốc chỉ cần quyền đọc hiện hành của chính Cashier tại trạm. |
-| Cashier đóng ca | Toàn bộ điều kiện đọc, thêm `COD_CASHIER_CLOSE` và ca mở |
+| [Cashier đóng ca](design.md#fin03-cashier-closing-http) | Toàn bộ điều kiện đọc, thêm `COD_CASHIER_CLOSE` và ca mở |
 
 Hai quyền ghi của Cashier độc lập. `COD_COLLECTION_CONFIRM` không cấp quyền nộp. `FINANCE_CHARGES_READ` không xác minh trạm hoặc ca. Sau đóng ca chỉ tra lịch sử với quyền đọc hiện hành, đúng người, khóa và nội dung gốc.
 

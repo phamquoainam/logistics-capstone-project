@@ -214,7 +214,8 @@ export function cashierSession(station: string, ports: Ports = financePorts) {
   let access: ReturnType<typeof session> | undefined;
   const path = 'finance-operations/sites/' + requireId(station) + '/remittances/';
   function post(action: 'journal' | 'count/preview' | 'count/confirm' | 'count/receipt'
-      | 'opening/current' | 'opening/confirm' | 'opening/receipt', body: unknown, key?: string) {
+      | 'opening/current' | 'opening/confirm' | 'opening/receipt'
+      | 'closing/review' | 'closing/confirm' | 'closing/receipt', body: unknown, key?: string) {
     const current = access;
     return ports.lock(async () => {
       if (!current || current !== access || current.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
@@ -234,6 +235,9 @@ export function cashierSession(station: string, ports: Ports = financePorts) {
     assigned: () => post('opening/current', {}),
     openShift: (key: string, body: unknown) => post('opening/confirm', body, key),
     openingReceipt: (key: string, body: unknown) => post('opening/receipt', body, key),
+    reviewClosing: (body: unknown) => post('closing/review', body),
+    confirmClosing: (key: string, body: unknown) => post('closing/confirm', body, key),
+    closingReceipt: (key: string, body: unknown) => post('closing/receipt', body, key),
     read: (body: unknown) => post('journal', body),
     preview: (body: unknown) => post('count/preview', body),
     confirm: (key: string, body: unknown) => post('count/confirm', body, key),

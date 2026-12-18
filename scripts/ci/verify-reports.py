@@ -2194,6 +2194,8 @@ REQUIRED[BASE + 'workflow.internal.web.CashierJournalHttpTests'] = [
     'stationPermissionAndLateRevocationPreventDisclosure',
     'rejectsUntrustedParametersAndTransportBeforeFinance',
     'rejectsChangedAssignmentForeignRowsAndUnsafeTotals',
+    'reviewAndCloseMatchDeskAndLookupCannotWrite',
+    'denyAmbiguousClosePendingFundsAndLateRevocation',
     'journalRequiresSeparateTestOptIn',
 ]
 REQUIRED[BASE + 'workflow.internal.web.CourierRemittanceReceiptHttpTests'] = [

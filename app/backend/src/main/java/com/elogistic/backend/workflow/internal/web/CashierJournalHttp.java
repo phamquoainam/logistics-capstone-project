@@ -116,7 +116,7 @@ public final class CashierJournalHttp {
         return id.isNull() ? Optional.empty() : Optional.of(uuid(text(id)));
     }
 
-    private static Binding binding(JsonNode node) {
+    static Binding binding(JsonNode node) {
         if (node.isNull()) return null;
         if (!node.isObject() || !node.propertyNames().equals(Set.of("shift", "assignment", "start", "end")))
             throw problem(400, "VALIDATION_FAILED");
@@ -150,10 +150,13 @@ public final class CashierJournalHttp {
         var next = page.nextAfter().orElse(null);
         if (next != null && (rows.size() != limit || !next.equals(rows.getLast().requestId())))
             throw problem(503, "SOURCE_UNAVAILABLE");
-        var t = page.totals();
+        return new Journal(desk, checked(page.totals()), rows, next);
+    }
+
+    static Totals checked(Totals t) {
         for (long value : new long[]{t.dueVnd(), t.declaredVnd(), t.pendingVnd(), t.countedVnd(),
                 t.acceptedVnd(), t.shortageVnd(), t.excessVnd()}) mobileAmount(value);
-        return new Journal(desk, t, rows, next);
+        return t;
     }
 
     @ExceptionHandler(Exception.class)

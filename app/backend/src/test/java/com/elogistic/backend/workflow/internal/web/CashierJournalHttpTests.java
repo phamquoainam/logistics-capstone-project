@@ -1,6 +1,7 @@
 package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.dispatch.api.RemittanceStations;
+import com.elogistic.backend.finance.api.CashierClosings;
 import com.elogistic.backend.finance.api.CashierRemittanceReads;
 import com.elogistic.backend.finance.api.CashierRemittanceReads.*;
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
@@ -9,6 +10,7 @@ import com.elogistic.backend.identity.api.finance.CashierAdmission;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.StaffRequestContext;
 import com.elogistic.backend.workflow.internal.RemittanceWorkflow;
+import com.elogistic.backend.workflow.internal.CashierClosingWorkflow;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -37,6 +39,8 @@ class CashierJournalHttpTests {
             Optional.of(new Count(receipt, now, 29000, 29000, 1000, 0, 1)));
     private final Object holder = new Object();
     private boolean revoked, late;
+    private RemittanceStations.Action expected = RemittanceStations.Action.CASHIER_HISTORY;
+    private final CashierClosings closing = mock(CashierClosings.class);
     private final String origin = "https://test.invalid";
     private final String input = """
             {"desk":null,"filter":"ALL","courier":null,"after":null,"limit":1}""";
@@ -62,7 +66,7 @@ class CashierJournalHttpTests {
     private final RemittanceStations stations = new RemittanceStations() {
         public <T> T withStation(Actor who, UUID site, Action action, Function<Proof,T> work) {
             assertTrue(who.cashier());
-            assertEquals(Action.CASHIER_HISTORY, action);
+            assertEquals(expected, action);
             who.requireCurrent(holder);
             if (!station.equals(site)) throw new SecurityException();
             return work.apply((resource, operation, account, target, permission) -> {
@@ -70,12 +74,27 @@ class CashierJournalHttpTests {
                 assertEquals(action, operation);
                 assertEquals(actor, account);
                 assertEquals(station, target);
-                assertEquals("COD_CASHIER_READ", permission);
+                if (action == Action.CLOSE) assertTrue(Set.of("COD_CASHIER_READ","COD_CASHIER_CLOSE").contains(permission));
+                else assertEquals("COD_CASHIER_READ", permission);
                 if (revoked) throw new SecurityException();
             });
         }
     };
     private final RemittanceWorkflow workflow = new RemittanceWorkflow(mock(CourierAdmission.class), sessions, stations);
+
+    private final CashierClosingWorkflow closings = new CashierClosingWorkflow() {
+        public <T> T review(String token, UUID request, UUID stationId, RemittanceWorkflow.Work<T> work) {
+            return workflow.cashier(token, request, stationId, RemittanceAccess.Action.CLOSE, work);
+        }
+        public <T> T confirm(String token, UUID request, UUID stationId, UUID key, RemittanceWorkflow.Work<T> work) {
+            assertNotNull(key);
+            return workflow.cashier(token, request, stationId, RemittanceAccess.Action.CLOSE, work);
+        }
+        public <T> T receipt(String token, UUID request, UUID stationId, UUID key, RemittanceWorkflow.Work<T> work) {
+            assertNotNull(key);
+            return workflow.cashier(token, request, stationId, RemittanceAccess.Action.CASHIER_HISTORY, work);
+        }
+    };
 
     CashierJournalHttpTests() {
         when(reads.current(any(), eq(actor), eq(station))).thenAnswer(call -> {
@@ -92,7 +111,8 @@ class CashierJournalHttpTests {
     }
 
     private JsonNode read(MockHttpServletRequestBuilder call, int status) throws Exception {
-        var mvc = standaloneSetup(new CashierJournalHttp(requests, workflow, reads, env)).build();
+        var mvc = standaloneSetup(new CashierJournalHttp(requests, workflow, reads, env),
+                new CashierClosingHttp(requests, closings, closing, env)).build();
         var response = mvc.perform(call).andReturn().getResponse();
         assertEquals(status, response.getStatus());
         assertEquals("no-store", response.getHeader("Cache-Control"));
@@ -163,15 +183,78 @@ class CashierJournalHttpTests {
         read(call(path,filtered),503);
     }
 
+    @Test void reviewAndCloseMatchDeskAndLookupCannotWrite() throws Exception {
+        var binding = read(call(path,input),200).get("desk");
+        var body = "{\"desk\":" + binding + "}";
+        var seal = "a".repeat(64);
+        var key = UUID.randomUUID();
+        var closed = new Desk(station, new Reference(desk.shift().id(), 3), desk.assignment(), desk.start(), desk.end());
+        var command = "{\"desk\":" + binding + ",\"confirmed\":true,\"fingerprint\":\"" + seal + "\"}";
+        var countedAll = new Totals(1,0,1,30000,30000,0,29000,29000,1000,0);
+        when(closing.review(any(),eq(actor),eq(desk))).thenAnswer(c -> {
+            RemittanceAccess.Action.CLOSE.requireScope(holder, c.getArgument(0), actor, station);
+            return new CashierClosings.Review(desk, countedAll, seal);
+        });
+        when(closing.confirm(any(),eq(actor),eq(desk),eq(key),eq(seal))).thenReturn(closed);
+        when(closing.receipt(any(),eq(actor),eq(desk),eq(key),eq(seal))).thenReturn(closed);
+        String url = path.replace("journal","closing/");
+        expected = RemittanceStations.Action.CLOSE;
+        var review = read(call(url+"review",body),200);
+        assertEquals(Set.of("desk","totals","fingerprint"),review.propertyNames());
+        assertEquals(1000,review.get("totals").get("shortageVnd").intValue());
+        assertEquals(seal,review.get("fingerprint").asString());
+        var result = read(call(url+"confirm",command).header("Idempotency-Key",key),200);
+        assertEquals(binding.propertyNames(),result.propertyNames());
+        assertEquals(3,result.get("shift").get("version").intValue());
+        expected = RemittanceStations.Action.CASHIER_HISTORY;
+        assertEquals(result, read(call(url+"receipt",command).header("Idempotency-Key",key),200));
+        verify(closing).confirm(any(),eq(actor),eq(desk),eq(key),eq(seal));
+        verify(closing).receipt(any(),eq(actor),eq(desk),eq(key),eq(seal));
+        when(closing.receipt(any(),eq(actor),eq(desk),eq(key),eq(seal))).thenReturn(desk);
+        read(call(url+"receipt",command).header("Idempotency-Key",key),503);
+    }
+
+    @Test void denyAmbiguousClosePendingFundsAndLateRevocation() throws Exception {
+        var binding = read(call(path,input),200).get("desk");
+        var body = "{\"desk\":" + binding + "}";
+        var seal = "b".repeat(64);
+        var command = "{\"desk\":" + binding + ",\"confirmed\":true,\"fingerprint\":\"" + seal + "\"}";
+        String url = path.replace("journal","closing/");
+        var key = UUID.randomUUID();
+        read(call(url+"review",body).header("Idempotency-Key",key),400);
+        read(call(url+"review",body).queryParam("station","extra"),400);
+        read(call(url+"review",body).secure(false),403);
+        for (String value : List.of(command.replace("true","false"), command.replace(seal,"bad"),
+                command.replace("\"confirmed\"", "\"amount\":1,\"confirmed\""),
+                command.replace(desk.start().toString(), "yesterday")))
+            read(call(url+"confirm",value).header("Idempotency-Key",key),400);
+        verifyNoInteractions(closing);
+        expected = RemittanceStations.Action.CLOSE;
+        when(closing.review(any(),eq(actor),eq(desk))).thenAnswer(c -> {
+            RemittanceAccess.Action.CLOSE.requireScope(holder, c.getArgument(0), actor, station);
+            return new CashierClosings.Review(desk, totals, seal);
+        });
+        read(call(url+"review",body),503);
+        revoked = true;
+        read(call(url+"review",body),403);
+        revoked = false;
+        late = true;
+        when(closing.review(any(),eq(actor),eq(desk))).thenReturn(new CashierClosings.Review(desk,
+                new Totals(1,0,0,1,1,0,1,1,0,0), seal));
+        read(call(url+"review",body),403);
+    }
+
     @Test void journalRequiresSeparateTestOptIn() {
         for (String profile : List.of("test","production","prod","migration","demo")) {
             try (var context = new AnnotationConfigApplicationContext()) {
                 context.getEnvironment().setActiveProfiles("identity","postgres","customer","test",profile);
                 if (!profile.equals("test")) context.getEnvironment().getPropertySources().addFirst(
-                        new org.springframework.core.env.MapPropertySource("test", Map.of("shipping.pilot.cashier-journal-enabled","true")));
-                context.register(CashierJournalHttp.class);
+                        new org.springframework.core.env.MapPropertySource("test", Map.of("shipping.pilot.cashier-journal-enabled","true",
+                                "shipping.pilot.cashier-closing-enabled","true")));
+                context.register(CashierJournalHttp.class, CashierClosingHttp.class);
                 context.refresh();
                 assertTrue(context.getBeansOfType(CashierJournalHttp.class).isEmpty());
+                assertTrue(context.getBeansOfType(CashierClosingHttp.class).isEmpty());
             }
         }
         env.setProperty("identity.finance-charges.environment","LOCAL");

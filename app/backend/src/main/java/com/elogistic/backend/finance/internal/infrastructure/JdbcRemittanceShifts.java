@@ -127,6 +127,10 @@ final class JdbcRemittanceShifts {
             if (action == Action.CLOSE || (action == Action.CASHIER_HISTORY && request == null))
                 JdbcRemittanceRequests.requireCommittedJournal(tx.requireCurrent(), shift.id());
             if (request != null) requirePendingOrSameKey(request, operationKey);
+            if (request != null && authority != null) {
+                authority.requireDistinctSubmitter(tx.requireCurrent(), station, actor, request.courierId());
+                tx.requireCurrent();
+            }
             action.requireScope(tx.requireCurrent(), access, actor, station);
             tx.requireCurrent();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

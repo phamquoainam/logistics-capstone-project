@@ -3,8 +3,9 @@ import InternalShell from '../internal/InternalShell';
 import { CustomerApiError } from './client';
 import CashierJournal, { initial } from './CashierJournal';
 import CashierOpening, { type Opening } from './CashierOpening';
-import { matchesPage, usableScope, withinDesk, scopeKey, type CashierScope, type JournalPage, type JournalQuery, type JournalRequest, type ShiftDesk } from './cashier-journal-data';
+import { deskKey, type JournalTotals, matchesPage, usableScope, withinDesk, scopeKey, type CashierScope, type JournalPage, type JournalQuery, type JournalRequest, type ShiftDesk } from './cashier-journal-data';
 import { countBody, countPreview, countReadback } from './cashier-count-http';
+import type { Closing } from './CashierClosing';
 import type { CountOrder } from './cashier-count-data';
 import { cashierSession } from './staff-client';
 import type { JournalTarget } from './cashier-target';
@@ -13,8 +14,9 @@ type Session = ReturnType<typeof cashierSession>;
 type Login = { email: string; password: string };
 type PendingCount = { order: CountOrder; shift: ShiftDesk; requestedAt: string };
 type PendingOpening = { scope: CashierScope; key: string };
-type Admission = { scope: CashierScope; expires: number } & (
-  { first: JournalPage } | { first: null; opening: PendingOpening }
+type PendingClosing = { key: string; scope: CashierScope; body: { desk: ReturnType<typeof binding>; fingerprint: string; confirmed: boolean } };
+type Admission = { scope: CashierScope; expires: number; closeKey?: string } & (
+  { first: JournalPage } | { first: null; opening: PendingOpening } | { first: null; closed: true }
 );
 type Status = 'loading' | 'guest' | 'denied' | 'unavailable' | 'expired' | 'logoutUnknown';
 
@@ -24,10 +26,25 @@ function exact(value: unknown, keys: string): value is Record<string, unknown> {
     && Object.keys(value).length === fields.length && fields.every(k => Object.hasOwn(value, k));
 }
 
+const totalKeys = 'collections pending discrepancies dueVnd declaredVnd pendingVnd countedVnd acceptedVnd shortageVnd excessVnd';
+
+function sameDesk(value: unknown, expected: ShiftDesk) {
+  return exact(value, 'shift assignment start end') && exact(value.shift, 'id version')
+    && exact(value.assignment, 'id version')
+    && deskKey({ ...value, stationId: expected.stationId } as ShiftDesk) === deskKey(expected);
+}
+
+function closingDesk(scope: CashierScope, value: unknown) {
+  const version = scope.desk.shift.version + 1;
+  const desk = { ...scope.desk, shift: { ...scope.desk.shift, version } };
+  if (!Number.isSafeInteger(version) || !sameDesk(value, desk)) throw new CustomerApiError('RESPONSE_INVALID');
+  return desk;
+}
+
 function page(value: unknown, stationId: string): JournalPage {
   if (!exact(value, 'desk totals requests nextAfter') || !exact(value.desk, 'shift assignment start end')
       || !exact(value.desk.shift, 'id version') || !exact(value.desk.assignment, 'id version')
-      || !exact(value.totals, 'collections pending discrepancies dueVnd declaredVnd pendingVnd countedVnd acceptedVnd shortageVnd excessVnd')
+      || !exact(value.totals, totalKeys)
       || !Array.isArray(value.requests) || !value.requests.every(row =>
         exact(row, 'requestId recordedAt courierId collections dueVnd declaredVnd count')
         && (row.count === null || exact(row.count, 'receiptId recordedAt countedVnd acceptedVnd outstandingVnd excessVnd discrepancies'))))
@@ -53,8 +70,15 @@ function verifyOpening({ scope, key }: PendingOpening, value: unknown) {
 }
 
 async function open(session: Session, target: JournalTarget, credentials?: Login, unresolved?: PendingCount | null,
-    opening?: PendingOpening | null): Promise<Admission> {
+    opening?: PendingOpening | null, closing?: PendingClosing | null): Promise<Admission> {
   const auth = await session.start(credentials);
+  if (closing) {
+    if (auth.accountId !== closing.scope.cashierId || target.stationId !== closing.scope.desk.stationId)
+      throw new CustomerApiError('AUTHORITY_REQUIRED', 403);
+    const desk = closingDesk(closing.scope, await session.closingReceipt(closing.key, closing.body));
+    return { first: null, closed: true, expires: auth.expires,
+      scope: { ...closing.scope, state: 'CLOSED', desk, sessionVersion: crypto.randomUUID() } };
+  }
   // After a visibility change resolve the original command before allowing a fresh sheet.
   if (unresolved) {
     const { order, shift, requestedAt } = unresolved;
@@ -90,7 +114,7 @@ async function open(session: Session, target: JournalTarget, credentials?: Login
     canCount: false, environment: 'TEST', sessionVersion: crypto.randomUUID() };
   const expires = Math.min(auth.expires, Date.parse(first.desk.end));
   if (!matchesPage(scope, first, initial) || !(Date.now() < expires)) throw new CustomerApiError('RESPONSE_INVALID');
-  return { scope, first, expires };
+  return { scope, first, expires, closeKey: import.meta.env.VITE_CASHIER_CLOSING === 'TEST' ? crypto.randomUUID() : undefined };
 }
 
 function reason(error: unknown) {
@@ -114,6 +138,7 @@ export default function CashierDeskPage({ target, loginForm }: {
   const hidden = useRef(0);
   const pending = useRef<PendingCount | null>(null);
   const opening = useRef<PendingOpening | null>(null);
+  const closing = useRef<PendingClosing | null>(null);
   const boot = useRef<Promise<Admission> | null>(null);
 
   useEffect(() => {
@@ -155,7 +180,7 @@ export default function CashierDeskPage({ target, loginForm }: {
     const visibleAt = hidden.current;
     if (!credentials) setState('loading');
     try {
-      const result = await open(session, target, credentials, pending.current, opening.current);
+      const result = await open(session, target, credentials, pending.current, opening.current, closing.current);
       if (id === generation.current && opening.current?.scope.cashierId === result.scope.cashierId)
         opening.current = null;
       if (id === generation.current && pending.current?.order.desk.cashierId === result.scope.cashierId)
@@ -207,6 +232,54 @@ export default function CashierDeskPage({ target, loginForm }: {
       open: () => submit(false), recover: () => submit(true), refresh: async () => { if (active()) await start(); } };
   }
 
+  function closingSource(current: Admission): Closing | undefined {
+    if (import.meta.env.VITE_CASHIER_CLOSING !== 'TEST' || current.scope.state !== 'OPEN') return;
+    const { scope } = current;
+    const originalKey = current.closeKey;
+    if (!originalKey) return;
+    const id = generation.current, visibleAt = hidden.current;
+    const active = () => id === generation.current && visibleAt === hidden.current
+      && !document.hidden && Date.now() < current.expires;
+    async function send(kind: 'confirm' | 'receipt', attempt: PendingClosing) {
+      if (!active() || closing.current !== attempt || attempt.key !== originalKey) return 'expired' as const;
+      try {
+        const read = kind === 'confirm' ? session.confirmClosing : session.closingReceipt;
+        const desk = closingDesk(scope, await read(attempt.key, attempt.body));
+        if (!active()) return 'expired' as const;
+        return { originalKey: attempt.key, cashierId: scope.cashierId, desk };
+      } catch (error) {
+        return reason(error) === 'denied' ? 'denied' as const : 'unknown' as const;
+      }
+    }
+    return {
+      mode: 'ready', scope, originalKey,
+      review: async () => {
+        if (!active() || pending.current || opening.current || closing.current) return 'expired';
+        const desk = binding(scope.desk);
+        try {
+          const result = await session.reviewClosing({ desk });
+          if (!active()) return 'expired';
+          if (!exact(result, 'desk totals fingerprint') || !sameDesk(result.desk, scope.desk)
+              || !exact(result.totals, totalKeys) || result.totals.pending !== 0 || result.totals.pendingVnd !== 0
+              || typeof result.fingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(result.fingerprint))
+            return 'unavailable';
+          const body = { desk, confirmed: true, fingerprint: result.fingerprint };
+          return { scope, originalKey, totals: result.totals as JournalTotals, pending: [],
+            close: async () => {
+              if (!active() || pending.current || opening.current || closing.current) return 'expired' as const;
+              closing.current = { key: originalKey, body, scope };
+              return send('confirm', closing.current);
+            } };
+        } catch (error) {
+          return reason(error) === 'denied' ? 'denied' : 'unavailable';
+        }
+      },
+      recover: () => closing.current ? send('receipt', closing.current) : Promise.resolve('unknown' as const),
+      refresh: () => start(),
+      receiptOnly: true,
+    };
+  }
+
   function countSource(current: Admission) {
     if (import.meta.env.VITE_CASHIER_COUNT !== 'TEST') return undefined;
     const scope = current.scope, desk = scope.desk;
@@ -254,7 +327,7 @@ export default function CashierDeskPage({ target, loginForm }: {
   async function logout() {
     generation.current++;
     setState('loading');
-    try { await session.logout(); pending.current = null; opening.current = null; setState('guest'); }
+    try { await session.logout(); pending.current = null; opening.current = null; closing.current = null; setState('guest'); }
     catch { setState('logoutUnknown'); }
   }
 
@@ -262,10 +335,15 @@ export default function CashierDeskPage({ target, loginForm }: {
   return <InternalShell portal="finance" contextLabel="FINANCE" name="Thu ngân" path="/finance/cashier"
     environment={admission?.scope.environment} authenticated={!!admission} logoutLabel="Đăng xuất Finance"
     logout={canLogout ? () => void logout() : undefined}>
-    {admission?.first === null ? <CashierOpening key={scopeKey(admission.scope)} scope={admission.scope}
+    {admission && 'closed' in admission ? <section className="cc-desk" aria-label="Biên nhận đóng ca">
+      <header><div><p className="cc-context">{target.stationName} · Thu ngân</p><h1>Đã đóng ca</h1></div></header>
+      <p>Mã ca <strong>{admission.scope.desk.shift.id}</strong> · Phiên bản {admission.scope.desk.shift.version}</p>
+      <button className="ap-secondary" onClick={() => { closing.current = null; void start(); }}>Kiểm tra ca hiện tại</button>
+    </section>
+      : admission?.first === null ? <CashierOpening key={scopeKey(admission.scope)} scope={admission.scope}
       command={openingSource(admission.opening, admission.expires)} />
       : admission ? <CashierJournal key={scopeKey(admission.scope)} scope={admission.scope}
-      source={{ readOnly: true, list, first: admission.first, reviewCount: countSource(admission) }} />
+      source={{ readOnly: true, list, first: admission.first, reviewCount: countSource(admission), reviewClosing: closingSource(admission) }} />
       : state === 'loading' ? <p role="status">Đang xác minh ca thu ngân…</p>
       : state === 'guest' ? loginForm((email, password) => start({ email, password }))
       : <section className="staff-auth-card">

@@ -18,6 +18,7 @@ type Review = Binding & Readonly<{
 export type Closing = Binding & Readonly<{
   recover: () => Promise<Result>;
   refresh: () => Promise<void>;
+  receiptOnly?: boolean;
 }> & ({ mode: 'recover' } | { mode: 'ready'; review: () => Promise<Review | Block | 'unavailable'> });
 
 export function admitted(scope: CashierScope, command?: Closing) {
@@ -113,7 +114,7 @@ export default function CashierClosing({ command, totals, back, children }: Prop
     {review && children}
     <div className="cc-journal">
       {done ? phase === 'offline' ? <p role="alert">Đã đóng ca nhưng chưa tải được lịch sử.</p>
-        : <p role="status">Đã đóng ca. Xem lịch sử để kiểm tra biên nhận.</p>
+        : <p role="status">{command.receiptOnly ? 'Đã đóng ca.' : 'Đã đóng ca. Xem lịch sử để kiểm tra biên nhận.'}</p>
         : lookup ? <p role="alert">Chưa rõ kết quả đóng ca. Hãy tra cứu lệnh đã gửi.</p>
         : !review ? <p role="alert">Chưa xác minh được toàn bộ sổ ca. Quay lại để tải số liệu mới.</p>
         : <>
@@ -128,7 +129,7 @@ export default function CashierClosing({ command, totals, back, children }: Prop
       <div className="cc-controls">
         {!done && !lookup && <button className="ap-secondary" type="button" disabled={busy} onClick={back}>Quay lại sổ ca</button>}
         {(review || lookup || done) && <button className="ap-primary" type="button" disabled={busy} onClick={() => void submit()}>
-          {busy ? 'Đang kiểm tra…' : done ? 'Xem lịch sử ca' : lookup ? 'Tra cứu đóng ca' : 'Xác nhận đóng ca'}
+          {busy ? 'Đang kiểm tra…' : done ? (command.receiptOnly ? 'Xem biên nhận đóng ca' : 'Xem lịch sử ca') : lookup ? 'Tra cứu đóng ca' : 'Xác nhận đóng ca'}
         </button>}
       </div>
     </div>
