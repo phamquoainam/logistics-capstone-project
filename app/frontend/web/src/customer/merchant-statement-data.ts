@@ -66,3 +66,18 @@ export function statementDetail(value: unknown, organization: string, settlement
   return { summary: header, shipments: items(value.shipments, header.grossVnd),
     deductions: items(value.deductions, header.deductionsVnd) };
 }
+
+export async function statementOnDate(
+  read: (selector: { businessDate: string } | { settlementId: string }) => Promise<unknown>,
+  organization: string, businessDate: string,
+): Promise<StatementDetail | null> {
+  if (!day(businessDate) || !financeUuid(organization)) throw new CustomerApiError('VALIDATION_FAILED');
+  const [row] = statementList(await read({ businessDate }), organization, businessDate);
+  if (!row) return null;
+  const detail = statementDetail(await read({ settlementId: row.settlement }), organization, row.settlement);
+  const current = detail.summary;
+  // Payment can advance between the two reads. The closed period and its amounts cannot.
+  if (current.businessDate !== businessDate || current.grossVnd !== row.grossVnd
+      || current.deductionsVnd !== row.deductionsVnd || current.netVnd !== row.netVnd) malformed();
+  return detail;
+}

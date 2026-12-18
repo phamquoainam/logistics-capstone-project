@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { statementDetail, statementList } from '../src/customer/merchant-statement-data';
+import { statementDetail, statementList, statementOnDate } from '../src/customer/merchant-statement-data';
+import { parseBusinessContexts, businessPermissions } from '../src/customer/business-data';
+import { createCustomerClient } from '../src/customer/client';
 
 const organization = '10000000-0000-4000-8000-000000000001';
 const settlement = '10000000-0000-4000-8000-000000000002';
@@ -48,4 +50,71 @@ test('refuses missing, duplicated, inconsistent or private lines', () => {
     { ...detail, shipments: [{ ...shipment, amountVnd: '52999' }] }, { ...detail, originalKey: settlement }]) {
     expect(() => statementDetail(bad, organization, settlement)).toThrow('RESPONSE_INVALID');
   }
+});
+
+test('binds both reads to the selected date and immutable totals while allowing payment to progress', async () => {
+  const calls: unknown[] = [];
+  const load = (result: unknown) => statementOnDate(async selector => {
+    calls.push(selector);
+    return 'businessDate' in selector ? [header] : result;
+  }, organization, businessDate);
+  expect((await load({ ...detail, summary: { ...header, payment: 'PAID' } }))?.summary.payment).toBe('PAID');
+  expect(calls).toEqual([{ businessDate }, { settlementId: settlement }]);
+  await expect(load({ ...detail, summary: { ...header, businessDate: '2026-12-17' } })).rejects.toThrow('RESPONSE_INVALID');
+  await expect(load({ ...detail, summary: { ...header, grossVnd: '54000', netVnd: '51000' },
+    shipments: [{ ...shipment, amountVnd: '54000' }] })).rejects.toThrow('RESPONSE_INVALID');
+  calls.length = 0;
+  const empty = async (selector: unknown) => { calls.push(selector); return []; };
+  await expect(statementOnDate(empty, organization, '2026-02-29')).rejects.toThrow('VALIDATION_FAILED');
+  expect(await statementOnDate(empty, organization, businessDate)).toBeNull();
+  expect(calls).toEqual([{ businessDate }]);
+});
+
+const business = (permissions: string[]) => parseBusinessContexts({ schemaVersion: 'BUSINESS_CONTEXTS_V1',
+  items: [{ organizationId: organization, displayName: 'Test', membershipId: shipment.reference,
+    authorityVersion: 1, role: 'OWNER', permissions: ['dashboard.read', ...permissions] }] })[0];
+
+test('statement navigation never derives from owner, shipment rights or team templates', () => {
+  expect(business(['dashboard.finance.read', 'shipment.finance.read']).statementRead).toBeUndefined();
+  const context = business(['cod.statement.read']);
+  expect(context.statementRead).toBe(true);
+  expect(context.permissions).toEqual(['dashboard.read']);
+  expect(businessPermissions).not.toContain('cod.statement.read');
+  expect(() => business(['cod.statement.read', 'cod.statement.read'])).toThrow();
+  expect(() => business(['cod.statement.write'])).toThrow();
+});
+
+test('uses same-origin authenticated POST, refuses cacheable data and never retries a denial', async () => {
+  const now = Date.now(), calls: { path: string; init: RequestInit }[] = [];
+  let status = 200, policy = 'no-store';
+  const client = createCustomerClient({ lock: work => work(), now: () => now, fetch: async (input, init = {}) => {
+    const path = String(input);
+    if (path.endsWith('/csrf')) return Response.json({ challenge: 'synthetic-csrf' });
+    if (path.endsWith('/refresh')) return Response.json({ accountId: organization, accessToken: 'synthetic-test', expiresAt: new Date(now + 900000).toISOString() });
+    if (path.endsWith('/me')) return Response.json({ accountId: organization, displayName: 'Test', verifiedEmail: 'test@example.invalid', securityVersion: 1 });
+    calls.push({ path, init });
+    return Response.json(status === 200 ? path.endsWith('/list') ? [header] : detail : { code: 'RESOURCE_NOT_FOUND' },
+      { status, headers: { 'Cache-Control': policy } });
+  } });
+  try {
+    await client.initialize();
+    const context = business(['cod.statement.read']);
+    await expect(client.readStatement(business(['shipment.finance.read']), { businessDate })).rejects.toThrow('RESOURCE_NOT_FOUND');
+    expect(calls).toHaveLength(0);
+    const load = () => statementOnDate(selector => client.readStatement(context, selector), organization, businessDate);
+    expect(await load()).toEqual(detail);
+    expect(calls.map(c => c.path)).toEqual(['list', 'detail'].map(suffix =>
+      '/api/v1/customer/organizations/' + organization + '/cod-statements/' + suffix));
+    expect(calls.map(c => JSON.parse(String(c.init.body)))).toEqual([{ businessDate }, { settlementId: settlement }]);
+    for (const { init } of calls) {
+      expect(init).toMatchObject({ method: 'POST', cache: 'no-store', mode: 'same-origin', redirect: 'error',
+        headers: { 'X-CSRF-Token': 'synthetic-csrf', Authorization: 'Bearer synthetic-test' } });
+      expect(new Headers(init.headers).has('Idempotency-Key')).toBe(false);
+    }
+    policy = 'private';
+    await expect(load()).rejects.toThrow('RESPONSE_INVALID');
+    status = 404;
+    await expect(load()).rejects.toThrow('RESOURCE_NOT_FOUND');
+    expect(calls).toHaveLength(4);
+  } finally { client.dispose(); }
 });

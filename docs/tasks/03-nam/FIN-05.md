@@ -152,6 +152,14 @@ mặc định tắt, cần profile `customer`, rollout `SANDBOX`, môi trường
 và provider `MerchantStatementReads` trong cùng giao dịch. Dùng guard Customer
 hiện có, HTTPS, Origin, CSRF và phiên hiện hành. Không query, không lưu cache.
 
+Customer Business → Bản kê COD tại `/merchant/{organizationId}/statements`.
+Menu chỉ hiện trên HTTPS khi bản dựng bật `VITE_MERCHANT_STATEMENTS=TEST`
+và ngữ cảnh doanh nghiệp trả quyền riêng. Đây là tín hiệu điều hướng, không
+đưa vào danh sách cấp quyền Team. Mỗi lần đọc vẫn kiểm quyền trên máy chủ.
+Chọn ngày Việt Nam để tra kỳ rồi đối chiếu chi tiết. Thay ngày phải xóa
+kết quả cũ. Kỳ và tổng tiền phải khớp giữa hai lần đọc, trạng thái chi
+có thể tiến triển. Không hiển thị số ròng như xác nhận đã nhận tiền.
+
 - `/list` nhận `{"businessDate":"2026-12-01"}`. Trả danh sách tóm tắt của ngày
   đã chọn, tối đa một kỳ theo DEC-19. Chỉ trả danh sách rỗng khi đã xác minh
   không có bảng kê. Mỗi dòng có `organization`, `settlement`, `businessDate`,
