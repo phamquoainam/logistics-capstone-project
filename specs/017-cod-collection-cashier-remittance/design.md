@@ -468,6 +468,12 @@ Trong [provider đóng ca](../../app/backend/src/main/java/com/elogistic/backend
 của ca, so toàn bộ khoản với bản đã xem và xác minh lại chứng từ V91 cùng
 bằng chứng giao hàng của Orders qua `RemittanceDeliveryEvidence`. Kiểm từng
 khoản theo Courier, phiên bản phân công giao, số phải nộp và chính sách.
+Với mỗi khoản chờ, [CashierShiftSummary.pendingItem](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CashierShiftSummary.java)
+đối chiếu hai khai báo theo trạm, ca và phiên bản phân công, đề nghị, khoản thu
+và đúng hai chủ thể. Hai bên không khớp hoặc cùng chưa rõ thì giữ `UNKNOWN`.
+Cả ba kết quả đều giữ nguyên nghĩa vụ và cần đối chiếu. Phép so sánh này chỉ
+xử lý dữ liệu đã xác thực. Nguồn lưu và kiểm tra từng xác nhận vẫn còn thiếu.
+Web tiếp tục chặn đóng ca có khoản chờ cho đến khi có nguồn hợp lệ.
 Chứng cứ người giữ khoản chờ phải được kiểm lại độc lập. Thiếu nguồn hoặc
 thu hồi quyền trước commit thì hủy giao dịch. Sau commit, `recover` chỉ tra
 đúng biên nhận và nội dung gốc theo quyền lịch sử hiện hành.

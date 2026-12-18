@@ -3,6 +3,7 @@ package com.elogistic.backend.finance.internal.domain;
 import com.elogistic.backend.finance.api.CourierCodCollections.Reference;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Outstanding;
 import com.elogistic.backend.finance.internal.domain.CashierCountReview.Scope;
+import java.time.Instant;
 import java.util.*;
 
 /**
@@ -20,6 +21,32 @@ public final class CashierShiftSummary {
 
     public record Pending(Holder holder) implements Evidence {
         public Pending { Objects.requireNonNull(holder); }
+    }
+
+    /** An independently authenticated statement from the current journal, never a client-supplied actor. */
+    public record HolderStatement(Scope scope, UUID collectionId, UUID actorId, Holder holder) {
+        public HolderStatement {
+            Objects.requireNonNull(scope);
+            Objects.requireNonNull(collectionId);
+            Objects.requireNonNull(actorId);
+            Objects.requireNonNull(holder);
+        }
+        private boolean matches(Outstanding row, UUID actor) {
+            return scope.equals(row.scope()) && collectionId.equals(row.receipt().collectionId())
+                    && actorId.equals(actor);
+        }
+        @Override public String toString() { return "HolderStatement[redacted]"; }
+    }
+
+    /** Compare only after checking the locked line is still pending and both sources are current. */
+    public static Item pendingItem(CashierShift shift, Instant now, Outstanding row,
+                                   HolderStatement courier, HolderStatement cashier) {
+        if (shift == null || row == null || courier == null || cashier == null
+                || !courier.matches(row, row.scope().courierId()) || !cashier.matches(row, shift.cashierId()))
+            throw invalid();
+        shift.requireCount(row.scope(), cashier.actorId(), now);
+        var holder = courier.holder() == cashier.holder() ? courier.holder() : Holder.UNKNOWN;
+        return new Item(row.scope(), row.receipt().collectionId(), new Pending(holder));
     }
 
     /** Already posted values from an original count receipt. Never infer acceptance from the count. */

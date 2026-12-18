@@ -6,6 +6,7 @@ import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Counted
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Holder;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Item;
 import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.Pending;
+import com.elogistic.backend.finance.internal.domain.CashierShiftSummary.HolderStatement;
 import java.util.Optional;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Balance;
 import com.elogistic.backend.finance.internal.domain.CourierRemittanceReview.Declaration;
@@ -30,6 +31,46 @@ class CashierCountReviewTests {
     private final Recorded a = receipt(randomUUID(), ref()), b = receipt(randomUUID(), ref());
     private final Outstanding first = new Outstanding(scope, a, 25000, 100000), second = new Outstanding(scope, b, 0, 125000);
     private final Observed x = observed(a.collectionId(), 100000), y = observed(b.collectionId(), 125000);
+
+    @Test void dualStatementsResolveEachPendingCollectionWithoutAcceptingMoney() {
+        for (var fromCourier : Holder.values()) {
+            for (var fromCashier : Holder.values()) {
+                var item = CashierShiftSummary.pendingItem(active, Instant.EPOCH, first,
+                        new HolderStatement(scope, a.collectionId(), courier, fromCourier),
+                        new HolderStatement(scope, a.collectionId(), cashier, fromCashier));
+                assertEquals(new Pending(fromCourier == fromCashier ? fromCourier : Holder.UNKNOWN), item.evidence());
+                var summary = CashierShiftSummary.prepare(active, List.of(first), List.of(item));
+                assertTrue(summary.lines().getFirst().needsReview());
+                assertEquals(100000, summary.outstandingVnd());
+                assertEquals(0, summary.acceptedVnd());
+                assertEquals(0, summary.confirmedCountedVnd());
+            }
+        }
+    }
+
+    @Test void missingOrSubstitutedStatementsCannotBecomeAnUnknownFinding() {
+        var id = a.collectionId();
+        var c = new HolderStatement(scope, id, courier, Holder.UNKNOWN);
+        var k = new HolderStatement(scope, id, cashier, Holder.UNKNOWN);
+        assertFalse(c.toString().contains(courier.toString()));
+        reject(() -> CashierShiftSummary.pendingItem(active, Instant.EPOCH, first, c, null));
+        reject(() -> CashierShiftSummary.pendingItem(active, Instant.EPOCH, first, null, k));
+        reject(() -> CashierShiftSummary.pendingItem(active, active.end(), first, c, k));
+        reject(() -> CashierShiftSummary.pendingItem(active, Instant.EPOCH, first, k, c));
+        reject(() -> CashierShiftSummary.pendingItem(active, Instant.EPOCH, first, c, c));
+        reject(() -> CashierShiftSummary.pendingItem(active, Instant.EPOCH, first, k, k));
+        reject(() -> CashierShiftSummary.pendingItem(active, Instant.EPOCH, second, c, k));
+        for (var different : List.of(new Scope(ref(), shift, assignmentRef, station, courier),
+                new Scope(request, shift, ref(), station, courier),
+                new Scope(request, shift, assignmentRef, randomUUID(), courier),
+                new Scope(request, shift, assignmentRef, station, randomUUID()),
+                new Scope(request, new Reference(shift.id(), shift.version() + 1), assignmentRef, station, courier))) {
+            reject(() -> CashierShiftSummary.pendingItem(active, Instant.EPOCH, first, c,
+                    new HolderStatement(different, id, cashier, Holder.UNKNOWN)));
+            reject(() -> CashierShiftSummary.pendingItem(active, Instant.EPOCH, first,
+                    new HolderStatement(different, id, courier, Holder.UNKNOWN), k));
+        }
+    }
 
     @Test void reversedCountsStillMatchTheExactOutstandingReceipts() {
         var result = compare(active, Instant.EPOCH, scope, cashier, List.of(first, second), List.of(y, x));
