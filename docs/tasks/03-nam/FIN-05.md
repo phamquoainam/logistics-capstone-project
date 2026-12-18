@@ -127,7 +127,21 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 [DEC-19](../../../specs/019-cod-reconciliation-merchant-settlement/spec.md#dec19-settlement)
 áp dụng cho kỳ đã chốt của FIN-04. Phép tính trong Finance chỉ nhận tập khoản khớp
 đã kiểm đủ theo kỳ và nguồn khấu trừ đã xác minh. Thiếu nguồn phải chặn.
-Chưa nối HTTP, giao diện, PostgreSQL hoặc chi tiền trong increment tính toán.
+Phần tính toán độc lập với giao diện và nguồn tiền. Phạm vi từng kết nối được ghi dưới đây.
+
+**19/12 · lập quyết toán trong TEST**. [V97.3](../../../app/backend/src/test/resources/cod-settlement-migration/V97_3__cod_settlement.sql)
+chỉ có trong test resources, sau V97.2 của FIN-04. Dùng đủ nguồn V91, V96 và V97
+trong bản ghép cô lập. Kiểm tra bằng `CodSettlementPostgresCases.verify` với
+PostgreSQL 18. Không kích hoạt trên target chung.
+
+`JdbcSettlementPeriod.prepare` dùng phiên đã được Identity kiểm theo tổ chức,
+quyền lập và khóa lệnh gốc. Giữ khóa của tổ chức trước khi tra biên nhận.
+Phát lại phải khớp người lập, kỳ, ngày và dấu xác minh. Nếu chưa có biên nhận,
+đọc lại kỳ, kiểm soát, phân bổ và khấu trừ có thẩm quyền trong cùng giao dịch.
+Thiếu nguồn thì chặn. Bảng `cod_settlement_item` giữ cả dòng bị loại để kiểm
+tra được quyết định trước đây. Chỉ dòng `included=true` được phân bổ vào số
+phải trả. `PREPARED` chỉ ghi đã lập. Duyệt, chi, kết quả mô phỏng, bản kê thật
+và kiểm chứng trên kỳ có giao dịch còn thiếu. Chưa mở HTTP ghi.
 
 | Hợp đồng nhóm C, POST JSON mặc định tắt | Đầu vào và kết quả giới hạn |
 |---|---|

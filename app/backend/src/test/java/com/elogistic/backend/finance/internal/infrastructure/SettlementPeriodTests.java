@@ -111,6 +111,66 @@ public class SettlementPeriodTests {
 
     private Preview preview() { return tx.execute(s -> reader.preview(proof,org,date)); }
 
+    // Query contract only. PostgreSQL guards and actual privileges run in CodSettlementPostgresCases.
+    private void settlementTables() {
+        db.execute("""
+            create table finance.cod_settlement(settlement_id uuid primary key, period_id uuid, organization_id uuid,
+                merchant_control_id uuid, policy_version text, currency text, environment text, source_digest binary(32),
+                item_count int, deduction_count int, gross_vnd bigint, deductions_vnd bigint, xmin bigint default 1);
+            create table finance.cod_settlement_item(settlement_id uuid,period_id uuid,obligation_id uuid,
+                shipment_id uuid,control_id uuid,amount_vnd bigint,included boolean);
+            create table finance.cod_settlement_deduction(settlement_id uuid,charge_id uuid,evidence_id uuid unique,
+                evidence_version bigint,charge_vnd bigint,paid_vnd bigint,deducted_vnd bigint,approved_vnd bigint);
+            create table finance.cod_settlement_event(id uuid primary key,settlement_id uuid,revision bigint,kind text,
+                actor_id uuid,assignment_id uuid,assignment_version bigint,original_key uuid,content_digest binary(32),
+                audit_id uuid,xmin bigint default 1, unique(actor_id,original_key));
+            """);
+    }
+
+    @Test void prepareStoresOnlyEligibleItemsAndReturnsTheOriginalAfterResponseLoss() {
+        settlementTables();
+        control(second,2,true);
+        ledger = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
+                new Deduction(org,randomUUID(),randomUUID(),1,15,50,20,5,Control.CLEAR,Allocation.UNALLOCATED))));
+        var request=review(preview());
+        var writer=new Proof(new Operation(org,Action.PREPARE,request.key()));
+        var receipt=tx.execute(s -> reader.prepare(writer,request));
+        assertEquals(85,receipt.netVnd());
+        assertEquals(first,db.queryForObject("select obligation_id from finance.cod_settlement_item where included",UUID.class));
+        assertEquals(second,db.queryForObject("select obligation_id from finance.cod_settlement_item where not included",UUID.class));
+        assertEquals(15,db.queryForObject("select approved_vnd from finance.cod_settlement_deduction",Long.class));
+        int before=reads;
+        control(null,2,true);
+        assertEquals(receipt,tx.execute(s -> reader.prepare(writer,request)));
+        assertEquals(before,reads);
+        assertEquals(1,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
+        var changed=new JdbcSettlementPeriod.Reviewed(org,period,date,"a".repeat(64),request.key());
+        assertEquals("SETTLEMENT_KEY_CONFLICT",assertThrows(IllegalStateException.class,
+                () -> tx.execute(s -> reader.prepare(writer,changed))).getMessage());
+        assertThrows(SecurityException.class,() -> tx.execute(s -> reader.prepare(proof,request)));
+    }
+
+    @Test void preparationRollsBackWhenTheReceiptFailsOrAuthorityIsLost() {
+        settlementTables();
+        var request=review(preview());
+        var writer=new Proof(new Operation(org,Action.PREPARE,request.key()));
+        db.execute("alter table finance.cod_settlement_event add constraint reject_receipt check (revision > 1)");
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> tx.execute(s -> reader.prepare(writer,request)));
+        db.execute("alter table finance.cod_settlement_event drop constraint reject_receipt");
+        var late=new CodSettlementAccess() {
+            public Assignment requireCurrent(Object resource,Operation op) {
+                if (db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class)>0)
+                    throw new SecurityException();
+                return writer.requireCurrent(resource,op);
+            }
+            public void requireDistinct(Object resource,Operation op,UUID approver) { fail(); }
+        };
+        assertThrows(SecurityException.class,() -> tx.execute(s -> reader.prepare(late,request)));
+        for (String suffix:List.of("","_event","_item","_deduction"))
+            assertEquals(0,db.queryForObject("select count(*) from finance.cod_settlement"+suffix,Integer.class));
+    }
+
     @Test void readsOnlyMatchedLinesAndAppliesCurrentItemAndMerchantControls() {
         var initial = preview();
         assertEquals(150,initial.netVnd());

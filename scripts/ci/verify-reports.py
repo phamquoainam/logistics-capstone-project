@@ -934,6 +934,8 @@ REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
     'preparationRechecksPeriodHoldAllocationAndSameNetEvidenceSubstitution',
     'rejectsOutdatedMerchantAndObligationControlRevisionsEvenWhenNetIsUnchanged',
     'negativeNetStopsPreparationAndZeroNetHasNoPayout',
+    'prepareStoresOnlyEligibleItemsAndReturnsTheOriginalAfterResponseLoss',
+    'preparationRollsBackWhenTheReceiptFailsOrAuthorityIsLost',
 ]
 REQUIRED[BASE + 'finance.internal.domain.SettlementCalculationTests'] = [
     'netsOnlyOutstandingApprovedAmountsAndKeepsTheInputsImmutable',

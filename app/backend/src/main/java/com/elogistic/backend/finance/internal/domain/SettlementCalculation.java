@@ -82,6 +82,7 @@ public final class SettlementCalculation {
 
     public static final class Preview {
         private final Period period;
+        private final List<Matched> reviewedItems;
         private final List<Matched> items;
         private final List<Deduction> deductions;
         private final long grossVnd;
@@ -90,7 +91,8 @@ public final class SettlementCalculation {
 
         private Preview(Period period, List<Matched> items, List<Deduction> deductions, long gross, long withheld) {
             this.period = period;
-            this.items = items.stream().filter(row -> row.current().state() == Control.CLEAR).toList();
+            this.reviewedItems = items.stream().sorted(Comparator.comparing(Matched::obligation)).toList();
+            this.items = reviewedItems.stream().filter(row -> row.current().state() == Control.CLEAR).toList();
             this.deductions = deductions;
             this.grossVnd = gross;
             this.deductionsVnd = withheld;
@@ -98,6 +100,8 @@ public final class SettlementCalculation {
         }
 
         public Period period() { return period; }
+        /** Internal audit input only. Excluded rows are not allocations or statement items. */
+        public List<Matched> reviewedItems() { return reviewedItems; }
         public String sourceDigest() { return sourceDigest; }
         public List<Matched> items() { return items; }
         public List<Deduction> deductions() { return deductions; }

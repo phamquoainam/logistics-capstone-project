@@ -16,7 +16,7 @@ import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** DEC-19 source checks inside the original Finance transaction. No writes or default bean. */
+/** DEC-19 preview and initial allocation inside the original Finance transaction. No default bean. */
 final class JdbcSettlementPeriod implements CodSettlementPreview {
     private final DataSource source;
     private final JdbcTemplate jdbc;
@@ -79,6 +79,109 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         return current;
     }
 
+    record Prepared(UUID settlement, UUID receipt, long netVnd) {
+        @Override public String toString() { return "SettlementPrepared[redacted]"; }
+    }
+
+    /** An original PREPARED receipt is immutable even if the period is now held. It cannot authorize payout. */
+    Prepared prepare(CodSettlementAccess access, Reviewed request) {
+        if (request==null || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw unavailable();
+        var connection=holder.getConnection();
+        var owner=Thread.currentThread();
+        var op=new Operation(request.organization(),Action.PREPARE,request.key());
+        requireBound(holder,connection,owner);
+        var actor=access.requireCurrent(holder,op);
+        if (actor==null || !op.equals(actor.operation())) throw new SecurityException();
+        requireBound(holder,connection,owner);
+        lockOrganization(op);
+        if (!actor.equals(access.requireCurrent(holder,op))) throw new SecurityException();
+        requireBound(holder,connection,owner);
+        var original=jdbc.query("""
+                SELECT e.id,e.kind,e.settlement_id,s.organization_id,s.period_id,p.business_date,e.content_digest,
+                       s.source_digest,s.gross_vnd,s.deductions_vnd,
+                       e.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid) AS committed
+                  FROM finance.cod_settlement_event e JOIN finance.cod_settlement s USING(settlement_id)
+                  JOIN finance.cod_reconciliation_period p ON p.id=s.period_id AND p.organization_id=s.organization_id
+                 WHERE e.actor_id=? AND e.original_key=? AND e.revision<4
+                """, rs -> {
+            if (!rs.next()) return null;
+            if (!"PREPARED".equals(rs.getString("kind"))
+                    || !request.organization().equals(rs.getObject("organization_id",UUID.class))
+                    || !request.period().equals(rs.getObject("period_id",UUID.class))
+                    || !request.day().equals(rs.getObject("business_date",LocalDate.class))
+                    || !request.digest().equals(HexFormat.of().formatHex(rs.getBytes("source_digest"))))
+                throw new IllegalStateException("SETTLEMENT_KEY_CONFLICT");
+            if (!rs.getBoolean("committed")
+                    || !Arrays.equals(rs.getBytes("source_digest"),rs.getBytes("content_digest"))) throw unavailable();
+            var receipt=new Prepared(rs.getObject("settlement_id",UUID.class),rs.getObject("id",UUID.class),
+                    Math.subtractExact(rs.getLong("gross_vnd"),rs.getLong("deductions_vnd")));
+            if (rs.next()) throw unavailable();
+            return receipt;
+        },actor.actorId(),op.key());
+        if (original!=null) {
+            if (!actor.equals(access.requireCurrent(holder,op))) throw new SecurityException();
+            requireBound(holder,connection,owner);
+            return original;
+        }
+        var value=requirePreparation(access,request);
+        if (!actor.equals(access.requireCurrent(holder,op))) throw new SecurityException();
+        requireBound(holder,connection,owner);
+        try {
+            var result=allocate(value,actor);
+            if (!actor.equals(access.requireCurrent(holder,op))) throw new SecurityException();
+            requireBound(holder,connection,owner);
+            return result;
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private Prepared allocate(Preview value,CodSettlementAccess.Assignment actor) {
+        var settlement=UUID.randomUUID();
+        var receipt=UUID.randomUUID();
+        var period=value.period();
+        var digest=HexFormat.of().parseHex(value.sourceDigest());
+        insert("""
+                INSERT INTO finance.cod_settlement(settlement_id,period_id,organization_id,merchant_control_id,
+                    policy_version,currency,environment,source_digest,item_count,deduction_count,gross_vnd,deductions_vnd)
+                VALUES(?,?,?,?,'DEC-19','VND','TEST',?,?,?,?,?)
+                """,settlement,period.id(),period.organization(),period.merchant().id(),digest,
+                value.items().size(),value.deductions().size(),value.grossVnd(),value.deductionsVnd());
+        for (var item:value.reviewedItems()) insert("""
+                INSERT INTO finance.cod_settlement_item(settlement_id,period_id,obligation_id,shipment_id,control_id,amount_vnd,included)
+                VALUES(?,?,?,?,?,?,?)
+                """,settlement,period.id(),item.obligation(),item.shipment(),item.current().id(),item.vnd(),
+                item.current().state()==Control.CLEAR);
+        for (var deduction:value.deductions()) insert("""
+                INSERT INTO finance.cod_settlement_deduction(settlement_id,charge_id,evidence_id,evidence_version,
+                    charge_vnd,paid_vnd,deducted_vnd,approved_vnd) VALUES(?,?,?,?,?,?,?,?)
+                """,settlement,deduction.charge(),deduction.evidence(),deduction.version(),deduction.chargeVnd(),
+                deduction.paidVnd(),deduction.deductedVnd(),deduction.approvedVnd());
+        insert("""
+                INSERT INTO finance.cod_settlement_event(id,settlement_id,revision,kind,actor_id,assignment_id,
+                    assignment_version,original_key,content_digest,audit_id) VALUES(?,?,1,'PREPARED',?,?,?,?,?,?)
+                """,receipt,settlement,actor.actorId(),actor.assignmentId(),actor.version(),
+                actor.operation().key(),digest,UUID.randomUUID());
+        return new Prepared(settlement,receipt,value.netVnd());
+    }
+
+    private void insert(String sql,Object... args) {
+        if (jdbc.update(sql,args)!=1) throw unavailable();
+    }
+
+    private void lockOrganization(Operation operation) {
+        // V97, V97.1, V97.2 and V97.3 writers acquire this organization lock first.
+        var lock = switch (operation.action()) {
+            case READ -> "SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))";
+            case PREPARE -> "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))";
+            default -> throw new SecurityException();
+        };
+        jdbc.query(lock,(rs,n) -> 0,"finance.reconciliation/v1/org/" + operation.organization());
+    }
+
     private Preview locked(CodSettlementAccess access, Operation operation, LocalDate date) {
         UUID organization = operation.organization();
         if (date == null || date.getYear() < 1 || date.getYear() > 9999) throw unavailable();
@@ -90,13 +193,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         var issued = access.requireCurrent(holder,operation);
         if (issued == null || !operation.equals(issued.operation())) throw new SecurityException();
         requireBound(holder,connection,owner);
-        // V97, V97.1 and V97.2 writers acquire this organization lock first.
-        var lock = switch (operation.action()) {
-            case READ -> "SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended(?,0))";
-            case PREPARE -> "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))";
-            default -> throw new SecurityException();
-        };
-        jdbc.query(lock,(rs,n) -> 0,"finance.reconciliation/v1/org/" + organization);
+        lockOrganization(operation);
         if (!issued.equals(access.requireCurrent(holder,operation))) throw new SecurityException();
         requireBound(holder,connection,owner);
         var period = closed(organization,date);
