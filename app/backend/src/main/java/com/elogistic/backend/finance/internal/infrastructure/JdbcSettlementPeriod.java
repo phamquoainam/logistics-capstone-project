@@ -186,8 +186,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         // V97, V97.1, V97.2 and V97.3 writers acquire this organization lock first.
         boolean write = switch (operation.action()) {
             case READ -> false;
-            case PREPARE, APPROVE -> true;
-            default -> throw new SecurityException();
+            case PREPARE, APPROVE, PAYOUT -> true;
         };
         lockOrganization(jdbc, operation.organization(), write);
     }

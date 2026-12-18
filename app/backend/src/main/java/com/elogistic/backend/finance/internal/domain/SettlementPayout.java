@@ -10,9 +10,9 @@ import java.util.UUID;
  * DEC-19 payout decisions over one immutable settlement. Finance must authorize every call, including
  * recovery, and lock the latest journal and source versions. A decision never transfers funds.
  */
-final class SettlementPayout {
+public final class SettlementPayout {
     enum Outcome { FAILED, SUCCEEDED }
-    enum Next { REQUEST_ONCE, LOOK_UP_ORIGINAL, KEEP_OUTSTANDING, ALREADY_PAID }
+    public enum Next { REQUEST_ONCE, LOOK_UP_ORIGINAL, KEEP_OUTSTANDING, ALREADY_PAID }
 
     /** Only the owner may supply the approved snapshot and underlying person, never a session or role id. */
     record Approval(UUID organization, UUID settlement, long revision, UUID approver, long netVnd, String sourceDigest) {
@@ -74,6 +74,27 @@ final class SettlementPayout {
     }
 
     private SettlementPayout() {}
+
+    /** The caller retains the organization lock and independently revalidates the live charge sources. */
+    public static Next fromJournal(Object resource, CodSettlementAccess access, CodSettlementAccess.Assignment actor,
+                                   UUID settlement, SettlementCalculation.Preview value,
+                                   java.util.List<SettlementStatement.Entry> journal, SettlementStatement.Results results) {
+        var entries = java.util.List.copyOf(journal);
+        SettlementStatement.validate(settlement,value,entries);
+        if (entries.size()<2 || value.netVnd()<=0 || actor.operation().action()!=Action.PAYOUT
+                || !actor.operation().organization().equals(value.period().organization())) throw invalid();
+        var command = new Command(value.period().organization(),settlement,entries.get(1).revision(),
+                actor.actorId(),actor.operation().key());
+        if (entries.size()>2 && (!actor.actorId().equals(entries.get(2).actor())
+                || !command.key().equals(entries.get(2).key()))) throw invalid();
+        if (entries.size()==4) {
+            // Verify the underlying identities before consulting the private result source on replay.
+            if (!actor.equals(access.requireCurrent(resource,actor.operation()))) throw denied();
+            access.requireDistinct(resource,actor.operation(),entries.get(1).actor());
+        }
+        var history = SettlementStatement.history(settlement,value,entries,results);
+        return decide(resource,access,history.approval(),command,history);
+    }
 
     /** Check both account equality and Identity's private person mapping on every path, including replay. */
     static Next decide(Object resource, CodSettlementAccess access, Approval current, Command command, History history) {

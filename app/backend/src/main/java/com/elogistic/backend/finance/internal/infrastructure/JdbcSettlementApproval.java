@@ -93,13 +93,8 @@ final class JdbcSettlementApproval {
             return new Receipt(batch.id(),prior.id(),prior.revision(),value.netVnd());
         }
         if (!same || entries.size()!=1) throw stale();
-        requireCurrentControls(value);
-        var current=charges.current(holder,value.period(),batch.id());
+        requireEligible(jdbc,holder,charges,batch);
         requireBound(source,holder,connection,owner);
-        if (current==null) throw unavailable();
-        if (!current.organization().equals(request.organization()) || !current.period().equals(value.period().id())
-                || current.entries().size()!=value.deductions().size()
-                || !Set.copyOf(value.deductions()).equals(Set.copyOf(current.entries()))) throw stale();
         if (!actor.equals(access.requireCurrent(holder,operation))) throw new SecurityException();
         requireBound(source,holder,connection,owner);
         var approval=UUID.randomUUID();
@@ -115,7 +110,7 @@ final class JdbcSettlementApproval {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {
                     requireBound(source,holder,connection,owner);
-                    requireCurrentControls(value);
+                    requireCurrentControls(jdbc,value);
                 }
             });
             return new Receipt(batch.id(),approval,2,value.netVnd());
@@ -125,7 +120,17 @@ final class JdbcSettlementApproval {
         }
     }
 
-    private void requireCurrentControls(Preview value) {
+    static void requireEligible(JdbcTemplate jdbc, ConnectionHolder holder, Charges charges, JdbcSettlementJournal.Batch batch) {
+        var value=batch.allocations();
+        requireCurrentControls(jdbc,value);
+        var current=charges.current(holder,value.period(),batch.id());
+        if (current==null) throw unavailable();
+        if (!current.organization().equals(value.period().organization()) || !current.period().equals(value.period().id())
+                || current.entries().size()!=value.deductions().size()
+                || !Set.copyOf(value.deductions()).equals(Set.copyOf(current.entries()))) throw stale();
+    }
+
+    static void requireCurrentControls(JdbcTemplate jdbc,Preview value) {
         var period=value.period();
         var latest=JdbcSettlementPeriod.controls(jdbc,period.organization(),period.id(),period.matched().size());
         if (!period.merchant().equals(latest.get(Optional.empty()))) throw stale();

@@ -249,6 +249,166 @@ public class SettlementPeriodTests {
                 return ledger==null ? null : ledger.deductions();
             });
 
+    private final UUID approver=randomUUID(),executor=randomUUID();
+    private final class ExecutorProof implements CodSettlementAccess {
+        private final Assignment issued;
+        boolean revoked, samePerson, revokeAfterInsert;
+        ExecutorProof(UUID actor, JdbcSettlementPayout.Request request) {
+            issued=new Assignment(actor,randomUUID(),1,new Operation(org,Action.PAYOUT,request.key()));
+        }
+        public Assignment requireCurrent(Object resource,Operation operation) {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            if (revoked || !issued.operation().equals(operation) || (revokeAfterInsert && journalSize()>2))
+                throw new SecurityException();
+            return issued;
+        }
+        public void requireDistinct(Object resource,Operation operation,UUID other) {
+            assertSame(TransactionSynchronizationManager.getResource(source),resource);
+            assertEquals(approver,other);
+            assertEquals(issued.operation(),operation);
+            if (samePerson || other.equals(issued.actorId())) throw new SecurityException();
+        }
+    }
+
+    private final class Results implements JdbcSettlementPayout.Evidence {
+        SettlementStatement.Result byKey,byId;
+        int lookups;
+        public Optional<SettlementStatement.Result> original(UUID owner,UUID attempt,UUID key) {
+            assertEquals(org,owner);
+            lookups++;
+            return Optional.ofNullable(byKey);
+        }
+        public SettlementStatement.Result lookup(UUID owner,UUID attempt,UUID receipt) {
+            assertEquals(org,owner);
+            return byId;
+        }
+    }
+    private final Results results=new Results();
+    private final JdbcSettlementPayout payouts=new JdbcSettlementPayout(source,"TEST",zone,
+            (resource,snapshot,batch) -> ledger==null ? null : ledger.deductions(),results);
+    private int journalSize() {
+        return db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class);
+    }
+    private JdbcSettlementPayout.Request authorizePayout() {
+        settlementTables();
+        var request=approvalRequest();
+        var proof=new Proof(approver,new Operation(org,Action.APPROVE,request.key()));
+        var approved=tx.execute(s -> approvals.approve(proof,request));
+        return new JdbcSettlementPayout.Request(org,request.settlement(),approved.approval(),2,request.digest(),randomUUID());
+    }
+
+    @Test void payoutIntentIsUniqueAndUnknownResultNeverRetriesAPayment() {
+        var request=authorizePayout();
+        var signer=new ExecutorProof(executor,request);
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> payouts.recover(signer,request)));
+        assertEquals(2,journalSize());
+        var intent=tx.execute(s -> payouts.request(signer,request));
+        assertEquals(JdbcSettlementPayout.Status.AWAITING_RESULT,intent.status());
+        assertEquals(150,intent.amountVnd());
+        assertNull(intent.resultReceipt());
+        ledger=null;
+        control(null,2,true);
+        assertEquals(intent,tx.execute(s -> payouts.request(signer,request)));
+        assertEquals(0,results.lookups);
+        assertEquals(intent,tx.execute(s -> payouts.recover(signer,request)));
+        assertEquals(1,results.lookups);
+        assertEquals(3,journalSize());
+        var replacement=new JdbcSettlementPayout.Request(org,request.settlement(),request.approval(),2,
+                request.digest(),randomUUID());
+        assertThrows(IllegalStateException.class,() -> tx.execute(s ->
+                payouts.request(new ExecutorProof(executor,replacement),replacement)));
+        assertThrows(IllegalStateException.class,() -> tx.execute(s ->
+                payouts.recover(new ExecutorProof(randomUUID(),request),request)));
+        assertEquals(Payment.AWAITING_RESULT,tx.execute(s -> statements.detail(() -> org,request.settlement()))
+                .orElseThrow().payment());
+    }
+
+    @Test void payoutRecoveryConfirmsOnlyTheOriginalReceiptAndRetainsOneAllocation() {
+        var request=authorizePayout();
+        var signer=new ExecutorProof(executor,request);
+        var intent=tx.execute(s -> payouts.request(signer,request));
+        var receipt=randomUUID();
+        results.byKey=results.byId=new SettlementStatement.Result(org,request.settlement(),intent.attempt(),
+                request.key(),receipt,150,true);
+        var paid=tx.execute(s -> payouts.recover(signer,request));
+        assertEquals(JdbcSettlementPayout.Status.PAID,paid.status());
+        assertEquals(receipt,paid.resultReceipt());
+        assertEquals(paid,tx.execute(s -> payouts.recover(signer,request)));
+        assertEquals(paid,tx.execute(s -> payouts.request(signer,request)));
+        assertEquals(4,journalSize());
+        assertEquals(1,results.lookups);
+        var merchant=new JdbcMerchantStatementReads(source,"TEST",zone,results);
+        assertEquals(Payment.PAID,tx.execute(s -> merchant.detail(() -> org,paid.settlement())).orElseThrow().payment());
+        signer.samePerson=true;
+        assertThrows(SecurityException.class,() -> tx.execute(s -> payouts.recover(signer,request)));
+        signer.samePerson=false;
+        results.byId=null;
+        assertThrows(IllegalArgumentException.class,() -> tx.execute(s -> payouts.request(signer,request)));
+    }
+
+    @Test void failedPayoutPreservesOutstandingAndRejectsMismatchedOrMissingEvidence() {
+        var request=authorizePayout();
+        var signer=new ExecutorProof(executor,request);
+        var intent=tx.execute(s -> payouts.request(signer,request));
+        var id=request.settlement();
+        var attempt=intent.attempt();
+        var key=request.key();
+        var receipt=randomUUID();
+        var failed=new SettlementStatement.Result(org,id,attempt,key,receipt,150,false);
+        results.byKey=failed;
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> payouts.recover(signer,request)));
+        for (var wrong:List.of(new SettlementStatement.Result(org,id,attempt,key,receipt,151,true),
+                new SettlementStatement.Result(randomUUID(),id,attempt,key,receipt,150,true),
+                new SettlementStatement.Result(org,id,randomUUID(),key,receipt,150,true),
+                new SettlementStatement.Result(org,id,attempt,randomUUID(),receipt,150,true),
+                new SettlementStatement.Result(org,randomUUID(),attempt,key,receipt,150,true))) {
+            results.byKey=results.byId=wrong;
+            assertThrows(IllegalArgumentException.class,() -> tx.execute(s -> payouts.recover(signer,request)));
+        }
+        assertEquals(3,journalSize());
+        results.byKey=results.byId=failed;
+        var outcome=tx.execute(s -> payouts.recover(signer,request));
+        assertEquals(JdbcSettlementPayout.Status.FAILED,outcome.status());
+        assertEquals(outcome,tx.execute(s -> payouts.request(signer,request)));
+        assertEquals(4,journalSize());
+    }
+
+    @Test void payoutRejectsSelfApprovalRevocationStaleDigestOrChangedControlsAndRollsBack() {
+        var request=authorizePayout();
+        var signer=new ExecutorProof(executor,request);
+        assertThrows(SecurityException.class,() -> tx.execute(s ->
+                payouts.request(new ExecutorProof(approver,request),request)));
+        signer.samePerson=true;
+        assertThrows(SecurityException.class,() -> tx.execute(s -> payouts.request(signer,request)));
+        signer.samePerson=false;
+        var stale=new JdbcSettlementPayout.Request(org,request.settlement(),request.approval(),2,"0".repeat(64),request.key());
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> payouts.request(signer,stale)));
+        signer.revokeAfterInsert=true;
+        assertThrows(SecurityException.class,() -> tx.execute(s -> payouts.request(signer,request)));
+        signer.revokeAfterInsert=false;
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s -> {
+            payouts.request(signer,request);
+            control(first,2,true);
+        }));
+        ledger=null;
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> payouts.request(signer,request)));
+        assertEquals(2,journalSize());
+    }
+
+    @Test void zeroNetAndReadOnlyAccessCannotCreatePayouts() {
+        ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
+                new Deduction(org,randomUUID(),randomUUID(),1,150,150,0,0,Control.CLEAR,Allocation.UNALLOCATED))));
+        var request=authorizePayout();
+        var signer=new ExecutorProof(executor,request);
+        assertThrows(IllegalStateException.class,() -> payouts.request(signer,request));
+        var readOnly=new TransactionTemplate(tx.getTransactionManager());
+        readOnly.setReadOnly(true);
+        assertThrows(IllegalStateException.class,() -> readOnly.execute(s -> payouts.request(signer,request)));
+        assertThrows(SecurityException.class,() -> tx.execute(s -> payouts.request(proof,request)));
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> payouts.request(signer,request)));
+        assertEquals(2,journalSize());
+    }
+
     @Test void approveCommittedBatchOnceAndRecoverOnlyTheSameCommandUnderLiveAuthority() {
         settlementTables();
         var request=approvalRequest();

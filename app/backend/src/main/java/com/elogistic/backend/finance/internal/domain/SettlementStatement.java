@@ -51,6 +51,18 @@ public final class SettlementStatement {
     public static Optional<MerchantCodStatement> fromJournal(UUID id, SettlementCalculation.Preview value,
                                                              List<Entry> journal, Results results) {
         var rows=List.copyOf(journal);
+        validate(id,value,rows);
+        if (rows.size()==1) return Optional.empty();
+        var period=value.period();
+        var snapshot=new Finalized(period.organization(),period.id(),period.businessDate(),id,rows.get(1).revision(),value);
+        if (value.netVnd()==0) {
+            if (rows.size()!=2) throw invalid();
+            return Optional.of(zeroNet(snapshot));
+        }
+        return Optional.of(approved(snapshot,history(id,value,rows,results)));
+    }
+
+    static void validate(UUID id, SettlementCalculation.Preview value, List<Entry> rows) {
         if (!valid(id) || rows.isEmpty() || rows.size()>4 || value.netVnd()<0
                 || rows.stream().map(Entry::id).distinct().count()!=rows.size()) throw invalid();
         var expected=List.of("PREPARED","APPROVED","PAYOUT_REQUESTED");
@@ -59,24 +71,23 @@ public final class SettlementStatement {
             var entry=rows.get(i);
             if (entry.revision()!=i+1 || !Objects.equals(entry.previous(),i==0 ? null : rows.get(i-1).id())
                     || (i<3 && !expected.get(i).equals(entry.kind()))
-                    || (i<2 && !Arrays.equals(source,entry.digest()))) throw invalid();
+                    || !Arrays.equals(source,entry.digest())) throw invalid();
         }
-        if (rows.size()==1) return Optional.empty();
+    }
+
+    /** Only after validating the complete event chain and positive approved allocation. */
+    static SettlementPayout.History history(UUID id, SettlementCalculation.Preview value, List<Entry> rows, Results results) {
+        if (rows.size()<2 || value.netVnd()<=0) throw invalid();
         var approval=rows.get(1);
         var period=value.period();
-        var snapshot=new Finalized(period.organization(),period.id(),period.businessDate(),id,approval.revision(),value);
-        if (value.netVnd()==0) {
-            if (rows.size()!=2) throw invalid();
-            return Optional.of(zeroNet(snapshot));
-        }
         var approved=new SettlementPayout.Approval(period.organization(),id,approval.revision(),approval.actor(),
                 value.netVnd(),value.sourceDigest());
-        if (rows.size()==2) return Optional.of(approved(snapshot,new SettlementPayout.Unattempted(approved)));
+        if (rows.size()==2) return new SettlementPayout.Unattempted(approved);
         var payment=rows.get(2);
         if (payment.actor().equals(approval.actor())) throw invalid();
         var command=new SettlementPayout.Command(period.organization(),id,approval.revision(),payment.actor(),payment.key());
         var pending=new SettlementPayout.Pending(approved,new SettlementPayout.Attempt(payment.id(),command,value.netVnd()));
-        if (rows.size()==3) return Optional.of(approved(snapshot,pending));
+        if (rows.size()==3) return pending;
         var result=rows.get(3);
         if (results==null || !payment.actor().equals(result.actor()) || !payment.key().equals(result.key())
                 || !Arrays.equals(payment.digest(),result.digest())) throw invalid();
@@ -87,7 +98,7 @@ public final class SettlementStatement {
         if (!outcome.name().equals(result.kind())) throw invalid();
         var receipt=new SettlementPayout.Receipt(proof.receipt(),proof.attempt(),proof.organization(),
                 proof.settlement(),proof.amountVnd(),outcome);
-        return Optional.of(approved(snapshot,new SettlementPayout.Resolved(pending,receipt)));
+        return new SettlementPayout.Resolved(pending,receipt);
     }
 
     private static boolean valid(UUID id) { return id!=null && !id.equals(new UUID(0,0)); }

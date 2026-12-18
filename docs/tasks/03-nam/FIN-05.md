@@ -178,6 +178,20 @@ chỉ đọc chứng từ Business đã commit dưới khóa tổ chức chung v
 Chưa có nguồn số dư, lịch sử và căn cứ duyệt thì chặn khấu trừ, kể cả khi
 nghĩa vụ ban đầu là `UNPAID`. Chưa nối issuer, API ghi hoặc kích hoạt runtime.
 
+**Lệnh chi và phục hồi (nhóm C, TEST)**. [JdbcSettlementPayout](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSettlementPayout.java)
+khóa tổ chức, đối chiếu bản duyệt đã commit ở revision 2, dấu xác minh,
+quyền chi và hai danh tính gốc. Khi tạo lệnh phải xác minh lại kiểm soát và
+khấu trừ hiện hành. Chặn trường hợp số ròng không dương. Revision 3 chỉ ghi
+`PAYOUT_REQUESTED` với số tiền từ bản đã duyệt. Chưa có lệnh đã commit thì
+không được tra kết quả bên ngoài. Phát lại cùng lệnh chỉ đọc lịch sử.
+
+Phục hồi nội bộ chỉ tra đúng lệnh đã ghi, không phát sinh lệnh thay thế.
+Khi chưa có kết quả, giữ trạng thái chờ. Để ghi revision 4, kết quả theo
+khóa gốc phải trùng chứng từ độc lập theo mã biên nhận, tổ chức, quyết toán,
+lần chi và số VND. Thất bại giữ nghĩa vụ. Khi đọc lại, cả Finance và Merchant
+đều kiểm chứng từ trước khi hiển thị đã chi. Không dùng trạng thái chờ làm
+bằng chứng thành công. Chưa kết nối bộ chi mô phỏng hoặc mở HTTP chi.
+
 Phát lại đúng lệnh với quyền duyệt hiện hành trả biên nhận gốc của người
 duyệt. Revision 2 chỉ ghi `APPROVED`. Số ròng bằng 0 hiển thị `NOT_REQUIRED`
 và không phát sinh lệnh chi. Còn ghép nguồn cước thật, kiểm duyệt trên kỳ
