@@ -32,6 +32,11 @@ export default function DashboardV2View({ context }: { context: AdminContext }) 
   const [report, setReport] = useState<DashboardV2 | null>(null), [error, setError] = useState(''), [refresh, setRefresh] = useState(0), [loading, setLoading] = useState(true), [clock, setClock] = useState(Date.now);
   const [scope, setScope] = useState<ReturnType<typeof parseContextV2> | null>(null), [listing, setListing] = useState<Listing | null>(null), [rowError, setRowError] = useState(''), [rowLoading, setRowLoading] = useState(false), [selected, setSelected] = useState<Shipment | null>(null);
   const [from, setFrom] = useState(query.from), [to, setTo] = useState(query.to), queryKey = parametersV2(query).toString(), tab = params.get('tab') ?? 'overview';
+  // Back and Forward change the applied period without remounting the filter form.
+  useEffect(() => {
+    setFrom(query.from);
+    setTo(query.to);
+  }, [query.from, query.to]);
   const tabs = useMemo(() => adminTabs(context.permissions), [context.permissions]);
   const allowedTabs = useMemo<string[]>(() => tabs.map(item => item.id), [tabs]);
   const network = tab === 'network';

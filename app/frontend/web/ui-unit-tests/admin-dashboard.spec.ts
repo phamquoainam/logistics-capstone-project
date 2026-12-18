@@ -288,6 +288,27 @@ test('technical page reads its actual source independently of business aggregate
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
   await expect(healthPage.getByRole('alert')).toHaveCount(0);
 });
+test('Dashboard v2 keeps date fields aligned with the active range after browser history navigation', async ({ page, context }) => {
+  await fixture(context, true);
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
+  }));
+  const end = daysBefore(todayVietnam(), 2), start = daysBefore(end, 4);
+  await page.goto(origin + '/admin?from=' + start + '&to=' + end);
+  const panel = page.locator('.ap-v2');
+  const from = panel.getByLabel('Từ ngày', { exact: true }), to = panel.getByLabel('Đến ngày', { exact: true });
+  await expect(from).toHaveValue(start);
+  await panel.getByRole('button', { name: 'Hôm nay', exact: true }).click();
+  await expect(from).toHaveValue(todayVietnam());
+  await page.goBack();
+  await expect(page).toHaveURL(origin + '/admin?from=' + start + '&to=' + end);
+  await expect(from).toHaveValue(start);
+  await expect(to).toHaveValue(end);
+  await page.goForward();
+  await expect(from).toHaveValue(todayVietnam());
+  await expect(to).toHaveValue(todayVietnam());
+});
+
 test('Dashboard v2 denies the technical tab before requesting aggregates or platform status', async ({ page, context }) => {
   const calls = await fixture(context, true);
   await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
