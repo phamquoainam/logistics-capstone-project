@@ -95,6 +95,15 @@ Con trỏ phải thuộc tập đang đọc. Khi `nextShipment` là null thì d�
 ngoại lệ trống. Trong `lines`, số tiền chưa có chứng từ là null, còn số đã
 xác minh bằng không là chuỗi `"0"`. Mỗi trang đều kiểm quyền hiện hành.
 
+Trên Web, mục **Đối soát COD** tại `/finance/reconciliation` chỉ xuất hiện
+trong bản dựng TEST cô lập dùng HTTPS, `VITE_RECONCILIATION_READ=TEST` và
+`VITE_RECONCILIATION_ORGANIZATION_ID` là UUID khác 0. Mã tổ chức chỉ chọn
+tài nguyên yêu cầu. Máy chủ phải xác minh quyền R24 cho từng lần đọc.
+Mỗi trang tối đa 20 vận đơn. Trang sau dùng mã vận đơn cuối của trang trước,
+giữ nguyên mã kỳ, ngày, thời điểm chốt, tổng tiền khớp và tổng số vận đơn.
+Khi đổi bộ lọc, ẩn tab, mất quyền hoặc hết phiên, Web loại bỏ kết quả cũ.
+Bản đọc này chưa cung cấp thao tác chốt kỳ, điều chỉnh hoặc chi tiền.
+
 ### Kỳ đối soát COD theo DEC-19
 
 [CodReconciliationDay](../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodReconciliationDay.java)

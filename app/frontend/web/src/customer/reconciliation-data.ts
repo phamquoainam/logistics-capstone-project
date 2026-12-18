@@ -1,0 +1,94 @@
+import { CustomerApiError } from './client';
+import { financeUuid } from './finance-charges-data';
+
+export const outcomes = {
+  MATCHED: 'Đã khớp', DISPUTE: 'Tranh chấp', FINANCIAL_HOLD: 'Tạm giữ tiền',
+  RESTRICTED: 'Đang hạn chế', DELIVERY_PENDING: 'Chờ xác nhận giao hàng',
+  POD_PENDING: 'Chờ bằng chứng giao hàng', COLLECTION_PENDING: 'Chờ thu tiền',
+  SUBMISSION_PENDING: 'Chờ nộp tiền', COUNT_PENDING: 'Chờ kiểm đếm',
+  DISCREPANCY: 'Chênh lệch', AFTER_CUTOFF: 'Sau hạn chốt',
+} as const;
+
+export type Period = Readonly<{
+  periodId: string; businessDate: string; closedAt: string; lineCount: number; matchedVnd: string;
+}>;
+type Row = Readonly<{
+  shipmentId: string; expectedVnd: string; collectionId: string | null; collectedVnd: string | null;
+  countReceiptId: string | null; acceptedVnd: string | null; outcome: keyof typeof outcomes;
+}>;
+export type HistoryPage = Readonly<{ period: Period; lines: readonly Row[]; nextShipment: string | null }>;
+export type HistoryQuery = Readonly<{ businessDate: string; limit: number; afterShipment?: string }>;
+export type HistoryView = 'history' | 'exceptions';
+
+const invalid = () => new CustomerApiError('RESPONSE_INVALID');
+function shape(value: unknown, names: string): value is Record<string, unknown> {
+  const keys = names.split(' ');
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+}
+const amount = (v: unknown): v is string => typeof v === 'string'
+  && /^(0|[1-9][0-9]{0,18})$/.test(v) && BigInt(v) <= 9223372036854775807n;
+
+export function businessDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.startsWith('0000')) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === value;
+}
+
+export function historyBody(view: HistoryView, query: HistoryQuery): HistoryQuery {
+  if ((view !== 'history' && view !== 'exceptions') || !businessDate(query.businessDate)
+    || !Number.isInteger(query.limit) || query.limit < 1 || query.limit > 50
+    || (query.afterShipment !== undefined && !financeUuid(query.afterShipment))) {
+    throw new CustomerApiError('VALIDATION_FAILED');
+  }
+  const { businessDate: day, limit, afterShipment } = query;
+  return afterShipment ? { businessDate: day, limit, afterShipment } : { businessDate: day, limit };
+}
+
+function row(value: unknown): Row {
+  if (!shape(value, 'shipmentId expectedVnd collectionId collectedVnd countReceiptId acceptedVnd outcome')
+    || !financeUuid(value.shipmentId) || !amount(value.expectedVnd) || value.expectedVnd === '0'
+    || typeof value.outcome !== 'string' || !Object.hasOwn(outcomes, value.outcome)) throw invalid();
+  const { collectionId, collectedVnd, countReceiptId, acceptedVnd, outcome } = value;
+  if (collectionId === null ? collectedVnd !== null
+    : !financeUuid(collectionId) || !amount(collectedVnd) || collectedVnd === '0') throw invalid();
+  if (countReceiptId === null ? acceptedVnd !== null
+    : !financeUuid(countReceiptId) || !amount(acceptedVnd) || !amount(collectedVnd)
+      || BigInt(acceptedVnd) > BigInt(collectedVnd)) throw invalid();
+  if (outcome === 'COLLECTION_PENDING' && collectionId !== null
+    || (outcome === 'SUBMISSION_PENDING' || outcome === 'COUNT_PENDING') && (collectionId === null || countReceiptId !== null)
+    || outcome === 'DISCREPANCY' && countReceiptId === null) throw invalid();
+  if (outcome === 'MATCHED' && (acceptedVnd !== value.expectedVnd || collectedVnd !== value.expectedVnd)) throw invalid();
+  return value as Row;
+}
+
+export function historyPage(raw: unknown, view: HistoryView, query: HistoryQuery, previous?: Period): HistoryPage {
+  if (!shape(raw, 'period lines nextShipment') || !shape(raw.period, 'periodId businessDate closedAt lineCount matchedVnd')
+    || !Array.isArray(raw.lines) || raw.lines.length > query.limit) throw invalid();
+  const p = raw.period;
+  if (!financeUuid(p.periodId) || p.businessDate !== query.businessDate || !amount(p.matchedVnd)
+    || typeof p.lineCount !== 'number' || !Number.isSafeInteger(p.lineCount) || p.lineCount < 1
+    || typeof p.closedAt !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?Z$/.test(p.closedAt)
+    || !businessDate(p.closedAt.slice(0,10)) || !Number.isFinite(Date.parse(p.closedAt))
+    || (previous && Object.keys(previous).some(k => p[k] !== previous[k as keyof Period]))) throw invalid();
+  const lines = raw.lines.map(row);
+  const { nextShipment } = raw;
+  if (lines.length > p.lineCount || (query.afterShipment && !lines.length)
+    || (nextShipment !== null && (!financeUuid(nextShipment) || nextShipment !== lines.at(-1)?.shipmentId
+      || lines.length !== query.limit || lines.length >= p.lineCount))) throw invalid();
+  const fullView = view === 'history' && !query.afterShipment;
+  if (fullView && (lines.length !== Math.min(query.limit, p.lineCount)
+    || (nextShipment !== null) !== (p.lineCount > query.limit))) throw invalid();
+  let cursor = query.afterShipment;
+  let matched = 0n;
+  for (const line of lines) {
+    if (cursor && cursor >= line.shipmentId) throw invalid();
+    if (line.outcome === 'MATCHED') {
+      if (view === 'exceptions') throw invalid();
+      matched += BigInt(line.expectedVnd);
+    }
+    cursor = line.shipmentId;
+  }
+  if (matched > BigInt(p.matchedVnd) || (fullView && nextShipment === null && matched !== BigInt(p.matchedVnd))) throw invalid();
+  return { period: p as Period, lines, nextShipment };
+}

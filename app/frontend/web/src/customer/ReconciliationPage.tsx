@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import InternalShell from '../internal/InternalShell';
+import { CustomerApiError } from './client';
+import { reconciliationSession } from './staff-client';
+import { outcomes, type HistoryPage, type HistoryView, type Period } from './reconciliation-data';
+import './finance-charges.css';
+import './reconciliation.css';
+
+const amount = new Intl.NumberFormat('vi-VN');
+const clock = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+});
+const vnd = (money: string) => amount.format(BigInt(money)) + ' ₫';
+type Selection = { date: string; view: HistoryView; cursors: string[]; period?: Period };
+type Client = ReturnType<typeof reconciliationSession>;
+
+function Ledger({ data, selection, change }: {
+  data: HistoryPage; selection: Selection; change: (selection: Selection) => void;
+}) {
+  const { period, lines, nextShipment } = data;
+  const { cursors, view } = selection;
+  return <section className="rc-period" aria-label="Kết quả đối soát">
+    <header>
+      <div><h2>Kỳ {period.businessDate.split('-').reverse().join('/')}</h2>
+        <p>Đã chốt lúc <time dateTime={period.closedAt}>{clock.format(new Date(period.closedAt))}</time> · Giờ Việt Nam</p>
+      </div>
+      <div><span>Tổng đã khớp toàn kỳ</span><strong>{vnd(period.matchedVnd)}</strong></div>
+    </header>
+    <p className="rc-reference">Mã kỳ <code>{period.periodId}</code> · {amount.format(period.lineCount)} vận đơn toàn kỳ</p>
+    {lines.length === 0 ? <p role="status">Không có vận đơn bị loại khi chốt kỳ này.</p> : <>
+      <div className="fc-table" tabIndex={0} role="region" aria-label="Chi tiết từng vận đơn">
+        <table role="table">
+          <caption>{view === 'exceptions' ? 'Vận đơn bị loại tại thời điểm chốt' : 'Đối soát theo vận đơn'}</caption>
+          <thead role="rowgroup"><tr role="row"><th scope="col">Mã vận đơn</th><th scope="col">Phải thu</th><th scope="col">Đã thu</th>
+            <th scope="col">Quỹ chấp nhận</th><th scope="col">Kết quả</th></tr></thead>
+          <tbody role="rowgroup">{lines.map(line => <tr role="row" key={line.shipmentId}>
+            <th role="rowheader" scope="row"><span className="rc-label" aria-hidden="true">Mã vận đơn</span><code>{line.shipmentId}</code>
+              {line.collectionId && <details><summary>Chứng từ</summary>
+                <p>Thu tiền <code>{line.collectionId}</code></p>
+                {line.countReceiptId && <p>Kiểm đếm <code>{line.countReceiptId}</code></p>}
+              </details>}</th>
+            <td role="cell"><span className="rc-label" aria-hidden="true">Phải thu</span>{vnd(line.expectedVnd)}</td>
+            <td role="cell"><span className="rc-label" aria-hidden="true">Đã thu</span>{line.collectedVnd === null ? <span>Chưa có chứng từ</span> : vnd(line.collectedVnd)}</td>
+            <td role="cell"><span className="rc-label" aria-hidden="true">Quỹ chấp nhận</span>{line.acceptedVnd === null ? <span>Chưa có biên nhận</span> : vnd(line.acceptedVnd)}</td>
+            <td role="cell"><span className="rc-label" aria-hidden="true">Kết quả</span><span className={line.outcome === 'MATCHED' ? 'rc-matched' : 'rc-excluded'}>{outcomes[line.outcome]}</span></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <nav className="fc-actions" aria-label="Phân trang đối soát">
+        <button className="ap-secondary" disabled={!cursors.length}
+          onClick={() => change({ ...selection, period, cursors: cursors.slice(0,-1) })}>Trang trước</button>
+        <span role="status">Trang {cursors.length + 1} · {lines.length} vận đơn</span>
+        <button className="ap-secondary" disabled={!nextShipment}
+          onClick={() => nextShipment && change({ ...selection, period, cursors: [...cursors,nextShipment] })}>Trang sau</button>
+      </nav>
+    </>}
+  </section>;
+}
+
+function History({ client, expire }: { client: Client; expire: () => void }) {
+  const [date, setDate] = useState('');
+  const [view, setView] = useState<HistoryView>('history');
+  const [result, setResult] = useState<{ selection: Selection; data: HistoryPage }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState<Selection>();
+  const sequence = useRef(0);
+  const heading = useRef<HTMLDivElement>(null);
+  function clear() { setResult(undefined); setError(''); setRetry(undefined); }
+  useEffect(() => {
+    const invalidate = () => { sequence.current++; };
+    const hide = () => {
+      if (document.hidden) { invalidate(); setBusy(false); setResult(undefined); setRetry(undefined); }
+    };
+    document.addEventListener('visibilitychange', hide);
+    return () => { document.removeEventListener('visibilitychange', hide); invalidate(); };
+  }, []);
+  async function change(selection: Selection) {
+    const serial = ++sequence.current;
+    clear(); setBusy(true);
+    try {
+      const data = await client.history(selection.view, {
+        businessDate: selection.date, limit: 20, afterShipment: selection.cursors.at(-1),
+      }, selection.period);
+      if (serial === sequence.current && !document.hidden) setResult({ selection, data });
+    } catch (failure) {
+      if (serial !== sequence.current) return;
+      const status = failure instanceof CustomerApiError ? failure.status : undefined;
+      if (status === 401) { expire(); return; }
+      if (status === 403 || status === 404) setError('Bạn không có quyền xem kỳ đối soát của tổ chức này.');
+      else if (status === 400 || failure instanceof CustomerApiError && failure.code === 'VALIDATION_FAILED')
+        setError('Hãy chọn ngày nghiệp vụ hợp lệ.');
+      else {
+        setError('Chưa xác minh được kỳ đã chốt. Kiểm tra ngày nghiệp vụ hoặc thử lại.');
+        setRetry(selection);
+      }
+    } finally {
+      if (serial === sequence.current) {
+        setBusy(false);
+        heading.current?.focus();
+      }
+    }
+  }
+  return <section className="fc-workbench rc-workbench">
+    <header><h1>Đối soát COD</h1><p>Tra cứu số tiền và chứng từ tại thời điểm chốt kỳ theo ngày nghiệp vụ ở Việt Nam.</p></header>
+    <form className="fc-filters" onSubmit={event => { event.preventDefault(); if (!busy) void change({ date,view,cursors: [] }); }}>
+      <label>Ngày nghiệp vụ<input type="date" required value={date} disabled={busy} max="9999-12-31"
+        onChange={e => { setDate(e.target.value); clear(); }} /></label>
+      <label>Phạm vi hiển thị<select value={view} disabled={busy}
+        onChange={e => { setView(e.target.value === 'exceptions' ? 'exceptions' : 'history'); clear(); }}>
+        <option value="history">Tất cả vận đơn</option><option value="exceptions">Chỉ vận đơn bị loại</option>
+      </select></label>
+      <button className="cp-primary" type="submit" disabled={busy}>Tra cứu</button>
+    </form>
+    <div tabIndex={-1} ref={heading} aria-busy={busy} aria-label="Kết quả tra cứu" role="region">
+      {busy ? <p role="status">Đang đọc kỳ đối soát…</p> : error ? <>
+        <p role="alert">{error}</p>{retry && <button className="ap-secondary" onClick={() => void change(retry)}>Thử lại</button>}
+      </> : result ? <Ledger {...result} change={change} /> : <p>Chọn ngày và nhấn Tra cứu để xem kết quả.</p>}
+    </div>
+  </section>;
+}
+
+export default function ReconciliationPage({ organization, loginForm }: {
+  organization: string; loginForm: (login: (email: string, password: string) => Promise<void>) => ReactNode;
+}) {
+  const [client] = useState(() => reconciliationSession(organization));
+  const [expires, setExpires] = useState<number>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  function expire() { setExpires(undefined); setError('Phiên Finance đã hết hạn. Vui lòng đăng nhập lại.'); }
+  useEffect(() => {
+    if (!expires) return;
+    const timer = window.setTimeout(expire, Math.max(0, expires - Date.now()));
+    const check = () => { if (Date.now() >= expires) expire(); };
+    window.addEventListener('pageshow', check);
+    return () => { clearTimeout(timer); window.removeEventListener('pageshow', check); };
+  }, [expires]);
+  async function login(email: string, password: string) {
+    setError('');
+    setExpires(await client.start({ email, password }));
+  }
+  async function logout() {
+    setExpires(undefined); setBusy(true); setError('');
+    try { await client.logout(); }
+    catch { setError('Không thể xác minh đăng xuất. Đăng nhập lại để kiểm tra phiên.'); }
+    finally { setBusy(false); }
+  }
+  return <InternalShell portal="finance" contextLabel="FINANCE" name="Đối soát COD" path="/finance/reconciliation"
+    authenticated={!!expires} environment={expires ? 'TEST' : undefined} busy={busy}
+    logoutLabel="Đăng xuất Finance" logout={expires ? () => void logout() : undefined}>
+    {error && <p role="alert">{error}</p>}
+    {busy ? <p role="status">Đang đăng xuất…</p> : expires
+      ? <History client={client} expire={expire} /> : loginForm(login)}
+  </InternalShell>;
+}

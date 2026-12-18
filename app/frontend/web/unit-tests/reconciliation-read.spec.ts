@@ -1,0 +1,118 @@
+import { test, expect } from '@playwright/test';
+import { historyBody, historyPage } from '../src/customer/reconciliation-data';
+import { reconciliationSession } from '../src/customer/staff-client';
+
+const org = '10000000-0000-4000-8000-000000000001';
+const a = '10000000-0000-4000-8000-000000000023', b = 'f0000000-0000-4000-8000-000000000011';
+const businessDate = '2026-12-17';
+const first = { businessDate, limit: 2 };
+const period = { periodId: org, businessDate, closedAt: '2026-12-18T01:01:05.123456Z', lineCount: 2, matchedVnd: '0' };
+const pending = { shipmentId: a, expectedVnd: '1000', collectionId: org, collectedVnd: '1000',
+  countReceiptId: null, acceptedVnd: null, outcome: 'COUNT_PENDING' };
+const discrepancy = { ...pending, shipmentId: b, collectionId: a, countReceiptId: org, acceptedVnd: '0', outcome: 'DISCREPANCY' };
+const data = { period, lines: [pending, discrepancy], nextShipment: null };
+
+test('Finance keeps missing count and explicit zero distinct and validates exact totals', () => {
+  const result = historyPage(data, 'history', first);
+  expect(result.lines.map(x => x.acceptedVnd)).toEqual([null,'0']);
+  const large = { ...data, period: { ...period, lineCount: 1000000000, matchedVnd: '9007199254740993' },
+    nextShipment: b };
+  expect(historyPage(large, 'history', first).period.matchedVnd).toBe('9007199254740993');
+  const matched = { ...discrepancy, acceptedVnd: '1000', outcome: 'MATCHED' };
+  const exact = { ...data, lines: [pending, matched], period: { ...period, matchedVnd: '1000' } };
+  expect(historyPage(exact, 'history', first)).toEqual(exact);
+  expect(() => historyPage(exact, 'exceptions', first)).toThrow();
+  expect(() => historyPage({ ...exact, period }, 'history', first)).toThrow();
+});
+test('Finance rejects stale periods, unsafe disclosures, amounts and pagination', () => {
+  for (const bad of [{ ...pending, actorId: org }, { ...pending, outcome: 'constructor' },
+    { ...pending, acceptedVnd: '0' }, { ...pending, expectedVnd: 1000 }, { ...pending, collectedVnd: '-1' },
+    { ...pending, expectedVnd: '9223372036854775808' }, { ...pending, countReceiptId: org, acceptedVnd: '1001' }]) {
+    expect(() => historyPage({ ...data, lines: [bad,discrepancy] }, 'history', first)).toThrow();
+  }
+  for (const bad of [{ ...data, nextShipment: a }, { ...data, lines: [discrepancy,pending] },
+    { ...data, lines: [pending,pending] }, { ...data, lines: [] }, { ...data, merchant: org }]) {
+    expect(() => historyPage(bad, 'history', first)).toThrow();
+  }
+  const page = historyPage({ ...data, lines: [pending], nextShipment: a }, 'history', { ...first, limit: 1 });
+  const query = { ...first, limit: 1, afterShipment: a };
+  const second = { ...data, lines: [discrepancy] };
+  expect(historyPage(second, 'history', query, page.period).lines[0]).toEqual(discrepancy);
+  expect(() => historyPage(second, 'history', query, { ...period, periodId: b })).toThrow();
+  expect(() => historyPage({ ...second, lines: [pending] }, 'history', query, period)).toThrow();
+  expect(historyPage({ ...data, lines: [] }, 'exceptions', first).lines).toEqual([]);
+  expect(() => historyBody('close' as 'history', first)).toThrow();
+  for (const bad of [{ ...first, limit: 51 }, { ...first, businessDate: '2026-02-29' }, { ...first, afterShipment: '../' }]) {
+    expect(() => historyBody('history', bad)).toThrow();
+  }
+});
+
+test('Finance rejects inconsistent cash evidence and non-canonical close times', () => {
+  for (const bad of [
+    { ...pending, outcome: 'COLLECTION_PENDING' },
+    { ...pending, outcome: 'DISCREPANCY' },
+    { ...pending, collectionId: null, collectedVnd: null },
+    { ...discrepancy, outcome: 'SUBMISSION_PENDING' },
+    { ...discrepancy, outcome: 'COUNT_PENDING' },
+  ]) {
+    expect(() => historyPage({ ...data, lines: [bad] }, 'exceptions', first)).toThrow();
+  }
+  expect(() => historyPage({ ...data, period: { ...period, closedAt: '2026-12-18T24:00:00Z' } }, 'history', first)).toThrow();
+});
+
+function transport(respond: () => Response = () => Response.json(data, { headers: { 'Cache-Control': 'no-store' } })) {
+  const calls: { path: string; init: RequestInit }[] = [];
+  let now = Date.parse('2026-12-18T08:00:00Z');
+  const client = reconciliationSession(org, { now: () => now, lock: work => work(), fetch: async (input, init) => {
+    const path = String(input);
+    calls.push({ path, init: init! });
+    if (path.endsWith('/csrf')) return Response.json({ csrfToken: 't'.repeat(24) });
+    if (path.endsWith('/refresh')) return Response.json({ accountId: a, accessToken: 'x'.repeat(120),
+      expiresAt: new Date(now + 300000).toISOString() });
+    if (path.endsWith('/logout')) return new Response(null, { status: 204 });
+    return respond();
+  } });
+  return { client, calls, expire: () => { now += 300000; } };
+}
+test('R24 uses only a bound Finance session, exact read route and no command key or query', async () => {
+  const { calls, client, expire } = transport();
+  await expect(client.history('history', first)).rejects.toMatchObject({ status: 401 });
+  expect(calls).toHaveLength(0);
+  await client.start();
+  const unsafe = { ...first, organizationId: a, actorId: b };
+  expect(await client.history('exceptions', unsafe)).toEqual(data);
+  const { path, init } = calls.at(-1)!;
+  expect(path).toBe('/api/v1/finance-operations/organizations/' + org + '/reconciliation/exceptions');
+  expect(init).toMatchObject({ method: 'POST', cache: 'no-store', credentials: 'same-origin', redirect: 'error' });
+  expect(init.headers).toEqual({ Authorization: 'Bearer ' + 'x'.repeat(120), 'X-CSRF-Token': 't'.repeat(24), 'Content-Type': 'application/json' });
+  expect(JSON.parse(String(init.body))).toEqual(first);
+  expire();
+  await expect(client.history('history', first)).rejects.toMatchObject({ status: 401 });
+  expect(calls).toHaveLength(4);
+});
+test('R24 discards responses after logout or expiry and refuses cacheable reports', async () => {
+  for (const status of [401,403]) {
+    const denied = transport(() => new Response(null, { status }));
+    await denied.client.start();
+    await expect(denied.client.history('history', first)).rejects.toMatchObject({ status });
+    if (status === 401) {
+      await expect(denied.client.history('history', first)).rejects.toMatchObject({ status });
+      expect(denied.calls.filter(call => call.path.endsWith('/history'))).toHaveLength(1);
+    }
+  }
+  const cached = transport(() => Response.json(data));
+  await cached.client.start();
+  await expect(cached.client.history('history', first)).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
+  const late = transport(() => {
+    late.expire();
+    return Response.json(data, { headers: { 'Cache-Control': 'no-store' } });
+  });
+  await late.client.start();
+  await expect(late.client.history('history', first)).rejects.toMatchObject({ status: 401 });
+  const revoked = transport(() => Response.json({ code: 'ACCESS_DENIED' }, { status: 403 }));
+  await revoked.client.start();
+  await expect(revoked.client.history('history', first)).rejects.toMatchObject({ status: 403 });
+  await revoked.client.logout();
+  await expect(revoked.client.history('history', first)).rejects.toMatchObject({ status: 401 });
+  expect(revoked.calls.filter(x => x.path.endsWith('/history'))).toHaveLength(1);
+});
