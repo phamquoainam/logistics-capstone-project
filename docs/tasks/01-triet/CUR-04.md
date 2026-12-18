@@ -939,6 +939,33 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+### 7.39. Tra khoản chờ kiểm đếm sau khai báo người giữ tiền
+
+18/12 · FIN-03 · [Mobile 72c99bec4](https://github.com/phamquoainam/logistics-capstone-project/commit/72c99bec47b190030d6db180744947ee9fb4c857)
+và [Finance 2b9901392](https://github.com/phamquoainam/logistics-capstone-project/commit/2b9901392962aee77f58b12d64a9bd138f12fe90)
+· ACK_INTEGRATED ở tầng client TypeScript, MockMvc và PostgreSQL 18 TEST.
+Bộ thử `cashierRemittanceRejectsDuplicateClaimsAndLateCounts` đạt 1/1,
+không bỏ qua, 70,91 giây. Có kiểm tra nâng cấp và khởi tạo mới. Phần
+Mobile dùng ca mới V96.2 của `ShiftLifecyclePostgresCases.verifyCounting`.
+
+Trong bản sao TEST, giữ khóa của lần nộp sẵn có trong ca thử. Dùng một
+tiến trình Node với client của #144. Tại mỗi mốc, đối chiếu khóa, đường
+dẫn và nội dung gốc của POST `/remittances/receipt`, so phản hồi với
+`JdbcRemittanceRequests.lookup` qua giao dịch chỉ đọc. Bảy lần đều trả
+200 và `no-store`. Đổi phiên bản ca trong phép kiểm âm ở phía Java trả 503.
+
+| Lần tra | Kết quả ở client |
+| --- | --- |
+| 1–4 | Trước khai báo, sau Courier khai, sau Cashier khai và sau rollback đóng ca đều cùng biên nhận, `count=null`. |
+| 5 | Sau kiểm đếm, khoản thử 125.000 đồng được chấp nhận đủ, thiếu và dư đều bằng 0, không có cờ lệch. |
+| 6 | Sau đóng ca, biên nhận và kết quả đếm giữ nguyên. |
+| 7 | Khi mất phiên trong lúc chờ, client chặn kết quả và không cho dùng tiếp lệnh trong phiên cũ. |
+
+Dùng nguồn thử cho V91, Identity và Station. Các bước nộp, khai báo và
+kiểm đếm do bộ kiểm Finance thực hiện. Mobile chỉ tra biên nhận. Chưa
+nghiệm thu thao tác trên APK, HTTPS hoặc khoản từ lượt thu FIN-02.
+Sau thử không còn container của lượt này, 43 volume ban đầu giữ nguyên.
+
 ### 7.38. Xác minh URL trước khi đối soát
 
 18/12 · [PR144, fe4d4abe6](https://github.com/phamquoainam/logistics-capstone-project/commit/fe4d4abe6c2505d9812b7d7124389d62ab45adc8)
