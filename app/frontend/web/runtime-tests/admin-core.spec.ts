@@ -191,7 +191,7 @@ test('Customer submission through independent review activates real Organization
     await navigateAdmin(decider, '/admin/audit');
     const auditResponse = await auditRead;
     expect(auditResponse.status()).toBe(200);
-    const { items } = await auditResponse.json() as { items: { targetId: string; operation: string; actorId: string }[] };
+    const { items } = await auditResponse.json() as { items: { id: string; occurredAt: string; targetId: string; operation: string; actorId: string }[] };
     const event = items.find(item => item.targetId === application && item.operation === 'APPROVE');
     if (!event) throw new Error('Expected approved application in scoped audit');
     await expect(decider.locator('tbody')).toContainText('APPROVE');
@@ -204,6 +204,25 @@ test('Customer submission through independent review activates real Organization
     await expect(actorSummary).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
     await expect(auditRow.getByText(event.actorId, { exact: true })).toBeVisible();
     await expect(decider.locator('tbody')).not.toContainText('business-contact@example.invalid');
+    const day = new Date(Date.parse(event.occurredAt) + 7 * 3600000).toISOString().slice(0, 10);
+    const previous = new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10);
+    for (const date of [previous, day]) {
+      await decider.getByLabel('Từ ngày', { exact: true }).fill(date);
+      await decider.getByLabel('Đến ngày', { exact: true }).fill(date);
+      const response = decider.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/audit');
+      await decider.getByRole('button', { name: 'Áp dụng', exact: true }).click();
+      const filtered = await response;
+      expect(filtered.status()).toBe(200);
+      const params = new URL(filtered.url()).searchParams;
+      const start = Date.parse(date + 'T00:00:00+07:00');
+      expect(params.get('from')).toBe(new Date(start).toISOString());
+      expect(params.get('to')).toBe(new Date(start + 86400000).toISOString());
+      expect(params.get('page')).toBe('0');
+      const result = await filtered.json() as { items: { id: string }[] };
+      expect(result.items.some(item => item.id === event.id)).toBe(date === day);
+      await expect(decider.getByRole('region', {name:'Sự kiện kiểm toán Merchant'})).toBeVisible();
+      await expect(auditRow).toHaveCount(date === day ? 1 : 0);
+    }
     await expect.poll(async () => { const r = await page.request.get(fixture.inboxOrigin + '/contact', { headers: { 'X-Test-Nonce': fixture.inboxNonce } });return r.status() === 200 ? (await r.json() as { count: number }).count : 0; }).toBe(2);
     await decider.setViewportSize({ width: 390, height: 844 });expect(await decider.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await decider.screenshot({ path: resolve(directory!, 'admin-core-real-mobile.png'), fullPage: true, animations: 'disabled' });
     }

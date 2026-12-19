@@ -28,7 +28,7 @@ function AuditResults({ query, navigate, canReadSource }: { query: AuditLocation
   useEffect(() => {
     let active = true;setLoading(true);setRows(null);setError('');
     const current = { domain: appliedDomain, from: appliedFrom, to: appliedTo, target: appliedTarget, page: appliedPage };
-    void adminSession.read('audit', auditApiParameters(current), value => parseGovernanceAudit(value, appliedDomain, appliedPage, appliedTarget || undefined)).then(value => { if (active) setRows(value); }).catch(failure => { if (active) { const code = failure instanceof AdminSessionError ? failure.code : 'SERVICE_UNAVAILABLE';setError(code === 'ACCESS_DENIED' || code === 'RESOURCE_NOT_FOUND' ? 'Phạm vi kiểm toán không còn khả dụng cho tài khoản này.' : 'Chưa tải được lịch sử. Vui lòng thử lại.'); } }).finally(() => { if (active) setLoading(false); });
+    void adminSession.read('audit', auditApiParameters(current), value => parseGovernanceAudit(value, current)).then(value => { if (active) setRows(value); }).catch(failure => { if (active) { const code = failure instanceof AdminSessionError ? failure.code : 'SERVICE_UNAVAILABLE';setError(code === 'ACCESS_DENIED' || code === 'RESOURCE_NOT_FOUND' ? 'Phạm vi kiểm toán không còn khả dụng cho tài khoản này.' : 'Chưa tải được lịch sử. Vui lòng thử lại.'); } }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [appliedDomain, appliedFrom, appliedTo, appliedTarget, appliedPage, refresh]);
   function reload() {

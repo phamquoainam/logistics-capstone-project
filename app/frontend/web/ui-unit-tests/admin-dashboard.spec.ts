@@ -656,6 +656,38 @@ test('scoped audit shows metadata, preserves domain filters and clears rows on d
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
 
+test('audit rejects a mixed page outside the requested Vietnam day and recovers on refresh', async ({ page, context }) => {
+  await fixture(context);
+  const target = '40000000-0000-4000-8000-000000000001';
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ json: {
+    accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64),
+    assignments: [{ id: target, scopeType: 'POLICY', policyId: '30000000-0000-4000-8000-000000000001',
+      organizationId: null, permissions: ['audit.read', 'application.read'], version: 1,
+      expiresAt: new Date(Date.now() + 3600000).toISOString() }],
+  } }));
+  const event = { actorId: adminUser.id, operation: 'REJECT', targetType: 'APPLICATION', targetId: target,
+    priorVersion: 6, newVersion: 7, revision: 1, policyVersion: '1', reasonCode: 'INDEPENDENT_REJECTION', requestId: target };
+  let outside = true;
+  await context.route(origin + '/api/v1/admin/audit?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get('from')).toBe('2026-11-26T17:00:00.000Z');
+    expect(query.get('to')).toBe('2026-11-27T17:00:00.000Z');
+    return route.fulfill({ json: { items: [
+      { ...event, id: '40000000-0000-4000-8000-000000000002', occurredAt: outside ? '2026-11-27T17:00:00Z' : '2026-11-27T16:59:59.999999Z' },
+      { ...event, id: '40000000-0000-4000-8000-000000000003', occurredAt: '2026-11-26T17:00:00Z' },
+    ], page: 0, size: 20, hasNext: false } });
+  });
+  await page.goto(origin + '/admin/audit?from=2026-11-27&to=2026-11-27&targetId=' + target);
+  await expect(page.getByRole('heading', { name: 'Lịch sử kiểm toán Merchant' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Chưa tải được lịch sử');
+  await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Mở bản ghi nguồn' })).toHaveCount(0);
+  outside = false;
+  await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION' })).toHaveCount(2);
+  await expect(page.getByRole('link', { name: 'Mở bản ghi nguồn' })).toBeVisible();
+});
+
 test('assigned work reaches exact application audit and back to its current source without widening the target', async ({ page, context }) => {
   await governanceFixture(context);const app = '40000000-0000-4000-8000-000000000001', policy = '30000000-0000-4000-8000-000000000001', realm = '20000000-0000-4000-8000-000000000001', now = new Date().toISOString();
   await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: [{ id: app, scopeType: 'POLICY', policyId: policy, organizationId: null, permissions: ['application.read', 'application.review', 'audit.read', 'task.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
