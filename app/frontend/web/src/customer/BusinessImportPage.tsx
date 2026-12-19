@@ -1,7 +1,7 @@
 import { MerchantFacilityPicker } from './MerchantFacilityPicker';
 import { OrganizationContactPicker } from './OrganizationContacts';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessImportJob, BusinessPreparationOperation } from './client';
 import type { BusinessContext } from './business-data';
@@ -18,7 +18,7 @@ const initialRows = () => Array.from({ length: 10 }, blankImportRow);
 function unavailableRow() { const row = blankImportRow(); for (const column of importColumns) row.cells[column[0]] = ''; return row; }
 type Grid = { rows: ImportGridRow[]; revision: number; past: ImportGridRow[][]; future: ImportGridRow[][] };
 type Check = { revision: number; job: BusinessImportJob; rowIds: string[] };
-type Pending = { operation: BusinessPreparationOperation; key: string; target?: string; rowIds: string[]; revision: number };
+type Pending = { operation: BusinessPreparationOperation; key: string; facilityId: string | null; target?: string; rowIds: string[]; revision: number };
 const defaultColumns = importColumns.filter(c => !['senderCountry', 'recipientCountry'].includes(c[0])).map(c => c[0]);
 function message(error: unknown) {
   const raw = error instanceof CustomerApiError ? error.code : error instanceof Error ? error.message : '';
@@ -26,11 +26,13 @@ function message(error: unknown) {
   return ({ VALIDATION_FAILED: 'File không đúng cấu trúc hoặc vượt giới hạn. Kiểm tra dữ liệu và thử lại.', RESOURCE_NOT_FOUND: 'Không có quyền truy cập đợt nhập này.', BUSINESS_CONTEXT_UNAVAILABLE: 'Quyền doanh nghiệp đã thay đổi. Hãy tải lại Workspace.', PRECONDITION_STALE: 'Đợt nhập đã thay đổi. Mở lại từ lịch sử trước khi tiếp tục.', IMPORT_ROW_NOT_VALID: 'Dòng đã thay đổi trạng thái. Tải lại kết quả trước khi lưu.', OUTCOME_UNKNOWN: 'Chưa xác định kết quả ghi. Kiểm tra kết quả trước khi gửi thao tác mới.', FILE_HEADER: 'Header không khớp mẫu ArgoPost. Tải file mẫu và giữ nguyên tên cột.', FILE_COLUMNS: 'Số cột không khớp header.', FILE_QUOTES: 'Dấu nháy chưa đúng chuẩn CSV.', FILE_ROWS: 'Mỗi đợt nhận từ 1 đến 100 đơn.', FILE_SIZE: 'File vượt giới hạn: CSV 256 KiB, Excel 1 MiB.', FILE_EXTENSION: 'Chỉ hỗ trợ .csv và .xlsx; không nhận .xls hoặc macro.', PASTE_RANGE: 'Vùng dán vượt số cột hoặc giới hạn 100 dòng.', ROW_LOCKED: 'Vùng dán chứa dòng đã lưu nháp.', XLSX_RAW_PARCELS: 'Có dữ liệu kiện chưa đọc được. Sửa kiện hoặc xuất CSV để bảo toàn nội dung.', XLSX_TIMEOUT: 'Excel xử lý quá thời gian cho phép.', XLSX_FORMULA: 'Không nhận công thức Excel, kể cả công thức có kết quả lưu sẵn.', XLSX_EXTERNAL: 'Không nhận liên kết ngoài hoặc nội dung hoạt động trong Excel.', XLSX_SHEETS: 'Giữ các sheet DonHang, KienHang và HuongDan theo mẫu.', XLSX_CELL_TYPE: 'Kiểu ô chưa được hỗ trợ. Mã và điện thoại phải là văn bản.', XLSX_LAYOUT: 'Không nhận ô gộp, dòng/cột ẩn hoặc cấu trúc ngoài mẫu.', XLSX_PARCELS: 'Kiểm tra Liên kết kiện và số thứ tự kiện 2–5, không trùng hoặc bỏ số.', XLSX_INVALID: 'Không đọc được Excel. Hãy dùng .xlsx theo mẫu.', XLSX_BOUNDS: 'Excel vượt giới hạn giải nén hoặc số ô.', XLSX_ZIP: 'Cấu trúc Excel không hợp lệ hoặc không được hỗ trợ.' } as Record<string, string>)[code] ?? 'Chưa thực hiện được yêu cầu. Kiểm tra file hoặc kết nối và thử lại.';
 }
 function download(blob: Blob, name: string) { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-async function loadAll(context: BusinessContext, id: string): Promise<BusinessImportJob> {
+async function loadAll(context: BusinessContext, id: string, expectedFacility?: string | null): Promise<BusinessImportJob> {
   const first = await customerClient.readBusinessImport(context, id), rows = [...first.rows];
+  // Only opening history has no original scope. An unscoped command must stay unscoped.
+  if (expectedFacility !== undefined && first.facilityId !== expectedFacility) throw new Error('PRECONDITION_STALE');
   for (let page = 1; page < Math.ceil(first.totalRows / 20); page++) {
     const next = await customerClient.readBusinessImport(context, id, page);
-    if (next.version !== first.version || next.totalRows !== first.totalRows || next.updatedAt !== first.updatedAt) throw new Error('PRECONDITION_STALE');
+    if (next.facilityId !== first.facilityId || next.version !== first.version || next.totalRows !== first.totalRows || next.updatedAt !== first.updatedAt) throw new Error('PRECONDITION_STALE');
     rows.push(...next.rows);
   }
   if (rows.length !== first.totalRows || new Set(rows.map(r => r.rowNumber)).size !== rows.length) throw new Error('FILE_ROWS');
@@ -41,10 +43,31 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
   const [params] = useSearchParams(), id = params.get('job'), navigate = useNavigate(), base = '/merchant/' + context.organizationId;
   const [grid, setGrid] = useState<Grid>(() => ({ rows: initialRows(), revision: 0, past: [], future: [] })), [outcomes, setOutcomes] = useState<Record<string, RowOutcome>>({}), [check, setCheck] = useState<Check>();
   const [selected, setSelected] = useState<Set<string>>(new Set()), [search, setSearch] = useState(''), [visible, setVisible] = useState<ImportColumn[]>(defaultColumns), [active, setActive] = useState<{ id: string; column: ImportColumn }>();
-  const [dirty, setDirty] = useState(false), [facilityId, setFacilityId] = useState<string | null>(null), [siteAuthority, setSiteAuthority] = useState<string>();
+  const location = useLocation();
+  const [facilityId, setFacilityId] = useState<string | null>(() => {
+    const hint: unknown = location.state;
+    if (id || !hint || typeof hint !== 'object' || !('organizationId' in hint) || hint.organizationId !== context.organizationId) return null;
+    return 'importFacilityId' in hint && typeof hint.importFacilityId === 'string' && hint.importFacilityId ? hint.importFacilityId : null;
+  });
+  const [dirty, setDirty] = useState(false);
+  const [siteCheck, setSiteCheck] = useState<{ id: string; label: string | null }>();
+  const [siteRevision, refreshSite] = useState(0);
+  const site = siteCheck?.id === facilityId ? siteCheck : undefined;
+  const canPreview = facilityId ? !!site?.label
+    : context.permissions.includes('shipment.import') && context.permissions.includes('shipment.draft.read');
+  const canSave = canPreview && (facilityId !== null || context.permissions.includes('shipment.draft.write'));
   const [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState(''), [fileName, setFileName] = useState('');
   const [dialog, setDialog] = useState<'templates' | 'export' | 'columns' | 'history'>(), [parcelRow, setParcelRow] = useState<string>(), [errorRow, setErrorRow] = useState<string>(), [history, setHistory] = useState<{ items: BusinessImportJob[]; page: number; hasNext: boolean }>(), [historyPage, setHistoryPage] = useState(0), [historyError, setHistoryError] = useState('');
-  useEffect(() => { if (!facilityId) return; let live = true; void customerClient.readMerchantFacility(context, facilityId).then(site => { if (live) setSiteAuthority(site.state === 'ACTIVE' && site.allowedActions.includes('IMPORT_DRAFTS') ? site.id : undefined); }).catch(() => { if (live) setSiteAuthority(undefined); }); return () => { live = false; }; }, [context, facilityId]);
+  useEffect(() => {
+    if (!facilityId) return;
+    let live = true;
+    void customerClient.readMerchantFacility(context, facilityId).then(result => {
+      if (!live) return;
+      const eligible = result.state === 'ACTIVE' && result.allowedActions.includes('IMPORT_DRAFTS');
+      setSiteCheck({ id: facilityId, label: eligible ? [result.name, result.code].filter(Boolean).join(' · ') : null });
+    }).catch(() => { if (live) setSiteCheck({ id: facilityId, label: null }); });
+    return () => { live = false; };
+  }, [context, facilityId, siteRevision]);
   const root = useRef<HTMLElement>(null), file = useRef<HTMLInputElement>(null), running = useRef(false), live = useRef(false), pending = useRef<Pending | undefined>(undefined), activeJob = useRef<string | undefined>(undefined), abort = useRef<AbortController | undefined>(undefined);
   const snapshot = useRef(customerClient.getSnapshot());
   const current = () => live.current && snapshot.current === customerClient.getSnapshot();
@@ -61,6 +84,7 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
       setGrid({ rows, revision: nextRevision, past: [], future: [] }); setCheck({ job: data, rowIds: ids, revision: nextRevision }); setOutcomes(mapped);
       if (data.invalidRows) setNotice('Dòng lỗi trong lịch sử không lưu nội dung gốc. Mở lại file nguồn để sửa đầy đủ.');
     }
+    if (facilityId !== data.facilityId) setSiteCheck(undefined);
     setFacilityId(data.facilityId); setDirty(false); activeJob.current = data.id; pending.current = undefined; setUncertain(false); setSelected(new Set()); setError('');
     if (id !== data.id) navigate(base + '/imports?job=' + data.id, { replace: true });
   }
@@ -92,21 +116,21 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
     catch (e) { if (current()) setError(message(e)); } finally { running.current = false; if (current()) setBusy(false); }
   }
   async function preview() {
-    if (running.current || uncertain || !toCheck.length) return;
+    if (running.current || uncertain || !canPreview || !toCheck.length) return;
     let csv: string; try { csv = serverCsv(toCheck); } catch (e) { setError(message(e)); return; }
-    running.current = true; setBusy(true); setError(''); const request: Pending = { operation: 'IMPORT_PREVIEW', key: crypto.randomUUID(), rowIds: toCheck.map(r => r.id), revision: grid.revision }; pending.current = request; let written = false;
-    try { const first = await customerClient.previewBusinessImport(context, csv, request.key, facilityId); written = true; request.target = first.id; const data = first.hasNext ? await loadAll(context, first.id) : first; if (current()) { install(data, request.rowIds, request.revision); setNotice('Đã kiểm tra trên Backend. Chọn dòng hợp lệ để lưu nháp.'); } }
+    running.current = true; setBusy(true); setError(''); const request: Pending = { operation: 'IMPORT_PREVIEW', facilityId, key: crypto.randomUUID(), rowIds: toCheck.map(r => r.id), revision: grid.revision }; pending.current = request; let written = false;
+    try { const first = await customerClient.previewBusinessImport(context, csv, request.key, facilityId); written = true; request.target = first.id; const data = first.hasNext ? await loadAll(context, first.id, request.facilityId) : first; if (current()) { install(data, request.rowIds, request.revision); setNotice('Đã kiểm tra trên Backend. Chọn dòng hợp lệ để lưu nháp.'); } }
     catch (e) { if (current()) { const unknown = written || e instanceof CustomerApiError && e.code === 'OUTCOME_UNKNOWN'; setUncertain(unknown); setError(unknown ? message(new Error('OUTCOME_UNKNOWN')) : message(e)); if (!unknown) pending.current = undefined; } }
     finally { running.current = false; if (current()) setBusy(false); }
   }
   async function commit() {
-    if (!check || !checked || !validSelected.length || running.current || uncertain || !window.confirm('Lưu ' + validSelected.length + ' dòng hợp lệ thành nháp doanh nghiệp? Chưa Booking hoặc bàn giao hàng.')) return;
+    if (!canSave || !check || !checked || !validSelected.length || running.current || uncertain || !window.confirm('Lưu ' + validSelected.length + ' dòng hợp lệ thành nháp doanh nghiệp? Chưa Booking hoặc bàn giao hàng.')) return;
     running.current = true; setBusy(true); setError(''); let job = check.job;
     for (let start = 0; start < validSelected.length; start += 20) {
       const chunk = validSelected.slice(start, start + 20).map(key => check.rowIds.indexOf(key) + 1);
-      const request: Pending = { operation: 'IMPORT_COMMIT', key: crypto.randomUUID(), target: job.id, rowIds: check.rowIds, revision: grid.revision }; pending.current = request; let written = false;
+      const request: Pending = { operation: 'IMPORT_COMMIT', facilityId: job.facilityId, key: crypto.randomUUID(), target: job.id, rowIds: check.rowIds, revision: grid.revision }; pending.current = request; let written = false;
       try {
-        await customerClient.commitBusinessImport(context, job, chunk, request.key); written = true; job = await loadAll(context, job.id);
+        await customerClient.commitBusinessImport(context, job, chunk, request.key); written = true; job = await loadAll(context, job.id, request.facilityId);
         if (!current()) break; install(job, request.rowIds, request.revision); setGrid(v => ({ ...v, past: [], future: [] })); setNotice('Đã lưu ' + job.createdRows + ' bản nháp trong đợt nhập. Chưa tạo vận đơn.');
       } catch (e) {
         if (current()) { const unknown = written || e instanceof CustomerApiError && e.code === 'OUTCOME_UNKNOWN'; setUncertain(unknown); setError(unknown ? message(new Error('OUTCOME_UNKNOWN')) : message(e)); if (!unknown) { pending.current = undefined; setCheck(undefined); } } break;
@@ -116,7 +140,7 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
   }
   async function resolve() {
     const request = pending.current; if (!request || running.current) return; running.current = true; setBusy(true);
-    try { const receipt = await customerClient.businessPreparationReceipt(context, request.operation, request.key); if (request.target && receipt.targetId !== request.target) throw new Error(); const data = await loadAll(context, receipt.targetId); if (current()) { install(data, request.rowIds, request.revision); setGrid(v => ({ ...v, past: [], future: [] })); setNotice('Đã đối chiếu kết quả Backend. Không gửi lặp thao tác.'); } }
+    try { const receipt = await customerClient.businessPreparationReceipt(context, request.operation, request.key); if (request.target && receipt.targetId !== request.target) throw new Error(); const data = await loadAll(context, receipt.targetId, request.facilityId); if (current()) { install(data, request.rowIds, request.revision); setGrid(v => ({ ...v, past: [], future: [] })); setNotice('Đã đối chiếu kết quả Backend. Không gửi lặp thao tác.'); } }
     catch { if (current()) setError('Chưa xác nhận được kết quả. Giữ trang này và kiểm tra lại; không gửi thao tác mới.'); }
     finally { running.current = false; if (current()) setBusy(false); }
   }
@@ -136,7 +160,11 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
   return <section className="ig-workspace bp-workspace" ref={root} aria-busy={busy}>
     <div className="ig-heading"><div><h1>Nhập đơn hàng từ file</h1><p>{context.displayName} <span>· CSV & Excel</span></p></div><div className="ig-heading-actions"><button className="pw-primary" disabled={busy || uncertain} onClick={() => file.current?.click()}><ImportIcon name="file" />Mở file</button><button className="pw-secondary" disabled={busy || uncertain} onClick={() => setDialog('templates')}><ImportIcon name="down" />Tải file mẫu</button><button className="pw-secondary" disabled={busy || uncertain} onClick={() => { setHistoryPage(0); setDialog('history'); }}><ImportIcon name="history" />Lịch sử nhập file</button></div></div>
     <BusinessEntryMode base={base} mode="import" canImport={context.permissions.includes('shipment.import')} blocked={busy || uncertain} confirmLeave={() => !dirty || checked || window.confirm('Chuyển sang tạo thủ công? Dữ liệu chưa gửi trong bảng nhập sẽ không được giữ.')} />
-    <section className="ig-facility-scope"><h2>Kho / địa điểm của đợt nhập</h2><p>{facilityId ? 'Đã gắn địa điểm doanh nghiệp' : 'Chưa gắn địa điểm'}</p><MerchantFacilityPicker context={context} value={facilityId} purpose="IMPORT" disabled={busy || uncertain || locked.size > 0} select={site => { if (busy || uncertain || locked.size || !window.confirm('Đổi địa điểm của đợt nhập? Cần kiểm tra lại trước khi lưu nháp; nội dung các dòng được giữ nguyên.')) return; setFacilityId(site?.id ?? null); setSiteAuthority(site?.allowedActions.includes('IMPORT_DRAFTS') ? site.id : undefined); mutate(grid.rows); }} /></section>
+    <section className="ig-facility-scope"><h2>Kho / địa điểm của đợt nhập</h2><p role="status">{facilityId
+        ? !site ? 'Đang kiểm tra quyền nhập tại kho…' : site.label ?? 'Không thể xác minh quyền nhập tại kho này. Kiểm tra lại quyền trước khi tiếp tục.'
+        : canPreview ? 'Chưa gắn địa điểm' : 'Chọn kho được phép nhập đơn trước khi kiểm tra dữ liệu.'}</p>
+      {site?.label === null && <button type="button" className="pw-secondary" disabled={busy || uncertain} onClick={() => { setSiteCheck(undefined); refreshSite(v => v + 1); }}>Kiểm tra lại quyền</button>}
+      {locked.size > 0 && <p className="se-hint">Đợt nhập đã có nháp được lưu nên không thể đổi kho / địa điểm. Mở file cho một đợt mới nếu cần đổi; các nháp đã lưu được giữ nguyên.</p>}<MerchantFacilityPicker context={context} value={facilityId} purpose="IMPORT" disabled={busy || uncertain || locked.size > 0} select={site => { if (busy || uncertain || locked.size || !window.confirm('Đổi địa điểm của đợt nhập? Cần kiểm tra lại trước khi lưu nháp; nội dung các dòng được giữ nguyên.')) return; setFacilityId(site?.id ?? null); setSiteCheck(undefined); refreshSite(v => v + 1); mutate(grid.rows); }} /></section>
     <details className="ig-contact-copy"><summary>Áp dụng danh bạ cho dòng được chọn</summary><p className="se-hint">Chỉ thay các ô liên hệ trong dòng được chọn, chưa lưu nháp hoặc Booking.</p>{(['sender', 'recipient'] as const).map(kind => <section key={kind}><h3>{kind === 'sender' ? 'Người gửi' : 'Người nhận'}</h3><OrganizationContactPicker selectionVersion={String(grid.revision) + ':' + [...selected].sort().join(',')} context={context} kind={kind === 'sender' ? 'SENDER' : 'RECIPIENT'} facilityId={facilityId} disabled={busy || uncertain || !selected.size || [...selected].some(id => locked.has(id))} value={{ name: '', phone: '', address: { country: 'VN', administrativeArea: '', locality: '', addressLine: '' } }} change={contact => { if (busy || uncertain || !window.confirm('Thay liên hệ cho ' + selected.size + ' dòng được chọn? Nội dung cũ trong các ô này sẽ được thay.')) return; try { mutate(applyOrganizationContactRows(grid.rows, selected, locked, kind, contact)); } catch (e) { setError(message(e)); } }} /></section>)}</details>
     <input ref={file} className="ig-file-input" tabIndex={-1} type="file" aria-label="Chọn file CSV hoặc Excel" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy || uncertain} onChange={e => { const chosen = e.target.files?.[0]; e.target.value = ''; if (chosen) void openFile(chosen); }} />
     {error && <p role="alert" className="cp-notice cp-error">{error}</p>}{uncertain && <button className="pw-secondary" disabled={busy} onClick={() => { void resolve(); }}>Kiểm tra kết quả nhập</button>}
@@ -147,7 +175,7 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
     </div></div><div className="ig-formula"><span>{active ? (visible.indexOf(active.column) + 1) + ':' + (grid.rows.findIndex(r => r.id === active.id) + 1) : '—'}</span><i>fx</i><output>{focusRow && active ? focusRow.cells[active.column] : 'Chọn một ô để xem nội dung đầy đủ'}</output></div>
       <WorksheetGrid rows={grid.rows} outcomes={outcomes} checked={checked} selected={selected} visible={visible} search={search} busy={busy || uncertain} base={base} select={(key, yes) => setSelected(v => { const next = new Set(v); if (yes) next.add(key); else next.delete(key); return next; })} selectVisible={(keys, yes) => setSelected(v => { const next = new Set(v); keys.forEach(key => { if (yes) next.add(key); else next.delete(key); }); return next; })} edit={(key, field, value) => { if (locked.has(key) || value.length > 4000) return; mutate(grid.rows.map(r => r.id === key ? { ...r, cells: { ...r.cells, [field]: value }, ...(importColumns.find(c => c[0] === field)?.[3] === 'parcel' ? { rawParcels: undefined } : {}) } : r)); }} paste={(key, field, value) => { if (search.trim()) { setError('Xóa tìm kiếm trước khi dán nhiều ô để tránh sửa dòng đang ẩn.'); return; } try { mutate(applyGridPaste(grid.rows, key, field, value, visible, locked)); } catch (e) { setError(message(e)); } }} active={(key, column) => setActive({ id: key, column })} parcels={setParcelRow} errors={setErrorRow} />
     </div>
-    <div className="ig-footer"><div className="ig-footer-note"><strong>{fileName || 'Bảng nhập mới'}</strong><span>{notice || 'Tối đa 100 đơn · 5 kiện/đơn. Kiểm tra rồi chọn dòng hợp lệ để lưu nháp.'}</span></div><dl className="bp-import-totals ig-totals">{['Tổng dòng', 'Hợp lệ', 'Cần sửa', 'Đã lưu nháp', 'Trùng nguồn'].map((label, i) => <div key={label}><dt>{label}</dt><dd>{summary[i]}</dd></div>)}</dl><div className="ig-submit"><button className="pw-secondary" disabled={busy || uncertain || !toCheck.length} onClick={() => { void preview(); }}><ImportIcon name="check" />Kiểm tra dữ liệu</button><button className="pw-primary" disabled={busy || uncertain || !validSelected.length || !(context.permissions.includes('shipment.draft.write') || facilityId !== null && siteAuthority === facilityId)} onClick={() => { void commit(); }}>Lưu {validSelected.length} dòng thành nháp</button></div></div>
+    <div className="ig-footer"><div className="ig-footer-note"><strong>{fileName || 'Bảng nhập mới'}</strong><span>{notice || 'Tối đa 100 đơn · 5 kiện/đơn. Kiểm tra rồi chọn dòng hợp lệ để lưu nháp.'}</span></div><dl className="bp-import-totals ig-totals">{['Tổng dòng', 'Hợp lệ', 'Cần sửa', 'Đã lưu nháp', 'Trùng nguồn'].map((label, i) => <div key={label}><dt>{label}</dt><dd>{summary[i]}</dd></div>)}</dl><div className="ig-submit"><button className="pw-secondary" disabled={busy || uncertain || !canPreview || !toCheck.length} onClick={() => { void preview(); }}><ImportIcon name="check" />Kiểm tra dữ liệu</button><button className="pw-primary" disabled={busy || uncertain || !validSelected.length || !canSave} onClick={() => { void commit(); }}>Lưu {validSelected.length} dòng thành nháp</button></div></div>
     <div className="ig-bottom-links"><button className="pw-text-link" disabled={!checked || busy || uncertain || !check.job.validRows} onClick={() => setSelected(new Set(check?.rowIds.filter(key => outcomes[key]?.state === 'VALID')))}>Chọn tất cả dòng hợp lệ</button><Link to={base + '/preparations'} onClick={e => { if ((uncertain || dirty && !checked) && !window.confirm('Rời bảng nhập? Dữ liệu chưa gửi chỉ được giữ trong trang hiện tại.')) e.preventDefault(); }}>Xem đơn nháp doanh nghiệp</Link><span>Cước chỉ xuất hiện khi có báo giá hợp lệ. Lưu nháp chưa tạo vận đơn.</span></div>
     {(dialog === 'templates' || dialog === 'export') && <WorksheetDialog title={dialog === 'templates' ? 'Tải file mẫu ArgoPost' : 'Xuất bảng hiện tại'} close={() => { if (!busy) setDialog(undefined); }}><div className="ig-download-options"><button disabled={busy} onClick={() => { void saveFile('xlsx', dialog === 'templates'); }}><ImportIcon name="file" /><strong>Excel .xlsx</strong><span>Sheet đơn hàng và kiện bổ sung. Giữ số 0 đầu điện thoại.</span></button><button disabled={busy} onClick={() => { void saveFile('csv', dialog === 'templates'); }}><ImportIcon name="file" /><strong>CSV UTF-8</strong><span>{dialog === 'templates' ? 'Các cột cho một kiện; thêm kiện trong bảng.' : 'CSV V1 bảo toàn toàn bộ các kiện.'}</span></button></div><p className="ig-dialog-hint">Không dùng công thức. Mã nguồn và điện thoại là văn bản. Không đưa thông tin thanh toán hoặc quyền truy cập vào file.</p></WorksheetDialog>}
     {dialog === 'columns' && <WorksheetDialog title="Cột hiển thị" close={() => setDialog(undefined)}><div className="ig-column-options">{importColumns.map(c => <label key={c[0]}><input type="checkbox" checked={visible.includes(c[0])} disabled={visible.length === 1 && visible.includes(c[0])} onChange={e => setVisible(v => e.target.checked ? importColumns.filter(col => col[0] === c[0] || v.includes(col[0])).map(col => col[0]) : v.filter(key => key !== c[0]))} />{c[2]}</label>)}</div><p className="ig-dialog-hint">Ẩn cột không xóa dữ liệu.</p></WorksheetDialog>}

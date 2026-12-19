@@ -671,12 +671,12 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     }),
     previewBusinessImport: (context: BusinessContext, csv: string, key: string, facilityId?: string | null) => ports.lock(async () => {
       if (facilityId) contactId(facilityId); const r = await businessPreparationRequest(context, 'shipment-imports', 'POST', { templateVersion: 'BUSINESS_CSV_V1', csv, ...(facilityId ? { facilityId } : {}) }, key);
-      try { const result = importJob(r.value, context, r.response); if (result.state !== 'PREVIEW' || result.page !== 0) malformed(); return result; } catch { throw unknown(); }
+      try { const result = importJob(r.value, context, r.response); if (result.state !== 'PREVIEW' || result.page !== 0 || result.facilityId !== (facilityId ?? null)) malformed(); return result; } catch { throw unknown(); }
     }),
     commitBusinessImport: (context: BusinessContext, job: BusinessImportJob, rows: number[], key: string) => ports.lock(async () => {
       if (job.organizationId !== context.organizationId || !uuid.test(job.id) || !rows.length || rows.length > 20 || new Set(rows).size !== rows.length) throw new CustomerApiError('VALIDATION_FAILED');
       const r = await businessPreparationRequest(context, 'shipment-imports/' + job.id + '/commit', 'POST', { rows }, key, job.version);
-      try { const result = importJob(r.value, context, r.response); if (result.id !== job.id || result.page !== 0) malformed(); return result; } catch { throw unknown(); }
+      try { const result = importJob(r.value, context, r.response); if (result.id !== job.id || result.page !== 0 || result.facilityId !== job.facilityId) malformed(); return result; } catch { throw unknown(); }
     }),
     businessImportTemplate: (context: BusinessContext) => ports.lock(async () => {
       if (!uuid.test(context.organizationId)) throw new CustomerApiError('VALIDATION_FAILED'); await ensureAccess(); const current = generation;
