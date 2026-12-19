@@ -8391,3 +8391,28 @@ that run as new execution. Exact new-head CI, scoped PR/normal merge/postmerge,
 full MER04/M5 and whole-portal retrospective remain. Existing desktop Notice caption
 gap belongs frozenPR160; no duplicate change. No Main/API/schema/ACL/IAM/policy/
 namedtarget/grant/window/Production change or full Merchant-admission claim.
+
+<a id="mer04-operator-facility"></a>
+### Nhập Excel theo kho của Operator · 20/12/2026
+
+[PR #178](https://github.com/phamquoainam/logistics-capstone-project/pull/178)
+trên `feature/mer-04-import-context-ux`, nguồn `bfcc9684c2e800b1ba4b96aef2163305e409560d`.
+Từ danh mục kho hoặc khi chuyển từ tạo thủ công, Web kiểm tra lại kho và
+quyền nhập hiện hành. Mã kho trên liên kết điều hướng chỉ giúp chọn địa điểm.
+Server quyết định quyền trên từng yêu cầu. Nếu phản hồi sai kho, Web giữ khóa
+gốc, chặn gửi lặp và yêu cầu tra lại biên nhận. Đợt nhập không chọn kho cũng
+phải giữ nguyên phạm vi khi đọc lại.
+
+- Edge qua 47/47 ca với API mô phỏng, có đọc XLSX bằng Web Worker, kiểm tra
+  thu hồi quyền, sai kho, khôi phục, nhập lưới và hồi quy Public. TypeScript
+  và lint đạt. 536 kiểm thử đơn vị Web đạt ở `bed9dc8b` trước sửa chuyển chế độ.
+- PostgreSQL 18 và MockMvc qua 4/4 ca với mã Backend tại `ed68fb1f`.
+  Dùng bộ quyền TEST có sẵn. Operator lưu hai nháp tại đúng kho, tra cứu
+  biên nhận của mình và đọc lại từng dòng. Gửi lại cùng khóa trả kết quả gốc.
+  Đổi nội dung cùng khóa bị từ chối. Nhập lại bằng khóa mới báo hai dòng
+  trùng. Số nháp không tăng, không phát sinh vận đơn hoặc nghĩa vụ cước.
+  Ca xác nhận Booking và quyền tải nhãn chạy riêng.
+- Còn kiểm chứng cùng Operator trên Browser, HTTPS và PostgreSQL từ khi
+  nhận lời mời đến nhập, sửa lỗi, xác nhận, tải nhãn, mở lại và thu hồi.
+  Giữ bằng chứng cũ theo đúng phiên bản. Cần CI trên HEAD cuối, merge hợp lệ
+  và kiểm chứng sau merge.
