@@ -17,7 +17,7 @@ final class SettlementFreightPostgresCases {
                 .locations("classpath:db/migration","classpath:remittance-workforce",
                         "classpath:cod-remittance-migration","classpath:cod-reconciliation-migration",
                         "classpath:cod-settlement-migration","classpath:counter-migration",
-                        "classpath:settlement-freight-migration").load();
+                        "classpath:settlement-freight-migration","classpath:settlement-payout-migration").load();
     }
 
     static void verify(PostgreSQLContainer pg, boolean upgrade) throws Exception {
@@ -64,6 +64,19 @@ final class SettlementFreightPostgresCases {
             assertEquals("98.4",all.info().current().getVersion().toString());
             assertEquals(0,all.migrate().migrationsExecuted);
             verifyGuards(db);
+            var prior=Arrays.stream(all.info().applied()).map(m->m.getChecksum()).toList();
+            var payout=schema(db,realm,"98.5");
+            assertEquals(1,payout.migrate().migrationsExecuted);
+            payout.validate();
+            assertEquals("98.5",payout.info().current().getVersion().toString());
+            assertEquals(prior,Arrays.stream(payout.info().applied()).limit(prior.size())
+                    .map(m->m.getChecksum()).toList());
+            assertEquals(0,payout.migrate().migrationsExecuted);
+            try(var c=db.runtimeConnection(); var s=c.createStatement();
+                var rows=s.executeQuery("SELECT count(*) FROM finance.cod_simulated_payout_receipt")) {
+                assertTrue(rows.next());
+                assertEquals(0,rows.getLong(1));
+            }
         }
     }
 

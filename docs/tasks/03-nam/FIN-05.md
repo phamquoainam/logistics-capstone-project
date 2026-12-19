@@ -240,7 +240,7 @@ Khi chưa có kết quả, giữ trạng thái chờ. Để ghi revision 4, kế
 khóa gốc phải trùng chứng từ độc lập theo mã biên nhận, tổ chức, quyết toán,
 lần chi và số VND. Thất bại giữ nghĩa vụ. Khi đọc lại, cả Finance và Merchant
 đều kiểm chứng từ trước khi hiển thị đã chi. Không dùng trạng thái chờ làm
-bằng chứng thành công. Chưa kết nối bộ chi mô phỏng hoặc mở HTTP chi.
+bằng chứng thành công. Xem [biên nhận chi TEST](#simulated-payout-test).
 
 Phát lại đúng lệnh với quyền duyệt hiện hành trả biên nhận gốc của người
 duyệt. Revision 2 chỉ ghi `APPROVED`. Số ròng bằng 0 hiển thị `NOT_REQUIRED`
@@ -303,7 +303,28 @@ Hai cờ mặc định tắt. 200 no-store trả cùng cấu trúc với tra l�
 có chứng từ kết quả được kiểm chứng. Mất phản hồi phải tra `/receipt` với
 action và khóa gốc. Không tự tạo lệnh khác. Đầu vào sai trả 400, thiếu quyền
 trả 403, xung đột khóa hoặc phiên bản trả 409, thiếu nguồn trả 503.
-Chưa bật trên target chung và chưa nối cơ chế thực thi chi mô phỏng.
+Chưa bật trên target chung.
+
+<a id="simulated-payout-test"></a>
+**Biên nhận chi mô phỏng trong TEST cô lập (FIN05-PAYOUT-RECEIPT-1).**
+Chỉ thêm [V98.5](../../../app/backend/src/test/resources/settlement-payout-migration/V98_5__cod_simulated_payout_receipt.sql)
+vào bộ migration kiểm thử sau V97.3 và các phiên bản trung gian áp dụng.
+Runtime chỉ SELECT và INSERT trên bảng mới. Dùng
+[JdbcSimulatedPayoutReceipts](../../../app/backend/src/test/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSimulatedPayoutReceipts.java)
+làm nguồn chứng từ cho `JdbcSettlementPayout`. Bộ chạy TEST chọn chế độ mô phỏng.
+Không nhận kết quả hoặc số tiền từ HTTP. Tách ba giao dịch được cấp quyền.
+
+1. Ghi và commit `PAYOUT_REQUESTED` tại revision 3 với khóa gốc.
+2. Khi thực thi lần đầu, `post` kiểm lại quyền, quyết toán, lần chi, khóa,
+   số ròng và điều kiện đối soát. Mỗi quyết toán có tối đa một biên nhận bất biến.
+3. `recover` tra biên nhận đã commit theo lệnh gốc và đối chiếu lại theo mã.
+   Chỉ khi khớp mới ghi kết quả revision 4. Mất phản hồi thì tra cứu.
+   Thiếu kết quả thì giữ chờ, không thực hiện lại bước 2.
+
+Các ca H2 kiểm logic khôi phục, rollback, từ chối và chống chi trùng.
+Kiểm tra migration/ACL trên PG18 cần bản ghép FIN-03/04 và các nguồn tương ứng.
+Còn kiểm trên kỳ có giao dịch thật trong TEST với các phiên Finance độc lập,
+Web, HTTPS và sao kê Merchant. Chưa có quyền bật trên môi trường dùng chung.
 
 **Tra lệnh gốc khi mất phản hồi.** [SettlementReceiptHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementReceiptHttp.java)
 dùng POST JSON v1 tại `/api/v1/finance-operations/organizations/{organizationId}/settlements/receipt`.

@@ -353,6 +353,86 @@ public class SettlementPeriodTests {
         return new JdbcSettlementPayout.Request(org,request.settlement(),approved.approval(),2,request.digest(),randomUUID());
     }
 
+    // Query contract only. The isolated PG18 suite enforces actual transaction status, FK and ACL.
+    public static String xactStatus(long id) { return id==1 ? "committed" : "in progress"; }
+    private JdbcSimulatedPayoutReceipts simulator(JdbcSimulatedPayoutReceipts.Mode mode,
+                                                  java.util.function.BooleanSupplier enabled) {
+        db.execute("create domain xid8 as bigint");
+        db.execute("create alias pg_catalog.pg_xact_status for \""+getClass().getName()+".xactStatus\"");
+        db.execute("""
+                create table finance.cod_simulated_payout_receipt(
+                  id uuid primary key,organization_id uuid,settlement_id uuid unique,attempt_id uuid unique,
+                  original_key uuid,actor_id uuid,assignment_id uuid,assignment_version bigint,
+                  amount_vnd bigint,outcome varchar,audit_id uuid unique,xmin bigint default 1)
+                """);
+        return new JdbcSimulatedPayoutReceipts(source,"TEST",zone,enabled,mode,
+                (resource,snapshot,batch)->ledger.deductions());
+    }
+
+    @Test void simulatedPostingRequiresTheOriginalIntentAndRecoversOnceAfterResponseLoss() {
+        var request=authorizePayout();
+        var signer=new ExecutorProof(executor,request);
+        var input=new Original(signer.issued.operation(),request.approval(),null,request.settlement(),2,request.digest());
+        var posting=simulator(JdbcSimulatedPayoutReceipts.Mode.CREDIT,()->true);
+        var gateway=new JdbcSettlementPayout(source,"TEST",zone,(resource,snapshot,batch)->ledger.deductions(),posting);
+        assertThrows(IllegalStateException.class,()->tx.execute(s->posting.post(signer,input,randomUUID())));
+        var intent=tx.execute(s->gateway.request(signer,request));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->posting.post(signer,input,randomUUID())));
+        var wrong=new Original(input.command(),input.reference(),null,input.settlement(),2,"0".repeat(64));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->posting.post(signer,wrong,intent.attempt())));
+        signer.samePerson=true;
+        assertThrows(SecurityException.class,()->tx.execute(s->posting.post(signer,input,intent.attempt())));
+        signer.samePerson=false;
+        tx.executeWithoutResult(s->{
+            posting.post(signer,input,intent.attempt());
+            s.setRollbackOnly();
+        });
+        assertTrue(tx.execute(s->posting.original(org,intent.attempt(),request.key())).isEmpty());
+        var receipt=tx.execute(s->posting.post(signer,input,intent.attempt()));
+        assertTrue(receipt.succeeded());
+        assertEquals(intent.amountVnd(),receipt.amountVnd());
+        assertEquals(3,journalSize());
+        assertEquals(receipt,tx.execute(s->posting.original(org,intent.attempt(),request.key()).orElseThrow()));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->posting.original(randomUUID(),intent.attempt(),request.key())));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->posting.original(org,intent.attempt(),randomUUID())));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->posting.lookup(org,intent.attempt(),randomUUID())));
+        var paid=tx.execute(s->gateway.recover(signer,request));
+        assertEquals("PAID",paid.status().name());
+        assertEquals(receipt.receipt(),paid.resultReceipt());
+        assertEquals(paid,tx.execute(s->gateway.recover(signer,request)));
+        assertEquals(receipt,tx.execute(s->posting.post(signer,input,intent.attempt())));
+        assertEquals(4,journalSize());
+        assertEquals(1,db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt",Integer.class));
+    }
+
+    @Test void disabledOrRevokedPostingRollsBackAndDeclineCannotBecomePaid() {
+        var request=authorizePayout();
+        var signer=new ExecutorProof(executor,request);
+        var input=new Original(signer.issued.operation(),request.approval(),null,request.settlement(),2,request.digest());
+        var enabled=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var posting=simulator(JdbcSimulatedPayoutReceipts.Mode.DECLINE,enabled::get);
+        var gateway=new JdbcSettlementPayout(source,"TEST",zone,(resource,snapshot,batch)->ledger.deductions(),posting);
+        var intent=tx.execute(s->gateway.request(signer,request));
+        signer.revoked=true;
+        assertThrows(SecurityException.class,()->tx.execute(s->posting.post(signer,input,intent.attempt())));
+        signer.revoked=false;
+        assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+            posting.post(signer,input,intent.attempt());
+            enabled.set(false);
+        }));
+        assertFalse(enabled.get());
+        enabled.set(true);
+        assertEquals(0,db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt",Integer.class));
+        assertEquals(intent,tx.execute(s->gateway.recover(signer,request)));
+        var receipt=tx.execute(s->posting.post(signer,input,intent.attempt()));
+        assertFalse(receipt.succeeded());
+        var declined=tx.execute(s->gateway.recover(signer,request));
+        assertEquals("FAILED",declined.status().name());
+        assertEquals(receipt.receipt(),declined.resultReceipt());
+        assertEquals(declined,tx.execute(s->gateway.request(signer,request)));
+        assertEquals(4,journalSize());
+    }
+
     @Test void payoutIntentIsUniqueAndUnknownResultNeverRetriesAPayment() {
         var request=authorizePayout();
         var signer=new ExecutorProof(executor,request);
