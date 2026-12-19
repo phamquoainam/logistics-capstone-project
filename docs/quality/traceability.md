@@ -8412,7 +8412,11 @@ phải giữ nguyên phạm vi khi đọc lại.
   Đổi nội dung cùng khóa bị từ chối. Nhập lại bằng khóa mới báo hai dòng
   trùng. Số nháp không tăng, không phát sinh vận đơn hoặc nghĩa vụ cước.
   Ca xác nhận Booking và quyền tải nhãn chạy riêng.
-- Còn kiểm chứng cùng Operator trên Browser, HTTPS và PostgreSQL từ khi
-  nhận lời mời đến nhập, sửa lỗi, xác nhận, tải nhãn, mở lại và thu hồi.
-  Giữ bằng chứng cũ theo đúng phiên bản. Cần CI trên HEAD cuối, merge hợp lệ
-  và kiểm chứng sau merge.
+- Ngày 20/12, commit [b9d68143](https://github.com/phamquoainam/logistics-capstone-project/commit/b9d681437cce0ae109fd507ac78031bc525c79f8) qua 22/22 ca Browser HTTPS, SMTP và PostgreSQL 18 cô lập.
+  Operator nhận lời mời đúng một kho qua Web. Dòng XLSX lỗi chưa tạo nháp.
+  Sau khi sửa và kiểm tra lại, Operator lưu một nháp, đặt một vận đơn,
+  mở lại và tải nhãn. PostgreSQL xác nhận đúng người tạo, kho và cước UNPAID.
+  Ba nhãn của hai đợt nhập khớp từng kiện. Danh sách bàn giao hai kiện tại
+  cùng kho loại trừ kiện của Operator. Sau thu hồi, kiểm tra mất quyền truy cập
+  và không còn grant của thành viên. Giữ kiểm tra hồi quy và giới hạn phiên.
+  Còn CI trên HEAD cuối, merge hợp lệ và hậu kiểm. MER-04 vẫn TESTING.
