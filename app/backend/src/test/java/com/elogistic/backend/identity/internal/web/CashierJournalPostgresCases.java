@@ -48,6 +48,8 @@ public final class CashierJournalPostgresCases {
     private final AtomicBoolean history = new AtomicBoolean();
     private final AtomicBoolean receipt = new AtomicBoolean();
     private final AtomicBoolean prepare = new AtomicBoolean();
+    private final AtomicBoolean approve = new AtomicBoolean();
+    private final AtomicBoolean payout = new AtomicBoolean();
     private final ProductionFinanceChargesComposition.Services services;
     private final RemittanceWorkflow workflow;
     private final DataSource source;
@@ -82,7 +84,7 @@ public final class CashierJournalPostgresCases {
                 ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && !closing && !holder && !reconciliation && enabled.get(),
                 () -> count && enabled.get(), () -> opening && enabled.get(), () -> closing && enabled.get(),
                 () -> holder && enabled.get(), () -> reconciliation && enabled.get(),
-                preview::get, close::get, settlement::get, history::get, receipt::get, prepare::get);
+                preview::get, close::get, settlement::get, history::get, receipt::get, prepare::get, approve::get, payout::get);
         workflow = count || opening || closing || holder || reconciliation ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
                 JdbcStationReceivingScope.remittanceStations(source, enabled::get));
     }
@@ -622,13 +624,27 @@ public final class CashierJournalPostgresCases {
     private void verifySettlementPosts(UUID actor, UUID realm, UUID org) throws Exception {
         String prefix = "/api/v1/finance-operations/organizations/" + org + "/settlements/";
         var read = IsolatedReconciliationIssuer.SettlementPermission.COD_SETTLEMENT_READ;
-        var write = IsolatedReconciliationIssuer.SettlementPermission.COD_SETTLEMENT_PREPARE;
-        for (boolean command : List.of(false, true)) {
-            String path = prefix + (command ? "prepare" : "receipt");
-            for (String mode : List.of("valid", "disabled", "no-key", "csrf", "query", "alias", "no-read",
-                    "read-only", "change-key", "change-route", "disable", "revoke")) {
-                prepare.set(command != mode.equals("disabled"));
-                receipt.set(!prepare.get());
+        for (var action : CodSettlementAccess.Action.values()) {
+            boolean command = action != CodSettlementAccess.Action.READ;
+            boolean paying = action == CodSettlementAccess.Action.PAYOUT;
+            var write = switch (action) {
+                case READ, PREPARE -> IsolatedReconciliationIssuer.SettlementPermission.COD_SETTLEMENT_PREPARE;
+                case APPROVE -> IsolatedReconciliationIssuer.SettlementPermission.COD_SETTLEMENT_APPROVE;
+                case PAYOUT -> IsolatedReconciliationIssuer.SettlementPermission.COD_PAYOUT_EXECUTE;
+            };
+            var flag = switch (action) {
+                case READ -> receipt;
+                case PREPARE -> prepare;
+                case APPROVE -> approve;
+                case PAYOUT -> payout;
+            };
+            String path = prefix + (command ? action.name().toLowerCase(java.util.Locale.ROOT) : "receipt");
+            var cases = new java.util.ArrayList<>(List.of("valid", "disabled", "no-key", "csrf", "query", "alias",
+                    "no-read", "read-only", "change-key", "change-route", "disable", "revoke"));
+            if (paying) cases.addAll(List.of("same-person", "unknown", "skip-distinct", "withdraw"));
+            for (String mode : cases) {
+                for (var other : List.of(receipt, prepare, approve, payout))
+                    other.set((other == flag) != mode.equals("disabled"));
                 var key = UUID.randomUUID();
                 var http = post(path + (mode.equals("alias") ? "/" : ""));
                 http.addHeader("Authorization", "Bearer " + access);
@@ -639,12 +655,14 @@ public final class CashierJournalPostgresCases {
                     exchange(http, STOP, Set.of("no-key", "query").contains(mode) ? 400 : 403);
                     continue;
                 }
-                var issuer = new IsolatedReconciliationIssuer(source, Map.of(actor, UUID.randomUUID()));
+                var approver = UUID.randomUUID();
+                var person = UUID.randomUUID();
+                var issuer = new IsolatedReconciliationIssuer(source, Map.of(actor, person,
+                        approver, mode.equals("same-person") ? person : UUID.randomUUID()));
                 var adapter = new IsolatedReconciliationRead(services.guard(), issuer);
                 var id = UUID.randomUUID();
                 var from = Instant.now().minusSeconds(1);
-                var op = new CodSettlementAccess.Operation(org, command ? CodSettlementAccess.Action.PREPARE
-                        : CodSettlementAccess.Action.READ, command ? key : null);
+                var op = new CodSettlementAccess.Operation(org, action, command ? key : null);
                 var permissions = mode.equals("no-read") ? Set.of(write)
                         : command && !mode.equals("read-only") ? Set.of(read, write) : Set.of(read);
                 issuer.assignSettlement(new IsolatedReconciliationIssuer.SettlementDuty(realm,
@@ -652,23 +670,41 @@ public final class CashierJournalPostgresCases {
                 var rollback = new AtomicBoolean();
                 exchange(http, (q, r) -> {
                     var request = services.requests().current();
-                    var action = CodSettlementAccess.Action.PREPARE;
-                    assertThrows(SecurityException.class, () -> adapter.prepare(request,
-                            new CodSettlementAccess.Operation(org, action, UUID.randomUUID()), proof -> fail()));
-                    assertThrows(SecurityException.class, () -> adapter.prepare(request,
-                            new CodSettlementAccess.Operation(UUID.randomUUID(), action, key), proof -> fail()));
-                    assertThrows(SecurityException.class, () -> adapter.prepare(request,
-                            new CodSettlementAccess.Operation(org, CodSettlementAccess.Action.APPROVE, key), p -> fail()));
-                    if (command) assertThrows(SecurityException.class, () -> adapter.settlement(request, org, p -> fail()));
-                    else assertThrows(SecurityException.class, () -> adapter.prepare(request,
-                            new CodSettlementAccess.Operation(org, action, key), p -> fail()));
+                    var prepareOp = new CodSettlementAccess.Operation(org, CodSettlementAccess.Action.PREPARE, key);
+                    if (action != CodSettlementAccess.Action.PREPARE)
+                        assertThrows(SecurityException.class, () -> adapter.prepare(request, prepareOp, p -> fail()));
+                    if (action != CodSettlementAccess.Action.APPROVE)
+                        assertThrows(SecurityException.class, () -> adapter.approve(request,
+                                new CodSettlementAccess.Operation(org, CodSettlementAccess.Action.APPROVE, key), p -> fail()));
+                    if (!paying) assertThrows(SecurityException.class, () -> adapter.payout(request,
+                            new CodSettlementAccess.Operation(org, CodSettlementAccess.Action.PAYOUT, key), p -> fail()));
+                    if (command) {
+                        assertThrows(SecurityException.class, () -> adapter.settlement(request, org, p -> fail()));
+                        java.util.function.Consumer<CodSettlementAccess.Operation> rejected = wrong -> {
+                            switch (action) {
+                                case APPROVE -> adapter.approve(request, wrong, p -> fail());
+                                case PAYOUT -> adapter.payout(request, wrong, p -> fail());
+                                default -> adapter.prepare(request, wrong, p -> fail());
+                            }
+                        };
+                        assertThrows(SecurityException.class, () -> rejected.accept(
+                                new CodSettlementAccess.Operation(org, action, UUID.randomUUID())));
+                        assertThrows(SecurityException.class, () -> rejected.accept(
+                                new CodSettlementAccess.Operation(UUID.randomUUID(), action, key)));
+                        assertThrows(SecurityException.class, () -> rejected.accept(
+                                new CodSettlementAccess.Operation(org, CodSettlementAccess.Action.READ, null)));
+                    }
                     java.util.function.Function<CodSettlementAccess, Boolean> work = proof -> {
-                        assertEquals(actor, proof.requireCurrent(TransactionSynchronizationManager.getResource(source), op).actorId());
+                        var resource = TransactionSynchronizationManager.getResource(source);
+                        assertEquals(actor, proof.requireCurrent(resource, op).actorId());
+                        if (paying && !mode.equals("skip-distinct"))
+                            proof.requireDistinct(resource, op, mode.equals("unknown") ? UUID.randomUUID() : approver);
                         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                             public int getOrder() { return Integer.MIN_VALUE; }
                             public void beforeCommit(boolean ignored) {
                                 switch (mode) {
-                                    case "disable" -> (command ? prepare : receipt).set(false);
+                                    case "disable" -> flag.set(false);
+                                    case "withdraw" -> issuer.withdrawPerson(approver);
                                     case "revoke" -> issuer.revokeSettlement(id, 1);
                                     case "change-route" -> http.setRequestURI(prefix + "history");
                                     case "change-key" -> {
@@ -681,15 +717,20 @@ public final class CashierJournalPostgresCases {
                         });
                         return true;
                     };
-                    if (command) adapter.prepare(request, op, work);
-                    else adapter.settlement(request, org, work);
+                    switch (action) {
+                        case READ -> adapter.settlement(request, org, work);
+                        case PREPARE -> adapter.prepare(request, op, work);
+                        case APPROVE -> adapter.approve(request, op, work);
+                        case PAYOUT -> adapter.payout(request, op, work);
+                    }
                 }, switch (mode) {
                     case "change-key", "change-route" -> 401;
-                    case "no-read", "revoke", "disable" -> 403;
+                    case "no-read", "revoke", "disable", "same-person", "unknown", "withdraw", "skip-distinct" -> 403;
                     case "read-only" -> command ? 403 : 200;
                     default -> 200;
                 });
-                assertEquals(Set.of("disable", "revoke", "change-key", "change-route").contains(mode), rollback.get(), mode);
+                assertEquals(Set.of("disable", "revoke", "change-key", "change-route", "withdraw", "skip-distinct")
+                        .contains(mode), rollback.get(), action + " " + mode);
             }
         }
     }

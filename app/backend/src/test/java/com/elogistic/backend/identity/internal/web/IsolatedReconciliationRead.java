@@ -37,8 +37,23 @@ public final class IsolatedReconciliationRead {
 
     public <T> T prepare(StaffRequestContext.Request request, CodSettlementAccess.Operation operation,
                          Function<CodSettlementAccess,T> work) {
-        if (operation == null || operation.action() != CodSettlementAccess.Action.PREPARE) throw new SecurityException();
-        return guard.organizationFinance(request, operation.organization(), FinanceAction.SETTLEMENT_PREPARE,
+        return command(request, operation, FinanceAction.SETTLEMENT_PREPARE, CodSettlementAccess.Action.PREPARE, work);
+    }
+
+    public <T> T approve(StaffRequestContext.Request request, CodSettlementAccess.Operation operation,
+                         Function<CodSettlementAccess,T> work) {
+        return command(request, operation, FinanceAction.SETTLEMENT_APPROVE, CodSettlementAccess.Action.APPROVE, work);
+    }
+
+    public <T> T payout(StaffRequestContext.Request request, CodSettlementAccess.Operation operation,
+                        Function<CodSettlementAccess,T> work) {
+        return command(request, operation, FinanceAction.SETTLEMENT_PAYOUT, CodSettlementAccess.Action.PAYOUT, work);
+    }
+
+    private <T> T command(StaffRequestContext.Request request, CodSettlementAccess.Operation operation,
+                          FinanceAction route, CodSettlementAccess.Action expected, Function<CodSettlementAccess,T> work) {
+        if (operation == null || operation.action() != expected) throw new SecurityException();
+        return guard.organizationFinance(request, operation.organization(), route,
                 operation.key(), session -> issuer.issueSettlement(session, operation, work));
     }
 

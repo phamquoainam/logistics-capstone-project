@@ -102,13 +102,30 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
             CashierAdmission reconciliation, BooleanSupplier read, BooleanSupplier preview,
             BooleanSupplier close, BooleanSupplier settlement, BooleanSupplier settlementHistory,
             BooleanSupplier settlementReceipt, BooleanSupplier settlementPrepare) {
+        this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter, origin,
+                environment, available, journalEnabled, journal, count, opening, closing, holder, reconciliation,
+                read, preview, close, settlement, settlementHistory, settlementReceipt, settlementPrepare, () -> false, () -> false);
+    }
+
+    public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
+            FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
+            StaffInvitationActivation activation, IdentityBrowserState browser, IdentityRateLimiter limiter,
+            String origin, String environment, BooleanSupplier available, BooleanSupplier journalEnabled,
+            CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening,
+            CashierAdmission.Closing closing, CashierAdmission.Holder holder,
+            CashierAdmission reconciliation, BooleanSupplier read, BooleanSupplier preview,
+            BooleanSupplier close, BooleanSupplier settlement, BooleanSupplier settlementHistory,
+            BooleanSupplier settlementReceipt, BooleanSupplier settlementPrepare,
+            BooleanSupplier settlementApprove, BooleanSupplier settlementPayout) {
         this.financeSwitches = Map.of(ProductionStaffRequestAdmission.FinanceAction.READ, read,
                 ProductionStaffRequestAdmission.FinanceAction.PREVIEW, preview,
                 ProductionStaffRequestAdmission.FinanceAction.CLOSE, close,
                 ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT, settlement,
                 ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_HISTORY, settlementHistory,
                 ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_RECEIPT, settlementReceipt,
-                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_PREPARE, settlementPrepare);
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_PREPARE, settlementPrepare,
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_APPROVE, settlementApprove,
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_PAYOUT, settlementPayout);
         this.reconciliation = reconciliation;
         this.holder = holder;
         this.closing = closing;

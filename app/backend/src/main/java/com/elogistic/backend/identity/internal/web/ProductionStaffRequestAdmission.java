@@ -19,7 +19,8 @@ import java.util.UUID;
 
 /** Staff-only request scope; never enters Customer ThreadLocal or accepts Customer cookies. */
 public final class ProductionStaffRequestAdmission implements CustomerRequestAdmission,StaffRequestContext {
-    enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT, SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT, SETTLEMENT_PREPARE }
+    enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT, SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT, SETTLEMENT_PREPARE,
+        SETTLEMENT_APPROVE, SETTLEMENT_PAYOUT }
     private record BoundFinance(UUID organization, FinanceAction action, UUID originalKey) {}
     private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck, BoundFinance finance) {}
 
@@ -38,6 +39,8 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
             case "/settlements/history" -> FinanceAction.SETTLEMENT_HISTORY;
             case "/settlements/receipt" -> FinanceAction.SETTLEMENT_RECEIPT;
             case "/settlements/prepare" -> FinanceAction.SETTLEMENT_PREPARE;
+            case "/settlements/approve" -> FinanceAction.SETTLEMENT_APPROVE;
+            case "/settlements/payout" -> FinanceAction.SETTLEMENT_PAYOUT;
             default -> null;
         };
         if (action == null) return false;
@@ -68,7 +71,8 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
     }
 
     private static boolean command(FinanceAction action) {
-        return action == FinanceAction.CLOSE || action == FinanceAction.SETTLEMENT_PREPARE;
+        return action == FinanceAction.CLOSE || action == FinanceAction.SETTLEMENT_PREPARE
+                || action == FinanceAction.SETTLEMENT_APPROVE || action == FinanceAction.SETTLEMENT_PAYOUT;
     }
 
     boolean matchesFinance(UUID organization, FinanceAction action, UUID key) {
