@@ -17,6 +17,72 @@ const dump = () => JSON.stringify(mockDb.prepare('SELECT * FROM scans').all());
 afterAll(() => mockDb.close());
 afterEach(() => { jest.restoreAllMocks(); mockDb.exec('DROP TABLE IF EXISTS scans'); mockKeys.clear(); });
 
+it('rejects an unknown operation without creating storage or undoing other scans’ expiry', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+  const read = jest.fn(), write = jest.fn();
+  const attempt = () => new PickupScanQueue(pickupScanJournal).beginSync(owner, task.stationId, id(17), {
+    recoverCourierPickup: read, commandCourierPickup: write, getCourierPickupDetail: jest.fn(),
+  })('test-access', () => {});
+  await expect(attempt()).rejects.toThrow('PICKUP_QUEUE_INVALID');
+  expect(mockKeys.size).toBe(0);
+  expect(dump()).toBe('[]');
+  const { lookup } = await save();
+  clock.mockReturnValue(1800000000000 + 86_400_000);
+  await expect(attempt()).rejects.toThrow('PICKUP_QUEUE_INVALID');
+  await pickupScanJournal.change(owner, rows => {
+    expect(rows).toEqual([expect.objectContaining({ lookup, payload: null, attempts: 0,
+      outcome: { state: 'CONFLICT', reason: 'EXPIRED' } })]);
+  });
+  expect(read).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('keeps a scan expired when a duplicate is rejected at 24 hours and the clock moves back', async () => {
+  const start = 1800000000000;
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+  const { lookup } = await save();
+  clock.mockReturnValue(start + 86_400_000);
+  await expect(save()).rejects.toThrow('PICKUP_ALREADY_QUEUED');
+  clock.mockReturnValue(start + 2000);
+  await pickupScanJournal.change(owner, rows => {
+    expect(rows).toEqual([expect.objectContaining({ lookup, payload: null, attempts: 0,
+      outcome: { state: 'CONFLICT', reason: 'EXPIRED' } })]);
+  });
+  const read = jest.fn().mockRejectedValue(new CourierApiError({
+    fromHttpResponse: true, status: 404, code: 'RESOURCE_NOT_FOUND', requestId: id(12),
+  }));
+  const detail = jest.fn(), write = jest.fn();
+  const sync = new PickupScanQueue(pickupScanJournal).beginSync(owner, task.stationId, lookup.operationKey, {
+    recoverCourierPickup: read, getCourierPickupDetail: detail, commandCourierPickup: write,
+  });
+  await expect(sync('test-access', () => {})).resolves.toMatchObject({ outcome: { reason: 'EXPIRED' } });
+  expect(read).toHaveBeenCalledWith('test-access', lookup);
+  expect(detail).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('persists expiry even when an old receipt loses the race against a newer attempt', async () => {
+  const start = 1800000000000;
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+  const { lookup } = await save();
+  const write = jest.fn();
+  const sync = () => new PickupScanQueue(pickupScanJournal).beginSync(owner, task.stationId, lookup.operationKey, {
+    getCourierPickupDetail: jest.fn(), commandCourierPickup: write, recoverCourierPickup: read,
+  })('test-access', () => {});
+  const read = jest.fn().mockImplementationOnce(async () => {
+    clock.mockReturnValue(start + 2000);
+    await expect(sync()).rejects.toThrow('offline');
+    clock.mockReturnValue(start + 86_400_000);
+    return { ...lookup, scanId: id(9), recordedAt: '2026-12-16T01:05:00Z' };
+  }).mockRejectedValueOnce(new Error('offline'));
+  await expect(sync()).rejects.toThrow('PICKUP_SYNC_SUPERSEDED');
+  expect(write).not.toHaveBeenCalled();
+  await pickupScanJournal.change(owner, rows => {
+    expect(rows).toEqual([expect.objectContaining({ lookup, payload: null, attempts: 2,
+      outcome: { state: 'CONFLICT', reason: 'EXPIRED' } })]);
+  });
+});
+
 it('rechecks encrypted SQLite after a newer instance finds the server receipt during a delayed task read', async () => {
   const clock = jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
   const { lookup } = await save();

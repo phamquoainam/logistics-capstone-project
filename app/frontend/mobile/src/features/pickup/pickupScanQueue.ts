@@ -82,11 +82,10 @@ export function scanRetryAt({ created, attempts, lastAttempt }: ScanStatus) {
     : lastAttempt + Math.min(60_000, 1000 * 2 ** Math.min(attempts - 1, 6));
 }
 
-function requireAttempt(row: Entry | undefined, ticket: ScanStatus): asserts row is Entry {
-  if (!row || row.outcome.state === 'ACK' || row.stationId !== ticket.stationId
-    || row.attempts !== ticket.attempts || row.lastAttempt !== ticket.lastAttempt
-    || row.created !== ticket.created || JSON.stringify(row.lookup) !== JSON.stringify(ticket.lookup))
-    throw new Error('PICKUP_SYNC_SUPERSEDED');
+function sameAttempt(row: Entry | undefined, ticket: ScanStatus) {
+  return row && row.outcome.state !== 'ACK' && row.stationId === ticket.stationId
+    && row.attempts === ticket.attempts && row.lastAttempt === ticket.lastAttempt
+    && row.created === ticket.created && JSON.stringify(row.lookup) === JSON.stringify(ticket.lookup);
 }
 
 type Api = Pick<CourierNativeApiClient, 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup'>;
@@ -118,9 +117,13 @@ export class PickupScanQueue {
       refresh(rows, Date.now());
       if (rows.some(existing => existing.lookup.operationKey === lookup.operationKey
         || (existing.lookup.assignmentId === lookup.assignmentId && existing.lookup.parcelId === lookup.parcelId)))
-        throw new Error('PICKUP_ALREADY_QUEUED');
+        return null;
       rows.push(row);
       return status(row);
+    }).then(saved => {
+      // Reject the duplicate only after committing any expired label redactions.
+      if (!saved) throw new Error('PICKUP_ALREADY_QUEUED');
+      return saved;
     });
   }
 
@@ -144,16 +147,24 @@ export class PickupScanQueue {
     check: () => void, previous: ScanStatus | undefined, onUnauthorized: (ticket: ScanStatus) => void) {
     const { recoverCourierPickup: lookup, getCourierPickupDetail: detail, commandCourierPickup: write } = api;
     if (!lookup || !detail || !write) throw new Error('PICKUP_UNAVAILABLE');
-    const ticket = await this.journal.change(owner, rows => {
-      check();
-      const now = Date.now();
-      refresh(rows, now);
-      const row = rows.find(r => r.lookup.operationKey === key && r.stationId === station);
-      if (previous) {
-        requireAttempt(row, previous);
-        return { ...row };
-      }
-      if (!row || row.outcome.state === 'ACK') invalid();
+    const changeAttempt = async <T extends object | null>(expected: ScanStatus | undefined,
+      work: (row: Entry, now: number) => T): Promise<T> => {
+      const result = await this.journal.change(owner, rows => {
+        check();
+        const now = Date.now();
+        refresh(rows, now);
+        const row = rows.find(r => r.lookup.operationKey === key && r.stationId === station);
+        if (!rows.length) invalid(); // Roll back initialization of an unknown partition.
+        if (expected && !sameAttempt(row, expected)) return 'PICKUP_SYNC_SUPERSEDED';
+        if (!row || row.outcome.state === 'ACK') return 'PICKUP_QUEUE_INVALID';
+        return work(row, now);
+      });
+      // Reject stale actions after expiry commits. Storage and scope failures still roll back.
+      if (typeof result === 'string') throw new Error(result);
+      return result;
+    };
+    const ticket = await changeAttempt(previous, (row, now) => {
+      if (previous) return { ...row };
       if (now < scanRetryAt(row))
         return null; // Commit any expiry redaction even when retry must wait.
       row.attempts++;
@@ -161,11 +172,7 @@ export class PickupScanQueue {
       return { ...row };
     });
     if (!ticket) throw new Error('PICKUP_RETRY_LATER');
-    const finish = (outcome: Outcome) => this.journal.change(owner, rows => {
-      check();
-      refresh(rows, Date.now());
-      const row = rows.find(r => r.lookup.operationKey === key && r.stationId === station);
-      requireAttempt(row, ticket);
+    const finish = (outcome: Outcome) => changeAttempt(ticket, row => {
       if (outcome.state === 'ACK') row.payload = null;
       if (row.outcome.state === 'PENDING_SYNC' || outcome.state === 'ACK') row.outcome = outcome;
       return status(row);
@@ -196,11 +203,7 @@ export class PickupScanQueue {
       if (parcel.scanId !== null) return conflict('SCANNED');
       // A second screen can reconcile or lose authority while this detail is in flight.
       // Re-read the durable attempt before sending. Keep HTTP outside the SQLite transaction.
-      const latest = await this.journal.change(owner, rows => {
-        check();
-        refresh(rows, Date.now());
-        const row = rows.find(r => r.lookup.operationKey === key && r.stationId === station);
-        requireAttempt(row, ticket);
+      const latest = await changeAttempt(ticket, row => {
         if (row.outcome.state !== 'PENDING_SYNC') return status(row);
         if (JSON.stringify(row.payload) !== JSON.stringify(ticket.payload)) invalid();
         return null;
