@@ -918,6 +918,8 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
 REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
+    'preparationUsesKeyedDutyAndReturnsOnlyBoundPreparedReceipt',
+    'preparationRefusesClientTotalsAndInvalidKeysBeforeAdmission',
     'originalSettlementReceiptUsesReadAndNeverExposesCommandMaterial',
     'settlementReceiptRejectsUnboundCommandsAndForeignResults',
     'financeHistoryReturnsFrozenAllocationsAndReceiptReferencesOnly',

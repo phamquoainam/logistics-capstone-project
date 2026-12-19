@@ -852,9 +852,17 @@ public class SettlementPeriodTests {
         var input=new Original(op,period,date,null,0,request.digest());
         var actor=proof.assignment.actorId();
         assertTrue(tx.execute(s -> receipts.lookup(proof,input)).isEmpty());
+        assertThrows(SecurityException.class,() -> tx.execute(s -> reader.prepareReviewed(proof,input)));
+        var created=tx.execute(s -> reader.prepareReviewed(new Proof(actor,op),input));
         var prepared=tx.execute(s -> reader.prepare(new Proof(actor,op),request));
         assertTrue(tx.execute(s -> receipts.lookup(new Proof(),input)).isEmpty());
         var original=tx.execute(s -> receipts.lookup(proof,input)).orElseThrow();
+        assertEquals(created,original);
+        assertEquals(created,tx.execute(s -> reader.prepareReviewed(new Proof(actor,op),input)));
+        assertThrows(SecurityException.class,() -> tx.execute(s -> reader.prepareReviewed(new Proof(actor,op),
+                new Original(new Operation(org,Action.APPROVE,op.key()),original.reference(),null,
+                        original.settlement(),1,request.digest()))));
+        assertEquals(1,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
         assertEquals(prepared.receipt(),original.reference());
         assertEquals(prepared.settlement(),original.settlement());
         assertEquals(150,original.netVnd());

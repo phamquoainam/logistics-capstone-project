@@ -4,6 +4,7 @@ import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.finance.api.CodSettlementPreview;
 import com.elogistic.backend.finance.api.CodSettlementHistory;
 import com.elogistic.backend.finance.api.CodSettlementReceipts;
+import com.elogistic.backend.finance.api.CodSettlementPreparation;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
 import com.elogistic.backend.finance.api.MerchantCodStatement;
@@ -94,6 +95,70 @@ class SettlementPreviewHttpTests {
 
     private MockHttpServletRequestBuilder lookup(String body) {
         return request(receiptPath).header("Idempotency-Key",key).content(body);
+    }
+
+    private final UUID prepareKey=randomUUID();
+    private final String preparePath=path.replace("/preview","/prepare");
+    private final String reservationBody="""
+            {"periodId":"%s","businessDate":"2026-12-17","sourceDigest":"%s"}
+            """.formatted(period,digest).strip();
+    private final CodSettlementPreparation preparations=mock(CodSettlementPreparation.class);
+    private final Operation prepareOperation=new Operation(org,Action.PREPARE,prepareKey);
+
+    private MockMvc preparationMvc() {
+        var admission=new SettlementPreparationHttp.Admission() {
+            public <T> T prepare(StaffRequestContext.Request issuer,Operation operation,Function<CodSettlementAccess,T> work) {
+                assertSame(session,issuer);
+                assertEquals(prepareOperation,operation);
+                var result=work.apply(access);
+                if (revoke) throw new SecurityException("revoked");
+                return result;
+            }
+        };
+        return MockMvcBuilders.standaloneSetup(new SettlementPreparationHttp(() -> session,admission,preparations,env)).build();
+    }
+
+    private MockHttpServletRequestBuilder prepareRequest() {
+        return request(preparePath).header("Idempotency-Key",prepareKey).content(reservationBody);
+    }
+
+    @Test void preparationUsesKeyedDutyAndReturnsOnlyBoundPreparedReceipt() throws Exception {
+        var mvc=preparationMvc();
+        var command=new CodSettlementReceipts.Original(prepareOperation,period,day,null,0,digest);
+        var other=new CodSettlementReceipts.Original(prepareOperation,randomUUID(),day,null,0,digest);
+        var row=new CodSettlementReceipts.Receipt(command,settlement,event,0,CodSettlementHistory.Stage.PREPARED,null);
+        when(preparations.prepareReviewed(access,command)).thenReturn(row)
+                .thenThrow(new CodSettlementPreparation.Conflict("private"))
+                .thenReturn(new CodSettlementReceipts.Receipt(other,settlement,event,1,CodSettlementHistory.Stage.PREPARED,null))
+                .thenReturn(row);
+        mvc.perform(prepareRequest()).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("""
+                    {"settlementId":"%s","receiptId":"%s","netVnd":"0","stage":"PREPARED","resultReceipt":null}
+                    """.formatted(settlement,event),JsonCompareMode.STRICT));
+        mvc.perform(prepareRequest()).andExpect(status().isConflict())
+                .andExpect(content().json("{\"code\":\"SETTLEMENT_PREPARATION_CONFLICT\"}",JsonCompareMode.STRICT));
+        mvc.perform(prepareRequest()).andExpect(status().isServiceUnavailable());
+        revoke=true;
+        mvc.perform(prepareRequest()).andExpect(status().isForbidden())
+                .andExpect(content().json("{\"code\":\"ACCESS_DENIED\"}",JsonCompareMode.STRICT));
+    }
+
+    @Test void preparationRefusesClientTotalsAndInvalidKeysBeforeAdmission() throws Exception {
+        var flag=SettlementPreparationHttp.class.getAnnotation(ConditionalOnProperty.class);
+        assertArrayEquals(new String[]{"finance.settlement.prepare.enabled"},flag.name());
+        assertFalse(flag.matchIfMissing());
+        var mvc=preparationMvc();
+        mvc.perform(request(preparePath).content(reservationBody)).andExpect(status().isBadRequest());
+        mvc.perform(prepareRequest().header("Idempotency-Key",prepareKey)).andExpect(status().isBadRequest());
+        mvc.perform(prepareRequest().queryParam("amount","1")).andExpect(status().isBadRequest());
+        mvc.perform(prepareRequest().secure(false)).andExpect(status().isForbidden());
+        for (var bad:List.of(reservationBody.replace("}",",\"netVnd\":\"1\"}"),reservationBody.replace(digest,"bad"),
+                reservationBody.replace("12-17","02-30"),reservationBody.replace("periodId","settlementId"),
+                reservationBody.replace("}",",\"periodId\":\""+period+"\"}")))
+            mvc.perform(prepareRequest().content(bad)).andExpect(status().isBadRequest());
+        verifyNoInteractions(preparations);
+        env.setProperty("shipping.pilot.environment","PRODUCTION");
+        assertThrows(IllegalStateException.class,this::preparationMvc);
     }
 
     @Test void originalSettlementReceiptUsesReadAndNeverExposesCommandMaterial() throws Exception {

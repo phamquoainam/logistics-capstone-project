@@ -2,6 +2,9 @@ package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.finance.api.CodSettlementPreview;
+import com.elogistic.backend.finance.api.CodSettlementPreparation;
+import com.elogistic.backend.finance.api.CodSettlementReceipts;
+import com.elogistic.backend.finance.api.CodSettlementHistory;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation;
@@ -17,7 +20,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** DEC-19 preview and initial allocation inside the original Finance transaction. No default bean. */
-final class JdbcSettlementPeriod implements CodSettlementPreview {
+final class JdbcSettlementPeriod implements CodSettlementPreview, CodSettlementPreparation {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final ZoneId zone;
@@ -42,7 +45,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         return new JdbcSettlementPeriod(source,environment,zone,(holder,period) -> {
             var allocations=JdbcSettlementJournal.allocations(journal,period);
             if (allocations.containsValue(Allocation.ALLOCATED))
-                throw new IllegalStateException("SETTLEMENT_ALREADY_ALLOCATED");
+                throw new CodSettlementPreparation.Conflict("SETTLEMENT_ALREADY_ALLOCATED");
             var deductions=charges.current(holder,period);
             if (deductions==null) throw unavailable();
             JdbcSettlementJournal.requireFreight(journal,period,deductions,null);
@@ -95,8 +98,8 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         var operation = new Operation(reviewed.organization(),Action.PREPARE,reviewed.key());
         var current = locked(access, operation, reviewed.day());
         if (!reviewed.period().equals(current.period().id()) || !reviewed.digest().equals(current.sourceDigest()))
-            throw new IllegalStateException("SETTLEMENT_REVIEW_STALE");
-        if (current.netVnd() < 0) throw new IllegalStateException("SETTLEMENT_REVIEW_REQUIRED");
+            throw new CodSettlementPreparation.Conflict("SETTLEMENT_REVIEW_STALE");
+        if (current.netVnd() < 0) throw new CodSettlementPreparation.Conflict("SETTLEMENT_REVIEW_REQUIRED");
         return current;
     }
 
@@ -108,6 +111,16 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
      * An absent result never starts a new settlement. No authorization to approve or pay is implied. */
     Optional<Prepared> preparedReceipt(CodSettlementAccess access, Reviewed request) {
         return preparation(access,request,false);
+    }
+
+    @Override public CodSettlementReceipts.Receipt prepareReviewed(CodSettlementAccess access,
+                                                                  CodSettlementReceipts.Original original) {
+        if (original==null || original.command().action()!=Action.PREPARE) throw new SecurityException();
+        var operation=original.command();
+        var result=prepare(access,new Reviewed(operation.organization(),original.reference(),
+                original.businessDate(),original.digest(),operation.key()));
+        return new CodSettlementReceipts.Receipt(original,result.settlement(),result.receipt(),result.netVnd(),
+                CodSettlementHistory.Stage.PREPARED,null);
     }
 
     Prepared prepare(CodSettlementAccess access, Reviewed request) {
@@ -143,7 +156,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
                     || !request.period().equals(rs.getObject("period_id",UUID.class))
                     || !request.day().equals(rs.getObject("business_date",LocalDate.class))
                     || !request.digest().equals(HexFormat.of().formatHex(rs.getBytes("source_digest"))))
-                throw new IllegalStateException("SETTLEMENT_KEY_CONFLICT");
+                throw new CodSettlementPreparation.Conflict("SETTLEMENT_KEY_CONFLICT");
             if (!rs.getBoolean("committed")
                     || !Arrays.equals(rs.getBytes("source_digest"),rs.getBytes("content_digest"))) throw unavailable();
             var receipt=new Prepared(rs.getObject("settlement_id",UUID.class),rs.getObject("id",UUID.class),

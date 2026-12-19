@@ -254,7 +254,26 @@ có dữ liệu PostgreSQL, chi mô phỏng và đối chiếu kết quả trên
 
 Phân biệt dữ liệu không hợp lệ, phiên hết hạn, thiếu quyền, xung đột phiên bản
 hoặc khóa và nguồn không khả dụng. Không công bố thông tin nhân viên hay dữ liệu
-Courier nội bộ. Ba route ghi chưa được đăng ký.
+Courier nội bộ. Hai route duyệt và chi chưa được đăng ký.
+
+**Lập quyết toán sau khi xem trước.** [SettlementPreparationHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementPreparationHttp.java)
+nhận POST JSON v1 tại `/api/v1/finance-operations/organizations/{organizationId}/settlements/prepare`.
+Cờ `finance.settlement.prepare.enabled=true` chỉ dành cho TEST SANDBOX, mặc định tắt.
+Gửi một `Idempotency-Key` và đúng `periodId`, `businessDate`, `sourceDigest` của bản
+xem trước. Không nhận số tiền, người duyệt hoặc danh sách khấu trừ từ client.
+`SettlementPreparationHttp.Admission.prepare` phải khóa request FINANCE, tổ chức,
+khóa gốc và cả hai quyền READ, PREPARE trên cùng giao dịch tới commit. Không dùng
+admission chỉ đọc. `CodSettlementPreparation.prepareReviewed` kiểm lại nguồn
+trước phân bổ. Nếu phát lại cùng lệnh, kiểm quyền và trả biên nhận gốc.
+
+Kết quả 200 no-store gồm `settlementId`, `receiptId`, `netVnd` dạng chuỗi,
+`stage=PREPARED` và `resultReceipt=null`. Chưa có phê duyệt hay lệnh chi.
+Đầu vào sai trả 400, thiếu quyền 403, xung đột khóa, kỳ, phân bổ hoặc số ròng
+âm trả 409, nguồn không xác minh được trả 503. Nếu mất phản hồi, tra
+`/receipt` với `action=PREPARE` và lệnh gốc trước khi xử lý tiếp.
+Ngày 19/12, H2 40/40 và MockMvc 11/11 đạt (log `DAD0BBF861E8`).
+Còn ghép issuer Identity cho hai đường dẫn, nguồn khấu trừ thật,
+kiểm PG18 với kỳ có dữ liệu, Web và HTTPS. Chưa bật host.
 
 **Tra lệnh gốc khi mất phản hồi.** [SettlementReceiptHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementReceiptHttp.java)
 dùng POST JSON v1 tại `/api/v1/finance-operations/organizations/{organizationId}/settlements/receipt`.
