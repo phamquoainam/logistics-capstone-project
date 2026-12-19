@@ -96,6 +96,23 @@ function session() {
     replace: (next: CourierAuthSnapshot) => { snapshot = next; listeners.forEach(listener => listener(snapshot)); } };
 }
 
+async function rotatingSession(api: ReturnType<typeof client>['api']) {
+  const { sites, subject } = session().getSnapshot();
+  if (!subject) throw new Error('test requires Courier');
+  const tokens = (accessToken: string) => ({ accountId: subject.accountId, accessToken, refreshToken: 'test-rotation',
+    expiresAt: '2027-02-01T00:00:00Z', absoluteExpiresAt: '2027-02-01T08:00:00Z' });
+  const refresh = jest.fn(async () => tokens('renewed'));
+  let saved: string | null = null;
+  const manager = new CourierAuthSessionManager({
+    api: { ...api, login: async () => tokens('first'), refresh,
+      getMe: async () => subject, getSites: async () => ({ items: [...sites] }) },
+    tokenStore: { origin: api.origin, getRefreshToken: async () => saved, setRefreshToken: async next => { saved = next; },
+      clearRefreshToken: async () => { saved = null; } },
+  });
+  await manager.login('courier@example.test', 'synthetic');
+  return { manager, refresh };
+}
+
 function refreshOnce(auth: ReturnType<typeof session>, after401: () => void | Promise<void> = () => {}) {
   auth.runAuthenticated = async <T,>(request: (token: string) => Promise<T>) => {
     try { return await request('expired'); }
@@ -774,6 +791,27 @@ describe('CUR-08.a · team workload', () => {
     expect(auth.listeners.size).toBe(0);
   });
 
+  it.each([401, 403])('clears a populated team on HTTP %i with the session manager', async status => {
+    const { api, fetchImpl } = client(team);
+    const { manager, refresh } = await rotatingSession(api);
+    const service = new CourierPickupService(api, manager, false, undefined, false, true, false);
+    const { sites, subject } = manager.getSnapshot();
+    const screen = await render(<HomeScreen sessionManager={manager} sites={sites} subject={subject} pickup={service} />);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Đội lấy hàng' }));
+    await screen.findByText('Phân công ' + task.assignmentId);
+    expect(screen.getByText('Lan')).toBeOnTheScreen();
+    const code = status === 401 ? 'SESSION_INVALID' : 'AUTHORITY_REQUIRED';
+    fetchImpl.mockImplementationOnce(client(rejected(code), 'no-store', '"1"', status).fetchImpl);
+    if (status === 401) refresh.mockRejectedValueOnce(new CourierApiError({ status, code, fromHttpResponse: true }));
+    await fireEvent.press(screen.getByText('Tải lại công việc'));
+    if (status === 403) await screen.findByText(/không có quyền xem đội/);
+    expect(screen.queryAllByText(/Đội T-1|Lan|Mai|Phân công|quá hạn/)).toHaveLength(0);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+    expect(manager.getSnapshot().status).toBe(status === 401 ? 'UNAUTHENTICATED' : 'AUTHENTICATED');
+    await screen.unmount();
+  });
+
   it('opens on demand, filters server totals and removes all rows on a late access denial', async () => {
     const { home, fetchImpl } = setup();
     const screen = await render(home());
@@ -1376,23 +1414,6 @@ describe('CUR-05 command receipts', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     await expect(online.submit(selected, response(), scan, scanInput)).resolves.toEqual(scanned);
   });
-
-  async function rotatingSession(api: ReturnType<typeof client>['api']) {
-    const { sites, subject } = session().getSnapshot();
-    if (!subject) throw new Error('test requires Courier');
-    const tokens = (accessToken: string) => ({ accountId: subject.accountId, accessToken, refreshToken: 'test-rotation',
-      expiresAt: '2027-02-01T00:00:00Z', absoluteExpiresAt: '2027-02-01T08:00:00Z' });
-    const refresh = jest.fn(async () => tokens('renewed'));
-    let saved: string | null = null;
-    const manager = new CourierAuthSessionManager({
-      api: { ...api, login: async () => tokens('first'), refresh,
-        getMe: async () => subject, getSites: async () => ({ items: [...sites] }) },
-      tokenStore: { origin: api.origin, getRefreshToken: async () => saved, setRefreshToken: async next => { saved = next; },
-        clearRefreshToken: async () => { saved = null; } },
-    });
-    await manager.login('courier@example.test', 'synthetic');
-    return { manager, refresh };
-  }
 
   it.each(['SCAN', 'COLLECT', 'FAIL'] as const)('reconciles online %s after rotation without a second POST', async kind => {
     const receipt = kind === 'SCAN' ? scanned : { ...(kind === 'COLLECT' ? collect : failure), recordedAt };

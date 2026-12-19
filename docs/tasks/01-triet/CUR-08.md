@@ -304,6 +304,27 @@ quyền, container và volume. Mã hàng đợi và journal trùng giữa hai SH
 Bằng chứng này chưa bao gồm camera, Android Keystore, mất mạng thật,
 HTTPS, COLLECT hoặc Station Receiving trên cùng lô.
 
+### Thu hồi quyền khi đội đang có việc
+
+Triết · 19/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·
+Mobile trên nền `3f0c1fc77`. [Hai ca bổ sung](../../../app/frontend/mobile/__tests__/CourierPickup.test.tsx)
+dùng Home, trình quản lý phiên và dịch vụ Pickup của ứng dụng. HTTP và bộ nhớ
+thiết bị được mô phỏng. Trước khi tải lại, trưởng đội thấy hai thành viên,
+một phân công hai kiện và số việc quá hạn.
+
+| Phản hồi khi tải lại | Kết quả |
+|---|---|
+| 403 khi thành viên mất quyền | Xóa tên, phân công và số liệu. Báo thiếu quyền tại trạm. Giữ phiên, không làm mới token. |
+| 401 và lần làm mới phiên cũng bị từ chối | Xóa dữ liệu đội, kết thúc phiên. Không gửi thêm yêu cầu đọc đội. |
+
+Pickup và nhật ký quét đạt 99/99. SHA-256 log
+`775E735EF52F59FF9D18133E394972C2EA720384667920D186824D337AAA1E52`.
+[Hoàng đã kiểm HTTPS và PG18 với đội chưa có việc](https://github.com/phamquoainam/logistics-capstone-project/pull/225#issuecomment-7859270720).
+[SQL TEST của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7859390652)
+giữ V90 và phần Booking của V91. Cần dùng bản có quyền Team khi kiểm APK,
+đọc phân công thật và thu hồi quyền trong cùng ca. Lượt FIN-02 riêng trên
+`c386ca2e4` dùng V91 trước khi thêm quyền Team và không kiểm màn hình này.
+
 ### Chặn thao tác cũ trên màn hình đội
 
 Triết · 19/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) ·
