@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { organizationA } from './support/business-fixture';
+import { businessContextsFixture, organizationA } from './support/business-fixture';
+import { writeImportXlsx } from '../src/customer/business-import-excel';
+import { blankImportRow } from '../src/customer/business-import-grid';
 import { merchantFacilityFixture, siteId } from './support/merchant-facility-fixture';
 const base = '/merchant/' + organizationA + '/facilities';
 test('directory search stays out of URLs and default/archive follow explicit backend outcomes', async ({ page, context }) => {
@@ -29,4 +31,47 @@ test('refresh clears a revoked directory and mobile editor has unique labelled f
   const form = page.getByRole('form', { name: 'Chỉnh sửa địa điểm' }); await form.getByRole('checkbox', { name: 'Khai báo thông tin người gửi', exact: true }).check(); await form.getByRole('checkbox', { name: 'Khai báo liên hệ nhận hoàn riêng', exact: true }).check();
   expect(await form.locator('[id]').evaluateAll(nodes => new Set(nodes.map(n => n.id)).size === nodes.length)).toBe(true);
   await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true); await page.screenshot({ path: info.outputPath('merchant-facility-editor-mobile-synthetic.png'), fullPage: true, animations: 'disabled' });
+});
+
+for (const revoke of [false, true]) test('facility-only Operator imports after current site verification, revoked=' + revoke, async ({ page, context }) => {
+  const api = await merchantFacilityFixture(context);
+  const site = api.state.sites[0];
+  site.allowedActions = ['CREATE_DRAFT', 'IMPORT_DRAFTS'];
+  await page.route('**/business-contexts', route => route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: {
+    schemaVersion: 'BUSINESS_CONTEXTS_V1',
+    items: [{ ...businessContextsFixture[0], role: 'OPERATOR', permissions: ['dashboard.read'] }]
+  } }));
+  const sent: { facilityId?: string }[] = [];
+  await page.route('**/shipment-imports', route => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 403, json: { code: 'RESOURCE_NOT_FOUND' } });
+  });
+  await page.goto(base);
+  await expect(page.getByRole('link', { name: 'Synthetic warehouse' })).toBeVisible();
+  const link = page.getByRole('link', { name: 'Nhập CSV/Excel', exact: true });
+  await expect(link).toBeVisible();
+  if (revoke) site.allowedActions = ['CREATE_DRAFT'];
+  await link.click();
+  const scope = page.locator('.ig-facility-scope');
+  await expect(scope).toContainText(revoke ? 'Không thể xác minh quyền nhập' : 'Synthetic warehouse');
+  expect(page.url()).not.toContain(siteId);
+  const row = blankImportRow();
+  row.cells.sourceOrderReference = 'ORDER-01';
+  await page.getByLabel('Chọn file CSV hoặc Excel', { exact: true }).setInputFiles({
+    name: 'operator.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(writeImportXlsx([row]))
+  });
+  await expect(page.locator('.ig-grid tbody input[data-ig-field="sourceOrderReference"]').first()).toHaveValue('ORDER-01');
+  const preview = page.getByRole('button', { name: 'Kiểm tra dữ liệu', exact: true });
+  if (revoke) {
+    await expect(preview).toBeDisabled();
+    expect(sent).toHaveLength(0);
+    await page.goto(base);
+    await expect(page.getByRole('link', { name: 'Synthetic warehouse' })).toBeVisible();
+    await expect(link).toHaveCount(0);
+  } else {
+    await expect(scope).toContainText('WH-01');
+    await preview.click();
+    await expect.poll(() => sent.map(row => row.facilityId)).toEqual([siteId]);
+  }
 });
