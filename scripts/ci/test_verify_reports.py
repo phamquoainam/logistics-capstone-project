@@ -369,9 +369,9 @@ class ReportGuardTests(unittest.TestCase):
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
-        # Includes both J3 test inventories and the PostgreSQL-only Station booking case.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1539, 17),
-                                      ('postgres', 2239, 5), ('foundation', 5, 0)]:
+        # Includes J3 admission in both modes and the PostgreSQL-only Station booking case.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1540, 17),
+                                      ('postgres', 2240, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
