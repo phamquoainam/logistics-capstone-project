@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CustomerApiError } from './client';
 import type { FinanceChargeDetail, FinanceChargeFilter, FinanceChargePage, FinanceChargesClient } from './finance-charges-data';
 import { financeChargeQuery } from './finance-charges-data';
@@ -18,6 +18,7 @@ const date = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZo
 
 /** The enclosing genuine Finance session remounts this view when current identity/permission version changes. */
 export default function FinanceChargeWorkbench({ client }: { client: FinanceChargesClient }) {
+  const tableCaptionId = useId();
   const [page, setPage] = useState<FinanceChargePage | null>(null), [detail, setDetail] = useState<FinanceChargeDetail | null>(null);
   const [error, setError] = useState(''), [busy, setBusy] = useState(true);
   const [shipment, setShipment] = useState(''), [owner, setOwner] = useState(''), [state, setState] = useState('');
@@ -79,7 +80,14 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
         <dt>Tổng cước</dt><dd>{money(detail.charge.amountVnd)}</dd><dt>Trạng thái</dt><dd>UNPAID · Chưa thanh toán</dd>
         <dt>Ngày ghi nhận</dt><dd>{date(detail.charge.createdAt)}</dd><dt>Quote</dt><dd>{detail.charge.quoteId}</dd>
         <dt>Phiên bản giá đã chốt</dt><dd>{detail.booking.tariffVersion}</dd><dt>Hợp đồng Business</dt><dd>{detail.booking.contractId ? `${detail.booking.contractId} · v${detail.booking.contractVersion}` : '—'}</dd>
-      </dl><div className="fc-table"><table><caption>Phí theo từng kiện tại thời điểm Booking</caption><thead><tr><th>Kiện</th><th>Khối lượng thực (g)</th><th>Khối lượng tính cước (g)</th><th>Cước</th></tr></thead><tbody>{detail.booking.feeLines.map(line => <tr key={line.parcelNumber}><td>{line.parcelNumber}</td><td>{line.actualGrams}</td><td>{line.chargeableGrams}</td><td>{money(line.feeVnd)}</td></tr>)}</tbody></table></div>
+      </dl>
+      <div className="fc-table" role="region" aria-labelledby={tableCaptionId} tabIndex={0}>
+        <table>
+          <caption id={tableCaptionId}>Phí theo từng kiện tại thời điểm Booking</caption>
+          <thead><tr><th>Kiện</th><th>Khối lượng thực (g)</th><th>Khối lượng tính cước (g)</th><th>Cước</th></tr></thead>
+          <tbody>{detail.booking.feeLines.map(line => <tr key={line.parcelNumber}><td>{line.parcelNumber}</td><td>{line.actualGrams}</td><td>{line.chargeableGrams}</td><td>{money(line.feeVnd)}</td></tr>)}</tbody>
+        </table>
+      </div>
       <p>Người trả: bên gửi · Phương thức theo policy: tiền mặt khi bàn giao. Màn hình chỉ đọc; không xác nhận đã thu tiền. Snapshot LOCAL/TEST không phải hóa đơn thuế.</p>
     </> : <>
       <form className="fc-filters" onSubmit={e => { e.preventDefault(); void run(apply); }}>
@@ -90,7 +98,14 @@ export default function FinanceChargeWorkbench({ client }: { client: FinanceChar
         <label>Trước thời điểm UTC<input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} /></label>
         <button className="cp-primary" disabled={busy} type="submit">Lọc danh sách</button><button disabled={busy} type="button" onClick={() => void run(() => load(0, true))}>Tải lại</button>
       </form>
-      {page && <><div className="fc-table"><table><caption>Cước trong phạm vi được cấp</caption><thead><tr><th>Shipment</th><th>Khách hàng</th><th>Khoản phí</th><th>Số tiền</th><th>Trạng thái</th><th>Ghi nhận</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(charge => <tr key={charge.id}><td><code>{charge.shipmentId}</code></td><td>{charge.ownerType === 'BUSINESS' ? 'Business' : 'Personal'}</td><td>Cước vận chuyển</td><td>{money(charge.amountVnd)}</td><td>UNPAID</td><td>{date(charge.createdAt)}</td><td><button disabled={busy} onClick={() => void run(() => open(charge.id))}>Xem chi tiết</button></td></tr>)}</tbody></table></div>
+      {page && <>
+        <div className="fc-table" role="region" aria-labelledby={tableCaptionId} tabIndex={0}>
+          <table>
+            <caption id={tableCaptionId}>Cước trong phạm vi được cấp</caption>
+            <thead><tr><th>Shipment</th><th>Khách hàng</th><th>Khoản phí</th><th>Số tiền</th><th>Trạng thái</th><th>Ghi nhận</th><th>Chi tiết</th></tr></thead>
+            <tbody>{page.items.map(charge => <tr key={charge.id}><td><code>{charge.shipmentId}</code></td><td>{charge.ownerType === 'BUSINESS' ? 'Business' : 'Personal'}</td><td>Cước vận chuyển</td><td>{money(charge.amountVnd)}</td><td>UNPAID</td><td>{date(charge.createdAt)}</td><td><button disabled={busy} onClick={() => void run(() => open(charge.id))}>Xem chi tiết</button></td></tr>)}</tbody>
+          </table>
+        </div>
         {!page.items.length && <p>Không có nghĩa vụ phù hợp với bộ lọc và quyền hiện hành.</p>}
         <nav className="fc-actions" aria-label="Phân trang nghĩa vụ cước"><button disabled={busy || pageNumber === 0} onClick={() => void run(() => load(pageNumber - 1))}>Trang trước</button><span>Trang {pageNumber + 1}</span><button disabled={busy || !page.nextCursor} onClick={() => void run(() => load(pageNumber + 1))}>Trang sau</button></nav>
       </>}

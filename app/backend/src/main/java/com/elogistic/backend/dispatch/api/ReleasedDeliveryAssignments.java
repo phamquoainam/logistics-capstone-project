@@ -30,6 +30,19 @@ public interface ReleasedDeliveryAssignments {
         void requireCurrent(Object originalPhysicalTransactionResource);
         void requireReleased(StationParcelReads.Binding exactBinding);
     }
+
+    /** One live check for adapters that can verify the binding and snapshot together. */
+    interface CheckedView extends View {
+        Snapshot currentSnapshot(Object resource, StationParcelReads.Binding exactBinding);
+    }
+
+    /** Preserve the full sequence on existing providers. The returned copy is not authority. */
+    static Snapshot currentSnapshot(View view, Object resource, StationParcelReads.Binding exactBinding) {
+        if (view instanceof CheckedView checked) return checked.currentSnapshot(resource, exactBinding);
+        view.requireCurrent(resource);
+        view.requireReleased(exactBinding);
+        return view.snapshot();
+    }
     <T>T withCurrent(CourierAccess access,StationDeliveryRelease.Reference reference,
                     StationParcelReads.Binding binding,Function<View,T> work);
     private static void id(UUID value){

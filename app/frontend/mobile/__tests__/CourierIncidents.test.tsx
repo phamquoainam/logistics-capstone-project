@@ -111,7 +111,7 @@ it('recovers a lost report response after restart and legitimate Trip advance wi
   const f = fixture(); f.api.reportCourierIncident.mockRejectedValueOnce(new Error('reply lost'));
   await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toThrow('reply lost');
   const original = await f.store.getPending(); f.service.dispose(); f.trip.version = 5; f.trip.state = 'ARRIVED';
-  const restored = f.build(), read = await restored.reconcile(f.trip);
+  const restored = f.build(), read = await restored.reconcile(f.trip, original!);
   expect(read.report.tripVersionAtReport).toBe(4); expect(f.trip.version).toBe(5); expect(f.trip.state).toBe('ARRIVED');
   expect(read.receipt.committedVersion).toBe(1); expect(original?.input.assignmentVersion).toBe(2);
   expect(f.api.getCourierIncidentCommand).toHaveBeenCalledWith('native-fixture', KEY); expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1);
@@ -125,7 +125,7 @@ it('recovers an original after authorized re-admission at a newer security versi
   f.set({ ...previous, subject: { ...previous.subject!, securityVersion: 2 } });
   f.session.runAuthenticated = async <T,>(work: (token: string) => Promise<T>) => work('fresh-current-native');
   const restored = f.build();
-  expect((await restored.reconcile(f.trip)).report.reportId).toBe(REPORT);
+  expect((await restored.reconcile(f.trip, original!)).report.reportId).toBe(REPORT);
   expect(f.api.getCourierIncidentCommand).toHaveBeenCalledWith('fresh-current-native', KEY);
   expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1); expect(await f.store.getPending()).toBeNull(); restored.dispose();
 });
@@ -133,7 +133,7 @@ it('explicit retry reconciles first and repeats only the identical original afte
   const f = fixture(); f.api.reportCourierIncident.mockRejectedValueOnce(new Error('request lost'));
   await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toThrow(); const first = f.api.reportCourierIncident.mock.calls[0];
   f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
-  await f.service.retry(f.trip);
+  await f.service.retry(f.trip, (await f.store.getPending())!);
   expect(f.api.reportCourierIncident.mock.calls[1]).toEqual(first); expect(f.api.getCourierIncidentTripContexts).toHaveBeenCalledTimes(1); expect(f.api.getCourierTransportWorkspace).not.toHaveBeenCalled(); expect(f.api.getCourierIncidentHistory).toHaveBeenCalledTimes(1);
   expect(f.key).toHaveBeenCalledTimes(1); expect(await f.store.getPending()).toBeNull(); f.service.dispose();
 });
@@ -142,7 +142,7 @@ it.each([409, 412])('keeps the immutable original after %i and denies changed in
   await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toMatchObject({ status }); const original = await f.store.getPending();
   await expect(f.service.report(f.trip, 'DELAY', 'Changed reason')).rejects.toThrow('INCIDENT_PENDING_MUST_BE_RECOVERED');
   f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
-  await expect(f.service.reconcile(f.trip)).rejects.toMatchObject({ status: 404 });
+  await expect(f.service.reconcile(f.trip, original!)).rejects.toMatchObject({ status: 404 });
   expect(await f.store.getPending()).toEqual(original); expect(f.key).toHaveBeenCalledTimes(1); expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1); f.service.dispose();
 });
 it('does zero POST when protected storage fails and keeps an unavailable original unreplayed', async () => {
@@ -151,7 +151,7 @@ it('does zero POST when protected storage fails and keeps an unavailable origina
   f.api.reportCourierIncident.mockRejectedValueOnce(new Error('lost'));
   await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toThrow(); const original = await f.store.getPending();
   f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'TRANSFER_UNAVAILABLE' }));
-  await expect(f.service.retry(f.trip)).rejects.toMatchObject({ status: 503 });
+  await expect(f.service.retry(f.trip, (await f.store.getPending())!)).rejects.toMatchObject({ status: 503 });
   expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1); expect(await f.store.getPending()).toEqual(original); f.service.dispose();
 });
 it('retains ambiguous intent on a malformed receipt and on unavailable authority before a 404 retry', async () => {
@@ -159,7 +159,7 @@ it('retains ambiguous intent on a malformed receipt and on unavailable authority
   await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toMatchObject({ status: 502 }); const original = await f.store.getPending();
   f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
   f.api.getCourierIncidentHistory.mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'TRANSFER_UNAVAILABLE' }));
-  await expect(f.service.retry(f.trip)).rejects.toMatchObject({ status: 503 }); expect(await f.store.getPending()).toEqual(original);
+  await expect(f.service.retry(f.trip, (await f.store.getPending())!)).rejects.toMatchObject({ status: 503 }); expect(await f.store.getPending()).toEqual(original);
   expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1); f.service.dispose();
 });
 it('retains the original on late logout/relogin and denies foreign contexts or revoked current authority', async () => {
@@ -172,7 +172,7 @@ it('retains the original on late logout/relogin and denies foreign contexts or r
   await expect(f.service.pending({ ...f.trip, assignment: { ...f.trip.assignment, id: DEST, version: 3 } })).rejects.toThrow('INCIDENT_PENDING_OTHER_CONTEXT');
   f.set({ ...same, subject: { ...same.subject!, securityVersion: 2 } });
   f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }));
-  await expect(f.service.reconcile(f.trip)).rejects.toMatchObject({ status: 403 }); expect(await f.store.getPending()).toEqual(original); f.set(same);
+  await expect(f.service.reconcile(f.trip, original!)).rejects.toMatchObject({ status: 403 }); expect(await f.store.getPending()).toEqual(original); f.set(same);
   const foreign = new CourierIncidentService({ ...f.api, origin: 'https://localhost:19443' } as unknown as CourierNativeApiClient, f.session, f.store, 'https://localhost:19443');
   await expect(foreign.pending(f.trip)).rejects.toThrow('INCIDENT_PENDING_OTHER_CONTEXT'); expect(await f.store.getPending()).toEqual(original); foreign.dispose(); f.service.dispose();
 });
@@ -223,7 +223,7 @@ it('registers the report form through actual App login and Transport navigation 
   await fireEvent.press(await screen.findByTestId('tab-transport'));
   await fireEvent.press(await screen.findByTestId('transport-navigation'));
   await screen.findByTestId('courier-linehaul-incidents'); await screen.findByTestId('incident-history-empty');
-  expect(screen.getByTestId('transport-state')).toHaveTextContent('Trạng thái: IN_TRANSIT'); expect(screen.queryByText('Xác nhận đã giao kiện')).toBeNull();
+  expect(screen.getByTestId('transport-state')).toHaveTextContent('Trạng thái: Đang vận chuyển'); expect(screen.queryByText('Xác nhận đã giao kiện')).toBeNull();
   f.service.dispose();
 });
 
@@ -246,7 +246,7 @@ it('retries through fresh report-only context without a Transport workspace or a
   const original = await f.store.getPending(), first = f.api.reportCourierIncident.mock.calls[0];
   f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
   f.api.getCourierTransportWorkspace.mockRejectedValue(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }));
-  await f.service.retry(f.trip);
+  await f.service.retry(f.trip, (await f.store.getPending())!);
   expect(f.api.getCourierIncidentTripContexts).toHaveBeenCalledWith('native-fixture', { limit: 50 });
   expect(f.api.getCourierTransportWorkspace).not.toHaveBeenCalled();
   expect(f.api.reportCourierIncident.mock.calls[1]).toEqual(first);
@@ -321,7 +321,7 @@ it('finds the exact current Trip on a later report-context page and still sends 
   f.api.getCourierIncidentTripContexts.mockResolvedValueOnce(contextPage([{ ...context(), tripId: earlier, tripCode: `AP-T-${earlier.replace(/-/g, '')}` }], earlier))
     .mockResolvedValueOnce(contextPage([{ ...context(), tripVersion: 5, lifecycleState: 'ARRIVED' }]));
   f.api.reportCourierIncident.mockRejectedValueOnce(new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' }));
-  await expect(f.service.retry(f.trip)).rejects.toMatchObject({ status: 412 });
+  await expect(f.service.retry(f.trip, (await f.store.getPending())!)).rejects.toMatchObject({ status: 412 });
   expect(f.api.getCourierIncidentTripContexts).toHaveBeenNthCalledWith(2, 'native-fixture', { limit: 50, after: earlier });
   expect(f.api.reportCourierIncident.mock.calls[1]).toEqual(first); expect((await f.store.getPending())?.tripVersion).toBe(4);
   expect(f.api.getCourierTransportWorkspace).not.toHaveBeenCalled(); expect(f.key).toHaveBeenCalledTimes(1); f.service.dispose();
@@ -344,7 +344,7 @@ it.each(['unavailable', 'missing', 'reassigned', 'cycle', 'budget'])('keeps the 
       return contextPage([{ ...context(), tripId: id, tripCode: `AP-T-${id.replace(/-/g, '')}` }], id);
     });
   }
-  await expect(f.service.retry(f.trip)).rejects.toBeDefined();
+  await expect(f.service.retry(f.trip, (await f.store.getPending())!)).rejects.toBeDefined();
   if (mode === 'budget') expect(f.api.getCourierIncidentTripContexts).toHaveBeenCalledTimes(20);
   expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1); expect(await f.store.getPending()).toEqual(original);
   expect(f.key).toHaveBeenCalledTimes(1); expect(f.api.getCourierTransportWorkspace).not.toHaveBeenCalled(); f.service.dispose();

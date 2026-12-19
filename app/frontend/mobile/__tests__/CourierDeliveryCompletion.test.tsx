@@ -1,5 +1,5 @@
 import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
-import { parseCourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, type CourierCompletionReference } from '../src/features/delivery/courierDeliveryCompletion';
+import { parseCourierDestination, parseCourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, type CourierCompletionReference } from '../src/features/delivery/courierDeliveryCompletion';
 import { CourierDeliveryCompletionService } from '../src/features/delivery/courierDeliveryCompletionService';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import type { CourierDeliveryLoad } from '../src/features/delivery/courierDeliveryAssignments';
@@ -57,6 +57,49 @@ const receipt=(targetId=POD,committedVersion=1)=>({operationId:OP,targetId,commi
 const reservation=()=>({podId:POD,expiresAt:'2026-12-06T12:15:00Z',receipt:receipt()});
 const accepted=()=>({podId:POD,completionVersion:1,acceptedAt:'2026-12-06T12:01:00Z',receipt:receipt()});
 const completed=()=>({detail:{...none(),state:'DELIVERED',completionVersion:2,acceptedPodId:POD,deliveredAt:'2026-12-06T12:02:00Z'},receipt:receipt(PARCEL,2)});
+const deliveryAddress = { addressLine: 'A'.repeat(499) + '𠀀', locality: 'Phường mẫu', administrativeArea: 'Tỉnh mẫu' };
+it('isolates the destination projection from normal reads, completion and replay', async () => {
+  const body = { detail: none(), deliveryAddress };
+  const fetcher = jest.fn(async () => response(body));
+  const api = createCourierNativeApiClient({ baseUrl: 'https://localhost:5743', fetchImpl: fetcher as typeof fetch });
+  expect(await api.getCourierDestination!('token', reference)).toEqual(body);
+  expect(fetcher).toHaveBeenCalledWith(
+    `https://localhost:5743/api/v1/courier/delivery-assignments/${ASSIGNMENT}/parcels/${PARCEL}/delivery?shipmentId=${SHIPMENT}&assignmentVersion=3&view=destination`,
+    expect.objectContaining({ method: 'GET', credentials: 'omit', headers: expect.objectContaining({
+      Authorization: 'Bearer token', 'Cache-Control': 'no-store',
+    }) }),
+  );
+  await expect(api.getCourierDeliveryCompletion!('token', reference)).rejects.toMatchObject({ status: 502 });
+  const delivered = completed().detail;
+  expect(parseCourierDestination({ detail: delivered, deliveryAddress: null }, reference).deliveryAddress).toBeNull();
+  for (const invalid of [
+    { detail: delivered, deliveryAddress }, { ...body, detail: { ...none(), shipmentId: POD } },
+    { ...body, detail: { ...none(), assignmentVersion: 4 } }, { ...body, name: 'x' },
+    ...[null, { ...deliveryAddress, phone: 'x' }, { ...deliveryAddress, instructions: 'x' },
+      { ...deliveryAddress, addressLine: deliveryAddress.addressLine + 'B' },
+      { ...deliveryAddress, locality: ' ' }, { ...deliveryAddress, administrativeArea: 'x'.repeat(161) },
+    ].map(value => ({ detail: none(), deliveryAddress: value })),
+  ]) expect(() => parseCourierDestination(invalid, reference)).toThrow('INVALID_COMPLETION_RESPONSE');
+  for (const replayed of [false, true]) {
+    const reply = { ...completed(), receipt: { ...completed().receipt, replayed } };
+    expect(() => parseCourierCompletedDelivery({ ...reply, detail: { ...delivered, deliveryAddress } }, KEY, reference, POD)).toThrow();
+    expect(() => parseCourierCompletedDelivery({ ...reply, receipt: { ...reply.receipt, deliveryAddress } }, KEY, reference, POD)).toThrow();
+  }
+});
+it('rejects a late destination after losing the session and never falls back to another binding', async () => {
+  const f = setup();
+  const read = jest.fn(async () => {
+    f.set({ ...f.snapshot(), status: 'UNAUTHENTICATED' });
+    return { detail: none(), deliveryAddress };
+  });
+  Object.assign(f.api, { getCourierDestination: read });
+  await expect(f.service.destination(f.load, { parcelId: POD, shipmentId: SHIPMENT })).rejects.toMatchObject({ status: 403 });
+  expect(read).not.toHaveBeenCalled();
+  await expect(f.service.destination(f.load, f.load.assignment.items[0].binding)).rejects.toMatchObject({ status: 401 });
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(f.api.getCourierDeliveryCompletion).not.toHaveBeenCalled();
+  f.service.dispose();
+});
 it('requires distinct server receipt identity, stable POD binding and genuine terminal version',()=>{
  expect(parseCourierPodReservation(reservation(),KEY).podId).toBe(POD);
  expect(parseCourierAcceptedPod(accepted(),KEY,POD).completionVersion).toBe(1);

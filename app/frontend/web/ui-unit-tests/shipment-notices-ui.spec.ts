@@ -67,3 +67,74 @@ test('Business inbox paging preserves exact page20 and current scope without mut
   await expect(center.getByRole('button',{name:'Trang tiếp',exact:true})).toBeDisabled();await center.getByRole('button',{name:'Trang trước',exact:true}).click();await expect(center.locator('.sn-list>li')).toHaveCount(20);
   expect(api.calls.filter(c=>c.method!=='GET')).toHaveLength(0);
 });
+
+test('keyboard acknowledgement restores focus to the same notice journey', async ({ page, context }) => {
+  const api = await setup(context);
+  await page.goto(api.path);
+  const center = page.locator('.sn-center');
+  const mark = center.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true });
+  await mark.focus();
+  await page.keyboard.press('Enter');
+  await expect(center.getByText('Đã đọc', { exact: true })).toBeVisible();
+  await expect(center.getByRole('link', { name: 'Xem hành trình', exact: true })).toBeFocused();
+  expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(1);
+});
+
+test('keyboard Pagination focuses the available control at each boundary', async ({ page, context }) => {
+  const api = await setup(context, true);
+  api.state.total = 21;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(api.path);
+  const center = page.locator('.sn-center');
+  const next = center.getByRole('button', { name: 'Trang tiếp', exact: true });
+  const previous = center.getByRole('button', { name: 'Trang trước', exact: true });
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(center.getByText('Trang 2', { exact: true })).toBeVisible();
+  await expect(previous).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(center.getByText('Trang 1', { exact: true })).toBeVisible();
+  await expect(next).toBeFocused();
+  expect(api.calls.every(call => call.method === 'GET')).toBe(true);
+});
+
+for (const [business, width] of [[false, 390], [true, 1280]] as const) {
+  test(`${business ? 'Business' : 'Personal'} Notice controls have visible contrast at ${width}`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const api = await setup(context, business);
+    api.state.total = 21;
+    await page.goto(api.path);
+    const center = page.locator('.sn-center');
+    await expect(center.locator('.sn-list > li')).toHaveCount(20);
+    await page.keyboard.press('Tab');
+    const controls = [page.locator('.sn-entry'), center.getByRole('button', { name: 'Tải lại thông báo', exact: true }),
+      center.getByRole('link', { name: 'Xem hành trình', exact: true }).first(),
+      center.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true }).first(),
+      center.getByRole('button', { name: 'Trang tiếp', exact: true })];
+    for (const control of controls) {
+      await control.focus();
+      const focus = await control.evaluate(element => {
+        const rgb = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+        const luminance = (values: number[]) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+          const channel = values[index] / 255;
+          return sum + weight * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+        }, 0);
+        let surface = [255, 255, 255];
+        for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+          const background = rgb(getComputedStyle(parent).backgroundColor);
+          if (background.length >= 3 && (background[3] === undefined || background[3] === 1)) {
+            surface = background;
+            break;
+          }
+        }
+        const style = getComputedStyle(element);
+        const levels = [luminance(surface), luminance(rgb(style.outlineColor))];
+        return { visible: element.matches(':focus-visible') && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0,
+          contrast: (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05) };
+      });
+      console.log(`NOTICE_FOCUS_RATIO ${business ? 'Business' : 'Personal'} ${width} ${focus.contrast.toFixed(3)}`);
+      expect(focus.visible).toBe(true);
+      expect(focus.contrast).toBeGreaterThanOrEqual(3);
+    }
+  });
+}

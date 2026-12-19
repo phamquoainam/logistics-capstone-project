@@ -1,0 +1,14 @@
+commit=6489b291e791862b076b3bc81b09b6b02a6d009f
+cpu=12th Gen Intel(R) Core(TM) i5-12450HX
+os=Microsoft Windows NT 10.0.22631.0 processors=12
+jdk=openjdk 21.0.13.1 2026-11-17 LTS node=v24.13.0 pwsh=7.6.9
+native Windows x64, no container, heap 128..512 MiB
+seed=20261219 graph=9x9 capacity=4*n depot=40 horizon_s=28800 max_stops=50
+OR-Tools=9.14.6206 PATH_CHEAPEST_ARC GREEDY_DESCENT limit_ms=2000
+processes=2 warmup_rounds=2 measured_rounds=7 per process
+377d6f52ec3b06560962125919229d117cfc186f455cf43e1240253c26b6fe3b  roads.csv
+6dad2b2dbbc047caee757ef6d79b5d766d58ead71d869226fe19b11e4c8d386e  tasks.csv
+start_1=2026-12-19T10:14:01.0764078+00:00
+end_1=2026-12-19T10:15:14.6858327+00:00
+start_2=2026-12-19T10:15:14.6876633+00:00
+end_2=2026-12-19T10:16:28.0512844+00:00

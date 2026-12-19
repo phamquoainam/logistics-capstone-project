@@ -24,6 +24,13 @@ final class ReleasedDeliveryProofPostgresCases {
         var escaped=new AtomicReference<ReleasedDeliveryAssignments.View>();
         own.run(view->{
             escaped.set(view);var snapshot=view.snapshot();view.requireReleased(binding);assertEquals(binding,view.binding());
+            Object original = TransactionSynchronizationManager.getResource(source);
+            assertEquals(snapshot, ReleasedDeliveryAssignments.currentSnapshot(view, original, binding));
+            assertEquals(StationDeliveryRelease.Code.AUTHORITY_REQUIRED, assertThrows(StationDeliveryRelease.Failure.class,
+                    () -> ReleasedDeliveryAssignments.currentSnapshot(view, new Object(), binding)).code());
+            var wrongShipment = new StationParcelReads.Binding(binding.parcelId(), UUID.randomUUID());
+            assertEquals(StationDeliveryRelease.Code.RESOURCE_NOT_FOUND, assertThrows(StationDeliveryRelease.Failure.class,
+                    () -> ReleasedDeliveryAssignments.currentSnapshot(view, original, wrongShipment)).code());
             assertEquals(StationDeliveryRelease.Code.RESOURCE_NOT_FOUND,assertThrows(StationDeliveryRelease.Failure.class,()->view.requireReleased(new StationParcelReads.Binding(UUID.randomUUID(),binding.shipmentId()))).code());
             assertEquals(StationDeliveryRelease.Code.AUTHORITY_REQUIRED,assertThrows(StationDeliveryRelease.Failure.class,()->view.requireCurrent(new Object())).code());
             try(var pool=Executors.newSingleThreadExecutor()){

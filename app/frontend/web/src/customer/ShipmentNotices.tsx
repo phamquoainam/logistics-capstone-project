@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import type { Subject } from './client';
@@ -45,9 +45,16 @@ export function ShipmentNotificationCenter({ subject, context }: { subject: Subj
   const scope = key(subject, context); return <Center key={scope} scope={scope} context={context} />;
 }
 type Result = { revision: number; data?: NoticePage; unread?: string; unavailable?: boolean; error?: string };
+type PaginationDirection = 'previous' | 'next';
+type FocusAfterRefresh = { noticeId: string } | { direction: PaginationDirection };
 function Center({ scope, context }: { scope: string; context?: BusinessContext }) {
   const [page, setPage] = useState(0), [revision, refresh] = useState(0), [result, setResult] = useState<Result>(), [busy, setBusy] = useState<string>();
   const generation = useRef(0);
+  const focusAfterRefresh = useRef<FocusAfterRefresh>(null);
+  const reloadButton = useRef<HTMLButtonElement>(null);
+  const previousButton = useRef<HTMLButtonElement>(null);
+  const nextButton = useRef<HTMLButtonElement>(null);
+  const noticeLinkPrefix = useId();
   useEffect(() => {
     const current = ++generation.current;
     async function load() {
@@ -60,8 +67,11 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
     }
     void load(); return () => { generation.current = current + 1; };
   }, [context, page, revision, scope]);
-  async function mark(notice: ShipmentNotice) {
-    if (busy) return; const current = generation.current; setBusy(notice.id);
+  async function mark(notice: ShipmentNotice, button: HTMLButtonElement) {
+    if (busy) return;
+    if (document.activeElement === button) focusAfterRefresh.current = { noticeId: notice.id };
+    const current = generation.current;
+    setBusy(notice.id);
     try {
       await customerClient.markShipmentNoticeRead(notice, context);
       if (generation.current === current) { refresh(v => v + 1); window.dispatchEvent(new CustomEvent(changed, { detail: scope })); }
@@ -70,11 +80,32 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
     } finally { if (generation.current === current) setBusy(undefined); }
   }
   const current = result?.revision === revision && (!result.data || result.data.page === page) ? result : undefined;
-  return <section className="pw-panel sn-center"><div className="pw-page-heading"><div><h1 tabIndex={-1}>Thông báo vận đơn</h1><p>Cập nhật trong ứng dụng từ các mốc vận chuyển đã được xác minh.</p></div><button type="button" className="pw-secondary" disabled={!!busy} onClick={() => { refresh(v => v + 1); window.dispatchEvent(new CustomEvent(changed, { detail: scope })); }}>Tải lại thông báo</button></div>
+  function changePage(direction: PaginationDirection, button: HTMLButtonElement) {
+    if (document.activeElement === button) focusAfterRefresh.current = { direction };
+    setPage(value => value + (direction === 'next' ? 1 : -1));
+  }
+  useLayoutEffect(() => {
+    const pending = focusAfterRefresh.current;
+    if (!current || !pending || !!busy) return;
+    focusAfterRefresh.current = null;
+    // A navigation or another intentional focus move during the fetch takes precedence.
+    if (document.activeElement !== document.body) return;
+    let target: HTMLElement | null;
+    if ('noticeId' in pending) {
+      target = document.getElementById(noticeLinkPrefix + pending.noticeId);
+    } else {
+      const candidates = pending.direction === 'next'
+        ? [nextButton.current, previousButton.current]
+        : [previousButton.current, nextButton.current];
+      target = candidates.find(button => button && !button.disabled) ?? null;
+    }
+    (target ?? reloadButton.current)?.focus();
+  }, [busy, current, noticeLinkPrefix]);
+  return <section className="pw-panel sn-center"><div className="pw-page-heading"><div><h1 tabIndex={-1}>Thông báo vận đơn</h1><p>Cập nhật trong ứng dụng từ các mốc vận chuyển đã được xác minh.</p></div><button type="button" className="pw-secondary" ref={reloadButton} disabled={!!busy} onClick={() => { refresh(v => v + 1); window.dispatchEvent(new CustomEvent(changed, { detail: scope })); }}>Tải lại thông báo</button></div>
     {!current ? <p role="status">Đang kiểm tra nguồn và quyền nhận thông báo…</p> : current.unavailable ? <div role="status"><h2>Nguồn thông báo chưa sẵn sàng</h2><p>Chưa thể tải hộp thông báo từ nguồn vận chuyển hiện hành. Bạn có thể kiểm tra lại sau.</p></div> : current.error ? <p role="alert">{current.error}</p> : current.data && <>
       <p className="sn-unread">Chưa đọc: <strong>{BigInt(current.unread!).toLocaleString('vi-VN')}</strong></p>
-      {!current.data.items.length ? <p>Chưa có thông báo vận đơn được phép xem trên trang này.</p> : <ul className="sn-list">{current.data.items.map(notice => <li key={notice.id} className={notice.readAt ? '' : 'sn-unread-item'}><div><h2>{titles[notice.type]}</h2><p>Khả dụng trong ứng dụng từ <time dateTime={notice.publishedAt}>{shipmentDate(notice.publishedAt)}</time></p><small>{notice.readAt ? 'Đã đọc' : 'Chưa đọc'}</small></div><div className="sn-actions"><Link className="pw-secondary" to={path(context) + '/shipments/' + notice.shipmentId + '?tab=tracking'}>Xem hành trình</Link>{!notice.readAt && <button type="button" className="pw-secondary" disabled={!!busy} onClick={() => { void mark(notice); }}>{busy === notice.id ? 'Đang xác nhận…' : 'Đánh dấu đã đọc'}</button>}</div></li>)}</ul>}
-      <nav className="sn-pagination" aria-label="Phân trang thông báo"><button type="button" className="pw-secondary" disabled={!!busy || page === 0} onClick={() => setPage(v => v - 1)}>Trang trước</button><span>Trang {page + 1}</span><button type="button" className="pw-secondary" disabled={!!busy || !current.data.hasNext} onClick={() => setPage(v => v + 1)}>Trang tiếp</button></nav>
+      {!current.data.items.length ? <p>Chưa có thông báo vận đơn được phép xem trên trang này.</p> : <ul className="sn-list">{current.data.items.map(notice => <li key={notice.id} className={notice.readAt ? '' : 'sn-unread-item'}><div><h2>{titles[notice.type]}</h2><p>Khả dụng trong ứng dụng từ <time dateTime={notice.publishedAt}>{shipmentDate(notice.publishedAt)}</time></p><small>{notice.readAt ? 'Đã đọc' : 'Chưa đọc'}</small></div><div className="sn-actions"><Link id={noticeLinkPrefix + notice.id} className="pw-secondary" to={path(context) + '/shipments/' + notice.shipmentId + '?tab=tracking'}>Xem hành trình</Link>{!notice.readAt && <button type="button" className="pw-secondary" disabled={!!busy && busy !== notice.id} aria-disabled={busy === notice.id} onClick={event => { void mark(notice, event.currentTarget); }}>{busy === notice.id ? 'Đang xác nhận…' : 'Đánh dấu đã đọc'}</button>}</div></li>)}</ul>}
+      <nav className="sn-pagination" aria-label="Phân trang thông báo"><button type="button" className="pw-secondary" ref={previousButton} disabled={!!busy || page === 0} onClick={event => changePage('previous', event.currentTarget)}>Trang trước</button><span>Trang {page + 1}</span><button type="button" className="pw-secondary" ref={nextButton} disabled={!!busy || !current.data.hasNext} onClick={event => changePage('next', event.currentTarget)}>Trang tiếp</button></nav>
     </>}
   </section>;
 }

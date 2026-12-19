@@ -69,14 +69,40 @@ it('cleans only the actual returned photo when authority changes while the camer
   await expect(pending).rejects.toMatchObject({ code: 'PHOTO_UNAVAILABLE' }); expect(mockRemoved).toEqual([URI]); expect(mockRead).toEqual([]);
 });
 it('invalidates late hash results after clear and wipes read bytes without issuing a photo', async () => {
-  const f = fixture(); let finish!: (value: ArrayBuffer) => void, input: Uint8Array | undefined;
-  jest.mocked(digest).mockImplementationOnce((_algorithm, bytes) => new Promise(resolve => { input = bytes as Uint8Array; finish = resolve; }));
+  const f = fixture(); let finish!: (value: ArrayBuffer) => void, hashStarted!: (bytes: Uint8Array) => void;
+  const hashing = new Promise<Uint8Array>(resolve => { hashStarted = resolve; });
+  jest.mocked(digest).mockImplementationOnce((_algorithm, bytes) => new Promise(resolve => {
+    finish = resolve;
+    hashStarted(bytes as Uint8Array);
+  }));
   const pending = f.capture.capture(f.scope);
-  for (let i=0;i<5 && !finish;i++) await Promise.resolve();
-  expect(finish).toBeDefined(); f.capture.clear(); finish(new Uint8Array(32).buffer);
+  const input = await hashing;
+  f.capture.clear(); finish(new Uint8Array(32).buffer);
   await expect(pending).rejects.toMatchObject({ code: 'PHOTO_UNAVAILABLE' }); expect(mockRemoved).toEqual([URI]);
   // Adapter hashes a temporary copy; owning capture bytes are not available after invalidation.
-  expect(Array.from(input!)).toEqual(Array(JPEG.length).fill(0)); expect(() => f.capture.clear()).not.toThrow();
+  expect(Array.from(input)).toEqual(Array(JPEG.length).fill(0)); expect(() => f.capture.clear()).not.toThrow();
+});
+it('releases a stalled capture and removes the exact camera file if capture later completes', async () => {
+  const f = fixture();
+  let finish!: () => void;
+  f.camera.takePictureAsync.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => {
+      mockFiles.set(URI, { bytes: JPEG });
+      resolve({ uri: URI, width: 1280, height: 720 });
+    };
+  }));
+  jest.useFakeTimers();
+  try {
+    const timedOut = expect(f.capture.capture(f.scope)).rejects.toMatchObject({ code: 'PHOTO_UNAVAILABLE' });
+    await jest.advanceTimersByTimeAsync(15_000);
+    await timedOut;
+    finish();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockRemoved).toEqual([URI]);
+    expect(mockRead).toEqual([]);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 it('rejects late upload results after scope change and always wipes the temporary upload copy', async () => {
   const f = fixture(), photo = await f.capture.capture(f.scope); let finish!: () => void, body: Uint8Array | undefined;

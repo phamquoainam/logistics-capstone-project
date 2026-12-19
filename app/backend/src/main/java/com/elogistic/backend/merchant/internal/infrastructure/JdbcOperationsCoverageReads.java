@@ -9,7 +9,9 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import javax.sql.DataSource;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.ConnectionHolder;
@@ -157,6 +159,98 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
         if (physical() != resource) throw fail(SERVICE_UNAVAILABLE);
         access.requireCurrent(resource);
         return new PublishedService(booked, current.validity());
+    }
+
+    @Override public <T> T withPickupNetwork(PickupAccess access, BookedService route, UUID slotId, long revision,
+                                             Function<LockedPickupNetwork,T> action) {
+        if (access == null || action == null || route == null || slotId == null
+                || slotId.equals(new UUID(0,0)) || revision < 1) throw fail(AUTHORITY_REQUIRED);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) throw fail(SERVICE_UNAVAILABLE);
+        var holder = (ConnectionHolder) physical();
+        var connection = holder.getConnection();
+        var issuer = Thread.currentThread();
+        Runnable transaction = () -> {
+            if (issuer != Thread.currentThread() || physical() != holder || holder.isRollbackOnly()
+                    || holder.getConnection() != connection) throw fail(SERVICE_UNAVAILABLE);
+        };
+        Runnable authorized = () -> {
+            transaction.run();
+            access.requireCurrent(holder);
+            access.requireSlot(holder, route, slotId, revision);
+            transaction.run();
+        };
+        authorized.run();
+        jdbc.query("SELECT pg_catalog.pg_advisory_xact_lock_shared(730021,1)", row -> {});
+        authorized.run();
+        class Window implements LockedPickupNetwork {
+            boolean open = true;
+            PickupSlot selected;
+            PublishedService publication;
+
+            void verifySource() {
+                transaction.run();
+                if (selected == null) throw fail(SERVICE_UNAVAILABLE);
+                var refreshed = resolveBookedService(resource -> {
+                    transaction.run();
+                    if (resource != holder) throw fail(SERVICE_UNAVAILABLE);
+                }, route);
+                if (!publication.equals(refreshed) || !selected.equals(latestPickupSlot(route, slotId, revision)))
+                    throw fail(SERVICE_UNAVAILABLE);
+            }
+
+            @Override public PickupOffer current(Object resource) {
+                if (!open || resource != holder || issuer != Thread.currentThread()) throw fail(AUTHORITY_REQUIRED);
+                authorized.run();
+                if (selected == null) {
+                    // This same exclusive key is used by V88 admission. No shared-to-write upgrade.
+                    jdbc.query("""
+                            SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+                                'merchant.pickup_slot_revision/v1:' || ?::uuid::text,0))
+                            """, row -> {}, slotId);
+                    authorized.run();
+                    var candidate = latestPickupSlot(route, slotId, revision);
+                    publication = resolveBookedService(access, route);
+                    selected = candidate;
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override public void beforeCommit(boolean readOnly) {
+                            if (readOnly) throw fail(SERVICE_UNAVAILABLE);
+                            verifySource();
+                        }
+                    });
+                } else verifySource();
+                authorized.run();
+                return new PickupOffer(publication, selected, databaseTime().now());
+            }
+        }
+        var window = new Window();
+        try {
+            T result = action.apply(window);
+            window.verifySource();
+            authorized.run();
+            return result;
+        } catch (RuntimeException failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        } finally {
+            window.open = false;
+        }
+    }
+
+    private PickupSlot latestPickupSlot(BookedService route, UUID id, long revision) {
+        var rows = jdbc.query("""
+                SELECT revision,station_id,station_version,zone_id,starts_at,ends_at,effective_from,effective_to,capacity
+                  FROM (SELECT * FROM merchant.pickup_slot_revision
+                         WHERE slot_id=? ORDER BY revision DESC LIMIT 1) latest
+                 WHERE revision=? AND environment=? AND dataset_version=? AND area_code=? AND service_code=?
+                   AND effective_from<=clock_timestamp() AND clock_timestamp()<ends_at
+                """, (row,n) -> new PickupSlot(id, row.getLong("revision"), row.getObject("station_id",UUID.class),
+                        row.getLong("station_version"), row.getString("zone_id"), row.getTimestamp("starts_at").toInstant(),
+                        row.getTimestamp("ends_at").toInstant(), row.getTimestamp("effective_from").toInstant(),
+                        row.getTimestamp("effective_to") == null ? null : row.getTimestamp("effective_to").toInstant(),
+                        row.getInt("capacity")), id,revision,environment,route.datasetVersion(),route.originAreaCode(),
+                route.serviceCode());
+        if (rows.size() != 1) throw fail(SERVICE_UNAVAILABLE);
+        return rows.getFirst();
     }
 
     private record DatabaseTime(Instant snapshot, Instant now) {}

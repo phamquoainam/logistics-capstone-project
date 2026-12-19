@@ -1,6 +1,7 @@
 import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { ProfileScreen } from '../auth/ProfileScreen';
@@ -9,9 +10,11 @@ import type { CourierLinehaulHandoverService } from '../handover/courierLinehaul
 import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
+import type { CourierPickupService } from '../pickup/courierPickupService';
 import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
 import { CourierTripsScreen } from '../transport/CourierTripsScreen';
 import type { CourierIncidentService } from '../incidents/courierIncidentService';
+import { courierTheme } from '../../components/courierTheme';
 
 type CourierTab = 'HOME' | 'SCAN' | 'HANDOVER' | 'TRANSPORT' | 'PROFILE';
 
@@ -20,6 +23,7 @@ interface CourierShellProps {
   snapshot: CourierAuthSnapshot;
   linehaulHandoverService: CourierLinehaulHandoverService;
   deliveryAssignments?: CourierDeliveryAssignmentService;
+  pickup?: CourierPickupService;
   deliveryRelease?: CourierDeliveryReleaseService;
   deliveryCompletion?: CourierDeliveryCompletionService;
   incidents?: CourierIncidentService;
@@ -30,11 +34,13 @@ export function CourierShell({
   snapshot,
   linehaulHandoverService,
   deliveryAssignments,
+  pickup,
   deliveryRelease,
   deliveryCompletion,
   incidents,
 }: CourierShellProps) {
   const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
+  const [contentTop, setContentTop] = useState(0);
 
   return (
     <View style={styles.container}>
@@ -52,23 +58,28 @@ export function CourierShell({
         </Text>
       </View>
 
-      <View style={styles.content}>
+      <View style={styles.content} onLayout={event => setContentTop(event.nativeEvent.layout.y)}>
         {activeTab === 'HOME' ? (
           <HomeScreen
             sessionManager={sessionManager}
             subject={snapshot.subject}
             sites={snapshot.sites}
             deliveryAssignments={deliveryAssignments}
+            pickup={pickup}
             deliveryRelease={deliveryRelease}
             deliveryCompletion={deliveryCompletion}
           />
         ) : activeTab === 'SCAN' ? (
-          <ScannerEvidenceScreen />
+          <ScannerEvidenceScreen
+            onOpenDelivery={snapshot.accountId && deliveryAssignments ? () => setActiveTab('HOME') : undefined}
+            onOpenHandover={snapshot.accountId ? () => setActiveTab('HANDOVER') : undefined}
+          />
         ) : activeTab === 'HANDOVER' ? (
           snapshot.accountId ? (
             <CourierLinehaulHandoverScreen
               accountId={snapshot.accountId}
               service={linehaulHandoverService}
+              keyboardVerticalOffset={contentTop}
             />
           ) : (
             <View style={styles.missingAccount}>
@@ -101,7 +112,7 @@ export function CourierShell({
         )}
       </View>
 
-      <View style={styles.tabBar}>
+      <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.tabBar}>
         <Pressable
           testID="tab-home"
           style={[styles.tabItem, activeTab === 'HOME' && styles.tabItemActive]}
@@ -182,7 +193,7 @@ export function CourierShell({
             Tài khoản
           </Text>
         </Pressable>
-      </View>
+      </SafeAreaView>
     </View>
   );
 }
@@ -190,16 +201,16 @@ export function CourierShell({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f4f6f8',
+    backgroundColor: courierTheme.colors.canvas,
   },
   header: {
-    backgroundColor: '#12263a',
+    backgroundColor: courierTheme.colors.ink,
     paddingTop: 48,
     paddingBottom: 14,
     paddingHorizontal: 16,
   },
   headerTitle: {
-    color: '#ffffff',
+    color: courierTheme.colors.surface,
     fontSize: 18,
     fontWeight: '700',
   },
@@ -208,26 +219,27 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#ffffff',
+    backgroundColor: courierTheme.colors.surface,
     borderTopWidth: 1,
-    borderTopColor: '#d9e0e6',
+    borderTopColor: courierTheme.colors.border,
   },
   tabItem: {
     flex: 1,
     paddingVertical: 14,
+    minHeight: courierTheme.minimumTouchSize,
     alignItems: 'center',
   },
   tabItemActive: {
     borderTopWidth: 2,
-    borderTopColor: '#0f52ba',
+    borderTopColor: courierTheme.colors.brandOrange,
   },
   tabLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#5c6f82',
+    color: courierTheme.colors.muted,
   },
   tabLabelActive: {
-    color: '#0f52ba',
+    color: courierTheme.colors.action,
   },
   missingAccount: {
     flex: 1,

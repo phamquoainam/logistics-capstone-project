@@ -96,6 +96,31 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
         if(rows.size()!=1)throw fail(SOURCE_UNAVAILABLE);var h=rows.getFirst();
         if(!(h.version()==1&&"NONE".equals(h.state())||h.version()==2&&"DELIVERED".equals(h.state())))throw fail(SOURCE_UNAVAILABLE);return h;
     }
+    private DeliveryAddress bookedDestination(StationParcelReads.Binding binding, UUID bookingKey) {
+        var addresses = jdbc.query("""
+            SELECT s.owner_type, s.quote_snapshot::text AS quote, s.quote_id,
+                   (SELECT count(*) FROM orders.pilot_parcel item WHERE item.shipment_id=s.id) AS parcel_count,
+                   s.draft_snapshot #>> '{recipient,address,addressLine}' AS line,
+                   s.draft_snapshot #>> '{recipient,address,locality}' AS locality,
+                   s.draft_snapshot #>> '{recipient,address,administrativeArea}' AS area
+              FROM orders.pilot_shipment s
+              JOIN orders.pilot_parcel p ON p.shipment_id=s.id
+              JOIN orders.delivery_restriction_revision b ON b.shipment_id=s.id AND b.parcel_id=p.id
+             WHERE s.id=? AND p.id=? AND s.booking_state='CONFIRMED'
+               AND b.revision=1 AND b.source_kind='BOOKING_BASELINE' AND b.booking_operation_key=?
+               AND s.draft_snapshot #>> '{recipient,address,country}'='VN'
+               AND jsonb_typeof(s.draft_snapshot #> '{recipient,address,addressLine}')='string'
+               AND jsonb_typeof(s.draft_snapshot #> '{recipient,address,locality}')='string'
+               AND jsonb_typeof(s.draft_snapshot #> '{recipient,address,administrativeArea}')='string'
+            """, (row, index) -> {
+                if (!JdbcDeliveryRestrictionReads.knownBookingFormat(row.getString("owner_type"),
+                        row.getString("quote"), binding.shipmentId(), row.getString("quote_id"),
+                        row.getLong("parcel_count"))) throw fail(SOURCE_UNAVAILABLE);
+                return new DeliveryAddress(row.getString("line"), row.getString("locality"), row.getString("area"));
+            }, binding.shipmentId(), binding.parcelId(), bookingKey);
+        if (addresses.size() != 1) throw fail(SOURCE_UNAVAILABLE);
+        return addresses.getFirst();
+    }
     private Receipt receipt(ResultSet r,UUID target,long version,boolean replay)throws SQLException{return new Receipt(r.getObject("operation_id",UUID.class),target,version,replay,instant(r,"created_at"));}
     private Reserved reserved(ResultSet r)throws SQLException{
         UUID pod=r.getObject("id",UUID.class);return new Reserved(pod,r.getObject("server_object_id",UUID.class),new Reference(r.getObject("assignment_id",UUID.class),r.getLong("assignment_version")),
@@ -165,6 +190,21 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
                 private void newWrite(){if(mutated[0]||header(binding).version()!=version||version!=1)throw fail(PRECONDITION_STALE);}
                 private void changed(){mutated[0]=true;expected[0]=ownState(binding);privateCheck.run();}
                 public Detail detail(){requireCurrent(resource.holder());return detailValue(ref,binding);}
+                @Override public Optional<DeliveryAddress> deliveryAddress(ReleasedProof released) {
+                    if (released == null) throw fail(AUTHORITY_REQUIRED);
+                    proof(released);
+                    if (mutated[0]) throw fail(STATE_CONFLICT);
+                    var current = header(binding);
+                    Optional<DeliveryAddress> result;
+                    if ("DELIVERED".equals(current.state())) {
+                        detailValue(ref, binding); // verify the retained completion before suppressing the address
+                        result = Optional.empty();
+                    } else {
+                        result = Optional.of(bookedDestination(binding, current.bookingKey()));
+                    }
+                    proof(released);
+                    return result;
+                }
                 public Reservation reservePod(UUID key,Content content,ReleasedProof released){
                     id(key);Objects.requireNonNull(content);proof(released);String hash=digest(Operation.RESERVE,actor,ref,binding,version,content.mime(),content.bytes(),content.sha256());
                     var prior=reservationKey(actor,key);

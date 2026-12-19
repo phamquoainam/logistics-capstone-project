@@ -1,9 +1,10 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
+import { HomeScreen } from '../src/features/tasks/HomeScreen';
 import { parseCourierDeliveryLoad, parseCourierDeliveryPage } from '../src/features/delivery/courierDeliveryAssignments';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 
@@ -73,6 +74,130 @@ describe('own Courier assignment source', () => {
     expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
     expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(2); service.dispose();
   });
+  it('shows assigned work before expanding the current sites', async () => {
+    const api = { getCourierDeliveryAssignments: jest.fn(async () => ({ items: [summary()], nextAfter: null })) } as unknown as CourierNativeApiClient;
+    const current = session();
+    const snapshot = current.getSnapshot();
+    const service = new CourierDeliveryAssignmentService(api, current);
+    const manager = new CourierAuthSessionManager({ api, tokenStore: {
+      getRefreshToken: async () => null, setRefreshToken: async () => {}, clearRefreshToken: async () => {},
+    } });
+    const screen = await render(<HomeScreen sessionManager={manager} subject={snapshot.subject} sites={snapshot.sites} deliveryAssignments={service} />);
+    expect(await screen.findByTestId(`delivery-assignment-${ID}`)).toBeOnTheScreen();
+    expect(screen.queryByText('DEST-A2 · STATION')).toBeNull();
+    const sites = screen.getByRole('button', { name: 'Địa điểm được cấp quyền (1) Xem', expanded: false });
+    await fireEvent.press(sites);
+    expect(screen.getByRole('button', { name: 'Địa điểm được cấp quyền (1) Thu gọn', expanded: true })).toBeOnTheScreen();
+    expect(screen.getByText('DEST-A2 · STATION')).toBeOnTheScreen();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(1);
+    service.dispose();
+  });
+  it('distinguishes two loads at the same Station by the visible assignment code and current action', async () => {
+    const secondId = '55555555-5555-4555-8555-5555a1b2c3d4';
+    const second = load(2);
+    second.assignment.id = secondId;
+    const api = {
+      getCourierDeliveryAssignments: jest.fn().mockResolvedValue({
+        items: [summary(2), { ...summary(2), id: secondId }], nextAfter: null,
+      }),
+      getCourierDeliveryLoad: jest.fn().mockResolvedValue(second),
+    } as unknown as CourierNativeApiClient;
+    const manager = session(), service = new CourierDeliveryAssignmentService(api, manager);
+    const screen = await render(<CourierDeliveryAssignmentsPanel service={service} accountId={ACCOUNT}
+      securityVersion={1} sites={manager.getSnapshot().sites} refreshSequence={0} />);
+    const first = await screen.findByRole('button', { name: /Xem .*2 kiện.*Destination.*33333333/, expanded: false });
+    const target = screen.getByRole('button', { name: /Xem .*2 kiện.*Destination.*a1b2c3d4/, expanded: false });
+    expect(first).toHaveProp('testID', `delivery-assignment-${ID}`);
+    expect(target).toHaveProp('testID', `delivery-assignment-${secondId}`);
+    await fireEvent.press(target);
+    expect(await screen.findByText('2 kiện trong phân công')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: /Thu gọn .*a1b2c3d4/, expanded: true }));
+    expect(screen.queryByText('2 kiện trong phân công')).toBeNull();
+    expect(api.getCourierDeliveryLoad).toHaveBeenCalledTimes(1);
+    expect(api.getCourierDeliveryLoad).toHaveBeenCalledWith('native-access', secondId);
+    service.dispose();
+  });
+
+  it('clears previously visible assignments after detail access is revoked and reloads from the first page', async () => {
+    const rows = Array.from({ length: 25 }, (_, index) => ({
+      ...summary(), id: index === 0 ? ID : `44444444-4444-4444-8444-${String(index).padStart(12, '0')}`,
+    }));
+    const api = {
+      getCourierDeliveryAssignments: jest.fn()
+        .mockResolvedValueOnce(parseCourierDeliveryPage({ items: rows, nextAfter: rows[24].id }, 25))
+        .mockResolvedValueOnce({ items: [], nextAfter: null }),
+      getCourierDeliveryLoad: jest.fn().mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' })),
+    } as unknown as CourierNativeApiClient;
+    const manager = session(), service = new CourierDeliveryAssignmentService(api, manager);
+    const screen = await render(<CourierDeliveryAssignmentsPanel service={service} accountId={ACCOUNT}
+      securityVersion={1} sites={manager.getSnapshot().sites} refreshSequence={0} />);
+    await fireEvent.press(await screen.findByTestId(`delivery-assignment-${ID}`));
+    expect(await screen.findByText('Bạn chưa được cấp quyền xem nhiệm vụ giao hàng.')).toBeOnTheScreen();
+    expect(screen.queryByTestId(`delivery-assignment-${ID}`)).toBeNull();
+    expect(screen.queryByText('Xem thêm nhiệm vụ')).toBeNull();
+    expect(screen.queryByTestId('home-tasks-empty')).toBeNull();
+    expect(manager.getSnapshot().status).toBe('AUTHENTICATED');
+    await fireEvent.press(screen.getByText('Thử lại'));
+    expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenLastCalledWith('native-access', { after: undefined, limit: 25 });
+    service.dispose();
+  });
+  it.each(['version', 'site', 'count'] as const)('requires a fresh list when the selected assignment changes %s', async change => {
+    const full = load(change === 'count' ? 2 : 1);
+    if (change === 'version') full.assignment.version = 2;
+    if (change === 'site') full.assignment.siteId = SHIPMENT;
+    const api = {
+      getCourierDeliveryAssignments: jest.fn()
+        .mockResolvedValueOnce({ items: [summary()], nextAfter: null })
+        .mockResolvedValueOnce({ items: [{ ...summary(full.labels.length), version: full.assignment.version,
+          siteId: full.assignment.siteId }], nextAfter: null }),
+      getCourierDeliveryLoad: jest.fn(async () => full),
+    } as unknown as CourierNativeApiClient;
+    const manager = session(), initial = manager.getSnapshot();
+    manager.set({ ...initial, sites: [...initial.sites, { ...initial.sites[0], id: SHIPMENT, name: 'Second Station' }] });
+    const service = new CourierDeliveryAssignmentService(api, manager);
+    const screen = await render(<CourierDeliveryAssignmentsPanel service={service} accountId={ACCOUNT}
+      securityVersion={1} sites={manager.getSnapshot().sites} refreshSequence={0} />);
+    await fireEvent.press(await screen.findByTestId(`delivery-assignment-${ID}`));
+    expect(screen.queryByTestId('delivery-full-load')).toBeNull();
+    expect(screen.queryByText(full.labels[0].barcode)).toBeNull();
+    expect(screen.queryByTestId(`delivery-assignment-${ID}`)).toBeNull();
+    expect(screen.getByText('Phân công đã thay đổi. Hãy tải lại danh sách trước khi xem kiện.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Thử lại'));
+    await fireEvent.press(await screen.findByTestId(`delivery-assignment-${ID}`));
+    expect(await screen.findByText(full.labels[0].barcode)).toBeOnTheScreen();
+    expect(api.getCourierDeliveryLoad).toHaveBeenCalledTimes(2);
+    service.dispose();
+  });
+
+  it.each(['station', 'account', 'security'])('retires visible labels across a transient %s change', async change => {
+    const full = load();
+    const api = { getCourierDeliveryAssignments: jest.fn(async () => ({ items: [summary()], nextAfter: null })),
+      getCourierDeliveryLoad: jest.fn(async () => full) } as unknown as CourierNativeApiClient;
+    const manager = session(), original = manager.getSnapshot();
+    const service = new CourierDeliveryAssignmentService(api, manager);
+    const screen = await render(<CourierDeliveryAssignmentsPanel service={service} accountId={ACCOUNT}
+      securityVersion={1} sites={original.sites} refreshSequence={0} />);
+    await fireEvent.press(await screen.findByTestId('delivery-assignment-' + ID));
+    const barcode = full.labels[0].barcode;
+    await screen.findByText(barcode);
+    await act(() => manager.set({ ...original, notice: 'same scope' }));
+    expect(screen.getByText(barcode)).toBeOnTheScreen();
+    await act(() => {
+      manager.set(change === 'station' ? { ...original, sites: [] } : { ...original,
+        subject: { ...original.subject!, ...(change === 'account' ? { accountId: SITE } : { securityVersion: 2 }) } });
+      manager.set(original);
+    });
+    expect(screen.queryByText(barcode)).toBeNull();
+    expect(screen.queryByTestId('delivery-assignment-' + ID)).toBeNull();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByText('Tải lại nhiệm vụ giao hàng'));
+    expect(await screen.findByTestId('delivery-assignment-' + ID)).toBeOnTheScreen();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(2);
+    expect(api.getCourierDeliveryLoad).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(barcode)).toBeNull();
+  });
+
   it('opens the complete load and progressively renders all 201 immutable labels', async () => {
     const full = load(201);
     const api = { getCourierDeliveryAssignments: jest.fn(async () => ({ items: [summary(201)], nextAfter: null })),

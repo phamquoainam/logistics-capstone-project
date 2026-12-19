@@ -1,3 +1,4 @@
+import * as SecureStore from 'expo-secure-store';
 import { ExpoSecureTokenStore } from '../src/platform/secure-storage/courierTokenStorage';
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import { createCourierNativeApiClient } from '../src/platform/api/courierNativeApi';
@@ -7,7 +8,7 @@ import { render } from '@testing-library/react-native';
 import App from '../App';
 
 const mockVault=new Map<string,string>();
-jest.mock('expo-secure-store',()=>({isAvailableAsync:async()=>true,getItemAsync:async(key:string)=>mockVault.get(key)??null,setItemAsync:async(key:string,value:string)=>{mockVault.set(key,value);},deleteItemAsync:async(key:string)=>{mockVault.delete(key);},WHEN_UNLOCKED_THIS_DEVICE_ONLY:'DEVICE_ONLY'}));
+jest.mock('expo-secure-store',()=>({isAvailableAsync:jest.fn(async()=>true),getItemAsync:async(key:string)=>mockVault.get(key)??null,setItemAsync:async(key:string,value:string)=>{mockVault.set(key,value);},deleteItemAsync:async(key:string)=>{mockVault.delete(key);},WHEN_UNLOCKED_THIS_DEVICE_ONLY:'DEVICE_ONLY'}));
 const A='https://localhost:5743',B='https://localhost:19443',OLD='A'.repeat(43),NEXT='B'.repeat(43),OTHER='C'.repeat(43);
 const account='11111111-1111-4111-8111-111111111111';
 const session=(token=NEXT)=>({accountId:account,accessToken:'synthetic-access',refreshToken:token,expiresAt:'2026-12-07T12:00:00Z',absoluteExpiresAt:'2026-12-07T16:00:00Z'});
@@ -22,10 +23,53 @@ it('remounts App on endpoint replacement without forwarding credentials or rende
  const ui=await render(<App baseUrl={A} api={first.api}/>);await ui.findByText('Fixture Courier');
  await ui.rerender(<App baseUrl={B} api={second.api}/>);await ui.findByTestId('courier-email-input');expect(ui.queryByText('Fixture Courier')).toBeNull();expect(second.fetcher).not.toHaveBeenCalled();expect(await a.getRefreshToken()).toBe(NEXT);await ui.unmount();
 });
-it('does not let an old in-flight logout erase or invalidate the replacement origin session',async()=>{
- const a=new ExpoSecureTokenStore(A),b=new ExpoSecureTokenStore(B);await a.setRefreshToken(OLD);await b.setRefreshToken(OTHER);let started!:()=>void,finish!:(value:Response)=>void;
- const entered=new Promise<void>(r=>{started=r;}),reply=new Promise<Response>(r=>{finish=r;});const first=client(A),second=client(B);first.fetcher.mockImplementationOnce(async()=>{started();return reply;});
- const old=new CourierAuthSessionManager({api:first.api,tokenStore:a}),pending=old.logout().catch(error=>error);await entered;old.dispose();const replacement=new CourierAuthSessionManager({api:second.api,tokenStore:b});expect(await replacement.restoreSession()).toBe(true);finish(response(null,204));expect(await pending).toMatchObject({code:'SESSION_CHANGED'});expect(await b.getRefreshToken()).toBe(NEXT);expect(replacement.getSnapshot().status).toBe('AUTHENTICATED');expect(await a.getRefreshToken()).toBe(OLD);replacement.dispose();
+it('does not let an old in-flight logout erase or invalidate either replacement session', async () => {
+  const a = new ExpoSecureTokenStore(A), b = new ExpoSecureTokenStore(B);
+  await a.setRefreshToken(OLD);
+  await b.setRefreshToken(OTHER);
+  let started!: () => void;
+  let finish!: (value: Response) => void;
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const reply = new Promise<Response>(resolve => { finish = resolve; });
+  const first = client(A), second = client(B);
+  first.fetcher.mockImplementationOnce(async () => { started(); return reply; });
+  const old = new CourierAuthSessionManager({ api: first.api, tokenStore: a });
+  const pending = old.logout().catch(error => error);
+  await entered;
+  // The explicit logout already removed the original credential before the network wait.
+  expect(await a.getRefreshToken()).toBeNull();
+  expect(await b.getRefreshToken()).toBe(OTHER);
+  old.dispose();
+  const replacement = new CourierAuthSessionManager({ api: second.api, tokenStore: b });
+  expect(await replacement.restoreSession()).toBe(true);
+  const newer = 'D'.repeat(43);
+  await new ExpoSecureTokenStore(A).setRefreshToken(newer);
+  finish(response(null, 204));
+  expect(await pending).toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(await b.getRefreshToken()).toBe(NEXT);
+  expect(replacement.getSnapshot().status).toBe('AUTHENTICATED');
+  expect(await a.getRefreshToken()).toBe(newer);
+  replacement.dispose();
+});
+
+it('checks the stored credential inside the origin queue before removing it on logout', async () => {
+  const a = new ExpoSecureTokenStore(A), fresh = new ExpoSecureTokenStore(A);
+  await a.setRefreshToken(OLD);
+  const captured = await a.getRefreshToken();
+  await fresh.setRefreshToken(NEXT);
+  await expect(a.clearRefreshToken(captured)).rejects.toThrow('SECURE_STORAGE_CHANGED');
+  await expect(a.clearRefreshToken(null)).rejects.toThrow('SECURE_STORAGE_CHANGED');
+  expect(await fresh.getRefreshToken()).toBe(NEXT);
+  await fresh.clearRefreshToken(NEXT);
+  expect(await a.getRefreshToken()).toBeNull();
+});
+
+it('reports unavailable secure storage instead of confirming a local deletion', async () => {
+  const a = new ExpoSecureTokenStore(A);
+  await a.setRefreshToken(OLD);
+  jest.mocked(SecureStore.isAvailableAsync).mockResolvedValueOnce(false);
+  await expect(a.clearRefreshToken(OLD)).rejects.toThrow('SECURE_STORAGE_UNAVAILABLE');
+  expect(await a.getRefreshToken()).toBe(OLD);
 });
 it('does not let an old failed restore clear a newer same-origin login',async()=>{
  const a=new ExpoSecureTokenStore(A);await a.setRefreshToken(OLD);let started!:()=>void,finish!:(value:Response)=>void;

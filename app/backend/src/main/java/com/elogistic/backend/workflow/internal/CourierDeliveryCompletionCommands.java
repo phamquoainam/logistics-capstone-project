@@ -4,6 +4,7 @@ import com.elogistic.backend.dispatch.api.ReleasedDeliveryAssignments;
 import com.elogistic.backend.dispatch.api.StationDeliveryRelease;
 import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
 import com.elogistic.backend.orders.api.StationParcelReads;
+import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -26,6 +27,26 @@ public final class CourierDeliveryCompletionCommands {
     }
     public CourierDeliveryCompletions.NativeDetail detail(Access access,CourierDeliveryCompletions.Reference reference,StationParcelReads.Binding binding) {
         return pending(access,reference,binding,1,(p,proof)->CourierDeliveryCompletions.NativeDetail.from(p.detail()));
+    }
+    /** GET-only projection. Mutations and their replay receipts use NativeDetail unchanged. */
+    public record Destination(CourierDeliveryCompletions.NativeDetail detail,
+                              CourierDeliveryCompletions.DeliveryAddress deliveryAddress) {
+        @Override public String toString() { return "Destination[redacted]"; }
+    }
+    public Destination destination(Access access, CourierDeliveryCompletions.Reference reference,
+                                   StationParcelReads.Binding binding) {
+        String environment = access.environment();
+        if (!"TEST".equals(environment) && !"LOCAL".equals(environment)) throw failure(AUTHORITY_REQUIRED);
+        return pending(access, reference, binding, 1, (p, proof) -> {
+            proof.requireExact(reference, binding);
+            var detail = p.detail();
+            if (!reference.equals(detail.reference()) || !binding.equals(detail.binding())) throw failure(SOURCE_UNAVAILABLE);
+            var address = p.deliveryAddress(proof);
+            proof.requireExact(reference, binding);
+            if (address == null || address.isPresent() != (detail.state() == TerminalDeliveryFacts.State.NONE)
+                    || !detail.equals(p.detail())) throw failure(SOURCE_UNAVAILABLE);
+            return new Destination(CourierDeliveryCompletions.NativeDetail.from(detail), address.orElse(null));
+        });
     }
     public CourierDeliveryCompletions.NativeReservation reserve(Access access,CourierDeliveryCompletions.Reference reference,
             StationParcelReads.Binding binding,long version,UUID key,CourierDeliveryCompletions.Content content) {
@@ -78,8 +99,10 @@ public final class CourierDeliveryCompletionCommands {
                         ||!snapshot.courierId().equals(observed.accountId())||!binding.equals(view.binding()))throw failure(AUTHORITY_REQUIRED);
                     var proof=new CourierDeliveryCompletions.ReleasedProof(){
                         public void requireCurrent(Object resource){
-                            observed.requireCurrent(resource);p.requireCurrent(resource);view.requireCurrent(resource);view.requireReleased(binding);
-                            if(!snapshot.equals(view.snapshot()))throw failure(PRECONDITION_STALE);
+                            observed.requireCurrent(resource);
+                            p.requireCurrent(resource);
+                            if (!snapshot.equals(ReleasedDeliveryAssignments.currentSnapshot(view, resource, binding)))
+                                throw failure(PRECONDITION_STALE);
                         }
                         private void current(){requireCurrent(original[0]);}
                         public void requireExact(CourierDeliveryCompletions.Reference exact,StationParcelReads.Binding selected){

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, userEvent, waitFor } from '@testing-library/react-native';
 import React from 'react';
 
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
@@ -387,6 +387,71 @@ describe('CUR-06 Courier handover consumer', () => {
     expect(await operationStore.store.getPending()).toBeNull();
   });
 
+  test('a late handover 404 cannot replay the original scan after logout', async () => {
+    const operations = createOperationStore();
+    const scanCourierHandover = jest.fn(async () => RESULT);
+    let finish!: () => void;
+    const waiting = new Promise<void>(resolve => { finish = resolve; });
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    const api = createApi({
+      scanCourierHandover,
+      getCourierLinehaulCommand: async () => {
+        started();
+        await waiting;
+        throw new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      },
+    });
+    const sessionManager = await createSessionManager(api);
+    const service = new CourierLinehaulHandoverService({ api, sessionManager, operationStore: operations.store });
+    await operations.store.setPending({
+      kind: 'SCAN', accountId: ACCOUNT_ID, tripId: TRIP_ID, idempotencyKey: OPERATION_KEY,
+      etag: ETAG, body: { kind: 'PARCEL', value: RESULT.workspace.trip.items[0].barcode },
+    });
+    const recovery = service.reconcilePending(ACCOUNT_ID);
+    await reading;
+    await sessionManager.logout();
+    finish();
+    await expect(recovery).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(scanCourierHandover).not.toHaveBeenCalled();
+    expect(operations.getPending()?.idempotencyKey).toBe(OPERATION_KEY);
+  });
+
+  test.each(['SCAN', 'DEPART'] as const)('a delayed %s journal write cannot borrow a new login', async kind => {
+    const scanCourierHandover = jest.fn(async () => RESULT);
+    const departCourierTrip = jest.fn(async () => { throw new Error('unexpected departure'); });
+    const api = createApi({ scanCourierHandover, departCourierTrip });
+    const sessionManager = await createSessionManager(api);
+    let finish!: () => void;
+    const waiting = new Promise<void>(resolve => { finish = resolve; });
+    let started!: () => void;
+    const writing = new Promise<void>(resolve => { started = resolve; });
+    const operations = createOperationStore();
+    const service = new CourierLinehaulHandoverService({
+      api, sessionManager, createOperationKey: () => OPERATION_KEY,
+      operationStore: {
+        ...operations.store,
+        setPending: async operation => {
+          await operations.store.setPending(operation);
+          started();
+          await waiting;
+        },
+      },
+    });
+    const result = kind === 'SCAN'
+      ? service.scan(ACCOUNT_ID, TRIP_ID, ETAG, { kind: 'PARCEL', value: RESULT.workspace.trip.items[0].barcode })
+      : service.depart(ACCOUNT_ID, TRIP_ID, ETAG);
+    await writing;
+    await sessionManager.logout();
+    await sessionManager.login('courier@argopost.local', 'password');
+    finish();
+    await expect(result).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(scanCourierHandover).not.toHaveBeenCalled();
+    expect(departCourierTrip).not.toHaveBeenCalled();
+    expect(operations.getPending()?.idempotencyKey).toBe(OPERATION_KEY);
+    expect(sessionManager.getSnapshot().status).toBe('AUTHENTICATED');
+  });
+
   test('fails closed without sending a scan when SecureStore cannot journal it', async () => {
     const scanCourierHandover = jest.fn(async () => RESULT);
     const api = createApi({ scanCourierHandover });
@@ -608,7 +673,7 @@ describe('Courier handover API wire', () => {
       );
 
       expect(await screen.findByTestId('transport-state')).toHaveTextContent(
-        'Trạng thái: HANDOVER_CONFIRMED',
+        'Trạng thái: Đã bàn giao',
       );
       expect(screen.getByTestId('transport-depart')).toBeOnTheScreen();
       expect(screen.queryByTestId('transport-arrive')).toBeNull();
@@ -923,6 +988,81 @@ describe('Courier handover API wire', () => {
     expect(confirmResult.workspace.handover).toBeNull();
   });
 
+  test('a failed Handover preview permits retry or manual input and retires late camera events', async () => {
+    const { permissionSpy, requestPermission } = denyCamera();
+    permissionSpy.mockReturnValue([{ granted: true }, requestPermission]);
+    try {
+      let current = RESULT.workspace;
+      const api = createApi({
+        getCourierHandovers: async () => handoverPage([current]),
+        getCourierHandover: async () => ({ workspace: current, etag: ETAG }),
+        scanCourierHandover: async () => {
+          current = { ...current, scans: { sealVerified: true, parcelIds: [] } };
+          return { ...RESULT, workspace: current };
+        },
+      });
+      const service = new CourierLinehaulHandoverService({
+        api, sessionManager: await createSessionManager(api), operationStore: createOperationStore().store,
+        createOperationKey: () => OPERATION_KEY,
+      });
+      const scan = jest.spyOn(service, 'scan');
+      const screen = await render(<CourierLinehaulHandoverScreen accountId={ACCOUNT_ID} service={service} />);
+      const camera = await screen.findByTestId('handover-camera');
+      const first = camera.props;
+      const seal = current.trip.seal.id;
+      await fireEvent(camera, 'mountError', { message: 'private device diagnostic' });
+      expect(screen.queryByTestId('handover-camera')).toBeNull();
+      expect(screen.getByText(/Không mở được camera/)).toBeOnTheScreen();
+      expect(screen.queryByText(/private device diagnostic|Camera chưa được cấp quyền/)).toBeNull();
+      await fireEvent.changeText(screen.getByTestId('handover-manual-code'), seal);
+      await fireEvent.press(screen.getByRole('button', { name: 'Thử lại camera' }));
+      expect(requestPermission).not.toHaveBeenCalled();
+      const retry = screen.getByTestId('handover-camera');
+      await act(async () => {
+        first.onMountError({ message: 'late failure' });
+        await first.onBarcodeScanned({ data: seal });
+      });
+      expect(scan).not.toHaveBeenCalled();
+      expect(retry).toBeOnTheScreen();
+      await fireEvent(retry, 'mountError', { message: 'still unavailable' });
+      expect(screen.getByTestId('handover-manual-code')).toHaveDisplayValue(seal);
+      await fireEvent.press(screen.getByTestId('handover-manual-submit'));
+      await screen.findByText('Quét lần lượt từng kiện còn thiếu');
+      expect(scan).toHaveBeenCalledTimes(1);
+      expect(scan).toHaveBeenCalledWith(ACCOUNT_ID, TRIP_ID, ETAG, { kind: 'SEAL', value: seal });
+    } finally { permissionSpy.mockRestore(); }
+  });
+
+  test('does not turn a longer manual code into a valid Handover parcel on keyboard submit', async () => {
+    const { permissionSpy } = denyCamera();
+    try {
+      const current: CourierLinehaulWorkspace = {
+        ...RESULT.workspace, scans: { sealVerified: true, parcelIds: [] },
+      };
+      const scan = jest.fn(async () => RESULT);
+      const api = createApi({
+        getCourierHandovers: async () => handoverPage([current]),
+        getCourierHandover: async () => ({ workspace: current, etag: ETAG }),
+        scanCourierHandover: scan,
+      });
+      const operations = createOperationStore();
+      const createOperationKey = jest.fn(() => OPERATION_KEY);
+      const service = new CourierLinehaulHandoverService({
+        api, sessionManager: await createSessionManager(api), operationStore: operations.store, createOperationKey,
+      });
+      const screen = await render(<CourierLinehaulHandoverScreen accountId={ACCOUNT_ID} service={service} />);
+      const field = await screen.findByTestId('handover-manual-code');
+      const invalid = current.trip.items[0].barcode + 'X';
+      expect(invalid).toHaveLength(38);
+      await userEvent.setup({ delay: 0 }).type(field, invalid, { submitEditing: true });
+      expect(scan).not.toHaveBeenCalled();
+      expect(createOperationKey).not.toHaveBeenCalled();
+      expect(operations.getPending()).toBeNull();
+      expect(screen.getByTestId('handover-manual-code')).toHaveDisplayValue(invalid);
+      expect(await screen.findByText(/không thuộc đúng danh sách kiện/i)).toBeOnTheScreen();
+    } finally { permissionSpy.mockRestore(); }
+  });
+
   test('camera-denied handover accepts only explicit current Seal and Parcel input without custody or fabricated camera access', async () => {
     const { permissionSpy, requestPermission } = denyCamera();
     try {
@@ -963,7 +1103,20 @@ describe('Courier handover API wire', () => {
         await fireEvent.changeText(screen.getByTestId('handover-manual-code'), value);
         await fireEvent.press(screen.getByTestId('handover-manual-submit'));
       };
+      const cameraHint = /Camera chưa được cấp quyền/;
+      expect(screen.getByText(cameraHint)).toBeOnTheScreen();
       await enter('not-the-current-seal');
+      expect(await screen.findByText(/Quét đúng mã Seal/i)).toBeOnTheScreen();
+      expect(screen.getByTestId('handover-error')).toHaveProp('accessibilityRole', 'alert');
+      expect(screen.queryByText(cameraHint)).toBeNull();
+      expect(screen.getByTestId('handover-manual-code')).toHaveDisplayValue('not-the-current-seal');
+      expect(screen.getByTestId('handover-manual-submit')).toBeEnabled();
+      expect(scan).not.toHaveBeenCalled();
+      await fireEvent.changeText(screen.getByTestId('handover-manual-code'), '');
+      expect(screen.queryByTestId('handover-error')).toBeNull();
+      expect(screen.getByText(cameraHint)).toBeOnTheScreen();
+      expect(screen.getByTestId('handover-manual-submit')).toBeDisabled();
+      await enter(current.trip.seal.id + ' ');
       expect(await screen.findByText(/Quét đúng mã Seal/i)).toBeOnTheScreen();
       expect(scan).not.toHaveBeenCalled();
       await enter(current.trip.seal.id);
@@ -971,6 +1124,7 @@ describe('Courier handover API wire', () => {
       await waitFor(() => expect(screen.getByTestId('handover-manual-code').props.value).toBe(''));
       await enter(`AP-P-${'e'.repeat(32)}`);
       expect(await screen.findByText(/không thuộc đúng danh sách kiện/i)).toBeOnTheScreen();
+      expect(screen.queryByText(cameraHint)).toBeNull();
       expect(scan).toHaveBeenCalledTimes(1);
       await enter(current.trip.items[0].barcode);
       await waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
@@ -1018,6 +1172,59 @@ describe('Courier handover API wire', () => {
       expect(screen.queryByTestId('handover-manual-code')).toBeNull();
       expect(scan).not.toHaveBeenCalled();
     } finally { permissionSpy.mockRestore(); }
+  });
+
+
+  test('ignores a second Courier confirmation press while the original request is pending', async () => {
+    const scanned = {
+      ...RESULT.workspace,
+      scans: { sealVerified: true, parcelIds: RESULT.workspace.trip.items.map(item => item.parcelId) },
+    };
+    const confirmed = { ...scanned, driverConfirmed: true };
+    let current = scanned;
+    let finish!: (result: CourierLinehaulResult) => void;
+    const response = new Promise<CourierLinehaulResult>(resolve => { finish = resolve; });
+    const confirmation = jest.fn(async () => response);
+    const api = createApi({
+      getCourierHandovers: async () => handoverPage([current]),
+      getCourierHandover: async () => ({ workspace: current, etag: ETAG }),
+      confirmCourierHandover: confirmation,
+    });
+    const stored = createOperationStore();
+    const createOperationKey = jest.fn()
+      .mockReturnValueOnce(OPERATION_KEY)
+      .mockReturnValueOnce('ffffffff-ffff-4fff-8fff-ffffffffffff');
+    const service = new CourierLinehaulHandoverService({
+      api, sessionManager: await createSessionManager(api),
+      operationStore: stored.store, createOperationKey,
+    });
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={ACCOUNT_ID} service={service} />);
+    await fireEvent.press(await screen.findByTestId('handover-vehicle-check'));
+    await fireEvent.press(screen.getByTestId('handover-load-check'));
+    const click = screen.getByTestId('handover-courier-confirm').props.onClick;
+    if (typeof click !== 'function') throw new Error('Courier confirmation click unavailable');
+    const event = { nativeEvent: {}, target: 1, currentTarget: 1 };
+    await act(async () => {
+      click(event);
+      click(event);
+    });
+    await waitFor(() => expect(confirmation).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      current = confirmed;
+      finish({
+        workspace: confirmed,
+        receipt: {
+          ...RESULT.receipt, operationId: OPERATION_KEY,
+          operation: 'HANDOVER_COURIER_CONFIRM', outcome: 'DRIVER_CONFIRMED',
+        },
+      });
+      await response;
+    });
+
+    expect(await screen.findByText(/chờ xác nhận cuối cùng của Operations/i)).toBeOnTheScreen();
+    expect(screen.queryByTestId('handover-error')).toBeNull();
+    expect(createOperationKey).toHaveBeenCalledTimes(1);
+    expect(stored.getPending()).toBeNull();
   });
 
   test('manual handover and a queued camera callback share one synchronous scan guard across the pending original request', async () => {
