@@ -570,6 +570,48 @@ describe('CUR-05 actions on the selected assignment', () => {
     expect(await screen.findByText('Đã quét 2/2 kiện')).toBeOnTheScreen();
   });
 
+  it.each(['uncheck', 'report', 'reason', 'cancel'])(
+    'retires a queued Pickup confirmation immediately on %s before the screen redraws', async change => {
+      const collecting = change === 'uncheck' || change === 'report';
+      const { screen, fetchImpl } = await mount(collecting ? full : response());
+      if (collecting) await fireEvent.press(screen.getByRole('checkbox'));
+      else {
+        await fireEvent.press(screen.getByText('Báo không lấy được'));
+        await fireEvent.press(screen.getByText('Người gửi vắng mặt'));
+      }
+      const confirm = screen.getByText(collecting ? 'Xác nhận đã lấy' : 'Xác nhận không lấy được hàng');
+      const edit = change === 'uncheck' ? screen.getByRole('checkbox')
+        : screen.getByText(change === 'report' ? 'Báo không lấy được'
+          : change === 'reason' ? 'Người gửi từ chối giao hàng' : 'Hủy báo cáo');
+      await act(async () => {
+        await fireEvent.press(edit);
+        await fireEvent.press(confirm);
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(mockStorage.size).toBe(0);
+      expect(mockKey).not.toHaveBeenCalled();
+      if (change === 'reason') {
+        fetchImpl.mockImplementationOnce(client({ ...base, kind: 'FAIL', reason: 'HANDOVER_REFUSED' }).fetchImpl);
+        await fireEvent.press(screen.getByText('Xác nhận không lấy được hàng'));
+        expect(await screen.findByText('Đã ghi nhận lấy hàng thất bại')).toBeOnTheScreen();
+        expect(fetchImpl).toHaveBeenCalledTimes(3);
+        expect(fetchImpl).toHaveBeenLastCalledWith(expect.stringMatching(/\/failures$/),
+          expect.objectContaining({ body: '{"reason":"HANDOVER_REFUSED"}' }));
+      }
+    });
+
+  it('keeps physical confirmation unchecked after two quick taps before redraw', async () => {
+    const { screen, fetchImpl } = await mount(full);
+    const checkbox = screen.getByRole('checkbox');
+    await act(async () => {
+      await fireEvent.press(checkbox);
+      await fireEvent.press(checkbox);
+    });
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByText('Xác nhận đã lấy')).toBeDisabled();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it('requires a physical confirmation and shows no outcome before the matching receipt', async () => {
     const { screen, fetchImpl } = await mount(full);
     await fireEvent.press(screen.getByText('Xác nhận đã lấy'));

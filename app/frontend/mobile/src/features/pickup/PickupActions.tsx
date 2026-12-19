@@ -3,9 +3,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { courierTheme } from '../../components/courierTheme';
 import { readBookingLabels } from '../../platform/evidence/readBookingLabels';
+import { usePickupView } from './usePickupView';
 import type { PickupCommand, PickupDetail, PickupLookup } from './courierPickup';
 
 type Reason = Extract<PickupLookup, { kind: 'FAIL' }>['reason'];
+type Decision = { failed: false; checked: boolean } | { failed: true; reason: Reason | null };
 export const failureLabels: Record<Reason, string> = {
   SENDER_ABSENT: 'Người gửi vắng mặt',
   GOODS_NOT_READY: 'Người gửi chưa chuẩn bị đủ hàng',
@@ -32,9 +34,10 @@ export function PickupActions({ task, retry, send, queue, queued = [] }: {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [checked, setChecked] = useState(false);
-  const [failed, setFailed] = useState(retry?.kind === 'FAIL');
-  const [reason, setReason] = useState<Reason | null>(retry?.kind === 'FAIL' ? retry.reason : null);
+  const { view, setView, isCurrent } = usePickupView<Decision>(() => retry?.kind === 'FAIL'
+    ? { failed: true, reason: retry.reason } : { failed: false, checked: false });
+  const checked = !view.failed && view.checked;
+  const reason = view.failed ? view.reason : null;
   const cameraRef = useRef<CameraView>(null);
   const active = useRef(true);
   const reading = useRef(false);
@@ -109,16 +112,16 @@ export function PickupActions({ task, retry, send, queue, queued = [] }: {
       Chưa tìm thấy biên nhận. Chỉ gửi lại nếu bạn đã kiểm tra đúng thao tác trước.
     </Text>}
     {message && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
-    {failed ? <>
+    {view.failed ? <>
       <Text style={styles.label}>Lý do không lấy được hàng</Text>
       {(Object.keys(failureLabels) as Reason[]).filter(item => retry?.kind !== 'FAIL' || item === retry.reason)
         .map(item => <Pressable accessibilityRole="radio" key={item} accessibilityState={{ checked: reason === item }}
-          style={[styles.option, reason === item && styles.selected]} onPress={() => setReason(item)}>
+          style={[styles.option, reason === item && styles.selected]} onPress={() => setView({ failed: true, reason: item })}>
           <Text style={styles.label}>{failureLabels[item]}</Text>
         </Pressable>)}
-      <Button disabled={!reason} title={retry ? 'Gửi lại báo cáo chưa lấy được hàng' : 'Xác nhận không lấy được hàng'}
-        onPress={() => { if (reason) send({ kind: 'FAIL', body: { reason } }); }} />
-      {!retry && <Button secondary title="Hủy báo cáo" onPress={() => { setFailed(false); setReason(null); }} />}
+      <Button key={reason} disabled={!reason} title={retry ? 'Gửi lại báo cáo chưa lấy được hàng' : 'Xác nhận không lấy được hàng'}
+        onPress={() => { if (reason && isCurrent()) send({ kind: 'FAIL', body: { reason } }); }} />
+      {!retry && <Button secondary title="Hủy báo cáo" onPress={() => setView({ failed: false, checked: false })} />}
     </> : <>
       {!complete && !camera && !queued.length && <Button disabled={busy} title={retry ? 'Quét lại kiện chưa có biên nhận' : 'Quét nhãn lấy hàng'}
         onPress={() => void openCamera()} />}
@@ -136,14 +139,15 @@ export function PickupActions({ task, retry, send, queue, queued = [] }: {
       </>}
       {complete && !queued.length && <>
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }}
-          onPress={() => setChecked(value => !value)} style={[styles.option, checked && styles.selected]}>
+          onPress={() => setView(previous => previous.failed ? previous : { failed: false, checked: !previous.checked })}
+          style={[styles.option, checked && styles.selected]}>
           <Text style={styles.label}>{checked ? '✓ ' : '□ '}Tôi đã nhận đủ {task.parcelCount} kiện từ người gửi</Text>
         </Pressable>
         <Button title={retry ? 'Gửi lại xác nhận đã lấy' : 'Xác nhận đã lấy'} disabled={!checked}
-          onPress={() => send({ kind: 'COLLECT', body: { received: true, scanIds } })} />
+          onPress={() => { if (checked && isCurrent()) send({ kind: 'COLLECT', body: { received: true, scanIds } }); }} />
       </>}
       {!camera && !retry && !queued.length && <Button secondary disabled={busy} title="Báo không lấy được"
-        onPress={() => { setFailed(true); setChecked(false); setMessage(''); }} />}
+        onPress={() => { setView({ failed: true, reason: null }); setMessage(''); }} />}
     </>}
   </View>;
 }

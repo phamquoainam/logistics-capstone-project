@@ -113,6 +113,22 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 [Hoàng xác nhận tích hợp CUR-05 với OPS-10](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7774549878) trên PR144 `86d3c3b2` và PR217 `2e5eea40`. PostgreSQL 18.6 cô lập, lô Business. Người cũ nhận 409 cho khóa chưa dùng, người khác nhận 404. Courier mới quét và xác nhận đủ hai kiện ở custody v1. Station nhận thiếu bị chặn, nhận đủ chuyển cả hai sang SITE v2. Phát lại giữ biên nhận, một sự kiện AT_STATION và hai sự kiện kiện hàng. Hết grant thử. Còn HTTPS, camera APK, Notice, Inventory và hậu kiểm trên bản tích hợp.
 
+### Đổi lựa chọn trước khi gửi
+
+19/12 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144) · SOURCE_READY.
+Trước sửa, cả bốn ca chạm xác nhận cũ đều gửi thêm một yêu cầu trong Jest.
+Mobile hủy hiệu lực của thao tác đó ngay khi Courier bỏ chọn nhận đủ, chuyển
+sang báo thất bại, đổi lý do hoặc hủy báo cáo. Hai lần chạm nhanh vào ô nhận
+đủ giữ ô ở trạng thái ban đầu. Xác nhận mới gửi đúng lý do vừa chọn một lần.
+
+Pickup và hàng đợi đạt 104/104 trên #144. Áp riêng `PickupActions.tsx`,
+`usePickupView.ts` và phần kiểm thử trong `CourierPickup.test.tsx` vào
+[#217 3814bc2fa](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7839408771)
+đạt 92/92. TypeScript và ESLint đạt trên cả hai bản. Với bản Jest `143b87f29`
+của Hoàng đã ghép, cây Mobile `8f12574fb` thành `cf296c7e1d05452ca392e2886c4d0cac745c57d2`,
+chạy không cache đạt 92/92. SHA-256 log `bff1c1ac4479ddc7906c3db0f882282aadde79594217b7ee0ec09db8d481f66b`.
+Cần kiểm lại trên Android với nhãn thật, biên nhận và custody cùng lô.
+
 ### Kiểm tra Pickup khi Jest chưa có bộ nhớ đệm
 
 18/12 · [#144 143b87f29](https://github.com/phamquoainam/logistics-capstone-project/commit/143b87f29702667269e05d34f1fa72d0eec420c7)

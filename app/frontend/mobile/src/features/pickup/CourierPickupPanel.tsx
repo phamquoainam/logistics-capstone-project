@@ -7,6 +7,7 @@ import type { PickupCommand, PickupDetail, PickupLookup, PickupPage, PickupRecei
   HandoverState, PickupHandover, PickupHandovers, PickupTeam } from './courierPickup';
 import type { CourierPickupService } from './courierPickupService';
 import { failureLabels, PickupActions } from './PickupActions';
+import { usePickupView } from './usePickupView';
 import { scanRetryAt, type ScanStatus } from './pickupScanQueue';
 
 const conflicts = {
@@ -144,17 +145,6 @@ function HandoverRow({ item }: { item: PickupHandover }) {
         : <Text testID="pickup-waiting" style={styles.code}>Chưa có biên nhận của trạm</Text>}
     </View>}
   </View>;
-}
-
-// A blur or scope change retires existing presses before React renders the next screen.
-function usePickupView<T extends Display | TeamScreen>(initial: () => T) {
-  const [view, renderView] = useState<T>(initial);
-  const currentView = useRef(view);
-  const setView = useCallback((next: T) => {
-    currentView.current = next;
-    renderView(next);
-  }, []);
-  return { view, setView, isCurrent: () => currentView.current === view };
 }
 
 export function CourierPickupPanel({ service, sites }: Props) {
