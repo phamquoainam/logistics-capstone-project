@@ -1234,6 +1234,7 @@ REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCo
     'routedCourierDetailUsesWholeExpectedSetInBoundedOrdersBatches',
     'routedCourierDisabledTruncatedAndForeignLabelsStayUnavailable']
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
+    'counterRequiresExplicitTestAdmissionForExactlyEightPosts',
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
     'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
