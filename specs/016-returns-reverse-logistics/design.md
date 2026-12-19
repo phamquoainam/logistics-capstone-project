@@ -76,6 +76,26 @@ Không cấu hình bean hoặc API mặc định. Thiếu T14_CURRENT thì khôn
    với quyền hiện hành trả biên nhận gốc. Đổi nội dung cùng khóa bị chặn.
    Quyết định không tạo movement, RETURNED, hoàn cước hoặc quyền lập chuyến.
 
+<a id="t14-v38"></a>
+### T14-ELIGIBILITY-1339 · Quyền yêu cầu gốc và tranh chấp Business
+
+Chỉ áp dụng với lô Business non-COD mới trong PostgreSQL TEST cô lập.
+Trước Booking, driver 1279 phải xác nhận mọi tranh chấp cản hoàn của lô
+đều đi qua V38. Tạo [JdbcBusinessReturnEligibility](../../app/backend/src/test/java/com/elogistic/backend/orders/internal/infrastructure/JdbcBusinessReturnEligibility.java)
+ngoài giao dịch với đúng Organization, Facility, khóa lệnh Booking và nguồn
+xác nhận phạm vi này. Giữ cùng đối tượng đến khi xét hoàn. Mốc giao dịch
+PostgreSQL chỉ chứng minh lô đủ mới. Nếu mất bằng chứng phạm vi nguồn,
+không thể dựng lại từ dữ liệu lịch sử hoặc kết quả truy vấn rỗng.
+
+Trong `ReturnApprovals.Access.requireEligible`, gọi `requireEligible(resource,
+action, rows)` trên cùng kết nối READ COMMITTED. Đối chiếu yêu cầu gốc và tập
+kiện. Xác minh danh tính cùng quyền `shipment.actions.manage` của người yêu
+cầu tại đúng Organization và Facility. Đồng bộ với writer V38 theo thứ tự
+khóa 730023 → 730022 → 730035. Kiểm lại trước commit và chặn nếu có bất kỳ
+hồ sơ nào của Organization và Shipment, kể cả `CLOSED_WITHOUT_DECISION`.
+Các kiểm tra của T14_CURRENT, quyền OPS và bằng chứng trạm vẫn bắt buộc.
+Phạm vi này không thay chính sách tranh chấp ngoài lô TEST đã xác minh.
+
 <a id="t14-routing"></a>
 ## T14 · Chỉ định điểm gửi cho lập chuyến sau khi duyệt
 

@@ -2077,6 +2077,7 @@ REQUIRED[IDENTITY_GRANTS] += [
     "failedDeliveryStorageFreshUpgradePreservesPrivilegesAndHistory",
     "failedDeliveryAndHandbackUseCurrentReleasedParcelProofs",
     "failedDeliveryBusinessRecoversOriginalHandbackWithoutRepeatingDisposition",
+    "freshBusinessReturnSerializesWithClaimAndRequesterRevocation",
 ]
 
 REQUIRED[BASE + 'orders.internal.CourierDeliveryCompletionConfigurationTests'] = [

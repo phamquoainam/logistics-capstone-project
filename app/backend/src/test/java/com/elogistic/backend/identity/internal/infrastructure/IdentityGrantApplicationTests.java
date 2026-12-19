@@ -4900,4 +4900,70 @@ class IdentityGrantApplicationTests {
         new NetworkRegistryPostgresCases(POSTGRES,new FailedDeliveryPostgresCases())
                 .genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving();
     }
+
+    @Test void freshBusinessReturnSerializesWithClaimAndRequesterRevocation() throws Exception {
+        claimIntakeEnabled=true;
+        liveStaffClock=true;
+        customerFixture(true);
+        staffFixtureId();
+        UUID org=id(9721),site=id(9722),key=UUID.randomUUID();
+        organizationSupportOwner(org);
+        businessTestContract(org);
+        String actionRights="'dashboard.read','shipment.draft.read','shipment.actions.manage'";
+        businessCommand(UUID.randomUUID(),"GRANT",org,A,"OWNER",actionRights);
+        var source=outboxDataSource();
+        var merchants=new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST");
+        var owners=new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(source,merchants,true,"TEST");
+        var identities=new JdbcCustomerRecipientEligibility(source);
+        var coverage=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var guard=new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
+                source,identities,merchants,owners,org,site,key,coverage::get);
+        var other=new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
+                source,identities,merchants,owners,org,id(9723),key,coverage::get);
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);
+            var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,true)) {
+            var mvc=httpMvc(c);
+            var owner=profileBrowser(mvc);
+            String contact=new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                    shippingDraftInput("Site").get("sender")).replace("0901234567","+84901234567");
+            seedFacility(site,org,contact);
+            var input=new HashMap<>(pilotDraftInput("Return claim concurrency"));
+            input.put("facilityId",site);
+            String draft=responseId(onboardingWrite(mvc,owner,"POST",preparationPath(org),UUID.randomUUID(),null,input),"id");
+            var quote=businessTestQuote(mvc,owner,org,draft,UUID.randomUUID());
+            assertEquals(201,quote.getStatus(),this::safeOnboardingFailure);
+            var booking=businessTestBook(mvc,owner,org,draft,intakeJson(quote).get("quote").get("id").asString(),key);
+            assertEquals(201,booking.getStatus(),this::safeOnboardingFailure);
+            String shipment=intakeJson(booking).get("shipment").get("id").asString();
+            assertThrows(org.springframework.dao.EmptyResultDataAccessException.class,()->
+                    new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
+                            source,identities,merchants,owners,org,site,key,coverage::get));
+            String root=businessShippingBase(org);
+            var ticketInput=new HashMap<>(organizationSupportInput());
+            ticketInput.put("kind","SHIPMENT");
+            ticketInput.put("shipmentId",shipment);
+            String ticket=supportId(onboardingWrite(mvc,owner,"POST",root+"/support-tickets",UUID.randomUUID(),null,ticketInput));
+            var claim=Map.of("ticketId",ticket,"category","LOSS","narrative","Synthetic dispute concurrency");
+            var claimId=new java.util.concurrent.atomic.AtomicReference<String>();
+            com.elogistic.backend.orders.internal.infrastructure.ReturnClaimPostgresCases.verify(
+                    source,guard,other,UUID.fromString(shipment),A,coverage,
+                    ()->{businessCommand(UUID.randomUUID(),"REVOKE",org,A,"OWNER","'shipment.actions.manage'");return true;},
+                    ()->{businessCommand(UUID.randomUUID(),"GRANT",org,A,"OWNER",actionRights);return true;},
+                    ()->{
+                        var created=onboardingWrite(mvc,owner,"POST",root+"/claim-intakes",UUID.randomUUID(),null,claim);
+                        if (created.getStatus()==201) claimId.set(intakeJson(created).get("intake").get("id").asString());
+                        return created.getStatus();
+                    },
+                    ()->{
+                        var staff=staffFixtureBrowser(mvc);
+                        organizationSupportStaff(org);
+                        assertEquals(200,supportWrite(mvc,staff,SUPPORT_STAFF+"/organization-cases/"+ticket+"/assignments",
+                                1,Map.of("assigneeAccountId",staffFixtureId())).getStatus());
+                        return supportWrite(mvc,staff,SUPPORT_STAFF+"/organization-claim-intakes/"+claimId.get()+"/commands",
+                                1,Map.of("action","CLOSE_WITHOUT_DECISION","message","Document review closed without award")).getStatus();
+                    });
+            assertEquals(1,scalar("SELECT count(*) FROM orders.organization_claim_intake WHERE state='CLOSED_WITHOUT_DECISION'"));
+            assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'"));
+        }
+    }
 }
