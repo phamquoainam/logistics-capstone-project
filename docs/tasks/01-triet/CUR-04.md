@@ -941,6 +941,26 @@ lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở
 
 ### 7.41. Đối chiếu khoản đã đếm và biên nhận COD
 
+19/12 · **FIN-02 vẫn chờ nghiệm thu Android.**
+[Lượt 138](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7861205542)
+dừng trước khi tạo lô do bộ kiểm đọc trường tên volume trên bind mount.
+[Lượt 143](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7861408997)
+dùng nguồn TEST `c386ca2e4`, V91 COD của #220 `97e77a23b`, APK
+`e7975bc5a7df6b1e4a5ac6efbbec672970a5de1113671fad38bbd797deed4505`.
+Trên cùng lô Business hai kiện, Edge HTTPS và PostgreSQL 18 đã qua Booking,
+Intake, phân công và Release. Backend đọc chế độ cả hai kiện cùng số tiền
+thành công. APK đã cài khớp SHA. Sau thao tác đăng nhập, bộ chạy chờ Home
+45 giây rồi dừng. Chưa biết nguyên nhân. Chưa chọn phân công trên Android,
+chưa có POD và chưa gửi lệnh thu. Đã thu hồi 34/34 quyền, đóng host, trả
+thiết bị và kiểm đủ 43 volume. Giữ riêng [kết quả đọc hai nhãn ở lượt 132](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7850505925).
+
+Bản thử cục bộ `fe2da24fd` chỉ thay mã kiểm tra phiên bản của bộ điều khiển
+Android. Bộ điều khiển kiểm đúng nút thuộc APK và chỉ ghi mã trạng thái cùng
+thời gian. Giữ hạn chờ 45 giây, không gửi lại đăng nhập. 135 ca cô lập và
+4/4 Java đạt, bộ điều khiển cũ bị từ chối. Chưa có APK cho bản này.
+Lần nghiệm thu tiếp theo cần kiểm Home, biên nhận Release, POD từng kiện
+và đúng một lần thu trên cùng lô mới. Nếu mất phản hồi, chỉ tra lệnh gốc.
+
 18/12 · [FIN-04, PR #230](https://github.com/phamquoainam/logistics-capstone-project/pull/230#issuecomment-7845795724)
 · Ba ca MockMvc trên `f1d30c629` trả JSON khớp kiểu TypeScript của Mobile
 `82c282e81`. Từ dòng FIN-03 đã đếm, Courier chỉ gửi `collectionId` để xem trước.
