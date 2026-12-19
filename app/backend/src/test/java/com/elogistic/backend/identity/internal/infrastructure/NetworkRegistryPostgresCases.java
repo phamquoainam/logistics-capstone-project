@@ -264,6 +264,10 @@ final class NetworkRegistryPostgresCases {
                     database.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+organization+"','Owned Business physical composition','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.label.read'],'Synthetic Business physical composition'); SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+organization+"','ACTIVATE',0,'Synthetic Business physical composition'); COMMIT;");
                 }
                 S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization);
+                if (mode == ReceivingCase.RELEASE_WORKFLOW_BUSINESS) {
+                    com.elogistic.backend.dispatch.internal.infrastructure.ReturnDropOffPostgresCases.verify(
+                            source, station.targetId(), station.committedVersion());
+                }
                 if(mode==ReceivingCase.COMPLETION){
                     // Upgrade genuine populated V73 Booking/Intake/V69/V71 history,
                     // then continue the same records to release/completion on V74.
