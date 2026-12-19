@@ -927,6 +927,9 @@ REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
     'stopsOnWrongScopeWrongDayOrMissingSourceWithoutDisclosure',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'freightApprovalRecoversOnlyCommittedOriginalForAuthorizedActorAndContent',
+    'freightApprovalRejectsMissingOrStaleBalanceAndRollsBackOnLateChange',
+    'nextFreightRevisionRequiresExactCommittedSettlementAllocation',
     'deductionRequiresCommittedOriginalAndExactReservationThroughApproval',
     'financeHistoryIncludesPreparationAndRequiresIndependentProofForFinalState',
     'financeHistoryRejectsWrongDutyLateRevocationAndBrokenChain',

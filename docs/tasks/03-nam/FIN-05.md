@@ -216,7 +216,17 @@ duyệt theo danh tính gốc. Duyệt điều chỉnh không cho phép hoàn ha
 [JdbcFreightDeductionReview](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcFreightDeductionReview.java)
 chỉ đọc chứng từ Business đã commit dưới khóa tổ chức chung với đối soát.
 Chưa có nguồn số dư, lịch sử và căn cứ duyệt thì chặn khấu trừ, kể cả khi
-nghĩa vụ ban đầu là `UNPAID`. Chưa nối issuer, API ghi hoặc kích hoạt runtime.
+nghĩa vụ ban đầu là `UNPAID`. Đã kiểm issuer cho PREVIEW trong bản ghép PG18.
+
+[JdbcFreightDeductionApproval](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcFreightDeductionApproval.java)
+nhận tham chiếu chứng từ nguồn bất biến và phiên bản. Nguồn Finance nội bộ
+`Balances` phải khóa và chứng minh số dư, lý do, chính sách và tình trạng
+tranh chấp trong cùng giao dịch. Trước khi duyệt lần tiếp theo, mọi phiên
+bản trước phải có phân bổ đã commit đúng tổ chức, nghĩa vụ và số tiền.
+Khi mất phản hồi, tra biên nhận đã commit bằng khóa và nội dung gốc dưới
+quyền hiện hành. Việc duyệt chỉ ghi bằng chứng DEC-19. Không ghi bút toán
+thu tiền hoặc đổi trạng thái thanh toán. Chưa có provider số dư thực,
+API ghi hoặc kích hoạt runtime. Kiểm thử H2 chỉ bao phủ hợp đồng nội bộ.
 
 **Lệnh chi và phục hồi (nhóm C, TEST)**. [JdbcSettlementPayout](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSettlementPayout.java)
 khóa tổ chức, đối chiếu bản duyệt đã commit ở revision 2, dấu xác minh,

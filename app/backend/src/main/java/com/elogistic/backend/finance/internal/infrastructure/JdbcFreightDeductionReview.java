@@ -42,6 +42,14 @@ final class JdbcFreightDeductionReview {
         JdbcSettlementPeriod.lockOrganization(jdbc, binding.organization(), false);
         if (!issued.equals(access.requireCurrent(holder, binding))) throw new SecurityException();
         JdbcSettlementPeriod.requireBound(source, holder, connection, owner);
+        var original = readOriginal(jdbc,binding);
+        if (!issued.equals(access.requireCurrent(holder, binding))) throw new SecurityException();
+        JdbcSettlementPeriod.requireBound(source, holder, connection, owner);
+        return original;
+    }
+
+    /** Caller has already acquired the organization lock and verified the exact document duty. */
+    static Original readOriginal(JdbcTemplate jdbc, Binding binding) {
         var rows = jdbc.query("""
                 SELECT quote_id, amount_vnd FROM finance.pilot_shipping_obligation
                  WHERE id=? AND shipment_id=? AND organization_id=? AND owner_type='BUSINESS'
@@ -51,8 +59,6 @@ final class JdbcFreightDeductionReview {
                    AND xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
                 """, (rs, n) -> new Original(rs.getObject(1, UUID.class), rs.getLong(2)),
                 binding.obligation(), binding.shipment(), binding.organization());
-        if (!issued.equals(access.requireCurrent(holder, binding))) throw new SecurityException();
-        JdbcSettlementPeriod.requireBound(source, holder, connection, owner);
         if (rows.size() != 1) throw unavailable();
         return rows.get(0);
     }
