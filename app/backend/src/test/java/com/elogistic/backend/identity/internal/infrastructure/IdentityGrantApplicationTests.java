@@ -4942,6 +4942,10 @@ class IdentityGrantApplicationTests {
         S003CustomerBrowserRuntime.verifyDeliveryTracking(new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()),null,null,Set.of());
     }
 
+    @Test void cashierRemittanceRejectsDuplicateClaimsAndLateCounts() throws Exception {
+        CodRemittancePostgresCases.verify(POSTGRES);
+    }
+
     @Test void courierCompletionPersistsFreshPersonalAfterGenuineRelease() throws Exception {
         var callbacks=new java.util.concurrent.atomic.AtomicInteger();
         new NetworkRegistryPostgresCases(POSTGRES,(fixture,source,issuer,release,reference,labels,login,password)->{

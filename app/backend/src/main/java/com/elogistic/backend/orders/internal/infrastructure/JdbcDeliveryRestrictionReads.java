@@ -1,5 +1,8 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 
+import com.elogistic.backend.pricing.api.BusinessQuotes.CodSelection;
+import com.elogistic.backend.orders.api.PendingCodBookings;
+import com.elogistic.backend.orders.api.PendingCodBookings.Booking;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.StationParcelRoutingReads;
@@ -16,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 
 /** One owning source, no HTTP exposure or Dispatch eligibility decision. */
-public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionReads {
+public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionReads, PendingCodBookings, PendingCodBookings.BeforeRelease, PendingCodBookings.Modes {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static final String LOCK="pg_catalog.hashtextextended('orders.delivery_restriction_revision/v1:'||?::text,0)";
     private static final Set<String> PERSONAL_QUOTE=Set.of("id","accountId","draftId","draftVersion","tariffVersion","route","parcels","feeLines","totalVnd","taxTreatment","createdAt","expiresAt","consumedBy");
@@ -24,11 +27,17 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final boolean enabled;
+    private final Function<CodSelection,Optional<Policy>> codPolicies;
     private final Supplier<Optional<Policy>> policies;
     public JdbcDeliveryRestrictionReads(DataSource source,boolean enabled,Supplier<Optional<Policy>> policies){
         this(source,enabled,policies,5);
     }
     public JdbcDeliveryRestrictionReads(DataSource source,boolean enabled,Supplier<Optional<Policy>> policies,int queryTimeoutSeconds){
+        this(source,enabled,policies,queryTimeoutSeconds,selection -> Optional.empty());
+    }
+    public JdbcDeliveryRestrictionReads(DataSource source,boolean enabled,Supplier<Optional<Policy>> policies,
+                                        int queryTimeoutSeconds,Function<CodSelection,Optional<Policy>> codPolicies){
+        this.codPolicies=Objects.requireNonNull(codPolicies);
         this.source=Objects.requireNonNull(source);this.jdbc=new JdbcTemplate(source);this.enabled=enabled;this.policies=Objects.requireNonNull(policies);
         if(queryTimeoutSeconds<1||queryTimeoutSeconds>30)throw new IllegalArgumentException("DELIVERY_RESTRICTION_QUERY_BUDGET_INVALID");
         jdbc.setQueryTimeout(queryTimeoutSeconds);
@@ -152,15 +161,200 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
             return value;
         }finally{live[0]=false;}
     }
+    /** Resolve only immutable internal membership. Do not grant sibling access or
+     * classify a missing/invalid row as a non-COD Booking. */
+    @Override public Optional<List<StationParcelReads.Binding>> requiredGroup(
+            StationParcelReads.Access access, StationParcelReads.Binding anchor) {
+        binding(anchor);
+        if (!enabled || access == null) throw unavailable();
+        var holder = joined();
+        var connection = holder.getConnection();
+        Runnable current = () -> {
+            if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+            access.requireCurrent(holder);
+            access.requireHeld(anchor);
+            if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+        };
+        current.run();
+        var result = bookingGroup(anchor);
+        current.run();
+        return result;
+    }
+
+    private Optional<List<StationParcelReads.Binding>> bookingGroup(StationParcelReads.Binding anchor) {
+        var rows = jdbc.query("""
+            SELECT s.owner_type, s.quote_snapshot::text AS snapshot, s.quote_id,
+                   ARRAY(SELECT p.id FROM orders.pilot_parcel p WHERE p.shipment_id=s.id ORDER BY p.id) AS parcels
+            FROM orders.pilot_shipment s
+            JOIN orders.pilot_parcel a ON a.shipment_id=s.id
+            WHERE s.id=? AND a.id=? AND s.booking_state='CONFIRMED'
+            """, (rs, n) -> {
+                var fields = JSON.readTree(rs.getString("snapshot"));
+                if (fields == null || !fields.isObject()) throw unavailable();
+                var array = rs.getArray("parcels");
+                List<UUID> ids;
+                try { ids = List.of((UUID[]) array.getArray()); }
+                finally { array.free(); }
+                if (!ids.contains(anchor.parcelId())) throw unavailable();
+                if (!fields.has("codSelection")) {
+                    if (!knownBookingFormat(rs.getString("owner_type"), rs.getString("snapshot"),
+                            anchor.shipmentId(), rs.getObject("quote_id", UUID.class).toString(), ids.size()))
+                        throw unavailable();
+                    return Optional.<List<StationParcelReads.Binding>>empty();
+                }
+                if (!"BUSINESS".equals(rs.getString("owner_type")) || !fields.get("codSelection").isObject())
+                    throw unavailable();
+                return Optional.of(ids.stream().map(p -> new StationParcelReads.Binding(p, anchor.shipmentId())).toList());
+            }, anchor.shipmentId(), anchor.parcelId());
+        if (rows.size() != 1) throw unavailable();
+        return rows.getFirst();
+    }
+
+    @Override public Booking requireComplete(StationParcelReads.Access access, String environment,
+                                              List<StationParcelReads.Binding> selected) {
+        if (!enabled || access == null || selected == null || selected.isEmpty()
+                || !("LOCAL".equals(environment) || "TEST".equals(environment))) throw unavailable();
+        var bindings = List.copyOf(selected);
+        bindings.forEach(JdbcDeliveryRestrictionReads::binding);
+        UUID shipment = bindings.getFirst().shipmentId();
+        if (bindings.stream().anyMatch(b -> !shipment.equals(b.shipmentId()))) throw unavailable();
+        var ids = bindings.stream().map(StationParcelReads.Binding::parcelId).sorted().toList();
+        if (ids.stream().distinct().count() != ids.size()) throw unavailable();
+        var holder = joined();
+        var connection = holder.getConnection();
+        Runnable authorized = () -> {
+            if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+            access.requireCurrent(holder);
+            bindings.forEach(access::requireHeld);
+            if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+        };
+        authorized.run();
+        ids.forEach(id -> lock(id, true));
+        authorized.run();
+        var booking = retainedBooking(shipment, environment);
+        if (!booking.parcels().equals(ids)) throw unavailable();
+        authorized.run();
+        return booking;
+    }
+
+    /** Caller already holds Orders locks before Dispatch. Never reacquire them in the opposite order. */
+    @Override public Optional<Booking> findReleased(PendingCodBookings.Access access, String environment,
+                                                    UUID shipment, List<UUID> released) {
+        if (!enabled || access == null || shipment == null || shipment.equals(new UUID(0, 0))
+                || !("LOCAL".equals(environment) || "TEST".equals(environment))) throw unavailable();
+        var ids = List.copyOf(released);
+        if (ids.isEmpty() || ids.contains(new UUID(0, 0)) || ids.stream().distinct().count() != ids.size())
+            throw unavailable();
+        var holder = joined();
+        var connection = holder.getConnection();
+        access.requireReleased(holder, environment, shipment, ids);
+        if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+        var booked = retainedBooking(shipment, environment);
+        if (!new HashSet<>(booked.parcels()).containsAll(ids)) throw unavailable();
+        access.requireReleased(holder, environment, shipment, ids);
+        if (joined() != holder || holder.getConnection() != connection) throw unavailable();
+        return ids.size() == booked.parcels().size() ? Optional.of(booked) : Optional.empty();
+    }
+
+    private Booking retainedBooking(UUID shipment, String environment) {
+        var holder = joined();
+        var connection = holder.getConnection();
+        var thread = Thread.currentThread();
+        Runnable same = () -> {
+            if (Thread.currentThread() != thread || joined() != holder || holder.getConnection() != connection)
+                throw unavailable();
+        };
+        var booked = bookedCod(shipment, environment);
+        same.run();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                same.run();
+                if (readOnly || !booked.equals(bookedCod(shipment, environment))) throw unavailable();
+                same.run();
+            }
+        });
+        return booked;
+    }
+
+    private Booking bookedCod(UUID shipment, String environment) {
+        var rows = jdbc.query("""
+            SELECT s.organization_id, s.quote_id, b.operation_key, s.quote_snapshot::text AS snapshot,
+                   ARRAY(SELECT p.id FROM orders.pilot_parcel p WHERE p.shipment_id=s.id ORDER BY p.id) AS parcels
+            FROM orders.pilot_shipment s
+            JOIN orders.organization_booking_receipt b ON b.target_id=s.id AND b.quote_id=s.quote_id
+                AND b.organization_id=s.organization_id AND b.actor_account_id=s.creator_account_id
+                AND b.facility_id IS NOT DISTINCT FROM s.facility_id
+                AND b.preparation_id=s.organization_preparation_id AND b.expected_version=s.organization_preparation_version
+            WHERE s.id=? AND s.owner_type='BUSINESS' AND s.booking_state='CONFIRMED'
+              AND s.quote_snapshot->>'organizationId'=s.organization_id::text
+              AND s.quote_snapshot->'codSelection'->>'environment'=?
+              AND NOT EXISTS (
+                SELECT FROM orders.pilot_parcel p WHERE p.shipment_id=s.id AND NOT EXISTS (
+                  SELECT FROM orders.delivery_restriction_revision r
+                  WHERE r.parcel_id=p.id AND r.shipment_id=p.shipment_id AND r.revision=1
+                    AND r.source_kind='BOOKING_BASELINE' AND r.booking_operation_key=b.operation_key
+                    AND r.policy_reference=s.quote_snapshot->'codSelection'->>'policyVersion' AND r.policy_version='1'
+                    AND r.restriction_disposition='CLEAR' AND r.hold_disposition='CLEAR'
+                    AND r.cancellation_disposition='CLEAR' AND r.return_disposition='CLEAR'
+                    AND NOT EXISTS (SELECT FROM orders.delivery_restriction_revision later
+                                    WHERE later.parcel_id=p.id AND later.revision>r.revision)))
+            """, (row, index) -> {
+                UUID quote = row.getObject("quote_id", UUID.class);
+                var array = row.getArray("parcels");
+                List<UUID> parcels;
+                try { parcels = List.of((UUID[]) array.getArray()); }
+                finally { array.free(); }
+                var snapshot = JSON.readTree(row.getString("snapshot"));
+                if (!(snapshot instanceof tools.jackson.databind.node.ObjectNode fields)) throw unavailable();
+                var stored = fields.remove("codSelection");
+                var selection = JSON.treeToValue(stored, CodSelection.class);
+                if (selection == null || !environment.equals(selection.environment())
+                        || !JSON.readTree(JSON.writeValueAsString(selection)).equals(stored)
+                        || fields.path("route").path("dropOffCode").asString("").isBlank()
+                        || !knownBookingFormat("BUSINESS", JSON.writeValueAsString(fields), shipment,
+                                quote.toString(), parcels.size())) throw unavailable();
+                initialPolicy(selection);
+                return new Booking(shipment, row.getObject("organization_id", UUID.class), quote,
+                        row.getObject("operation_key", UUID.class), selection, parcels);
+            }, shipment, environment);
+        if (rows.size() != 1) throw unavailable();
+        return rows.getFirst();
+    }
+
     /** Called only after insertion of the original new Booking receipt, never replay/read. */
     void initializeFresh(UUID shipment,UUID operation){
-        if(!enabled)return;ConnectionHolder holder=joined();Policy active=policy().orElseThrow(JdbcDeliveryRestrictionReads::unavailable);
+        initializeFresh(shipment,operation,null);
+    }
+
+    private Policy initialPolicy(CodSelection cod) {
+        if(cod==null) return policy().orElseThrow(JdbcDeliveryRestrictionReads::unavailable);
+        return codPolicies.apply(cod).filter(p -> "1".equals(p.version()) && p.reference().equals(cod.policyVersion()))
+                .orElseThrow(JdbcDeliveryRestrictionReads::unavailable);
+    }
+
+    void initializeFresh(UUID shipment,UUID operation,CodSelection cod){
+        if(!enabled) {
+            if(cod!=null) throw unavailable();
+            return;
+        }
+        ConnectionHolder holder=joined();
+        Policy active=initialPolicy(cod);
         if(shipment==null||operation==null||operation.equals(new UUID(0,0)))throw unavailable();
         var bookings=jdbc.query("SELECT owner_type,booking_state,carrier_state,quote_id,quote_snapshot::text FROM orders.pilot_shipment WHERE id=?",(r,n)->new String[]{r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5)},shipment);
         if(bookings.size()!=1)throw unavailable();String[] row=bookings.getFirst();
         List<UUID> parcels=jdbc.query("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",(r,n)->r.getObject(1,UUID.class),shipment);
-        if(!"CONFIRMED".equals(row[1])||!"NOT_ACCEPTED".equals(row[2])||!knownBookingFormat(row[0],row[4],shipment,row[3],parcels.size()))throw unavailable();
-        // The new known non-COD Booking format plus active initial-state policy,
+        String base=row[4];
+        if(cod!=null) {
+            if(!"BUSINESS".equals(row[0]) || !(JSON.readTree(base) instanceof tools.jackson.databind.node.ObjectNode snapshot))
+                throw unavailable();
+            var stored=snapshot.remove("codSelection");
+            if(stored==null || !JSON.readTree(JSON.writeValueAsString(cod)).equals(stored)
+                    || snapshot.path("route").path("dropOffCode").asString("").isBlank()) throw unavailable();
+            base=JSON.writeValueAsString(snapshot);
+        }
+        // Do not admit COD snapshots through the non-COD eligibility reader.
+        if(!"CONFIRMED".equals(row[1])||!"NOT_ACCEPTED".equals(row[2])||!knownBookingFormat(row[0],base,shipment,row[3],parcels.size()))throw unavailable();
+        // The validated fresh Booking plus its own active initial-state policy,
         // exact set and SQL-verified fresh receipt establish this baseline.
         // No historical/missing source or arbitrary caller assertion is promoted.
         for(UUID parcel:parcels){
@@ -168,9 +362,47 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
             int inserted=jdbc.update("INSERT INTO orders.delivery_restriction_revision(parcel_id,shipment_id,revision,source_reference,source_kind,booking_operation_key,policy_reference,policy_version,restriction_disposition,hold_disposition,cancellation_disposition,return_disposition) VALUES (?,?,1,?,'BOOKING_BASELINE',?,?,?,'CLEAR','CLEAR','CLEAR','CLEAR')",parcel,shipment,UUID.randomUUID(),operation,active.reference(),active.version());
             if(inserted!=1)throw unavailable();
         }
-        if(joined()!=holder||!policy().equals(Optional.of(active)))throw unavailable();
+        if(joined()!=holder||!active.equals(initialPolicy(cod)))throw unavailable();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
-            @Override public void beforeCommit(boolean readOnly){if(readOnly||joined()!=holder||!policy().equals(Optional.of(active)))throw unavailable();}
+            @Override public void beforeCommit(boolean readOnly){if(readOnly||joined()!=holder||!active.equals(initialPolicy(cod)))throw unavailable();}
         });
+    }
+
+    @Override public Mode verifyMode(com.elogistic.backend.orders.api.CourierDeliveryCompletions.Access admission,
+                                     StationParcelReads.Binding anchor, Runnable verifyCodLoad,
+                                     Runnable verifyReleasedParcel) {
+        binding(anchor);
+        if (!enabled || admission == null || !Set.of("LOCAL", "TEST").contains(admission.environment()))
+            throw unavailable();
+        var holder = joined();
+        var connection = holder.getConnection();
+        var thread = Thread.currentThread();
+        Runnable current = () -> {
+            if (thread != Thread.currentThread() || joined() != holder || holder.getConnection() != connection)
+                throw unavailable();
+            admission.requireCurrent(holder);
+        };
+        current.run();
+        // Only route on a validated immutable Booking. The callback acquires the
+        // ordered V69/V71 locks before Dispatch, including every member for COD.
+        var group = bookingGroup(anchor);
+        current.run();
+        if (group.isPresent()) {
+            verifyCodLoad.run(); // retainedBooking also rechecks the complete set through commit
+            current.run();
+            if (!group.equals(bookingGroup(anchor))) throw unavailable();
+            return Mode.COD;
+        }
+        verifyReleasedParcel.run();
+        current.run();
+        // The owning completion still holds the single parcel's prefix locks.
+        return readBound(anchor, view -> {
+            if (!(view.result() instanceof Available available)) throw unavailable();
+            var facts = available.snapshot();
+            if (!anchor.equals(facts.binding()) || List.of(facts.restriction(), facts.hold(),
+                    facts.cancellation(), facts.returnDisposition()).stream()
+                    .anyMatch(check -> check.disposition() != Disposition.CLEAR)) throw unavailable();
+            return Mode.NON_COD;
+        }, admission::requireCurrent);
     }
 }

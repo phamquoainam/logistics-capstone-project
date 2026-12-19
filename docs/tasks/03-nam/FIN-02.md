@@ -118,6 +118,7 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 | Mục | Actual repository binding |
 |---|---|
+| Business COD LOCAL/TEST | [Quy tắc thu một lần](../../../specs/017-cod-collection-cashier-remittance/spec.md#thu-hộ-business-bằng-tiền-mặt-mô-phỏng) · [CourierCodCollections](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/CourierCodCollections.java) · [đối chiếu](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodCollectionCheck.java). Cần nguồn nghĩa vụ COD, lần giao chung, từng POD và giao dịch thu. Chưa có API, quyền ghi hay provider. |
 | Base revision / canonical spec / actual files | `bbfce11a41056a80d144f6b9915bb037b7fb8f1f`; canonical: [spec.md](../../../specs/017-cod-collection-cashier-remittance/spec.md); reuse: [PilotObligations.java](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/PilotObligations.java) · [BusinessObligations.java](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/BusinessObligations.java) · [JdbcBusinessObligations.java](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcBusinessObligations.java). |
 | Portal route / UI components / design tokens | Router/shell: [CustomerApp.tsx](../../../app/frontend/web/src/customer/CustomerApp.tsx), [InternalApp.tsx](../../../app/frontend/web/src/internal/InternalApp.tsx); Mobile: [App.tsx](../../../app/frontend/mobile/App.tsx) khi áp dụng. Route đích chưa có thì thiết kế trong scope, không coi wireframe là route đã chạy. |
 | API method/path + request/response + errors | Public port/model: [PilotObligations.java](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/PilotObligations.java) · [BusinessObligations.java](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/BusinessObligations.java) · [JdbcBusinessObligations.java](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcBusinessObligations.java); OpenAPI đã có tại [openapi](../../../contracts/openapi). Bind đúng annotation/DTO/version hiện có khi bắt đầu; logical use case ở mục5 không tự trở thành endpoint được chấp nhận. |
@@ -128,6 +129,35 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID.
 
+
+### Ranh giới đọc và xác nhận thu hộ cho Courier
+
+Trên develop 8542efc8, `finance.pilot_shipping_obligation` và hai port ở trên
+chỉ có cước vận chuyển. Không lấy cước, khai giá, tổng từ thiết bị hay bằng chứng
+giao thành số COD. Theo [BR-16](../../domain/business-rules.md) và
+[state machine 5](../../domain/state-machines.md), Finance sở hữu nghĩa vụ COD
+theo vận đơn. Bước nộp quỹ, xác nhận, đối soát và chi trả có chứng từ riêng.
+
+[CourierCodCollections](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/CourierCodCollections.java) và [CodCollectionCheck](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/domain/CodCollectionCheck.java) phục vụ BC-075/225, chưa có HTTP hoặc quyền runtime. Workflow
+phải xác minh lại Courier, đúng trạm, phân công hiện hành, tập kiện, custody sau
+xuất và quyền với vận đơn trên cùng giao dịch. Chỉ chiếu cho ứng dụng số tiền
+bất biến, tiền tệ, phiên bản nghĩa vụ và phương thức được phép sau khi có
+quyết định disclosure. Không cho sửa số COD gốc. [Chính sách hiện hành](../../../specs/017-cod-collection-cashier-remittance/spec.md#thu-hộ-business-bằng-tiền-mặt-mô-phỏng)
+áp dụng cho Business Drop-off mới. Chỉ thu tiền mặt mô phỏng một lần khi cùng
+Courier giao đủ kiện trong cùng lần giao, có POD từng kiện và xác nhận tiền riêng.
+Chưa có quyền kỹ thuật triển khai nguồn ghi, cấp quyền hoặc mở phiên.
+
+| Fixture trước khi triển khai | Kết quả cần kiểm khi có thẩm quyền ghi |
+|---|---|
+| Nghĩa vụ có phiên bản, đúng phân công, phương thức, số tiền và chứng từ thu riêng, POD đúng lần giao | Một khoản thu và nghĩa vụ nộp của Courier trong cùng giao dịch với kết quả giao, POD và Tracking. Không tự nộp, đối soát hoặc chi trả |
+| Cùng khóa, cùng ràng buộc sau xác minh lại quyền | Trả đúng biên nhận gốc kể cả sau mất phản hồi. Không ghi thêm |
+| Cùng khóa khác nội dung hoặc khác khóa trên khoản đã thu | Conflict hoặc đã thu. Không tạo khoản thu thứ hai |
+| Sai Courier, bị thu hồi quyền, phiên bản cũ, thiếu nguồn, thiếu chứng từ hoặc chỉ có POD | Từ chối. Không ghi tiền hay hoàn tất giao COD |
+| Hai lệnh đồng thời hoặc lỗi trước commit | Khóa và unique theo nghĩa vụ, một kết quả. Rollback cả giao dịch khi lỗi |
+
+Xem [ranh giới transaction](../../architecture/transactions-events.md).
+Chỉ dùng fixture để kiểm tra hợp đồng. Chưa có nguồn xác nhận đã thu, chưa cấp
+quyền kích hoạt COD và không đổi luồng non-COD.
 
 ## 8. Implementation plan & Docker Compose
 

@@ -1,0 +1,20 @@
+.ca-roster .ca-table { overflow-x: auto; }
+.ca-roster .ca-table table { min-width: 31rem; text-align: left; }
+.ca-roster tr[aria-current] { background: #ecf4ff; }
+.ca-roster form { min-width: 0; }
+.ca-roster label { display: grid; gap: 6px; font-weight: 600; }
+.ca-roster .ca-confirm { display: flex; gap: 10px; align-items: center; }
+.ca-roster input:not([type=checkbox]), .ca-roster select {
+  box-sizing: border-box; min-width: 0; width: 100%; padding: 9px 10px;
+  background: white; color: var(--iw-navy); border: 1px solid #869bb7; border-radius: 6px;
+}
+.ca-roster :is(legend,fieldset > *,[role=status],[role=alert]) { margin-block-end: 14px; }
+.ca-roster li { margin-block: 8px; }
+.ca-roster small { display: block; }
+.ca-roster [role=alert] { color: #922c21; }
+.ca-roster button:not(.ap-primary) {
+  border: 1px solid #b9cce3; color: var(--iw-navy); background: white; font: inherit;
+  border-radius: 6px; padding: 7px 12px; cursor: pointer;
+}
+.ca-roster button:disabled { cursor: default; opacity: .65; }
+@container (max-width: 940px) { .ca-roster .cc-workspace { grid-template-columns: minmax(0, 1fr); } }
