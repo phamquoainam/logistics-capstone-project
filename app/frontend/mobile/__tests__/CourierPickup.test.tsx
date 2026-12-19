@@ -1144,6 +1144,58 @@ describe('CUR-05 command receipts', () => {
   const collect = { ...base, kind: 'COLLECT' } as const;
   const failure = { ...base, kind: 'FAIL', reason: 'INACCESSIBLE' } as const;
 
+  it('checks server receipt times against the selected slot at nanosecond precision', async () => {
+    const slot = { ...selected.slot, start: '2026-12-16T01:00:00.000000100Z', end: '2026-12-16T02:00:00.000000100Z' };
+    const task = { ...selected, slot };
+    for (const at of [slot.start, '2026-12-16T02:00:00.000000099Z']) {
+      const receipt = { ...scanned, recordedAt: at };
+      const service = new CourierPickupService(client(receipt).api, session());
+      await expect(service.recover(task, scan)).resolves.toEqual(receipt);
+    }
+    for (const at of ['2026-12-16T01:00:00.000000099Z', slot.end]) {
+      const service = new CourierPickupService(client({ ...scanned, recordedAt: at }).api, session());
+      await expect(service.recover(task, scan)).rejects.toMatchObject({ status: 502 });
+    }
+  });
+
+  it.each(['SCAN', 'COLLECT', 'FAIL'] as const)('keeps an out-of-slot %s pending until the original receipt matches', async kind => {
+    const receipt = kind === 'SCAN' ? scanned : { ...(kind === 'COLLECT' ? collect : failure), recordedAt };
+    const { api, fetchImpl } = client(receipt);
+    const invalid = client({ ...receipt, recordedAt: selected.slot.end });
+    fetchImpl.mockImplementationOnce(invalid.fetchImpl).mockImplementationOnce(invalid.fetchImpl);
+    const service = new CourierPickupService(api, session(), true);
+    const detail = response();
+    if (kind === 'COLLECT') detail.parcels[1].scanId = id(8);
+    const command = kind === 'SCAN' ? scanInput : kind === 'COLLECT'
+      ? { kind, body: { received: true as const, scanIds: [id(6), id(8)] } }
+      : { kind, body: { reason: failure.reason } };
+    await expect(service.perform(selected, detail, command, false)).rejects.toMatchObject({ status: 502 });
+    await expect(service.recoverPending()).rejects.toMatchObject({ status: 502 });
+    expect(mockStorage.size).toBe(1);
+    await expect(service.recoverPending()).resolves.toEqual(receipt);
+    expect(mockStorage.size).toBe(0);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenNthCalledWith(1, expect.any(String), expect.objectContaining({ method: 'POST' }));
+    for (const call of [2, 3]) expect(fetchImpl).toHaveBeenNthCalledWith(call, path + '/commands/' + base.operationKey,
+      expect.objectContaining({ method: 'GET' }));
+  });
+
+  it('checks the original slot on a renewed token before retiring a scan', async () => {
+    const { api, fetchImpl } = client(scanned);
+    const { manager, refresh } = await rotatingSession(api);
+    const service = new CourierPickupService(api, manager, true);
+    fetchImpl.mockImplementationOnce(client(rejected('SESSION_INVALID'), 'no-store', '"1"', 401).fetchImpl)
+      .mockImplementationOnce(client({ ...scanned, recordedAt: selected.slot.end }).fetchImpl);
+    await expect(service.submit(selected, response(), scan, scanInput)).rejects.toMatchObject({ status: 502 });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(mockStorage.size).toBe(1);
+    await expect(service.recoverPending()).resolves.toEqual(scanned);
+    expect(mockStorage.size).toBe(0);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    for (const call of [2, 3]) expect(fetchImpl).toHaveBeenNthCalledWith(call, path + '/commands/' + scan.operationKey,
+      expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ Authorization: 'Bearer renewed' }) }));
+  });
+
   it('keeps the original scan pending across a redirected POST and a misplaced lookup 404', async () => {
     const { api, fetchImpl, json } = client(scanned);
     const wrong = client(rejected('RESOURCE_NOT_FOUND'), 'no-store', '"1"', 404);
@@ -1594,6 +1646,22 @@ describe('CUR-05 command receipts', () => {
     await expect(sync()).rejects.toThrow('PICKUP_SYNC_SUPERSEDED');
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     await expect(service.queued()).resolves.toMatchObject([{ attempts: 2, outcome: { state: 'ACK' } }]);
+  });
+
+  it('does not ACK a queued scan with a receipt before its slot, even after a new service opens', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const { save, sync, open, fetchImpl, data } = await offline();
+    await save();
+    const early = client({ ...scanned, recordedAt: '2026-12-16T00:59:59.999999999Z' });
+    fetchImpl.mockImplementationOnce(early.fetchImpl).mockImplementationOnce(client(scanned).fetchImpl);
+    await expect(sync(open())).rejects.toThrow();
+    expect([...data.values()][0]).toContain(scanInput.body.barcode);
+    clock.mockReturnValue(1800000002000);
+    await expect(sync(open())).resolves.toMatchObject({ outcome: { state: 'ACK', scanId: scanned.scanId } });
+    expect([...data.values()][0]).not.toContain(scanInput.body.barcode);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    for (const call of [2, 3]) expect(fetchImpl).toHaveBeenNthCalledWith(call, path + '/commands/' + scan.operationKey,
+      expect.objectContaining({ method: 'GET' }));
   });
 
   it('keeps backoff for a new action and records denial on the authenticated second lookup', async () => {

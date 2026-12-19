@@ -179,7 +179,7 @@ export class PickupScanQueue {
     });
     const conflict = (reason: Conflict) => finish({ state: 'CONFLICT', reason });
     const ack = (value: unknown) => {
-      const receipt = parsePickupReceipt(value, ticket.lookup);
+      const receipt = parsePickupReceipt(value, ticket.lookup, ticket.payload?.task.slot);
       if (receipt.kind !== 'SCAN') invalid();
       return finish({ state: 'ACK', scanId: receipt.scanId, recordedAt: receipt.recordedAt });
     };

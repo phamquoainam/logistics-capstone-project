@@ -259,12 +259,14 @@ export function pickupCommand(ref: PickupLookup, input: unknown): PickupCommand 
   }
 }
 
-export function parsePickupReceipt(value: unknown, ref: PickupLookup): PickupReceipt {
+export function parsePickupReceipt(value: unknown, ref: PickupLookup, slot?: PickupSelection['slot']): PickupReceipt {
   const fields = ref.kind === 'SCAN' ? ['parcelId', 'scanId'] : ref.kind === 'FAIL' ? ['reason'] : [];
   exact(value, [...lookupKeys, 'kind', 'recordedAt', ...fields]);
   const { recordedAt } = value;
   if (value.operationKey !== ref.operationKey || value.assignmentId !== ref.assignmentId
     || value.assignmentVersion !== ref.assignmentVersion || value.kind !== ref.kind || !completionInstant(recordedAt)) invalid();
+  // Compare server instants, not the device time when a delayed response arrives.
+  if (slot && (instantOrder(recordedAt) < instantOrder(slot.start) || instantOrder(recordedAt) >= instantOrder(slot.end))) invalid();
   if (ref.kind === 'SCAN') {
     if (value.parcelId !== ref.parcelId || !deliveryUuid(value.scanId)) invalid();
     return { ...ref, recordedAt, scanId: value.scanId };

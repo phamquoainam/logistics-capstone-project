@@ -23,6 +23,9 @@ export class CourierPickupService {
   private generation = 0;
   private disposed = false;
   private unknown?: PendingPickup;
+  // The original online command stores no slot on disk. After restart the
+  // server checks the historical assignment, even if the task is now closed.
+  private issuedSlot?: { pending: PendingPickup; slot: PickupSelection['slot'] };
   private opened?: { turn: number; scope: string | null; detail: PickupDetail };
   constructor(private readonly api: Pick<CourierNativeApiClient, 'origin' | 'getCourierPickupAssignments'
     | 'getCourierPickupDetail' | 'commandCourierPickup' | 'recoverCourierPickup' | 'getCourierPickupHandovers' | 'getPickupTeam'>,
@@ -30,7 +33,7 @@ export class CourierPickupService {
     readonly showHandovers = false, readonly showTeam = false, readonly showPersonal = true) {}
 
   dismiss(): void { this.generation++; this.unknown = undefined; this.opened = undefined; }
-  dispose(): void { this.disposed = true; this.dismiss(); }
+  dispose(): void { this.disposed = true; this.issuedSlot = undefined; this.dismiss(); }
 
   // Observe every transition. React can batch a revocation and restoration
   // into a single render with the same account and Station props.
@@ -239,6 +242,7 @@ export class CourierPickupService {
         const pending = { ...owner, stationId: expected.stationId, lookup: ref, intent };
         await savePickup(pending, retry, beforeCreate);
         stored = pending;
+        this.issuedSlot = { pending, slot: expected.slot };
       } else {
         // Re-entry after token rotation is read-only. Compare the pending
         // intent under the storage lock before looking up this exact key.
@@ -253,12 +257,12 @@ export class CourierPickupService {
         check();
         if (error instanceof CourierApiError && error.fromHttpResponse
           && ((error.status === 409 && error.code === 'STATE_CONFLICT')
-            || (error.status === 412 && error.code === 'PRECONDITION_STALE'))) await clearPickup(stored);
+            || (error.status === 412 && error.code === 'PRECONDITION_STALE'))) await this.clear(stored);
         throw error;
       }
       check();
-      const result = this.checked(value, ref);
-      await clearPickup(stored);
+      const result = this.checked(value, ref, expected.slot);
+      await this.clear(stored);
       return result;
     });
   }
@@ -290,20 +294,30 @@ export class CourierPickupService {
     });
   }
 
+  private slotFor(pending: PendingPickup) {
+    const issued = this.issuedSlot;
+    return issued && JSON.stringify(issued.pending) === JSON.stringify(pending) ? issued.slot : undefined;
+  }
+
+  private async clear(pending: PendingPickup) {
+    await clearPickup(pending);
+    if (this.slotFor(pending)) this.issuedSlot = undefined;
+  }
+
   private async reconcile(token: string, pending: PendingPickup, check: () => void) {
     let receipt: PickupReceipt;
-    try { receipt = await this.lookup(token, pending.lookup); }
+    try { receipt = await this.lookup(token, pending.lookup, this.slotFor(pending)); }
     catch (error) {
       check();
       if (error instanceof CourierApiError && error.fromHttpResponse
         && error.status === 409 && error.code === 'STATE_CONFLICT') {
-        await clearPickup(pending);
+        await this.clear(pending);
         throw new CourierApiError({ status: 409, code: 'PICKUP_COMMAND_CLOSED' });
       }
       throw error;
     }
     check();
-    await clearPickup(pending);
+    await this.clear(pending);
     return receipt;
   }
 
@@ -314,14 +328,14 @@ export class CourierPickupService {
     return this.scoped(selection, async (token, expected) => {
       if (ref.assignmentId !== expected.assignmentId || ref.assignmentVersion !== expected.assignmentVersion)
         throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
-      return this.lookup(token, ref);
+      return this.lookup(token, ref, expected.slot);
     });
   }
 
-  private async lookup(token: string, ref: PickupLookup) {
+  private async lookup(token: string, ref: PickupLookup, slot?: PickupSelection['slot']) {
     const read = this.api.recoverCourierPickup;
     if (!read) throw new CourierApiError({ status: 503, code: 'SOURCE_UNAVAILABLE' });
-    try { return this.checked(await read(token, ref), ref); }
+    try { return this.checked(await read(token, ref), ref, slot); }
     catch (error) {
       if (error instanceof CourierApiError && error.fromHttpResponse
         && error.status === 404 && error.code === 'RESOURCE_NOT_FOUND')
@@ -330,8 +344,8 @@ export class CourierPickupService {
     }
   }
 
-  private checked(value: PickupReceipt, ref: PickupLookup) {
-    try { return parsePickupReceipt(value, ref); }
+  private checked(value: PickupReceipt, ref: PickupLookup, slot?: PickupSelection['slot']) {
+    try { return parsePickupReceipt(value, ref, slot); }
     catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
   }
 
