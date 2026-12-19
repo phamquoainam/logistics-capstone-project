@@ -15,7 +15,7 @@ public final class ReviewedMigrationBaseline {
         "53", "55", "56", "57", "58", "59", "60", "61", "62", "63",
         "64", "65", "66", "67", "68", "69", "70", "71", "72", "73",
         "74", "74.1", "75", "76", "77", "78", "79", "80", "81", "82",
-        "83", "84", "85", "86", "87");
+        "83", "84", "85", "86", "87", "88");
     public static final int COUNT = VERSIONS.size();
     public static List<String> pendingVersionsAfter(String version) {
         int index=VERSIONS.indexOf(version);
@@ -23,5 +23,15 @@ public final class ReviewedMigrationBaseline {
         return VERSIONS.subList(index+1,VERSIONS.size());
     }
     public static int pendingAfter(String version) { return pendingVersionsAfter(version).size(); }
+    /**
+     * Compare complete pre-V88 rows (SQL alias t) across the column addition.
+     * Keep populated selections visible. Check SQL NULL independently after migration.
+     * Query the composite via JSONB so this also parses before V88.
+     */
+    public static String legacyBookingRow(String table) {
+        if (!"pricing.pilot_quote".equals(table)) return "to_jsonb(t)";
+        return "(CASE WHEN to_jsonb(t)->'pickup_selection'='null'::jsonb "
+                + "THEN to_jsonb(t)-'pickup_selection' ELSE to_jsonb(t) END)";
+    }
     private ReviewedMigrationBaseline(){}
 }

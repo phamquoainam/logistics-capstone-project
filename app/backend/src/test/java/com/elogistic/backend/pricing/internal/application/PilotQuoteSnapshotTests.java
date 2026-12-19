@@ -4,6 +4,7 @@ import com.elogistic.backend.pricing.api.*;
 import com.elogistic.backend.pricing.api.PilotQuotes.*;
 import com.elogistic.backend.pricing.internal.application.port.PilotQuoteStore;
 import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy;
+import com.elogistic.backend.pricing.internal.domain.PickupPricing;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,12 @@ class PilotQuoteSnapshotTests {
     private static final class Actor implements Access {
         final UUID id = UUID.randomUUID();
         boolean revoked;
+        PickupSelection.Offer pickup;
+        @Override public PickupSelection.Offer requirePickup(Route route, PickupSelection.Choice choice) {
+            requireCurrent();
+            if (pickup == null) throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);
+            return pickup;
+        }
         public UUID accountId() { return id; }
         public void requireCurrent() { if (revoked) throw new SecurityException("REVOKED"); }
         public void meaningfulAction() { requireCurrent(); }
@@ -53,6 +60,40 @@ class PilotQuoteSnapshotTests {
             new Route("ARGO-SIM-COVERAGE-1", "SIM-A1", "SIM-A2", "INTRA", "SIM-DROP-A1"),
             List.of(new Parcel(501, 100, 100, 100)), true);
     }
+    @Test void pickupRechecksStationVersionBeforeConsumingAndPreservesTheOriginalSelection() {
+        var store = new Store();
+        var clock = new Time();
+        var actor = new Actor();
+        var requested = new PickupSelection.Choice(UUID.randomUUID(), 2);
+        var input = new Request(UUID.randomUUID(), 1, new Route("ARGO-SIM-COVERAGE-1",
+                "SIM-A1","SIM-A2","INTRA",null),request().parcels(),true,requested);
+        var key = UUID.randomUUID();
+        var rate = new QuoteSnapshotPolicy.PickupRate("ROAD_STANDARD",ORIGINAL.version(),
+                new QuoteSnapshotPolicy.PickupFee("V1",0),START,null);
+        var app = new PilotQuoteApplication(store,clock,true,new PickupPricing("TEST",List.of(rate)));
+        var offer = new PickupSelection.Offer(requested,rate.serviceCode(),ZoneOffset.UTC,
+                START,START.plusSeconds(1200),UUID.randomUUID(),3,UUID.randomUUID(),2);
+        actor.pickup = offer;
+        assertThrows(PilotQuoteFailure.class, () ->
+                new PilotQuoteApplication(store,clock,true).create(actor,input,key));
+        assertTrue(store.quotes.isEmpty());
+        var issued = app.create(actor,input,key);
+        assertEquals(28000,issued.totalVnd());
+        assertEquals(offer.stationId(),issued.pickupSelection().stationId());
+        actor.pickup = new PickupSelection.Offer(requested,offer.serviceCode(),offer.zone(),offer.start(),
+                offer.end(),offer.stationId(),4,offer.coverageId(),offer.coverageVersion());
+        assertFalse(app.usable(actor,issued));
+        var shipment = UUID.randomUUID();
+        assertThrows(PilotQuoteFailure.class, () ->
+                app.consume(actor,issued.id(),input.draftId(),input.draftVersion(),shipment));
+        assertEquals(0,store.consumes);
+        actor.pickup = offer;
+        var consumed = app.consume(actor,issued.id(),input.draftId(),input.draftVersion(),shipment);
+        assertEquals(issued.pickupSelection(),consumed.pickupSelection());
+        assertEquals(shipment,consumed.consumedBy());
+        assertEquals(1,store.consumes);
+    }
+
     @Test void laterTariffAffectsNewQuotesWhileIssuedQuoteKeepsPriceUntilTtl() {
         var store = new Store(); var clock = new Time(); var actor = new Actor();
         var app = new PilotQuoteApplication(store, clock, true);
