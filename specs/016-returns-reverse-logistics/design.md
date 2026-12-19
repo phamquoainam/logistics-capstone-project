@@ -207,6 +207,30 @@ riêng. Không dùng yêu cầu trả trạm, biên nhận ở trạm hay RETURN
 chỉ thực thi kiểm tra trong callback. Chưa có provider lưu bền, issuer, DDL hay quyền ghi mới.
 Cần đối chứng khóa, thu hồi muộn, rollback, replay và khôi phục chứng từ với nguồn thật.
 
+<a id="pre-intake-cancellation"></a>
+### CUS-07 · Ca D · Hủy trước tiếp nhận
+
+V95.21 chỉ chạy trong PostgreSQL TEST dùng một lần, trên V95.19, với nguồn cước
+pilot duy nhất. Chỉ xét đơn Drop-off non-COD mới đã commit sau migration, có
+biên nhận Booking gốc, đủ kiện và V69 phiên bản 1 không vướng chặn. Đối chiếu
+nghĩa vụ UNPAID đúng chủ thể, báo giá, số VND và phạm vi. Nếu có nguồn tài
+chính khác thì dừng để xác minh lịch sử thu. Không tự sửa cước hoặc ghi hoàn tiền.
+
+- CustomerAdmission giữ phiên hiện hành. Orders nhận chủ thể từ Access do bên
+  xác thực cấp. Business cần quyền `shipment.actions.manage` đúng Organization
+  và Facility đang hoạt động. Kiểm lại tại commit, chặn khi có hồ sơ tranh chấp.
+- `JdbcPreIntakeCancellations.cancel` dùng khóa gốc, Shipment và đúng toàn bộ
+  Parcel. Chỉ `CANCEL/CANCELLED` đã commit mới có hiệu lực. `REQUESTED` vẫn là
+  yêu cầu. Lặp cùng nội dung trả biên nhận cũ sau kiểm quyền, khác nội dung bị chặn.
+- Bên Station gọi `PreIntakeCancellations.requireNotCancelled(resource, shipment, parcels)`
+  trong cùng giao dịch READ COMMITTED sau khóa (730021,1), trước ghi tiếp nhận
+  mới. Dùng resource gốc của DataSource, danh sách kiện từ nguồn Orders. Lỗi
+  hoặc thiếu nguồn phải hủy giao dịch. Kiểm tra này không cấp quyền Intake.
+  Nếu Intake đã commit trước, Orders từ chối hủy và giữ nguyên custody.
+
+Chưa bật API, chưa gắn vào Station runtime. Cần kiểm tiếp hai chiều tranh chấp
+giữa writer thật, quyền Business và hiển thị cho khách hàng trên cùng bản ghép.
+
 ## Quy tắc chung và evidence
 
 Canonical target documentation; NOT_STARTED/BLOCKED_FOR_IMPLEMENTATION. Không acceptance do promotion. Exact route/DTO/error/permission/schema: DECISION_REQUIRED trong contracts sau review; các khái niệm dưới đây không phải DDL hay wire field được tự duyệt.

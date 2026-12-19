@@ -211,7 +211,28 @@ class IdentityGrantApplicationTests {
             assertEquals(beforeInvalidWrites,restrictionBusinessDigest());
             DeliveryRestrictionSourcePostgresProbe.verify(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),List.of(UUID.fromString(fresh),UUID.fromString(business)),UUID.fromString(historical),context.getEnvironment());
             DeliveryRestrictionSourcePostgresProbe.verifyAvailability(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),context.getEnvironment());
+            verifyPreIntakeCancellation(mvc,owner,UUID.fromString(fresh));
         }
+    }
+
+    private void verifyPreIntakeCancellation(org.springframework.test.web.servlet.MockMvc mvc,
+                                              ProfileBrowser owner, UUID historical) throws Exception {
+        ReturnActionPostgresCases.verifyStorage(db);
+        var candidate=UUID.fromString(intakeBooked(mvc,owner));
+        String late=intakeBooked(mvc,owner);
+        var clerk=addressOtherBrowser(mvc);
+        intakeAssignment(mvc,clerk,"SIM-DROP-A1");
+        var scans=intakeScans(mvc,clerk,intakeBarcodes(mvc,owner,late));
+        assertEquals(200,intakeAccept(mvc,clerk,late,scans,UUID.randomUUID(),"\"i0\"").getStatus());
+        var before=restrictionBusinessDigest();
+        var source=outboxDataSource();
+        try (var login=customerSessions(Instant.now()).loginIdentity(
+                new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(
+                        CUSTOMER_EMAIL,SESSION_PASSWORD,UUID.randomUUID()))) {
+            var admission=customerAdmission(source,login.access(),Clock.systemUTC());
+            CancellationPostgresCases.verify(source,admission,historical,candidate,UUID.fromString(late));
+        }
+        assertEquals(before,restrictionBusinessDigest());
     }
     @Test void deliveryAssignmentsUseGenuineNativeFreshDestinationAndPreserveCustody() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).genuineDeliveryAssignmentFromFreshCleanReceiving();

@@ -36,7 +36,8 @@ final class ReturnActionPostgresCases {
     private static Flyway isolated(Database db) {
         return Flyway.configure().configuration(db.flyway("latest").getConfiguration())
                 .locations("classpath:db/migration","classpath:failed-delivery-migration",
-                        "classpath:return-action-migration","classpath:return-decision-migration").load();
+                        "classpath:return-action-migration","classpath:return-decision-migration",
+                        "classpath:cancellation-migration").load();
     }
 
     static void verifyStorage(Database db) throws Exception {
