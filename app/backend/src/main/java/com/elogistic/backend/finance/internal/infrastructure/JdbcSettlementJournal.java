@@ -28,6 +28,64 @@ final class JdbcSettlementJournal {
     private JdbcSettlementJournal() {}
 
     /**
+     * Under the existing organization lock, corroborate each proposed deduction against
+     * the committed V98.4 approval and its original charge. Only a subsequent check of
+     * the same preparation may see a reservation. The owning balance source still has to
+     * attest completeness, payment history and current controls, including for an empty set.
+     */
+    static void requireFreight(JdbcTemplate jdbc, Period period, Deductions source, UUID reservedBy) {
+        if (source==null || !period.organization().equals(source.organization())
+                || !period.id().equals(source.period())) throw unavailable();
+        var entries=source.entries();
+        var expected=new HashMap<UUID,Deduction>();
+        for (var line:entries) {
+            if (!period.organization().equals(line.organization())
+                    || expected.put(line.evidence(),line)!=null) throw unavailable();
+        }
+        // Keep the parameter list bounded even for a large daily settlement.
+        for (int start=0;start<entries.size();start+=128) {
+            var window=entries.subList(start,Math.min(start+128,entries.size()));
+            var keys=new java.util.ArrayList<UUID>();
+            keys.add(period.organization());
+            window.forEach(line -> keys.add(line.evidence()));
+            String params=String.join(",",java.util.Collections.nCopies(window.size(),"?"));
+            jdbc.query("""
+                    SELECT a.receipt_id,a.organization_id,a.obligation_id,a.revision,a.amount_vnd,
+                           a.charge_vnd,a.paid_vnd,a.deducted_vnd,d.settlement_id
+                      FROM finance.freight_transaction a
+                      JOIN finance.pilot_shipping_obligation o ON o.id=a.obligation_id
+                       AND o.organization_id=a.organization_id AND o.shipment_id=a.shipment_id
+                       AND o.amount_vnd=a.charge_vnd
+                      LEFT JOIN finance.cod_settlement_deduction d ON d.evidence_id=a.receipt_id
+                     WHERE a.organization_id=? AND a.receipt_id IN (%s) AND a.policy='DEC-19'
+                       AND (d.evidence_id IS NULL OR (d.charge_id=a.obligation_id AND d.evidence_version=a.revision
+                            AND d.approved_vnd=a.amount_vnd AND d.charge_vnd=a.charge_vnd
+                            AND d.paid_vnd=a.paid_vnd AND d.deducted_vnd=a.deducted_vnd))
+                       AND a.source_receipt_ref IS NOT NULL AND a.recorded_at<=clock_timestamp()
+                       AND o.created_at<=a.recorded_at AND o.owner_type='BUSINESS'
+                       AND o.policy_version='BR13-BUSINESS-LOCAL-01' AND o.currency='VND'
+                       AND o.payer='SENDER' AND o.method='CASH_ON_HANDOVER' AND o.state='UNPAID'
+                       AND a.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+                       AND o.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid)
+                       AND NOT EXISTS (SELECT FROM finance.freight_transaction newer
+                                        WHERE newer.obligation_id=a.obligation_id AND newer.revision>a.revision)
+                    """.formatted(params),rs -> {
+                var line=expected.remove(rs.getObject("receipt_id",UUID.class));
+                if (line==null || !line.organization().equals(rs.getObject("organization_id",UUID.class))
+                        || !line.charge().equals(rs.getObject("obligation_id",UUID.class))
+                        || !Long.valueOf(line.version()).equals(rs.getObject("revision",Long.class))
+                        || !Long.valueOf(line.approvedVnd()).equals(rs.getObject("amount_vnd",Long.class))
+                        || !Long.valueOf(line.chargeVnd()).equals(rs.getObject("charge_vnd",Long.class))
+                        || !Long.valueOf(line.paidVnd()).equals(rs.getObject("paid_vnd",Long.class))
+                        || !Long.valueOf(line.deductedVnd()).equals(rs.getObject("deducted_vnd",Long.class))
+                        || !java.util.Objects.equals(reservedBy,rs.getObject("settlement_id",UUID.class)))
+                    throw unavailable();
+            },keys.toArray());
+        }
+        if (!expected.isEmpty()) throw unavailable();
+    }
+
+    /**
      * Under the caller's organization lock, start from every verified MATCHED line, not from
      * the subset already paid. An included reservation consumes both identifiers even if its
      * payout is still pending or failed. Excluded lines never reserve either identifier.

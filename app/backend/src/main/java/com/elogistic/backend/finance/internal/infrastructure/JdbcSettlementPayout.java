@@ -158,6 +158,7 @@ final class JdbcSettlementPayout {
                     @Override public void beforeCommit(boolean readOnly) {
                         requireBound(source,holder,connection,owner);
                         JdbcSettlementApproval.requireCurrentControls(jdbc,batch.allocations());
+                        JdbcSettlementApproval.requireReservedFreight(jdbc,batch);
                     }
                 });
             }

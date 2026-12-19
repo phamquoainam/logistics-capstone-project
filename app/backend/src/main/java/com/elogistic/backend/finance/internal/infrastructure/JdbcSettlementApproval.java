@@ -111,6 +111,7 @@ final class JdbcSettlementApproval {
                 @Override public void beforeCommit(boolean readOnly) {
                     requireBound(source,holder,connection,owner);
                     requireCurrentControls(jdbc,value);
+                    requireReservedFreight(jdbc,batch);
                 }
             });
             return new Receipt(batch.id(),approval,2,value.netVnd());
@@ -128,6 +129,14 @@ final class JdbcSettlementApproval {
         if (!current.organization().equals(value.period().organization()) || !current.period().equals(value.period().id())
                 || current.entries().size()!=value.deductions().size()
                 || !Set.copyOf(value.deductions()).equals(Set.copyOf(current.entries()))) throw stale();
+        requireReservedFreight(jdbc,batch);
+    }
+
+    static void requireReservedFreight(JdbcTemplate jdbc, JdbcSettlementJournal.Batch batch) {
+        var value=batch.allocations();
+        var period=value.period();
+        JdbcSettlementJournal.requireFreight(jdbc,period,
+                new Deductions(period.organization(),period.id(),value.deductions()),batch.id());
     }
 
     static void requireCurrentControls(JdbcTemplate jdbc,Preview value) {

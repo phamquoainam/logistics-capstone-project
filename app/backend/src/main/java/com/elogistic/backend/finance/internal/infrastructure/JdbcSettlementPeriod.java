@@ -45,6 +45,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
                 throw new IllegalStateException("SETTLEMENT_ALREADY_ALLOCATED");
             var deductions=charges.current(holder,period);
             if (deductions==null) throw unavailable();
+            JdbcSettlementJournal.requireFreight(journal,period,deductions,null);
             return new Ledger(allocations,deductions);
         });
     }
@@ -160,6 +161,16 @@ final class JdbcSettlementPeriod implements CodSettlementPreview {
         requireBound(holder,connection,owner);
         try {
             var result=allocate(value,actor);
+            if (!value.deductions().isEmpty()) {
+                var period=value.period();
+                var lines=new Deductions(period.organization(),period.id(),value.deductions());
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void beforeCommit(boolean readOnly) {
+                        requireBound(holder,connection,owner);
+                        JdbcSettlementJournal.requireFreight(jdbc,period,lines,result.settlement());
+                    }
+                });
+            }
             if (!actor.equals(access.requireCurrent(holder,op))) throw new SecurityException();
             requireBound(holder,connection,owner);
             return Optional.of(result);

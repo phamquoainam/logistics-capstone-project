@@ -342,6 +342,7 @@ public class SettlementPeriodTests {
     }
     private JdbcSettlementPayout.Request authorizePayout() {
         settlementTables();
+        if (!ledger.deductions().entries().isEmpty()) freightApproval(ledger.deductions().entries().getFirst());
         var request=approvalRequest();
         var proof=new Proof(approver,new Operation(org,Action.APPROVE,request.key()));
         var approved=tx.execute(s -> approvals.approve(proof,request));
@@ -490,6 +491,7 @@ public class SettlementPeriodTests {
     @Test void approvalRejectsUnverifiedReplacedOrStaleInputsEvenAtSameNet() {
         settlementTables();
         var fee=new Deduction(org,randomUUID(),randomUUID(),1,15,20,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        freightApproval(fee);
         ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(fee)));
         var original=ledger;
         var request=approvalRequest();
@@ -531,10 +533,86 @@ public class SettlementPeriodTests {
         assertEquals(150,tx.execute(s -> approvals.approve(actor,request)).netVnd());
     }
 
+    // Query contract only. Simulate damaged evidence that the PostgreSQL guards normally reject.
+    private void freightApproval(Deduction fee) {
+        originalFreight();
+        db.update("update finance.pilot_shipping_obligation set id=?,amount_vnd=?",fee.charge(),fee.chargeVnd());
+        db.execute("""
+                create table finance.freight_transaction(receipt_id uuid,obligation_id uuid,organization_id uuid,
+                    shipment_id uuid,policy text,revision bigint,amount_vnd bigint,charge_vnd bigint,paid_vnd bigint,
+                    deducted_vnd bigint,source_receipt_ref uuid,recorded_at timestamp with time zone,xmin bigint)
+                """);
+        db.update("insert into finance.freight_transaction values(?,?,?,?,'DEC-19',?,?,?,?,?,?,?,1)",
+                fee.evidence(),fee.charge(),org,freight.shipment(),fee.version(),fee.approvedVnd(),
+                fee.chargeVnd(),fee.paidVnd(),fee.deductedVnd(),randomUUID(),end);
+    }
+
+    @Test void deductionRequiresCommittedOriginalAndExactReservationThroughApproval() {
+        settlementTables();
+        var fee=new Deduction(org,freight.obligation(),randomUUID(),1,15,53000,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        freightApproval(fee);
+        ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(fee)));
+        var live=JdbcSettlementPeriod.withJournal(source,"TEST",zone,(holder,current) -> ledger.deductions());
+        assertEquals(135,tx.execute(s -> live.preview(proof,org,date)).netVnd());
+        for (String change:List.of("xmin=2","policy='DEC11_STATION_CASH_V1'","source_receipt_ref=null",
+                "organization_id=random_uuid()","shipment_id=random_uuid()","amount_vnd=14","paid_vnd=1",
+                "deducted_vnd=1","revision=2","charge_vnd=53001","recorded_at=clock_timestamp()+interval '1' day")) {
+            tx.executeWithoutResult(s -> {
+                db.update("update finance.freight_transaction set "+change);
+                assertThrows(IllegalStateException.class,() -> live.preview(proof,org,date),change);
+                s.setRollbackOnly();
+            });
+        }
+        tx.executeWithoutResult(s -> {
+            db.update("insert into finance.cod_settlement_deduction values(?,?,?,1,53000,0,0,15)",
+                    randomUUID(),fee.charge(),fee.evidence());
+            assertThrows(IllegalStateException.class,() -> live.preview(proof,org,date));
+            s.setRollbackOnly();
+        });
+        var review=review(tx.execute(s -> live.preview(proof,org,date)));
+        var writer=new Proof(new Operation(org,Action.PREPARE,review.key()));
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s -> {
+            live.prepare(writer,review);
+            db.update("update finance.cod_settlement_deduction set approved_vnd=12");
+        }));
+        assertEquals(0,journalSize());
+        var prepared=approvalRequest();
+        var actor=new Proof(approver,new Operation(org,Action.APPROVE,prepared.key()));
+        for (String damage:List.of("delete from finance.freight_transaction",
+                "update finance.pilot_shipping_obligation set state='PAID'",
+                "update finance.freight_transaction set source_receipt_ref=null")) {
+            tx.executeWithoutResult(s -> {
+                db.update(damage);
+                assertThrows(IllegalStateException.class,() -> approvals.approve(actor,prepared),damage);
+                s.setRollbackOnly();
+            });
+        }
+        assertEquals(1,journalSize());
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s -> {
+            approvals.approve(actor,prepared);
+            db.update("update finance.freight_transaction set paid_vnd=1");
+        }));
+        assertEquals(1,journalSize());
+        var approved=tx.execute(s -> approvals.approve(actor,prepared));
+        assertEquals(135,approved.netVnd());
+        var request=new JdbcSettlementPayout.Request(org,prepared.settlement(),approved.approval(),2,prepared.digest(),randomUUID());
+        var executorProof=new ExecutorProof(executor,request);
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s -> {
+            payouts.request(executorProof,request);
+            assertEquals(3,journalSize());
+            db.update("update finance.freight_transaction set revision=2");
+        }));
+        assertEquals(2,journalSize());
+        db.update("delete from finance.freight_transaction");
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> payouts.request(executorProof,request)));
+        assertEquals(2,journalSize());
+    }
+
     @Test void approvalRequiresExactRevisionActorAndOrganizationEvenForZeroNet() {
         settlementTables();
         ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
                 new Deduction(org,randomUUID(),randomUUID(),1,150,150,0,0,Control.CLEAR,Allocation.UNALLOCATED))));
+        freightApproval(ledger.deductions().entries().getFirst());
         var request=approvalRequest();
         var actor=new Proof(new Operation(org,Action.APPROVE,request.key()));
         assertThrows(IllegalStateException.class,() -> approvals.approve(actor,request));
@@ -558,6 +636,7 @@ public class SettlementPeriodTests {
         UUID charge=randomUUID();
         ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
                 new Deduction(org,charge,randomUUID(),1,15,50,20,5,Control.CLEAR,Allocation.UNALLOCATED))));
+        freightApproval(ledger.deductions().entries().getFirst());
         var batch=batch();
         UUID id=batch.settlement();
         assertTrue(tx.execute(s -> statements.detail(() -> org,id)).isEmpty());
@@ -682,6 +761,7 @@ public class SettlementPeriodTests {
         settlementTables();
         ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
                 new Deduction(org,randomUUID(),randomUUID(),1,150,150,0,0,Control.CLEAR,Allocation.UNALLOCATED))));
+        freightApproval(ledger.deductions().entries().getFirst());
         var batch=batch();
         var id=batch.settlement();
         var approval=event(id,2,"APPROVED",batch.receipt(),randomUUID(),randomUUID(),null);
@@ -695,6 +775,7 @@ public class SettlementPeriodTests {
         control(second,2,true);
         ledger = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
                 new Deduction(org,randomUUID(),randomUUID(),1,15,50,20,5,Control.CLEAR,Allocation.UNALLOCATED))));
+        freightApproval(ledger.deductions().entries().getFirst());
         var request=review(preview());
         var writer=new Proof(new Operation(org,Action.PREPARE,request.key()));
         var receipt=tx.execute(s -> reader.prepare(writer,request));

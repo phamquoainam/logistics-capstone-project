@@ -185,6 +185,20 @@ minh `source_receipt_ref`, số dư hiện hành, tranh chấp, lịch sử và 
 công trước khi duyệt. Khóa ngoại không chứng minh các điều kiện này.
 Chưa bật ghi, chưa có bằng chứng quyết toán dương xuyên hệ thống.
 
+Khi nguồn số dư đã xác nhận danh sách theo kỳ, [Finance kiểm lại từng
+biên nhận](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSettlementJournal.java)
+dưới khóa tổ chức. Trước khi lập, chứng từ phải được duyệt trong giao dịch
+đã commit, còn là phiên bản mới nhất và chưa được kỳ nào giữ chỗ. Khi
+duyệt hoặc tạo lệnh chi, chỉ chấp nhận phần giữ chỗ của chính quyết toán
+đang xử lý. Đối chiếu lại lúc commit để hoàn tác nếu chứng từ thay đổi.
+Không dùng truy vấn này để suy ra danh sách trống hoặc để xác nhận đã chi.
+Biên nhận đã lập vẫn được tra theo khóa gốc khi mất phản hồi.
+
+[Kiểm chứng V57 trên PG18](https://github.com/phamquoainam/logistics-capstone-project/pull/231#issuecomment-7859074464)
+đã nối quyền đọc với chứng từ Booking gốc. Ca kiểm tra biến động chứng từ
+giữa giao dịch trong `SettlementPeriodTests` dùng H2. Cần kiểm riêng phân
+bổ dương và cạnh tranh giữa các kỳ trên PostgreSQL với nguồn số dư thật.
+
 **Cước gốc và quyền theo chứng từ (nhóm C/D, TEST)**. Identity cấp
 [FreightAdjustmentAccess](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/FreightAdjustmentAccess.java)
 cho một nghĩa vụ bất biến, xác định bằng đúng Organization, Shipment và
