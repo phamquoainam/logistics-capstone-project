@@ -52,6 +52,11 @@ public final class IsolatedCounterBookingIssuer {
     /** Only a server-selected, covered Station revision may be acknowledged at the counter. */
     public long revise(String access, UUID request, Selection selected, UUID siteVersionId,
                        boolean checkedInPerson, boolean consent, UUID key) {
+        return revise(access,request,selected,siteVersionId,checkedInPerson,consent,key,false);
+    }
+
+    public long revise(String access, UUID request, Selection selected, UUID siteVersionId,
+                       boolean checkedInPerson, boolean consent, UUID key, boolean recovery) {
         if (!checkedInPerson || !consent || siteVersionId == null || key == null
                 || !enabled.getAsBoolean() || TransactionSynchronizationManager.isActualTransactionActive())
             throw denied();
@@ -60,6 +65,10 @@ public final class IsolatedCounterBookingIssuer {
             var scope = selected.scope();
             var tx = scope.transaction();
             var site = scope.counter().station();
+            // V98 holds the transaction lock through commit. With the exact version already
+            // present, expected = version - 1 cannot insert. Only the original key and
+            // digest can replay. A missing revision fails here before the command call.
+            if (recovery) inputs.verify(selected, lock.apply(TransactionSynchronizationManager.getResource(jdbc.getDataSource())).input());
             var mac = inputs.fingerprint(selected);
             // The MAC binds the complete selection, including both versions. The two
             // attestations can only be true. Bind the original key and physical site row too.
@@ -215,8 +224,12 @@ public final class IsolatedCounterBookingIssuer {
         }
 
         public StationIntake.Scan scan(String token, UUID request, String barcode, UUID key) {
+            return scan(token,request,barcode,key,false);
+        }
+
+        public StationIntake.Scan scan(String token, UUID request, String barcode, UUID key, boolean recovery) {
             return run(token,request,(ctx,guard,booking) ->
-                    intake.scan(ctx,guard,booking,selected.route().dropOffCode(),barcode,key));
+                    intake.scan(ctx,guard,booking,selected.route().dropOffCode(),barcode,key,recovery));
         }
 
         public StationIntake.Acceptance accept(String token, UUID request, List<UUID> scans, String inspection, UUID key) {

@@ -54,7 +54,7 @@ export default function StationCounter() {
     running.current = true;
     setBusy(true);
     setError('');
-    const lookup = !!pending && command.action !== 'revision' && command.action !== 'scans';
+    const lookup = !!pending;
     try {
       const result = await operationsClient.stationCounter(site,transaction,command,lookup);
       switch (result.action) {
@@ -95,7 +95,7 @@ export default function StationCounter() {
       className={i < step ? 'finished' : ''}><span>{i < step ? '✓' : i + 1}</span>{label}</li>)}</ol>
     {error && <p className="cp-notice cp-error" role="alert">{error}</p>}
     {pending && <div className="pw-panel"><button className="pw-secondary" disabled={busy} onClick={() => void run(pending)}>
-      {pending.action === 'revision' || pending.action === 'scans' ? 'Gửi lại đúng yêu cầu gốc' : 'Tra chứng từ gốc'}</button></div>}
+      Tra chứng từ gốc</button></div>}
     <div className="counter-layout"><section className="pw-panel" aria-busy={busy}>
       {!sites && (!error ? <p role="status">Đang tải trạm…</p> : <button className="pw-secondary" onClick={() => { setError(''); setReload(reload+1); }}>Tải lại trạm</button>)}
       {sites?.length === 0 && <p role="status">Bạn chưa có trạm được phép tiếp nhận tại quầy.</p>}

@@ -72,19 +72,20 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
         var permission=authorize(a,station);
         if(cargo==null||!station.equals(cargo.station()))throw fail(RESOURCE_NOT_FOUND);
         var parcel=cargo.state().parcels().stream().filter(p->p.barcode().equals(barcode)).findFirst().orElseThrow(()->fail(RESOURCE_NOT_FOUND));
-        return writeScan(a,station,permission,Load.from(cargo),parcel.parcelId(),barcode,key);
+        return writeScan(a,station,permission,Load.from(cargo),parcel.parcelId(),barcode,key,false);
     }
 
-    Scan scanResolved(Access a,Load cargo,UUID parcel,String barcode,UUID key){
+    Scan scanResolved(Access a,Load cargo,UUID parcel,String barcode,UUID key,boolean recovery){
         var authority=authorize(a,cargo.station());
         if (!(a instanceof OpsAccess) || !"WALK_IN".equals(cargo.ownerType()) || !"TEST".equals(environment)
                 || !cargo.parcels().contains(parcel)) throw fail(INTAKE_POLICY_BLOCKED);
-        return writeScan(a,cargo.station(),authority,cargo,parcel,barcode,key);
+        return writeScan(a,cargo.station(),authority,cargo,parcel,barcode,key,recovery);
     }
 
-    private Scan writeScan(Access a,String station,Authority permission,Load cargo,UUID parcel,String barcode,UUID key){
+    private Scan writeScan(Access a,String station,Authority permission,Load cargo,UUID parcel,String barcode,UUID key,boolean recovery){
         String canonical=cargo.domain()+"SCAN|"+cargo.id()+"|"+parcel;
         var replay=saved(a,station,key,"SCAN",canonical);if(replay.isPresent())return readScan(a,station,replay.get().target());
+        if(recovery)throw fail(RESOURCE_NOT_FOUND);
         if(cargo.version()!=0)throw fail(ALREADY_ACCEPTED);
         var existing=jdbc.query("SELECT * FROM dispatch.pilot_intake_scan WHERE actor_id=? AND station_code=? AND parcel_id=?",this::scanRow,a.actorId(),station,parcel);Instant time=now();if(time.isBefore(cargo.createdAt()))throw fail(PARCEL_SET_INCOMPLETE);Scan result;
         if(existing.isEmpty()){

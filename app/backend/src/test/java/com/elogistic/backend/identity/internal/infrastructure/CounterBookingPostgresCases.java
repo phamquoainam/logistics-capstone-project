@@ -369,7 +369,12 @@ final class CounterBookingPostgresCases {
                 stationFlow.revise(token,randomUUID(),selection,versionId,true,false,revisionKey));
         assertThrows(org.springframework.dao.DataAccessException.class, () ->
                 stationFlow.revise(token,randomUUID(),selection,randomUUID(),true,true,revisionKey));
-        assertEquals(1,web.submit("revision",revisionKey,Map.of("checkedInPerson",true,"consent",true)).get("version").asLong());
+        var verifiedSlip = Map.of("checkedInPerson",true,"consent",true);
+        web.missingReceipt("revision",revisionKey,verifiedSlip);
+        var recorded = web.submit("revision",revisionKey,verifiedSlip);
+        assertEquals(1,recorded.get("version").asLong());
+        assertEquals(recorded,web.recover("revision",revisionKey,verifiedSlip));
+        web.missingReceipt("revision",randomUUID(),verifiedSlip);
         assertEquals(1,stationFlow.revise(token,randomUUID(),selection,versionId,true,true,revisionKey));
         assertThrows(org.springframework.dao.DataAccessException.class, () ->
                 stationFlow.revise(token,randomUUID(),selection,versionId,true,true,randomUUID()));
@@ -493,7 +498,14 @@ final class CounterBookingPostgresCases {
         var scanKey = randomUUID();
         assertThrows(IllegalStateException.class,() -> missing.scan(token,randomUUID(),printedCodes.getFirst(),scanKey));
         assertThrows(IllegalStateException.class,() -> receiving.scan(token,randomUUID(),printedCodes.getFirst()+" ",scanKey));
-        var webScan = web.submit("scans",scanKey,Map.of("barcode",printedCodes.getFirst(),"paymentKey",cash.originalKey()));
+        var scanInput = Map.of("barcode",printedCodes.getFirst(),"paymentKey",cash.originalKey());
+        web.missingReceipt("scans",scanKey,scanInput);
+        assertEquals(0,db.queryForObject("SELECT count(*) FROM dispatch.pilot_intake_scan WHERE shipment_id=?",
+                Integer.class,booked.shipment()));
+        var webScan = web.submit("scans",scanKey,scanInput);
+        assertEquals(webScan,web.recover("scans",scanKey,scanInput));
+        web.missingReceipt("scans",randomUUID(),scanInput);
+        web.missingReceipt("scans",scanKey,Map.of("barcode",printedCodes.getLast(),"paymentKey",cash.originalKey()));
         var first = receiving.scan(token,randomUUID(),printedCodes.getFirst(),scanKey);
         assertEquals(first.id().toString(),webScan.get("scan").asString());
         assertEquals(first,receiving.scan(token,randomUUID(),printedCodes.getFirst(),scanKey));

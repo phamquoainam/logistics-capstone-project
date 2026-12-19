@@ -32,7 +32,7 @@ final class CounterWebChecks {
     private MockHttpServletResponse postTo(String path, String action, String recovery, UUID key,
                                             Map<String,?> data, int status) {
         var req = post(path+action).secure(true).contentType("application/json")
-                .header("If-Match",action.equals("revision") ? "\"i0\"" : "\"i1\"")
+                .header("If-Match",(action.equals("revision") || "revision".equals(recovery)) ? "\"i0\"" : "\"i1\"")
                 .content(json.writeValueAsBytes(data));
         if (key != null) req.header("Idempotency-Key",key);
         if (recovery != null) req.header("X-Counter-Operation",recovery);
@@ -51,6 +51,10 @@ final class CounterWebChecks {
 
     JsonNode recover(String action, UUID key, Map<String,?> data) {
         return json.readTree(postTo(path,"receipt",action,key,data,200).getContentAsByteArray());
+    }
+
+    void missingReceipt(String action, UUID key, Map<String,?> data) {
+        postTo(path,"receipt",action,key,data,409);
     }
 
     byte[] labels(UUID paymentKey) {

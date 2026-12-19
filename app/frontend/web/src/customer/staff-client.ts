@@ -179,7 +179,6 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       const payload = counterBody(step, requireId);
       const key = requireId(step.key);
       const path = 'ops/sites/' + requireId(site) + '/counter/' + requireId(transaction) + '/';
-      if (recover && (step.action === 'revision' || step.action === 'scans')) throw new CustomerApiError('VALIDATION_FAILED');
       return operationsLock(async operator => {
         if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST') throw new CustomerApiError('AUTHORITY_REQUIRED');
         const current = await currentAccess(operator);

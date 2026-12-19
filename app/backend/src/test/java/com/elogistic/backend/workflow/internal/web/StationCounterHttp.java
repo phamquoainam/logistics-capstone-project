@@ -84,7 +84,7 @@ public final class StationCounterHttp {
         boolean recover = action.equals("receipt");
         if (recover) {
             action = single(request,"X-Counter-Operation");
-            if (!Set.of("quote","booking","payment","acceptance").contains(action)) throw invalid();
+            if (!Set.of("revision","quote","booking","payment","scans","acceptance").contains(action)) throw invalid();
         } else if (request.getHeader("X-Counter-Operation") != null) throw invalid();
         if (version(request) != scope.transaction().version() - (action.equals("revision") ? 1 : 0))
             throw problem(409,"COUNTER_VERSION_CHANGED");
@@ -98,7 +98,7 @@ public final class StationCounterHttp {
                 case "revision" -> {
                     var input = body(request,Set.of("checkedInPerson","consent"),256);
                     if (!confirmed(input.get("checkedInPerson")) || !confirmed(input.get("consent"))) throw invalid();
-                    long result = issuer.revise(token,requestId,selected,desk.stationVersionId(),true,true,key);
+                    long result = issuer.revise(token,requestId,selected,desk.stationVersionId(),true,true,key,recover);
                     yield ResponseEntity.ok().eTag("\"i"+result+"\"").body(Map.of("version",result));
                 }
                 case "quote" -> {
@@ -138,7 +138,7 @@ public final class StationCounterHttp {
                 }
                 case "scans" -> {
                     var input = body(request,Set.of("paymentKey","barcode"),512);
-                    var scan = receiving(input).scan(token,requestId,text(input.get("barcode")),key);
+                    var scan = receiving(input).scan(token,requestId,text(input.get("barcode")),key,recover);
                     yield ResponseEntity.ok(Map.of("scan",scan.id()));
                 }
                 case "acceptance" -> {

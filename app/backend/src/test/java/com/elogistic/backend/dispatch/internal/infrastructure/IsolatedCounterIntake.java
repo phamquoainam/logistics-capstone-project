@@ -44,11 +44,11 @@ public final class IsolatedCounterIntake {
     }
 
     public StationIntake.Scan scan(Context ctx, CounterStationIntake.Access admission, Booking booking,
-                                   String code, String barcode, UUID key) {
+                                   String code, String barcode, UUID key, boolean recovery) {
         var actor = intake.stationAccess(ctx,booking.scope().counter().station().id());
         var parcel = orders.resolve(admission,booking,barcode);
         if (!booking.parcels().contains(parcel)) throw denied();
-        return intake.scanResolved(actor,load(booking,code),parcel.parcelId(),barcode,key);
+        return intake.scanResolved(actor,load(booking,code),parcel.parcelId(),barcode,key,recovery);
     }
 
     /** Read only, including a missing key. Do not enter the acceptance writer on a lost response. */
