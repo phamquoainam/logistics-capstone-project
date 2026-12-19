@@ -4,7 +4,7 @@ import InternalShell, { SourceState } from '../internal/InternalShell';
 import { adminSession, AdminSessionError } from './session';
 import { identityProblem, identityUuid } from './identity-data';
 import { canonicalTime } from './security-events-data';
-import { administrationLabels, administrationTypes, deliveryLabels, parseIamAdministration, parseIamDelivery } from './iam-operations-data';
+import { administrationLabels, administrationTypes, deliveryLabels, outcomeLabels, parseIamAdministration, parseIamDelivery } from './iam-operations-data';
 import type { AdministrationPage, AdministrationQuery, AdministrationType, DeliveryResult } from './iam-operations-data';
 
 const localTime = (value: string) => { const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19); };
@@ -43,7 +43,25 @@ export default function IamOperations({ subject, logout, logoutBusy }: { subject
         <button className="ap-secondary" disabled={loading} onClick={() => { setDelivery(undefined); setPage(undefined); setAttempt(value => value + 1); }}>Làm mới kết quả IAM</button>
         {loading && <p role="status">Đang đọc nguồn IAM hiện hành…</p>}
         {error && <section className="ap-panel" role="alert"><h2>Chưa đọc được nguồn IAM</h2><p>{identityProblem(error)}</p></section>}
-        {delivery && !error && <section className="ap-panel iw-account"><h2>Trạng thái gửi được ghi nhận</h2><p>Máy chủ quan sát lúc {display(delivery.observedAt)}. Đây là bản ghi gần nhất; không xác nhận email đã tới hộp thư, đã được mở hoặc tài khoản đã kích hoạt.</p>{delivery.invitation ? <dl><dt>Trạng thái</dt><dd>{deliveryLabels[delivery.invitation.status]}</dd><dt>Tạo lúc</dt><dd>{display(delivery.invitation.createdAt)}</dd><dt>Hạn lời mời</dt><dd>{display(delivery.invitation.expiresAt)}</dd><dt>Số lần worker nhận xử lý</dt><dd>{delivery.invitation.attempts}</dd><dt>Mốc thử tiếp theo đã lưu</dt><dd>{display(delivery.invitation.nextAttemptAt)} · Không bảo đảm sẽ gửi tại mốc này</dd><dt>Kết quả gần nhất</dt><dd>{delivery.invitation.lastOutcome ?? 'Chưa có kết quả'}</dd><dt>Kết thúc xử lý</dt><dd>{delivery.invitation.finishedAt ? display(delivery.invitation.finishedAt) : 'Chưa có mốc kết thúc'}</dd></dl> : <p>Không có bản ghi lời mời IAM thường trong phạm vi. Kết quả này không chứng minh tài khoản chưa từng nhận lời mời.</p>}<p>Trạng thái có thể thay đổi sau khi đọc. Không suy sức khỏe worker hoặc toàn bộ hệ thống từ bản ghi này.</p></section>}
+        {delivery && !error && <section className="ap-panel iw-account">
+          <h2>Trạng thái gửi được ghi nhận</h2>
+          <p>Dữ liệu lúc {display(delivery.observedAt)}. Bản ghi gần nhất không xác nhận email đã tới hộp thư, đã được mở hoặc tài khoản đã kích hoạt.</p>
+          {delivery.invitation ? <>
+            <dl>
+              <dt>Trạng thái</dt><dd>{deliveryLabels[delivery.invitation.status]}</dd>
+              <dt>Tạo lúc</dt><dd>{display(delivery.invitation.createdAt)}</dd>
+              <dt>Hạn lời mời</dt><dd>{display(delivery.invitation.expiresAt)}</dd>
+              <dt>Số lượt nhận xử lý</dt><dd>{delivery.invitation.attempts}</dd>
+              {delivery.invitation.status === 'PENDING' && <>
+                <dt>Mốc thử tiếp theo đã lưu</dt><dd>{display(delivery.invitation.nextAttemptAt)} · Thời điểm gửi thực tế có thể thay đổi</dd>
+              </>}
+              <dt>Kết quả gần nhất</dt><dd>{delivery.invitation.lastOutcome ? outcomeLabels[delivery.invitation.lastOutcome] : 'Chưa có kết quả'}</dd>
+              {delivery.invitation.finishedAt && <><dt>Kết thúc xử lý</dt><dd>{display(delivery.invitation.finishedAt)}</dd></>}
+            </dl>
+            {delivery.invitation.status === 'FAILED' && <p>Lượt gửi đã dừng. Kiểm tra tài khoản trong <Link to="/admin/security/staff">danh bạ IAM</Link> trước khi cấp lại lời mời.</p>}
+          </> : <p>Không có bản ghi lời mời IAM thường trong phạm vi. Kết quả này không chứng minh tài khoản chưa từng nhận lời mời.</p>}
+          <p>Trạng thái có thể thay đổi sau khi đọc. Kết quả chỉ áp dụng cho lời mời này.</p>
+        </section>}
         {page && !error && <section className="ap-panel"><h2>Lịch sử thao tác của tôi trên tài khoản</h2><p>Chỉ cấp tài khoản, gửi lại lời mời, khóa và mở lại do chính bạn thực hiện. Không có thao tác của người khác hoặc lý do audit gốc.</p>{page.items.length ? <div className="ap-table-scroll"><table><thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Mã sự kiện</th></tr></thead><tbody>{page.items.map(row => <tr key={row.id}><td>{display(row.occurredAt)}</td><td>{administrationLabels[row.type]}</td><td><code>{row.id}</code></td></tr>)}</tbody></table></div> : <p>Không có thao tác của bạn trong khoảng đã chọn. Người khác vẫn có thể đã thực hiện thao tác trên tài khoản này.</p>}<div className="ap-pagination"><button className="ap-secondary" disabled={index === 0 || loading} onClick={() => { setPage(undefined); setIndex(value => value - 1); }}>Trang thao tác trước</button><span>Trang {index + 1}</span><button className="ap-secondary" disabled={!page.nextCursor || loading} onClick={() => { setPage(undefined); setCursors(previous => [...previous.slice(0, index + 1), page.nextCursor!]); setIndex(value => value + 1); }}>Trang thao tác sau</button></div></section>}
         <p>Quan sát trạng thái không xác nhận một yêu cầu ghi chưa rõ kết quả đã thành công. Không gửi lại thao tác với mã mới chỉ dựa trên màn hình này.</p>
       </>}

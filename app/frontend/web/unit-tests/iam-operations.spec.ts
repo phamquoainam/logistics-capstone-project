@@ -12,6 +12,11 @@ test('persisted delivery is closed, bound to the target and preserves nullable s
   for (const value of [{ ...result, accountId: eventId }, { ...result, healthy: true }, { ...result, invitation: { ...state, token: 'private' } }, { ...result, invitation: { ...state, status: 'DELIVERED' } }]) expect(() => parseIamDelivery(value, target)).toThrow('RESPONSE_INVALID');
 });
 test('delivery validates microsecond time invariants and state outcomes without inferring eligibility', () => {
+  for (const lastOutcome of ['PERMANENT_FAILURE', 'ATTEMPTS_EXHAUSTED']) {
+    const invitation = { ...state, status: 'FAILED', lastOutcome };
+    expect(parseIamDelivery({ ...result, invitation }, target).invitation?.lastOutcome).toBe(lastOutcome);
+    expect(() => parseIamDelivery({ ...result, invitation: { ...invitation, lastOutcome: [lastOutcome] } }, target)).toThrow('RESPONSE_INVALID');
+  }
   for (const change of [{ expiresAt: '2026-11-27T00:00:00.123457Z' }, { attempts: 0 }, { lastOutcome: 'TRANSIENT_FAILURE' }, { finishedAt: null }, { finishedAt: '2026-11-26T00:00:03Z' }, { nextAttemptAt: '2026-11-25T00:00:00Z' }]) expect(() => parseIamDelivery({ ...result, invitation: { ...state, ...change } }, target)).toThrow('RESPONSE_INVALID');
   expect(parseIamDelivery({ ...result, invitation: { ...state, status: 'PENDING', attempts: 0, lastOutcome: null, finishedAt: null } }, target).invitation?.status).toBe('PENDING');
 });

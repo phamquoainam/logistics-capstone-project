@@ -4,8 +4,15 @@ import { utc } from './security-events-data';
 export const administrationTypes = ['IDENTITY_ACCOUNT_PROVISIONED', 'IDENTITY_INVITATION_RESENT', 'IDENTITY_ACCOUNT_DISABLED', 'IDENTITY_ACCOUNT_REACTIVATED'] as const;
 export type AdministrationType = typeof administrationTypes[number];
 export const administrationLabels: Record<AdministrationType, string> = { IDENTITY_ACCOUNT_PROVISIONED: 'Cấp tài khoản', IDENTITY_INVITATION_RESENT: 'Gửi lại lời mời', IDENTITY_ACCOUNT_DISABLED: 'Khóa tài khoản', IDENTITY_ACCOUNT_REACTIVATED: 'Mở lại tài khoản' };
-export const deliveryLabels: Record<string, string> = { PENDING: 'Đang chờ gửi', LEASED: 'Worker đang giữ lượt gửi', SENT: 'Nhà cung cấp đã nhận yêu cầu gửi', FAILED: 'Đã kết thúc gửi với lỗi', EXPIRED: 'Không còn đủ điều kiện gửi' };
-export type InvitationDelivery = { createdAt: string; expiresAt: string; status: string; attempts: number; nextAttemptAt: string; lastOutcome: string | null; finishedAt: string | null };
+export const deliveryLabels: Record<string, string> = { PENDING: 'Đang chờ gửi', LEASED: 'Đang xử lý lượt gửi', SENT: 'Nhà cung cấp đã nhận yêu cầu gửi', FAILED: 'Đã kết thúc gửi với lỗi', EXPIRED: 'Không còn đủ điều kiện gửi' };
+export const outcomeLabels = {
+  TRANSIENT_FAILURE: 'Lỗi tạm thời',
+  PERMANENT_FAILURE: 'Lỗi gửi vĩnh viễn',
+  ATTEMPTS_EXHAUSTED: 'Đã hết số lần thử',
+  NOT_ELIGIBLE: 'Lời mời không còn đủ điều kiện gửi',
+  SENT: 'Yêu cầu gửi đã được tiếp nhận',
+};
+export type InvitationDelivery = { createdAt: string; expiresAt: string; status: string; attempts: number; nextAttemptAt: string; lastOutcome: keyof typeof outcomeLabels | null; finishedAt: string | null };
 export type DeliveryResult = { accountId: string; observedAt: string; coverage: 'LATEST_ORDINARY_IAM_INVITATION'; invitation: InvitationDelivery | null };
 export type AdministrationQuery = { from: string; to: string; type?: AdministrationType };
 export type AdministrationPage = { accountId: string; scope: 'CURRENT_ACTOR_TARGET_ACCOUNT'; items: { id: string; type: AdministrationType; occurredAt: string }[]; nextCursor: string | null };
@@ -20,7 +27,7 @@ export function parseIamDelivery(value: unknown, target: string): DeliveryResult
   if (!utc(row.createdAt) || !utc(row.expiresAt) || !utc(row.nextAttemptAt) || row.finishedAt !== null && !utc(row.finishedAt) || typeof row.status !== 'string' || !Object.hasOwn(deliveryLabels, row.status) || !Number.isSafeInteger(row.attempts) || Number(row.attempts) < 0 || Number(row.attempts) > 10) return fail();
   if (micro(row.expiresAt) - micro(row.createdAt) !== 86400000000n || micro(row.createdAt) > micro(result.observedAt) || micro(row.nextAttemptAt) < micro(row.createdAt) || micro(row.nextAttemptAt) > micro(row.expiresAt) || row.finishedAt !== null && (micro(row.finishedAt as string) < micro(row.createdAt) || micro(row.finishedAt as string) > micro(result.observedAt))) return fail();
   const active = ['PENDING', 'LEASED'].includes(row.status);
-  const validOutcome = active ? row.lastOutcome === null || row.lastOutcome === 'TRANSIENT_FAILURE' : row.status === 'SENT' ? row.lastOutcome === 'SENT' : row.status === 'FAILED' ? ['PERMANENT_FAILURE', 'ATTEMPTS_EXHAUSTED'].includes(String(row.lastOutcome)) : row.lastOutcome === 'NOT_ELIGIBLE';
+  const validOutcome = active ? row.lastOutcome === null || row.lastOutcome === 'TRANSIENT_FAILURE' : row.status === 'SENT' ? row.lastOutcome === 'SENT' : row.status === 'FAILED' ? row.lastOutcome === 'PERMANENT_FAILURE' || row.lastOutcome === 'ATTEMPTS_EXHAUSTED' : row.lastOutcome === 'NOT_ELIGIBLE';
   if (active !== (row.finishedAt === null) || !validOutcome || ['LEASED', 'SENT', 'FAILED'].includes(row.status) && Number(row.attempts) < 1) return fail();
   return result as DeliveryResult;
 }
