@@ -1,0 +1,83 @@
+import { CustomerApiError } from './client';
+import { financeUuid } from './finance-charges-data';
+
+const payments = ['NOT_REQUIRED', 'APPROVED', 'AWAITING_RESULT', 'FAILED', 'PAID'] as const;
+type Payment = typeof payments[number];
+export type StatementSummary = Readonly<{
+  organization: string; settlement: string; businessDate: string;
+  grossVnd: string; deductionsVnd: string; netVnd: string; payment: Payment;
+}>;
+type Item = Readonly<{ reference: string; amountVnd: string }>;
+export type StatementDetail = Readonly<{
+  summary: StatementSummary; shipments: readonly Item[]; deductions: readonly Item[];
+}>;
+
+function malformed(): never { throw new CustomerApiError('RESPONSE_INVALID'); }
+function fields(value: unknown, keys: string[]): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+}
+function vnd(value: unknown): value is string {
+  return typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n;
+}
+function day(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.startsWith('0000')) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
+function summary(value: unknown, organization: string): StatementSummary {
+  if (!fields(value, ['organization', 'settlement', 'businessDate', 'grossVnd', 'deductionsVnd', 'netVnd', 'payment'])
+      || !financeUuid(organization) || value.organization !== organization || !financeUuid(value.settlement)
+      || !day(value.businessDate) || !vnd(value.grossVnd) || value.grossVnd === '0'
+      || !vnd(value.deductionsVnd) || !vnd(value.netVnd)
+      || BigInt(value.grossVnd) - BigInt(value.deductionsVnd) !== BigInt(value.netVnd)
+      || !payments.includes(value.payment as Payment)
+      || (value.payment === 'NOT_REQUIRED') !== (value.netVnd === '0')) malformed();
+  return value as StatementSummary;
+}
+
+function items(value: unknown, expectedVnd: string): readonly Item[] {
+  if (!Array.isArray(value)) malformed();
+  const seen = new Set<string>();
+  let total = 0n;
+  for (const item of value) {
+    if (!fields(item, ['reference', 'amountVnd']) || !financeUuid(item.reference)
+        || seen.has(item.reference) || !vnd(item.amountVnd) || item.amountVnd === '0') malformed();
+    seen.add(item.reference);
+    total += BigInt(item.amountVnd);
+  }
+  if (total !== BigInt(expectedVnd)) malformed();
+  return value;
+}
+
+export function statementList(value: unknown, organization: string, businessDate: string): readonly StatementSummary[] {
+  if (!financeUuid(organization) || !day(businessDate) || !Array.isArray(value) || value.length > 1) malformed();
+  if (!value.length) return [];
+  const row = summary(value[0], organization);
+  if (row.businessDate !== businessDate) malformed();
+  return [row];
+}
+
+export function statementDetail(value: unknown, organization: string, settlement: string): StatementDetail {
+  if (!fields(value, ['summary', 'shipments', 'deductions'])) malformed();
+  const header = summary(value.summary, organization);
+  if (header.settlement !== settlement) malformed();
+  return { summary: header, shipments: items(value.shipments, header.grossVnd),
+    deductions: items(value.deductions, header.deductionsVnd) };
+}
+
+export async function statementOnDate(
+  read: (selector: { businessDate: string } | { settlementId: string }) => Promise<unknown>,
+  organization: string, businessDate: string,
+): Promise<StatementDetail | null> {
+  if (!day(businessDate) || !financeUuid(organization)) throw new CustomerApiError('VALIDATION_FAILED');
+  const [row] = statementList(await read({ businessDate }), organization, businessDate);
+  if (!row) return null;
+  const detail = statementDetail(await read({ settlementId: row.settlement }), organization, row.settlement);
+  const current = detail.summary;
+  // Payment can advance between the two reads. The closed period and its amounts cannot.
+  if (current.businessDate !== businessDate || current.grossVnd !== row.grossVnd
+      || current.deductionsVnd !== row.deductionsVnd || current.netVnd !== row.netVnd) malformed();
+  return detail;
+}
