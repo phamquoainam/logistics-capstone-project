@@ -4,12 +4,12 @@ import './shipment-entry.css';
 import type { DraftContact, DraftParcel, ShippingDraftInput } from './client';
 import { centimetresToMillimetres, emptyParcel, parcelTotals } from './shipping-entry';
 
-export function BusinessEntryMode({ base, mode, canImport, blocked, confirmLeave }: { base: string; mode: 'manual' | 'import'; canImport: boolean; blocked: boolean; confirmLeave: () => boolean }) {
+export function BusinessEntryMode({ base, mode, importScope, canImport, blocked, confirmLeave }: { base: string; mode: 'manual' | 'import'; importScope?: { organizationId: string; importFacilityId: string }; canImport: boolean; blocked: boolean; confirmLeave: () => boolean }) {
   return <nav className="se-entry-mode" aria-label="Cách tạo vận đơn">{([
     ['manual', '/create', 'Tạo thủ công', 'note'], ['import', '/imports', 'Nhập CSV/Excel', 'box'],
   ] as const).map(([value, path, label, icon]) => {
     const active = value === mode, disabled = !active && (blocked || value === 'import' && !canImport);
-    return disabled ? <span key={value} aria-disabled="true"><EntryIcon name={icon} />{label}</span> : <Link key={value} to={base + path} aria-current={active ? 'page' : undefined} onClick={event => { if (active || !confirmLeave()) event.preventDefault(); }}><EntryIcon name={icon} />{label}</Link>;
+    return disabled ? <span key={value} aria-disabled="true"><EntryIcon name={icon} />{label}</span> : <Link key={value} to={base + path} state={value === 'import' ? importScope : undefined} aria-current={active ? 'page' : undefined} onClick={event => { if (active || !confirmLeave()) event.preventDefault(); }}><EntryIcon name={icon} />{label}</Link>;
   })}</nav>;
 }
 
