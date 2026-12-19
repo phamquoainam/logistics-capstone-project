@@ -50,7 +50,13 @@ từng nhóm. Nếu có CREATE từ trước hoặc còn quyền sau khi thu l�
 | `identity_staff_writer` | identity | `prepare_workforce_site_change` |
 | `dispatch_network_writer` | dispatch | `grant_workforce_site`, `guard_operational_site_assignment` |
 
-Giữ 31 mã của V90 và chỉ thêm hai mã COD nêu trên. Kiểm tra mục đích
+Giữ nguyên V90 của #217. Trong V91 chưa phát hành, giữ 31 mã gốc,
+ghép `PICKUP_TEAM_READ` của [#225](https://github.com/phamquoainam/logistics-capstone-project/pull/225#issuecomment-7859270720)
+với hai mã COD nêu trên. Cả hai danh mục phải có đúng 34 mã riêng biệt.
+Quyền đọc đội chỉ dùng trong TEST, không tự cấp grant. Với bản V90 Team
+thử nghiệm trước đây, kiểm giữ đủ 32 mã và chỉ bổ sung hai mã COD.
+Nếu V91 đã áp dụng thì giữ checksum và phối hợp migration tiếp theo.
+Kiểm tra mục đích
 COURIER cả lúc cấp và khi đọc lại biên nhận. Phải có intent Workforce, hạn
 hữu hạn và đúng STATION đang hoạt động với SITE_READ và LINEHAUL_RECEIVING.
 Hub có cùng khả năng vẫn bị từ chối. Biên nhận cũ không gia hạn quyền.

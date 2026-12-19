@@ -19,8 +19,8 @@ BEGIN
         SELECT array_agg(m[1] ORDER BY m[1]) INTO codes FROM pg_constraint c
         CROSS JOIN LATERAL regexp_matches(pg_get_constraintdef(c.oid),'''([A-Z_]+)''','g') m
         WHERE c.conrelid=target.tab AND c.conname=target.constraint_name AND c.contype='c' AND c.convalidated;
-        IF cardinality(codes) IS DISTINCT FROM 33 OR (SELECT count(DISTINCT v) FROM unnest(codes) v)<>33
-            OR NOT codes @> ARRAY['COD_COLLECTION_READ','COD_COLLECTION_CONFIRM']
+        IF cardinality(codes) IS DISTINCT FROM 34 OR (SELECT count(DISTINCT v) FROM unnest(codes) v)<>34
+            OR NOT codes @> ARRAY['PICKUP_TEAM_READ','COD_COLLECTION_READ','COD_COLLECTION_CONFIRM']
             OR (expected IS NOT NULL AND codes IS DISTINCT FROM expected)
         THEN RAISE EXCEPTION 'unexpected Workforce permission catalog on %',target.tab; END IF;
         expected:=codes;
