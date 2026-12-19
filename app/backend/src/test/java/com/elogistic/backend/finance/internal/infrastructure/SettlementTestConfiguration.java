@@ -11,7 +11,7 @@ import org.springframework.core.env.Environment;
 /** Explicit TEST composition only. No admission, HTTP endpoint, activation or automatic posting. */
 @TestConfiguration(proxyBeanMethods = false)
 public class SettlementTestConfiguration {
-    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final JdbcSettlementApproval.Charges charges;
 
     public SettlementTestConfiguration(Environment env, List<JdbcSettlementApproval.Charges> candidates) {
@@ -19,7 +19,7 @@ public class SettlementTestConfiguration {
         charges = candidates.getFirst();
     }
 
-    private static boolean enabled(Environment env) {
+    static boolean enabled(Environment env) {
         var profiles = Set.of(env.getActiveProfiles());
         return profiles.containsAll(Set.of("customer", "identity", "postgres"))
                 && profiles.stream().noneMatch(p -> Set.of("production","prod","demo","migration")

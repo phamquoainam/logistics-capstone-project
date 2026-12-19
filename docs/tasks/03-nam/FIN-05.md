@@ -357,6 +357,16 @@ Bộ ghép dùng chung nguồn V98.5 cho tra cứu lệnh, lịch sử và sao k
 Không đăng ký HTTP, cấp quyền hay tự gọi `post`. Vẫn cần phiên Finance
 độc lập và quyền Merchant do Identity kiểm tra trong từng giao dịch.
 
+Với ca E một vận đơn có cước phải trừ, đăng ký tường minh
+[`ReviewedFreightCharges`](../../../app/backend/src/test/java/com/elogistic/backend/finance/internal/infrastructure/ReviewedFreightCharges.java)
+cùng `SettlementTestConfiguration` và đúng một nguồn Finance `Balances` giữ khóa
+trên cùng giao dịch. Không truyền thêm danh sách khoản trừ. Dùng chung nguồn
+khi duyệt cước và đọc lại biên nhận đã commit theo đúng vận đơn, kỳ và Quote.
+Đối chiếu lại số dư tới commit khi lập, duyệt, yêu cầu chi và ghi kết quả mô phỏng.
+Thiếu chứng từ hoặc nguồn chưa chứng minh đủ lịch sử thì chặn. Phần ghép này
+chỉ thuộc TEST cô lập, không tự công nhận `UNPAID` là số dư hiện tại.
+Kiểm thử H2 dùng đầu vào tổng hợp, chưa có chứng từ thật của lô E.
+
 Các ca H2 kiểm logic khôi phục, rollback, từ chối và chống chi trùng.
 Kiểm tra migration/ACL trên PG18 cần bản ghép FIN-03/04 và các nguồn tương ứng.
 Còn kiểm trên kỳ có giao dịch thật trong TEST với các phiên Finance độc lập,

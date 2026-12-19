@@ -937,6 +937,8 @@ REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
     'simulatedPostingRequiresTheOriginalIntentAndRecoversOnceAfterResponseLoss',
     'isolatedHostRequiresUniqueFreightCoverageAndExplicitTestActivation',
     'isolatedHostUsesStoredDigestOneFreightDeductionAndOneCommittedPayoutAcrossSessions',
+    'singleShipmentHostUsesCommittedFreightApprovalAndRechecksTheSameBalanceThroughPosting',
+    'reviewedFreightRequiresExactCurrentCoverageEvenAfterApproval',
     'disabledOrRevokedPostingRollsBackAndDeclineCannotBecomePaid',
     'settlementReceiptRequiresOriginalActorDigestAndCurrentReadAfterResponseLoss',
     'settlementReceiptKeepsOriginalIntentPendingUntilIndependentResultIsVerified',

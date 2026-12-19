@@ -1,0 +1,106 @@
+package com.elogistic.backend.finance.internal.infrastructure;
+
+import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action;
+import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding;
+import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Allocation;
+import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Deduction;
+import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Deductions;
+import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Period;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcFreightDeductionApproval.Balances;
+import com.elogistic.backend.finance.internal.infrastructure.JdbcFreightDeductionApproval.Review;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/**
+ * Isolated E composition for a single matched shipment with approved outstanding freight.
+ * The caller holds the organization lock. Only the Finance owner can attest complete history.
+ * The normal settlement journal still checks membership, allocation and current controls.
+ */
+@TestConfiguration(proxyBeanMethods = false)
+public final class ReviewedFreightCharges implements JdbcSettlementApproval.Charges {
+    private final DataSource source;
+    private final Balances balances;
+    private final JdbcTemplate jdbc;
+
+    public ReviewedFreightCharges(DataSource source, Environment env, List<Balances> candidates) {
+        if (!SettlementTestConfiguration.enabled(env) || candidates.size()!=1) throw unavailable();
+        this.source=Objects.requireNonNull(source);
+        balances=Objects.requireNonNull(candidates.getFirst());
+        jdbc=new JdbcTemplate(source);
+        jdbc.setQueryTimeout(5);
+    }
+
+    @Bean JdbcFreightDeductionApproval freightApproval(JdbcSimulatedPayoutReceipts receipts) {
+        return new JdbcFreightDeductionApproval(source,"TEST",receipts,balances);
+    }
+
+    @Override public Deductions current(Object resource, Period period, UUID reservedBy) {
+        if (!(resource instanceof ConnectionHolder holder) || TransactionSynchronizationManager.getResource(source)!=holder
+                || period==null || period.matched().size()!=1) throw unavailable();
+        var connection=holder.getConnection();
+        var thread=Thread.currentThread();
+        Runnable bound=() -> JdbcSettlementPeriod.requireBound(source,holder,connection,thread);
+        bound.run();
+        var org=period.organization();
+        var shipment=period.matched().iterator().next().shipment();
+        var approval=jdbc.query("""
+                SELECT a.receipt_id,a.obligation_id,a.source_receipt_ref,a.revision,a.reason_code,
+                       a.charge_vnd,a.paid_vnd,a.deducted_vnd,a.amount_vnd,d.settlement_id,
+                       a.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid) AS committed
+                  FROM finance.freight_transaction a
+                  LEFT JOIN finance.cod_settlement_deduction d ON d.evidence_id=a.receipt_id
+                 WHERE a.organization_id=? AND a.shipment_id=? AND a.policy='DEC-19'
+                   AND NOT EXISTS (SELECT FROM finance.freight_transaction later
+                                    WHERE later.obligation_id=a.obligation_id AND later.revision>a.revision)
+                 LIMIT 2
+                """,rs -> {
+            if (!rs.next() || !rs.getBoolean("committed")
+                    || !Objects.equals(reservedBy,rs.getObject("settlement_id",UUID.class))) throw unavailable();
+            var review=new Review(rs.getObject("source_receipt_ref",UUID.class),rs.getLong("revision"));
+            var result=new Approved(review,rs.getObject("obligation_id",UUID.class),rs.getObject("receipt_id",UUID.class),
+                    rs.getObject("amount_vnd",Long.class),rs.getObject("charge_vnd",Long.class),
+                    rs.getObject("paid_vnd",Long.class),rs.getObject("deducted_vnd",Long.class),rs.getString("reason_code"));
+            if (rs.next()) throw unavailable();
+            return result;
+        },org,shipment);
+        var document=new Binding(org,shipment,approval.charge(),Action.PREVIEW,null);
+        var original=JdbcFreightDeductionReview.readOriginal(jdbc,document);
+        var balance=balances.locked(holder,document,approval.review());
+        bound.run();
+        if (balance==null || !org.equals(balance.organization()) || !shipment.equals(balance.shipment())
+                || !approval.charge().equals(balance.obligation()) || !original.quote().equals(balance.quote())
+                || original.bookedVnd()!=balance.chargeVnd() || !approval.review().equals(balance.review())
+                || !period.id().equals(balance.period()) || !period.businessDate().equals(balance.businessDate())
+                || !SettlementTestConfiguration.ZONE.equals(balance.zone()) || !balance.reason().equals(approval.reason())
+                || !Objects.equals(approval.chargeVnd(),balance.chargeVnd()) || !Objects.equals(approval.paidVnd(),balance.paidVnd())
+                || !Objects.equals(approval.deductedVnd(),balance.deductedVnd()) || !Objects.equals(approval.amountVnd(),balance.requestedVnd()))
+            throw unavailable();
+        var line=new Deduction(org,balance.obligation(),approval.receipt(),balance.review().revision(),
+                balance.requestedVnd(),balance.chargeVnd(),balance.paidVnd(),balance.deductedVnd(),
+                balance.control(),Allocation.UNALLOCATED);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void beforeCommit(boolean readOnly) {
+                bound.run();
+                if (!balance.equals(balances.locked(holder,document,approval.review()))) throw unavailable();
+                bound.run();
+            }
+        });
+        return new Deductions(org,period.id(),List.of(line));
+    }
+
+    private record Approved(Review review, UUID charge, UUID receipt, Long amountVnd, Long chargeVnd,
+                            Long paidVnd, Long deductedVnd, String reason) {
+        @Override public String toString() { return "ApprovedFreight[redacted]"; }
+    }
+
+    private static IllegalStateException unavailable() { return new IllegalStateException("FREIGHT_SOURCE_UNAVAILABLE"); }
+}
