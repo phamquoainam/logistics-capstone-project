@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import InternalShell from '../internal/InternalShell';
 import { CustomerApiError } from './client';
 import { reconciliationSession } from './staff-client';
+import { settlementFreight } from './settlement-history';
 import type { SettlementCommand, SettlementReceipt, Settlement, SettlementPreview } from './settlement-history';
 import { outcomes, type ReconciliationPreview, type HistoryCursor, type HistoryPage, type HistoryView, type Period } from './reconciliation-data';
 import './finance-charges.css';
@@ -35,10 +36,26 @@ const stages = {
 function SettlementTotals({ data }: { data: Settlement | SettlementPreview }) {
   const shipments = 'shipments' in data ? data.shipments.length : data.shipmentCount;
   const deductions = 'deductions' in data ? data.deductions.length : data.deductionCount;
-  return <dl className="rc-money">
-    <div><dt>COD đủ điều kiện · {amount.format(shipments)} vận đơn</dt><dd>{vnd(data.grossVnd)}</dd></div>
-    <div><dt>Khấu trừ đã duyệt · {amount.format(deductions)} khoản</dt><dd>{vnd(data.deductionsVnd)}</dd></div>
-  </dl>;
+  const freight = settlementFreight(data);
+  return <>
+    <dl className="rc-money">
+      <div><dt>COD đủ điều kiện · {amount.format(shipments)} vận đơn</dt><dd>{vnd(data.grossVnd)}</dd></div>
+      <div><dt>Khấu trừ đã duyệt · {amount.format(deductions)} khoản</dt><dd>{vnd(data.deductionsVnd)}</dd></div>
+    </dl>
+    {deductions > 0 && <section className="rc-freight" aria-label="Cước trong kỳ quyết toán">
+      <h3>Cước trong kỳ quyết toán</h3>
+      <dl>
+        <div><dt>Dư nợ cước</dt><dd>{vnd(freight.outstanding)}</dd></div>
+        <div><dt>Đang giữ chỗ</dt><dd>{vnd(freight.reserved)}</dd></div>
+        <div><dt>Đã khấu trừ</dt><dd>{vnd(freight.deducted)}</dd></div>
+        <div><dt>Còn có thể phân bổ</dt><dd>{vnd(freight.available)}</dd></div>
+      </dl>
+      <p>{freight.reserved !== '0' ? 'Dư nợ gồm cả cước đang giữ chỗ. Khoản này chưa được trừ và không thể phân bổ lại.'
+        : freight.deducted !== '0' ? data.netVnd === '0' ? 'Cước đã được trừ khi duyệt quyết toán có số ròng bằng 0.'
+          : 'Cước đã được trừ sau khi đối chiếu biên nhận chi thành công.'
+        : 'Chỉ tính các khoản cước đã duyệt trong dự tính này. Cước sẽ được giữ chỗ khi lập quyết toán.'}</p>
+    </section>}
+  </>;
 }
 
 function SettlementEstimate({ data, prepare }: { data: SettlementPreview; prepare?: () => void }) {

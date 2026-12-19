@@ -38,6 +38,21 @@ export function settlementPreview(value: unknown, day: string): SettlementPrevie
 export type SettlementCommand = { action: 'PREPARE'; data: SettlementPreview }
   | { action: 'APPROVE' | 'PAYOUT'; data: Settlement };
 
+// Presentation only. The validated Finance view supplies the exact approved freight
+// for this calculation, never the Merchant's total debt or the amount of a command.
+export function settlementFreight(data: Settlement | SettlementPreview) {
+  const freight = data.deductionsVnd;
+  if (!('events' in data)) {
+    return { outstanding: freight, reserved: '0', deducted: '0', available: freight };
+  }
+  const last = data.events.at(-1);
+  if (!last || (last.stage === 'SUCCEEDED' && !financeUuid(last.resultReceipt))) invalid();
+  const applied = last.stage === 'SUCCEEDED' || (last.stage === 'APPROVED' && data.netVnd === '0');
+  return applied
+    ? { outstanding: '0', reserved: '0', deducted: freight, available: '0' }
+    : { outstanding: freight, reserved: freight, deducted: '0', available: '0' };
+}
+
 export type SettlementReceipt = Readonly<{
   settlementId: string; receiptId: string; netVnd: string; businessDate: string;
   stage: Stage; resultReceipt: string | null;

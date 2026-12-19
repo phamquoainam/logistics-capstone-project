@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { historyBody, historyPage, previewSummary } from '../src/customer/reconciliation-data';
 import { reconciliationSession } from '../src/customer/staff-client';
-import { settlementHistory } from '../src/customer/settlement-history';
+import { settlementFreight, settlementHistory, settlementPreview } from '../src/customer/settlement-history';
 
 const org = '10000000-0000-4000-8000-000000000001';
 const a = '10000000-0000-4000-8000-000000000023', b = 'f0000000-0000-4000-8000-000000000011';
@@ -36,6 +36,20 @@ test('settlement reads validate every allocation and distinguish waiting, failed
     deductions: [{ ...settlement.deductions[0], amountVnd: '36000' }] };
   expect(settlementHistory({ ...zero, events: events.slice(0,2) }, businessDate).netVnd).toBe('0');
   expect(() => settlementHistory(zero, businessDate)).toThrow('RESPONSE_INVALID');
+});
+
+test('freight reservations stay in debt until a verified success or an approved zero net', () => {
+  const { shipments, deductions, settlementId: id, events: chain, ...base } = settlement;
+  const estimate = settlementPreview({ ...base, shipmentCount: shipments.length, deductionCount: deductions.length }, businessDate);
+  expect(settlementFreight(estimate)).toEqual({ outstanding: '6000', reserved: '0', deducted: '0', available: '6000' });
+  const held = { outstanding: '6000', reserved: '6000', deducted: '0', available: '0' };
+  const view = (events: typeof chain) => settlementFreight(settlementHistory({ ...settlement, settlementId: id, events }, businessDate));
+  for (const count of [1, 2, 3]) expect(view(chain.slice(0, count))).toEqual(held);
+  expect(view([...chain.slice(0, 3), { ...chain[3], stage: 'FAILED' }])).toEqual(held);
+  expect(view(chain)).toEqual({ outstanding: '0', reserved: '0', deducted: '6000', available: '0' });
+  const zero = { ...settlement, grossVnd: '6000', netVnd: '0', shipments: [{ shipmentId: a, amountVnd: '6000' }] };
+  expect(settlementFreight(settlementHistory({ ...zero, events: chain.slice(0, 1) }, businessDate))).toEqual(held);
+  expect(settlementFreight(settlementHistory({ ...zero, events: chain.slice(0, 2) }, businessDate))).toEqual(view(chain));
 });
 
 test('settlement rejects stale or private data, invalid totals, duplicated evidence and unsupported events', () => {

@@ -3,6 +3,7 @@ package com.elogistic.backend.finance.internal.infrastructure;
 import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.finance.api.CodSettlementReceipts;
 import com.elogistic.backend.finance.api.CodSettlementReceipts.Original;
+import com.elogistic.backend.finance.api.SettlementFreight;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Assignment;
@@ -421,16 +422,20 @@ public class SettlementPeriodTests {
             var posting = host.getBean(JdbcSimulatedPayoutReceipts.class);
             var merchant = host.getBean(JdbcMerchantStatementReads.class);
             var preview = tx.execute(s -> periods.summarize(proof, org, date));
+            assertEquals(new SettlementFreight(15, 0, 0, 15), SettlementFreight.preview(preview));
             var prepare = new Original(new Operation(org, Action.PREPARE, randomUUID()),
                     period, date, null, 0, preview.sourceDigest());
             var prepared = tx.execute(s -> periods.prepareReviewed(new Proof(prepare.command()), prepare));
             var read = new Operation(org, Action.READ, null);
             var stored = tx.execute(s -> histories.onDate(new Proof(approver, read), org, date)).orElseThrow();
+            var reserved = new SettlementFreight(15, 15, 0, 0);
+            assertEquals(reserved, SettlementFreight.history(stored));
             assertEquals(preview.sourceDigest(), stored.sourceDigest());
             var approve = new Original(new Operation(org, Action.APPROVE, randomUUID()),
                     prepared.reference(), null, prepared.settlement(), 1, stored.sourceDigest());
             var approved = tx.execute(s -> approvals.approvePrepared(new Proof(approver, approve.command()), approve));
             var ready = tx.execute(s -> histories.onDate(new Proof(executor, read), org, date)).orElseThrow();
+            assertEquals(reserved, SettlementFreight.history(ready));
             var request = new JdbcSettlementPayout.Request(org, ready.settlement(), approved.reference(),
                     2, ready.sourceDigest(), randomUUID());
             var signer = new ExecutorProof(executor, request);
@@ -442,9 +447,15 @@ public class SettlementPeriodTests {
                     tx.execute(s -> gateway.recover(signer, request)).status());
             assertEquals(0, db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt", Integer.class));
             var result = tx.execute(s -> posting.post(signer, original, intent.reference()));
+            // A posting without a reconciled result event cannot discharge the reserved freight.
+            assertEquals(reserved, SettlementFreight.history(tx.execute(s ->
+                    histories.onDate(new Proof(executor, read), org, date)).orElseThrow()));
             var paid = tx.execute(s -> gateway.recover(signer, request));
             assertEquals(result.receipt(), paid.resultReceipt());
             assertEquals(paid, tx.execute(s -> gateway.recover(signer, request)));
+            var reloaded = new JdbcSettlementHistory(source, "TEST", zone, posting);
+            assertEquals(new SettlementFreight(0, 0, 15, 0), SettlementFreight.history(tx.execute(s ->
+                    reloaded.onDate(new Proof(approver, read), org, date)).orElseThrow()));
             var statement = tx.execute(s -> merchant.onDate(() -> org, date)).orElseThrow();
             assertEquals(Payment.PAID, statement.payment());
             assertEquals(135, statement.netVnd());
@@ -518,6 +529,9 @@ public class SettlementPeriodTests {
     }
 
     @Test void disabledOrRevokedPostingRollsBackAndDeclineCannotBecomePaid() {
+        ledger = new Ledger(ledger.allocations(), new Deductions(org, period, List.of(
+                new Deduction(org, freight.obligation(), randomUUID(), 1, 15, 15, 0, 0,
+                        Control.CLEAR, Allocation.UNALLOCATED))));
         var request=authorizePayout();
         var signer=new ExecutorProof(executor,request);
         var input=new Original(signer.issued.operation(),request.approval(),null,request.settlement(),2,request.digest());
@@ -543,6 +557,9 @@ public class SettlementPeriodTests {
         assertEquals("FAILED",declined.status().name());
         assertEquals(receipt.receipt(),declined.resultReceipt());
         verifyPostingViews(posting,input,intent.attempt(),"FAILED",Payment.FAILED,receipt.receipt());
+        var reader = new JdbcSettlementHistory(source, "TEST", zone, posting);
+        assertEquals(new SettlementFreight(15, 15, 0, 0), SettlementFreight.history(
+                tx.execute(s -> reader.onDate(proof, org, date)).orElseThrow()));
         assertEquals(declined,tx.execute(s->gateway.request(signer,request)));
         assertEquals(4,journalSize());
     }
@@ -1076,6 +1093,9 @@ public class SettlementPeriodTests {
                 new Deduction(org,randomUUID(),randomUUID(),1,150,150,0,0,Control.CLEAR,Allocation.UNALLOCATED))));
         freightApproval(ledger.deductions().entries().getFirst());
         var request=approvalRequest();
+        var history = new JdbcSettlementHistory(source, "TEST", zone, results);
+        assertEquals(new SettlementFreight(150, 150, 0, 0), SettlementFreight.history(
+                tx.execute(s -> history.onDate(proof, org, date)).orElseThrow()));
         var actor=new Proof(new Operation(org,Action.APPROVE,request.key()));
         assertThrows(IllegalStateException.class,() -> approvals.approve(actor,request));
         assertThrows(IllegalStateException.class,() -> new JdbcSettlementApproval.Request(org,
@@ -1087,6 +1107,8 @@ public class SettlementPeriodTests {
                 new Proof(new Operation(org,Action.APPROVE,randomUUID()))))
             assertThrows(SecurityException.class,() -> tx.execute(s -> approvals.approve(invalid,request)));
         assertEquals(0,tx.execute(s -> approvals.approve(actor,request)).netVnd());
+        assertEquals(new SettlementFreight(0, 0, 150, 0), SettlementFreight.history(
+                tx.execute(s -> history.onDate(proof, org, date)).orElseThrow()));
         assertEquals(Payment.NOT_REQUIRED,tx.execute(s -> statements.onDate(() -> org,date)).orElseThrow().payment());
         assertEquals(2,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
     }
