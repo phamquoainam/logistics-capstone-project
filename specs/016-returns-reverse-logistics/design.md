@@ -51,6 +51,34 @@ Còn phải nghiệm thu bản ghép với phiên hiện hành và thu hồi quy
 kiểm chứng luồng trả người gửi, biên nhận và kiểm soát tồn kho bên dưới.
 
 <a id="t14-approval"></a>
+<a id="t14-customer-request"></a>
+### T14 · Yêu cầu hoàn từ phiên Customer
+
+Trong TEST cô lập, dùng [CustomerReturnWorkflow](../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/CustomerReturnWorkflow.java)
+và [JdbcCustomerReturnRequests](../../app/backend/src/test/java/com/elogistic/backend/orders/internal/infrastructure/JdbcCustomerReturnRequests.java)
+cho Drop-off non-COD sau giao thất bại. Ghép nguồn
+[Dispatch của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/219/commits/4562c2bd0f8fd4662a06410c812f7f75c2037c01)
+bằng `JdbcReturnDropOffEvidence::requireOriginal` trên cùng DataSource TEST.
+Không đăng ký bean, cấp quyền hay mở HTTP. Pickup cần bằng chứng nguồn riêng.
+
+1. Trong yêu cầu Customer hợp lệ, chuyển `CustomerRequestContext.current()` cho
+   `request` hoặc `receipt`. Personal dùng hai phạm vi trống và phải là chủ đơn.
+   Business cần cả Organization và Facility của Booking. Identity khóa tài khoản,
+   phiên và chủ tổ chức. Merchant khóa membership, kiểm cơ sở đang hoạt động và
+   `shipment.actions.manage`. Chỉ sử dụng quyền trong callback hiện hành.
+2. [Command](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CustomerReturnRequests.java)
+   gồm Shipment, tập Parcel đầy đủ của một chỉ định trả trạm V93 và khóa lệnh.
+   Orders đối chiếu biên nhận Booking, bản chuẩn bị và Quote đã tiêu thụ, lấy
+   mã điểm gửi từ Quote. Dispatch xác minh Intake MATCHED đã commit và phiên bản
+   trạm gốc. Giữ cùng giao dịch READ COMMITTED qua các bước kiểm chứng.
+3. Kiểm lại từng kiện chưa giao và ghi nguyên tử `REQUESTED` phiên bản 1 với
+   các dòng kiện. Sau khi commit, dùng `receipt.request()` khi giao xử lý hồ sơ.
+   Khi mất phản hồi, gọi `receipt` với lệnh gốc và phiên hợp lệ. Cùng khóa,
+   cùng nội dung trả chứng từ gốc. Thay đổi tập kiện gây xung đột.
+4. Yêu cầu chỉ ghi nhận ý định. Trước khi duyệt vẫn cần biên nhận trạm,
+   người duyệt độc lập, kiểm tra hạn chế và quyền hiện hành, gồm coverage V38
+   của Business. Không suy ra chuyển custody, hoàn thành trả hàng hay hoàn tiền.
+
 ## T14 · Duyệt yêu cầu sau khi trạm thực nhận
 
 Trong TEST cô lập, ghép V95.14–18 theo thứ tự phiên bản trước

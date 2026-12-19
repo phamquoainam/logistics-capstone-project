@@ -5,6 +5,9 @@ import com.elogistic.backend.dispatch.api.StationHandbackReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
 import com.elogistic.backend.orders.api.RequestedReturns;
+import com.elogistic.backend.orders.api.CustomerReturnRequests;
+import com.elogistic.backend.orders.api.ReturnHandoverReads.DropOff;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcCustomerReturnRequests;
 import com.elogistic.backend.orders.api.ReturnApprovals;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcReturnApprovals;
 import com.elogistic.backend.orders.api.ReturnRoutingReads;
@@ -72,6 +75,85 @@ final class ReturnActionPostgresCases {
         }
     }
 
+    // The issuer and original intake adapter below are scoped test inputs. Booking, V93,
+    // customer writes, rollback, recovery and subsequent selectors run against PostgreSQL.
+    private static CustomerReturnRequests.Receipt customerRequest(Statement sql, DataSource data,
+                                                                    Designation designation) throws SQLException {
+        var shipment=designation.shipmentId();
+        var parcels=designation.items().stream().map(i->i.release().binding().parcelId()).toList();
+        var command=new CustomerReturnRequests.Command(shipment,parcels,UUID.randomUUID());
+        UUID account,org,facility;
+        DropOff origin;
+        String code;
+        try (var facts=sql.executeQuery("""
+                SELECT coalesce(s.owner_id,s.creator_account_id),s.organization_id,s.facility_id,
+                       i.site_id,v.version,i.station_code
+                FROM orders.pilot_shipment s JOIN dispatch.pilot_intake_acceptance i ON i.shipment_id=s.id
+                JOIN dispatch.carrier_site_version v ON v.id=i.site_version_id AND v.site_id=i.site_id
+                WHERE i.inspection='MATCHED' AND i.environment='TEST' AND s.id='%s'
+                """.formatted(shipment))) {
+            assertTrue(facts.next());
+            account=facts.getObject(1,UUID.class);
+            org=facts.getObject(2,UUID.class);
+            facility=facts.getObject(3,UUID.class);
+            origin=new DropOff(new Revision(facts.getObject(4,UUID.class),facts.getLong(5)));
+            code=facts.getString(6);
+            assertFalse(facts.next());
+        }
+        var enabled=new AtomicBoolean(true);
+        var store=new JdbcCustomerReturnRequests(data,"TEST",enabled::get,(resource,id,booked)->{
+            assertSame(TransactionSynchronizationManager.getResource(data),resource);
+            assertEquals(shipment,id);
+            assertEquals(code,booked);
+            return origin;
+        });
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(data));
+        tx.setIsolationLevel(Connection.TRANSACTION_READ_COMMITTED);
+        var session=UUID.randomUUID();
+        var wrong=new CustomerReturnRequests.Requester(UUID.randomUUID(),session,org,org==null?null:UUID.randomUUID());
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.request((r,id)->wrong,command)));
+        if (org!=null && facility==null) {
+            // The legacy selector fixture can exercise SQL only. No facility may be invented.
+            assertThrows(IllegalStateException.class,()->tx.execute(s->store.request((r,id)->
+                    new CustomerReturnRequests.Requester(account,session,org,wrong.facility()),command)));
+            return null;
+        }
+        var who=new CustomerReturnRequests.Requester(account,session,org,facility);
+        CustomerReturnRequests.Access access=(resource,id)->{
+            assertSame(TransactionSynchronizationManager.getResource(data),resource);
+            assertEquals(shipment,id);
+            return who;
+        };
+        assertThrows(IllegalStateException.class,()->store.request(access,command));
+        var partial=new CustomerReturnRequests.Command(shipment,List.of(parcels.getFirst()),command.originalKey());
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.request(access,partial)));
+        var missing=new JdbcCustomerReturnRequests(data,"TEST",enabled::get,(resource,id,booked)->{
+            throw new IllegalStateException("MISSING_ORIGIN");
+        });
+        assertEquals("MISSING_ORIGIN",assertThrows(IllegalStateException.class,
+                ()->tx.execute(s->missing.request(access,command))).getMessage());
+        try {
+            assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+                assertNotNull(store.request(access,command));
+                enabled.set(false);
+            }));
+            assertFalse(enabled.get(),"request must reach the late revocation check");
+        } finally { enabled.set(true); }
+        assertEquals(java.util.Optional.empty(),tx.execute(s->store.receipt(access,command)));
+        var original=tx.execute(s->store.request(access,command));
+        assertNotNull(original);
+        assertEquals(original,tx.execute(s->store.receipt(access,command).orElseThrow()));
+        var reordered=new CustomerReturnRequests.Command(shipment,parcels.reversed(),command.originalKey());
+        assertEquals(original,tx.execute(s->store.request(access,reordered)));
+        assertEquals("RETURN_KEY_CONFLICT",assertThrows(IllegalStateException.class,
+                ()->tx.execute(s->store.request(access,partial))).getMessage());
+        assertThrows(SecurityException.class,()->tx.execute(s->store.receipt((r,id)->{
+            throw new SecurityException("REVOKED");
+        },command)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->store.receipt((r,id)->wrong,command)));
+        return original;
+    }
+
     static void verifySelection(Database db,DataSource data,Designation designation) throws Exception {
         var shipment=designation.shipmentId();
         verifyStorage(db);
@@ -112,7 +194,17 @@ final class ReturnActionPostgresCases {
                     +"JOIN orders.handback_request h ON h.id=b.request_id WHERE b.shipment_id='"+shipment+"')";
             var call="SELECT orders.require_current_return_action('"+actor+"','"+action+"',1,'"+shipment+"',";
             deny(s,call+expected+")");
-            connection.commit();
+            connection.rollback();
+            var customer=customerRequest(s,data,designation);
+            if (customer==null) {
+                assertEquals(1,s.executeUpdate(insert));
+                assertEquals(2,s.executeUpdate(items));
+                connection.commit();
+            } else {
+                call=call.replace(action.toString(),customer.request().id().toString());
+                action=customer.request().id();
+                revision=customer.receiptId();
+            }
             UUID requester;
             try (var row=s.executeQuery("SELECT requester_id FROM orders.shipment_action_revision WHERE revision_id='"+revision+"'")) {
                 assertTrue(row.next());
@@ -139,7 +231,8 @@ final class ReturnActionPostgresCases {
             deny(s,call.replace("'"+actor+"'","(SELECT requester_id FROM orders.shipment_action_revision WHERE "
                     +"revision_id='"+revision+"')")+expected+")");
             connection.rollback();
-            assertEquals("23514",assertThrows(SQLException.class,()->s.execute(items)).getSQLState());
+            var committedItems=items.replaceFirst("'[0-9a-f-]{36}'","'"+revision+"'");
+            assertEquals("23514",assertThrows(SQLException.class,()->s.execute(committedItems)).getSQLState());
             connection.rollback();
             assertEquals("23514",assertThrows(SQLException.class,()->s.execute(
                     "DELETE FROM orders.shipment_action_revision")).getSQLState());
