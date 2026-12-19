@@ -1187,6 +1187,35 @@ kiểm tra số tiền và gửi đề nghị. Chưa nghiệm thu trên APK qua 
 
 ### 7.35. FIN-02 trên APK và lô Business
 
+19/12 · [Lượt 167](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7866787246)
+· TEST `e1823692076b11241f71d148f20053024eb539a6`. APK đã cài có SHA-256
+`3f6e6ebf30d6e4daf3f588a770bb9b9ceb20ed2215923bb002187eae40372618`.
+Trên cùng lô Business hai kiện mới, Edge hoàn tất Booking và Intake, Java
+thực hiện phân công và Release trên PostgreSQL 18. Android đăng nhập, mở
+phân công, đọc Release, chi tiết và số tiền. Sau yêu cầu mở camera, bộ thử
+hết thời gian sau 30,219 giây. Chưa quan sát được hộp thoại hoặc camera.
+Chưa có ảnh xem trước, lệnh tải POD, lệnh thu hay biên nhận COD.
+Đã thu hồi 34/34 quyền, đóng phiên và kiểm nguyên vẹn 43 volume.
+Cần kiểm vùng chạm và chuyển trạng thái trước khi nghiệm thu lại trên APK.
+
+19/12 · [Lượt 165](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7866241178)
+· TEST `09d5fe84a`, APK `b7b93978`. Edge hoàn tất Booking và Intake cho hai kiện
+Business. Java gọi nghiệp vụ phân công và Release trên cùng PostgreSQL 18.
+Android đăng nhập, mở đúng phân công, kiểm tra Release và đến bước mở camera.
+Chưa thấy ảnh xem trước, chưa tải POD và chưa gửi lệnh thu. Đã thu hồi 34/34 quyền.
+Hai bước phân công và Release chưa chứng minh được thao tác trên trình duyệt.
+
+[Bộ thử 166](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7866510657)
+· TEST `e18236920`. Khi hộp thoại xin quyền camera xuất hiện sau 6 giây,
+bộ thử cũ bỏ lỡ và vuốt 15 lần. Bản mới chờ có giới hạn, kiểm lại hộp thoại
+trước khi chọn quyền tối đa một lần. Đạt 28/28 ca camera cô lập, 148/148 Java,
+2.893 tệp biên dịch khớp JAR. Chưa xác định được nguyên nhân duy nhất của lượt 165.
+
+[Lượt 162](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7865597366)
+· TEST `09d5fe84a`, APK `7e24b3c1`. Dừng trước khi cấp quyền Native do ứng dụng
+không phản hồi sau Booking và Intake. [Kiểm riêng 163](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7865736094)
+hiện đủ ba điều khiển đăng nhập sau khi chuẩn bị Metro. Chưa nhập tài khoản ở lần kiểm này.
+
 18/12 · [Chuẩn bị lượt 100](https://github.com/phamquoainam/logistics-capstone-project/pull/220#issuecomment-7837848816)
 · Bản TEST riêng `ff7ef4b3f`, APK debug x86_64 SHA-256
 `e3ce13bdf2fc3104fc226a09369759dd543e061c2109097789e00ffdaac872d9`.
