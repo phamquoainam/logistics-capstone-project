@@ -52,17 +52,36 @@ class SettlementPreviewHttpTests {
             .withProperty("customer.security.origin",origin);
     private boolean revoke;
 
-    private MockMvc servlet() {
-        var admission = new SettlementPreviewHttp.ReadAdmission() {
-            public <T> T read(StaffRequestContext.Request request, CodSettlementAccess.Operation operation,
-                              Function<CodSettlementAccess,T> work) {
+    private SettlementReadBinding readBinding() {
+        return new SettlementReadBinding() {
+            public <T> T readOrganization(StaffRequestContext.Request request, UUID organization,
+                                          Function<CodSettlementAccess,T> work) {
                 assertSame(session, request);
-                assertEquals(new CodSettlementAccess.Operation(org, CodSettlementAccess.Action.READ, null),operation);
+                assertEquals(org, organization);
                 T result = work.apply(access);
                 if (revoke) throw new SecurityException("private actor");
                 return result;
             }
         };
+    }
+
+    @Test void isolatedSettlementReadCannotDowngradeAKeyedCommand() {
+        SettlementPreviewHttp.ReadAdmission binding = readBinding();
+        var read = new Operation(org, Action.READ, null);
+        assertSame(access, binding.read(session, read, a -> a));
+        for (var action : List.of(Action.PREPARE, Action.APPROVE, Action.PAYOUT)) {
+            var write = new Operation(org, action, randomUUID());
+            assertThrows(SecurityException.class, () -> binding.read(session, write, a -> fail()));
+        }
+        assertThrows(SecurityException.class, () -> binding.read(null, read, a -> fail()));
+        assertThrows(SecurityException.class, () -> binding.read(session, null, a -> fail()));
+        assertThrows(SecurityException.class, () -> binding.read(session, read, null));
+        revoke = true;
+        assertThrows(SecurityException.class, () -> binding.read(session, read, a -> a));
+    }
+
+    private MockMvc servlet() {
+        var admission = readBinding();
         return MockMvcBuilders.standaloneSetup(new SettlementPreviewHttp(() -> session, admission, source, env),
                 new SettlementHistoryHttp(() -> session, admission, history, env),
                 new SettlementReceiptHttp(() -> session, admission, receipts, env)).build();

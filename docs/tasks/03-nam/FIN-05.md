@@ -440,10 +440,18 @@ Kiểm tra lại cùng phân công sau khóa đọc tổ chức và trước khi
   Không dùng 204 để kết luận về nghĩa vụ chi. Đầu vào sai trả 400, sai quyền 403,
   bản quyết toán thiếu chuỗi sự kiện hoặc nguồn kết quả không khớp trả 503.
   [Identity bda7c3a4](https://github.com/phamquoainam/logistics-capstone-project/pull/231#issuecomment-7858832246)
-  đã tách cờ history khỏi preview. Khi ghép host TEST, truyền cờ history cuối
-  `ProductionFinanceChargesComposition.create` và nối READ không khóa lệnh
-  qua `IsolatedReconciliationRead.settlement`. Còn kiểm phiên qua HTTPS với
-  controller và dữ liệu PG18 của cùng tổ chức. Không bật target chung.
+  đã tách cờ history khỏi preview. Ở bản Identity TEST `344f1c60`, sáu cờ
+  cuối của `ProductionFinanceChargesComposition.create` lần lượt dành cho
+  preview, history, receipt, prepare, approve và payout. Giữ từng cờ độc lập.
+  Dùng [SettlementReadBinding](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/web/SettlementReadBinding.java)
+  trong host TEST với `SettlementReadBinding read = adapter::settlement;`,
+  trong đó `adapter` là `IsolatedReconciliationRead`. Truyền cùng `read` vào
+  preview, history và receipt. Bộ nối kiểm `READ` không có khóa lệnh trước
+  khi chuyển đúng tổ chức, phiên và callback gốc sang Identity. Khi tra
+  biên nhận, vẫn gửi khóa gốc trong header `Idempotency-Key` để đối chiếu lệnh. Nối riêng
+  `adapter::prepare`, `adapter::approve`, `adapter::payout` vào ba controller
+  ghi tương ứng. Còn kiểm phiên qua HTTPS với dữ liệu PG18 của cùng tổ chức.
+  Không bật target chung.
 
 **Finance Web · Đối soát COD → Dự tính quyết toán kỳ đã chốt hoặc Quyết toán và lịch sử chi.**
 Dùng lại màn hình [FIN-04](https://github.com/phamquoainam/logistics-capstone-project/pull/230)
