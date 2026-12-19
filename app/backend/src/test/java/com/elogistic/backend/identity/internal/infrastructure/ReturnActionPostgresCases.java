@@ -5,6 +5,8 @@ import com.elogistic.backend.dispatch.api.StationHandbackReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
 import com.elogistic.backend.orders.api.RequestedReturns;
+import com.elogistic.backend.orders.api.ReturnRoutingReads;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcReturnRoutingReads;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcRequestedReturns;
 import com.elogistic.backend.workflow.internal.CurrentReturnEvidence;
 import javax.sql.DataSource;
@@ -137,6 +139,22 @@ final class ReturnActionPostgresCases {
         var enabled = new AtomicBoolean(true);
         var orders = new JdbcRequestedReturns(data,"TEST",enabled::get);
         var tx = new TransactionTemplate(new DataSourceTransactionManager(data));
+        var routing = new JdbcReturnRoutingReads(data,"TEST",enabled::get);
+        var selection = new ReturnRoutingReads.Selection(new Revision(action.id(),2),original.shipmentId(),
+                original.items().stream().map(i -> i.release().binding()).toList());
+        var planning = new ReturnRoutingReads.Access() {
+            public void requireCurrent(Object physical,ReturnRoutingReads.Selection reference) {
+                assertSame(TransactionSynchronizationManager.getResource(data),physical);
+                assertEquals(selection,reference);
+            }
+            public void requirePlanning(Object physical,ReturnRoutingReads.Route route,
+                                        java.util.List<ReturnRoutingReads.Handback> handbacks) {
+                fail("REQUESTED cannot authorize a physical operation");
+            }
+        };
+        var absent=assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(status ->
+                routing.withCurrent(planning,selection,view -> fail("decision has not been committed"))));
+        assertEquals("RETURN_ROUTE_UNAVAILABLE",absent.getMessage());
         RequestedReturns.Access access = (physical,selected) -> {
             assertSame(TransactionSynchronizationManager.getResource(data),physical);
             return actor;

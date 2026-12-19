@@ -1,0 +1,82 @@
+package com.elogistic.backend.orders.api;
+
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import com.elogistic.backend.orders.api.ReturnHandoverReads.Decision;
+import com.elogistic.backend.orders.api.ReturnHandoverReads.Origin;
+import com.elogistic.backend.orders.api.StationParcelReads.Binding;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+
+/** T14 reverse planning only. No recipient, requester, account, address, fee or custody mutation. */
+public interface ReturnRoutingReads {
+    /** Authorization is the Orders action ID and its decided revision. A request is never enough. */
+    record Selection(Revision authorization, UUID shipmentId, List<Binding> parcels) {
+        public Selection {
+            if (Objects.requireNonNull(authorization).version() < 2) throw invalid();
+            id(shipmentId);
+            parcels = List.copyOf(parcels);
+            var seen = new HashSet<UUID>();
+            if (parcels.isEmpty()) throw invalid();
+            for (var parcel : parcels) {
+                id(parcel.parcelId());
+                if (!shipmentId.equals(parcel.shipmentId()) || !seen.add(parcel.parcelId())) throw invalid();
+            }
+            parcels = parcels.stream().sorted(Comparator.comparing(Binding::parcelId,
+                    (a,b) -> a.toString().compareTo(b.toString()))).toList();
+        }
+        @Override public String toString() { return "ReturnRoutingSelection[redacted]"; }
+    }
+
+    /** The preparation and quote identify the original Booking. Never infer an origin from a holder. */
+    record Route(Selection selection, Revision preparation, UUID quoteId, Origin origin) {
+        public Route {
+            Objects.requireNonNull(selection);
+            Objects.requireNonNull(preparation);
+            id(quoteId);
+            Objects.requireNonNull(origin);
+        }
+        public static Route from(Decision decision) {
+            var booking = decision.booking();
+            return new Route(new Selection(decision.authorization(),booking.shipmentId(),decision.parcels()),
+                    booking.preparation(),booking.quoteId(),booking.origin());
+        }
+        @Override public String toString() { return "ReturnRoute[redacted]"; }
+    }
+
+    /** For the physical owner's private comparison only. Not part of the public planning result. */
+    record Handback(Binding parcel, Revision designation, UUID receiptId) {
+        public Handback {
+            id(parcel.parcelId());
+            id(parcel.shipmentId());
+            Objects.requireNonNull(designation);
+            id(receiptId);
+        }
+        @Override public String toString() { return "ReturnHandback[redacted]"; }
+    }
+
+    interface Access {
+        /** Owning admission must retain private session, duty and exact scope guards through commit. */
+        void requireCurrent(Object resource, Selection selection);
+        /** Verify each committed receipt against its parcel and designation. Retain guards for
+         * original point, operational eligibility, holder and blocking conditions through commit. */
+        void requirePlanning(Object resource, Route route, List<Handback> handbacks);
+    }
+
+    interface View {
+        Route requireCurrent(Object resource, Selection expected);
+    }
+
+    /** One issued transaction. The view expires at callback exit. A copied route is never authority. */
+    <T> T withCurrent(Access access, Selection selection, Function<View,T> work);
+
+    private static void id(UUID id) {
+        if (id == null || id.equals(new UUID(0,0))) throw invalid();
+    }
+    private static IllegalArgumentException invalid() {
+        return new IllegalArgumentException("RETURN_ROUTE_BINDING_INVALID");
+    }
+}

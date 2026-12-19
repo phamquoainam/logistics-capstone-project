@@ -50,6 +50,35 @@ hết hiệu lực. Chưa đăng ký bean, mở API hay cho phép ghi quyết đ
 Còn phải nghiệm thu bản ghép với phiên hiện hành và thu hồi quyền, sau đó
 kiểm chứng luồng trả người gửi, biên nhận và kiểm soát tồn kho bên dưới.
 
+<a id="t14-routing"></a>
+## T14 · Chỉ định điểm gửi cho lập chuyến sau khi duyệt
+
+[ReturnRoutingReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/ReturnRoutingReads.java)
+phục vụ lập chuyến ngược. Trong TEST ghép tường minh
+[JdbcReturnRoutingReads](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcReturnRoutingReads.java)
+trong giao dịch READ COMMITTED của workflow. V95.15 chỉ tạo được yêu cầu,
+vì vậy không có kết quả dương cho tới khi có bên ghi quyết định thật.
+
+1. Đầu vào là mã hồ sơ và phiên bản **quyết định**, vận đơn và tập kiện
+   chính xác. Kiểm quyền lập chuyến độc lập trước khi đọc. Dùng khóa hồ sơ,
+   kế đến khóa hạn chế và giao thành công theo thứ tự UUID PostgreSQL của
+   kiện đã lưu. Chỉ dùng quyết định APPROVED đã commit, phiên bản 2 của
+   cùng hồ sơ REQUESTED phiên bản 1. Mỗi previous_decision_ref trỏ đúng
+   revision_id của yêu cầu. Hai tập kiện và phiên bản hạn chế phải trùng khớp.
+2. Orders đối chiếu Booking, điểm gửi và chính sách nguồn. Mỗi kiện phải
+   khớp chỉ định HANDBACK V93 và có handback_receipt_ref. Trong
+   Access.requirePlanning, phía vận hành đối chiếu riêng từng bộ
+   (Shipment, Parcel, designation ID/version, receipt ID) với biên nhận
+   đã commit, kiểm trạm, hành trình, người giữ, quyền và điều kiện chặn
+   hiện hành. Thiếu một kiện, khác phiên bản hoặc không xác minh được thì
+   dừng. Không coi sự tồn tại của một UUID là chứng cứ bàn giao.
+3. Dispatch chỉ sử dụng Route qua View.requireCurrent trên cùng luồng
+   và ConnectionHolder. Route gồm selection, preparation, quoteId và
+   origin gốc đã khóa. Không trả danh tính, địa chỉ hoặc dữ liệu thu tiền.
+   View hết hạn khi callback kết thúc. Mỗi bên giữ kiểm tra riêng tới
+   commit. Không tái sử dụng quyền xét duyệt T14_CURRENT để lập chuyến.
+   Việc đọc không thay đổi custody hay xác nhận đã trả cho người gửi.
+
 <a id="t14-orders"></a>
 ## T14 — Kiểm tra bàn giao cho người gửi
 

@@ -3,6 +3,11 @@ package com.elogistic.backend.orders.internal.infrastructure;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads.UnavailableReason;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.ReturnHandoverReads.*;
+import com.elogistic.backend.orders.api.ReturnRoutingReads;
+import com.elogistic.backend.orders.api.ReturnRoutingReads.Handback;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcReturnRoutingReads.Evidence;
+import com.elogistic.backend.orders.api.ReturnRoutingReads.Route;
+import com.elogistic.backend.orders.api.ReturnRoutingReads.Selection;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +24,78 @@ class ReturnHandoverViewTests {
     private final Binding a = new Binding(randomUUID(), shipment), b = new Binding(randomUUID(), shipment);
     private final Business business = new Business(randomUUID(), randomUUID());
     private boolean membership = true, source = true, hold;
+
+    private final ReturnRoutingReads.Access planning = new ReturnRoutingReads.Access() {
+        public void requireCurrent(Object resource,Selection selection) {
+            assertSame(tx,resource);
+            if (!membership || !authorization.equals(selection.authorization())) throw new SecurityException();
+        }
+        public void requirePlanning(Object resource,Route route,List<Handback> handbacks) {
+            assertSame(tx,resource);
+            assertEquals(route.selection().parcels(),handbacks.stream().map(Handback::parcel).toList());
+            assertThrows(UnsupportedOperationException.class,handbacks::clear);
+            if (hold) throw new SecurityException();
+        }
+    };
+
+    private Evidence evidence(Route route) {
+        return new Evidence(route,route.selection().parcels().stream()
+                .map(parcel -> new Handback(parcel,new Revision(randomUUID(),1),randomUUID())).toList());
+    }
+
+    @Test void routingUsesOnlyTheDecidedSetAndTheOriginalBookingWithoutSenderData() {
+        for (var point:List.of(original,new Pickup(new Revision(randomUUID(),1)))) {
+            var decision=current(business,point).decision();
+            var route=Route.from(decision);
+            var exact=new Selection(authorization,shipment,List.of(b,a));
+            assertEquals(decision.booking().preparation(),route.preparation());
+            assertEquals(decision.booking().quoteId(),route.quoteId());
+            assertEquals(point,route.origin());
+            assertEquals(exact,route.selection());
+            assertFalse(route.toString().contains(business.organizationId().toString()));
+            assertEquals(4,Route.class.getRecordComponents().length);
+            var proof=evidence(route);
+            var first=proof.handbacks().get(0);
+            assertThrows(IllegalStateException.class,()->new Evidence(route,List.of(first)));
+            assertThrows(IllegalStateException.class,()->new Evidence(route,List.of(first,first)));
+            assertThrows(IllegalArgumentException.class,()->new Handback(first.parcel(),first.designation(),new UUID(0,0)));
+            var escaped=JdbcReturnRoutingReads.project(tx,exact,planning,proof,()->{},view -> {
+                assertEquals(route,view.requireCurrent(tx,exact));
+                assertThrows(IllegalStateException.class,()->view.requireCurrent(new Object(),exact));
+                CompletableFuture.runAsync(()->assertThrows(IllegalStateException.class,()->view.requireCurrent(tx,exact))).join();
+                return view;
+            });
+            assertThrows(IllegalStateException.class,()->escaped.requireCurrent(tx,exact));
+            for (var changed:List.of(new Selection(authorization,shipment,List.of(a)),
+                    new Selection(new Revision(authorization.id(),2),shipment,List.of(a,b))))
+                assertThrows(IllegalStateException.class,()->JdbcReturnRoutingReads.project(tx,changed,planning,proof,
+                        ()->{},view -> fail()));
+        }
+        assertThrows(IllegalArgumentException.class,()->new Selection(new Revision(randomUUID(),1),shipment,List.of(a)));
+        for (var bad:List.of(List.<Binding>of(),List.of(a,a),List.of(new Binding(a.parcelId(),randomUUID()))))
+            assertThrows(IllegalArgumentException.class,()->new Selection(authorization,shipment,bad));
+    }
+
+    @Test void routingRejectsUnverifiedUseAndLateHoldRevocationOrChangedSource() {
+        var route=Route.from(current(new Personal(account),original).decision());
+        var selection=route.selection();
+        Runnable verify=()->{if (!source) throw new IllegalStateException();};
+        var proof=evidence(route);
+        assertThrows(IllegalStateException.class,()->JdbcReturnRoutingReads.project(tx,selection,planning,proof,verify,v->true));
+        for (String change:List.of("hold","revoked","source")) {
+            membership=source=true;
+            hold=false;
+            var failure=assertThrows(RuntimeException.class,()->JdbcReturnRoutingReads.project(tx,selection,planning,proof,
+                    verify,v->{
+                        v.requireCurrent(tx,selection);
+                        hold=change.equals("hold");
+                        membership=!change.equals("revoked");
+                        source=!change.equals("source");
+                        return true;
+                    }));
+            assertTrue(change.equals("source") ? failure instanceof IllegalStateException : failure instanceof SecurityException);
+        }
+    }
 
     private Current current(Sender sender, Origin point) {
         var booking = new Booking(new Revision(randomUUID(), 1), randomUUID(), shipment, sender, point);

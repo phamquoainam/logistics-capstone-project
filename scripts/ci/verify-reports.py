@@ -612,6 +612,8 @@ REQUIRED[BASE + 'workflow.internal.CurrentReturnEvidenceTests'] = [
     'lostOrChangedStationProofInvalidatesTheResult',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.ReturnHandoverViewTests'] = [
+    'routingUsesOnlyTheDecidedSetAndTheOriginalBookingWithoutSenderData',
+    'routingRejectsUnverifiedUseAndLateHoldRevocationOrChangedSource',
     'requiresVerifiedOwnerOrExactOrganizationAndFacility',
     'rejectsWrongOriginRecipientAndAnyMismatchInAuthorizedSet',
     'staleSourceHoldRevocationAndEscapedViewsFailClosed',
