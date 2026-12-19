@@ -34,7 +34,9 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
                 ReleasedCompletionCohortConsumer.NativeLoad.class,ReleasedCompletionCohortConsumer.ReleaseStep.class,
                 DeliveryAssignmentNativePostgresCases.class,CourierNativeHttpsHost.RevocationConsumer.class,
                 ReleasedCompletionCohortConsumer.RevocationLoad.class,
-                NativeDeliveryRevocation.class,NativeDeliveryRevocation.Once.class)){
+                NativeDeliveryRevocation.class,NativeDeliveryRevocation.Once.class,
+                PickupNativeHttpsRuntime.class,PickupNativeHttpsRuntime.Assigned.class,PickupNativeHttpsRuntime.Journey.class,
+                PickupNativeHttpsRuntime.Plan.class, PickupNativeHttpsRuntime.WebSteps.class)){
             byte[] name=type.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8);digest.update(java.nio.ByteBuffer.allocate(4).putInt(name.length).array());digest.update(name);
             try(var in=type.getResourceAsStream(type.getName().substring(type.getPackageName().length()+1)+".class")){assertNotNull(in);byte[] bytes=in.readAllBytes();digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());digest.update(bytes);}
         }

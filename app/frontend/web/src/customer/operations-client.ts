@@ -13,6 +13,8 @@ import { parseRoutedHandoverPage, parseRoutedHandoverWorkspace, parseRoutedHando
 import type { RoutedHandoverCommand, HandoverOperation } from './linehaul-handover';
 import { parseRoutedIncomingPage, parseRoutedReceivingWorkspace, parseRoutedReceivingResult, validRoutedReceivingCommand } from './linehaul-receiving';
 import type { RoutedReceivingCommand as ReceivingCommand, ReceivingOperation } from './linehaul-receiving';
+import { createPickupDispatch } from './pickup-dispatch';
+import { createPickupClient } from './pickup-receiving';
 import { createStaffClient } from './staff-client';
 import { customerClient, CustomerApiError } from './client';
 import type { StationScan, CarrierStationView } from './client';
@@ -36,7 +38,7 @@ const siteDirectory = () => session.operationsRequest('ops/sites', value => {
   if (!object(value) || Object.keys(value).length !== 1 || !Array.isArray(value.sites) || value.sites.length > 1000) throw invalid();
   const next = new Map<string, string>();
   const ids = new Set<string>();
-  const result: { id: string; code: string; type: string; capabilities: string[] }[] = [];
+  const result: { id: string; code: string; name: string; version: number; type: string; capabilities: string[] }[] = [];
   for (const site of value.sites) {
     if (!object(site) || Object.keys(site).length !== 9 || !uuid(site.id) || ids.has(site.id)
       || typeof site.code !== 'string' || !/^[A-Z0-9-]{1,32}$/.test(site.code) || next.has(site.code)
@@ -48,7 +50,7 @@ const siteDirectory = () => session.operationsRequest('ops/sites', value => {
       || site.effectiveTo !== null && (typeof site.effectiveTo !== 'string' || !Number.isFinite(Date.parse(site.effectiveTo)))) throw invalid();
     ids.add(site.id);
     next.set(site.code, site.id);
-    result.push({ id: site.id, code: site.code, type: site.type, capabilities: site.capabilities });
+    result.push({ id: site.id, code: site.code, name: site.name, version: Number(site.version), type: site.type, capabilities: site.capabilities });
   }
   sites.clear();
   next.forEach((id, code) => sites.set(code, id));
@@ -74,6 +76,13 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  pickupDispatch: createPickupDispatch(session, code => sites.get(code)),
+  listPickupDispatchStations: async () => (await siteDirectory())
+    .filter(site => site.type === 'STATION' && site.capabilities.includes('SITE_READ'))
+    .map(({ id, code, name, version }) => ({ id, code, name, version })),
+  pickup: createPickupClient(session.operationsRequest, code => sites.get(code)),
+  listPickupSites: async () => (await siteDirectory())
+    .filter(s => s.type === 'STATION' && s.capabilities.includes('SITE_READ')).map(s => ({ code: s.code })),
   siteCode: (id: string) => [...sites.entries()].find(([, siteId]) => siteId === id)?.[0],
   incidentSiteCode: (id: string) => operationsClient.siteCode(id),
   listIncidentCases: (code: string, after?: string, limit = 25) => {

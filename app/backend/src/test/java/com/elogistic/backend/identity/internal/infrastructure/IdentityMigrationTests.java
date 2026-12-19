@@ -84,6 +84,45 @@ class IdentityMigrationTests {
         rejects(db,"42501","INSERT INTO pricing.pilot_tariff_version(version) VALUES('FORGED-PUBLICATION')");
         assertEquals(0,snapshot(db,"pricing.tariff_draft").size());
     }
+    /** Derive expectations from the reviewed source list, never from privileges observed in the DB. */
+    static final class CustodyPrivileges {
+        static void verify(Statement statement, boolean pickup) throws SQLException {
+            var intake = Set.of("acceptance_id", "parcel_id", "scan_id", "shipment_id", "station_code",
+                    "actor_id", "occurred_at");
+            var legacy = new HashSet<>(intake);
+            legacy.addAll(Set.of("current_holder_kind", "current_site_code", "current_courier_id",
+                    "custody_version", "current_movement_id"));
+            var expected = new HashSet<>(legacy);
+            if (pickup) expected.addAll(Set.of("pickup_proof_id", "pickup_scan_id"));
+            try (var rows = statement.executeQuery("""
+                    SELECT has_table_privilege('dispatch.pilot_custody','SELECT'),
+                           has_table_privilege('dispatch.pilot_custody','INSERT'),
+                           has_table_privilege('dispatch.pilot_custody','UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),
+                           has_any_column_privilege('dispatch.pilot_custody','UPDATE,REFERENCES')
+                    """)) {
+                assertTrue(rows.next());
+                assertEquals(!pickup, rows.getBoolean(1));
+                assertEquals(!pickup, rows.getBoolean(2));
+                assertFalse(rows.getBoolean(3));
+                assertFalse(rows.getBoolean(4));
+            }
+            try (var rows = statement.executeQuery("""
+                    SELECT attname, has_column_privilege(attrelid,attnum,'SELECT'),
+                           has_column_privilege(attrelid,attnum,'INSERT')
+                    FROM pg_attribute
+                    WHERE attrelid='dispatch.pilot_custody'::regclass AND attnum>0 AND NOT attisdropped
+                    """)) {
+                while (rows.next()) {
+                    String column = rows.getString(1);
+                    assertTrue(expected.remove(column), column);
+                    assertEquals(legacy.contains(column), rows.getBoolean(2), column);
+                    assertEquals(!pickup || intake.contains(column), rows.getBoolean(3), column);
+                }
+                assertTrue(expected.isEmpty(), expected::toString);
+            }
+        }
+    }
+
     @Test void nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary()throws Exception {
         Database db=PostgresTestcontainersSupport.database(POSTGRES);assertEquals(42,db.flyway("43").migrate().migrationsExecuted);account(db);profileFixture(db);addressFixture(db);
         var sums=Arrays.stream(db.flyway("43").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();var accounts=snapshot(db,"identity.user_account");var profiles=snapshot(db,"merchant.customer_profile");var addresses=snapshot(db,"merchant.customer_address");String guardsBefore=intakeGuardAcl(db);
@@ -91,7 +130,8 @@ class IdentityMigrationTests {
         assertEquals(sums,Arrays.stream(db.flyway("latest").info().applied()).limit(42).map(m->m.getVersion()+":"+m.getChecksum()).toList());assertEquals(accounts,snapshot(db,"identity.user_account"));assertEquals(profiles,snapshot(db,"merchant.customer_profile"));assertEquals(addresses,snapshot(db,"merchant.customer_address"));
         assertEquals(guardsBefore,intakeGuardAcl(db),"Guard signature/OID/owner/invoker/ACL must be preserved");
         try(var c=db.runtimeConnection();var q=c.createStatement()){
-            for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event","dispatch.pilot_intake_scan","dispatch.pilot_intake_acceptance","dispatch.pilot_custody","dispatch.pilot_intake_audit","dispatch.pilot_intake_receipt"))try(var r=q.executeQuery("SELECT has_table_privilege(current_user,'"+table+"','SELECT'),has_table_privilege(current_user,'"+table+"','UPDATE'),has_table_privilege(current_user,'"+table+"','DELETE')")){assertTrue(r.next());assertTrue(r.getBoolean(1));assertFalse(r.getBoolean(2));assertFalse(r.getBoolean(3));}
+            CustodyPrivileges.verify(q, ReviewedMigrationBaseline.VERSIONS.contains("90"));
+            for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event","dispatch.pilot_intake_scan","dispatch.pilot_intake_acceptance","dispatch.pilot_intake_audit","dispatch.pilot_intake_receipt"))try(var r=q.executeQuery("SELECT has_table_privilege(current_user,'"+table+"','SELECT'),has_table_privilege(current_user,'"+table+"','UPDATE'),has_table_privilege(current_user,'"+table+"','DELETE')")){assertTrue(r.next());assertTrue(r.getBoolean(1));assertFalse(r.getBoolean(2));assertFalse(r.getBoolean(3));}
             try(var r=q.executeQuery("SELECT count(*) FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid IN ('dispatch.require_complete_pilot_custody()'::regprocedure,'orders.require_complete_pilot_tracking()'::regprocedure) AND NOT p.prosecdef AND NOT o.rolcanlogin AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE')")){assertTrue(r.next());assertEquals(2,r.getInt(1));}
         }
         for(String role:List.of("dispatch_network_writer","merchant_coverage_reader","elogistics_local_operations_operator"))rejects(db,"42501","SET ROLE "+role);
@@ -547,7 +587,9 @@ class IdentityMigrationTests {
             "merchant.network_coverage_audit.realm_id->identity.realm.id",
             "merchant.network_coverage_version.destination_site_id->dispatch.carrier_site.id",
             "merchant.network_coverage_version.link_fact_id->dispatch.carrier_site_link.id",
-            "merchant.network_coverage_version.origin_site_id->dispatch.carrier_site.id"
+            "merchant.network_coverage_version.origin_site_id->dispatch.carrier_site.id",
+            "merchant.pickup_slot_revision.station_id->dispatch.carrier_site_version.site_id",
+            "merchant.pickup_slot_revision.station_version->dispatch.carrier_site_version.version"
         ),actual.stream().sorted().toList());
     }
 
@@ -817,7 +859,8 @@ class IdentityMigrationTests {
     // reference has separate backfill assertions and the mandatory dedicated
     // PG case still verifies format, immutable/replay semantics and old ACLs.
     private List<String> historicalBookingSnapshot(Database db,String table,boolean asOwner)throws SQLException {
-        String projection=table.equals("orders.pilot_shipment")?"(to_jsonb(t)-'public_tracking_reference')":asOwner?"to_jsonb(t)":"row_to_json(t)";
+        String projection=table.equals("orders.pilot_shipment")?"(to_jsonb(t)-'public_tracking_reference')":table.equals("pricing.pilot_quote")
+                ?ReviewedMigrationBaseline.legacyBookingRow(table):asOwner?"to_jsonb(t)":"row_to_json(t)";
         try(var c=asOwner?db.migrationConnection():db.runtimeConnection();var q=c.createStatement()){
             if(asOwner)q.execute("SET ROLE "+db.owner());
             try(var r=q.executeQuery("SELECT "+projection+"::text FROM "+table+" t ORDER BY "+(asOwner?"1":"id"))){

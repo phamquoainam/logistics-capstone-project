@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createAdminSession } from '../src/admin/session';
-import { parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff, workforcePermissionsForPurpose } from '../src/admin/workforce-data';
+import { historyOnlyPermission, pickupDependencies, parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff, workforceGrantStatus, workforcePermissionsForPurpose } from '../src/admin/workforce-data';
 import type { WorkforceWrite } from '../src/admin/workforce-data';
 const actor = '10000000-0000-4000-8000-000000000001', target = '10000000-0000-4000-8000-000000000002', realm = '20000000-0000-4000-8000-000000000001', key = '30000000-0000-4000-8000-000000000001', site = '40000000-0000-4000-8000-000000000001';
 const now = Date.parse('2026-12-02T00:00:00Z');
@@ -72,5 +72,70 @@ test('workforce keeps mixed site history readable and limits incident handling a
 test('workforce rejects unknown or malformed site permissions and states in a mixed response', () => {
   for (const invalid of [{ permission: 'TRANSFER_UNKNOWN' }, { permission: ['SITE_READ'] }, { state: ['ACTIVE'] }]) {
     expect(() => parseWorkforceSites({ items: [siteRead, { ...siteRead, id: actor, ...invalid }] }, target)).toThrow();
+  }
+});
+
+test('station receiving switches only the Operations grant options and leaves collection disabled', () => {
+  for (const purpose of ['OPERATIONS', 'COURIER', 'SUPPORT', 'FINANCE'] as const) {
+    const original = workforcePermissionsForPurpose(purpose).map(([code]) => code);
+    const enabled = workforcePermissionsForPurpose(purpose, true).map(([code]) => code);
+    expect(enabled).toEqual(purpose === 'OPERATIONS' ? [...original, 'PICKUP_RECEIVING_READ', 'PICKUP_RECEIVING_CONFIRM'] : original);
+  }
+});
+
+test('pickup advice binds both dependencies to the same staff, Station and entire proposed period', () => {
+  const [read] = parseWorkforceSites({ items: [siteRead] }, target);
+  const pickup = { ...read, id: actor, permission: 'PICKUP_RECEIVING_READ' as const };
+  const check = (grants: typeof read[]) => pickupDependencies('PICKUP_RECEIVING_CONFIRM', target, site, now, now + 3600000, grants);
+  expect(check([read, pickup])).toEqual([]);
+  expect(check([])).toHaveLength(2);
+  for (const changed of [{ ...pickup, state: 'REVOKED' as const }, { ...pickup, accountId: actor },
+    { ...pickup, siteId: actor }, { ...pickup, effectiveFrom: new Date(now + 1).toISOString() },
+    { ...pickup, effectiveTo: new Date(now + 3599999).toISOString() }]) {
+    expect(check([read, changed])).toEqual(['Xem hàng lấy về trạm và biên nhận']);
+  }
+  expect(pickupDependencies('PICKUP_RECEIVING_READ', target, site, now, now + 1, [read])).toEqual([]);
+  expect(pickupDependencies('SITE_READ', target, site, now, now + 1, [])).toEqual([]);
+});
+
+test('pickup collection history accepts only L010 permissions without issuing them under either switch', () => {
+  for (const permission of ['PICKUP_ASSIGNMENT_READ', 'PICKUP_ASSIGNMENT_WRITE', 'PICKUP_TASK_READ', 'PICKUP_CONFIRM']) {
+    for (const state of ['ACTIVE', 'REVOKED']) {
+      const items = [siteRead, { ...siteRead, id: actor, permission, state }];
+      const rows = parseWorkforceSites({ items }, target);
+      expect(rows).toEqual(items);
+      expect(rows.map(row => historyOnlyPermission(row.permission))).toEqual([false, true]);
+      expect(() => parseWorkforceSites({ items }, actor)).toThrow();
+    }
+    for (const purpose of ['OPERATIONS', 'COURIER', 'SUPPORT', 'FINANCE'] as const) {
+      for (const receiving of [false, true]) {
+        expect(workforcePermissionsForPurpose(purpose, receiving).map(([code]) => code)).not.toContain(permission);
+      }
+    }
+  }
+  expect(() => parseWorkforceSites({ items: [{ ...siteRead, permission: 'PICKUP_TASK_CONFIRM' }] }, target)).toThrow();
+});
+
+test('pickup history remains visible without adding a grant option by default', () => {
+  for (const permission of ['PICKUP_RECEIVING_READ', 'PICKUP_RECEIVING_CONFIRM']) {
+    for (const state of ['ACTIVE', 'REVOKED']) {
+      const items = [siteRead, { ...siteRead, id: actor, permission, state }];
+      expect(parseWorkforceSites({ items }, target)).toEqual(items);
+      expect(() => parseWorkforceSites({ items }, actor)).toThrow();
+    }
+    for (const purpose of ['OPERATIONS', 'COURIER', 'SUPPORT', 'FINANCE'] as const) {
+      expect(workforcePermissionsForPurpose(purpose).map(([code]) => code)).not.toContain(permission);
+    }
+  }
+  expect(() => parseWorkforceSites({ items: [siteRead, { ...siteRead, id: actor, permission: 'PICKUP_RECEIVING_ADMIN' }] }, target)).toThrow();
+});
+
+test('workforce distinguishes scheduled, effective, expired and revoked permissions at both boundaries', () => {
+  const [grant] = parseWorkforceSites({ items: [siteRead] }, target);
+  expect(workforceGrantStatus(grant, now - 1)).toBe('Chưa có hiệu lực');
+  expect(workforceGrantStatus(grant, now)).toBe('Đang có hiệu lực');
+  expect(workforceGrantStatus(grant, now + 3600000)).toBe('Đã hết hiệu lực');
+  for (const time of [now - 1, now, now + 3600000]) {
+    expect(workforceGrantStatus({ ...grant, state: 'REVOKED' }, time)).toBe('Đã thu hồi');
   }
 });

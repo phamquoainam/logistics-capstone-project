@@ -1,12 +1,14 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.*;
+import com.elogistic.backend.dispatch.internal.application.StationReceivingScope;
 import com.elogistic.backend.dispatch.internal.infrastructure.*;
 import com.elogistic.backend.identity.api.*;
 import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.identity.internal.application.IdentitySessions;
 import com.elogistic.backend.identity.internal.application.port.*;
 import com.elogistic.backend.orders.api.*;
+import com.elogistic.backend.testsupport.ReviewedMigrationBaseline;
 import com.elogistic.backend.orders.internal.infrastructure.*;
 import com.elogistic.backend.pricing.internal.infrastructure.JdbcHistoricalTariffServices;
 import com.elogistic.backend.workflow.internal.*;
@@ -140,7 +142,8 @@ final class DeliveryAssignmentNativePostgresCases {
             return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());
         },(id,session)->assertEquals(grant.sessionId(),session),Clock.systemUTC());
     }
-    private static String custody(AdminOnboardingPostgresFixture fixture)throws Exception{
+    // TEST fixture assertion only. Return a digest, never the restricted Pickup columns.
+    static String custody(AdminOnboardingPostgresFixture fixture)throws Exception{
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());
             try(var r=s.executeQuery("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY parcel_id)::text) FROM dispatch.pilot_custody t")){
@@ -229,7 +232,9 @@ final class DeliveryAssignmentNativePostgresCases {
         // V74 actions/storage remain installed through the reviewed V85 Final guard and V86 routed physical read.
         // Never reapply historical component fragments on an integrated schema.
         assertTrue(fixture.database().flyway("latest").validateWithResult().validationSuccessful);
-        assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86","87").contains(fixture.database().flyway("latest").info().current().getVersion().toString()),"Reviewed V74/V74.1/V75/V76/V77/V78/V79/V80/V81/V82/V83/V84/V85/V86/V87 actions/storage only");
+        assertTrue(ReviewedMigrationBaseline.pendingVersionsAfter("73")
+                .contains(fixture.database().flyway("latest").info().current().getVersion().toString()),
+                "Only reviewed versions with V74 delivery actions and storage installed");
         for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,site,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(UUID account:List.of(driver,other)){
@@ -258,6 +263,18 @@ final class DeliveryAssignmentNativePostgresCases {
             var otherLogin=courierSessions.loginIdentity(new IdentitySessionCommands.Login(otherName,password,UUID.randomUUID()))){
             var issuer=StationSortingCommandPostgresCases.admission(source,login.access());
             var first=admission(source,firstLogin.access());var second=admission(source,otherLogin.access());
+            if (!release) {
+                // A genuinely admitted Dispatcher at this destination still lacks the new receiving grants.
+                var inbound = new JdbcStationReceivingScope(source, "TEST", () -> true);
+                var beforeInbound = custody(fixture);
+                for (var action : List.of(StationReceivingScope.Operation.PICKUP_READ, StationReceivingScope.Operation.PICKUP_CONFIRM,
+                        StationReceivingScope.Operation.HANDBACK_READ, StationReceivingScope.Operation.HANDBACK_CONFIRM)) {
+                    assertThrows(CourierSites.ScopeChanged.class, () -> issuer.execute("scoped-issued-ops",
+                            UUID.randomUUID(), c -> inbound.operations(ops(issuer, c), site, action,
+                                    (tx, actor, version) -> fail("Delivery scope cannot admit receiving"))));
+                }
+                assertEquals(beforeInbound, custody(fixture));
+            }
             var candidateReader=new JdbcDeliveryAssignmentCandidates(source,"TEST",()->true);
             var escapedOps=new java.util.concurrent.atomic.AtomicReference<DeliveryAssignments.OpsAccess>();
             var candidates=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{

@@ -127,6 +127,93 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Có Business preparation; chưa có genuine Personal/Business Pickup Request → Courier → Station hoàn chỉnh.
 
 
+### Hợp đồng đọc cho M5.1
+
+Nam phụ trách [PickupRequestReads](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/PickupRequestReads.java)
+theo [chính sách Pickup](https://github.com/phamquoainam/logistics-capstone-project/pull/193).
+Đây là port Java nội bộ. Chưa đăng ký provider hay HTTP. Giao diện hiện tại
+`PilotShipping` và `BusinessQuotation` vẫn dùng tuyến Drop-off. Không suy ra
+Pickup từ địa chỉ đã lưu, Facility hay `dropOffCode`.
+
+- Nhãn Personal và Business dùng `pickupSelection` trong snapshot Booking.
+  Chỉ hiện phương thức lấy hàng, giữ Code128 của từng kiện và không in
+  mã trạm, giờ hẹn hoặc mã slot. Thiếu cả lựa chọn Pickup và điểm Drop-off
+  hoặc có đồng thời cả hai thì từ chối tạo nhãn.
+- `Booking` dùng ID và phiên bản bản nháp khi xác nhận, quoteId và shipmentId.
+  Với Personal lấy draft_id, draft_version và shipment_id từ biên nhận V20.
+  Với Business lấy preparation_id, expected_version và target_id từ V26.
+  Kiểm cả chủ thể trong Orders trước khi đối chiếu tập kiện của vận đơn.
+- `currentForAssignment` dành cho DSP-02, `currentForCollection` cho CUR-05,
+  `currentForReceiving` cho OPS-10. Chỉ trả `Current` khi biên nhận khớp và
+  đủ đúng tập kiện. Phiên bản yêu cầu tham chiếu điểm lấy tại Orders. Không
+  đưa địa chỉ, khóa thao tác hoặc dữ liệu giá vào các phép đối chiếu này.
+- Khóa cùng yêu cầu với hủy, đổi lịch và phân công. Kiểm quyền theo thao tác,
+  trạm và phiên bản trong cùng giao dịch đến commit. Từ chối trước khi tiết lộ
+  trạng thái nếu sai quyền. `Cancelled` và `Unavailable` đều chặn xử lý.
+  Thiếu phân công hoặc proof không chứng minh kiện đang sẵn sàng.
+- Khi hủy hoặc đổi lịch, [Workflow](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupRequestChanges.java)
+  đọc [lịch sử Dispatch](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/PickupAssignmentHistory.java)
+  theo yêu cầu đã khóa. Chỉ chấp nhận `NEVER_ASSIGNED` cho đúng snapshot đang xử lý.
+  Mốc gốc được tạo một lần ở Booking v1, giữ xuyên các lần đổi lịch. Một lần phân
+  công dù đã thu hồi vẫn chặn thay đổi. Hủy lấy số phiên bản kế tiếp, đổi lịch
+  giữ nguyên yêu cầu, Booking và toàn bộ kiện, cập nhật slot, Coverage và phiên
+  bản của đúng trạm. Từ chối khi hết miền phiên bản. Kết quả chỉ để Orders
+  chuẩn bị ghi, chưa phải biên nhận. [V88](../../../app/backend/src/main/resources/db/migration/V88__pickup_slot_and_request_revisions.sql)
+  đã có khóa liên kết và [bộ đọc](../../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcPickupRequestReads.java)
+  trong SOURCE/TEST. Dùng PickupRequestLock CHANGE ngay từ đầu cho thao tác ghi.
+  Access phải do Workflow cấp và kiểm tới commit. Provider chưa kích hoạt.
+- Với Booking Pickup mới, sau khi đã xử lý replay, khóa độc quyền request
+  trước các khóa theo kiện. `FreshDeliveryBaselineWorkflow.recordFreshPickup`
+  kiểm khóa CHANGE khi gọi [Orders](../../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcFreshPickupBookings.java).
+  Writer chỉ nhận biên nhận mới trong giao dịch gốc, đối chiếu Quote và toàn bộ
+  kiện trước khi ghi V69. `FreshDeliveryBaselineWorkflow.initializeFreshPickup`
+  chỉ nhận request v1 đã đối chiếu receipt, đủ kiện và đúng quyết định Quote.
+  Trong callback `TerminalDeliveryFacts.BookingView`, kiểm tra shipment, khóa
+  thao tác và tập kiện. Khởi tạo nguồn giao chặng cuối và lịch sử Pickup của
+  Dispatch trong cùng giao dịch. Thiếu callback, thay resource hay mất quyền
+  phải làm hỏng giao dịch. Chỉ dùng `FreshBooking` của Dispatch trong callback.
+  Nguồn sở hữu giữ các kiểm tra riêng tới commit.
+- [PickupBookingWorkflow](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/PickupBookingWorkflow.java)
+  ghép báo giá với Booking Personal và Business trong giao dịch của người gửi.
+  Khi đặt mới, kiểm lại lựa chọn, sức chứa và tuyến khi đã giữ khóa, ghi biên
+  nhận và nghĩa vụ UNPAID, rồi khởi tạo request V88 cùng các nguồn V69/V71.
+  Thiếu lịch sử phân công phải rollback toàn bộ. Khi phát lại, kiểm quyền
+  và trả đúng biên nhận gốc kể cả khi khung giờ đã đầy.
+  [Ca PostgreSQL](../../../app/backend/src/test/java/com/elogistic/backend/workflow/internal/PickupBookingPostgresCases.java)
+  dùng nguồn lịch sử Dispatch thay thế trong test. Đã thử ghép riêng V89 của DSP-02
+  trên PG18. [Hai controller](../../../specs/010-pickup-dispatch-execution/design.md#pickup-sender-http)
+  dùng quyền của phiên người gửi và lựa chọn từ Quote. Kiểm thử trực tiếp
+  controller với phiên kiểm thử chỉ chứng minh SOURCE/TEST.
+  [Lịch trên Customer Portal](../../../app/frontend/web/src/customer/PickupSchedule.tsx)
+  dùng cùng bản nháp Personal hoặc Business. Đã kiểm Web bằng API fixture và
+  kiểm riêng PG18 cho lịch thay phiên bản, hết chỗ và tranh suất cuối.
+  [Đổi lịch và hủy](../../../specs/010-pickup-dispatch-execution/design.md#pickup-sender-change)
+  dùng chung [ShipmentPickup](../../../app/frontend/web/src/customer/ShipmentPickup.tsx)
+  cho hai loại người gửi. Đã ghép riêng Factory lịch sử V89 trên PG18,
+  kiểm khóa, phiên bản, replay và giữ nguyên nghĩa vụ. Còn ghép đầy đủ
+  với Dispatcher, quyền thật và HTTPS xuyên Web, Mobile và Station.
+  Chưa kích hoạt trên target chung.
+- Danh sách CUR-05 dùng `currentForCourierSummary(access, request, assignment, projection)`.
+  Dispatch cấp `CourierDetailAccess` theo đúng Courier, trạm, phân công OPEN và phiên bản,
+  kiểm lại trước và sau khi chiếu dữ liệu, giữ kiểm tra riêng tới commit.
+  Dùng `Purpose.COURIER_DETAIL` và khóa đọc hiện có. Không đọc địa chỉ hoặc trả nguyên
+  Snapshot. Dispatch lọc quyền trước phân trang và chỉ trả metadata của nhiệm vụ.
+- Khi xác nhận nhận hàng, kiểm proof đã commit, đúng người giữ kiện và tập scan.
+  Hạn slot áp dụng khi xét phân công. Kiện đã lấy vẫn cần được nhận về trạm.
+  Đọc port không đổi custody và không tạo biên nhận.
+- Trong callback đang hiệu lực, kiểm từng mã quét gốc bằng
+  `View.requireCollectionScan` khi Courier lấy hàng hoặc
+  `View.requireReceivingScan` khi Station nhận hàng. Truyền đúng resource
+  và cặp kiện/vận đơn dự kiến. Dispatch đối chiếu quyền, nguồn, thời điểm,
+  tập scan và chống trùng. Không tạo lại mã từ UUID thay cho thao tác quét.
+- Khi đọc lại lượt quét đã lưu, Dispatch truyền SHA-256 của mã gốc UTF-8
+  (64 ký tự hex thường) vào `View.requireRecordedCollectionScan` cho Courier
+  hoặc `View.requireRecordedReceivingScan` cho trạm. Orders kiểm nhãn theo
+  đúng cặp kiện/vận đơn trong callback tương ứng, không trả mã nhãn.
+  Digest khớp chỉ xác nhận nhãn. Dispatch phải kiểm tra riêng nguồn lượt quét,
+  người thực hiện, phân công, thời điểm và toàn bộ tập kiện trước khi xác nhận.
+  Không dùng lượt quét của Courier thay lượt quét tại trạm.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

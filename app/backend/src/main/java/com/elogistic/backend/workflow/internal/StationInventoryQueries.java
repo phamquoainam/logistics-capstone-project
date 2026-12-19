@@ -15,8 +15,14 @@ public final class StationInventoryQueries {
     public record Holder(UUID siteId,String stationCode) {}
     /** Legacy wire name lastCustody: these are immutable INITIAL intake anchors,
      * never destination receiving time or a claim about the most recent movement. */
-    public record Custody(UUID acceptanceId,UUID scanId,Instant occurredAt,String provenance) {}
-    public record Item(UUID parcelId,UUID shipmentId,String barcode,Holder holder,Custody lastCustody) {}
+    public sealed interface Origin permits Custody, Pickup { Instant occurredAt(); }
+    public record Custody(UUID acceptanceId,UUID scanId,Instant occurredAt,String provenance) implements Origin {}
+    public record Pickup(String kind,Instant occurredAt) implements Origin {
+        public Pickup {
+            if(!"PICKUP".equals(kind) || occurredAt==null) throw unavailable();
+        }
+    }
+    public record Item(UUID parcelId,UUID shipmentId,String barcode,Holder holder,Origin lastCustody) {}
     public record Page(UUID siteId,List<Item> items,long total,UUID nextAfter) {
         public Page {items=List.copyOf(items);}
     }
@@ -27,7 +33,7 @@ public final class StationInventoryQueries {
         this.admission=admission;this.inventory=inventory;this.parcels=parcels;
     }
     private <T>T read(OperationalStaffAdmission.Context context,UUID site,Function<StationInventory.View,T> work){
-        return inventory.read(new StationInventory.Access(){
+        return inventory.readForDisplay(new StationInventory.Access(){
             public UUID accountId(){admission.requireCurrent(context);return context.actor().accountId();}
             public void requireCurrent(Object resource){admission.requireCurrent(context,resource);}
         },site,work);
@@ -48,7 +54,16 @@ public final class StationInventoryQueries {
             var h=held.get(i);var p=source.get(i);
             if(p==null||!h.parcelId().equals(p.parcelId())||!h.shipmentId().equals(p.shipmentId())
                 ||!("AP-P-"+h.parcelId().toString().replace("-","")).equals(p.barcode()))throw unavailable();
-            result.add(new Item(p.parcelId(),p.shipmentId(),p.barcode(),new Holder(h.siteId(),h.stationCode()),new Custody(h.acceptanceId(),h.scanId(),h.occurredAt(),h.provenance())));
+            Origin origin;
+            if(h.pickup()){
+                if(h.acceptanceId()!=null || h.scanId()!=null || h.provenance()!=null)throw unavailable();
+                origin=new Pickup("PICKUP",h.occurredAt());
+            }else{
+                if(h.acceptanceId()==null || h.scanId()==null || h.occurredAt()==null || !"SIMULATION".equals(h.provenance()))
+                    throw unavailable();
+                origin=new Custody(h.acceptanceId(),h.scanId(),h.occurredAt(),h.provenance());
+            }
+            result.add(new Item(p.parcelId(),p.shipmentId(),p.barcode(),new Holder(h.siteId(),h.stationCode()),origin));
         }
         return List.copyOf(result);
     }

@@ -1,6 +1,8 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.*;
+import com.elogistic.backend.pricing.api.PickupSelection;
+import com.elogistic.backend.pricing.api.PilotQuotes;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.oned.Code128Writer;
@@ -25,9 +27,26 @@ public final class PilotLabelRenderer {
     }
     public byte[] render(PilotShipments.Shipment shipment){
         if(!"CONFIRMED".equals(shipment.bookingState()))throw new IllegalArgumentException("BOOKED_PARCELS_REQUIRED");
-        return render(shipment.code(),shipment.input(),shipment.quote().route(),shipment.parcels());
+        return render(shipment.code(),shipment.input(),shipment.quote().route(),shipment.parcels(),shipment.quote().pickupSelection());
     }
     byte[] render(String code,ShippingDrafts.Input input,com.elogistic.backend.pricing.api.PilotQuotes.Route route,List<PilotShipments.Parcel> parcels){
+        return render(code,input,route,parcels,null);
+    }
+    byte[] render(String code, ShippingDrafts.Input input, PilotQuotes.Route route,
+                  List<PilotShipments.Parcel> parcels, PickupSelection pickup) {
+        // Only the immutable Booking selects the handover method. A later reschedule
+        // must not leave a stale slot or Station on an already printed label.
+        String handover;
+        if (pickup != null) {
+            if (route.dropOffCode() != null || !pickup.areaCode().equals(route.originCode())
+                    || !"ROAD_STANDARD".equals(pickup.serviceCode()))
+                throw new IllegalArgumentException("LABEL_PICKUP_MISMATCH");
+            handover = "Lấy hàng tại địa chỉ người gửi";
+        } else {
+            if (route.dropOffCode() == null || route.dropOffCode().isBlank())
+                throw new IllegalArgumentException("LABEL_HANDOVER_REQUIRED");
+            handover = "Drop-off: " + route.dropOffCode();
+        }
         if(parcels.isEmpty()||parcels.size()>5)throw new IllegalArgumentException("BOOKED_PARCELS_REQUIRED");
         try(var document=new PDDocument();var fontData=resource("NotoSans-Regular.ttf");var logoData=resource("argopost-logo-primary.png");var output=new ByteArrayOutputStream()){
             var font=PDType0Font.load(document,fontData,true);var logo=PDImageXObject.createFromByteArray(document,logoData.readAllBytes(),"ArgoPost");
@@ -42,7 +61,7 @@ public final class PilotLabelRenderer {
                     text(stream,font,"ROAD_STANDARD",8,169,HEIGHT-45);text(stream,font,"Kiện "+parcel.parcelNumber()+"/"+parcels.size()+" | "+(index+1)+"/"+pages.size(),8,169,HEIGHT-64);
                     text(stream,font,code,7,MARGIN,HEIGHT-91);
                     text(stream,font,route.originCode()+"  >  "+route.destinationCode(),13,MARGIN,HEIGHT-112);
-                    text(stream,font,"Drop-off: "+route.dropOffCode(),8,MARGIN,HEIGHT-128);
+                    text(stream,font,handover,8,MARGIN,HEIGHT-128);
                     drawBarcode(stream,barcode(parcel.id()),MARGIN,HEIGHT-188,WIDTH-2*MARGIN,43);
                     text(stream,font,barcode(parcel.id()),7,MARGIN,HEIGHT-201);
                     String note=index==0?(pages.size()==1?"Nhãn chính - đầy đủ thông tin":"Nhãn chính - kèm "+(pages.size()-1)+" trang tiếp nối"):

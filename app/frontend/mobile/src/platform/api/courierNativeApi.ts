@@ -6,6 +6,10 @@ import { INCIDENT_HANDLING_VIEW, parseCourierIncidentHistory2, parseCourierIncid
   parseCourierIncidentResult2, parseCourierIncidentOwnHandling, type CourierIncidentHistory2,
   type CourierIncidentReport2, type CourierIncidentResult2, type CourierIncidentOwnHandling } from '../../features/incidents/courierIncidentHandling';
 import { parseCourierDestination, type CourierDestination, parseCourierCompletionDetail, validCompletionReference, type CourierCompletionReference, type CourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierPodReservation, type CourierAcceptedPod, type CourierCompletedDelivery } from '../../features/delivery/courierDeliveryCompletion';
+import { parsePickupDetail, validPickupSelection, pickupLookup, pickupCommand, parsePickupReceipt,
+  parsePickupPage, validPickupCursor, type PickupPage,
+  parsePickupHandovers, validHandoverQuery, type PickupHandovers, type HandoverState,
+  type PickupSelection, type PickupDetail, type PickupLookup, type PickupCommand, type PickupReceipt } from '../../features/pickup/courierPickup';
 import { MAX_POD_PHOTO_BYTES, type PodPhotoMetadata } from '../../features/delivery/courierPodPhoto';
 import {
   deliveryUuid, parseCourierDeliveryLoad, parseCourierDeliveryPage,
@@ -274,6 +278,12 @@ export class CourierApiError extends Error {
 }
 
 export interface CourierNativeApiClient {
+  getCourierPickupAssignments?(accessToken: string, after?: string, limit?: number): Promise<PickupPage>;
+  getCourierPickupHandovers?(accessToken: string, stationId: string, state: HandoverState,
+    limit: number, after?: string): Promise<PickupHandovers>;
+  getCourierPickupDetail?(accessToken: string, selection: PickupSelection): Promise<PickupDetail>;
+  commandCourierPickup?(accessToken: string, lookup: PickupLookup, input: PickupCommand): Promise<PickupReceipt>;
+  recoverCourierPickup?(accessToken: string, lookup: PickupLookup): Promise<PickupReceipt>;
   readonly origin?: string;
   getCourierIncidentTripContexts?(accessToken: string, params?: { after?: string; limit?: number }): Promise<CourierIncidentContextPage>;
   reserveCourierPod?(accessToken: string, reference: CourierCompletionReference, key: string, completionVersion: 1, content: PodPhotoMetadata): Promise<CourierPodReservation>;
@@ -364,7 +374,12 @@ function normalizeBaseUrl(baseUrl: string): string {
   return courierOrigin(baseUrl);
 }
 
-async function parseRejectedError(response: Response): Promise<CourierApiError> {
+function privatePickupResponse(response: Response) {
+  const cache = response.headers.get('Cache-Control')?.toLowerCase().split(',').map(s => s.trim());
+  return cache?.includes('no-store') && !cache.includes('public');
+}
+
+async function parseRejectedError(response: Response, context?: 'pickup-lookup' | 'pickup-write' | 'pickup-detail'): Promise<CourierApiError> {
   const requestId = response.headers.get('X-Request-Id') ?? undefined;
   const retryAfterRaw = response.headers.get('Retry-After');
   const retryAfterParsed = retryAfterRaw ? Number.parseInt(retryAfterRaw, 10) : Number.NaN;
@@ -372,7 +387,15 @@ async function parseRejectedError(response: Response): Promise<CourierApiError> 
 
   let code = `HTTP_${response.status}`;
   try {
-    const payload = (await response.json()) as { code?: unknown };
+    const payload = (await response.json()) as { code?: unknown; message?: unknown; requestId?: unknown };
+    if (context && (response.status === 409 || response.status === 412
+      || (response.status === 404 && (context === 'pickup-lookup' || payload?.code === 'RESOURCE_NOT_FOUND')))) {
+      // Only a correlated server rejection may retire a key or permit another attempt.
+      if (!privatePickupResponse(response) || !payload || !deliveryUuid(requestId)
+        || Object.keys(payload).some(key => !['code', 'message', 'requestId'].includes(key))
+        || payload.message !== 'Request rejected.' || payload.requestId !== requestId)
+        return new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    }
     if (typeof payload?.code === 'string' && payload.code.length > 0) {
       code = payload.code;
     }
@@ -443,8 +466,19 @@ export function createCourierNativeApiClient(config: {
     return (await response.json()) as TResponse;
   }
 
-  async function getWithBearerResponse(path: string, accessToken: string): Promise<Response> {
-    const response = await fetchFn(`${baseUrl}${path}`, {
+  async function taskResponse(path: string, init: RequestInit) {
+    const url = baseUrl + path;
+    if (!path.startsWith('/api/v1/courier/pickup-')) return fetchFn(url, init);
+    const response = await fetchFn(url, { ...init, redirect: 'error' });
+    // A lookup error can authorize an explicit retry. Check its route before parsing even a 404.
+    if (response.redirected || response.url !== url
+      || (response.status >= 300 && response.status < 400))
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    return response;
+  }
+
+  async function getWithBearerResponse(path: string, accessToken: string, context?: 'pickup-lookup' | 'pickup-detail'): Promise<Response> {
+    const response = await taskResponse(path, {
       method: 'GET',
       headers: {
         Accept: 'application/json',
@@ -455,7 +489,7 @@ export function createCourierNativeApiClient(config: {
     });
 
     if (response.status !== 200) {
-      throw await parseRejectedError(response);
+      throw await parseRejectedError(response, context);
     }
 
     return response;
@@ -467,8 +501,10 @@ export function createCourierNativeApiClient(config: {
     idempotencyKey: string,
     etag: string,
     body: unknown,
+    read?: (response: Response) => Promise<TResponse>,
+    context?: 'pickup-write',
   ): Promise<TResponse> {
-    const response = await fetchFn(`${baseUrl}${path}`, {
+    const response = await taskResponse(path, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -483,20 +519,36 @@ export function createCourierNativeApiClient(config: {
     });
 
     if (response.status !== 200 && response.status !== 201) {
-      throw await parseRejectedError(response);
+      throw await parseRejectedError(response, context);
     }
 
-    return (await response.json()) as TResponse;
+    return read ? read(response) : (await response.json()) as TResponse;
   }
 
-  async function readHandover(path: string, accessToken: string) {
-    let response: Response;
+  function requirePickupHeaders(response: Response, version?: number) {
+    if (response.status !== 200 || !privatePickupResponse(response)
+      || (version !== undefined && response.headers.get('ETag') !== `"${version}"`))
+      throw new Error('INVALID_PICKUP_HEADERS');
+  }
+
+  async function pickupReceipt(response: Response, ref: PickupLookup): Promise<PickupReceipt> {
     try {
-      response = await getWithBearerResponse(path, accessToken);
+      requirePickupHeaders(response, ref.assignmentVersion);
+      return parsePickupReceipt(await response.json(), ref);
+    } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+  }
+
+  async function readWithNetworkStatus(path: string, accessToken: string) {
+    try {
+      return await getWithBearerResponse(path, accessToken);
     } catch (error) {
       if (error instanceof TypeError) throw new CourierApiError({ status: 0, code: 'NETWORK_ERROR' });
       throw error;
     }
+  }
+
+  async function readHandover(path: string, accessToken: string) {
+    const response = await readWithNetworkStatus(path, accessToken);
     try {
       const value: unknown = await response.json();
       return { response, value };
@@ -759,6 +811,54 @@ export function createCourierNativeApiClient(config: {
       const value = await postCourierCommand<unknown>(path, accessToken, key, `"${reference.assignmentVersion}"`, input.body);
       try { return parseCourierReleaseResult(value, reference, key, input); }
       catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    commandCourierPickup: async (accessToken, lookup, input) => {
+      let ref: PickupLookup, command: PickupCommand;
+      try { ref = pickupLookup(lookup); command = pickupCommand(ref, input); }
+      catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+      const suffix = { SCAN: 'scans', COLLECT: 'confirm', FAIL: 'failures' }[command.kind];
+      const path = `/api/v1/courier/pickup-assignments/${ref.assignmentId}/${suffix}`;
+      return postCourierCommand(path, accessToken, ref.operationKey, `"${ref.assignmentVersion}"`, command.body,
+        response => pickupReceipt(response, ref), 'pickup-write');
+    },
+    recoverCourierPickup: async (accessToken, lookup) => {
+      let ref: PickupLookup;
+      try { ref = pickupLookup(lookup); }
+      catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+      const path = `/api/v1/courier/pickup-assignments/${ref.assignmentId}/commands/${ref.operationKey}`;
+        return pickupReceipt(await getWithBearerResponse(path, accessToken, 'pickup-lookup'), ref);
+    },
+    getCourierPickupHandovers: async (accessToken, stationId, state, limit, after) => {
+      if (!validHandoverQuery(stationId, state, limit, after))
+        throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const query = new URLSearchParams({ stationId, state, limit: String(limit) });
+      if (after) query.set('after', after);
+      const response = await getWithBearerResponse(`/api/v1/courier/pickup-assignments/handovers?${query}`, accessToken);
+      try {
+        requirePickupHeaders(response);
+        return parsePickupHandovers(await response.json(), stationId, state, limit, after);
+      } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierPickupAssignments: async (accessToken, after, limit = 25) => {
+      if (!validPickupCursor(after, limit)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (after !== undefined) query.set('after', after);
+      const response = await readWithNetworkStatus(`/api/v1/courier/pickup-assignments?${query}`, accessToken);
+      try {
+        requirePickupHeaders(response);
+        return parsePickupPage(await response.json(), limit, after);
+      } catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierPickupDetail: async (accessToken, selection) => {
+      if (!validPickupSelection(selection)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const expected = { ...selection, slot: { ...selection.slot } };
+      const response = await getWithBearerResponse(`/api/v1/courier/pickup-assignments/${expected.assignmentId}`, accessToken, 'pickup-detail');
+      try {
+        requirePickupHeaders(response, expected.assignmentVersion);
+        return parsePickupDetail(await response.json(), expected);
+      } catch {
+        throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+      }
     },
     getCourierDeliveryAssignments: async (accessToken, params) => {
       const limit = params?.limit ?? 25;

@@ -29,6 +29,7 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
   const [password, setPassword] = useState('');
   const [proofToken, setProofToken] = useState('');
   const [pending, setPending] = useState(false);
+  const submitting = React.useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const primaryLabel = {
@@ -39,6 +40,7 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
   }[mode];
 
   function switchMode(nextMode: AuthMode) {
+    if (submitting.current || pending) return;
     setMode(nextMode);
     setPassword('');
     setProofToken('');
@@ -46,95 +48,53 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
     setInfoMessage(null);
   }
 
-  async function handleLogin() {
-    if (pending) return;
+  async function handleSubmit() {
+    // Android can deliver a second press before React disables the form.
+    if (submitting.current || pending) return;
     const normalizedEmail = email.trim();
-    if (!normalizedEmail || password.length === 0) {
+    const token = proofToken.trim();
+    if (mode === 'LOGIN' && (!normalizedEmail || !password)) {
       setErrorMessage('Vui lòng nhập đầy đủ email và mật khẩu.');
       return;
     }
-
-    setPending(true);
-    setErrorMessage(null);
-    setInfoMessage(null);
-    try {
-      // Never trim password per contract.
-      await sessionManager.login(normalizedEmail, password);
-    } catch (error) {
-      // Keep email, clear password on authentication failure.
-      setPassword('');
-      setErrorMessage(formatCourierAuthError(error));
-    } finally {
-      setPending(false);
+    if (mode === 'RECOVERY_REQUEST' && !normalizedEmail) {
+      setErrorMessage('Vui lòng nhập email.');
+      return;
     }
-  }
-
-  async function handleActivate() {
-    if (pending) return;
-    if (!proofToken.trim() || password.length === 0) {
-      setErrorMessage('Vui lòng nhập mã kích hoạt và mật khẩu mới.');
+    if ((mode === 'ACTIVATE' || mode === 'RECOVERY_CONFIRM') && (!token || !password)) {
+      setErrorMessage(mode === 'ACTIVATE'
+        ? 'Vui lòng nhập mã kích hoạt và mật khẩu mới.'
+        : 'Vui lòng nhập mã khôi phục và mật khẩu mới.');
       return;
     }
 
+    submitting.current = true;
     setPending(true);
     setErrorMessage(null);
     setInfoMessage(null);
     try {
-      await api.activate({ token: proofToken.trim(), password });
-      setPassword('');
-      setProofToken('');
-      setMode('LOGIN');
-      setInfoMessage('Kích hoạt tài khoản thành công. Vui lòng đăng nhập.');
+      if (mode === 'LOGIN') {
+        // Never trim password per contract.
+        await sessionManager.login(normalizedEmail, password);
+      } else if (mode === 'RECOVERY_REQUEST') {
+        await api.requestRecovery({ email: normalizedEmail });
+        setMode('RECOVERY_CONFIRM');
+        setInfoMessage('Nếu email hợp lệ, mã khôi phục có hiệu lực 15 phút đã được gửi.');
+      } else {
+        if (mode === 'ACTIVATE') await api.activate({ token, password });
+        else await api.confirmRecovery({ token, password });
+        setPassword('');
+        setProofToken('');
+        setMode('LOGIN');
+        setInfoMessage(mode === 'ACTIVATE'
+          ? 'Kích hoạt tài khoản thành công. Vui lòng đăng nhập.'
+          : 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.');
+      }
     } catch (error) {
       setPassword('');
       setErrorMessage(formatCourierAuthError(error));
     } finally {
-      setPending(false);
-    }
-  }
-
-  async function handleRequestRecovery() {
-    if (pending) return;
-    const normalizedEmail = email.trim();
-    if (!normalizedEmail) {
-      setErrorMessage('Vui lòng nhập email tài khoản Courier.');
-      return;
-    }
-
-    setPending(true);
-    setErrorMessage(null);
-    setInfoMessage(null);
-    try {
-      await api.requestRecovery({ email: normalizedEmail });
-      setMode('RECOVERY_CONFIRM');
-      setInfoMessage('Nếu email hợp lệ, mã khôi phục có hiệu lực 15 phút đã được gửi.');
-    } catch (error) {
-      setErrorMessage(formatCourierAuthError(error));
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function handleConfirmRecovery() {
-    if (pending) return;
-    if (!proofToken.trim() || password.length === 0) {
-      setErrorMessage('Vui lòng nhập mã khôi phục và mật khẩu mới.');
-      return;
-    }
-
-    setPending(true);
-    setErrorMessage(null);
-    setInfoMessage(null);
-    try {
-      await api.confirmRecovery({ token: proofToken.trim(), password });
-      setPassword('');
-      setProofToken('');
-      setMode('LOGIN');
-      setInfoMessage('Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.');
-    } catch (error) {
-      setPassword('');
-      setErrorMessage(formatCourierAuthError(error));
-    } finally {
+      submitting.current = false;
       setPending(false);
     }
   }
@@ -234,12 +194,7 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
             testID="courier-primary-submit"
             style={[styles.primaryButton, pending && styles.buttonDisabled]}
             disabled={pending}
-            onPress={() => {
-              if (mode === 'LOGIN') void handleLogin();
-              else if (mode === 'ACTIVATE') void handleActivate();
-              else if (mode === 'RECOVERY_REQUEST') void handleRequestRecovery();
-              else void handleConfirmRecovery();
-            }}
+            onPress={() => void handleSubmit()}
             accessibilityRole="button"
             accessibilityLabel={primaryLabel}
             accessibilityState={{ disabled: pending, busy: pending }}
