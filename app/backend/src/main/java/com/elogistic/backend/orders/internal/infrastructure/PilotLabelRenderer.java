@@ -28,10 +28,17 @@ public final class PilotLabelRenderer {
         return render(shipment.code(),shipment.input(),shipment.quote().route(),shipment.parcels());
     }
     byte[] render(String code,ShippingDrafts.Input input,com.elogistic.backend.pricing.api.PilotQuotes.Route route,List<PilotShipments.Parcel> parcels){
+        return render(code,input,route,parcels,false);
+    }
+    /** The only financial fact allowed on the new Business label is the collection indicator. */
+    byte[] render(String code, ShippingDrafts.Input input, com.elogistic.backend.pricing.api.PilotQuotes.Route route,
+                  List<PilotShipments.Parcel> parcels, boolean cod) {
+        if (cod && (route.dropOffCode() == null || route.dropOffCode().isBlank()))
+            throw new IllegalArgumentException("COD_DROP_OFF_REQUIRED");
         if(parcels.isEmpty()||parcels.size()>5)throw new IllegalArgumentException("BOOKED_PARCELS_REQUIRED");
         try(var document=new PDDocument();var fontData=resource("NotoSans-Regular.ttf");var logoData=resource("argopost-logo-primary.png");var output=new ByteArrayOutputStream()){
             var font=PDType0Font.load(document,fontData,true);var logo=PDImageXObject.createFromByteArray(document,logoData.readAllBytes(),"ArgoPost");
-            var pages=contactPages(font,input);
+            var pages=cod ? List.of(List.<Row>of()) : contactPages(font,input);
             for(var parcel:parcels){
               for(int index=0;index<pages.size();index++){
                 var page=new PDPage(new PDRectangle(WIDTH,HEIGHT));document.addPage(page);
@@ -45,13 +52,14 @@ public final class PilotLabelRenderer {
                     text(stream,font,"Drop-off: "+route.dropOffCode(),8,MARGIN,HEIGHT-128);
                     drawBarcode(stream,barcode(parcel.id()),MARGIN,HEIGHT-188,WIDTH-2*MARGIN,43);
                     text(stream,font,barcode(parcel.id()),7,MARGIN,HEIGHT-201);
-                    String note=index==0?(pages.size()==1?"Nhãn chính - đầy đủ thông tin":"Nhãn chính - kèm "+(pages.size()-1)+" trang tiếp nối"):
+                    String note=cod ? "Đối chiếu thông tin giao trên ứng dụng Courier" : index==0?(pages.size()==1?"Nhãn chính - đầy đủ thông tin":"Nhãn chính - kèm "+(pages.size()-1)+" trang tiếp nối"):
                         "Tiếp nối nhãn kiện "+parcel.parcelNumber()+" - trang "+(index+1)+"/"+pages.size();
                     text(stream,font,note,8,MARGIN,HEIGHT-214);
                     float y=CONTACT_TOP;
                     for(var row:pages.get(index)){text(stream,font,row.value(),row.heading()?8:CONTACT_SIZE,MARGIN,y);y-=LEADING;}
                     text(stream,font,"Khối lượng: "+parcel.facts().weightGrams()+" g",8,MARGIN,49);
-                    text(stream,font,"UNPAID - CHƯA THU TIỀN / KHÔNG COD",8,MARGIN,31);
+                    text(stream,font,cod ? "CƯỚC UNPAID - CÓ THU HỘ (COD)"
+                            : "UNPAID - CHƯA THU TIỀN / KHÔNG COD",8,MARGIN,31);
                     text(stream,font,"Nhãn mô phỏng; không phải biên nhận Carrier hoặc hóa đơn.",6.5f,MARGIN,16);
                 }
               }

@@ -22,10 +22,20 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
     private final DestinationRestrictionChecks restrictions;
     private final DestinationCurrentDeliveryChecks current;
 
+    private final CodDispatchChecks cod;
+
     public DestinationDeliveryEligibilityWorkflow(DestinationDeliveryFacts physical,
             StationParcelReads labels, StationParcelRoutingReads routing,
             DeliveryRestrictionReads restrictions, DeliveryRestrictionReads.Policy expectedPolicy,
             CurrentDeliveryFacts current) {
+        this(physical, labels, routing, restrictions, expectedPolicy, current, null);
+    }
+
+    DestinationDeliveryEligibilityWorkflow(DestinationDeliveryFacts physical,
+            StationParcelReads labels, StationParcelRoutingReads routing,
+            DeliveryRestrictionReads restrictions, DeliveryRestrictionReads.Policy expectedPolicy,
+            CurrentDeliveryFacts current, CodDispatchChecks cod) {
+        this.cod = cod;
         this.physical = Objects.requireNonNull(physical);
         this.labels = Objects.requireNonNull(labels);
         this.routing = new DestinationPhysicalChecks(routing);
@@ -94,7 +104,7 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
         };
         try {
             // Keep current-delivery and global Orders availability projections
-            // live across construction of the response. No second physical read.
+            // live across the response and any exact reads of off-page COD siblings.
             return current.compose(nativeAccess, site, view, currentResult -> {
                 if (!(currentResult instanceof DestinationCurrentDeliveryChecks.Verified verified)) throw unavailable();
                 return restrictions.readAvailability(access, availability -> {
@@ -102,15 +112,30 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
                     List<StationParcelReads.Label> source = bindings.isEmpty() ? List.of() : labels.labels(access, bindings);
                     if (source == null || source.size() != bindings.size() || verified.items().size() != bindings.size()) throw unavailable();
                     var items = new ArrayList<Item>();
+                    var checked = new java.util.HashMap<List<StationParcelReads.Binding>, Boolean>();
                     for (int i = 0; i < bindings.size(); i++) {
                         var binding = bindings.get(i); var held = page.items().get(i);
                         var label = source.get(i); var delivery = verified.items().get(i);
                         if (label == null || !binding.parcelId().equals(label.parcelId())
                                 || !binding.shipmentId().equals(label.shipmentId()) || !binding.equals(delivery.binding())
                                 || !("AP-P-" + binding.parcelId().toString().replace("-", "")).equals(label.barcode())) throw unavailable();
-                        Item item = routing.read(view, binding, physicalResult -> restrictions.read(access, binding,
-                                restrictionResult -> assess(page.site(), held, label, physicalResult, restrictionResult, delivery)));
-                        items.add(item);
+                        if (cod != null) {
+                            var group = cod.requiredGroup(access, binding);
+                            if (group.isPresent()) {
+                                var members = group.orElseThrow();
+                                if (bindings.stream().anyMatch(b -> binding.shipmentId().equals(b.shipmentId())
+                                        && !members.contains(b))) throw unavailable();
+                                boolean complete = checked.computeIfAbsent(members, key ->
+                                        new CodStationPool(cod, physical, routing, current)
+                                                .complete(nativeAccess, view, verified, key));
+                                List<Reason> reasons = complete ? List.of() : List.of(Reason.RESTRICTION_OUTSIDE_POLICY_SCOPE);
+                                items.add(routing.read(view, binding, route -> assess(page.site(), held, label, route,
+                                        reasons, delivery)));
+                                continue;
+                            }
+                        }
+                        items.add(routing.read(view, binding, route -> restrictions.read(access, binding,
+                                result -> assess(page.site(), held, label, route, restrictionReasons(result), delivery))));
                     }
                     if (!page.equals(view.page())) throw unavailable();
                     return new Page(SCHEMA, page.site(), items, page.total(), page.nextAfter());
@@ -118,9 +143,26 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
             });
         } finally { live[0] = false; }
     }
+    private static List<Reason> restrictionReasons(DestinationRestrictionChecks.Result restrictions) {
+        var reasons = new ArrayList<Reason>();
+        if (restrictions instanceof DestinationRestrictionChecks.Verified verified)
+            verified.blockers().forEach(blocker -> reasons.add(Reason.valueOf(blocker.name())));
+        else {
+            var reason = ((DestinationRestrictionChecks.Unavailable) restrictions).reason();
+            reasons.add(switch (reason) {
+                case SOURCE_INCOMPLETE -> Reason.RESTRICTION_SOURCE_INCOMPLETE;
+                case POLICY_INCOMPATIBLE -> Reason.RESTRICTION_POLICY_INCOMPATIBLE;
+                case SOURCE_STALE -> Reason.RESTRICTION_SOURCE_STALE;
+                case OUTSIDE_POLICY_SCOPE -> Reason.RESTRICTION_OUTSIDE_POLICY_SCOPE;
+                case SOURCE_UNAVAILABLE, POLICY_UNAVAILABLE -> throw unavailable();
+            });
+        }
+        return List.copyOf(reasons);
+    }
+
     private static Item assess(DestinationDeliveryFacts.Site site, DestinationDeliveryFacts.Held held,
             StationParcelReads.Label label, DestinationPhysicalChecks.Result physical,
-            DestinationRestrictionChecks.Result restrictions, DestinationCurrentDeliveryChecks.Item delivery) {
+            List<Reason> restrictions, DestinationCurrentDeliveryChecks.Item delivery) {
         var reasons = new LinkedHashSet<Reason>(); BookedRoute route = null;
         boolean completePhysical = !(physical instanceof DestinationPhysicalChecks.Unavailable missing
                 && missing.reason() == DestinationPhysicalChecks.Reason.PHYSICAL_SOURCE_INCOMPLETE);
@@ -134,18 +176,7 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
             route = new BookedRoute(original.serviceCode(), original.datasetVersion(), original.destinationCode());
             verified.blockers().forEach(blocker -> reasons.add(Reason.valueOf(blocker.name())));
         } else reasons.add(Reason.valueOf(((DestinationPhysicalChecks.Unavailable) physical).reason().name()));
-        if (restrictions instanceof DestinationRestrictionChecks.Verified verified)
-            verified.blockers().forEach(blocker -> reasons.add(Reason.valueOf(blocker.name())));
-        else {
-            var reason = ((DestinationRestrictionChecks.Unavailable) restrictions).reason();
-            reasons.add(switch (reason) {
-                case SOURCE_INCOMPLETE -> Reason.RESTRICTION_SOURCE_INCOMPLETE;
-                case POLICY_INCOMPATIBLE -> Reason.RESTRICTION_POLICY_INCOMPATIBLE;
-                case SOURCE_STALE -> Reason.RESTRICTION_SOURCE_STALE;
-                case OUTSIDE_POLICY_SCOPE -> Reason.RESTRICTION_OUTSIDE_POLICY_SCOPE;
-                case SOURCE_UNAVAILABLE, POLICY_UNAVAILABLE -> throw unavailable();
-            });
-        }
+        reasons.addAll(restrictions);
         delivery.blockers().forEach(blocker -> reasons.add(Reason.valueOf(blocker.name())));
         Status status = reasons.stream().anyMatch(Reason::blocking) ? Status.INELIGIBLE
                 : reasons.isEmpty() ? Status.ELIGIBLE : Status.UNKNOWN;

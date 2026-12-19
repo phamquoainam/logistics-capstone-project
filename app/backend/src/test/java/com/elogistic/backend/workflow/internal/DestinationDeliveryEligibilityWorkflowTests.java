@@ -21,6 +21,50 @@ class DestinationDeliveryEligibilityWorkflowTests {
     private DeliveryRestrictionReads.UnavailableReason rowUnavailable, globalUnavailable;
     private DeliveryRestrictionReads.Check restriction = clear(), hold = clear(), cancellation = clear(), returns = clear();
     private String bookedDestination = "A2";
+    private final StationParcelReads.Binding sibling = new StationParcelReads.Binding(id(11), shipment);
+    private final StationCodFixture cod = new StationCodFixture(resource, List.of(binding(), sibling));
+    private boolean missingSibling, siblingAssigned, wrongSiblingRoute, siblingDelivered;
+
+    private DestinationDeliveryEligibility.Page codPage() {
+        return new DestinationDeliveryEligibilityWorkflow(physical, labels, routing, orders, policy, current,
+                cod.checks()).list(access, site, null, null, 1);
+    }
+
+    @Test void codAcrossCursorChecksSameSiteProofWithoutExposingSibling() {
+        var page = codPage();
+        assertEquals(1, page.items().size());
+        assertEquals(parcel, page.items().getFirst().parcelId());
+        assertEquals(DestinationDeliveryEligibility.Status.ELIGIBLE, page.items().getFirst().status());
+        assertEquals(2, physicalReads);
+        assertEquals(1, cod.financeReads);
+        assertEquals(0, rowReads);
+        assertThrows(IllegalStateException.class, () -> cod.escaped.requireCurrent(resource));
+    }
+
+    @Test void missingOrConflictingOffPageSiblingNeverEntersPool() {
+        missingSibling = true;
+        assertEquals(DestinationDeliveryEligibility.Status.UNKNOWN, codPage().items().getFirst().status());
+        missingSibling = false;
+        siblingAssigned = true;
+        assertEquals(DestinationDeliveryEligibility.Status.UNKNOWN, codPage().items().getFirst().status());
+        siblingAssigned = false;
+        siblingDelivered = true;
+        assertEquals(DestinationDeliveryEligibility.Status.UNKNOWN, codPage().items().getFirst().status());
+        siblingDelivered = false;
+        wrongSiblingRoute = true;
+        assertEquals(DestinationDeliveryEligibility.Status.UNKNOWN, codPage().items().getFirst().status());
+        assertEquals(0, cod.financeReads);
+    }
+
+    @Test void financeLossCannotFallBackToNonCodRestrictions() {
+        cod.unavailable = true;
+        assertThrows(IllegalStateException.class, this::codPage);
+        assertEquals(0, rowReads);
+        cod.nonCod = true;
+        assertEquals(DestinationDeliveryEligibility.Status.ELIGIBLE, codPage().items().getFirst().status());
+        assertEquals(1, rowReads);
+    }
+
     private final DestinationDeliveryFacts.Access access = new DestinationDeliveryFacts.Access() {
         public UUID accountId() { return id(2); }
         public UUID sessionId() { return id(3); }
@@ -51,7 +95,27 @@ class DestinationDeliveryEligibilityWorkflowTests {
     }
     private final DestinationDeliveryFacts physical = new DestinationDeliveryFacts() {
         public <T> T list(Access caller, UUID requested, UUID exact, UUID after, int limit, Function<View,T> projection) {
-            assertSame(access, caller); assertEquals(site, requested); physicalReads++; return issue(projection);
+            assertSame(access, caller); assertEquals(site, requested); physicalReads++;
+            if (exact != null && exact.equals(sibling.parcelId())) {
+                assertEquals(1, limit);
+                assertNull(after);
+                var original = page();
+                var held = original.items().getFirst();
+                var other = new Held(exact, shipment, held.custodyVersion(), held.currentMovementId(),
+                        held.receiving(), held.completedLegs(), held.physicalRevision(), held.discrepancies());
+                var slice = new Page(SCHEMA, original.site(), missingSibling ? List.of() : List.of(other),
+                        missingSibling ? 0 : 1, null);
+                return projection.apply(new View() {
+                    public Page page() { requireCurrent(resource); return slice; }
+                    public void requireCurrent(Object actual) { assertTrue(live); access.requireCurrent(actual); }
+                    public void requireHeld(UUID p, UUID s) {
+                        requireCurrent(resource);
+                        assertFalse(missingSibling);
+                        assertEquals(sibling, new StationParcelReads.Binding(p, s));
+                    }
+                });
+            }
+            return issue(projection);
         }
         public <T> T detail(Access caller, UUID requested, UUID exact, Function<View,T> projection) {
             assertSame(access, caller); assertEquals(site, requested); assertEquals(parcel, exact); physicalReads++; return issue(projection);
@@ -82,7 +146,8 @@ class DestinationDeliveryEligibilityWorkflowTests {
     };
     private final StationParcelRoutingReads routing = (caller, requested) -> {
         routeReads++; caller.requireCurrent(resource); caller.requireHeld(requested);
-        return missingRoute ? null : new StationParcelRoutingReads.Routing(parcel, shipment, "ROAD_STANDARD", "D1", "A1", bookedDestination, "INTER", "DROP", 1);
+        return missingRoute ? null : new StationParcelRoutingReads.Routing(requested.parcelId(), shipment,
+                "ROAD_STANDARD", "D1", "A1", wrongSiblingRoute && requested.equals(sibling) ? "A3" : bookedDestination, "INTER", "DROP", 1);
     };
     private final DeliveryRestrictionReads orders = new DeliveryRestrictionReads() {
         public <T> T readAvailability(StationParcelReads.Access caller, Function<AvailabilityView,T> projection) {
@@ -108,8 +173,8 @@ class DestinationDeliveryEligibilityWorkflowTests {
         public <T> T read(DestinationDeliveryFacts.Access caller, UUID requestedSite, List<StationParcelReads.Binding> requested, Function<View,T> projection) {
             assertEquals(site, requestedSite); caller.requireCurrent(resource);
             List<ParcelFact> facts = requested.stream().map(b -> new ParcelFact(b,
-                    assigned ? new Present<ActiveAssignment>(new ActiveAssignment(id(40), id(41), site, 1)) : new None<ActiveAssignment>(),
-                    delivered ? new Present<Delivered>(new Delivered(id(42), id(43), Instant.now())) : new None<Delivered>())).toList();
+                    assigned || siblingAssigned && b.equals(sibling) ? new Present<ActiveAssignment>(new ActiveAssignment(id(40), id(41), site, 1)) : new None<ActiveAssignment>(),
+                    delivered || siblingDelivered && b.equals(sibling) ? new Present<Delivered>(new Delivered(id(42), id(43), Instant.now())) : new None<Delivered>())).toList();
             var result = new Available(new Snapshot(SCHEMA, site, new Source(id(44),1), new Source(id(45),1), facts));
             var view = new View() {
                 public Result result() { return result; }

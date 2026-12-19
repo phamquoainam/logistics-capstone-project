@@ -12,6 +12,25 @@ Hard minimum contracts: L011, L018. Consumer/soft: L015. Hard là dependency ch�
 
 Áp dụng [DEC-19 LOCAL/TEST](../019-cod-reconciliation-merchant-settlement/spec.md#dec19-settlement) cho nộp quỹ và chênh lệch. Giữ các điều kiện D-V3-04 còn lại. [Decision register](../../docs/reconciliation/v3/decisions.md).
 
+### Thu hộ Business bằng tiền mặt mô phỏng
+
+Quyết định của Nam ngày 16/12/2026 cho BC-075 và BC-225, chỉ LOCAL/TEST. Mỗi vận đơn Business COD được thu **đúng một lần, đủ số VND** theo nghĩa vụ Finance và phiên bản chính sách hiện hành. Giữ nguyên cước vận chuyển, giá trị khai báo và các vận đơn non-COD.
+
+- Chỉ áp dụng cho Business Drop-off mới. Merchant phải có đủ quyền trên đúng tổ chức và Facility để lập đơn, báo giá, đặt đơn và xem tài chính. Merchant khai số VND nguyên dương từ 1 đến **10.000.000 đồng mỗi vận đơn**. Máy chủ kiểm hạn mức theo phiên bản, chốt số tiền tại Quote, kiểm lại quyền và phiên bản khi Booking. Muốn đổi số tiền phải báo giá lại. Không chuyển đơn cũ hoặc Pickup thành đơn COD.
+- Quyết định trước xuất giao ngày 16/12/2026, SOURCE/TEST LOCAL/TEST. Chỉ đưa vận đơn Business Drop-off COD vào Delivery Pool khi tất cả kiện gốc đã đủ điều kiện giao tại cùng một trạm cuối. Kiểm toàn bộ tập, kể cả khi phân trang chỉ trả một phần. Phải dùng một phân công và một lần xuất cho toàn bộ vận đơn. Tại mỗi bước, kiểm lại từng kiện, quyền, nguồn V69/V71, chính sách COD hiện hành và nghĩa vụ chưa thu. Thiếu kiện, khác trạm, bị chặn hay chưa xác minh được thì loại cả vận đơn. Giữ nguyên luồng non-COD và các điều kiện giao khác. Không cho phép tách lô vì các kiện nằm ở những trang kết quả khác nhau.
+- Trong cùng lần giao, đúng Courier phải giữ và giao đủ các kiện của vận đơn. Đối chiếu danh sách gốc từ Booking với các kiện đã xuất giao và từng POD đã được chấp nhận. Mỗi kiện cần một POD riêng. Nếu thiếu kiện, chặn hoàn tất và chuyển sang xử lý ngoại lệ. Không thu một phần, tự tạo lần giao khác hoặc tự đổi custody.
+- Courier xem số phải thu ở chế độ chỉ đọc và xác nhận rõ số tiền mặt mô phỏng đã nhận. Chặn nếu chưa xác nhận hoặc sai số tiền, tiền tệ, phân công, lần giao hay bằng chứng. POD và thao tác xác nhận giao không chứng minh đã thu.
+- Máy chủ ghi biên nhận thu riêng gồm nghĩa vụ, vận đơn, Courier, phân công và phiên bản, lần giao, các cặp kiện/POD, số tiền, phương thức, thời điểm UTC và phiên bản chính sách. Cùng giao dịch với nghĩa vụ Courier, hoàn tất giao và audit. Khi mất phản hồi, kiểm quyền hiện tại và đọc lại biên nhận theo khóa gốc. Cùng khóa khác nội dung phải báo xung đột. Khóa mới không cho phép thu lần nữa.
+- Biên nhận chỉ chứng minh đã thu. Áp dụng [DEC-19 đã duyệt ngày 17/12](https://github.com/phamquoainam/logistics-capstone-project/pull/228) riêng cho đối soát, tranh chấp và chi trả. Không cấp quyền DB, IAM, mở phiên hoặc thanh toán thật.
+
+### Cashier kiểm tiền theo từng khoản thu
+
+Quyết định của Nam ngày 16/12/2026, Business COD LOCAL/TEST. Courier kê khai nộp. Cashier có thẩm quyền và khác người kê khai xác nhận số thực đếm theo từng khoản đã thu đủ. Trừ phần đã ghi nhận hợp lệ trước đó đúng một lần khi xác định số còn phải nộp.
+
+- Số thực đếm khớp số còn phải nộp là điều kiện về số tiền. Chỉ chuyển REMITTED sau khi xác nhận hợp lệ và đã phân bổ đủ.
+- Nếu thiếu hoặc thừa, giữ số thực nhận, mở hồ sơ DISCREPANCY, lưu lịch sử và chứng từ. Phần thiếu vẫn là nghĩa vụ Courier. Phần thừa để riêng chờ xử lý, không tự bù sang khoản khác. Hai khoản lệch ngược chiều phải được xử lý riêng dù tổng phiếu khớp.
+- Ví dụ khoản thu 125.000 đồng, đếm 100.000 đồng, còn thiếu 25.000 đồng. Nếu khoản khác 50.000 đồng đếm thành 75.000 đồng, vẫn mở chênh lệch cho từng khoản. Không tự sửa biên nhận cũ, quyết toán hoặc chi trả.
+
 ## Requirements và acceptance từng BC
 
 ### REQ-V3-BC-014 — Xem COD thuộc Merchant
