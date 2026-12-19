@@ -225,6 +225,40 @@ public final class IamOnboardingPostgresCases implements AutoCloseable {
         // Real plan evidence only; current small fixture is not a production throughput benchmark.
         var plans=Map.of("audit",jdbc.queryForList("EXPLAIN (FORMAT JSON) SELECT id,event_type,occurred_at FROM identity.audit_entry WHERE actor_id=? AND target_id=? ORDER BY occurred_at DESC,id DESC LIMIT 26",String.class,fixture.rootAccount(),target),"outbox",jdbc.queryForList("EXPLAIN (FORMAT JSON) SELECT created_at,status FROM identity.invitation_outbox WHERE account_id=? AND realm_id=? ORDER BY created_at DESC,id DESC LIMIT 1",String.class,target,realm));
         java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"d7-query-plans.json"),JSON.writeValueAsString(plans));
+        verifyFailedInvitationRecovery(root, otherToken, exhausted, from);
+    }
+
+    private void verifyFailedInvitationRecovery(String actor, String other, UUID account, String from) throws Exception {
+        String path = USERS + "/" + account;
+        var failed = JSON.readTree(readStaff(actor, path + "/invitation-delivery").getContentAsString()).get("invitation");
+        assertEquals("FAILED", failed.get("status").asString());
+        assertEquals("ATTEMPTS_EXHAUSTED", failed.get("lastOutcome").asString());
+        UUID key = UUID.randomUUID();
+        String reason = "Synthetic manual recovery after exhausted delivery";
+        var body = Map.of("reason", reason);
+        assertEquals(202, write(actor, path + "/invitation", key, "\"v1\"", body).getStatus());
+        assertEquals(202, write(actor, path + "/invitation", key, "\"v1\"", body).getStatus());
+        assertEquals(409, write(actor, path + "/invitation", key, "\"v1\"", Map.of("reason", "Different reason")).getStatus());
+        var replacement = JSON.readTree(readStaff(actor, path + "/invitation-delivery").getContentAsString()).get("invitation");
+        assertEquals("PENDING", replacement.get("status").asString());
+        assertEquals(0, replacement.get("attempts").asInt());
+        assertEquals(List.of("FAILED", "PENDING"), jdbc.queryForList("""
+                SELECT status FROM identity.invitation_outbox WHERE account_id=? AND realm_id=?
+                ORDER BY created_at, id
+                """, String.class, account, realm));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM identity.audit_entry WHERE actor_id=? AND target_id=?
+                  AND event_type='IDENTITY_INVITATION_RESENT' AND reason=?
+                """, Integer.class, fixture.rootAccount(), account, reason));
+        String history = path + "/my-administration-events?from=" + from + "&to="
+                + Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS) + "&type=IDENTITY_INVITATION_RESENT";
+        var own = readStaff(actor, history);
+        assertEquals(200, own.getStatus());
+        assertEquals(1, JSON.readTree(own.getContentAsString()).get("items").size());
+        assertFalse(own.getContentAsString().contains(reason));
+        var independent = readStaff(other, history);
+        assertEquals(200, independent.getStatus());
+        assertEquals(0, JSON.readTree(independent.getContentAsString()).get("items").size());
     }
     public void iamOperationsReadTimeoutFailsClosedAndRecovers()throws Exception{
         String root=login(fixture.rootAccount());UUID target=target(write(root,USERS,UUID.randomUUID(),null,input("d7-timeout")));String path=USERS+"/"+target+"/invitation-delivery";
