@@ -14,6 +14,17 @@ class ProductionOperationsConfigurationTests {
         assertThrows(IllegalStateException.class,()->ProductionOperationsConfiguration.enabled(valid().withProperty("customer.rollout","PUBLIC")));
         assertThrows(IllegalStateException.class,()->ProductionOperationsConfiguration.enabled(valid().withProperty("server.forward-headers-strategy","NATIVE")));
         assertTrue(ProductionOperationsConfiguration.enabled(valid()));
+
+        var off = valid();
+        off.setActiveProfiles("customer","identity","postgres","test");
+        assertFalse(ProductionOperationsConfiguration.stationCounterEnabled(off,"TEST"));
+        var counter = valid();
+        String flag = "shipping.pilot.station-counter-enabled";
+        assertFalse(ProductionOperationsConfiguration.stationCounterEnabled(counter.withProperty(flag,"true"),"TEST"));
+        counter.setActiveProfiles("customer","identity","postgres","test");
+        assertFalse(ProductionOperationsConfiguration.stationCounterEnabled(counter.withProperty(flag,"false"),"TEST"));
+        assertTrue(ProductionOperationsConfiguration.stationCounterEnabled(counter.withProperty(flag,"true"),"TEST"));
+        assertFalse(ProductionOperationsConfiguration.stationCounterEnabled(counter,"LOCAL"));
     }
     private MockEnvironment valid(){var e=new MockEnvironment().withProperty("identity.operations.enabled","true").withProperty("identity.operations.environment","TEST").withProperty("customer.rollout","SANDBOX");e.setActiveProfiles("customer","identity","postgres");return e;}
 }

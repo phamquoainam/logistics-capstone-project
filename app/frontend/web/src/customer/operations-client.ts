@@ -74,6 +74,10 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  listCounterStations: async () => (await siteDirectory()).filter(s => s.type === 'STATION'
+    && s.capabilities.includes('SITE_READ') && s.capabilities.includes('STATION_INTAKE')),
+  stationCounter: session.stationCounter,
+  counterLabel: session.counterLabel,
   siteCode: (id: string) => [...sites.entries()].find(([, siteId]) => siteId === id)?.[0],
   incidentSiteCode: (id: string) => operationsClient.siteCode(id),
   listIncidentCases: (code: string, after?: string, limit = 25) => {

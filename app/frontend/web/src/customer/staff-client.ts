@@ -3,6 +3,7 @@ import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
 import type { ClaimEvidence } from './claim-evidence';
 import { claimDetail, claimPage } from './claim-intake-data';
 import { CustomerApiError } from './client';
+import { counterBody, counterResult, type CounterCommand } from './station-counter';
 import { organizationTicket, organizationTicketDetail, organizationTicketPage, organizationSupportReceipt } from './organization-support-data';
 import { clearStaffInvitation, withStaffInvitation } from './staff-invitation-proof';
 import { staffSupportReceipt, supportDetail, supportPage, supportSummary } from './support-ticket-data';
@@ -107,6 +108,15 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     if (!access) throw new CustomerApiError('SESSION_INVALID');
     return access;
   }
+  async function privateLabel(response: Response) {
+    if (response.status === 401) forget('SESSION_INVALID');
+    if (response.status === 403) throw new CustomerApiError('AUTHORITY_REQUIRED', 403);
+    if (!response.ok || response.headers.get('Content-Type')?.split(';',1)[0] !== 'application/pdf'
+        || !response.headers.get('Cache-Control')?.includes('no-store')) throw invalid();
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length < 5 || bytes.length > 16777216 || new TextDecoder().decode(bytes.slice(0,5)) !== '%PDF-') throw invalid();
+    return new Blob([bytes], { type: 'application/pdf' });
+  }
   async function authorized<T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number, intake = false, assignment = false, operator?: State<P>['subject']) {
     if (purpose === 'PRICING' && !path.startsWith('pricing-operations/')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     if (purpose === 'FINANCE' && (!path.startsWith('finance-operations/charges') || method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
@@ -164,12 +174,38 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (method === 'POST' && (!Number.isSafeInteger(version) || Number(version) < 1)) throw new CustomerApiError('VALIDATION_FAILED');
       return authorized(path, parse, method, body, key, version, false, true, operator);
     }),
+    stationCounter: async (site: string, transaction: string, input: CounterCommand, recover = false) => {
+      const step = structuredClone(input);
+      const payload = counterBody(step, requireId);
+      const key = requireId(step.key);
+      const path = 'ops/sites/' + requireId(site) + '/counter/' + requireId(transaction) + '/';
+      return operationsLock(async operator => {
+        if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST') throw new CustomerApiError('AUTHORITY_REQUIRED');
+        const current = await currentAccess(operator);
+        const headers: Record<string,string> = { Authorization: 'Bearer ' + current.token, 'X-CSRF-Token': await csrf(),
+          'Idempotency-Key': key, 'If-Match': step.action === 'revision' ? '"i0"' : '"i1"' };
+        if (recover) headers['X-Counter-Operation'] = step.action;
+        const result = await request(path + (recover ? 'receipt' : step.action), 'POST', payload, headers);
+        requireOperator(operator);
+        return counterResult(step, result, id);
+      });
+    },
+    counterLabel: (site: string, transaction: string, paymentKey: string) => operationsLock(async operator => {
+      if (purpose !== 'OPERATIONS' || operator?.environment !== 'TEST') throw new CustomerApiError('AUTHORITY_REQUIRED');
+      const path = '/api/v1/ops/sites/' + requireId(site) + '/counter/' + requireId(transaction) + '/labels';
+      const body = JSON.stringify({ paymentKey: requireId(paymentKey) });
+      const current = await currentAccess(operator);
+      const pdf = await privateLabel(await ports.fetch(path, { method: 'POST', body, credentials: 'same-origin',
+        headers: { Authorization: 'Bearer ' + current.token, 'X-CSRF-Token': await csrf(), 'If-Match': '"i1"', 'Content-Type': 'application/json' },
+        mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }));
+      requireOperator(operator);
+      return pdf;
+    }),
     operationsLabel: (site: string, shipment: string) => operationsLock(async operator => {
       if (purpose !== 'OPERATIONS') throw new CustomerApiError('AUTHORITY_REQUIRED');requireId(site);requireId(shipment);
       const current = await currentAccess(operator);
       const response = await ports.fetch('/api/v1/ops/sites/' + site + '/shipments/' + shipment + '/labels.pdf', { headers: { Authorization: 'Bearer ' + current.token }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) });
-      if (response.status === 401) forget('SESSION_INVALID');if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/pdf') || !response.headers.get('Cache-Control')?.includes('no-store')) throw invalid();
-      const bytes = new Uint8Array(await response.arrayBuffer());if (bytes.length < 5 || bytes.length > 16777216 || new TextDecoder().decode(bytes.slice(0,5)) !== '%PDF-') throw invalid();return new Blob([bytes], { type: 'application/pdf' });
+      return privateLabel(response);
     }),
     claimEvidence: (org: string, intake: string) => ports.lock(() => { requireId(org); return authorized('support-operations/organization-claim-intakes/' + requireId(intake) + '/evidence', v => claimEvidenceList(v, intake)); }),
     downloadClaimEvidence: (org: string, metadata: ClaimEvidence) => ports.lock(async () => { if (purpose === 'PRICING' || purpose === 'FINANCE') throw new CustomerApiError('AUTHORITY_REQUIRED'); requireId(org); if (!access || access.expires <= ports.now() + 30000) await refresh(); if (!access) throw new CustomerApiError('SESSION_INVALID'); try { const result = await evidenceTransfer(ports.fetch, '/api/v1/support-operations/organization-claim-intakes/' + requireId(metadata.intakeId) + '/evidence/' + requireId(metadata.id), access.token, metadata); if (!(result instanceof Blob)) throw invalid(); return result; } catch (e) { if (e instanceof CustomerApiError && e.status === 401) forget('SESSION_INVALID'); throw e; } }),

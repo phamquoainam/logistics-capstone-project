@@ -30,11 +30,19 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     private final IdentityRateLimiter limiter;
     private final String origin,environment;
     private final BooleanSupplier available;
-    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;available=()->false;}
+    private final boolean stationCounter;
+    private ProductionOperationalGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;available=()->false;stationCounter=false;}
     public static ProductionOperationalGuard disabled(){return new ProductionOperationalGuard();}
     public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
         IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available){
+        this(tokens,requests,staff,authentication,activation,browser,limiter,origin,environment,available,false);
+    }
+    public ProductionOperationalGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,OperationalStaffAdmission staff,
+        ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
+        IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available,boolean stationCounter){
+        if(stationCounter && !"TEST".equals(environment))throw new IllegalArgumentException("COUNTER_TEST_ONLY");
+        this.stationCounter=stationCounter;
         this.tokens=Objects.requireNonNull(tokens);this.requests=Objects.requireNonNull(requests);this.staff=Objects.requireNonNull(staff);
         this.authentication=Objects.requireNonNull(authentication);this.activation=Objects.requireNonNull(activation);
         this.browser=Objects.requireNonNull(browser);this.limiter=Objects.requireNonNull(limiter);
@@ -62,7 +70,11 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
                     var result=staff.execute(encoded,requestId,c->Map.of("accountId",c.actor().accountId(),"displayName",c.actor().displayName(),"principalType","STAFF","purpose","OPERATIONS","environment",environment));
                     response.setStatus(200);response.setContentType("application/json;charset=UTF-8");response.getWriter().write(JSON.writeValueAsString(result));return;
                 }
-                if(!operationsOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
+                if(!operationsOperation(request.getMethod(),path) && !(stationCounter && request.getMethod().equals("POST")
+                        && path.matches(SITE_PATH + "/counter/" + PATH_UUID +
+                        "/(?:revision|quote|booking|payment|labels|scans|acceptance|receipt)"))){
+                    deny(response,403,"AUTHORITY_REQUIRED");return;
+                }
                 staff.execute(encoded,requestId,OperationalStaffAdmission.Context::actor);
                 var security=SecurityContextHolder.createEmptyContext();security.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(requests.current(),"",List.of()));SecurityContextHolder.setContext(security);
                 try{chain.doFilter(request,response);}finally{SecurityContextHolder.clearContext();}
