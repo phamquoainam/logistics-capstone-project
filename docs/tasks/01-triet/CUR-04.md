@@ -939,6 +939,22 @@ Identity, Station và mở ca dùng fixture trong bộ thử. Chưa kiểm chọ
 xuyên luồng và phục hồi trên APK qua HTTPS. Không thêm chức năng nộp tiền,
 lưu lệnh trên đĩa hoặc tự gửi lại. Trạng thái FIN-03 vẫn mở.
 
+<a id="fin03-holder-time"></a>
+### 7.42. Kiểm tra giờ khai báo người giữ tiền
+
+19/12 · FIN-03 · [Mobile #144 eb9cfaf28](https://github.com/phamquoainam/logistics-capstone-project/commit/eb9cfaf28a8524c0a3364e5f792ff82791449349)
+· SOURCE_READY. Theo [Finance #229 V96.2](https://github.com/phamquoainam/logistics-capstone-project/blob/2b9901392962aee77f58b12d64a9bd138f12fe90/app/backend/src/test/resources/cod-remittance-migration/V96_2__cod_pending_holder_statement.sql),
+thời điểm khai báo phải từ lúc mở ca đến trước lúc kết thúc ca gốc.
+Trước sửa, ứng dụng chấp nhận cả thời điểm sớm hơn lúc mở một nano giây
+và thời điểm đúng lúc kết thúc. Mobile nay kiểm cùng quy tắc khi khai báo
+và khi tra biên nhận. Giờ sai giữ lại lệnh trong bộ nhớ để tra cứu.
+
+Ba ca hồi quy kiểm hai biên và việc tra cứu bằng khóa cùng nội dung gốc.
+Trong mỗi ca giờ sai chỉ có một lần khai báo. Hai lần tra cứu tiếp theo
+đều gọi `/holder/receipt`. TypeScript, ESLint ba tệp và Jest 743/743 đạt.
+HTTP mô phỏng. Còn nghiệm thu Android, HTTPS và PostgreSQL cùng lô FIN-02.
+Trạng thái DONE của CUR-04 M4 chỉ áp dụng cho giao hàng non-COD.
+
 ### 7.41. Đối chiếu khoản đã đếm và biên nhận COD
 
 19/12 · **FIN-02 vẫn chờ nghiệm thu Android.**
