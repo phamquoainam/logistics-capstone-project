@@ -34,6 +34,14 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
     private record Accepted(UUID id,Instant accepted,Instant retained,Receipt receipt,String digest){}
     private record Attempt(UUID id,UUID pod,Receipt receipt,String digest){}
     public JdbcCourierDeliveryCompletions(DataSource source,String environment,BooleanSupplier ready,Clock clock,Duration reservationTtl){
+        this(source,environment,ready,clock,reservationTtl,Optional.empty());
+    }
+
+    private final Optional<JdbcFailedDelivery> failures;
+    /** Only explicit V93 test composition can opt in. Keep all V74 release and proof checks. */
+    public JdbcCourierDeliveryCompletions(DataSource source,String environment,BooleanSupplier ready,Clock clock,
+            Duration reservationTtl,Optional<JdbcFailedDelivery> failures) {
+        this.failures=Objects.requireNonNull(failures);
         this.source=Objects.requireNonNull(source);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(5);
         this.environment=Objects.requireNonNull(environment);this.ready=Objects.requireNonNull(ready);this.clock=Objects.requireNonNull(clock);
         if(reservationTtl==null||reservationTtl.toMillis()<1000||reservationTtl.toMillis()>300000)throw new IllegalArgumentException("POD_RESERVATION_TTL_INVALID");
@@ -187,7 +195,12 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
                 public void requireCurrent(Object actual){if(!live[0]||actual!=resource.holder())throw fail(AUTHORITY_REQUIRED);same(resource);access.requireCurrent(actual);privateCheck.run();}
                 private void proof(ReleasedProof released){requireCurrent(resource.holder());Objects.requireNonNull(released).requireCurrent(resource.holder());released.requireExact(ref,binding);
                     if(!actor.actor().equals(released.courierId())||!admitted.site().equals(released.siteId())||!admitted.movement().equals(released.releaseMovementId())||admitted.custody()!=released.currentCustodyVersion())throw fail(AUTHORITY_REQUIRED);}
-                private void newWrite(){if(mutated[0]||header(binding).version()!=version||version!=1)throw fail(PRECONDITION_STALE);}
+                private void newWrite(){
+                    if(mutated[0]||header(binding).version()!=version||version!=1)throw fail(PRECONDITION_STALE);
+                    if(failures.isPresent() && !failures.get().completionOpen(resource.holder(),binding,
+                            ref.assignmentId(),ref.assignmentVersion(),admitted.actor(),admitted.movement(),admitted.custody()))
+                        throw fail(STATE_CONFLICT);
+                }
                 private void changed(){mutated[0]=true;expected[0]=ownState(binding);privateCheck.run();}
                 public Detail detail(){requireCurrent(resource.holder());return detailValue(ref,binding);}
                 @Override public Optional<DeliveryAddress> deliveryAddress(ReleasedProof released) {

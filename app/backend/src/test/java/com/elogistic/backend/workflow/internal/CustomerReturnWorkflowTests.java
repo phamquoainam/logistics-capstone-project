@@ -1,0 +1,103 @@
+package com.elogistic.backend.workflow.internal;
+
+import com.elogistic.backend.identity.api.customer.CustomerAdmission;
+import com.elogistic.backend.identity.api.customer.CustomerRequestContext;
+import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces;
+import com.elogistic.backend.orders.api.CustomerReturnRequests;
+import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Function;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class CustomerReturnWorkflowTests {
+    private final DataSource source=mock(DataSource.class);
+    private final Object resource=new Object();
+    private final CustomerAdmission admission=mock(CustomerAdmission.class);
+    private final BusinessWorkspaces merchants=mock(BusinessWorkspaces.class);
+    private final BusinessWorkspaces.Scope scope=mock(BusinessWorkspaces.Scope.class);
+    private final CustomerReturnRequests orders=mock(CustomerReturnRequests.class);
+    private final CustomerReturnWorkflow workflow=new CustomerReturnWorkflow(source,admission,merchants,orders);
+    private final UUID org=UUID.randomUUID(), facility=UUID.randomUUID(), actor=UUID.randomUUID();
+    private final CustomerRequestContext.Request session=new CustomerRequestContext.Request(UUID.randomUUID(),"test");
+    private final CustomerAdmission.Subject subject=new CustomerAdmission.Subject(actor,"","",1,true);
+    private final CustomerAdmission.Context context=new CustomerAdmission.Context(session.requestId(),UUID.randomUUID(),
+            subject,Map.of(actor,subject));
+    private final CustomerReturnRequests.Command command=new CustomerReturnRequests.Command(UUID.randomUUID(),
+            List.of(UUID.randomUUID(),UUID.randomUUID()),UUID.randomUUID());
+    private final CustomerReturnRequests.Receipt receipt=new CustomerReturnRequests.Receipt(
+            new Revision(UUID.randomUUID(),1),UUID.randomUUID(),Instant.EPOCH);
+
+    @BeforeEach void setUp() {
+        TransactionSynchronizationManager.bindResource(source,resource);
+        doAnswer(invocation->invocation.<Function<CustomerAdmission.Context,Object>>getArgument(3).apply(context))
+                .when(admission).execute(eq("test"),eq(session.requestId()),anySet(),any());
+        when(merchants.references(any(),eq(org))).thenReturn(Set.of(actor));
+        doAnswer(invocation->{
+            BusinessWorkspaces.Access account=invocation.getArgument(0);
+            assertEquals(actor,account.accountId());
+            assertTrue(account.eligibleAccount(actor));
+            assertFalse(account.eligibleAccount(UUID.randomUUID()));
+            return invocation.<Function<BusinessWorkspaces.Scope,Object>>getArgument(2).apply(scope);
+        }).when(merchants).inOrganization(any(),eq(org),any());
+        when(scope.context()).thenReturn(new BusinessWorkspaces.Context(org,"",UUID.randomUUID(),"",List.of(),1));
+    }
+
+    @AfterEach void release() { TransactionSynchronizationManager.unbindResource(source); }
+
+    @Test void businessRequestUsesIdentityScopeAndRecordsActivityOnlyOnFreshWrite() {
+        when(scope.permits("shipment.actions.manage",facility)).thenReturn(true);
+        when(orders.request(any(),eq(command))).thenAnswer(invocation->{
+            CustomerReturnRequests.Access proof=invocation.getArgument(0);
+            assertEquals(new CustomerReturnRequests.Requester(actor,context.sessionId(),org,facility),
+                    proof.requireCurrent(resource,command.shipment()));
+            assertThrows(SecurityException.class,()->proof.requireCurrent(new Object(),command.shipment()));
+            assertThrows(SecurityException.class,()->proof.requireCurrent(resource,UUID.randomUUID()));
+            return receipt;
+        });
+        assertEquals(receipt,workflow.request(session,org,facility,command));
+        when(orders.receipt(any(),eq(command))).thenReturn(Optional.of(receipt));
+        assertEquals(receipt,workflow.request(session,org,facility,command));
+        assertEquals(Optional.of(receipt),workflow.receipt(session,org,facility,command));
+        verify(admission).meaningfulAction(context);
+        verify(orders).request(any(),eq(command));
+        verify(scope,atLeastOnce()).requireActiveFacility(facility);
+        verify(admission,times(3)).execute(eq("test"),eq(session.requestId()),eq(Set.of(actor)),any());
+    }
+
+    @Test void partialScopeWrongFacilityAndMissingPermissionCannotReadOrCreate() {
+        assertThrows(SecurityException.class,()->workflow.request(session,org,null,command));
+        assertThrows(SecurityException.class,()->workflow.receipt(session,null,facility,command));
+        assertThrows(SecurityException.class,()->workflow.request(session,org,facility,command));
+        when(scope.permits("shipment.actions.manage",facility)).thenReturn(true);
+        assertThrows(SecurityException.class,()->workflow.receipt(session,org,UUID.randomUUID(),command));
+        verifyNoInteractions(orders);
+    }
+
+    @Test void revokedDuringRecoveryDeniesEvenAnExistingReceipt() {
+        when(scope.permits("shipment.actions.manage",facility)).thenReturn(true,false);
+        when(orders.receipt(any(),eq(command))).thenReturn(Optional.of(receipt));
+        assertThrows(SecurityException.class,()->workflow.request(session,org,facility,command));
+        verify(orders,never()).request(any(),any());
+        verify(admission,never()).meaningfulAction(any());
+    }
+
+    @Test void personalReceiptNeverBorrowsMerchantAuthorityOrCreatesOnMiss() {
+        when(orders.receipt(any(),eq(command))).thenAnswer(invocation->{
+            CustomerReturnRequests.Access proof=invocation.getArgument(0);
+            assertEquals(new CustomerReturnRequests.Requester(actor,context.sessionId(),null,null),
+                    proof.requireCurrent(resource,command.shipment()));
+            return Optional.empty();
+        });
+        assertTrue(workflow.receipt(session,null,null,command).isEmpty());
+        verifyNoInteractions(merchants);
+        verify(orders,never()).request(any(),any());
+        verify(admission,never()).meaningfulAction(any());
+    }
+}

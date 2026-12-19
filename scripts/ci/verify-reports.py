@@ -606,6 +606,58 @@ REQUIRED[IDENTITY_GRANTS] += ORGANIZATION_SUPPORT_PG_REQUIRED
 ORGANIZATION_SUPPORT_MIGRATION_REQUIRED = ['organizationSupportV35PreservesV34DataChecksumsAndTeamCeilings']
 CUSTOMER_MIGRATION_PG_REQUIRED += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
+REQUIRED[BASE + 'workflow.internal.CustomerReturnWorkflowTests'] = [
+    'businessRequestUsesIdentityScopeAndRecordsActivityOnlyOnFreshWrite',
+    'partialScopeWrongFacilityAndMissingPermissionCannotReadOrCreate',
+    'revokedDuringRecoveryDeniesEvenAnExistingReceipt',
+    'personalReceiptNeverBorrowsMerchantAuthorityOrCreatesOnMiss',
+]
+REQUIRED[BASE + 'workflow.internal.CurrentReturnEvidenceTests'] = [
+    'preservesParcelDesignationsAcrossUnsignedDatabaseAndJavaOrdering',
+    'rejectsMissingDuplicateForeignOrMisboundProofBeforeWork',
+    'lostOrChangedStationProofInvalidatesTheResult',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.ReturnHandoverViewTests'] = [
+    'routingUsesOnlyTheDecidedSetAndTheOriginalBookingWithoutSenderData',
+    'routingRejectsUnverifiedUseAndLateHoldRevocationOrChangedSource',
+    'requiresVerifiedOwnerOrExactOrganizationAndFacility',
+    'rejectsWrongOriginRecipientAndAnyMismatchInAuthorizedSet',
+    'staleSourceHoldRevocationAndEscapedViewsFailClosed',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.HandbackRequestViewTests'] = [
+    'onlyExactDesignatedLabelOrRecordedDigestMatches',
+    'readAccessMissingEvidenceAndStaleRequestNeverPermitScan',
+    'checksThreadTransactionLifetimeAndRevocation',
+]
+REQUIRED[BASE + 'orders.internal.domain.FailedDeliveryPolicyTests'] = [
+    'firstTwoFailuresPermitReviewOnlyAndThirdPrecludesAnotherAttempt',
+    'policyLimitIsNotAProductConstant',
+    'refusalNeverNeedsThreeFailuresAndAnAddressRequiresVerification',
+    'anOpenReleaseCanHavePreviousAttemptsButNeverProvesFailure',
+    'missingSourceOrDecisionIsNeverASubstituteForVerifiedAbsence',
+    'neverReadSiblingRestrictionsOrAcceptAnotherShipmentOrHold',
+    'staleRevisionOrExistingDispositionCannotOpenAnotherReview',
+    'inconsistentCountOrPolicyHistoryIsBlockedEvenForReturnReview',
+    'reviewUsesTheLifetimeCountAcrossDifferentAssignmentsAndReleaseMovements',
+    'exactPositiveReferencesAndReleasedCustodyAreRequired',
+    'contactAndSiteIndependentlyEstablishTheSourceOfAbsence',
+    'unansweredContactClosedDoorAndSiteExceptionsNeverStandInForAbsence',
+    'reschedulingAndRefusalRequireTheirOwnRecipientConfirmation',
+    'missingContactAndLegacyBooleanCannotAuthorizeANewCohort',
+    'acceptedPodBlocksFailureEvenBeforeDeliveredIsCommitted',
+    'secondAttemptRequiresLiveCompletionOfTheExactCurrentAssignmentAndParcel',
+    'newCohortRetryClosesExactlyAtTwentyFourHoursAfterTheFirstFailure',
+    'refusalAndSecondFailureOnlyAllowAHandbackRequest',
+    'newPolicyRejectsOldHistoryStaleAttemptsAndBlockedOrMissingRestrictions',
+    'handbackRequiresAnIndependentCurrentRequestAndStationVersion',
+    'handbackRetainsOnlyTheDesignatedSubsetAndRejectsMixedBindings',
+    'handbackRejectsReplacedAttemptsHistoryMovementOrAssignment',
+    'handbackNeverUpgradesLegacyPolicyOrReusesAReattemptApproval',
+    'automaticDesignationAtExactCutoffBindsOnlyTheCurrentAssignmentStation',
+    'refusesUnavailableStationRestrictionStaleHistoryAndLateRevocation',
+    'secondAttemptKeepsMovementAndMixedStationVersionsCannotFormOneHandback',
+]
+
 REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests'] = [
     'normalizationPreservesVietnameseAndPersonalCompatibility', 'merchantNeverAcquiresCarrierLifecycleAuthority',
     'personalCategoriesDoNotExpandWithOrganizationContract', 'organizationSupportCannotBeEnabledByDefaultOrInProduction']
@@ -2028,6 +2080,10 @@ REQUIRED[IDENTITY_GRANTS] += [
     "courierCompletionPersistsFreshBusinessAfterGenuineRelease",
     "courierCompletionNativeHttpsPersonalConsumerUsesOriginalReleasedRecords",
     "courierCompletionNativeHttpsBusinessConsumerUsesOriginalReleasedRecords",
+    "failedDeliveryStorageFreshUpgradePreservesPrivilegesAndHistory",
+    "failedDeliveryAndHandbackUseCurrentReleasedParcelProofs",
+    "failedDeliveryBusinessRecoversOriginalHandbackWithoutRepeatingDisposition",
+    "freshBusinessReturnSerializesWithClaimAndRequesterRevocation",
 ]
 
 REQUIRED[BASE + 'orders.internal.CourierDeliveryCompletionConfigurationTests'] = [

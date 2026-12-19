@@ -125,7 +125,7 @@ final class DeliveryAssignmentNativePostgresCases {
         public UUID requestId(){issuer.requireCurrent(c);return c.requestId();}
         public void requireCurrent(Object resource){issuer.requireCurrent(c,resource);}
     };}
-    private static ReleasedDeliveryAssignments.CourierAccess releasedCourier(JdbcCourierAdmission issuer,CourierAdmission.Context c){
+    static ReleasedDeliveryAssignments.CourierAccess releasedCourier(JdbcCourierAdmission issuer,CourierAdmission.Context c){
         return new ReleasedDeliveryAssignments.CourierAccess(){
             public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
             public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
@@ -334,9 +334,11 @@ final class DeliveryAssignmentNativePostgresCases {
             if(releaseVariant>=2) {
                 var enabled=new java.util.concurrent.atomic.AtomicBoolean(true);var terminalEnabled=new java.util.concurrent.atomic.AtomicBoolean(true);
                 var releasePort=new JdbcStationDeliveryRelease(source,"TEST",enabled::get);
+                var failures=completionConsumer instanceof FailedDeliveryPostgresCases cases
+                    ? cases.install(fixture,source) : Optional.<FailedDeliveryCommands>empty();
                 var releaseFlow=new StationDeliveryReleaseCommands(releasePort,assignments,parcels,
                     new JdbcStationParcelRoutingReads(source,parcels,new JdbcHistoricalTariffServices(source,true),true),
-                    new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(policy)),policy,new JdbcTerminalDeliveryFacts(source,"TEST",terminalEnabled::get));
+                    new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(policy)),policy,new JdbcTerminalDeliveryFacts(source,"TEST",terminalEnabled::get),failures);
                 StationReleaseWorkflowPostgresCases.Call opsCall=(operationKey,command,afterWrite)->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{
                     var result=releaseFlow.ops(releaseOps(issuer,c),site,operationKey,command);if(afterWrite!=null)afterWrite.run();return result;
                 });
@@ -409,7 +411,13 @@ final class DeliveryAssignmentNativePostgresCases {
                 if (station != null) {
                     StationReleaseWorkflowPostgresCases.verifyStationBrowser(fixture,labels,opsCall,courierCall,opsRead,courierRead,station);
                 } else {
-                    StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
+                    StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,
+                            opsRead,courierRead,failures.isPresent());
+                    if (failures.isPresent()) {
+                        assertEquals(2,releaseVariant);
+                        completionConsumer.accept(fixture,source,first,releasePort,releaseReference,List.copyOf(labels),driverName,password);
+                        return;
+                    }
                 }
                 // A read of the completed workspace still needs the Courier's current load-confirm scope.
                 if (afterRelease != null) afterRelease.verify();
