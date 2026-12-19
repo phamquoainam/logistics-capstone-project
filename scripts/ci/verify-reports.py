@@ -1971,6 +1971,10 @@ REQUIRED[BASE + 'dispatch.internal.application.StationReceiptReviewTests'] = [
     'historicalReceiptCannotOverrideChangedOrUnavailableCustody',
     'contradictoryReceiptMovementOrDesignationIsRejected',
 ]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.ReturnPlanningTests'] = [
+    'retainsParcelDesignationAndReceiptInPostgresOrder',
+    'refusesMissingRepeatedForeignAndOtherDecisionRevisions',
+]
 REQUIRED[BASE + 'dispatch.internal.application.ReturnHandoverReviewTests'] = [
     'checksBothOriginsAndUnorderedFullSetsWithinOneObservation',
     'rejectsUnauthorizedLookupAndUnavailableOrSupersededDecisionsBeforeLock',

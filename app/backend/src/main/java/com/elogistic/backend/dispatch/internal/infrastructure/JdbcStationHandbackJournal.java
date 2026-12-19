@@ -2,6 +2,7 @@ package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.LinehaulHandover.OpsAccess;
 import com.elogistic.backend.dispatch.api.StationHandbackReads;
+import com.elogistic.backend.orders.api.ReturnRoutingReads;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Archived;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.Committed;
 import com.elogistic.backend.dispatch.internal.application.StationHandbackReview.History;
@@ -251,6 +252,80 @@ final class JdbcStationHandbackJournal {
             }
         };
     }
+
+    /** TEST composition only. The handbacks must come from the committed decision, never an HTTP body. */
+    void checkPlanning(OpsAccess actor, UUID station, ReturnRoutingReads orders,
+                       ReturnRoutingReads.Selection selected, List<ReturnRoutingReads.Handback> issued,
+                       java.util.function.BiConsumer<Object, ReturnRoutingReads.Route> requireNetwork) {
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw unavailable();
+        try {
+            var tx = new Physical(holder, holder.getConnection(), Thread.currentThread());
+            verify(tx);
+            actor.requireCurrent(holder);
+            var expected = orderedHandbacks(selected, issued);
+            var request = new Request(tx, actor.accountId(), actor.sessionId(), actor.securityVersion(),
+                    actor.requestId(), Objects.requireNonNull(station), "T14_PLAN", planningInput(selected, expected));
+            var admission = new ReturnRoutingReads.Access() {
+                private ReturnRoutingReads.Route checked;
+                @Override public void requireCurrent(Object resource, ReturnRoutingReads.Selection selection) {
+                    verify(tx);
+                    actor.requireCurrent(holder);
+                    if (resource != holder || !selected.equals(selection) || !request.clerk().equals(actor.accountId())
+                            || !request.session().equals(actor.sessionId()) || request.version() != actor.securityVersion()
+                            || !request.correlation().equals(actor.requestId())) throw unavailable();
+                }
+                @Override public UUID plannerId(Object resource, ReturnRoutingReads.Selection selection) {
+                    requireCurrent(resource, selection);
+                    return request.clerk();
+                }
+                @Override public void requirePlanning(Object resource, ReturnRoutingReads.Route route,
+                                                      List<ReturnRoutingReads.Handback> rows) {
+                    requireCurrent(resource, route.selection());
+                    if (!expected.equals(orderedHandbacks(selected, rows))) throw unavailable();
+                    if (checked != null && !checked.equals(route)) throw unavailable();
+                    requireNetwork.accept(holder, route);
+                    requireCurrent(resource, selected);
+                    checked = route;
+                }
+            };
+            // SQL checks the finite duty before looking up Orders. It locks Orders before physical custody.
+            var verified = read(request);
+            if (!verified.isBoolean() || !verified.asBoolean()) throw unavailable();
+            var route = orders.withCurrent(admission, selected, view -> view.requireCurrent(holder, selected));
+            if (route == null || !route.equals(admission.checked) || !selected.equals(route.selection())) throw unavailable();
+            admission.requireCurrent(holder, selected);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    verify(tx);
+                    if (readOnly) throw unavailable();
+                    requireNetwork.accept(holder, route);
+                    if (!verified.equals(read(request))) throw unavailable();
+                }
+            });
+        } catch (RuntimeException | Error failure) {
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private static List<ReturnRoutingReads.Handback> orderedHandbacks(ReturnRoutingReads.Selection selected,
+                                                                     List<ReturnRoutingReads.Handback> rows) {
+        var ordered = rows.stream().sorted(java.util.Comparator.comparing(row -> row.parcel().parcelId().toString())).toList();
+        if (selected.authorization().version() != 2
+                || !selected.parcels().equals(ordered.stream().map(ReturnRoutingReads.Handback::parcel).toList()))
+            throw unavailable();
+        return ordered;
+    }
+
+    static String planningInput(ReturnRoutingReads.Selection selected, List<ReturnRoutingReads.Handback> rows) {
+        var parcels = orderedHandbacks(selected, rows).stream()
+                .map(row -> Map.of("parcelId",row.parcel().parcelId(),"designationId",row.designation().id(),
+                        "designationVersion",row.designation().version(),"receiptId",row.receiptId())).toList();
+        return JSON.writeValueAsString(Map.of("actionId",selected.authorization().id(),"revision",2,
+                "shipmentId",selected.shipmentId(),"expected",parcels));
+    }
+
 
     // UUID.compareTo uses signed longs. PostgreSQL locks UUIDs in unsigned byte order.
     static String returnInput(StationHandbackReads.Selection selected) {
