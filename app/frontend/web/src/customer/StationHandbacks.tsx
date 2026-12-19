@@ -14,13 +14,53 @@ const localTime = new Intl.DateTimeFormat('vi-VN', {
 function stamp(time: string) { return <time dateTime={time}>{localTime.format(new Date(time))}</time>; }
 type Trail = (HandbackCursor | undefined)[];
 
+// Retain one unresolved operation across portal navigation in this tab only.
+// Do not cache the scanned label, parcel list, consent UI or receipt.
+type ScanLookup = Omit<HandbackScan, 'label'> & { summary: HandbackSummary };
+type Lookup = ScanLookup | HandbackConfirmation;
+let outstanding: { site: string; command: Lookup; settled: Promise<void> } | undefined;
+const scanUnknown = 'Chưa xác minh được lượt quét. Tra lại biên nhận để đối chiếu trước khi quét tiếp.';
+const receiptUnknown = 'Chưa xác minh được kết quả nhận hàng. Chỉ tra lại biên nhận, không gửi lại xác nhận.';
+
+function denied(reason: unknown) {
+  return reason instanceof CustomerApiError && (reason.status === 401 || reason.status === 403
+    || reason.code === 'AUTHORITY_REQUIRED' || reason.code === 'SESSION_INVALID');
+}
+function forget(key: string) {
+  if (outstanding?.command.key === key) outstanding = undefined;
+}
+operationsClient.subscribe(() => {
+  const session = operationsClient.getSnapshot();
+  if (session.status !== 'authenticated' || session.subject?.accountId !== outstanding?.command.operator)
+    outstanding = undefined;
+});
+function track<T>(site: string, command: Lookup, request: Promise<T>) {
+  const settled = request.then(() => {}, reason => { if (denied(reason)) forget(command.key); });
+  outstanding = { site, command, settled };
+  return request;
+}
+async function readStations() {
+  // A command may still be in flight when the employee returns.
+  await outstanding?.settled;
+  const rows = await operationsClient.listAssignmentSites();
+  if (outstanding) {
+    const { site, command } = outstanding;
+    if (operationsClient.getSnapshot().subject?.accountId !== command.operator
+      || !rows.some(row => row.code === site && row.id === command.station)) {
+      outstanding = undefined;
+      throw new CustomerApiError('AUTHORITY_REQUIRED');
+    }
+  }
+  return rows;
+}
+
 export default function StationHandbacks() {
   const [page, setPage] = useState<HandbackPage>();
   const [trail, setTrail] = useState<Trail>([undefined]);
   const [detail, setDetail] = useState<HandbackDetail>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
-  const [uncertain, setUncertain] = useState<HandbackScan>();
+  const [uncertain, setUncertain] = useState<ScanLookup>();
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -40,6 +80,14 @@ export default function StationHandbacks() {
   const generation = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const selected = useRef<HTMLButtonElement | null>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef('');
+  useEffect(() => {
+    if (!busy && returnTo.current) {
+      (selected.current ?? refresh.current)?.focus();
+      returnTo.current = '';
+    }
+  }, [busy, page]);
   useEffect(() => () => { generation.current++; }, []);
   const selection = detail?.summary.confirmation;
   useEffect(() => { if (selection) heading.current?.focus(); }, [selection]);
@@ -51,15 +99,28 @@ export default function StationHandbacks() {
   }, [detail, scanning, uncertain]);
 
   const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
-    operationsClient.listAssignmentSites,
+    readStations,
     code => {
-      if (code) void load(code);
+      if (outstanding) {
+        const { command, site } = outstanding;
+        setSite(site);
+        if ('parcel' in command) {
+          setUncertain(command);
+          setScanError(scanUnknown);
+        } else {
+          setPending(command);
+          setScanError(receiptUnknown);
+        }
+        setBusy(false);
+      } else if (code) void load(code);
       else setBusy(false);
     },
-    () => {
+    reason => {
       clearSites();
       setBusy(false);
-      setError('Chưa tải được danh sách trạm. Kiểm tra kết nối rồi thử lại.');
+      if (denied(reason)) outstanding = undefined;
+      setError(denied(reason) ? 'Không còn quyền tra cứu tại trạm này. Tải lại danh sách trạm.'
+        : 'Chưa tải được danh sách trạm. Kiểm tra kết nối rồi thử lại.');
     },
   );
 
@@ -119,11 +180,29 @@ export default function StationHandbacks() {
     }
   }
 
+  function closeDetail() {
+    if (!detail || locked) return;
+    setDetail(undefined);
+    if (page) selected.current?.focus();
+    else {
+      // A restored scan has no cached queue. Refetch it before returning focus.
+      returnTo.current = detail.summary.confirmation;
+      void load(site);
+    }
+  }
+
   async function recordScan() {
-    if (!detail || busy || scanning || submitting.current) return;
+    const summary = uncertain?.summary ?? detail?.summary;
+    if (!summary || busy || scanning || submitting.current) return;
     let command: HandbackScan;
     try {
-      command = uncertain ?? operationsClient.prepareHandbackScan(site, detail, input.current?.value ?? '');
+      if (uncertain) {
+        const { parcel, operator, station, key, stationVersion, confirmation, shipment } = uncertain;
+        command = { parcel, operator, station, key, stationVersion, confirmation, shipment,
+          label: 'AP-P-' + parcel.replaceAll('-', '') };
+      } else if (detail) {
+        command = operationsClient.prepareHandbackScan(site, detail, input.current?.value ?? '');
+      } else return;
     } catch (reason) {
       if (reason instanceof CustomerApiError && reason.code === 'AUTHORITY_REQUIRED') return fail(reason, site);
       setScanError('Mã không khớp với kiện chưa quét trong lô. Kiểm tra lại nhãn.');
@@ -135,27 +214,30 @@ export default function StationHandbacks() {
     setScanning(true);
     setScanError('');
     if (input.current) input.current.value = '';
+    const { parcel, operator, station, key, stationVersion, confirmation, shipment } = command;
+    const lookup = { parcel, operator, station, key, stationVersion, confirmation, shipment, summary };
     try {
-      const receipt = await operationsClient.handbackScan(site, command, uncertain ? 'recovery' : 'scans');
+      const receipt = await track(site, lookup, operationsClient.handbackScan(site, command, uncertain ? 'recovery' : 'scans'));
       if (current !== generation.current) return;
-      const fresh = await operationsClient.readHandback(site, detail.stationVersion, detail.summary);
+      const fresh = await operationsClient.readHandback(site, stationVersion, summary);
       if (current !== generation.current) return;
       if (!fresh.parcels.some(p => p.parcel === command.parcel && p.scan === receipt))
         throw new CustomerApiError('RESPONSE_INVALID');
+      forget(key);
       setUncertain(undefined);
       setDetail(fresh);
     } catch (reason) {
+      if (denied(reason)) forget(key);
       if (current !== generation.current) return;
-      const denied = reason instanceof CustomerApiError && (reason.status === 401 || reason.status === 403
-        || reason.code === 'AUTHORITY_REQUIRED' || reason.code === 'SESSION_INVALID');
-      if (denied || (uncertain && reason instanceof CustomerApiError && reason.status === 404)) {
+      if (denied(reason) || (uncertain && reason instanceof CustomerApiError && reason.status === 404)) {
+        forget(key);
         setUncertain(undefined);
         fail(reason, site);
-        if (!denied) setError('Chưa tìm thấy biên nhận quét. Tải lại danh sách và đối chiếu kiện trước khi quét tiếp.');
+        if (!denied(reason)) setError('Chưa tìm thấy biên nhận quét. Tải lại danh sách và đối chiếu kiện trước khi quét tiếp.');
       } else {
         submitting.current = false;
-        setUncertain(command);
-        setScanError('Chưa xác minh được lượt quét. Tra lại biên nhận để đối chiếu trước khi quét tiếp.');
+        setUncertain(lookup);
+        setScanError(scanUnknown);
       }
     } finally {
       if (current === generation.current) setScanning(false);
@@ -163,16 +245,18 @@ export default function StationHandbacks() {
   }
 
   async function confirmReceipt() {
-    if (!detail || finalRequest.current || busy || scanning || uncertain || (!pending && !consent)) return;
+    if ((!detail && !pending) || finalRequest.current || busy || scanning || uncertain || (!pending && !consent)) return;
     const current = ++generation.current;
     finalRequest.current = true;
     setConfirming(true);
     setScanError('');
     let command = pending;
     try {
-      command ??= operationsClient.prepareHandbackConfirmation(site, detail, consent);
-      const result = await operationsClient.handbackConfirmation(site, command, pending ? 'recovery' : 'confirm');
+      if (!command && detail) command = operationsClient.prepareHandbackConfirmation(site, detail, consent);
+      if (!command) return;
+      const result = await track(site, command, operationsClient.handbackConfirmation(site, command, pending ? 'recovery' : 'confirm'));
       if (current !== generation.current) return;
+      forget(command.key);
       setPending(undefined);
       setConsent(false);
       setDetail(undefined);
@@ -181,13 +265,12 @@ export default function StationHandbacks() {
       setReceipt(result);
     } catch (reason) {
       if (current !== generation.current) return;
-      if (!command || (reason instanceof CustomerApiError && (reason.status === 401 || reason.status === 403
-        || reason.code === 'SESSION_INVALID' || reason.code === 'AUTHORITY_REQUIRED'))) {
+      if (!command || denied(reason)) {
         setPending(undefined);
         fail(reason, site);
       } else {
         setPending(command);
-        setScanError('Chưa xác minh được kết quả nhận hàng. Chỉ tra lại biên nhận, không gửi lại xác nhận.');
+        setScanError(receiptUnknown);
       }
     } finally {
       finalRequest.current = false;
@@ -208,13 +291,20 @@ export default function StationHandbacks() {
         <option value="" disabled>Chọn trạm</option>
         {sites.map(s => <option key={s.code}>{s.code}</option>)}
       </select></label>
-      <button type="button" disabled={locked} onClick={() => {
+      <button type="button" ref={refresh} disabled={locked} onClick={() => {
         if (site) void load(site);
         else { setBusy(true); setError(''); retrySites(); }
       }}>{site ? 'Tải lại danh sách' : 'Tải lại trạm'}</button>
     </div>
     {busy && <p role="status">Đang kiểm tra dữ liệu trả kiện…</p>}
     {error && <p role="alert">{error}</p>}
+    {!detail && (pending || uncertain) && <div className="hb-receipt">
+      <p id="handback-recovery" role="alert">{scanError}</p>
+      <button ref={recovery} aria-describedby="handback-recovery" disabled={scanning || confirming || busy}
+        onClick={() => void (pending ? confirmReceipt() : recordScan())}>
+        {pending ? 'Tra lại biên nhận trạm' : 'Tra lại biên nhận quét'}
+      </button>
+    </div>}
     {receipt && <div className="hb-receipt" tabIndex={-1} ref={notice} role="status">
       <strong>Trạm {site} đã nhận đủ {receipt.count} kiện.</strong>
       <p>Mã biên nhận <code>{receipt.receipt}</code></p>
@@ -230,6 +320,7 @@ export default function StationHandbacks() {
             <tbody>{page.items.map(item => <tr key={item.confirmation} aria-current={detail?.summary.confirmation === item.confirmation || undefined}>
               <th scope="row"><code>{item.shipment}</code></th><td>{stamp(item.confirmedAt)}</td>
               <td>{item.count}</td><td><button type="button" disabled={locked} aria-label={'Xem kiện của lô ' + item.shipment}
+                ref={node => { if (node && returnTo.current === item.confirmation) selected.current = node; }}
                 onClick={event => void inspect(item, event.currentTarget)}>Xem kiện</button></td>
             </tr>)}</tbody>
           </table>
@@ -242,7 +333,7 @@ export default function StationHandbacks() {
     </>}
     {detail && <section className="si-detail" aria-labelledby="handback-detail">
       <div className="si-results"><h2 id="handback-detail" ref={heading} tabIndex={-1}>Kiện trong lô</h2>
-        <button disabled={locked} onClick={() => { setDetail(undefined); selected.current?.focus(); }}>Đóng chi tiết</button></div>
+        <button disabled={locked} onClick={closeDetail}>Đóng chi tiết</button></div>
       <p>Mã lô <code>{detail.summary.shipment}</code></p>
       <p role="status">Bạn đã quét {scanned}/{detail.summary.count} kiện. {!pending && !confirming && 'Lô vẫn do nhân viên giao hàng giữ đến khi trạm xác nhận nhận đủ.'}</p>
       {scanned !== detail.summary.count && <form className="si-filters" aria-label="Quét kiện trả về"

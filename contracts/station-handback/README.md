@@ -1136,6 +1136,14 @@ malformed receipt proves neither custody nor permission to resubmit. Never
 cache the submitted labels or keys in browser storage. If the page or session
 is lost, the in-memory key is lost too. Do not infer receipt from an empty queue.
 
+Navigating to Inventory and back in the same tab keeps one unresolved scan
+or confirmation in memory. Wait for any outstanding request, refresh the
+Station directory and check the operator, Station ID and code. Offer only
+the original receipt lookup. Never redisplay the previous parcel list or
+repeat the write. A recovered scan must match the fresh detail before
+another scan or confirmation. On logout or a change of operator or Station
+identity discard the lookup. Reloading the document still loses the key.
+
 The database locks the clerk, site and original operation key. STATION_LOCATOR
 uses the existing historical receipt verification with the exact scan set
 before returning the internal request revision to Dispatch. The normal Orders

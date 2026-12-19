@@ -3,6 +3,7 @@ const id = (n: number) => '88888888-8888-4888-8888-' + String(n).padStart(12, '0
 for (const width of [1280, 390]) test('Station queue ' + width, async ({ page }) => {
   await page.setViewportSize({width,height:900});
   let status = 200;
+  let stationId = id(1);
   let empty = false;
   let paginated = false;
   let cacheSafe = true;
@@ -21,7 +22,7 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
     if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-ops-csrf-token' });
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: id(26), expiresAt: new Date(Date.now()+900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: id(26), displayName: 'Nhân viên thử nghiệm', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
-    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: id(1), code: 'TEST-DEST', name: 'Trạm thử nghiệm', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ','LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
+    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: stationId, code: 'TEST-DEST', name: 'Trạm thử nghiệm', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ','LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
     if (path.includes('/handbacks')) {
       if (req.method() === 'POST') {
         const operation = path.split('/').at(-1)!;
@@ -107,10 +108,23 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
     await expect(button).toHaveAccessibleDescription(/Chưa xác minh/);
     await page.keyboard.press('Enter');
   }
+  async function leaveAndReturn(button?: Locator) {
+    const menu = page.getByRole('button', { name: 'Mở menu nội bộ' });
+    if (await menu.isVisible()) await menu.click();
+    await page.locator('a[href="/ops/inventory"]').click();
+    await expect(page).toHaveURL(/\/ops\/inventory$/);
+    await page.goBack();
+    if (button) await expect(button).toBeFocused();
+    else await expect(page.getByRole('alert')).toContainText('Không còn quyền');
+    await expect(view).toHaveCount(0);
+    await expect(page.getByText(id(3))).toHaveCount(0);
+    await expect(barcode).toHaveCount(0);
+  }
   const recover = page.getByRole('button', { name: 'Tra lại biên nhận quét' });
   await lookupWithKeyboard(recover);
   await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
   await expect(page.getByText(/Bạn đã quét 1\/2/)).toBeVisible();
+  if (width === 390) await leaveAndReturn(recover);
   await lookupWithKeyboard(recover);
   await expect(page.getByText(/Bạn đã quét 2\/2/)).toBeVisible();
   await expect(recover).toHaveCount(0);
@@ -130,8 +144,11 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   await lookupWithKeyboard(receipt);
   await expect(page.getByRole('alert')).toContainText('Chưa xác minh');
   await expect(page.getByText(id(81))).toHaveCount(0);
+  empty = true;
+  await leaveAndReturn(receipt);
   await lookupWithKeyboard(receipt);
   await expect(page.getByText(id(81))).toBeVisible();
+  empty = false;
   await expect(view).toHaveCount(0);
   expect(commands).toEqual(['scans','recovery','recovery','confirm','recovery','recovery']);
   expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain(finalKey);
@@ -169,6 +186,21 @@ for (const width of [1280, 390]) test('Station queue ' + width, async ({ page })
   await view.click();
   await expect(page.getByRole('alert')).toContainText('không có quyền');
   await expect(view).toHaveCount(0);
-  expect(calls).toBe(14);
+  expect(calls).toBe(width === 390 ? 15 : 14);
+  // The same visible code must never authorize recovery against a replacement Station.
+  status = 200;
+  await page.getByRole('button', { name: 'Tải lại trạm' }).click();
+  await view.click();
+  await page.getByRole('checkbox', {name:/Tôi đã đối chiếu/}).check();
+  await confirm.click();
+  await expect(receipt).toBeFocused();
+  stationId = id(99);
+  await leaveAndReturn();
+  await expect(receipt).toHaveCount(0);
+  stationId = id(1);
+  await page.getByRole('button', { name: 'Tải lại trạm' }).click();
+  await expect(view).toBeVisible();
+  await expect(receipt).toHaveCount(0);
+  expect(commands).toEqual(['scans','recovery','recovery','confirm','recovery','recovery','confirm']);
   expect(errors).toEqual([]);
 });
