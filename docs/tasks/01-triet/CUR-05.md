@@ -485,6 +485,15 @@ Chạy lại cùng ca qua controller Spring trong bản sao kiểm thử đạt 
 
 Hồi quy Pickup và hai bộ kiến trúc trên source PR144 đạt 280/280. SHA-256 log `7df70edca6c9cb16817b917f0268b2494efe8c8a2ca9ae61d03ed5e6040bf0f7`.
 
+<a id="pickup-receipt-slot"></a>
+### Kiểm tra thời điểm trên biên nhận Pickup
+
+[PR #144 · 6b781af6b](https://github.com/phamquoainam/logistics-capstone-project/commit/6b781af6be3975366de58513780e19e5274fce70) · SOURCE_READY. Mobile đối chiếu giờ máy chủ trên biên nhận SCAN, COLLECT và FAIL với khung giờ phân công gốc theo V89. Chấp nhận đúng giờ bắt đầu, loại đúng giờ kết thúc. Khi giờ sai, ứng dụng giữ lệnh chờ đối chiếu bằng khóa gốc, kể cả sau khi đổi token. Không dùng đồng hồ thiết bị.
+
+Lệnh trực tuyến chỉ giữ khung giờ trong bộ nhớ. SCAN ngoại tuyến dùng khung giờ trong dữ liệu đã mã hóa khi còn dữ liệu đó. Sau khi khởi động lại với lệnh trực tuyến hoặc khi nội dung SCAN đã bị xóa theo hạn, máy chủ kiểm tra khung giờ lịch sử. Không lưu thêm dữ liệu.
+
+Đã tái hiện năm ca lỗi trước sửa. Sáu ca hồi quy gồm cả đổi token. TypeScript, ESLint trên bốn tệp và Jest 740/740 đạt. Ghép riêng [c484e487a](https://github.com/phamquoainam/logistics-capstone-project/commit/c484e487a326b37bf1d50a351b1d67b21041a6ce) rồi 6b781af6b vào [#217 · d819bb7fe](https://github.com/phamquoainam/logistics-capstone-project/commit/d819bb7fedf8d91cdd416324075ae5e23c1b68e2) đạt TypeScript và Jest 449/449. Còn kiểm APK với camera, đồng bộ lại và biên nhận Station trên cùng lô.
+
 ### Đối chiếu Android với bản ghép M5.1
 
 [PR217 5f781284](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7778240968) · Node 24.13.0, npm 11.6.2, SDK tạo từ source cùng SHA. TypeScript, ESLint, Jest 392/392, trust 29/29, Python 14/14 đạt. SHA-256 log kiểm Mobile `f6d0538f35fa7d3f3500cda51e617ac752e2b9025f655a5c5eea315eff2eaed8`. Gói Android dev có đủ bốn cờ Pickup READ, COMMAND, OFFLINE, HANDOVER. Đã kiểm các định danh màn hình trong gói và biên dịch Hermes với SHA-256 `01a98ea97a5e677c3a764a42b7965c7bff03bfff2a3f1600c6355645519b892a`.
