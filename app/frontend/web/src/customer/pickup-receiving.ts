@@ -1,6 +1,6 @@
 import { CustomerApiError } from './client';
 import { assignmentUuid as uuid } from './delivery-assignments';
-import { isLinehaulInstant as instant } from './linehaul-time';
+import { instantNanos, isLinehaulInstant as instant } from './linehaul-time';
 import type { createStaffClient } from './staff-client';
 
 type Ref = { id: string; version: number };
@@ -73,7 +73,8 @@ function parseDetail(value: unknown, selected: PickupBatch, progress?: AfterScan
     if (!uuid(parcelId) || ids.has(parcelId)) return invalid();
     ids.add(parcelId);
     if (scanId === null && observedAt === null) return { parcelId, scanId, observedAt };
-    if (!uuid(scanId) || scans.has(scanId) || !instant(observedAt)) return invalid();
+    if (!uuid(scanId) || scans.has(scanId) || !instant(observedAt)
+      || instantNanos(observedAt) < instantNanos(current.recordedAt)) return invalid();
     scans.add(scanId);
     return { parcelId, scanId, observedAt };
   });
@@ -101,16 +102,23 @@ function receipt(value: unknown, selected: PickupBatch | string): PickupReceipt 
   if (typeof selected === 'string') {
     if (proofId !== selected) return invalid();
   } else if (proofId !== selected.selection.proofId || shipmentId !== selected.shipmentId
-    || stationVersion !== selected.selection.station.version || parcelCount !== selected.expected) return invalid();
+    || stationVersion !== selected.selection.station.version || parcelCount !== selected.expected
+    || instantNanos(confirmedAt) < instantNanos(selected.recordedAt)) return invalid();
   return { receiptId, proofId, shipmentId, stationVersion, confirmedAt, parcelCount };
 }
 
 function result(value: unknown, command: PickupAttempt): Scan | PickupReceipt {
   const selected = command.detail.batch;
-  if (!command.parcelId) return receipt(value, selected);
+  if (!command.parcelId) {
+    const saved = receipt(value, selected);
+    const confirmed = instantNanos(saved.confirmedAt);
+    if (command.detail.parcels.some(item => !item.observedAt || instantNanos(item.observedAt) > confirmed)) return invalid();
+    return saved;
+  }
   const { scanId, parcel, observedAt } = fields(value, ['scanId', 'parcel', 'observedAt']);
   const { parcelId, shipmentId } = fields(parcel, ['parcelId', 'shipmentId']);
-  if (!uuid(scanId) || !instant(observedAt) || shipmentId !== selected.shipmentId || parcelId !== command.parcelId
+  if (!uuid(scanId) || !instant(observedAt) || instantNanos(observedAt) < instantNanos(selected.recordedAt)
+    || shipmentId !== selected.shipmentId || parcelId !== command.parcelId
     || command.detail.parcels.some(item => item.scanId === scanId)) return invalid();
   return { scanId, parcel: { parcelId, shipmentId }, observedAt };
 }

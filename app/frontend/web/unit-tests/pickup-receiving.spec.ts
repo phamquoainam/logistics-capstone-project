@@ -165,3 +165,33 @@ test('confirmation preserves the full set, receipt scope and explicit access den
   respond({ code: 'FORBIDDEN' }, 403);
   await expect(api.submit('A', command, 'recover')).rejects.toMatchObject({ status: 403 });
 });
+
+test('Station rejects scans before collection and receipts before the last observed parcel', async () => {
+  const { api, respond } = await setup();
+  const collected = '2026-12-06T08:00:00.000001Z';
+  const observed = '2026-12-06T08:00:00.000002Z';
+  const selected = { ...batch, recordedAt: collected };
+  const early = { ...detail(1), batch: { ...selected, scanned: 1 } };
+  respond(early);
+  await expect(api.detail('A', selected)).rejects.toThrow('RESPONSE_INVALID');
+
+  const toScan = { key, detail: { ...detail(), batch: selected }, parcelId: scan.parcel.parcelId };
+  respond(scan);
+  await expect(api.submit('A', toScan, 'scan', labels[0].barcode)).rejects.toThrow('OUTCOME_UNKNOWN');
+  await expect(api.submit('A', toScan, 'recover')).rejects.toThrow('OUTCOME_UNKNOWN');
+
+  const complete = detail(2);
+  complete.batch.recordedAt = collected;
+  complete.parcels[0].observedAt = observed;
+  complete.parcels[1].observedAt = collected;
+  respond(complete);
+  const command = { key: id(56), detail: await api.detail('A', selected) };
+  respond(receipt);
+  await expect(api.receipt('A', selected)).rejects.toThrow('RESPONSE_INVALID');
+  respond({ ...receipt, confirmedAt: collected });
+  await expect(api.submit('A', command, 'confirm')).rejects.toThrow('OUTCOME_UNKNOWN');
+  await expect(api.submit('A', command, 'recover')).rejects.toThrow('OUTCOME_UNKNOWN');
+  const valid = { ...receipt, confirmedAt: observed };
+  respond(valid);
+  expect(await api.submit('A', command, 'recover')).toEqual(valid);
+});

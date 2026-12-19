@@ -59,7 +59,9 @@ test(enabled ? 'Station recovers lost scan and confirmation responses with their
         expect(request.headers()['idempotency-key']).toBe(confirmKey);
         expect(request.postDataJSON()).toEqual(original);
         // An unrelated receipt must leave the original command recoverable.
-        return reply(lookups === 2 ? { ...receipt, shipmentId: id(41) } : receipt);
+        if (lookups === 2) return reply({ ...receipt, shipmentId: id(41) });
+        if (lookups === 3) return reply({ ...receipt, confirmedAt: new Date(Date.parse(time) - 1).toISOString() });
+        return reply(receipt);
       }
       expect(request.headers()['idempotency-key']).toBe(lostKey);
       expect(request.postDataJSON()).not.toHaveProperty('barcode');
@@ -128,17 +130,20 @@ test(enabled ? 'Station recovers lost scan and confirmation responses with their
   await expect(recover).toBeFocused();
   expect(confirmKey).toBeTruthy();
   expect(confirmKey).not.toBe(lostKey);
-  await recover.click();
-  await expect(recover).toBeFocused();
-  await expect(page.getByText(receipt.receiptId, { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Xác nhận nhận 2 kiện' })).toBeDisabled();
+  for (const expectedLookups of [2, 3]) {
+    await recover.click();
+    await expect(recover).toBeFocused();
+    expect(lookups).toBe(expectedLookups);
+    await expect(page.getByText(receipt.receiptId, { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Xác nhận nhận 2 kiện' })).toBeDisabled();
+  }
   await recover.click();
   await expect(page.getByText(receipt.receiptId, { exact: true })).toBeVisible();
   await expect(recover).toHaveCount(0);
   await page.getByRole('button', { name: 'Kiểm tra lại biên nhận' }).click();
   await expect(page.getByText('Đã đối chiếu biên nhận tại trạm.')).toBeVisible();
   expect(confirms).toBe(1);
-  expect(lookups).toBe(3);
+  expect(lookups).toBe(4);
   expect(scans).toBe(2);
   // Browser history can restore a frozen document without mounting a new route.
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
