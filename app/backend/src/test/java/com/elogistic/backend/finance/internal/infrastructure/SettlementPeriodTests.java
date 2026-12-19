@@ -369,6 +369,27 @@ public class SettlementPeriodTests {
                 (resource,snapshot,batch)->ledger.deductions());
     }
 
+    private void verifyPostingViews(JdbcSimulatedPayoutReceipts posting,Original input,UUID attempt,
+                                    String stage,Payment payment,UUID receipt) {
+        var history=new JdbcSettlementHistory(source,"TEST",zone,posting);
+        var statement=new JdbcMerchantStatementReads(source,"TEST",zone,posting);
+        var read=new Operation(org,Action.READ,null);
+        var own=tx.execute(s->history.lookup(new Proof(executor,read),input)).orElseThrow();
+        assertEquals(attempt,own.reference());
+        assertEquals(stage,own.stage().name());
+        assertEquals(receipt,own.resultReceipt());
+        assertTrue(tx.execute(s->history.lookup(new Proof(approver,read),input)).isEmpty());
+        var event=tx.execute(s->history.onDate(new Proof(approver,read),org,date))
+                .orElseThrow().events().getLast();
+        assertEquals(stage,event.stage().name());
+        assertEquals(receipt,event.resultReceipt());
+        var merchant=tx.execute(s->statement.detail(()->org,input.settlement())).orElseThrow();
+        assertEquals(payment,merchant.payment());
+        assertEquals(own.netVnd(),merchant.netVnd());
+        var foreign=randomUUID();
+        assertTrue(tx.execute(s->statement.detail(()->foreign,input.settlement())).isEmpty());
+    }
+
     @Test void simulatedPostingRequiresTheOriginalIntentAndRecoversOnceAfterResponseLoss() {
         var request=authorizePayout();
         var signer=new ExecutorProof(executor,request);
@@ -391,6 +412,12 @@ public class SettlementPeriodTests {
         var receipt=tx.execute(s->posting.post(signer,input,intent.attempt()));
         assertTrue(receipt.succeeded());
         assertEquals(intent.amountVnd(),receipt.amountVnd());
+        verifyPostingViews(posting,input,intent.attempt(),"PAYOUT_REQUESTED",Payment.AWAITING_RESULT,null);
+        tx.executeWithoutResult(s->{
+            assertEquals(receipt.receipt(),gateway.recover(signer,request).resultReceipt());
+            s.setRollbackOnly();
+        });
+        verifyPostingViews(posting,input,intent.attempt(),"PAYOUT_REQUESTED",Payment.AWAITING_RESULT,null);
         assertEquals(3,journalSize());
         assertEquals(receipt,tx.execute(s->posting.original(org,intent.attempt(),request.key()).orElseThrow()));
         assertThrows(IllegalStateException.class,()->tx.execute(s->posting.original(randomUUID(),intent.attempt(),request.key())));
@@ -401,6 +428,7 @@ public class SettlementPeriodTests {
         assertEquals(receipt.receipt(),paid.resultReceipt());
         assertEquals(paid,tx.execute(s->gateway.recover(signer,request)));
         assertEquals(receipt,tx.execute(s->posting.post(signer,input,intent.attempt())));
+        verifyPostingViews(posting,input,intent.attempt(),"SUCCEEDED",Payment.PAID,receipt.receipt());
         assertEquals(4,journalSize());
         assertEquals(1,db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt",Integer.class));
     }
@@ -426,9 +454,11 @@ public class SettlementPeriodTests {
         assertEquals(intent,tx.execute(s->gateway.recover(signer,request)));
         var receipt=tx.execute(s->posting.post(signer,input,intent.attempt()));
         assertFalse(receipt.succeeded());
+        verifyPostingViews(posting,input,intent.attempt(),"PAYOUT_REQUESTED",Payment.AWAITING_RESULT,null);
         var declined=tx.execute(s->gateway.recover(signer,request));
         assertEquals("FAILED",declined.status().name());
         assertEquals(receipt.receipt(),declined.resultReceipt());
+        verifyPostingViews(posting,input,intent.attempt(),"FAILED",Payment.FAILED,receipt.receipt());
         assertEquals(declined,tx.execute(s->gateway.request(signer,request)));
         assertEquals(4,journalSize());
     }
