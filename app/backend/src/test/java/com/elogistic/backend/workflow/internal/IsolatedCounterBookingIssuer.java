@@ -149,8 +149,9 @@ public final class IsolatedCounterBookingIssuer {
         public synchronized void withdraw() { withdrawn = true; }
 
         private void require(Scope issued, Instant now) {
-            if (!Thread.holdsLock(this) || withdrawn || !scope.equals(issued)
-                    || now.isBefore(from) || !now.isBefore(until)) throw denied();
+            if (!Thread.holdsLock(this)) throw denied();
+            if (withdrawn || !scope.equals(issued) || now.isBefore(from) || !now.isBefore(until))
+                throw new SecurityException("COUNTER_PRINT_AUTHORITY_REQUIRED");
         }
     }
 
@@ -162,7 +163,7 @@ public final class IsolatedCounterBookingIssuer {
     public byte[] labels(String access, UUID request, Selection selected, UUID paymentKey, PrintDuty duty,
                          CounterBookingReads bookings, CounterQuoteReads pricing, CounterFeeReceipts receipts,
                          CounterStationLabels printer) {
-        if (duty == null) throw denied();
+        if (duty == null) throw new SecurityException("COUNTER_PRINT_AUTHORITY_REQUIRED");
         var documents = new CounterIntakeDocuments(bookings, pricing, receipts);
         var scope = selected.scope();
         synchronized (duty) {

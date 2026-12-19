@@ -425,10 +425,10 @@ final class CounterBookingPostgresCases {
                 session.execute(token,randomUUID(),ctx -> underpaid.collect(ctx,shortCash,orders,pricing,finance,
                         (access,issuedCash) -> fail("Underpayment reached Finance")))).getMessage());
         var unauthorized = new IsolatedCounterBookingIssuer.PrintDuty(wrong.scope(), duty.from(), duty.until());
-        assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+        assertThrows(SecurityException.class, () -> stationFlow.labels(token,randomUUID(),selection,
                 cash.originalKey(),unauthorized,orders,pricing,finance,orders));
         var expired = new IsolatedCounterBookingIssuer.PrintDuty(scope,duty.from().minusSeconds(1),duty.from());
-        assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+        assertThrows(SecurityException.class, () -> stationFlow.labels(token,randomUUID(),selection,
                 cash.originalKey(),expired,orders,pricing,finance,orders));
         assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
                 cash.originalKey(),print,orders,pricing,finance,orders));
@@ -452,7 +452,7 @@ final class CounterBookingPostgresCases {
         } catch(Exception failure) { throw new AssertionError(failure); }
         finally { java.util.Arrays.fill(pdf,(byte)0); }
         var held = new java.util.concurrent.atomic.AtomicReference<byte[]>();
-        assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+        assertThrows(SecurityException.class, () -> stationFlow.labels(token,randomUUID(),selection,
                 cash.originalKey(),print,orders,pricing,finance,(admission,booking) -> {
                     var bytes=orders.render(admission,booking);
                     held.set(bytes);
@@ -465,7 +465,8 @@ final class CounterBookingPostgresCases {
         assertNotNull(held.get());
         assertTrue(held.get().length>0);
         assertArrayEquals(new byte[held.get().length],held.get());
-        assertThrows(IllegalStateException.class, () -> stationFlow.labels(token,randomUUID(),selection,
+        web.rejected("labels",null,Map.of("paymentKey",cash.originalKey()),403);
+        assertThrows(SecurityException.class, () -> stationFlow.labels(token,randomUUID(),selection,
                 cash.originalKey(),print,orders,pricing,finance,orders));
         assertEquals(paid,session.execute(token,randomUUID(),ctx -> payment.recover(ctx,cash,orders,pricing,finance)));
         assertEquals("COUNTER_RECEIPT_REQUIRED", assertThrows(IllegalStateException.class, () ->
