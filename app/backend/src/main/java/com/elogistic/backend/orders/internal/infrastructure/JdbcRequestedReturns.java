@@ -93,7 +93,11 @@ public final class JdbcRequestedReturns implements RequestedReturns {
                 WHERE a.action_id=? AND a.revision=? AND a.kind='RETURN' AND a.decision='REQUESTED'
                     AND a.requester_id<>? AND a.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
                     AND NOT EXISTS (SELECT FROM orders.shipment_action_revision next
-                                    WHERE next.action_id=a.action_id AND next.revision>a.revision)
+                                    WHERE next.action_id=a.action_id AND next.revision>a.revision
+                                      AND NOT (next.xmin IS NOT DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                                          AND next.actor_id=? AND next.shipment_id=a.shipment_id
+                                          AND next.requester_id=a.requester_id AND next.revision=2
+                                          AND next.kind='RETURN' AND next.decision='APPROVED'))
                 ORDER BY i.parcel_id
                 """, rs -> {
             if (!rs.next()) throw unavailable();
@@ -110,7 +114,7 @@ public final class JdbcRequestedReturns implements RequestedReturns {
                 items.add(new Item(parcel, new Revision(designation,rs.getLong("revision"))));
             } while (rs.next());
             return new Selection(action,shipment,station,items);
-        }, action.id(), action.version(), actor);
+        }, action.id(), action.version(), actor, actor);
     }
 
     private void verify(Thread thread, ConnectionHolder holder, Connection connection) {

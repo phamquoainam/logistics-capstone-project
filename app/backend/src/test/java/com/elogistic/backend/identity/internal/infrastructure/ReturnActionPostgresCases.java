@@ -5,6 +5,8 @@ import com.elogistic.backend.dispatch.api.StationHandbackReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.HandbackRequestReads.Designation;
 import com.elogistic.backend.orders.api.RequestedReturns;
+import com.elogistic.backend.orders.api.ReturnApprovals;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcReturnApprovals;
 import com.elogistic.backend.orders.api.ReturnRoutingReads;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcReturnRoutingReads;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcRequestedReturns;
@@ -31,7 +33,7 @@ final class ReturnActionPostgresCases {
     private static Flyway isolated(Database db) {
         return Flyway.configure().configuration(db.flyway("latest").getConfiguration())
                 .locations("classpath:db/migration","classpath:failed-delivery-migration",
-                        "classpath:return-action-migration").load();
+                        "classpath:return-action-migration","classpath:return-decision-migration").load();
     }
 
     static void verifyStorage(Database db) throws Exception {
@@ -217,6 +219,35 @@ final class ReturnActionPostgresCases {
             },rows -> fail("Missing proof must not authorize review"));
         }));
         assertTrue(visited.get());
+
+        // A caller claiming a duty and invented receipt identifiers cannot replace
+        // the independently verified T14_CURRENT proof in PostgreSQL.
+        var writer = new JdbcReturnApprovals(data,"TEST",enabled::get);
+        var duty = new ReturnApprovals.Duty(actor,UUID.randomUUID(),1);
+        var claimed = new ReturnApprovals.Access() {
+            public ReturnApprovals.Duty requireDuty(Object resource,Revision request) {
+                assertSame(TransactionSynchronizationManager.getResource(data),resource);
+                assertEquals(action,request);
+                return duty;
+            }
+            public void requireEligible(Object resource,Revision request,List<ReturnRoutingReads.Handback> rows) {
+                assertEquals(2,rows.size());
+            }
+        };
+        var command=new ReturnApprovals.Command(action,UUID.randomUUID());
+        var invalid=original.items().stream().map(i->new ReturnRoutingReads.Handback(
+                i.release().binding(),original.request(),UUID.randomUUID())).toList();
+        var rejected=assertThrows(org.springframework.dao.DataAccessException.class,()->tx.executeWithoutResult(s->
+                writer.approve(claimed,command,apply->apply.apply(invalid))));
+        assertEquals("42501",assertInstanceOf(SQLException.class,rejected.getMostSpecificCause()).getSQLState());
+        var runtime=new org.springframework.jdbc.core.JdbcTemplate(data);
+        assertEquals(1,runtime.queryForObject(
+                "SELECT count(*) FROM orders.shipment_action_revision WHERE action_id=?",Integer.class,action.id()));
+        assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,()->tx.executeWithoutResult(s->{
+            var stale=assertThrows(IllegalStateException.class,()->writer.approve(claimed,command,apply->null));
+            assertEquals("RETURN_DECISION_UNAVAILABLE",stale.getMessage());
+            assertTrue(s.isRollbackOnly());
+        }));
     }
 
     private static void deny(Statement s,String query) throws SQLException {

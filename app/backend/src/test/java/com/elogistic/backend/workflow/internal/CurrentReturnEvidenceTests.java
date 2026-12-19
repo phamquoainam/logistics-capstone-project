@@ -4,6 +4,8 @@ import com.elogistic.backend.dispatch.api.StationHandbackReads;
 import com.elogistic.backend.dispatch.api.StationHandbackReads.Received;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.RequestedReturns;
+import com.elogistic.backend.orders.api.ReturnApprovals;
+import com.elogistic.backend.orders.api.ReturnRoutingReads.Handback;
 import com.elogistic.backend.orders.api.StationParcelReads.Binding;
 import java.time.Instant;
 import java.util.List;
@@ -68,6 +70,35 @@ class CurrentReturnEvidenceTests {
         }, facts -> facts.stream().map(Received::movementId).toList());
         assertEquals(List.of(first.movementId(),second.movementId()),result);
         assertEquals(2,seen.get());
+
+        var duty=new ReturnApprovals.Duty(actor,randomUUID(),1);
+        var admission=new ReturnApprovals.Access() {
+            public ReturnApprovals.Duty requireDuty(Object resource,Revision request) {
+                assertSame(holder,resource);
+                assertEquals(action,request);
+                return duty;
+            }
+            public void requireEligible(Object resource,Revision request,List<Handback> facts) {
+                assertSame(holder,resource);
+                assertEquals(action,request);
+                assertEquals(List.of(new Handback(first.parcel(),high.designation(),first.receiptId()),
+                        new Handback(second.parcel(),low.designation(),second.receiptId())),facts);
+            }
+        };
+        var cmd=new ReturnApprovals.Command(action,randomUUID());
+        assertThrows(IllegalArgumentException.class,()->new ReturnApprovals.Command(new Revision(action.id(),2),randomUUID()));
+        var receipt=new ReturnApprovals.Receipt(new Revision(action.id(),2),randomUUID(),Instant.now());
+        ReturnApprovals approvals=(issuer,command,live)->live.withCurrent(facts->{
+            assertSame(admission,issuer);
+            assertSame(cmd,command);
+            issuer.requireEligible(holder,command.request(),facts);
+            return receipt;
+        });
+        assertSame(receipt,CurrentReturnEvidence.approve(holder,cmd,admission,orders,site->provider(()->rows),approvals));
+        var checks=new AtomicInteger();
+        assertThrows(IllegalStateException.class,()->CurrentReturnEvidence.approve(holder,cmd,admission,orders,
+                site->provider(()->checks.incrementAndGet()==1 ? rows : List.of()),approvals));
+        assertEquals(2,checks.get());
     }
 
     @Test void rejectsMissingDuplicateForeignOrMisboundProofBeforeWork() {

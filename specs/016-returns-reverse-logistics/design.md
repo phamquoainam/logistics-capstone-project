@@ -50,6 +50,32 @@ hết hiệu lực. Chưa đăng ký bean, mở API hay cho phép ghi quyết đ
 Còn phải nghiệm thu bản ghép với phiên hiện hành và thu hồi quyền, sau đó
 kiểm chứng luồng trả người gửi, biên nhận và kiểm soát tồn kho bên dưới.
 
+<a id="t14-approval"></a>
+## T14 · Duyệt yêu cầu sau khi trạm thực nhận
+
+Trong TEST cô lập, ghép V95.14–18 theo thứ tự phiên bản trước
+[V95.19](../../app/backend/src/test/resources/return-decision-migration/V95_19__orders_return_decision_guards.sql)
+ở thư mục riêng `return-decision-migration`. Giữ quyền và chữ ký INVOKER cũ.
+Không cấu hình bean hoặc API mặc định. Thiếu T14_CURRENT thì không ghi.
+
+1. Issuer khóa phiên OPS và nhiệm vụ ORDER_RETURN_DECIDE của đúng người
+   trên yêu cầu phiên bản 1 đã commit. [ReturnApprovals.Access](../../app/backend/src/main/java/com/elogistic/backend/orders/api/ReturnApprovals.java)
+   kiểm `requireDuty` trên chính giao dịch, giữ kiểm độc lập tới commit.
+   `requireEligible` phải xác minh quyền yêu cầu gốc, điểm gửi, restriction,
+   hold và tranh chấp. Thiếu nguồn thì dừng.
+2. Gọi `CurrentReturnEvidence.approve` trong cùng giao dịch READ COMMITTED.
+   [JdbcReturnApprovals](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcReturnApprovals.java)
+   khóa lệnh của người duyệt và hồ sơ, chỉ ghi APPROVED phiên bản 2 bên
+   trong callback còn hiệu lực của Station. So từng kiện, chỉ định và biên
+   nhận đã commit. Nhiều kiện có thể chung một biên nhận. PostgreSQL kiểm
+   lại phiên, nhiệm vụ và proof thật qua Dispatch khi ghi và khi commit.
+   Các tham chiếu phiên chỉ có hiệu lực trong giao dịch.
+3. Khi kiểm lại yêu cầu gốc, chỉ bỏ qua phiên bản 2 do cùng người duyệt
+   đang ghi trong chính giao dịch này. Sau commit, yêu cầu đã đóng và
+   chỉ quyết định đã ghi mới làm đầu vào lập chuyến. Tra lại cùng lệnh
+   với quyền hiện hành trả biên nhận gốc. Đổi nội dung cùng khóa bị chặn.
+   Quyết định không tạo movement, RETURNED, hoàn cước hoặc quyền lập chuyến.
+
 <a id="t14-routing"></a>
 ## T14 · Chỉ định điểm gửi cho lập chuyến sau khi duyệt
 

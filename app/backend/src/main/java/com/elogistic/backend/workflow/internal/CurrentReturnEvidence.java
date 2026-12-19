@@ -3,13 +3,24 @@ package com.elogistic.backend.workflow.internal;
 import com.elogistic.backend.dispatch.api.StationHandbackReads;
 import com.elogistic.backend.orders.api.FailedDeliveryReads.Revision;
 import com.elogistic.backend.orders.api.RequestedReturns;
+import com.elogistic.backend.orders.api.ReturnApprovals;
+import com.elogistic.backend.orders.api.ReturnRoutingReads.Handback;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 
-/** Internal consumer for a pre-admitted T14 review. Never creates a decision or a physical receipt. */
+/** An Orders decision can only be appended inside the live T14 review. No physical writes. */
 public final class CurrentReturnEvidence {
     private CurrentReturnEvidence() {}
+
+    public static ReturnApprovals.Receipt approve(Object resource, ReturnApprovals.Command command,
+            ReturnApprovals.Access access, RequestedReturns orders, Function<UUID,StationHandbackReads> stationReads,
+            ReturnApprovals approvals) {
+        return approvals.approve(access,command,writer ->
+                review(resource,command.request(),access,orders,stationReads,rows ->
+                        writer.apply(rows.stream().map(row -> new Handback(
+                                row.parcel(),row.designation(),row.receiptId())).toList())));
+    }
 
     public static <T> T review(Object resource, Revision action, RequestedReturns.Access access,
                                RequestedReturns orders, Function<UUID,StationHandbackReads> stationReads,
