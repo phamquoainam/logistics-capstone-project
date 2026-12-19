@@ -14,6 +14,19 @@ Hard minimum contracts: L005, L006. Consumer/soft: L007, L017. Hard là dependen
 
 Blockers trước first use: DEC-11; DEC-12; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
 
+<a id="dec09-refund"></a>
+## DEC-09 và FR-F04 — Hoàn cước, điều chỉnh
+
+Nam duyệt ngày 17/12/2026 cho LOCAL/TEST. FIN-01, FIN-05 và phần bắt buộc của FIN-06 dùng chứng từ và sổ hiện hữu. Không tự phát sinh phí hoàn hàng. Cấu hình chính sách tách khỏi lõi, giữ nguyên báo giá và biểu phí lịch sử. Phạm vi này không cấp quyền hủy, thêm phương thức thanh toán, thực thi bồi thường hoặc triển khai công nợ nâng cao.
+
+Chỉ xét hoàn tự động khi đã hủy hợp lệ và có căn cứ xác minh hủy **trước** mốc bắt đầu dịch vụ. Pickup dùng lần lấy kiện thực tế, Drop-off dùng Station Intake thực tế, WMS dùng picking hoặc cam kết fulfillment theo chính sách áp dụng. Thiếu căn cứ hủy, thực hiện dịch vụ hoặc thanh toán thì chặn tự động. Sau mốc, khi có lỗi Carrier, giao thất bại, hoàn hàng, tranh chấp, chênh lệch hoặc chứng từ mâu thuẫn, giữ để Finance xét theo thẩm quyền.
+
+- Với cước đã thu, hoàn 100% phần còn hoàn được. Đối chiếu từng khoản thực thu, trừ phần đã hoàn và các điều chỉnh hợp lệ ảnh hưởng số dư, kể cả khi mới thu một phần. Không dùng COD, giá trị khai báo hoặc số dư quyết toán. Không hoàn trùng hoặc vượt thực thu.
+- Với `UNPAID`, không chi tiền. Chỉ giải phóng nghĩa vụ theo vòng đời đã duyệt khi đủ điều kiện. Giữ trạng thái hiện hữu, không bổ sung trạng thái vì tên gọi trong chính sách.
+- Hoàn, điều chỉnh hoặc đảo bút toán phải liên kết khoản gốc, chứng từ thu và biên nhận tương ứng, lý do, actor, quyền theo tài nguyên, số tiền, thời gian và audit. Khóa và kiểm tra lại số dư cùng quyền đến commit. Không sửa chứng từ gốc. Khi mất phản hồi, tra giao dịch gốc trước retry. Chỉ bằng chứng thành công mới cho phép ghi nhận đã hoàn. Lỗi phải rollback và không sinh sự kiện thành công.
+
+Kiểm bằng UI, HTTPS và PostgreSQL với thanh toán mô phỏng đã được phép. Bao phủ trả trước, chưa trả, trả một phần nếu hỗ trợ, ngay và sau mốc, thiếu hoặc sai biên nhận, sai quyền, vượt số dư, đồng thời, replay, rollback, phục hồi và truy vết điều chỉnh. Đối chiếu không phát sinh phí hoàn tự động và không đổi COD hoặc custody.
+
 ## Requirements và acceptance từng BC
 
 ### REQ-V3-BC-088 — Tra cứu phí và phụ phí theo Shipment
