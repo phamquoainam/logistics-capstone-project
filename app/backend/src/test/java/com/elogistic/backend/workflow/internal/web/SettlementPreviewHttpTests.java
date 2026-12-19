@@ -5,6 +5,8 @@ import com.elogistic.backend.finance.api.CodSettlementPreview;
 import com.elogistic.backend.finance.api.CodSettlementHistory;
 import com.elogistic.backend.finance.api.CodSettlementReceipts;
 import com.elogistic.backend.finance.api.CodSettlementPreparation;
+import com.elogistic.backend.finance.api.CodSettlementApproval;
+import com.elogistic.backend.finance.api.CodSettlementPayout;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
 import com.elogistic.backend.finance.api.MerchantCodStatement;
@@ -159,6 +161,106 @@ class SettlementPreviewHttpTests {
         verifyNoInteractions(preparations);
         env.setProperty("shipping.pilot.environment","PRODUCTION");
         assertThrows(IllegalStateException.class,this::preparationMvc);
+    }
+
+    private final CodSettlementApproval approvals=mock(CodSettlementApproval.class);
+    private final String approvePath=path.replace("/preview","/approve");
+    private final String approvalBody="""
+            {"settlementId":"%s","previousId":"%s","revision":1,"sourceDigest":"%s"}
+            """.formatted(settlement,event,digest).strip();
+    private final Operation approvalOperation=new Operation(org,Action.APPROVE,key);
+
+    private MockMvc approvalMvc() {
+        var admission=new SettlementApprovalHttp.Admission() {
+            public <T> T approve(StaffRequestContext.Request issuer,Operation operation,Function<CodSettlementAccess,T> work) {
+                assertSame(session,issuer);
+                assertEquals(approvalOperation,operation);
+                var result=work.apply(access);
+                if (revoke) throw new SecurityException("revoked");
+                return result;
+            }
+        };
+        return MockMvcBuilders.standaloneSetup(new SettlementApprovalHttp(() -> session,admission,approvals,env)).build();
+    }
+
+    private MockHttpServletRequestBuilder approveRequest() {
+        return request(approvePath).header("Idempotency-Key",key).content(approvalBody);
+    }
+
+    @Test void approvalBindsPreparationAndReturnsNoPayoutOrActorDetails() throws Exception {
+        var mvc=approvalMvc();
+        var command=new CodSettlementReceipts.Original(approvalOperation,event,null,settlement,1,digest);
+        var other=new CodSettlementReceipts.Original(approvalOperation,randomUUID(),null,settlement,1,digest);
+        var row=new CodSettlementReceipts.Receipt(command,settlement,approval,0,CodSettlementHistory.Stage.APPROVED,null);
+        when(approvals.approvePrepared(access,command)).thenReturn(row)
+                .thenThrow(new CodSettlementApproval.Conflict("private"))
+                .thenReturn(new CodSettlementReceipts.Receipt(other,settlement,approval,0,CodSettlementHistory.Stage.APPROVED,null))
+                .thenReturn(row);
+        mvc.perform(approveRequest()).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("""
+                    {"settlementId":"%s","receiptId":"%s","netVnd":"0","stage":"APPROVED","resultReceipt":null}
+                    """.formatted(settlement,approval),JsonCompareMode.STRICT));
+        mvc.perform(approveRequest()).andExpect(status().isConflict())
+                .andExpect(content().json("{\"code\":\"SETTLEMENT_APPROVAL_CONFLICT\"}",JsonCompareMode.STRICT));
+        mvc.perform(approveRequest()).andExpect(status().isServiceUnavailable());
+        revoke=true;
+        mvc.perform(approveRequest()).andExpect(status().isForbidden())
+                .andExpect(content().json("{\"code\":\"ACCESS_DENIED\"}",JsonCompareMode.STRICT));
+    }
+
+    @Test void approvalRejectsInjectedAuthorityMoneyAndInvalidPredecessors() throws Exception {
+        var flag=SettlementApprovalHttp.class.getAnnotation(ConditionalOnProperty.class);
+        assertArrayEquals(new String[]{"finance.settlement.approve.enabled"},flag.name());
+        assertFalse(flag.matchIfMissing());
+        var mvc=approvalMvc();
+        mvc.perform(request(approvePath).content(approvalBody)).andExpect(status().isBadRequest());
+        mvc.perform(approveRequest().header("Idempotency-Key",key)).andExpect(status().isBadRequest());
+        mvc.perform(approveRequest().queryParam("amount","1")).andExpect(status().isBadRequest());
+        mvc.perform(approveRequest().header("If-Match","1")).andExpect(status().isBadRequest());
+        mvc.perform(approveRequest().secure(false)).andExpect(status().isForbidden());
+        for (var bad:List.of(approvalBody.replace("}",",\"netVnd\":\"1\"}"),approvalBody.replace(digest,"bad"),
+                approvalBody.replace("}",",\"revision\":1}"),approvalBody.replace(":1,",":2,"),
+                approvalBody.replace("previousId","actorId"),approvalBody.replace(":1,",":null,"),reservationBody))
+            mvc.perform(approveRequest().content(bad)).andExpect(status().isBadRequest());
+        verifyNoInteractions(approvals);
+        env.setProperty("shipping.pilot.environment","PRODUCTION");
+        assertThrows(IllegalStateException.class,this::approvalMvc);
+    }
+
+    @Test void payoutRequiresApprovedPredecessorAndDoesNotConvertIntentToSuccess() throws Exception {
+        var flag=SettlementPayoutHttp.class.getAnnotation(ConditionalOnProperty.class);
+        assertArrayEquals(new String[]{"finance.settlement.payout.enabled"},flag.name());
+        assertFalse(flag.matchIfMissing());
+        var payouts=mock(CodSettlementPayout.class);
+        var op=new Operation(org,Action.PAYOUT,key);
+        var admission=new SettlementPayoutHttp.Admission() {
+            public <T> T payout(StaffRequestContext.Request issuer,Operation operation,Function<CodSettlementAccess,T> work) {
+                assertSame(session,issuer);
+                assertEquals(op,operation);
+                var result=work.apply(access);
+                if (revoke) throw new SecurityException("private person");
+                return result;
+            }
+        };
+        var mvc=MockMvcBuilders.standaloneSetup(new SettlementPayoutHttp(() -> session,admission,payouts,env)).build();
+        var endpoint=path.replace("/preview","/payout");
+        var json=approvalBody.replace(event.toString(),approval.toString()).replace(":1,",":2,");
+        var cmd=new CodSettlementReceipts.Original(op,approval,null,settlement,2,digest);
+        var row=new CodSettlementReceipts.Receipt(cmd,settlement,event,52000,CodSettlementHistory.Stage.PAYOUT_REQUESTED,null);
+        mvc.perform(request(endpoint).header("Idempotency-Key",key).content(approvalBody)).andExpect(status().isBadRequest());
+        mvc.perform(request(endpoint).content(json)).andExpect(status().isBadRequest());
+        verifyNoInteractions(payouts);
+        when(payouts.requestApproved(access,cmd)).thenReturn(row)
+                .thenThrow(new CodSettlementPayout.Conflict("private"))
+                .thenThrow(new SecurityException("same person")).thenReturn(row);
+        mvc.perform(request(endpoint).header("Idempotency-Key",key).content(json)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control","no-store")).andExpect(content().json("""
+                    {"settlementId":"%s","receiptId":"%s","netVnd":"52000","stage":"PAYOUT_REQUESTED","resultReceipt":null}
+                    """.formatted(settlement,event),JsonCompareMode.STRICT));
+        mvc.perform(request(endpoint).header("Idempotency-Key",key).content(json)).andExpect(status().isConflict());
+        mvc.perform(request(endpoint).header("Idempotency-Key",key).content(json)).andExpect(status().isForbidden());
+        revoke=true;
+        mvc.perform(request(endpoint).header("Idempotency-Key",key).content(json)).andExpect(status().isForbidden());
     }
 
     @Test void originalSettlementReceiptUsesReadAndNeverExposesCommandMaterial() throws Exception {

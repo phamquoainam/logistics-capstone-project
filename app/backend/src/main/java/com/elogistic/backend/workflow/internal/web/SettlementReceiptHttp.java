@@ -47,10 +47,7 @@ public final class SettlementReceiptHttp {
         var input=parse(org,http);
         var receipt=admission.read(session,new Operation(org,Action.READ,null),access -> receipts.lookup(access,input));
         if (receipt.isEmpty()) return ReconciliationHttpGuard.response(204).build();
-        var row=receipt.orElseThrow();
-        if (!input.equals(row.original())) throw new IllegalStateException("SETTLEMENT_RECEIPT_UNAVAILABLE");
-        return ReconciliationHttpGuard.response(200).body(new View(row.settlement(),row.reference(),
-                Long.toString(row.netVnd()),row.stage().name(),row.resultReceipt()));
+        return ReconciliationHttpGuard.response(200).body(verified(input,receipt.orElseThrow()));
     }
 
     private static Original parse(UUID org,HttpServletRequest http) {
@@ -66,13 +63,33 @@ public final class SettlementReceiptHttp {
                 return new Original(op,NetworkInput.id(NetworkInput.string(input,"periodId",36)),
                         ReconciliationHttpGuard.date(input),null,0,digest);
             if ((action==Action.APPROVE || action==Action.PAYOUT) && input.propertyNames().equals(NEXT))
-                return new Original(op,NetworkInput.id(NetworkInput.string(input,"previousId",36)),null,
-                        NetworkInput.id(NetworkInput.string(input,"settlementId",36)),
-                        ReconciliationHttpGuard.positive(input.get("revision")),digest);
+                return successor(op,input,digest);
         } catch (IllegalArgumentException invalid) {
             throw NetworkInput.invalid();
         }
         throw NetworkInput.invalid();
+    }
+
+    static Original writeCommand(String organizationId,HttpServletRequest http,Action action) {
+        if (http.getHeader("Content-Encoding")!=null || http.getHeader("If-Match")!=null) throw NetworkInput.invalid();
+        var input=NetworkInput.body(http,Set.of("settlementId","previousId","revision","sourceDigest"));
+        try {
+            var op=new Operation(NetworkInput.id(organizationId),action,NetworkInput.key(http));
+            return successor(op,input,NetworkInput.string(input,"sourceDigest",64));
+        } catch (IllegalArgumentException bad) {
+            throw NetworkInput.invalid();
+        }
+    }
+
+    static View verified(Original original,CodSettlementReceipts.Receipt row) {
+        if (!original.equals(row.original())) throw new IllegalStateException("SETTLEMENT_RECEIPT_UNAVAILABLE");
+        return new View(row.settlement(),row.reference(),Long.toString(row.netVnd()),row.stage().name(),row.resultReceipt());
+    }
+
+    private static Original successor(Operation op,tools.jackson.databind.JsonNode input,String digest) {
+        return new Original(op,NetworkInput.id(NetworkInput.string(input,"previousId",36)),null,
+                NetworkInput.id(NetworkInput.string(input,"settlementId",36)),
+                ReconciliationHttpGuard.positive(input.get("revision")),digest);
     }
 
     @ExceptionHandler(Exception.class)

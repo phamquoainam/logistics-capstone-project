@@ -53,12 +53,8 @@ public final class SettlementPreparationHttp {
         } catch (IllegalArgumentException bad) {
             throw NetworkInput.invalid();
         }
-        var body=admission.prepare(session,original.command(),access -> {
-            var row=preparations.prepareReviewed(access,original);
-            if (!original.equals(row.original())) throw new IllegalStateException("SETTLEMENT_PREPARATION_UNAVAILABLE");
-            return new SettlementReceiptHttp.View(row.settlement(),row.reference(),Long.toString(row.netVnd()),
-                    row.stage().name(),row.resultReceipt());
-        });
+        var body=admission.prepare(session,original.command(),access ->
+                SettlementReceiptHttp.verified(original,preparations.prepareReviewed(access,original)));
         return ReconciliationHttpGuard.response(200).body(Objects.requireNonNull(body));
     }
 

@@ -920,6 +920,9 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
 REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
     'preparationUsesKeyedDutyAndReturnsOnlyBoundPreparedReceipt',
     'preparationRefusesClientTotalsAndInvalidKeysBeforeAdmission',
+    'approvalBindsPreparationAndReturnsNoPayoutOrActorDetails',
+    'approvalRejectsInjectedAuthorityMoneyAndInvalidPredecessors',
+    'payoutRequiresApprovedPredecessorAndDoesNotConvertIntentToSuccess',
     'originalSettlementReceiptUsesReadAndNeverExposesCommandMaterial',
     'settlementReceiptRejectsUnboundCommandsAndForeignResults',
     'financeHistoryReturnsFrozenAllocationsAndReceiptReferencesOnly',

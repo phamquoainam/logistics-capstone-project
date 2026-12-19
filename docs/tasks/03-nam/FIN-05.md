@@ -254,7 +254,7 @@ có dữ liệu PostgreSQL, chi mô phỏng và đối chiếu kết quả trên
 
 Phân biệt dữ liệu không hợp lệ, phiên hết hạn, thiếu quyền, xung đột phiên bản
 hoặc khóa và nguồn không khả dụng. Không công bố thông tin nhân viên hay dữ liệu
-Courier nội bộ. Hai route duyệt và chi chưa được đăng ký.
+Courier nội bộ. Các route ghi chỉ dành cho TEST cô lập, mặc định tắt.
 
 **Lập quyết toán sau khi xem trước.** [SettlementPreparationHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementPreparationHttp.java)
 nhận POST JSON v1 tại `/api/v1/finance-operations/organizations/{organizationId}/settlements/prepare`.
@@ -272,8 +272,27 @@ Kết quả 200 no-store gồm `settlementId`, `receiptId`, `netVnd` dạng chu�
 âm trả 409, nguồn không xác minh được trả 503. Nếu mất phản hồi, tra
 `/receipt` với `action=PREPARE` và lệnh gốc trước khi xử lý tiếp.
 Ngày 19/12, H2 40/40 và MockMvc 11/11 đạt (log `DAD0BBF861E8`).
-Còn ghép issuer Identity cho hai đường dẫn, nguồn khấu trừ thật,
-kiểm PG18 với kỳ có dữ liệu, Web và HTTPS. Chưa bật host.
+Ngày 19/12, [HTTPS và PG18 cô lập](https://github.com/phamquoainam/logistics-capstone-project/pull/231#issuecomment-7863932093)
+ghép 1fb70f29 với Identity 1a5e744a đã chặn kỳ không tồn tại, thiếu khóa và
+quyền bị thu hồi. Còn kỳ có dữ liệu, khấu trừ có chứng từ và nghiệm thu Web.
+
+**Duyệt và yêu cầu chi mô phỏng.** Hai POST dùng cùng tiền tố tổ chức như
+PREPARE, một `Idempotency-Key` và đúng bốn trường JSON `settlementId`,
+`previousId`, `revision`, `sourceDigest`. Dùng phiên FINANCE, Origin, CSRF,
+READ và quyền ghi tương ứng trong cùng giao dịch. Không nhận người thao tác,
+số tiền hay chứng từ kết quả từ trình duyệt.
+
+| POST và cờ TEST riêng | Chứng từ tiền nhiệm | Phạm vi thao tác |
+|---|---|---|
+| [approve](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementApprovalHttp.java) · `finance.settlement.approve.enabled` | Biên nhận lập, revision 1 | `Admission.approve` khóa nhiệm vụ APPROVE. Kiểm lại phân bổ và khấu trừ. Ghi APPROVED, kể cả số ròng bằng 0. |
+| [payout](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementPayoutHttp.java) · `finance.settlement.payout.enabled` | Biên nhận duyệt, revision 2 | `Admission.payout` khóa nhiệm vụ PAYOUT. Kiểm người chi khác người duyệt theo danh tính gốc đến commit. Chỉ ghi một yêu cầu khi số ròng dương. |
+
+Hai cờ mặc định tắt. 200 no-store trả cùng cấu trúc với tra lệnh gốc.
+`PAYOUT_REQUESTED` chưa xác nhận chi. Chỉ trả `SUCCEEDED` hoặc `FAILED` nếu đã
+có chứng từ kết quả được kiểm chứng. Mất phản hồi phải tra `/receipt` với
+action và khóa gốc. Không tự tạo lệnh khác. Đầu vào sai trả 400, thiếu quyền
+trả 403, xung đột khóa hoặc phiên bản trả 409, thiếu nguồn trả 503.
+Chưa bật trên target chung và chưa nối cơ chế thực thi chi mô phỏng.
 
 **Tra lệnh gốc khi mất phản hồi.** [SettlementReceiptHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementReceiptHttp.java)
 dùng POST JSON v1 tại `/api/v1/finance-operations/organizations/{organizationId}/settlements/receipt`.

@@ -1,6 +1,9 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.api.CodSettlementPayout;
+import com.elogistic.backend.finance.api.CodSettlementHistory.Stage;
+import com.elogistic.backend.finance.api.CodSettlementReceipts;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
 import com.elogistic.backend.finance.internal.domain.SettlementPayout;
@@ -20,7 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import static com.elogistic.backend.finance.internal.infrastructure.JdbcSettlementPeriod.requireBound;
 
 /** TEST only. Record one intent or recover its independently verified result. No transfer in this transaction. */
-final class JdbcSettlementPayout {
+final class JdbcSettlementPayout implements CodSettlementPayout {
     interface Evidence extends SettlementStatement.Results {
         /** Read-only lookup of a committed simulated payout. Empty means unresolved, never permission to pay. */
         Optional<SettlementStatement.Result> original(UUID organization, UUID attempt, UUID key);
@@ -55,6 +58,20 @@ final class JdbcSettlementPayout {
         this.evidence=Objects.requireNonNull(evidence);
         jdbc=new JdbcTemplate(source);
         jdbc.setQueryTimeout(5);
+    }
+
+    @Override public CodSettlementReceipts.Receipt requestApproved(
+            CodSettlementAccess access, CodSettlementReceipts.Original command) {
+        if (command==null || command.command().action()!=Action.PAYOUT) throw unavailable();
+        var result=request(access,new Request(command.command().organization(),command.settlement(),
+                command.reference(),command.revision(),command.digest(),command.command().key()));
+        var stage=switch (result.status()) {
+            case AWAITING_RESULT -> Stage.PAYOUT_REQUESTED;
+            case PAID -> Stage.SUCCEEDED;
+            case FAILED -> Stage.FAILED;
+        };
+        return new CodSettlementReceipts.Receipt(command,result.settlement(),result.attempt(),
+                result.amountVnd(),stage,result.resultReceipt());
     }
 
     Receipt request(CodSettlementAccess access, Request request) {
@@ -94,7 +111,7 @@ final class JdbcSettlementPayout {
                 SELECT id FROM finance.cod_settlement_event WHERE actor_id=? AND original_key=? AND revision<4
                 """,(rs,n) -> rs.getObject(1,UUID.class),actor.actorId(),request.key());
         if (entries.size()==2 ? !prior.isEmpty() : prior.size()!=1 || !entries.get(2).id().equals(prior.getFirst()))
-            throw new IllegalStateException("SETTLEMENT_KEY_CONFLICT");
+            throw new CodSettlementPayout.Conflict("SETTLEMENT_KEY_CONFLICT");
         var next=SettlementPayout.fromJournal(holder,access,actor,batch.id(),value,entries,evidence);
         guard.run();
         if (next==Next.REQUEST_ONCE) {
@@ -170,5 +187,5 @@ final class JdbcSettlementPayout {
 
     private static boolean valid(UUID id) { return id!=null && !id.equals(new UUID(0,0)); }
     private static IllegalStateException unavailable() { return new IllegalStateException("PAYOUT_SOURCE_UNAVAILABLE"); }
-    private static IllegalStateException stale() { return new IllegalStateException("SETTLEMENT_REVIEW_STALE"); }
+    private static IllegalStateException stale() { return new CodSettlementPayout.Conflict("SETTLEMENT_REVIEW_STALE"); }
 }

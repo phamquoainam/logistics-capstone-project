@@ -382,7 +382,17 @@ public class SettlementPeriodTests {
     @Test void payoutRecoveryConfirmsOnlyTheOriginalReceiptAndRetainsOneAllocation() {
         var request=authorizePayout();
         var signer=new ExecutorProof(executor,request);
+        var original=new Original(signer.issued.operation(),request.approval(),null,
+                request.settlement(),2,request.digest());
+        signer.samePerson=true;
+        assertThrows(SecurityException.class,()->tx.execute(s -> payouts.requestApproved(signer,original)));
+        assertEquals(2,journalSize());
+        signer.samePerson=false;
+        var pending=tx.execute(s -> payouts.requestApproved(signer,original));
+        assertEquals("PAYOUT_REQUESTED",pending.stage().name());
+        assertNull(pending.resultReceipt());
         var intent=tx.execute(s -> payouts.request(signer,request));
+        assertEquals(intent.attempt(),pending.reference());
         var receipt=randomUUID();
         results.byKey=results.byId=new SettlementStatement.Result(org,request.settlement(),intent.attempt(),
                 request.key(),receipt,150,true);
@@ -391,6 +401,10 @@ public class SettlementPeriodTests {
         assertEquals(receipt,paid.resultReceipt());
         assertEquals(paid,tx.execute(s -> payouts.recover(signer,request)));
         assertEquals(paid,tx.execute(s -> payouts.request(signer,request)));
+        var recovered=tx.execute(s -> payouts.requestApproved(signer,original));
+        assertEquals("SUCCEEDED",recovered.stage().name());
+        assertEquals(pending.reference(),recovered.reference());
+        assertEquals(receipt,recovered.resultReceipt());
         assertEquals(4,journalSize());
         assertEquals(1,results.lookups);
         var merchant=new JdbcMerchantStatementReads(source,"TEST",zone,results);
@@ -469,7 +483,14 @@ public class SettlementPeriodTests {
         settlementTables();
         var request=approvalRequest();
         var actor=new Proof(new Operation(org,Action.APPROVE,request.key()));
+        var command=new Original(actor.assignment.operation(),request.preparation(),null,
+                request.settlement(),1,request.digest());
+        var approved=tx.execute(s -> approvals.approvePrepared(actor,command));
+        assertEquals(command,approved.original());
+        assertEquals("APPROVED",approved.stage().name());
+        assertNull(approved.resultReceipt());
         var receipt=tx.execute(s -> approvals.approve(actor,request));
+        assertEquals(receipt.approval(),approved.reference());
         assertEquals(2,receipt.revision());
         assertEquals(150,receipt.netVnd());
         assertEquals(request.settlement(),receipt.settlement());
@@ -480,6 +501,7 @@ public class SettlementPeriodTests {
         ledger=null;
         control(null,2,true);
         assertEquals(receipt,tx.execute(s -> approvals.approve(actor,request)));
+        assertEquals(approved,tx.execute(s -> approvals.approvePrepared(actor,command)));
         var changed=new JdbcSettlementApproval.Request(org,request.settlement(),request.preparation(),1,
                 "0".repeat(64),request.key());
         assertEquals("SETTLEMENT_KEY_CONFLICT",assertThrows(IllegalStateException.class,

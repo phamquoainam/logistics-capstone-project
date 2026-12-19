@@ -1,6 +1,9 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.api.CodSettlementApproval;
+import com.elogistic.backend.finance.api.CodSettlementHistory.Stage;
+import com.elogistic.backend.finance.api.CodSettlementReceipts;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation.*;
@@ -19,7 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import static com.elogistic.backend.finance.internal.infrastructure.JdbcSettlementPeriod.requireBound;
 
 /** Group C, isolated TEST. Approve one committed preparation, never initiate a payout. */
-final class JdbcSettlementApproval {
+final class JdbcSettlementApproval implements CodSettlementApproval {
     /** Owner must prove the complete current charge set, excluding only this settlement's reservation
      * from prior use. Keep private resource, charge and policy guards through transaction completion. */
     interface Charges {
@@ -51,6 +54,15 @@ final class JdbcSettlementApproval {
         this.charges=Objects.requireNonNull(charges);
         jdbc=new JdbcTemplate(source);
         jdbc.setQueryTimeout(5);
+    }
+
+    @Override public CodSettlementReceipts.Receipt approvePrepared(
+            CodSettlementAccess access, CodSettlementReceipts.Original command) {
+        if (command==null || command.command().action()!=Action.APPROVE) throw unavailable();
+        var approved=approve(access,new Request(command.command().organization(),command.settlement(),
+                command.reference(),command.revision(),command.digest(),command.command().key()));
+        return new CodSettlementReceipts.Receipt(command,approved.settlement(),approved.approval(),
+                approved.netVnd(),Stage.APPROVED,null);
     }
 
     Receipt approve(CodSettlementAccess access, Request request) {
@@ -153,6 +165,6 @@ final class JdbcSettlementApproval {
     }
     private static boolean valid(UUID id) { return id!=null && !id.equals(new UUID(0,0)); }
     private static IllegalStateException unavailable() { return new IllegalStateException("SETTLEMENT_SOURCE_UNAVAILABLE"); }
-    private static IllegalStateException stale() { return new IllegalStateException("SETTLEMENT_REVIEW_STALE"); }
-    private static IllegalStateException conflict() { return new IllegalStateException("SETTLEMENT_KEY_CONFLICT"); }
+    private static IllegalStateException stale() { return new CodSettlementApproval.Conflict("SETTLEMENT_REVIEW_STALE"); }
+    private static IllegalStateException conflict() { return new CodSettlementApproval.Conflict("SETTLEMENT_KEY_CONFLICT"); }
 }
