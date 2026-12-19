@@ -1,0 +1,173 @@
+"""Observe one already open Courier TEST screen on the host holding E.
+
+Run python -B scripts/runtime/cod_device.py STEP on the already authorized host
+with the same TEST trust and Metro variables. Feed a single JSON object on stdin:
+  build: sourceSha, helperSha256, jarSha256, origin, certificateDerSha256,
+         originalExpiry (pin these at activation, never refresh the deadline)
+  apkSha256: digest of the qualified debug APK
+  adb: [absolute SDK adb, "-P", port string, "-s", emulator serial]
+  pair: assignmentId, movementId, parcelIds (two UUIDs in operator order),
+        expectedVnd (integer from the owning COD obligation, never freight).
+Do not supply credentials. Steps are independent UI observations. The host
+must recheck the assignment/version, Courier, site, shipment and both parcels,
+and read back the single committed collection and two PODs separately.
+No DB/HTTP client, login, device input, image, saved hierarchy or retry.
+"""
+from pathlib import Path
+from urllib.parse import urlsplit
+import json
+import re
+import subprocess
+import sys
+
+from pickup_device import MemorySnapshots, identifier, instant, nodes
+
+
+PACKAGE = "com.elogistic.shipper.dev"
+BUILD = {"sourceSha", "helperSha256", "jarSha256", "certificateDerSha256", "origin", "originalExpiry"}
+PHOTOS = ("before1", "after1", "before2", "after2")
+STEPS = ("assignment", "release", "camera", "review", "confirm", "receipt", *PHOTOS)
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("COD_EVIDENCE_MISMATCH")
+
+
+def validate(pair):
+    require(set(pair) == {"assignmentId", "movementId", "parcelIds", "expectedVnd"})
+    parcels = pair["parcelIds"]
+    require(type(parcels) is list and len(parcels) == 2)
+    require(len({identifier(v) for v in [pair["assignmentId"], pair["movementId"], *parcels]}) == 4)
+    amount = pair["expectedVnd"]
+    require(type(amount) is int and 1 <= amount <= 10_000_000)
+    return ["AP-P-" + value.replace("-", "") for value in parcels]
+
+
+def observe(tree, pair, step):
+    labels = validate(pair)
+    require(step in STEPS and tree.tag == "hierarchy" and len(tree) == 1)
+    if step == "camera" and tree[0].get("package") == "com.android.permissioncontroller":
+        require(all(n.get("package") == "com.android.permissioncontroller" for n in tree.iter("node")))
+        return "SYSTEM_PERMISSION_WINDOW_ONLY"
+    require(all(n.get("package") == PACKAGE and n.get("password") != "true"
+                for n in tree.iter("node")))
+    loads = nodes(tree, "delivery-full-load")
+    require(len(loads) == 1)
+    load = loads[0]
+    if step == "assignment":
+        # This row must own the expanded load, not just be present elsewhere on screen.
+        rows = [n for n in tree.iter("node") if load in list(n)]
+        require(len(rows) == 1 and len(nodes(rows[0], "delivery-assignment-" + pair["assignmentId"])) == 1)
+        return "ASSIGNMENT_VISIBLE"
+    if step == "camera" or step in PHOTOS:
+        panels = nodes(load, "courier-delivery-completion")
+        require(len(panels) == 1)
+        load = panels[0]
+        if step == "camera":
+            if nodes(load, "delivery-completion-loading"):
+                return "POD_REFRESH_VISIBLE"
+            if nodes(load, "delivery-pod-preview"):
+                return "POD_PREVIEW_VISIBLE"
+            if nodes(load, "delivery-pod-camera"):
+                return "POD_CAMERA_VISIBLE"
+            if any(n.get("text") == "Mở camera chụp ảnh POD" for n in load.iter("node")):
+                return "POD_START_STILL_VISIBLE"
+            return "POD_PANEL_ONLY"
+        require(not nodes(load, "delivery-completion-loading"))
+    texts = [n.get("text", "") for n in load.iter("node")
+             if n.get("class") != "android.widget.EditText" and n.get("enabled") == "true"]
+    if step == "release":
+        require(texts.count("Đã hoàn tất bàn giao tại Station.") == 1)
+        require([t for t in texts if t.startswith("Mã bàn giao:")] == ["Mã bàn giao: " + pair["movementId"]])
+        return "RELEASE_VISIBLE"
+    if step == "receipt":
+        require(texts.count("Đã khớp biên nhận thu hộ cho cả đơn. Chưa xác nhận nộp quỹ.") == 1)
+        return "MATCHED_UI_ONLY"
+    # The displayed amount comes from the authenticated COD detail, never from freight.
+    values = [t for t in texts if t.endswith(" VND")]
+    require(len(values) == 1 and re.fullmatch(r"[1-9][0-9]{0,2}(?:\.[0-9]{3})* VND", values[0]))
+    require(int(values[0][:-4].replace(".", "")) == pair["expectedVnd"])
+    if step == "review":
+        require(texts.count("Số tiền phải thu · 2 kiện") == texts.count("Tiền mặt mô phỏng") == 1)
+        return "REVIEW_VND_MATCH"
+    if step == "confirm":
+        require(texts.count("Xác nhận giao đủ 2 kiện") == 1)
+        require(texts.count("Tiền mặt mô phỏng cho cả đơn. Chỉ xác nhận nếu đã nhận đủ tiền.") == 1)
+        return "CONFIRM_VND_MATCH"
+    require(step in PHOTOS)
+    index = int(step[-1]) - 1
+    require([t for t in texts if t.startswith("AP-P-")] == [labels[index]])
+    require(texts.count("Thu hộ cả đơn · 2 kiện") == 1)
+    accepted = step.startswith("after")
+    count = index + int(accepted)
+    require([t for t in texts if t.startswith("Đã nhận ảnh của ")] == [f"Đã nhận ảnh của {count}/2 kiện"])
+    status = ("Máy chủ đã chấp nhận ảnh POD. Kiện chưa được xác nhận đã giao." if accepted else
+              "Máy chủ chưa ghi nhận giao kiện hoặc ảnh POD được chấp nhận.")
+    require(texts.count(status) == 1)
+    return step.upper() + "_VND_MATCH"
+
+
+class Device(MemorySnapshots):
+    def __init__(self, plan):
+        require(set(plan) == {"build", "apkSha256", "adb", "pair"})
+        validate(plan["pair"])
+        self.build = plan["build"]
+        require(set(self.build) == BUILD)
+        instant(self.build["originalExpiry"])
+        self.apk = plan["apkSha256"]
+        require(re.fullmatch("[0-9a-f]{64}", self.apk))
+        self.pickup_adb = plan["adb"]
+        require(type(self.pickup_adb) is list and all(type(v) is str for v in self.pickup_adb))
+        exe = Path(self._device()[0])
+        require(exe.is_absolute() and exe.name in ("adb", "adb.exe") and exe.is_file())
+
+    def guard(self, deep=True):
+        result = subprocess.run(["node", str(Path(__file__).with_name("cod_ready.cjs"))],
+                                input=json.dumps(self.build).encode(), stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=6, check=False)
+        require(result.returncode == 0 and result.stdout == b"COD_READY")
+
+    def read(self, *args):
+        self.guard()
+        result = subprocess.run([*self._device(), *args], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10, check=True)
+        return result.stdout.decode().strip()
+
+    def installed(self):
+        port = "tcp:" + str(urlsplit(self.build["origin"]).port)
+        mappings = [line.split()[-2:] for line in self.read("reverse", "--list").splitlines()]
+        require([m for m in mappings if m and m[0] == port] == [[port, port]])
+        path = self.read("shell", "pm", "path", PACKAGE)
+        require(re.fullmatch(r"package:/data/app/[a-zA-Z0-9_.=~+/-]+/base\.apk", path) and ".." not in path)
+        require(self.read("shell", "sha256sum", path[8:]).split() == [self.apk, path[8:]])
+
+    def focus(self):
+        lines = [line for line in self.read("shell", "dumpsys", "window").splitlines()
+                 if "mCurrentFocus=" in line]
+        if len(lines) != 1 or "/" not in lines[0]:
+            return "UNKNOWN_FOCUS"
+        pkg = re.escape(PACKAGE)
+        if re.search(r"(?:^|[\s{])" + pkg + r"/(?:" + pkg + r")?\.MainActivity(?=[\s}]|$)", lines[0]):
+            return "MAIN_FOCUS"
+        return "OTHER_FOCUS"
+
+
+def run(plan, step):
+    require(step in STEPS)
+    device = Device(plan)
+    device.installed()
+    focus = device.focus() if step == "camera" else None
+    result = observe(device.dump(), plan["pair"], step)
+    device.guard()
+    return f"{focus} {result}" if focus else result
+
+
+if __name__ == "__main__":
+    try:
+        require(len(sys.argv) == 2)
+        raw = sys.stdin.buffer.read(8193)
+        require(len(raw) <= 8192)
+        print(run(json.loads(raw), sys.argv[1]))
+    except Exception:
+        sys.exit("COD_DEVICE_CHECK_STOPPED")
