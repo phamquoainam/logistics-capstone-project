@@ -25,8 +25,7 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
     if (((purpose === 'OPERATIONS' && path.includes('/cashier-shifts/'))
-        || (purpose === 'FINANCE' && (path.endsWith('/remittances/journal') || path.includes('/remittances/count/')
-        || path.includes('/remittances/opening/') || path.includes('/remittances/closing/')))) && response.ok
+        || (purpose === 'FINANCE' && path.includes('/remittances/'))) && response.ok
         && !response.headers.get('Cache-Control')?.split(',').some(item => item.trim().toLowerCase() === 'no-store'))
       throw invalid();
     let value: unknown;

@@ -134,7 +134,10 @@ test('Đổi thu ngân không được tra phiếu đếm đang chờ', ({ page 
 
 test('Thu ngân chỉ tra lời khai gốc sau mất phản hồi và từ chối biên nhận sai', ({ page }) => recoverCount(page, 'attest'));
 
-async function recoverCount(page: Page, mode: 'attest' | 'lost' | 'hidden' | 'switched') {
+test('Không nhận biên nhận người giữ tiền có thể lưu vào cache khi ghi hoặc tra lại', ({ page }) => recoverCount(page, 'attest-cache'));
+
+async function recoverCount(page: Page, mode: 'attest-cache' | 'attest' | 'lost' | 'hidden' | 'switched') {
+  const attestation = mode === 'attest' || mode === 'attest-cache';
   const time = Date.now(), csrf = 'synthetic-cashier-challenge';
   const shift = { id: id(2), version: 3 }, assignment = { id: id(3), version: 1 };
   const desk = { shift, assignment, start: new Date(time - 3600000).toISOString(), end: new Date(time + 3600000).toISOString() };
@@ -152,7 +155,7 @@ async function recoverCount(page: Page, mode: 'attest' | 'lost' | 'hidden' | 'sw
   await page.route(origin + '/**', async route => {
     const req = route.request(), url = new URL(req.url()), api = url.pathname;
     if (!api.startsWith('/api/')) {
-      const asset = (mode === 'attest' ? holderAssets : countAssets).get(api === '/finance/cashier' ? '/index.html' : api);
+      const asset = (attestation ? holderAssets : countAssets).get(api === '/finance/cashier' ? '/index.html' : api);
       return asset ? route.fulfill(asset) : route.abort();
     }
     const json = (payload: unknown) => route.fulfill({ contentType: 'application/json',
@@ -179,8 +182,10 @@ async function recoverCount(page: Page, mode: 'attest' | 'lost' | 'hidden' | 'sw
       return json({ requestId: row.requestId, courierId: row.courierId, policyVersion: 'SIMULATED_VND_1',
         original: { shift, shiftAssignment: assignment, items } });
     }
-    if (mode === 'attest') {
+    if (attestation) {
       const holder = path.replace(/journal$/, 'holder');
+      const withoutNoStore = () => route.fulfill({ status: 200, headers: { 'Cache-Control': 'private' },
+        json: { receiptId: id(8), holder: 'CASHIER', recordedAt: requested } });
       if (api === holder) {
         writes++;
         key = req.headers()['idempotency-key'];
@@ -188,12 +193,14 @@ async function recoverCount(page: Page, mode: 'attest' | 'lost' | 'hidden' | 'sw
         sent = req.postData()!;
         expect(req.postDataJSON()).toEqual({ shiftId: id(2), shiftVersion: 3, shiftAssignmentId: id(3),
           shiftAssignmentVersion: 1, requestId: id(4), collectionId: id(7), holder: 'CASHIER' });
+        if (mode === 'attest-cache') return withoutNoStore();
         return route.abort();
       }
       expect(api).toBe(holder + '/receipt');
       expect(req.headers()['idempotency-key']).toBe(key);
       expect(req.postData()).toBe(sent);
       lookups++;
+      if (mode === 'attest-cache' && lookups === 4) return withoutNoStore();
       return json({ receiptId: id(8), holder: lookups === 1 ? 'COURIER' : 'CASHIER',
         recordedAt: lookups === 2 ? desk.end : requested, ...(lookups === 3 ? { actorId: id(5) } : {}) });
     }
@@ -218,7 +225,7 @@ async function recoverCount(page: Page, mode: 'attest' | 'lost' | 'hidden' | 'sw
   });
   await page.goto(origin + '/finance/cashier');
   await page.getByRole('button', { name: 'Xem phiếu đếm' }).click();
-  if (mode === 'attest') {
+  if (attestation) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByText('Ghi người giữ tiền khi chưa đếm').click();
     const submit = page.getByRole('button', { name: 'Xác nhận lời khai' });
@@ -227,7 +234,8 @@ async function recoverCount(page: Page, mode: 'attest' | 'lost' | 'hidden' | 'sw
     await submit.click();
     const recover = page.getByRole('button', { name: 'Tra biên nhận lời khai' });
     const review = page.getByRole('button', { name: 'Kiểm tra trước khi ghi' });
-    for (let i = 1; i <= 4; i++) {
+    const attempts = mode === 'attest-cache' ? 5 : 4;
+    for (let i = 1; i <= attempts; i++) {
       await expect(recover).toBeEnabled();
       await expect(review).toBeDisabled();
       await expect(page.getByRole('radio', { name: 'Thu ngân' })).toBeDisabled();
