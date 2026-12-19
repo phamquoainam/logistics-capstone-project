@@ -266,7 +266,23 @@ Kiểm tra lại cùng phân công sau khóa đọc tổ chức và trước khi
 - 204 khi truy vấn thành công và chưa có bản quyết toán cho ngày đó trong tổ chức.
   Không dùng 204 để kết luận về nghĩa vụ chi. Đầu vào sai trả 400, sai quyền 403,
   bản quyết toán thiếu chuỗi sự kiện hoặc nguồn kết quả không khớp trả 503.
-  Còn ghép bộ lọc Identity cho đúng đường dẫn và kiểm phiên qua HTTPS. Không bật target chung.
+  [Identity bda7c3a4](https://github.com/phamquoainam/logistics-capstone-project/pull/231#issuecomment-7858832246)
+  đã tách cờ history khỏi preview. Khi ghép host TEST, truyền cờ history cuối
+  `ProductionFinanceChargesComposition.create` và nối READ không khóa lệnh
+  qua `IsolatedReconciliationRead.settlement`. Còn kiểm phiên qua HTTPS với
+  controller và dữ liệu PG18 của cùng tổ chức. Không bật target chung.
+
+**Finance Web · Đối soát COD → Quyết toán và lịch sử chi.**
+Dùng lại màn hình [FIN-04](https://github.com/phamquoainam/logistics-capstone-project/pull/230)
+tại `/finance/reconciliation` trên HTTPS. Chỉ trong bản dựng TEST, đặt
+`VITE_RECONCILIATION_READ=TEST`, `VITE_RECONCILIATION_ORGANIZATION_ID` đúng tổ chức
+và `VITE_SETTLEMENT_HISTORY=TEST`. Mặc định ẩn. Không cần bật chốt kỳ hoặc xem trước.
+Cấu hình chỉ chọn đích truy vấn, máy chủ kiểm quyền hiện hành. Chọn ngày nghiệp vụ,
+tra cứu và đối chiếu các vận đơn, khấu trừ và lịch sử theo giờ Việt Nam.
+[Web](../../../app/frontend/web/src/customer/settlement-history.ts) kiểm tổng theo VND
+nguyên, mã chứng từ duy nhất, trình tự sự kiện và biên nhận kết quả chi.
+Đổi ngày, ẩn trang hoặc mất quyền phải bỏ kết quả cũ. Chỉ tra lại theo yêu cầu
+của người dùng, không gửi lệnh chi từ màn hình lịch sử.
 
 Bản đọc chi tiết phải kiểm tra `BusinessWorkspaces.Scope` trước và sau khi đọc.
 Chỉ nhận đúng tổ chức, membership và phiên bản quyền ban đầu. Kiểm
