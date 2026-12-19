@@ -10,6 +10,7 @@ const selection = { station, proofId, request: ref(5), assignment: ref(6), attem
 
 test(enabled ? 'Station recovers lost scan and confirmation responses with their own keys' : 'Receiving stays hidden by default', async ({ page }) => {
   let scans = 0, reads = 0, lookups = 0, confirms = 0;
+  let revoked = false;
   let lostKey = '', confirmKey = '';
   const original = { stationVersion: station.version, request: selection.request, assignment: selection.assignment, attempt: selection.attempt };
   const receipt = { receiptId: id(40), proofId, shipmentId, stationVersion: station.version, confirmedAt: time, parcelCount: 2 };
@@ -20,7 +21,7 @@ test(enabled ? 'Station recovers lost scan and confirmation responses with their
     if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-receiving-csrf' });
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId, expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId, displayName: 'Test Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
-    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: station.id, code: 'TEST-STATION', name: 'Trạm kiểm thử',
+    if (path === '/api/v1/ops/sites') return reply({ sites: revoked ? [] : [{ id: station.id, code: 'TEST-STATION', name: 'Trạm kiểm thử',
       type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ'], effectiveFrom: time, effectiveTo: null }] });
     const root = '/api/v1/ops/sites/' + station.id + '/pickup-receiving';
     if (path === root + '/' + proofId + '/confirm') {
@@ -96,6 +97,13 @@ test(enabled ? 'Station recovers lost scan and confirmation responses with their
   const recover = page.getByRole('button', { name: 'Tra cứu yêu cầu gốc' });
   await expect(recover).toBeFocused();
   expect(lostKey).toBeTruthy();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await expect(recover).toHaveCount(0);
+  await expect(input).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(recover).toBeFocused();
+  expect(scans).toBe(2);
+  expect(lookups).toBe(0);
   const menu = page.getByRole('button', { name: 'Mở menu nội bộ' });
   if (await menu.isVisible()) await menu.click();
   await page.locator('a[href="/ops/inventory"]').click();
@@ -132,4 +140,13 @@ test(enabled ? 'Station recovers lost scan and confirmation responses with their
   expect(confirms).toBe(1);
   expect(lookups).toBe(3);
   expect(scans).toBe(2);
+  // Browser history can restore a frozen document without mounting a new route.
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await expect(page.getByText(receipt.receiptId, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(proofId, { exact: true })).toHaveCount(0);
+  revoked = true;
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(page.getByText('Chưa có trạm trong phạm vi được cấp.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kiểm tra lại biên nhận' })).toHaveCount(0);
+  expect(confirms).toBe(1);
 });

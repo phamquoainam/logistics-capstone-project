@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { usePickupVisibility } from './usePickupVisibility';
 import { CustomerApiError } from './client';
 import { operationsClient } from './operations-client';
 import { assignmentUuid } from './delivery-assignments';
@@ -240,25 +241,11 @@ function Directory({ retry }: { retry: () => void }) {
 }
 
 export default function StationPickupDispatch() {
-  const [revision, setRevision] = useState(0);
-  const [visible, setVisible] = useState(!document.hidden);
-  useEffect(() => {
-    const hide = () => { leavePickupDispatch(); setVisible(false); setRevision(v => v + 1); };
-    const sync = () => { if (document.hidden) hide(); else setVisible(true); };
-    document.addEventListener('visibilitychange', sync);
-    window.addEventListener('pagehide', hide);
-    window.addEventListener('pageshow', sync);
-    return () => {
-      document.removeEventListener('visibilitychange', sync);
-      window.removeEventListener('pagehide', hide);
-      window.removeEventListener('pageshow', sync);
-      leavePickupDispatch();
-    };
-  }, []);
+  const { visible, revision, retry } = usePickupVisibility(leavePickupDispatch);
   return <section className="si-page pd-list ap-panel" aria-labelledby="pd-title">
     <header><h1 id="pd-title">Điều phối lấy hàng</h1>
       <p>{searchEnabled ? 'Tìm theo mã hoặc lọc theo ngày lấy hàng.' : 'Chọn trạm và ngày để xem yêu cầu.'} Khung giờ tính theo giờ địa phương của trạm.</p>
     </header>
-    {visible && <Directory key={revision} retry={() => setRevision(v => v + 1)} />}
+    {visible && <Directory key={revision} retry={retry} />}
   </section>;
 }

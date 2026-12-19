@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePickupVisibility } from './usePickupVisibility';
 import { CustomerApiError } from './client';
 import { assignmentUuid } from './delivery-assignments';
 import { LinehaulScanForm } from './LinehaulScanForm';
@@ -36,6 +37,11 @@ operationsClient.subscribe(() => {
 const checkOriginal = 'Chưa xác định kết quả. Tra cứu yêu cầu gốc trước khi tiếp tục.';
 
 export default function StationPickupReceiving({ client = operationsClient }: { client?: Client }) {
+  const { visible, revision } = usePickupVisibility();
+  return visible ? <ReceivingSession key={revision} client={client} /> : null;
+}
+
+function ReceivingSession({ client }: { client: Client }) {
   const [view, setView] = useState<View>();
   const [history, setHistory] = useState(['']);
   const [busy, setBusy] = useState(true);
