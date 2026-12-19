@@ -222,6 +222,12 @@ chính khác thì dừng để xác minh lịch sử thu. Không tự sửa cư�
 - `JdbcPreIntakeCancellations.cancel` dùng khóa gốc, Shipment và đúng toàn bộ
   Parcel. Chỉ `CANCEL/CANCELLED` đã commit mới có hiệu lực. `REQUESTED` vẫn là
   yêu cầu. Lặp cùng nội dung trả biên nhận cũ sau kiểm quyền, khác nội dung bị chặn.
+- Khi mất phản hồi, gọi `JdbcPreIntakeCancellations.receipt` với khóa và nội dung
+  gốc. Không tìm thấy biên nhận không kích hoạt lệnh mới. Dùng chung
+  `CustomerShipmentActionAdmission` với T14 để kiểm phiên và quyền tại kho.
+  Trước khi đọc theo khóa, Orders đối chiếu chủ đơn hoặc tổ chức và kho trên
+  Booking, kể cả khi một người có quyền ở nhiều kho. Lấy khóa Merchant và
+  tranh chấp trước khóa Intake. Hồ sơ `CLOSED_WITHOUT_DECISION` vẫn chặn hủy.
 - Bên Station gọi `PreIntakeCancellations.requireNotCancelled(resource, shipment, parcels)`
   trong cùng giao dịch READ COMMITTED sau khóa (730021,1), trước ghi tiếp nhận
   mới. Dùng resource gốc của DataSource, danh sách kiện từ nguồn Orders. Lỗi
@@ -229,7 +235,7 @@ chính khác thì dừng để xác minh lịch sử thu. Không tự sửa cư�
   Nếu Intake đã commit trước, Orders từ chối hủy và giữ nguyên custody.
 
 Chưa bật API, chưa gắn vào Station runtime. Cần kiểm tiếp hai chiều tranh chấp
-giữa writer thật, quyền Business và hiển thị cho khách hàng trên cùng bản ghép.
+giữa hai thao tác hủy và tiếp nhận thật, cùng giao diện khách hàng trên bản ghép.
 
 ## Quy tắc chung và evidence
 

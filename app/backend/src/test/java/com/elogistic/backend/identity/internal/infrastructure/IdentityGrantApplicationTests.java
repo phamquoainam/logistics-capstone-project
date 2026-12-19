@@ -218,6 +218,22 @@ class IdentityGrantApplicationTests {
     private void verifyPreIntakeCancellation(org.springframework.test.web.servlet.MockMvc mvc,
                                               ProfileBrowser owner, UUID historical) throws Exception {
         ReturnActionPostgresCases.verifyStorage(db);
+        UUID org=UUID.randomUUID(),site=id(9781),other=id(9782);
+        businessShippingOwner(org);
+        businessTestContract(org);
+        businessCommand(UUID.randomUUID(),"GRANT",org,A,"OWNER","'dashboard.read','shipment.draft.read','shipment.actions.manage'");
+        String contact=new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                shippingDraftInput("Site").get("sender")).replace("0901234567","+84901234567");
+        seedFacility(site,org,contact);
+        seedFacility(other,org,contact);
+        var input=new HashMap<>(pilotDraftInput("Before Intake at the booked facility"));
+        input.put("facilityId",site);
+        String draft=responseId(onboardingWrite(mvc,owner,"POST",preparationPath(org),UUID.randomUUID(),null,input),"id");
+        var quote=businessTestQuote(mvc,owner,org,draft,UUID.randomUUID());
+        assertEquals(201,quote.getStatus(),this::safeOnboardingFailure);
+        var booking=businessTestBook(mvc,owner,org,draft,intakeJson(quote).get("quote").get("id").asString(),UUID.randomUUID());
+        assertEquals(201,booking.getStatus(),this::safeOnboardingFailure);
+        var business=UUID.fromString(intakeJson(booking).get("shipment").get("id").asString());
         var candidate=UUID.fromString(intakeBooked(mvc,owner));
         String late=intakeBooked(mvc,owner);
         var clerk=addressOtherBrowser(mvc);
@@ -231,6 +247,10 @@ class IdentityGrantApplicationTests {
                         CUSTOMER_EMAIL,SESSION_PASSWORD,UUID.randomUUID()))) {
             var admission=customerAdmission(source,login.access(),Clock.systemUTC());
             CancellationPostgresCases.verify(source,admission,historical,candidate,UUID.fromString(late));
+            CancellationPostgresCases.verifyBusiness(source,admission,org,site,other,business,()->{
+                businessCommand(UUID.randomUUID(),"REVOKE",org,A,"OWNER","'shipment.actions.manage'");
+                return true;
+            });
         }
         assertEquals(before,restrictionBusinessDigest());
     }
@@ -5007,6 +5027,7 @@ class IdentityGrantApplicationTests {
         claimIntakeEnabled=true;
         liveStaffClock=true;
         customerFixture(true);
+        ReturnActionPostgresCases.verifyStorage(db);
         staffFixtureId();
         UUID org=id(9721),site=id(9722),key=UUID.randomUUID();
         organizationSupportOwner(org);
@@ -5023,7 +5044,7 @@ class IdentityGrantApplicationTests {
         var other=new com.elogistic.backend.orders.internal.infrastructure.JdbcBusinessReturnEligibility(
                 source,identities,merchants,owners,org,id(9723),key,coverage::get);
         try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);
-            var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,true)) {
+            var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,true,true)) {
             var mvc=httpMvc(c);
             var owner=profileBrowser(mvc);
             String contact=new tools.jackson.databind.ObjectMapper().writeValueAsString(
@@ -5065,6 +5086,12 @@ class IdentityGrantApplicationTests {
                                 1,Map.of("action","CLOSE_WITHOUT_DECISION","message","Document review closed without award")).getStatus();
                     });
             assertEquals(1,scalar("SELECT count(*) FROM orders.organization_claim_intake WHERE state='CLOSED_WITHOUT_DECISION'"));
+            try(var login=customerSessions(Instant.now()).loginIdentity(
+                    new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(
+                            CUSTOMER_EMAIL,SESSION_PASSWORD,UUID.randomUUID()))) {
+                var admission=customerAdmission(source,login.access(),Clock.systemUTC());
+                CancellationPostgresCases.verifyDisputed(source,admission,org,site,UUID.fromString(shipment));
+            }
             assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'"));
         }
     }

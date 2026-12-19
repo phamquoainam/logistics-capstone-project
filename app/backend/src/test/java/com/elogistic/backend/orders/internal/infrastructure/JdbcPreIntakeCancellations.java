@@ -84,11 +84,32 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations 
                 """,Boolean.class,shipment));
     }
 
+    /** A missing committed receipt never issues a new cancellation. */
+    public Optional<Receipt> receipt(Access access, Command command) {
+        return Optional.ofNullable(resolve(access,command,false));
+    }
+
     public Receipt cancel(Access access, Command command) {
+        return resolve(access,command,true);
+    }
+
+    private Receipt resolve(Access access, Command command, boolean create) {
         var resource=TransactionSynchronizationManager.getResource(source);
         requireTransaction(resource);
         var who=Objects.requireNonNull(access.requireCurrent(resource,command.shipment()));
+        // Match the Merchant/claim writer order before acquiring the physical Intake lock.
+        if (who.organization()!=null) {
+            jdbc.execute("SELECT pg_advisory_xact_lock(730023,1)");
+            jdbc.execute("SELECT pg_advisory_xact_lock(730022,1)");
+            jdbc.execute("SELECT pg_advisory_xact_lock(730035,1)");
+        }
         lockAndCheck(command.shipment(),command.parcels());
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT FROM orders.pilot_shipment s WHERE s.id=?
+                    AND ((? AND s.owner_type='PERSONAL' AND s.owner_id=?)
+                    OR (s.owner_type='BUSINESS' AND s.organization_id=? AND s.facility_id=?)))
+                """,Boolean.class,command.shipment(),who.organization()==null,who.account(),
+                who.organization(),who.facility()))) throw unavailable();
         var digest=digest(who,command);
         var prior=jdbc.query("""
                 SELECT revision_id,recorded_at,kind,decision,shipment_id,content_digest,
@@ -111,6 +132,7 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations 
                     """,UUID.class,prior.id(),command.shipment()))) throw unavailable();
             return prior;
         }
+        if (!create) return null;
         if (cancelled(command.shipment())) throw new IllegalStateException("SHIPMENT_CANCELLED");
         jdbc.queryForObject("SELECT set_config('argopost.cancel_session',?,true)",String.class,who.session().toString());
         var receipt=jdbc.queryForObject("""

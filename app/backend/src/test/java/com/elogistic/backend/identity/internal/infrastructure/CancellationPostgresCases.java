@@ -2,6 +2,9 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.identity.api.customer.CustomerAdmission;
 import com.elogistic.backend.orders.api.CustomerReturnRequests;
+import com.elogistic.backend.identity.api.customer.CustomerRequestContext;
+import com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces;
+import com.elogistic.backend.workflow.internal.CustomerShipmentActionAdmission;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations.Command;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcPreIntakeCancellations.Receipt;
@@ -35,6 +38,63 @@ final class CancellationPostgresCases {
     static void verify(DataSource source, CustomerAdmission admission, UUID historical, UUID fresh, UUID late)
             throws Exception {
         new CancellationPostgresCases(source,admission).exercise(historical,fresh,late);
+    }
+
+    static void verifyBusiness(DataSource source, CustomerAdmission admission, UUID org, UUID site,
+                               UUID wrongSite, UUID shipment, Callable<Boolean> revoke) throws Exception {
+        var check=new CancellationPostgresCases(source,admission);
+        var actions=new CustomerShipmentActionAdmission(source,admission,new JdbcBusinessWorkspaces(source,true,"TEST"));
+        var command=check.command(shipment);
+        var original=new Command(shipment,command.parcels().reversed(),command.originalKey());
+        var writer=check.writer;
+        assertTrue(actions.execute(session(),org,site,shipment,
+                (proof,activity)->writer.receipt(proof,original)).isEmpty());
+        check.intakeCheck(command);
+        // The same owner is entitled at both facilities. Only the original Booking site is valid.
+        assertEquals("CANCEL_SOURCE_UNAVAILABLE",assertThrows(IllegalStateException.class,()->
+                actions.execute(session(),org,wrongSite,shipment,
+                        (proof,activity)->writer.cancel(proof,command))).getMessage());
+        assertThrows(IllegalStateException.class,()->actions.execute(session(),null,null,shipment,
+                (proof,activity)->writer.cancel(proof,command)));
+        check.intakeCheck(command);
+        var saved=actions.execute(session(),org,site,shipment,(proof,activity)->{
+            var result=writer.cancel(proof,command);
+            activity.run();
+            return result;
+        });
+        assertEquals(saved,actions.execute(session(),org,site,shipment,
+                (proof,activity)->writer.receipt(proof,original)).orElseThrow());
+        assertThrows(IllegalStateException.class,()->actions.execute(session(),org,wrongSite,shipment,
+                (proof,activity)->writer.receipt(proof,original)));
+        assertTrue(revoke.call());
+        assertThrows(SecurityException.class,()->actions.execute(session(),org,site,shipment,
+                (proof,activity)->writer.receipt(proof,original)));
+        assertThrows(SecurityException.class,()->actions.execute(session(),org,site,shipment,
+                (proof,activity)->writer.cancel(proof,original)));
+        assertEquals("SHIPMENT_CANCELLED",assertThrows(IllegalStateException.class,()->check.intakeCheck(command)).getMessage());
+        assertEquals(1,check.jdbc.queryForObject("""
+                SELECT count(*) FROM orders.shipment_action_revision
+                WHERE shipment_id=? AND decision='CANCELLED'
+                """,Integer.class,shipment));
+        assertEquals(0,check.jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",
+                Integer.class,shipment));
+    }
+
+    static void verifyDisputed(DataSource source, CustomerAdmission admission, UUID org, UUID site, UUID shipment) {
+        var check=new CancellationPostgresCases(source,admission);
+        var actions=new CustomerShipmentActionAdmission(source,admission,new JdbcBusinessWorkspaces(source,true,"TEST"));
+        var command=check.command(shipment);
+        var rejected=assertThrows(org.springframework.dao.DataAccessException.class,()->
+                actions.execute(session(),org,site,shipment,(proof,activity)->check.writer.cancel(proof,command)));
+        assertTrue(rejected.getMostSpecificCause().getMessage().contains("CANCEL_NOT_ELIGIBLE"));
+        assertTrue(actions.execute(session(),org,site,shipment,
+                (proof,activity)->check.writer.receipt(proof,command)).isEmpty());
+        assertEquals(0,check.jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_revision WHERE shipment_id=?",
+                Integer.class,shipment));
+    }
+
+    private static CustomerRequestContext.Request session() {
+        return new CustomerRequestContext.Request(UUID.randomUUID(),"synthetic-verified-claim");
     }
 
     private Command command(UUID id) {
