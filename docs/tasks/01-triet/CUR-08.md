@@ -229,6 +229,27 @@ thu hồi trước khi nhận lệnh để lại 0 lượt. Sau một lượt h�
 Khóa và phiên thử đều giả lập. Còn kiểm APK với kho khóa Android, đổi
 quyền qua HTTPS và đối chiếu biên nhận với PostgreSQL trên cùng lô.
 
+### Nhãn hết hạn khi từ chối lượt quét
+
+19/12 · CUR-08.b · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+· [c484e487a](https://github.com/phamquoainam/logistics-capstone-project/commit/c484e487a326b37bf1d50a351b1d67b21041a6ce)
+· SOURCE/TEST Mobile.
+
+Sau 24 giờ, lần truy cập có quyền tiếp theo xóa nội dung nhãn trong
+giao dịch SQLite. Trước đây, quét trùng, tra sai mã hoặc nhận phản hồi
+của lượt đã bị thay thế có thể làm SQLite hoàn tác việc xóa. Cả ba
+ca đã tái hiện và được sửa. Lượt hết hạn vẫn giữ khóa gốc và trạng thái
+xung đột để tra biên nhận. Nếu thời gian trên thiết bị lùi lại, ứng dụng
+vẫn không gửi nhãn cũ. Khi chưa có hàng đợi, tra sai mã không tạo khóa.
+
+TypeScript, ESLint và 734/734 Jest đạt. Ghép hai tệp hàng đợi và kiểm thử
+vào bản sao PR217 `d819bb7fe` đạt TypeScript và 443/443 Jest. Kiểm SQLite
+trên đĩa với AES-GCM của Node bằng bốn tiến trình. Tiến trình đầu dừng ngay
+sau khi từ chối quét trùng. Lần mở sau, tra lệnh gốc trả 404 vẫn giữ xung
+đột. Biên nhận khớp chuyển lượt sang ACK và lần mở cuối vẫn giữ ACK.
+Không POST. HTTP và kho khóa đều mô phỏng. Còn kiểm trên APK với Android
+Keystore, thu hồi quyền và HTTPS/PostgreSQL cùng lô.
+
 ### Thời điểm thử lại từng lượt quét
 
 18/12 · CUR-08.b và CUR-05 · [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
