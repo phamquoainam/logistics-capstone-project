@@ -62,7 +62,12 @@ it('rejects wrong custody on each parcel, incomplete Release and stale or foreig
     (s: ReturnType<typeof scenario>) => { s.pending.delivery.parcels[0].custodyVersion--; },
     (s: ReturnType<typeof scenario>) => { s.pending.delivery.parcels[1].custodyVersion++; },
     (s: ReturnType<typeof scenario>) => { s.release.load.items[0].custodyVersion = 5; },
-    (s: ReturnType<typeof scenario>) => { s.release.scans.parcelIds.pop(); },
+    (s: ReturnType<typeof scenario>) => { s.release.scans.parcelIds[0] = id(90); },
+    (s: ReturnType<typeof scenario>) => { s.release.scans.parcelIds[0] = s.release.scans.parcelIds[1]; },
+    (s: ReturnType<typeof scenario>) => { s.release.completed.movementId = id(90); },
+    (s: ReturnType<typeof scenario>) => { s.release.courierConfirmed = false; },
+    (s: ReturnType<typeof scenario>) => { s.release.opsConfirmed = false; },
+    (s: ReturnType<typeof scenario>) => { s.release.canConfirm = true; },
     (s: ReturnType<typeof scenario>) => { s.pending.delivery.parcels[0].parcelId = id(15); },
     (s: ReturnType<typeof scenario>) => { s.pending.delivery.assignment.version++; },
     (s: ReturnType<typeof scenario>) => { s.pending.delivery.siteId = id(50); },
@@ -486,7 +491,8 @@ it('rejects extra fields, mixed nulls, stale ETags, missing no-store, wrong Stat
   for (const etag of ['1', 'W/"1"', '"2"', '']) expect(() => read(detail, { ...headers, etag })).toThrow();
   expect(() => read(detail, { ...headers, cacheControl: 'private' })).toThrow();
   expect(() => read(detail, headers, id(66))).toThrow();
-  release.scans.parcelIds.pop();
+  release.load.items.shift();
+  release.scans.parcelIds = [];
   expect(() => read()).toThrow();
 });
 
@@ -549,6 +555,26 @@ function mobileCod(store = testStore()) {
   } as unknown as Response);
   return { ...base, query, collect, get, amount, detail };
 }
+
+it.each([0, 1, 2])('reads a committed two-parcel Release with %i scans in the current session', async count => {
+  const { service, query, detail, amount, fetchImpl } = mobileCod();
+  const { release } = query;
+  release.load.items = release.load.items.filter(item => item.binding.shipmentId === shipmentId);
+  expect(release.load.items).toHaveLength(2);
+  release.scans.parcelIds = release.load.items.slice(0, count).map(item => item.binding.parcelId);
+  fetchImpl.mockResolvedValueOnce(amount({ ...detail, attemptId: null, attemptVersion: null }))
+    .mockResolvedValueOnce(amount());
+  await expect(service.codDetail({ ...query, details: [] })).resolves.toMatchObject({ state: 'AWAITING_POD' });
+  await expect(service.codDetail(query)).resolves.toMatchObject({ state: 'POD_BOUND' });
+  expect(fetchImpl.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'GET']);
+});
+
+it('rejects a full scan set without a committed movement before reading the amount', async () => {
+  const { service, query, fetchImpl } = mobileCod();
+  Object.assign(query.release, { completed: null, opsConfirmed: false });
+  await expect(service.codDetail(query)).rejects.toThrow('VALIDATION_FAILED');
+  expect(fetchImpl).not.toHaveBeenCalled();
+});
 
 it('reads the released shipment with the exact version and withholds collection until every POD is bound', async () => {
   const { service, query, detail, amount, fetchImpl, get } = mobileCod();

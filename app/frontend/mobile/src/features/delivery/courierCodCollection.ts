@@ -66,9 +66,10 @@ function loadBinding({ terms, delivery }: Pick<CourierCodFacts, 'terms' | 'deliv
 function releasedLoad(pending: Pending, release: CourierReleaseWorkspace, actor: string, shipment: string) {
   const facts = loadBinding(pending);
   requireFact(actor === facts.courierId && shipment === facts.shipmentId && pending.method === 'SIMULATED_CASH');
-  const { load, completed, scans } = parseCourierReleaseWorkspace(release, facts.assignment.id);
+  // V73 scopes scans to the reading session. The committed movement survives a new login.
+  const { load, completed } = parseCourierReleaseWorkspace(release, facts.assignment.id);
   requireFact(load.reference.assignmentVersion === facts.assignment.version && load.siteId === facts.siteId
-    && load.courierId === actor && completed?.movementId === facts.movementId && scans.parcelIds.length === load.items.length);
+    && load.courierId === actor && completed?.movementId === facts.movementId);
   // V73 RELEASED increments the pre-release version of each individual item, including mixed loads.
   const selected = new Map(load.items.filter(item => item.binding.shipmentId === shipment)
     .map(item => [item.binding.parcelId, item.custodyVersion + 1]));
