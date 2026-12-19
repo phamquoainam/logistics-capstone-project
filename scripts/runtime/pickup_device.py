@@ -188,7 +188,8 @@ def read_handover(row, received):
 
 class PickupDevice:
     """One instance per Assigned. Call only from the isolated runner's private controller."""
-    def __init__(self, ui, assigned, deadline, present_label, confirm_collection, *, offline_window=None):
+    def __init__(self, ui, assigned, deadline, present_label, confirm_collection, *,
+                 offline_window=None, verify_restart=False):
         self.ui = ui
         # The legacy controller persists XML snapshots and cannot be used for address screens.
         require(getattr(ui, "memory_only", False) is True)
@@ -202,6 +203,10 @@ class PickupDevice:
         # runner restores connectivity on exit, including interruption or expiry.
         require(offline_window is None or callable(offline_window))
         self.offline_window = offline_window
+        # In M6-01 the authorized runner also coordinates restart on context
+        # exit and returns with the same Courier authenticated on the same APK.
+        require(type(verify_restart) is bool and (not verify_restart or offline_window is not None))
+        self.verify_restart = verify_restart
         self.bound = cohort(assigned)
         station, _, self.reference, self.courier, self.shipment, _ = self.bound
         require(self.courier == ui.data["courierId"] and self.shipment == ui.data["shipmentId"])
@@ -332,12 +337,23 @@ class PickupDevice:
             self.wait("Chờ đồng bộ · Máy chủ chưa xác nhận.")
             self.tap("Kiểm tra kết nối")
             self.wait("Không kết nối được với máy chủ. Hãy kiểm tra mạng.")
+            if self.verify_restart:
+                before = self.ui.process_id()
             observed = True
         require(observed)
         self.current()
         self.ui.installed()
+        if self.verify_restart:
+            after = self.ui.process_id()
+            require(after != before)
+            self.tap("tab-home")
+            self.tap("Lấy hàng")
+            self.tap("Hàng đợi quét nhãn")
+            self.wait("Chờ đồng bộ · Máy chủ chưa xác nhận.")
         self.tap("Kiểm tra kết nối")
         self._queue_snapshot(recorded=False)
+        if self.verify_restart:
+            require(self.ui.process_id() == after)
         self.tap("Kiểm tra và đồng bộ")
         self._queue_snapshot(recorded=True)
         self.tap("Tải lại lịch lấy hàng")

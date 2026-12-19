@@ -131,7 +131,7 @@ class DeviceContract(TestCase):
     def read(self):
         return self.client.refreshOnDevice(self.item, self.end)
 
-    def reconnect(self, *snapshots):
+    def reconnect(self, *snapshots, verify_restart=False):
         self.transitions = []
 
         @contextmanager
@@ -145,7 +145,7 @@ class DeviceContract(TestCase):
 
         self.ui.dump.side_effect = snapshots
         self.client = device.PickupDevice(self.ui, self.item, self.end, self.labels, self.actor,
-                                           offline_window=offline)
+                                           offline_window=offline, verify_restart=verify_restart)
 
     def queue(self, recorded=False):
         tree = Element("hierarchy")
@@ -170,6 +170,57 @@ class DeviceContract(TestCase):
         self.assertEqual(self.ui.installed.call_count, 2)
         self.actor.assert_called_once_with(self.end)
         self.assertRaises(device.PickupDeviceError, self.collect)
+
+    def test_restart_proves_a_new_process_and_reopens_only_one_pending_scan(self):
+        self.reconnect(self.queue(), self.queue(True), verify_restart=True)
+        self.ui.process_id.side_effect = [110, 201, 201]
+        self.collect()
+        self.assertEqual(self.transitions, ["disconnected", "restored"])
+        self.assertEqual(self.ui.process_id.call_count, 3)
+        taps = [c.args[0] for c in self.ui.tap.call_args_list]
+        self.assertEqual(taps[taps.index("Kiểm tra kết nối")+1:][:5],
+                         ["tab-home", "Lấy hàng", "Hàng đợi quét nhãn", "Kiểm tra kết nối", "Kiểm tra và đồng bộ"])
+        self.assertEqual(taps.count("Đọc mã và lưu chờ gửi"), 1)
+        self.assertEqual(taps.count("Kiểm tra và đồng bộ"), 1)
+        self.actor.assert_called_once_with(self.end)
+
+    def test_no_sync_if_restart_unverified_or_process_changes_after_reopening(self):
+        for processes in ([110, 110], [110, 201, 202], [110, device.PickupDeviceError("expired")]):
+            with self.subTest(processes=processes):
+                self.ui.reset_mock()
+                self.reconnect(self.queue(), self.queue(True), verify_restart=True)
+                self.ui.process_id.side_effect = processes
+                self.assertRaises(device.PickupDeviceError, self.collect)
+                self.assertEqual(self.transitions, ["disconnected", "restored"])
+                self.assertNotIn("Kiểm tra và đồng bộ", [c.args[0] for c in self.ui.tap.call_args_list])
+                self.actor.assert_not_called()
+                self.assertRaises(device.PickupDeviceError, self.collect)
+
+    def test_courier_change_after_restart_stops_before_queue_access(self):
+        self.reconnect(self.queue(), self.queue(True), verify_restart=True)
+        def switch_account():
+            if self.transitions == ["disconnected", "restored"]:
+                self.ui.data["courierId"] = uid(77)
+                return 201
+            return 110
+        self.ui.process_id.side_effect = switch_account
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertEqual(self.transitions, ["disconnected", "restored"])
+        self.assertEqual(self.ui.tap.call_args.args[0], "Kiểm tra kết nối")
+        self.actor.assert_not_called()
+
+    def test_restart_rejects_a_second_pending_label_before_sync(self):
+        pending = self.queue()
+        pending[0].set("text", "Lượt quét 1/2")
+        self.reconnect(pending, verify_restart=True)
+        self.ui.process_id.side_effect = [110, 201]
+        self.assertRaises(device.PickupDeviceError, self.collect)
+        self.assertNotIn("Kiểm tra và đồng bộ", [c.args[0] for c in self.ui.tap.call_args_list])
+        self.actor.assert_not_called()
+
+    def test_restart_requires_an_offline_window(self):
+        self.assertRaises(device.PickupDeviceError, device.PickupDevice, self.ui, self.item, self.end,
+                          self.labels, self.actor, verify_restart=True)
 
     def test_reconnect_never_touches_an_existing_queue(self):
         self.reconnect()

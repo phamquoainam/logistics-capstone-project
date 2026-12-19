@@ -122,6 +122,39 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+### Ghép kiểm khởi động lại với Pickup hai kiện
+
+19/12 · M5.1-02, M5.1-03 và M6-01 · LOCAL/TEST. Dùng [#217 d819bb7fe](https://github.com/phamquoainam/logistics-capstone-project/commit/d819bb7fedf8d91cdd416324075ae5e23c1b68e2)
+với [hai thay đổi Mobile đã ghép](https://github.com/phamquoainam/logistics-capstone-project/pull/217#issuecomment-7864780506).
+Giữ cách nhận diện nút đồng bộ có số thứ tự từ 3814bc2fa.
+Bản trước của #144 không qua ba ca của #217. Sau khi ghép, 50/50 ca đạt.
+
+1. Với Demo Pack #222, dùng `APD-003` làm đầu vào gợi ý cho Business B1,
+   Pickup hai kiện non-COD. `NET-0055` và `NET-0064` chỉ có một kiện.
+   Phải xác minh kho, quyền, vùng phục vụ, lịch, Station và sức chứa trên
+   nguồn thật. Chỉ dùng ID của Booking và phân công đã commit. Đối chiếu
+   hai nhãn in gốc và hàng đợi trống. Quét kiện đầu khi kết nối.
+2. Trong [PickupDevice](../../../scripts/runtime/pickup_device.py), chỉ bật
+   `verify_restart=True` khi có `offline_window` và lượt đã duyệt. Lưu lượt
+   quét thứ hai khi mất mạng. Bộ chạy của người vận hành phối hợp khởi động
+   lại app trong lúc rời khối ngoại tuyến, khôi phục mạng kể cả khi lỗi và
+   trả điều khiển ở phiên Courier đã xác minh. Giữ nguyên hạn. Bộ kiểm chỉ
+   đọc PID, không dừng app, thao tác mạng, đăng nhập hay cấp quyền.
+3. Kiểm lại APK, đúng Courier và đơn, tiến trình đã đổi và giữ ổn định
+   trước đồng bộ. Mở lại hàng đợi, kiểm đúng một lượt đang chờ và chưa
+   đối soát, đồng bộ một lần. Kiểm biên nhận tại máy chủ theo khóa gốc,
+   đúng hai kiện của phân công. Courier quyết định COLLECT trên app.
+   Hoàng xác nhận tại Station rồi Courier đọc lại biên nhận. Kiểm tồn,
+   custody, Tracking và Notice cùng lô. Dùng lô riêng cho thu hồi và xung đột.
+
+Đã kiểm 56/56 ca Python cô lập trên #144 và khi áp phần chênh lệch lên
+#217, bốn tệp trùng nhau. Chưa có bằng chứng Android khởi động lại hoặc
+giao nhận thực tế. Lệnh kiểm từ gốc kho mã
+
+```powershell
+python -B -m unittest discover -s scripts/runtime -p 'test_pickup*.py'
+```
+
 ### Khóa theo Courier khi đọc việc của đội
 
 18/12 · BC-244 · [PR #144 · 68aa9062d](https://github.com/phamquoainam/logistics-capstone-project/commit/68aa9062d770a1ef90b306bee232642e34923566)

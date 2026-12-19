@@ -63,6 +63,8 @@ class BoundAndroid(TestCase):
             out = self.path.encode()
         elif args == ["sha256sum", APK]:
             out = self.digest.encode()
+        elif args == ["pidof", APP]:
+            out = self.pid
         elif args == ["dumpsys", "package", APP]:
             out = self.camera.encode()
         elif args == ["-tt", "uiautomator", "dump", "/dev/tty"]:
@@ -75,6 +77,17 @@ class BoundAndroid(TestCase):
         else:
             self.fail("Unexpected ADB operation")
         return Mock(returncode=0, stdout=out)
+
+    def test_restart_proof_requires_the_single_installed_app_process(self):
+        self.pid = b"192\n"
+        self.assertRaises(PickupDeviceError, self.ui.process_id)
+        self.ui.installed()
+        self.assertEqual(192, self.ui.process_id())
+        for self.pid in (b"", b"0", b"012", b"1 2", b"1\n2", b"-5", b"stale"):
+            self.assertRaises(PickupDeviceError, self.ui.process_id)
+        self.live.return_value = False
+        self.assertRaises(PickupDeviceError, self.ui.process_id)
+        self.assertFalse(self.actions)
 
     def start_collection(self):
         def uid(number):
@@ -173,6 +186,47 @@ class BoundAndroid(TestCase):
         self.frames = [tostring(frame, encoding="utf-8")]
         self.ui.tap("Kiểm tra và đồng bộ")
         self.assertEqual([["tap", "70", "100"]], self.actions)
+
+    def test_single_sync_accepts_the_current_accessibility_label(self):
+        self.ui.installed()
+        frame = fromstring(snapshot("unused"))
+        button = frame[0][0]
+        button.remove(button[0])
+        button.set("resource-id", APP + ":id/pickup-sync-single")
+        button.set("content-desc", "Kiểm tra và đồng bộ, lượt quét 1")
+        self.assertIs(self.ui.find(frame, "Kiểm tra và đồng bộ"), button)
+        self.frames = [tostring(frame, encoding="utf-8")]
+        self.ui.tap("Kiểm tra và đồng bộ")
+        self.assertEqual([["tap", "70", "100"]], self.actions)
+
+    def test_single_sync_rejects_wrong_ordinal_conflict_and_duplicate(self):
+        self.ui.installed()
+        for description in ("Kiểm tra và đồng bộ, lượt quét 2", "Tra biên nhận gốc, lượt quét 1"):
+            frame = fromstring(snapshot("Kiểm tra và đồng bộ"))
+            button = frame[0][0]
+            button.set("resource-id", APP + ":id/pickup-sync-single")
+            button.set("content-desc", description)
+            self.frames = [tostring(frame, encoding="utf-8")]
+            self.assertRaises(PickupDeviceError, self.ui.tap, "Kiểm tra và đồng bộ")
+        frame = fromstring(snapshot("unused", duplicate=True))
+        for button in frame[0]:
+            button.set("resource-id", APP + ":id/pickup-sync-single")
+            button.set("content-desc", "Kiểm tra và đồng bộ, lượt quét 1")
+        self.frames = [tostring(frame, encoding="utf-8")]
+        self.assertRaises(PickupDeviceError, self.ui.tap, "Kiểm tra và đồng bộ")
+        self.assertEqual([], self.actions)
+
+    def test_single_sync_rejects_disabled_and_ambiguous_buttons(self):
+        self.ui.installed()
+        for attribute in ("enabled", "clickable"):
+            frame = fromstring(snapshot("Kiểm tra và đồng bộ"))
+            button = frame[0][0]
+            button.set("resource-id", APP + ":id/pickup-sync-single")
+            button.set("content-desc", "Kiểm tra và đồng bộ, lượt quét 1")
+            button.set(attribute, "false")
+            self.frames = [tostring(frame, encoding="utf-8")]
+            self.assertRaises(PickupDeviceError, self.ui.tap, "Kiểm tra và đồng bộ")
+        self.assertEqual([], self.actions)
 
     def test_no_collection_login_permission_or_ambiguous_tap(self):
         self.ui.installed()

@@ -103,7 +103,28 @@ class _Android:
         require(fields == [self._digest.encode("ascii"), match[1]])
         self._installed = True
 
+    def process_id(self):
+        """Observe one process on the bound APK without stopping or launching it."""
+        self.guard(True)
+        pid = self._shell("pidof", _PACKAGE)
+        require(re.fullmatch(rb"[1-9][0-9]{0,9}", pid))
+        return int(pid)
+
     def find(self, tree, name, *, include_disabled=False):
+        if name == "Kiểm tra và đồng bộ":
+            # React Native may expose only the numbered accessibility label.
+            # Require a unique, enabled button. Never trust a stale text child
+            # if the button describes a conflict or another scan.
+            buttons = [n for n in tree.iter("node")
+                       if n.get("package") == _PACKAGE and key(n) == "pickup-sync-single"]
+            require(len(buttons) <= 1)
+            if buttons:
+                button = buttons[0]
+                description = button.get("content-desc")
+                require(button.get("enabled") == "true" and button.get("clickable") == "true"
+                        and _bounds(button) and description in (None, "", name, name + ", lượt quét 1"))
+                if description:
+                    return button
         by_id = _control_id(name)
         matches = []
         for node in tree.iter("node"):
