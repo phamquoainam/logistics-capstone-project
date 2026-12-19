@@ -25,8 +25,8 @@ public final class JdbcCompletedDeliveryOccurrences implements CompletedDelivery
         this.source=Objects.requireNonNull(source);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(5);
         this.environment=environment;this.ready=Objects.requireNonNull(ready);
     }
-    private record Physical(ConnectionHolder holder,Connection connection,Thread thread){}
-    private Physical physical(){
+    record Physical(ConnectionHolder holder,Connection connection,Thread thread){}
+    Physical physical(){
         if(!ready.getAsBoolean()||!Set.of("LOCAL","TEST").contains(Objects.toString(environment,""))
             ||!TransactionSynchronizationManager.isActualTransactionActive()
             ||!(TransactionSynchronizationManager.getResource(source)instanceof ConnectionHolder holder))throw new Unavailable();
@@ -34,8 +34,8 @@ public final class JdbcCompletedDeliveryOccurrences implements CompletedDelivery
             return new Physical(holder,c,Thread.currentThread());
         }catch(SQLException failure){throw new Unavailable();}
     }
-    private void same(Physical original){var now=physical();if(now.holder()!=original.holder()||now.connection()!=original.connection()||now.thread()!=original.thread())throw new Unavailable();}
-    private void available(){
+    void same(Physical original){var now=physical();if(now.holder()!=original.holder()||now.connection()!=original.connection()||now.thread()!=original.thread())throw new Unavailable();}
+    void available(){
         // Probes are mandatory even for a zero-row page/event lookup. Missing V71
         // extension, storage, source catalog or SELECT privilege is unavailable.
         // Constant-false LEFT JOINs resolve every original required column and
@@ -45,8 +45,8 @@ public final class JdbcCompletedDeliveryOccurrences implements CompletedDelivery
             (r,n)->r.getObject(1,UUID.class)!=null&&!r.getObject(1,UUID.class).equals(new UUID(0,0))&&r.getLong(2)==1,environment);
         if(catalogs.size()!=1||!catalogs.getFirst())throw new Unavailable();
     }
-    private static final String BASE="""
-        SELECT a.event_id,a.source_position,a.id AS attempt_id,a.parcel_id,a.shipment_id,
+    static final String COMPLETION_FACTS="""
+        a.event_id,a.source_position,a.id AS attempt_id,a.parcel_id,a.shipment_id,
           a.assignment_id,a.assignment_version,a.release_movement_id,a.actor_id,a.occurred_at,
           e.actual_mime,e.actual_bytes,e.actual_sha256,e.accepted_at,e.retain_until,
           (a.source_schema='DELIVERY_COMPLETED_1' AND a.outcome='DELIVERED' AND e.screening_status='CLEAN' AND a.result_version=2
@@ -68,7 +68,8 @@ public final class JdbcCompletedDeliveryOccurrences implements CompletedDelivery
         LEFT JOIN orders.terminal_delivery_source s ON s.reference=t.source_reference
         WHERE a.environment=?
         """;
-    private Event event(ResultSet r)throws SQLException{
+    private static final String BASE="SELECT "+COMPLETION_FACTS;
+    static Event event(ResultSet r)throws SQLException{
         if(!r.getBoolean("proof_valid")||r.wasNull())throw new Unavailable();
         try{
         new CourierDeliveryCompletions.Content(r.getString("actual_mime"),r.getLong("actual_bytes"),r.getString("actual_sha256"));

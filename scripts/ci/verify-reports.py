@@ -898,6 +898,80 @@ REQUIRED[BASE + 'identity.internal.web.ProductionFinanceCapabilitiesHttpTests'] 
     'receiptUsesUnambiguousSiblingRouteAndImmutableTargetVersion',
     'revokeSeparatesTargetAndCapabilityVersionsAndRejectsMalformedCommandsBeforePort',
 ]
+REQUIRED[BASE + 'finance.internal.domain.CodRemittanceReportTests'] = [
+    'matchNeedsExactParcelDeliveryAndNoCurrentBlocksEvenWithCountedCash',
+    'midnightEvidenceAndLateClearanceCannotRetroactivelyMatch',
+    'pendingAndDiscrepantRowsSurviveAlongsideAnIndependentMatch',
+    'snapshotBindsReceiptAndAssignmentEvenWhenMoneyIsUnchanged',
+    'closeChecksEveryParticipantOnceIncludingDiscrepancies',
+    'closeRejectsMissingSubstitutedOrSelfCountedReceipt',
+    'readOnlyStaleRevokedForeignOrAliasedCloserCannotClose',
+    'oppositeDifferencesStayVisibleAlongsideAnIndependentMatchedLine',
+    'separatesConfirmedAbsenceUnsubmittedCashAndLateCountWithoutInventingShortage',
+    'rejectsMissingDuplicatedOrForeignObservationsAndWrongOrganization',
+    'rejectsReuseOfShipmentCollectionAndDiscrepancyReferences',
+    'oneReceiptCannotCoverTwoRequestsOrPartOfOneBatch',
+    'rejectsChangedObligationAndStopsOnArithmeticOverflow',
+    'cutoffCannotHideForeignEvidenceAndDoesNotCountFutureObligations',
+]
+REQUIRED[BASE + 'finance.internal.domain.CodRemittanceComparisonTests'] = [
+    'shortageRequiresFullDifferenceAndTwoDistinctParticipants',
+    'excessRequiresVerifiedOriginalOwnerAndBoundPredecessor',
+    'correctionDeniesMissingAmbiguousOrMisdeclaredCash',
+    'retainsOnlyOriginalBoundReceiptsAndRedactsFinancialReferences',
+    'sameBatchShortageAndExcessNeverCancelAcrossShipments',
+    'declarationConflictAndPartialCreditRequireAnIdentifiedDiscrepancy',
+    'noInventedZeroOrDisclosureBeforeRecordingAtLocalMidnight',
+    'rejectsForeignMerchantCourierRequestAndUnboundCount',
+    'rejectsOverCreditWrongDueAndOutOfOrderEvents',
+]
+REQUIRED[BASE + 'finance.internal.domain.CodReconciliationDayTests'] = [
+    'includesLocalStartAndExcludesExactMidnightAtYearEnd',
+    'usesConfiguredZoneAndNextLocalMidnightInsteadOfFixedDuration',
+    'lateEvidenceDoesNotBackdateOrRewriteOriginalTimes',
+    'everyRequiredMilestoneCanDelayTheMatchIndependently',
+    'rejectsMissingExtraForeignOrDuplicateParcelBindings',
+    'missingEvidenceOrPolicyCannotYieldABusinessDay',
+]
+REQUIRED[BASE + 'workflow.internal.ReconciliationDeliveryBridgeTests'] = [
+    'forwardsOnlyExactReceiptMembersAndUsesTheLaterTerminalPosting',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.ReconciliationJournalTests'] = [
+    'requiresBothControlLevelsAndNeverFallsBackToAnOlderDecision',
+    'controlVersionsBindDigestIncludingWhenTimeAndAmountAreUnchanged',
+    'honorsSimultaneousBlocksAndTheLastClearanceAtMidnight',
+    'controlReviewersAreIndependentOfCashAndClosingActors',
+    'recoversBothShortageReceiptsAfterClosureWithoutReopeningCount',
+    'excessNeedsOwnershipAndCommittedCashierEvidenceBeforeAcknowledgement',
+    'staleCorrectionProofShiftExpiryAndRevocationRollBackTheCommand',
+    'resolverNeedsBothCommittedStepsAndAnIndependentCurrentReviewer',
+    'resolvingExcessRequiresExactOriginalPartiesAmountAndOrganization',
+    'collectionPreviewSelectsOnlyAnOpenCaseForTheOriginalCourierAndStation',
+    'controlRecoveryReturnsOnlyTheOriginalVerifiedDecision',
+    'excessRequiresCommittedResolutionBeforeCutoffAndCurrentControls',
+    'matchesOnlyTheCorrectedShortageInTheNextPeriodAndReplaysTheSameRoster',
+    'controlRecordingRequiresCurrentIndependentEvidenceThroughCommit',
+    'caseAccessBindsPermissionScopeRevisionAndOriginalCommand',
+    'closesOnePeriodAndRecoversOnlyTheOriginalReceipt',
+    'opensOneLinkedCaseAndNeverAllocatesAShortPayment',
+    'refusesFutureOrStalePreviewAndRollsBackAnInterruptedClose',
+    'rechecksOutstandingItemsAfterWriteAndRejectsLateRevocation',
+    'keepsOutstandingAmountsSeparateAndSkipsAllocatedOrForeignItems',
+    'followsOnlyOneRequestAtCutoffAcrossShifts',
+    'midnightHandoverDoesNotReplaceTheOriginalPendingClaim',
+    'rejectsUnscopedStaleAndClosedPeriodReads',
+    'requiresOrdersProofBeforeReportingAnUncollectedShipment',
+    'comparesEveryReceiptMemberAndExpiresTheDeliveryCallback',
+    'excludesTheWholeReceiptWhenOnePodOrDeliveryIsRecordedAtCutoff',
+    'stopsOnIncompleteOrSubstitutedReceiptsAndUnverifiedSources',
+    'previewAndCloseSeeSameInputsButOnlyCloseChecksIndependence',
+    'previewRejectsMissingControlsLateRevocationAndConcurrentReceipts',
+    'bindsExactCashParticipantsAndRetainsIndependentPendingLinesWithoutClosing',
+    'forbidsReadAdmissionMissingSourcesEmptyActorsAndRevocationDuringCloseReview',
+    'rejectsSameAmountReceiptSubstitutionAndRollsBackEvenWhenCaught',
+    'rejectsContradictoryCashierBalancesInsteadOfReconstructingThem',
+    'rejectsSelfCountAndIncompleteCountEvidence',
+]
 REQUIRED[BASE + 'finance.internal.infrastructure.FinanceChargeReadsTests'] = [
     'wrongObligationNamespaceNeverAuthorizesRows',
     'organizationCannotReadPersonalOrForeignOrganizationAndMissingIsIndistinguishable',
@@ -916,6 +990,28 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'mapsOnlyGenuineCallbackScopesAndExactPhysicalResource',
     'detailUsesStoredFinanceBindingAndReadmitsAfterOrdersCollaboration',
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
+]
+REQUIRED[BASE + 'workflow.internal.web.ReconciliationReceiptHttpTests'] = [
+    'correctionBindsEachChannelToTheExactCaseStepAndRecovery',
+    'correctionRejectsUntrustedChannelsAndAmbiguousInputsBeforeIssuer',
+    'resolvingACaseUsesDedicatedAdmissionAndOnlyRecoversByOriginalKey',
+    'courierCanLocateByCollectionWithoutInventingOrDisclosingACase',
+    'controlRecordAndRecoveryUseDifferentProofsAndNeverPublishCaseEvidence',
+    'controlTransportRejectsDecisionsScopeAndAmbiguousInputsBeforeIssuance',
+    'closeRequiresItsOwnGateAndReturnsOnlyTheBoundReceipt',
+    'closeNeverAcceptsCallerTotalsDuplicateKeysQueryOrInvalidAuthorization',
+    'closeNeverReportsSuccessAfterRevocationFailureOrReceiptMismatch',
+    'previewHasAnIndependentOptInAndOnlyDisclosesTheSelectedDaysSummary',
+    'previewRejectsCallerEvidenceWrongScopeAndRevocationWithoutReturningData',
+    'readsOriginalReceiptWithoutExposingAuthorityOrRoundingMoney',
+    'blocksAmbiguousSelectorsAndCallerSuppliedAuthorityBeforeLookup',
+    'discardsLateRevokedResultAndDistinguishesConflictFromUncertainty',
+    'requiresExplicitOptInAndSandbox',
+    'historyReturnsOnlyScopedRowsAndPreservesMissingAmounts',
+    'refusesForeignOrMatchedExceptionsStaleCursorAndRevocation',
+    'rejectsContradictoryCashEvidenceAndPreservesActualZeroAndOverage',
+    'rejectsUnbalancedTotalsAndEmptyContinuationWithoutLeakingRows',
+    'blocksInvalidPageAndDisallowsSupplyingReceiptKeysToHistory',
 ]
 REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'authorityAndDependencyErrorsNeverReturnPrivateDetail',
@@ -1954,6 +2050,16 @@ REQUIRED.update(STATION_RELEASE_ADAPTER_REQUIRED)
 
 
 # Bounded Delivery/POD source/test read projection; fixtures are not genuine completion acceptance.
+REQUIRED[BASE + 'orders.internal.infrastructure.CodReconciliationDeliveryReadsTests'] = [
+    'explicitPreviewHostBindsOneBridgeToBothOrdersReadersAndRechecksReadiness',
+    'isolatedCompositionRejectsDuplicateProofAndDisabledOrForeignPolicy',
+    'requiresExplicitNoneForEveryParcelOfTheOriginalBooking',
+    'rejectsALaterDeliveryOrAConflictingGroupBeforeCommit',
+    'retainsSeparatePodAndTerminalRecordingTimesOnTheOriginalResource',
+    'rejectsIncompleteDuplicateSwappedAndForeignReceiptMembers',
+    'refusesWrongScopeStaleAssignmentOrMissingProof',
+    'refusesEscapedAccessAndRechecksThePrivateSourceAtCommit',
+]
 REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTests'] = [
     'disabledSourceCannotReturnSuccessfulEmptyHistory',
     'missingSchemaIsUnavailableForEmptyAndExactEventReads',

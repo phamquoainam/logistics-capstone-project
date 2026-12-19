@@ -140,7 +140,7 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID.
+**Nguồn và phần còn thiếu.** [Lịch đối soát](../../../specs/019-cod-reconciliation-merchant-settlement/design.md#kỳ-đối-soát-cod-theo-dec-19) áp dụng [DEC-19](../../../specs/019-cod-reconciliation-merchant-settlement/spec.md#dec19-settlement). Cần nối thời điểm ghi nhận từ chứng từ có thẩm quyền của FIN-02 và FIN-03. Chưa có quyền ghi kỳ, phân bổ, xử lý chênh lệch hay xác nhận khớp từ phép tính ngày. Giữ riêng nghĩa vụ cước UNPAID.
 
 
 ## 8. Implementation plan & Docker Compose
