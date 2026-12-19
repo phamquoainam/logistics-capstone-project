@@ -18,7 +18,7 @@ const initialRows = () => Array.from({ length: 10 }, blankImportRow);
 function unavailableRow() { const row = blankImportRow(); for (const column of importColumns) row.cells[column[0]] = ''; return row; }
 type Grid = { rows: ImportGridRow[]; revision: number; past: ImportGridRow[][]; future: ImportGridRow[][] };
 type Check = { revision: number; job: BusinessImportJob; rowIds: string[] };
-type Pending = { operation: BusinessPreparationOperation; key: string; target?: string; rowIds: string[]; revision: number };
+type Pending = { operation: BusinessPreparationOperation; key: string; facilityId: string | null; target?: string; rowIds: string[]; revision: number };
 const defaultColumns = importColumns.filter(c => !['senderCountry', 'recipientCountry'].includes(c[0])).map(c => c[0]);
 function message(error: unknown) {
   const raw = error instanceof CustomerApiError ? error.code : error instanceof Error ? error.message : '';
@@ -26,11 +26,13 @@ function message(error: unknown) {
   return ({ VALIDATION_FAILED: 'File không đúng cấu trúc hoặc vượt giới hạn. Kiểm tra dữ liệu và thử lại.', RESOURCE_NOT_FOUND: 'Không có quyền truy cập đợt nhập này.', BUSINESS_CONTEXT_UNAVAILABLE: 'Quyền doanh nghiệp đã thay đổi. Hãy tải lại Workspace.', PRECONDITION_STALE: 'Đợt nhập đã thay đổi. Mở lại từ lịch sử trước khi tiếp tục.', IMPORT_ROW_NOT_VALID: 'Dòng đã thay đổi trạng thái. Tải lại kết quả trước khi lưu.', OUTCOME_UNKNOWN: 'Chưa xác định kết quả ghi. Kiểm tra kết quả trước khi gửi thao tác mới.', FILE_HEADER: 'Header không khớp mẫu ArgoPost. Tải file mẫu và giữ nguyên tên cột.', FILE_COLUMNS: 'Số cột không khớp header.', FILE_QUOTES: 'Dấu nháy chưa đúng chuẩn CSV.', FILE_ROWS: 'Mỗi đợt nhận từ 1 đến 100 đơn.', FILE_SIZE: 'File vượt giới hạn: CSV 256 KiB, Excel 1 MiB.', FILE_EXTENSION: 'Chỉ hỗ trợ .csv và .xlsx; không nhận .xls hoặc macro.', PASTE_RANGE: 'Vùng dán vượt số cột hoặc giới hạn 100 dòng.', ROW_LOCKED: 'Vùng dán chứa dòng đã lưu nháp.', XLSX_RAW_PARCELS: 'Có dữ liệu kiện chưa đọc được. Sửa kiện hoặc xuất CSV để bảo toàn nội dung.', XLSX_TIMEOUT: 'Excel xử lý quá thời gian cho phép.', XLSX_FORMULA: 'Không nhận công thức Excel, kể cả công thức có kết quả lưu sẵn.', XLSX_EXTERNAL: 'Không nhận liên kết ngoài hoặc nội dung hoạt động trong Excel.', XLSX_SHEETS: 'Giữ các sheet DonHang, KienHang và HuongDan theo mẫu.', XLSX_CELL_TYPE: 'Kiểu ô chưa được hỗ trợ. Mã và điện thoại phải là văn bản.', XLSX_LAYOUT: 'Không nhận ô gộp, dòng/cột ẩn hoặc cấu trúc ngoài mẫu.', XLSX_PARCELS: 'Kiểm tra Liên kết kiện và số thứ tự kiện 2–5, không trùng hoặc bỏ số.', XLSX_INVALID: 'Không đọc được Excel. Hãy dùng .xlsx theo mẫu.', XLSX_BOUNDS: 'Excel vượt giới hạn giải nén hoặc số ô.', XLSX_ZIP: 'Cấu trúc Excel không hợp lệ hoặc không được hỗ trợ.' } as Record<string, string>)[code] ?? 'Chưa thực hiện được yêu cầu. Kiểm tra file hoặc kết nối và thử lại.';
 }
 function download(blob: Blob, name: string) { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-async function loadAll(context: BusinessContext, id: string): Promise<BusinessImportJob> {
+async function loadAll(context: BusinessContext, id: string, expectedFacility?: string | null): Promise<BusinessImportJob> {
   const first = await customerClient.readBusinessImport(context, id), rows = [...first.rows];
+  // Only opening history has no original scope. An unscoped command must stay unscoped.
+  if (expectedFacility !== undefined && first.facilityId !== expectedFacility) throw new Error('PRECONDITION_STALE');
   for (let page = 1; page < Math.ceil(first.totalRows / 20); page++) {
     const next = await customerClient.readBusinessImport(context, id, page);
-    if (next.version !== first.version || next.totalRows !== first.totalRows || next.updatedAt !== first.updatedAt) throw new Error('PRECONDITION_STALE');
+    if (next.facilityId !== first.facilityId || next.version !== first.version || next.totalRows !== first.totalRows || next.updatedAt !== first.updatedAt) throw new Error('PRECONDITION_STALE');
     rows.push(...next.rows);
   }
   if (rows.length !== first.totalRows || new Set(rows.map(r => r.rowNumber)).size !== rows.length) throw new Error('FILE_ROWS');
@@ -116,8 +118,8 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
   async function preview() {
     if (running.current || uncertain || !canPreview || !toCheck.length) return;
     let csv: string; try { csv = serverCsv(toCheck); } catch (e) { setError(message(e)); return; }
-    running.current = true; setBusy(true); setError(''); const request: Pending = { operation: 'IMPORT_PREVIEW', key: crypto.randomUUID(), rowIds: toCheck.map(r => r.id), revision: grid.revision }; pending.current = request; let written = false;
-    try { const first = await customerClient.previewBusinessImport(context, csv, request.key, facilityId); written = true; request.target = first.id; const data = first.hasNext ? await loadAll(context, first.id) : first; if (current()) { install(data, request.rowIds, request.revision); setNotice('Đã kiểm tra trên Backend. Chọn dòng hợp lệ để lưu nháp.'); } }
+    running.current = true; setBusy(true); setError(''); const request: Pending = { operation: 'IMPORT_PREVIEW', facilityId, key: crypto.randomUUID(), rowIds: toCheck.map(r => r.id), revision: grid.revision }; pending.current = request; let written = false;
+    try { const first = await customerClient.previewBusinessImport(context, csv, request.key, facilityId); written = true; request.target = first.id; const data = first.hasNext ? await loadAll(context, first.id, request.facilityId) : first; if (current()) { install(data, request.rowIds, request.revision); setNotice('Đã kiểm tra trên Backend. Chọn dòng hợp lệ để lưu nháp.'); } }
     catch (e) { if (current()) { const unknown = written || e instanceof CustomerApiError && e.code === 'OUTCOME_UNKNOWN'; setUncertain(unknown); setError(unknown ? message(new Error('OUTCOME_UNKNOWN')) : message(e)); if (!unknown) pending.current = undefined; } }
     finally { running.current = false; if (current()) setBusy(false); }
   }
@@ -126,9 +128,9 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
     running.current = true; setBusy(true); setError(''); let job = check.job;
     for (let start = 0; start < validSelected.length; start += 20) {
       const chunk = validSelected.slice(start, start + 20).map(key => check.rowIds.indexOf(key) + 1);
-      const request: Pending = { operation: 'IMPORT_COMMIT', key: crypto.randomUUID(), target: job.id, rowIds: check.rowIds, revision: grid.revision }; pending.current = request; let written = false;
+      const request: Pending = { operation: 'IMPORT_COMMIT', facilityId: job.facilityId, key: crypto.randomUUID(), target: job.id, rowIds: check.rowIds, revision: grid.revision }; pending.current = request; let written = false;
       try {
-        await customerClient.commitBusinessImport(context, job, chunk, request.key); written = true; job = await loadAll(context, job.id);
+        await customerClient.commitBusinessImport(context, job, chunk, request.key); written = true; job = await loadAll(context, job.id, request.facilityId);
         if (!current()) break; install(job, request.rowIds, request.revision); setGrid(v => ({ ...v, past: [], future: [] })); setNotice('Đã lưu ' + job.createdRows + ' bản nháp trong đợt nhập. Chưa tạo vận đơn.');
       } catch (e) {
         if (current()) { const unknown = written || e instanceof CustomerApiError && e.code === 'OUTCOME_UNKNOWN'; setUncertain(unknown); setError(unknown ? message(new Error('OUTCOME_UNKNOWN')) : message(e)); if (!unknown) { pending.current = undefined; setCheck(undefined); } } break;
@@ -138,7 +140,7 @@ export function BusinessImportWorkspace({ context }: { context: BusinessContext 
   }
   async function resolve() {
     const request = pending.current; if (!request || running.current) return; running.current = true; setBusy(true);
-    try { const receipt = await customerClient.businessPreparationReceipt(context, request.operation, request.key); if (request.target && receipt.targetId !== request.target) throw new Error(); const data = await loadAll(context, receipt.targetId); if (current()) { install(data, request.rowIds, request.revision); setGrid(v => ({ ...v, past: [], future: [] })); setNotice('Đã đối chiếu kết quả Backend. Không gửi lặp thao tác.'); } }
+    try { const receipt = await customerClient.businessPreparationReceipt(context, request.operation, request.key); if (request.target && receipt.targetId !== request.target) throw new Error(); const data = await loadAll(context, receipt.targetId, request.facilityId); if (current()) { install(data, request.rowIds, request.revision); setGrid(v => ({ ...v, past: [], future: [] })); setNotice('Đã đối chiếu kết quả Backend. Không gửi lặp thao tác.'); } }
     catch { if (current()) setError('Chưa xác nhận được kết quả. Giữ trang này và kiểm tra lại; không gửi thao tác mới.'); }
     finally { running.current = false; if (current()) setBusy(false); }
   }
