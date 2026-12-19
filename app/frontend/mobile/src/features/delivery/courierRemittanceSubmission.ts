@@ -1,7 +1,7 @@
 import { deliveryUuid } from './courierDeliveryAssignments';
-import { fields, remittanceBody, type ReceiptLookup } from './courierRemittanceHistory';
+import { fields, inShift, remittanceBody, type ReceiptLookup } from './courierRemittanceHistory';
 import { releaseVersion } from './courierDeliveryRelease';
-import { remittanceInstant, selectionRequest, type RemittanceShift } from './courierRemittanceSelection';
+import { remittanceWindow, selectionRequest, type RemittanceShift } from './courierRemittanceSelection';
 
 export type Holder = 'COURIER' | 'CASHIER' | 'UNKNOWN';
 type Context = { courierId: string; stationId: string; shift: RemittanceShift };
@@ -57,10 +57,13 @@ export function remittanceCommands(origin: string, post: Post) {
       if (statement.origin !== origin || !deliveryUuid(key) || !deliveryUuid(requestId) || !deliveryUuid(collectionId)
         || !['COURIER', 'CASHIER', 'UNKNOWN'].includes(holder) || !['declare', 'receipt'].includes(action)) invalid();
       const body = JSON.stringify({ ...revision(statement), requestId, collectionId, holder });
+      const window = remittanceWindow(statement.shift);
+      if (!window) invalid();
       const value = await post(stationId, action === 'declare' ? '/holder' : '/holder/receipt', body, key);
       fields(value, ['receiptId', 'holder', 'recordedAt']);
       if (value.holder !== holder || !deliveryUuid(value.receiptId)
-        || typeof value.recordedAt !== 'string' || !remittanceInstant(value.recordedAt)) invalid();
+        || typeof value.recordedAt !== 'string') invalid();
+      inShift(value.recordedAt, window);
       return Object.freeze({ receiptId: value.receiptId, holder, recordedAt: value.recordedAt });
     },
   };

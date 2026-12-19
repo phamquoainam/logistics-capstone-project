@@ -274,6 +274,41 @@ it('refuses cross-origin holder commands and never treats a different holder as 
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ ...revision, requestId: id(11), collectionId: id(7), holder: 'UNKNOWN' });
 });
 
+it.each(['2026-12-17T02:59:59.999999999Z', shift.endsAt])(
+  'keeps the original holder lookup when declaration and receipt return an out-of-shift time %s', async recordedAt => {
+    const statement = { holder: 'COURIER' as const, key: id(13) };
+    const invalid = { receiptId: id(22), holder: statement.holder, recordedAt };
+    const original = { ...invalid, recordedAt: '2026-12-17T07:59:59.999999999Z' };
+    const fetch = jest.fn().mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+      .mockResolvedValueOnce(response('', { requestId: pending.requestId })).mockResolvedValueOnce(response('/receipt', pending))
+      .mockResolvedValueOnce(response('/holder', invalid)).mockResolvedValueOnce(response('/holder/receipt', invalid))
+      .mockResolvedValueOnce(response('/holder/receipt', original));
+    const { service } = await signedIn(fetch, false, true);
+    const quote = await service.reviewRemittance(actor, station.id, shift, [id(7)], active);
+    const receipt = await service.submitRemittance(quote, [declaration], id(12), active);
+    const check = () => service.remittanceHolder(id(12), receipt, id(7), 'receipt', active);
+    await expect(service.remittanceHolder(id(12), receipt, id(7), statement, active)).rejects.toThrow();
+    await expect(service.remittanceHolder(id(12), receipt, id(7), statement, active)).rejects.toThrow();
+    await expect(check()).rejects.toThrow();
+    await expect(check()).resolves.toEqual(original);
+    const calls = fetch.mock.calls.slice(4);
+    expect(calls.map(([path]) => path)).toEqual([submitUrl + '/holder', submitUrl + '/holder/receipt', submitUrl + '/holder/receipt']);
+    for (const [, request] of calls) {
+      expect(request.headers['Idempotency-Key']).toBe(statement.key);
+      expect(request.body).toBe(calls[0][1].body);
+    }
+  },
+);
+
+it('accepts a holder receipt at the inclusive start of the original shift', async () => {
+  const original = { receiptId: id(22), holder: 'UNKNOWN' as const, recordedAt: '2026-12-17T03:00:00.000000000Z' };
+  const fetch = jest.fn().mockResolvedValueOnce(response('/holder/receipt', original));
+  const client = createCourierNativeApiClient({ baseUrl: origin, fetchImpl: fetch, remittanceHistory: true,
+    remittanceSubmission: true, remittanceSelection: true });
+  await expect(client.remittanceCommands!('first').holder({ origin, courierId: actor, stationId: station.id, shift,
+    requestId: id(11), collectionId: id(7), holder: original.holder, key: id(13) }, 'receipt')).resolves.toEqual(original);
+});
+
 it('retains the original holder receipt lookup across a later count but cannot declare on a counted line', async () => {
   const statement = { holder: 'COURIER' as const, key: id(13) };
   const counted = { ...pending, lines: [{ ...declaration, count: { receiptId: id(21), countedAt: pending.submittedAt,

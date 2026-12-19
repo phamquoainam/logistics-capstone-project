@@ -19,7 +19,7 @@ type History = Readonly<{
 
 function unavailable(): never { throw new Error('REMITTANCE_HISTORY_UNAVAILABLE'); }
 
-function inShift(value: string, { start, end }: Bound['window']) {
+export function inShift(value: string, { start, end }: Bound['window']) {
   const time = remittanceInstant(value);
   if (!time || time < start || time >= end) unavailable();
   return time;
