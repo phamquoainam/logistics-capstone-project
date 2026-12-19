@@ -215,28 +215,117 @@ test('organization lifecycle keeps exact key on lost response and refreshes curr
   await expect(page.getByRole('heading', { name: 'Khôi phục tổ chức', exact: true })).toBeVisible();expect(proofs).toBe(1);expect(requests).toHaveLength(2);expect(requests[0]).toEqual(requests[1]);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
+function platformResult(apiAvailability: unknown) {
+  const missing = { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] };
+  return { checkedAt: new Date().toISOString(), apiAvailability, queues: missing, scheduledJobs: missing, integrationFailures: missing };
+}
+
+test('technical page rejects a malformed API status without presenting an outage', async ({ page, context }) => {
+  await fixture(context);
+  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ json: platformResult(['UP']) }));
+  await page.goto(origin + '/admin/platform/health');
+  const panel = page.locator('.ap-service-health');
+  await expect(panel.getByRole('alert')).toHaveText('Chưa kiểm tra được API quản trị. Hãy thử lại.');
+  await expect(panel.getByText('Chưa khả dụng', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText('Đang phản hồi', { exact: true })).toHaveCount(0);
+});
+
+test('technical page keeps keyboard focus and allows only one refresh in flight', async ({ page, context }) => {
+  await fixture(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let requests = 0;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await context.route(origin + '/api/v1/admin/dashboard/platform', async route => {
+    const number = ++requests;
+    if (number > 1) await pending;
+    await route.fulfill({ json: platformResult(number === 1 ? 'UP' : 'UNAVAILABLE') });
+  });
+  await page.goto(origin + '/admin/platform/health');
+  const panel = page.locator('.ap-service-health');
+  const refresh = panel.getByRole('button', { name: 'Kiểm tra lại dịch vụ' });
+  await expect(panel.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+  const before = requests;
+  try {
+    await refresh.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => requests).toBe(before + 1);
+    await expect(refresh).toBeDisabled();
+    await expect(refresh).toBeFocused();
+    await expect(panel.getByText('Đang phản hồi', { exact: true })).toHaveCount(0);
+    await page.keyboard.press('Space');
+  } finally { release(); }
+  await expect(panel.getByText('Chưa khả dụng', { exact: true })).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  await expect(refresh).toBeFocused();
+  expect(requests).toBe(before + 1);
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
 test('technical page reads its actual source independently of business aggregates and clears stale health on failure', async ({ page, context }) => {
   const calls = await fixture(context); let availability = 'UP', status = 200;
-  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status !== 200 ? {} : { checkedAt: new Date().toISOString(), apiAvailability: availability, queues: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, scheduledJobs: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, integrationFailures: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] } }) }));
+  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status !== 200 ? {} : platformResult(availability)) }));
   await page.goto(origin + '/admin/platform/health'); await expect(page.getByRole('heading', { name: 'Tình trạng dịch vụ', exact: true })).toBeVisible();
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible(); await expect(page.locator('.ap-service-health [data-state="UNAVAILABLE"]')).toHaveCount(3);
   expect(calls.some(path => path.startsWith('/api/v1/admin/dashboard?'))).toBe(false); await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
   availability = 'UNAVAILABLE'; await page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true }).click(); await expect(page.getByText('Chưa khả dụng', { exact: true })).toBeVisible(); await expect(page.locator('.ap-service-health .ap-health-up')).toHaveCount(0);
   const healthPage = page.locator('.ap-service-health');
+  await expect(healthPage.getByRole('heading', { name: 'API quản trị', exact: true })).toBeVisible();
+  await expect(healthPage.getByRole('status')).toContainText('giờ Việt Nam');
+  await expect(healthPage.locator('time')).toHaveAttribute('datetime', /Z$/);
+  await expect(healthPage.locator('.ap-health-grid h2')).toHaveText(['Hàng đợi', 'Tác vụ định kỳ', 'Lỗi tích hợp']);
   const refresh = page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true });
   status = 503;
   await refresh.click();
   await expect(healthPage.getByRole('alert')).toHaveText('Chưa kiểm tra được API quản trị. Hãy thử lại.');
-  await expect(healthPage.getByRole('heading', { name: 'Administration API', exact: true })).toHaveCount(0);
+  await expect(healthPage.getByRole('heading', { name: 'API quản trị', exact: true })).toHaveCount(0);
   status = 403;
   await refresh.click();
   await expect(healthPage.getByRole('alert')).toHaveText('Bạn chưa có quyền kỹ thuật để kiểm tra API quản trị.');
-  await expect(healthPage.getByRole('heading', { name: 'Administration API', exact: true })).toHaveCount(0);
+  await expect(healthPage.getByRole('heading', { name: 'API quản trị', exact: true })).toHaveCount(0);
   status = 200; availability = 'UP';
   await refresh.click();
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
   await expect(healthPage.getByRole('alert')).toHaveCount(0);
 });
+test('Dashboard v2 keeps date fields aligned with the active range after browser history navigation', async ({ page, context }) => {
+  await fixture(context, true);
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
+  }));
+  const end = daysBefore(todayVietnam(), 2), start = daysBefore(end, 4);
+  await page.goto(origin + '/admin?from=' + start + '&to=' + end);
+  const panel = page.locator('.ap-v2');
+  const from = panel.getByLabel('Từ ngày', { exact: true }), to = panel.getByLabel('Đến ngày', { exact: true });
+  await expect(from).toHaveValue(start);
+  await panel.getByRole('button', { name: 'Hôm nay', exact: true }).click();
+  await expect(from).toHaveValue(todayVietnam());
+  await page.goBack();
+  await expect(page).toHaveURL(origin + '/admin?from=' + start + '&to=' + end);
+  await expect(from).toHaveValue(start);
+  await expect(to).toHaveValue(end);
+  await page.goForward();
+  await expect(from).toHaveValue(todayVietnam());
+  await expect(to).toHaveValue(todayVietnam());
+});
+
+test('Dashboard v2 denies the technical tab before requesting aggregates or platform status', async ({ page, context }) => {
+  const calls = await fixture(context, true);
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
+  }));
+  await page.goto(origin + '/admin?tab=platform');
+  await expect(page.locator('.ap-v2')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Không thể mở mục này.' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const dashboard = (path: string) => path.split('?')[0] === '/api/v1/admin/dashboard';
+  expect(calls.filter(path => dashboard(path) || path.endsWith('/platform'))).toEqual([]);
+  await page.locator('.ap-v2').getByRole('tab', { name: 'Tổng quan' }).click();
+  await expect.poll(() => calls.filter(dashboard).length).toBe(1);
+  await expect(page.getByText('Không thể mở mục này.', { exact: false })).toHaveCount(0);
+  expect(calls.some(path => path.endsWith('/platform'))).toBe(false);
+});
+
 test('technical page preserves current permission denial and rejects unsupported filters before reading health', async ({ page, context }) => {
   const calls = await fixture(context, true); await page.goto(origin + '/admin/platform/health'); await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible(); expect(calls.some(path => path.endsWith('/platform'))).toBe(false);
   const permittedCalls = await fixture(context); await page.goto(origin + '/admin/platform/health?actorId=foreign'); await expect(page.getByRole('heading', { name: 'Bộ lọc tình trạng dịch vụ không hợp lệ', exact: true })).toBeVisible();
@@ -312,7 +401,17 @@ test('filters apply once and protected financial and technical widgets are absen
   await expect(page.getByText('Cước chưa thanh toán', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Tình trạng API quản trị', { exact: true })).toHaveCount(0);
   expect(calls.some(v => v.includes('/platform'))).toBe(false);
-  await page.getByRole('button', { name: '7 ngày', exact: true }).click();
+  // Both cohorts render the same KPI. Wait for the actual seven-day response.
+  const [response] = await Promise.all([
+    page.waitForResponse(result => {
+      const url = new URL(result.url());
+      const end = url.searchParams.get('to');
+      return url.origin === origin && url.pathname === '/api/v1/admin/dashboard' && end !== null
+        && url.searchParams.get('from') === daysBefore(end, 6);
+    }),
+    page.getByRole('button', { name: '7 ngày', exact: true }).click(),
+  ]);
+  expect(response.ok()).toBe(true);
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
   expect(calls.filter(v => v.startsWith('/api/v1/admin/dashboard?'))).toHaveLength(2);
 });
@@ -557,6 +656,38 @@ test('scoped audit shows metadata, preserves domain filters and clears rows on d
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
 
+test('audit rejects a mixed page outside the requested Vietnam day and recovers on refresh', async ({ page, context }) => {
+  await fixture(context);
+  const target = '40000000-0000-4000-8000-000000000001';
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ json: {
+    accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64),
+    assignments: [{ id: target, scopeType: 'POLICY', policyId: '30000000-0000-4000-8000-000000000001',
+      organizationId: null, permissions: ['audit.read', 'application.read'], version: 1,
+      expiresAt: new Date(Date.now() + 3600000).toISOString() }],
+  } }));
+  const event = { actorId: adminUser.id, operation: 'REJECT', targetType: 'APPLICATION', targetId: target,
+    priorVersion: 6, newVersion: 7, revision: 1, policyVersion: '1', reasonCode: 'INDEPENDENT_REJECTION', requestId: target };
+  let outside = true;
+  await context.route(origin + '/api/v1/admin/audit?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get('from')).toBe('2026-11-26T17:00:00.000Z');
+    expect(query.get('to')).toBe('2026-11-27T17:00:00.000Z');
+    return route.fulfill({ json: { items: [
+      { ...event, id: '40000000-0000-4000-8000-000000000002', occurredAt: outside ? '2026-11-27T17:00:00Z' : '2026-11-27T16:59:59.999999Z' },
+      { ...event, id: '40000000-0000-4000-8000-000000000003', occurredAt: '2026-11-26T17:00:00Z' },
+    ], page: 0, size: 20, hasNext: false } });
+  });
+  await page.goto(origin + '/admin/audit?from=2026-11-27&to=2026-11-27&targetId=' + target);
+  await expect(page.getByRole('heading', { name: 'Lịch sử kiểm toán Merchant' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Chưa tải được lịch sử');
+  await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Mở bản ghi nguồn' })).toHaveCount(0);
+  outside = false;
+  await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION' })).toHaveCount(2);
+  await expect(page.getByRole('link', { name: 'Mở bản ghi nguồn' })).toBeVisible();
+});
+
 test('assigned work reaches exact application audit and back to its current source without widening the target', async ({ page, context }) => {
   await governanceFixture(context);const app = '40000000-0000-4000-8000-000000000001', policy = '30000000-0000-4000-8000-000000000001', realm = '20000000-0000-4000-8000-000000000001', now = new Date().toISOString();
   await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: [{ id: app, scopeType: 'POLICY', policyId: policy, organizationId: null, permissions: ['application.read', 'application.review', 'audit.read', 'task.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
@@ -586,3 +717,92 @@ test('organization audit opens the exact readonly source and malformed source li
   await expect(page.getByRole('button', { name: /Xác thực &/ })).toHaveCount(0);
   await page.goto(origin + '/admin/merchants/organizations?organizationId=' + org + '&actorId=' + member);await expect(page.getByRole('heading', { name: 'Đường dẫn tổ chức không hợp lệ', exact: true })).toBeVisible();expect(reads).toHaveLength(1);
 });
+
+for (const version of ['v1', 'v2']) {
+  for (const width of [390, 1280]) {
+    test(`Network overview ${version} at ${width}px reads scoped sites, filters and drops revoked details`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 860 });
+      const calls = await fixture(context);
+      if (version === 'v2') await networkV2(context);
+      const site = { id: '20000000-0000-4000-8000-000000000011', code: 'HUB-A', name: 'Trung tâm thử nghiệm',
+        type: 'HUB', state: 'ACTIVE', version: 2, locationText: 'Địa điểm A', areaCode: 'SIM-A',
+        timezone: 'Asia/Ho_Chi_Minh', capabilities: ['SITE_READ'], provenance: 'SIMULATION', outgoing: [] };
+      const queries: string[] = [];
+      let revoke = false;
+      await context.route(origin + '/api/v1/admin/carrier-sites**', route => {
+        const url = new URL(route.request().url());
+        expect(route.request().method()).toBe('GET');
+        if (url.pathname.endsWith('/' + site.id)) return revoke
+          ? route.fulfill({ status: 403, json: { code: 'ACCESS_DENIED' } })
+          : route.fulfill({ json: site });
+        queries.push(url.search);
+        return route.fulfill({ json: { items: [site], total: 1, page: 0, size: 20 } });
+      });
+      await page.goto(origin + '/admin?tab=network');
+      const panel = page.getByRole('tabpanel', { name: 'Network & SLA' });
+      await expect(panel.getByRole('button', { name: 'Xem HUB-A' })).toBeVisible();
+      await expect(panel.getByText(/mô phỏng/i).first()).toBeVisible();
+      await expect(panel.locator('[data-state="UNAVAILABLE"]')).toContainText('Chưa có chính sách SLA');
+      await expect(panel.getByRole('button', { name: 'Hôm nay' })).toHaveCount(0);
+      await expect(panel.getByRole('region', { name: 'Cấu hình và lịch sử mạng lưới' })).toHaveCount(0);
+      await expect(panel.getByRole('link', { name: 'Mở danh mục mạng lưới' })).toHaveAttribute('href', '/admin/network');
+      await panel.getByLabel('Loại điểm').selectOption('HUB');
+      await panel.getByRole('button', { name: 'Áp dụng' }).click();
+      await expect.poll(() => queries.length).toBe(2);
+      expect(new URLSearchParams(queries[1]).get('type')).toBe('HUB');
+      await panel.getByRole('button', { name: 'Xem HUB-A' }).click();
+      await expect(panel.getByText(/Địa điểm A/)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+      revoke = true;
+      await panel.getByRole('button', { name: 'Xem HUB-A' }).click();
+      await expect(panel.getByRole('alert')).toContainText('Quyền đọc mạng lưới');
+      await expect(panel.getByText(/Địa điểm A|HUB-A/)).toHaveCount(0);
+      expect(calls.filter(path => /^\/api\/v1\/admin\/dashboard(?:\?|$|\/platform)/.test(path))).toEqual([]);
+    });
+  }
+  test(`Network overview ${version} refuses a direct URL without network permission`, async ({ page, context }) => {
+    const calls = await fixture(context, true);
+    if (version === 'v2') await networkV2(context);
+    await page.goto(origin + '/admin?tab=network');
+    await expect(page.getByText(version === 'v2' ? /Không thể mở mục này/ : /Tab chưa được cấp quyền/)).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Network & SLA' })).toHaveCount(0);
+    expect(calls.filter(path => path.includes('carrier-sites') || path.split('?')[0] === '/api/v1/admin/dashboard')).toEqual([]);
+  });
+}
+
+async function networkV2(context: BrowserContext) {
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: [] },
+  }));
+}
+
+for (const version of ['v1', 'v2']) {
+  test(`Platform Health tab ${version} works during an aggregate outage and rejects unrelated selectors`, async ({ page, context }) => {
+    const calls = await fixture(context);
+    if (version === 'v2') await networkV2(context);
+    let aggregates = 0;
+    await context.route(/\/api\/v1\/admin\/dashboard(?:\?.*)?$/, route => {
+      aggregates++;
+      return route.fulfill({ status: 503, json: { code: 'SOURCE_UNAVAILABLE' } });
+    });
+    const health = () => calls.filter(path => path.endsWith('/dashboard/platform'));
+    await page.goto(origin + '/admin?tab=platform');
+    const panel = page.getByRole('tabpanel', { name: 'Platform Health' });
+    await expect(panel.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Hôm nay' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Kiểm tra lại dịch vụ' })).toBeVisible();
+    expect(health()).toHaveLength(1);
+    expect(aggregates).toBe(0);
+
+    await page.goto(origin + '/admin?tab=platform&metric=BOOKINGS');
+    await expect(page.getByRole('alert')).toContainText('Bộ lọc tình trạng dịch vụ không hợp lệ');
+    expect(health()).toHaveLength(1);
+    expect(aggregates).toBe(0);
+    await page.getByRole('tab', { name: 'Tổng quan', exact: true }).click();
+    await expect.poll(() => aggregates).toBe(1);
+    await page.getByRole('tab', { name: 'Platform Health', exact: true }).click();
+    await expect(panel.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(origin + '/admin?tab=platform');
+    expect(aggregates).toBe(1);
+  });
+}

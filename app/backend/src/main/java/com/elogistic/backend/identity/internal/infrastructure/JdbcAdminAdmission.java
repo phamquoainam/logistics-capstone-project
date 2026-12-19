@@ -56,13 +56,26 @@ public final class JdbcAdminAdmission implements AdminAdmission {
                     """,(r,n)->new Instant[]{r.getTimestamp(1).toInstant(),r.getTimestamp(2).toInstant(),r.getTimestamp(3).toInstant()},claim.sessionId(),claim.accountId(),claim.authVersion());
                 if(expiry.size()!=1)throw new AdminFailure("SESSION_INVALID");
                 var limits=expiry.getFirst();Object identity=new Object(),physical=TransactionSynchronizationManager.getResource(source);current.set(identity);
+                Runnable validateRead = () -> {
+                    if (physical == null || TransactionSynchronizationManager.getResource(source) != physical
+                            || !TransactionSynchronizationManager.isActualTransactionActive()
+                            || !TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                            || !Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),
+                                    Connection.TRANSACTION_REPEATABLE_READ)) throw new AdminFailure("ACCESS_DENIED");
+                    Instant now = clock.instant();
+                    if (claim.issuedAt() == null || claim.expiresAt() == null || claim.issuedAt().isBefore(limits[0])
+                            || now.isBefore(claim.issuedAt()) || !now.isBefore(claim.expiresAt())
+                            || claim.expiresAt().isAfter(limits[1]) || claim.expiresAt().isAfter(limits[2])
+                            || !claim.expiresAt().isAfter(claim.issuedAt())
+                            || Duration.between(claim.issuedAt(), claim.expiresAt()).compareTo(Duration.ofMinutes(15)) > 0)
+                        throw new AdminFailure("SESSION_INVALID");
+                };
                 AdminReadContext context=new AdminReadContext(){
                     public UUID sessionId(){requireCurrent();return claim.sessionId();}public long authVersion(){requireCurrent();return claim.authVersion();}
                     public UUID accountId(){return authority.accountId();}public UUID realmId(){return authority.realmId();}public String displayName(){return authority.displayName();}public String environment(){return policy.environment();}public String permissionVersion(){return authority.version();}public Set<String> permissions(){return authority.permissions().stream().filter(AdminReadContext.CODES::contains).collect(java.util.stream.Collectors.toUnmodifiableSet());}
                     public void requireCurrent(){
-                        Instant now=clock.instant();
-                        if(current.get()!=identity||physical==null||TransactionSynchronizationManager.getResource(source)!=physical||!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.isCurrentTransactionReadOnly()||!Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),Connection.TRANSACTION_REPEATABLE_READ))throw new AdminFailure("ACCESS_DENIED");
-                        if(claim.issuedAt()==null||claim.expiresAt()==null||claim.issuedAt().isBefore(limits[0])||now.isBefore(claim.issuedAt())||!now.isBefore(claim.expiresAt())||claim.expiresAt().isAfter(limits[1])||claim.expiresAt().isAfter(limits[2])||!claim.expiresAt().isAfter(claim.issuedAt())||Duration.between(claim.issuedAt(),claim.expiresAt()).compareTo(Duration.ofMinutes(15))>0)throw new AdminFailure("SESSION_INVALID");
+                        if (current.get() != identity) throw new AdminFailure("ACCESS_DENIED");
+                        validateRead.run();
                     }
                 };
                 ISSUED.set(new Issued(source,context));
@@ -71,7 +84,15 @@ public final class JdbcAdminAdmission implements AdminAdmission {
                     try{result=work.apply(context);}
                     catch(org.springframework.dao.DataAccessException unavailable){throw new AdminFailure("SERVICE_UNAVAILABLE");}
                     catch(RuntimeException domainFailure){throw new CallbackFailure(domainFailure);}
-                    context.requireCurrent();return result;
+                    context.requireCurrent();
+                    // Keep callback authority closed while checking the session at the transaction boundary.
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override public void beforeCommit(boolean readOnly) {
+                            if (!readOnly) throw new AdminFailure("ACCESS_DENIED");
+                            validateRead.run();
+                        }
+                    });
+                    return result;
                 }finally{ISSUED.remove();current.remove();}
             });}finally{
                 try(var s=lock.prepareStatement("SELECT pg_advisory_unlock(?)")){s.setLong(1,LOCK);try(var rows=s.executeQuery()){if(!rows.next()||!rows.getBoolean(1))throw new AdminFailure("SERVICE_UNAVAILABLE");}}

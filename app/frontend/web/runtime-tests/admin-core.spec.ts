@@ -169,15 +169,60 @@ test('Customer submission through independent review activates real Organization
     // The existing Admin acceptance keeps all its assertions. BIA reuses only
     // the canonical approval journey; it does not rerun unrelated Portal UX.
     if (!fixture.businessIntake) {
-    await navigateAdmin(decider, '/admin');await decider.getByRole('tab', { name: 'Merchant Queue', exact: true }).click();await expect(decider.getByRole('region', { name: 'Dashboard v2' })).toBeVisible();await expect(decider.locator('.ap-v2-kpi').filter({ hasText: 'Đã duyệt' }).locator('strong')).toHaveText('1');await expect(decider.locator('.ap-v2 > section.ap-panel tbody')).toContainText(application);
-    await decider.locator('.ap-v2-kpi').filter({ hasText: 'Đã duyệt' }).click();await expect(decider.locator('.ap-v2 > section.ap-panel tbody tr')).toHaveCount(1);await expect(decider.locator('.ap-v2 > section.ap-panel tbody')).not.toContainText('business-contact@example.invalid');
+    await navigateAdmin(decider, '/admin');
+    await decider.getByRole('tab', { name: 'Merchant Queue', exact: true }).click();
+    const dashboard = decider.getByRole('region', { name: 'Dashboard v2' });
+    await expect(dashboard).toBeVisible();
+    const merchantPanel = dashboard.getByRole('tabpanel', { name: 'Merchant Queue', exact: true });
+    const applications = merchantPanel.getByRole('table').filter({
+      has: decider.getByRole('columnheader', { name: 'Hồ sơ', exact: true }),
+    }).locator('tbody');
+    const approvedMetric = merchantPanel.locator('.ap-v2-kpi').filter({ hasText: 'Đã duyệt' });
+    await expect(approvedMetric.locator('strong')).toHaveText('1');
+    await expect(applications).toContainText(application);
+    const closeQueue = merchantPanel.getByRole('button', { name: 'Đóng danh sách', exact: true });
+    await closeQueue.click();
+    await expect(closeQueue).toHaveCount(0);
+    await expect(applications).toHaveCount(0);
+    await approvedMetric.click();
+    await expect(applications.getByRole('row')).toHaveCount(1);
+    await expect(applications).toContainText(application);
+    await expect(applications).not.toContainText('business-contact@example.invalid');
+    const fromDate = merchantPanel.getByLabel('Từ ngày', { exact: true });
+    const toDate = merchantPanel.getByLabel('Đến ngày', { exact: true });
+    const originalFrom = await fromDate.inputValue();
+    const originalTo = await toDate.inputValue();
+    const appliedUrl = decider.url();
+    await fromDate.fill(originalTo);
+    await toDate.fill(originalFrom);
+    await merchantPanel.getByRole('button', { name: 'Áp dụng', exact: true }).click();
+    await expect(merchantPanel.getByRole('alert')).toContainText('Ngày kết thúc');
+    await expect(toDate).toHaveAttribute('aria-invalid', 'true');
+    expect(decider.url()).toBe(appliedUrl);
+    await expect(applications).toContainText(application);
+    await fromDate.fill(`${Number(originalFrom.slice(0, 4)) - 2}-01-01`);
+    await expect(merchantPanel.getByRole('alert')).toContainText('366 ngày');
+    await fromDate.fill(originalFrom);
+    await toDate.fill(originalTo);
+    await expect(merchantPanel.getByRole('alert')).toHaveCount(0);
+    await closeQueue.click();
+    await expect(approvedMetric).toBeFocused();
+    await expect(closeQueue).toHaveCount(0);
+    await expect(applications).toHaveCount(0);
+    await decider.goBack();
+    await expect(applications).toContainText(application);
+    await decider.goForward();
+    await expect(closeQueue).toHaveCount(0);
+    await approvedMetric.click();
+    await expect(applications).toContainText(application);
+
     await navigateAdmin(decider, '/admin/account');await expect(decider.getByText('Không có công việc có thể thực hiện trong phạm vi hiện tại.', { exact: true })).toBeVisible();
     await mark('AUDIT_AND_NOTICES');
     const auditRead = decider.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/admin/audit');
     await navigateAdmin(decider, '/admin/audit');
     const auditResponse = await auditRead;
     expect(auditResponse.status()).toBe(200);
-    const { items } = await auditResponse.json() as { items: { targetId: string; operation: string; actorId: string }[] };
+    const { items } = await auditResponse.json() as { items: { id: string; occurredAt: string; targetId: string; operation: string; actorId: string }[] };
     const event = items.find(item => item.targetId === application && item.operation === 'APPROVE');
     if (!event) throw new Error('Expected approved application in scoped audit');
     await expect(decider.locator('tbody')).toContainText('APPROVE');
@@ -190,6 +235,25 @@ test('Customer submission through independent review activates real Organization
     await expect(actorSummary).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
     await expect(auditRow.getByText(event.actorId, { exact: true })).toBeVisible();
     await expect(decider.locator('tbody')).not.toContainText('business-contact@example.invalid');
+    const day = new Date(Date.parse(event.occurredAt) + 7 * 3600000).toISOString().slice(0, 10);
+    const previous = new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10);
+    for (const date of [previous, day]) {
+      await decider.getByLabel('Từ ngày', { exact: true }).fill(date);
+      await decider.getByLabel('Đến ngày', { exact: true }).fill(date);
+      const response = decider.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/audit');
+      await decider.getByRole('button', { name: 'Áp dụng', exact: true }).click();
+      const filtered = await response;
+      expect(filtered.status()).toBe(200);
+      const params = new URL(filtered.url()).searchParams;
+      const start = Date.parse(date + 'T00:00:00+07:00');
+      expect(params.get('from')).toBe(new Date(start).toISOString());
+      expect(params.get('to')).toBe(new Date(start + 86400000).toISOString());
+      expect(params.get('page')).toBe('0');
+      const result = await filtered.json() as { items: { id: string }[] };
+      expect(result.items.some(item => item.id === event.id)).toBe(date === day);
+      await expect(decider.getByRole('region', {name:'Sự kiện kiểm toán Merchant'})).toBeVisible();
+      await expect(auditRow).toHaveCount(date === day ? 1 : 0);
+    }
     await expect.poll(async () => { const r = await page.request.get(fixture.inboxOrigin + '/contact', { headers: { 'X-Test-Nonce': fixture.inboxNonce } });return r.status() === 200 ? (await r.json() as { count: number }).count : 0; }).toBe(2);
     await decider.setViewportSize({ width: 390, height: 844 });expect(await decider.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await decider.screenshot({ path: resolve(directory!, 'admin-core-real-mobile.png'), fullPage: true, animations: 'disabled' });
     }
