@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * not a substitute for Identity duty, physical receipt, or a Return decision. */
 final class ReturnActionPostgresCases {
     private static final String CHECK = "orders.require_current_return_action(uuid,uuid,bigint,uuid,jsonb)";
+    private static final String ROUTE = "orders.require_current_return_routing(uuid,uuid,bigint,uuid,jsonb)";
     private static Flyway isolated(Database db) {
         return Flyway.configure().configuration(db.flyway("latest").getConfiguration())
                 .locations("classpath:db/migration","classpath:failed-delivery-migration",
@@ -55,10 +56,15 @@ final class ReturnActionPostgresCases {
                     assertEquals("42501",assertThrows(SQLException.class,()->s.execute(sql)).getSQLState());
                 }
             }
-            try (var r=s.executeQuery("SELECT count(*)=2 AND bool_and(NOT prosecdef AND NOT has_function_privilege(oid,'EXECUTE')) "
-                    +"FROM pg_proc WHERE oid IN ('"+CHECK+"'::regprocedure,'orders.guard_shipment_action()'::regprocedure)")) {
+            try (var r=s.executeQuery("SELECT count(*)=3 AND bool_and(NOT prosecdef AND NOT has_function_privilege(oid,'EXECUTE') "
+                    +"AND proowner=(SELECT nspowner FROM pg_namespace WHERE nspname='orders') "
+                    +"AND NOT EXISTS (SELECT FROM aclexplode(coalesce(proacl,acldefault('f',proowner))) grant_row "
+                    +"WHERE grant_row.grantee<>proowner)) FROM pg_proc WHERE oid IN ('"+CHECK+"'::regprocedure,'"
+                    +ROUTE+"'::regprocedure,'orders.guard_shipment_action()'::regprocedure)")) {
                 assertTrue(r.next() && r.getBoolean(1));
             }
+            assertEquals("42501",assertThrows(SQLException.class,()->s.execute(
+                    "SELECT orders.require_current_return_routing(NULL,NULL,NULL,NULL,NULL)")).getSQLState());
             assertEquals("42501",assertThrows(SQLException.class,()->s.execute(
                     "SELECT orders.require_current_return_action(NULL,NULL,NULL,NULL,NULL)")).getSQLState());
         }
@@ -111,6 +117,11 @@ final class ReturnActionPostgresCases {
                 requester=row.getObject(1,UUID.class);
             }
             consumer(data,designation,new Revision(action,1),actor,requester);
+            var route=call.replace("require_current_return_action","require_current_return_routing");
+            deny(s,route+expected+")");
+            deny(s,route.replace(",1,",",2,")+expected+")");
+            deny(s,route.replace(",1,",",2,")+"'{}'::jsonb)");
+            deny(s,"SELECT orders.require_current_return_routing(NULL,NULL,NULL,NULL,NULL)");
             try (var r=s.executeQuery(call+expected+")")) {
                 assertTrue(r.next() && r.getBoolean(1),"committed Orders binding");
             }
@@ -143,6 +154,11 @@ final class ReturnActionPostgresCases {
         var selection = new ReturnRoutingReads.Selection(new Revision(action.id(),2),original.shipmentId(),
                 original.items().stream().map(i -> i.release().binding()).toList());
         var planning = new ReturnRoutingReads.Access() {
+            private final UUID planner = UUID.randomUUID();
+            public UUID plannerId(Object physical,ReturnRoutingReads.Selection reference) {
+                requireCurrent(physical,reference);
+                return planner;
+            }
             public void requireCurrent(Object physical,ReturnRoutingReads.Selection reference) {
                 assertSame(TransactionSynchronizationManager.getResource(data),physical);
                 assertEquals(selection,reference);

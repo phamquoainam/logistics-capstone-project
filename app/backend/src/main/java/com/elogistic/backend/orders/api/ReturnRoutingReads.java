@@ -61,6 +61,9 @@ public interface ReturnRoutingReads {
     interface Access {
         /** Owning admission must retain private session, duty and exact scope guards through commit. */
         void requireCurrent(Object resource, Selection selection);
+        /** Underlying actor from the current OPS session. Never a role, client field or session ID.
+         * The issuer retains this identity and planning duty independently through commit. */
+        UUID plannerId(Object resource, Selection selection);
         /** Verify each committed receipt against its parcel and designation. Retain guards for
          * original point, operational eligibility, holder and blocking conditions through commit. */
         void requirePlanning(Object resource, Route route, List<Handback> handbacks);

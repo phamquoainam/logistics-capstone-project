@@ -24,8 +24,14 @@ class ReturnHandoverViewTests {
     private final Binding a = new Binding(randomUUID(), shipment), b = new Binding(randomUUID(), shipment);
     private final Business business = new Business(randomUUID(), randomUUID());
     private boolean membership = true, source = true, hold;
+    private final UUID decider = randomUUID(), assignedPlanner = randomUUID();
+    private UUID activePlanner = assignedPlanner;
 
     private final ReturnRoutingReads.Access planning = new ReturnRoutingReads.Access() {
+        public UUID plannerId(Object resource, Selection selection) {
+            assertSame(tx,resource);
+            return activePlanner;
+        }
         public void requireCurrent(Object resource,Selection selection) {
             assertSame(tx,resource);
             if (!membership || !authorization.equals(selection.authorization())) throw new SecurityException();
@@ -40,7 +46,7 @@ class ReturnHandoverViewTests {
 
     private Evidence evidence(Route route) {
         return new Evidence(route,route.selection().parcels().stream()
-                .map(parcel -> new Handback(parcel,new Revision(randomUUID(),1),randomUUID())).toList());
+                .map(parcel -> new Handback(parcel,new Revision(randomUUID(),1),randomUUID())).toList(),decider);
     }
 
     @Test void routingUsesOnlyTheDecidedSetAndTheOriginalBookingWithoutSenderData() {
@@ -56,10 +62,10 @@ class ReturnHandoverViewTests {
             assertEquals(4,Route.class.getRecordComponents().length);
             var proof=evidence(route);
             var first=proof.handbacks().get(0);
-            assertThrows(IllegalStateException.class,()->new Evidence(route,List.of(first)));
-            assertThrows(IllegalStateException.class,()->new Evidence(route,List.of(first,first)));
+            assertThrows(IllegalStateException.class,()->new Evidence(route,List.of(first),decider));
+            assertThrows(IllegalStateException.class,()->new Evidence(route,List.of(first,first),decider));
             assertThrows(IllegalArgumentException.class,()->new Handback(first.parcel(),first.designation(),new UUID(0,0)));
-            var escaped=JdbcReturnRoutingReads.project(tx,exact,planning,proof,()->{},view -> {
+            var escaped=JdbcReturnRoutingReads.project(tx,exact,planning,assignedPlanner,proof,()->{},view -> {
                 assertEquals(route,view.requireCurrent(tx,exact));
                 assertThrows(IllegalStateException.class,()->view.requireCurrent(new Object(),exact));
                 CompletableFuture.runAsync(()->assertThrows(IllegalStateException.class,()->view.requireCurrent(tx,exact))).join();
@@ -68,7 +74,7 @@ class ReturnHandoverViewTests {
             assertThrows(IllegalStateException.class,()->escaped.requireCurrent(tx,exact));
             for (var changed:List.of(new Selection(authorization,shipment,List.of(a)),
                     new Selection(new Revision(authorization.id(),2),shipment,List.of(a,b))))
-                assertThrows(IllegalStateException.class,()->JdbcReturnRoutingReads.project(tx,changed,planning,proof,
+                assertThrows(IllegalStateException.class,()->JdbcReturnRoutingReads.project(tx,changed,planning,assignedPlanner,proof,
                         ()->{},view -> fail()));
         }
         assertThrows(IllegalArgumentException.class,()->new Selection(new Revision(randomUUID(),1),shipment,List.of(a)));
@@ -81,19 +87,26 @@ class ReturnHandoverViewTests {
         var selection=route.selection();
         Runnable verify=()->{if (!source) throw new IllegalStateException();};
         var proof=evidence(route);
-        assertThrows(IllegalStateException.class,()->JdbcReturnRoutingReads.project(tx,selection,planning,proof,verify,v->true));
-        for (String change:List.of("hold","revoked","source")) {
+        assertThrows(IllegalStateException.class,()->JdbcReturnRoutingReads.project(tx,selection,planning,assignedPlanner,proof,verify,v->true));
+        for (UUID invalid : new UUID[]{decider,null,new UUID(0,0)}) {
+            activePlanner=invalid;
+            assertThrows(IllegalStateException.class,()->JdbcReturnRoutingReads.project(tx,selection,planning,invalid,proof,verify,v->fail()));
+        }
+        for (String change:List.of("hold","revoked","source","actor")) {
+            activePlanner=assignedPlanner;
             membership=source=true;
             hold=false;
-            var failure=assertThrows(RuntimeException.class,()->JdbcReturnRoutingReads.project(tx,selection,planning,proof,
+            var failure=assertThrows(RuntimeException.class,()->JdbcReturnRoutingReads.project(tx,selection,planning,assignedPlanner,proof,
                     verify,v->{
                         v.requireCurrent(tx,selection);
+                        if (change.equals("actor")) activePlanner=randomUUID();
                         hold=change.equals("hold");
                         membership=!change.equals("revoked");
                         source=!change.equals("source");
                         return true;
                     }));
-            assertTrue(change.equals("source") ? failure instanceof IllegalStateException : failure instanceof SecurityException);
+            assertTrue(change.equals("source") || change.equals("actor")
+                    ? failure instanceof IllegalStateException : failure instanceof SecurityException);
         }
     }
 

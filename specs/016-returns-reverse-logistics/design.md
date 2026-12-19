@@ -60,7 +60,12 @@ trong giao dịch READ COMMITTED của workflow. V95.15 chỉ tạo được yê
 vì vậy không có kết quả dương cho tới khi có bên ghi quyết định thật.
 
 1. Đầu vào là mã hồ sơ và phiên bản **quyết định**, vận đơn và tập kiện
-   chính xác. Kiểm quyền lập chuyến độc lập trước khi đọc. Dùng khóa hồ sơ,
+   chính xác. Kiểm quyền lập chuyến độc lập trước khi đọc. Access.plannerId
+   lấy tài khoản của người lập từ phiên OPS tại trạm giữ hàng. Orders loại
+   người duyệt, kể cả khi dùng phiên khác. Từ chối thiếu hoặc đổi người
+   trong callback. Dispatch giữ kiểm tra phiên, trạm, phân công hữu hạn
+   đúng hồ sơ, SITE_READ, TRANSFER_READ và TRANSFER_PREPARE tới commit.
+   Không trả tài khoản người duyệt qua port. Dùng khóa hồ sơ,
    kế đến khóa hạn chế và giao thành công theo thứ tự UUID PostgreSQL của
    kiện đã lưu. Chỉ dùng quyết định APPROVED đã commit, phiên bản 2 của
    cùng hồ sơ REQUESTED phiên bản 1. Mỗi previous_decision_ref trỏ đúng
@@ -78,6 +83,16 @@ vì vậy không có kết quả dương cho tới khi có bên ghi quyết đ�
    View hết hạn khi callback kết thúc. Mỗi bên giữ kiểm tra riêng tới
    commit. Không tái sử dụng quyền xét duyệt T14_CURRENT để lập chuyến.
    Việc đọc không thay đổi custody hay xác nhận đã trả cho người gửi.
+
+Trong TEST, sau V95.15 của Orders và V95.16 khi ghép Dispatch, dùng
+[V95.17](../../app/backend/src/test/resources/return-action-migration/V95_17__orders_return_routing_proof.sql).
+Chỉ owner NOLOGIN chung gọi INVOKER
+`orders.require_current_return_routing(planner uuid, action uuid, revision bigint, shipment uuid, expected jsonb)`.
+Runtime và PUBLIC không có EXECUTE. Dispatch khóa phiên và phạm vi trước
+khi truyền ID người lập từ phiên cùng mảng tăng theo UUID PostgreSQL với
+đúng bốn khóa `parcelId`, `designationId`, `designationVersion`, `receiptId`
+cho mỗi kiện. Chỉ TRUE mới được kiểm tiếp biên nhận, movement và holder
+ở Dispatch. V95.17 không tạo quyết định, quyền truy cập hay lệnh lập chuyến.
 
 <a id="t14-orders"></a>
 ## T14 — Kiểm tra bàn giao cho người gửi

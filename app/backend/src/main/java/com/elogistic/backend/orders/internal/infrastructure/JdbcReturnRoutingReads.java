@@ -51,6 +51,7 @@ public final class JdbcReturnRoutingReads implements ReturnRoutingReads {
             };
             bound.run();
             access.requireCurrent(holder,selected);
+            var planner = planner(access,holder,selected);
             bound.run();
             var ref = selected.authorization();
             jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('orders.shipment_action/v1:'||?::text,0))",
@@ -63,13 +64,13 @@ public final class JdbcReturnRoutingReads implements ReturnRoutingReads {
                 jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('orders.terminal_delivery_revision/v1:'||?::text,0))",
                         (rs,n) -> 0,parcel.parcelId());
             }
-            var original = load(selected);
+            var original = load(selected,planner);
             if (!original.route().selection().parcels().equals(frozen)) throw unavailable();
             Runnable verify = () -> {
                 bound.run();
-                if (!original.equals(load(selected))) throw unavailable();
+                if (!original.equals(load(selected,planner))) throw unavailable();
             };
-            var result = project(holder,selected,access,original,verify,work);
+            var result = project(holder,selected,access,planner,original,verify,work);
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) { verify.run(); }
             });
@@ -80,8 +81,15 @@ public final class JdbcReturnRoutingReads implements ReturnRoutingReads {
         }
     }
 
-    record Evidence(Route route, List<Handback> handbacks) {
+    private static UUID planner(Access access,Object resource,Selection selection) {
+        var actor = access.plannerId(resource,selection);
+        if (actor == null || actor.equals(new UUID(0,0))) throw unavailable();
+        return actor;
+    }
+
+    record Evidence(Route route, List<Handback> handbacks, UUID decider) {
         Evidence {
+            if (decider == null || decider.equals(new UUID(0,0))) throw unavailable();
             handbacks = List.copyOf(handbacks);
             if (!route.selection().parcels().equals(handbacks.stream().map(Handback::parcel).toList()))
                 throw unavailable();
@@ -89,10 +97,11 @@ public final class JdbcReturnRoutingReads implements ReturnRoutingReads {
         @Override public String toString() { return "ReturnRouteEvidence[redacted]"; }
     }
 
-    static <T> T project(Object resource, Selection selected, Access access, Evidence evidence,
+    static <T> T project(Object resource, Selection selected, Access access, UUID issued, Evidence evidence,
                          Runnable verify, Function<View,T> work) {
         var route=evidence.route();
-        if (!selected.equals(route.selection())) throw unavailable();
+        if (!selected.equals(route.selection()) || evidence.decider().equals(issued)
+                || !planner(access,resource,selected).equals(issued)) throw unavailable();
         var owner = Thread.currentThread();
         final class Locked implements View {
             boolean open = true, used;
@@ -100,9 +109,11 @@ public final class JdbcReturnRoutingReads implements ReturnRoutingReads {
                 if (!open || Thread.currentThread()!=owner || actual!=resource || !selected.equals(expected))
                     throw unavailable();
                 access.requireCurrent(resource,selected);
+                if (!planner(access,resource,selected).equals(issued)) throw unavailable();
                 verify.run();
                 access.requirePlanning(resource,route,evidence.handbacks());
                 access.requireCurrent(resource,selected);
+                if (!planner(access,resource,selected).equals(issued)) throw unavailable();
                 verify.run();
                 used = true;
                 return route;
@@ -130,11 +141,11 @@ public final class JdbcReturnRoutingReads implements ReturnRoutingReads {
                 selected.authorization().id(),selected.authorization().version(),selected.shipmentId());
     }
 
-    private Evidence load(Selection selected) {
+    private Evidence load(Selection selected, UUID planner) {
         var reference=selected.authorization();
         // Keep the full request count. An inner join that loses even one parcel must fail.
         return jdbc.query("""
-                SELECT a.source_ref,a.source_version,s.quote_id,a.origin_kind,a.origin_ref,a.origin_version,
+                SELECT a.actor_id,a.source_ref,a.source_version,s.quote_id,a.origin_kind,a.origin_ref,a.origin_version,
                     h.id AS designation_id,h.revision AS designation_version,i.handback_receipt_ref,
                     i.parcel_id,(SELECT count(*) FROM orders.shipment_action_item x WHERE x.revision_id=p.revision_id) requested,
                     (SELECT count(*) FROM orders.shipment_action_item x WHERE x.revision_id=a.revision_id) decided
@@ -158,8 +169,8 @@ public final class JdbcReturnRoutingReads implements ReturnRoutingReads {
                    AND ts.environment='TEST' AND ts.schema_version='TERMINAL_DELIVERY_SOURCE_1'
                    AND ts.policy_reference='M4-CURRENT-DELIVERY-FACTS-20261206' AND ts.policy_version='1'
                 WHERE a.action_id=? AND a.revision=? AND a.shipment_id=? AND a.revision=2
-                  AND a.kind='RETURN' AND a.decision='APPROVED' AND a.actor_id<>a.requester_id
-                  AND p.decision='REQUESTED' AND p.reason_code='FAILED_DELIVERY'
+                  AND a.kind='RETURN' AND a.decision='APPROVED' AND a.actor_id<>a.requester_id AND a.actor_id<>?
+                  AND p.decision='REQUESTED' AND p.reason_code='FAILED_DELIVERY' AND p.actor_id=p.requester_id
                   AND (p.shipment_id,p.kind,p.requester_id,p.current_booking_ref,p.source_ref,p.source_version,
                        p.origin_kind,p.origin_ref,p.origin_version) =
                       (a.shipment_id,a.kind,a.requester_id,a.current_booking_ref,a.source_ref,a.source_version,
@@ -171,6 +182,10 @@ public final class JdbcReturnRoutingReads implements ReturnRoutingReads {
                   AND b.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
                   AND h.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
                   AND d.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                  AND f.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                  AND r.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                  AND t.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
+                  AND ts.xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid
                   AND i.handback_receipt_ref IS NOT NULL
                   AND i.handback_receipt_ref<>'00000000-0000-0000-0000-000000000000'::uuid
                   AND r.policy_reference='M3-OPS09A-LOCAL-20261204' AND r.policy_version='1'
@@ -185,6 +200,7 @@ public final class JdbcReturnRoutingReads implements ReturnRoutingReads {
                 ORDER BY i.parcel_id
                 """,rs -> {
             if (!rs.next()) throw unavailable();
+            var decider=rs.getObject("actor_id",UUID.class);
             var origin=new Revision(rs.getObject("origin_ref",UUID.class),rs.getLong("origin_version"));
             var route=new Route(selected,new Revision(rs.getObject("source_ref",UUID.class),rs.getLong("source_version")),
                     rs.getObject("quote_id",UUID.class),switch (rs.getString("origin_kind")) {
@@ -202,8 +218,8 @@ public final class JdbcReturnRoutingReads implements ReturnRoutingReads {
                         rs.getLong("designation_version")),rs.getObject("handback_receipt_ref",UUID.class)));
             } while (rs.next());
             if (index!=items.size()) throw unavailable();
-            return new Evidence(route,handbacks);
-        },reference.id(),reference.version(),selected.shipmentId());
+            return new Evidence(route,handbacks,decider);
+        },reference.id(),reference.version(),selected.shipmentId(),planner);
     }
 
     private static IllegalStateException unavailable() {
