@@ -380,10 +380,35 @@ public class SettlementPeriodTests {
     }
 
     @Test void payoutRecoveryConfirmsOnlyTheOriginalReceiptAndRetainsOneAllocation() {
-        var request=authorizePayout();
+        settlementTables();
+        var history=new JdbcSettlementHistory(source,"TEST",zone,results);
+        var author=randomUUID();
+        var prepare=review(preview());
+        var writer=new Proof(author,new Operation(org,Action.PREPARE,prepare.key()));
+        var batch=tx.execute(s -> reader.prepare(writer,prepare));
+        var read=new Operation(org,Action.READ,null);
+        var review=tx.execute(s -> history.onDate(new Proof(approver,read),org,date)).orElseThrow();
+        assertEquals(batch.receipt(),review.events().getFirst().reference());
+        var sign=new Operation(org,Action.APPROVE,randomUUID());
+        var reviewer=new Proof(approver,sign);
+        var first=review.events().getFirst().reference();
+        var bad=new Original(sign,first,null,review.settlement(),1,"0".repeat(64));
+        assertThrows(IllegalStateException.class,()->tx.execute(s -> approvals.approvePrepared(reviewer,bad)));
+        assertEquals(1,journalSize());
+        var accepted=new Original(sign,first,null,review.settlement(),1,review.sourceDigest());
+        var approval=tx.execute(s -> approvals.approvePrepared(reviewer,accepted));
+        var payable=tx.execute(s -> history.onDate(new Proof(executor,read),org,date)).orElseThrow();
+        assertEquals(review.sourceDigest(),payable.sourceDigest());
+        assertEquals(approval.reference(),payable.events().getLast().reference());
+        var request=new JdbcSettlementPayout.Request(org,payable.settlement(),payable.events().getLast().reference(),
+                2,payable.sourceDigest(),randomUUID());
         var signer=new ExecutorProof(executor,request);
         var original=new Original(signer.issued.operation(),request.approval(),null,
                 request.settlement(),2,request.digest());
+        var changed=new Original(original.command(),request.approval(),null,request.settlement(),2,"1".repeat(64));
+        assertThrows(IllegalStateException.class,()->tx.execute(s -> payouts.requestApproved(signer,changed)));
+        assertThrows(SecurityException.class,()->tx.execute(s ->
+                payouts.requestApproved(new ExecutorProof(approver,request),original)));
         signer.samePerson=true;
         assertThrows(SecurityException.class,()->tx.execute(s -> payouts.requestApproved(signer,original)));
         assertEquals(2,journalSize());
@@ -951,6 +976,8 @@ public class SettlementPeriodTests {
         var prepared=batch();
         var id=prepared.settlement();
         var initial=tx.execute(s -> history.onDate(proof,org,date)).orElseThrow();
+        var stored=db.queryForObject("select source_digest from finance.cod_settlement where settlement_id=?",byte[].class,id);
+        assertEquals(java.util.HexFormat.of().formatHex(stored),initial.sourceDigest());
         assertEquals(prepared.receipt(),initial.events().getFirst().reference());
         assertEquals(150,initial.netVnd());
         assertEquals(2,initial.shipments().size());
@@ -969,6 +996,7 @@ public class SettlementPeriodTests {
         assertEquals(receipt,paid.events().getLast().resultReceipt());
         assertEquals(pending.events(),paid.events().subList(0,3));
         assertEquals(paid,tx.execute(s -> history.onDate(proof,org,date)).orElseThrow());
+        assertEquals(initial.sourceDigest(),paid.sourceDigest());
         assertEquals(4,db.queryForObject("select count(*) from finance.cod_settlement_event",Integer.class));
     }
 
@@ -981,6 +1009,12 @@ public class SettlementPeriodTests {
         var withdrawn=new Proof();
         withdrawn.revoke=true;
         assertThrows(SecurityException.class,() -> tx.execute(s -> history.onDate(withdrawn,org,date)));
+        // Corrupt only this isolated H2 fixture. Do not replace the stored commitment with a new preview.
+        var stored=db.queryForObject("select source_digest from finance.cod_settlement where settlement_id=?",
+                byte[].class,prepared.settlement());
+        db.update("update finance.cod_settlement set source_digest=? where settlement_id=?",new byte[32],prepared.settlement());
+        assertThrows(IllegalStateException.class,() -> tx.execute(s -> history.onDate(proof,org,date)));
+        db.update("update finance.cod_settlement set source_digest=? where settlement_id=?",stored,prepared.settlement());
         event(prepared.settlement(),2,"APPROVED",randomUUID(),approver,randomUUID(),null);
         assertThrows(IllegalArgumentException.class,() -> tx.execute(s -> history.onDate(proof,org,date)));
     }

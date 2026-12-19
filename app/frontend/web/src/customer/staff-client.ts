@@ -1,4 +1,4 @@
-import { preparationReceipt, settlementHistory, settlementPreview, type SettlementPreview } from './settlement-history';
+import { settlementReceipt, settlementHistory, settlementPreview, type SettlementCommand, type Settlement, type SettlementPreview } from './settlement-history';
 import { businessDate, previewSummary, closeReceipt, type ReconciliationPreview, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
 import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
@@ -220,16 +220,18 @@ export function reconciliationSession(organization: string, ports: Ports = finan
   let reviewed: ReconciliationPreview | undefined;
   let estimate: SettlementPreview | undefined;
   type Command = { key: string; account: string; summary: ReconciliationPreview };
-  type Preparation = { key: string; account: string; estimate: SettlementPreview };
+  let history: Settlement | undefined;
+  type Instruction = SettlementCommand & { key: string; account: string; receiptId?: string };
   // Only the same signed-in account can look up its unresolved command in this tab.
-  const pending = new Map<string,Command | Preparation>();
+  const pending = new Map<string,Command | Instruction>();
   function ownPending() {
     return access && access.expires > ports.now() ? pending.get(access.accountId) : undefined;
   }
   function send<T>(view: HistoryView | 'preview' | 'close' | 'receipt' | 'settlement' | 'settlementPreview'
-    | 'settlementPrepare' | 'settlementReceipt', body: { businessDate: string },
-    decode: (value: unknown) => T, command?: Command | Preparation, beforeSend?: () => void) {
+    | 'PREPARE' | 'APPROVE' | 'PAYOUT' | 'settlementReceipt', body: object,
+    decode: (value: unknown) => T, command?: Command | Instruction, beforeSend?: () => void) {
     estimate = undefined;
+    history = undefined;
     const issued = access;
     return ports.lock(async () => {
       const current = () => {
@@ -242,7 +244,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       if (command && (actor.accountId !== command.account || command !== pending.get(actor.accountId))) throw invalid();
       beforeSend?.();
       const target = view === 'settlement' ? '/settlements/history'
-        : view === 'settlementPrepare' ? '/settlements/prepare'
+        : view === 'PREPARE' || view === 'APPROVE' || view === 'PAYOUT' ? '/settlements/' + view.toLowerCase()
         : view === 'settlementReceipt' ? '/settlements/receipt'
         : view === 'settlementPreview' ? '/settlements/preview' : '/reconciliation/' + view;
       const result = await request(path + target, 'POST', body, {
@@ -253,18 +255,21 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       return decode(result);
     });
   }
-  function prepare(command: Preparation, lookup: boolean) {
-    const { businessDate, periodId, sourceDigest } = command.estimate;
-    const original = { businessDate, periodId, sourceDigest, ...(lookup ? { action: 'PREPARE' } : {}) };
+  function submitSettlement(command: Instruction, lookup: boolean) {
+    const { businessDate, periodId, sourceDigest } = command.data;
+    const original = command.action === 'PREPARE' ? { businessDate, periodId, sourceDigest }
+      : { settlementId: command.data.settlementId, previousId: command.data.events.at(-1)!.reference,
+        revision: command.data.events.length, sourceDigest };
     let sent = false;
     reviewed = undefined;
-    return send(lookup ? 'settlementReceipt' : 'settlementPrepare',
-      original, result => {
+    return send(lookup ? 'settlementReceipt' : command.action,
+      lookup ? { ...original, action: command.action } : original, result => {
         // 204 is unresolved. Even a valid lookup must never resubmit the write.
         if (lookup && result === undefined) return null;
-        const receipt = preparationReceipt(result, command.estimate);
-        if (pending.get(command.account) !== command) throw invalid();
-        pending.delete(command.account);
+        const receipt = settlementReceipt(result, command);
+        if (pending.get(command.account) !== command || (command.receiptId && command.receiptId !== receipt.receiptId)) throw invalid();
+        if (receipt.stage === 'PAYOUT_REQUESTED') command.receiptId = receipt.receiptId;
+        else pending.delete(command.account);
         return receipt;
       }, command, () => { sent = true; }).catch(error => {
         if (!lookup && pending.get(command.account) === command && (!sent || (error instanceof CustomerApiError
@@ -293,6 +298,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       access = undefined;
       reviewed = undefined;
       estimate = undefined;
+      history = undefined;
       access = session(await request('finance-auth/' + (credentials ? 'login' : 'refresh'), 'POST', credentials,
         { 'X-CSRF-Token': await csrf() }));
       return access.expires;
@@ -305,27 +311,38 @@ export function reconciliationSession(organization: string, ports: Ports = finan
         return estimate;
       });
     },
-    pendingPreparation: () => {
+    pendingSettlement: () => {
       const item = ownPending();
-      return item && 'estimate' in item ? item.estimate.businessDate : undefined;
+      return item && 'action' in item ? { date: item.data.businessDate, action: item.action } : undefined;
     },
     prepareSettlement: (summary: SettlementPreview) => {
       if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
       if (pending.has(access.accountId) || !estimate || estimate !== summary || BigInt(estimate.netVnd) < 0n) throw invalid();
-      const command = { key: crypto.randomUUID(), account: access.accountId, estimate };
+      const command: Instruction = { key: crypto.randomUUID(), account: access.accountId, data: estimate, action: 'PREPARE' };
       pending.set(command.account, command);
-      return prepare(command, false);
+      return submitSettlement(command, false);
     },
-    recoverPreparation: () => {
+    advanceSettlement: (action: 'APPROVE' | 'PAYOUT', data: Settlement) => {
+      if (!access || access.expires <= ports.now()) throw new CustomerApiError('SESSION_INVALID', 401);
+      if (pending.has(access.accountId) || !history || history !== data
+          || (action === 'APPROVE' ? data.events.at(-1)?.stage !== 'PREPARED'
+            : action !== 'PAYOUT' || data.events.at(-1)?.stage !== 'APPROVED' || data.netVnd === '0')) throw invalid();
+      const command: Instruction = { key: crypto.randomUUID(), account: access.accountId, data, action };
+      pending.set(command.account, command);
+      return submitSettlement(command, false);
+    },
+    recoverSettlement: () => {
       const original = ownPending();
-      if (!original || !('estimate' in original)) throw invalid();
-      return prepare(original, true);
+      if (!original || !('action' in original)) throw invalid();
+      return submitSettlement(original, true);
     },
     settlement: (date: string) => {
       if (!businessDate(date)) throw new CustomerApiError('VALIDATION_FAILED');
       reviewed = undefined;
-      return send('settlement', { businessDate: date }, value =>
-        value === undefined ? null : settlementHistory(value, date));
+      return send('settlement', { businessDate: date }, value => {
+        history = value === undefined ? undefined : settlementHistory(value, date);
+        return history ?? null;
+      });
     },
     preview: (date: string) => {
       if (!businessDate(date)) throw new CustomerApiError('VALIDATION_FAILED');

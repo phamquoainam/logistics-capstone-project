@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Immutable V97.3 inputs under the caller's organization lock. Does not establish current eligibility. */
 final class JdbcSettlementJournal {
-    record Batch(UUID id, Preview allocations, List<SettlementStatement.Entry> entries,
+    record Batch(UUID id, String storedDigest, Preview allocations, List<SettlementStatement.Entry> entries,
                  List<java.time.Instant> recordedAt) {
         Batch {
             entries=List.copyOf(entries);
@@ -198,7 +198,7 @@ final class JdbcSettlementJournal {
                             rs.getObject(4,UUID.class),rs.getObject(5,UUID.class),rs.getObject(6,UUID.class),
                             rs.getBytes(7),rs.getObject(8,UUID.class));
                 },batch.id());
-        return new Batch(batch.id(),value,journal,times);
+        return new Batch(batch.id(),batch.digest(),value,journal,times);
     }
 
     private static IllegalStateException unavailable() { return new IllegalStateException("STATEMENT_UNAVAILABLE"); }

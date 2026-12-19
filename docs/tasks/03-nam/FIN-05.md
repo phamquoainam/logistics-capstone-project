@@ -356,7 +356,12 @@ Chỉ nhận `businessDate` dạng YYYY-MM-DD như preview. Không query, khóa 
 Kiểm tra lại cùng phân công sau khóa đọc tổ chức và trước khi trả về.
 
 - 200 no-store trả `periodId`, `settlementId`, `businessDate`, `shipments`, `deductions`,
-  `grossVnd`, `deductionsVnd`, `netVnd` và `events` theo thứ tự revision.
+  `grossVnd`, `deductionsVnd`, `netVnd`, `events` theo thứ tự revision và `sourceDigest`.
+  [Journal](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSettlementJournal.java)
+  đọc dấu gốc từ `cod_settlement.source_digest` của đúng quyết toán đã commit,
+  đối chiếu toàn bộ phân bổ rồi trả 64 ký tự hex thường cho Finance. Sai dấu
+  hoặc không xác minh được thì chặn. Không lấy dấu từ một lần preview mới,
+  không đưa vào hai API Merchant và không dùng làm bằng chứng cấp quyền.
   Ghi số VND và phiên bản chứng từ dưới dạng chuỗi số nguyên. Dòng khấu trừ gồm
   `chargeId`, `evidenceId`, `version`, `amountVnd`. Sự kiện chỉ gồm `reference`,
   `stage`, `recordedAt` UTC và `resultReceipt` khi có kết quả đã xác minh.
@@ -391,7 +396,15 @@ tra cứu và đối chiếu các vận đơn, khấu trừ và lịch sử theo
 [Web](../../../app/frontend/web/src/customer/settlement-history.ts) kiểm tổng theo VND
 nguyên, mã chứng từ duy nhất, trình tự sự kiện và biên nhận kết quả chi.
 Đổi ngày, ẩn trang hoặc mất quyền phải bỏ kết quả cũ. Chỉ tra lại theo yêu cầu
-của người dùng, không gửi lệnh chi từ màn hình lịch sử.
+của người dùng. Khi có lịch sử, có thể bật riêng `VITE_SETTLEMENT_APPROVE=TEST`
+và `VITE_SETTLEMENT_PAYOUT=TEST` trong bản dựng TEST, mặc định đều tắt.
+Người duyệt và người chi đăng nhập bằng hai danh tính độc lập, đọc lại đúng
+ngày, đối chiếu vận đơn và khoản trừ trước khi xác nhận. Mỗi lệnh dùng dấu
+gốc, biên nhận và revision vừa đọc. Chỉ duyệt bản đã lập, chỉ yêu cầu chi
+bản đã duyệt có số ròng dương. Khi chưa rõ kết quả hoặc đang chờ chi,
+tra lệnh gốc trong cùng tab, không phát lệnh thay thế. Chỉ hiện đã chi khi
+có kết quả SUCCEEDED cùng biên nhận kết quả. Máy chủ luôn kiểm quyền ghi,
+tách nhiệm vụ, phiên bản và phân bổ hiện hành đến commit.
 
 Bản đọc chi tiết phải kiểm tra `BusinessWorkspaces.Scope` trước và sau khi đọc.
 Chỉ nhận đúng tổ chức, membership và phiên bản quyền ban đầu. Kiểm

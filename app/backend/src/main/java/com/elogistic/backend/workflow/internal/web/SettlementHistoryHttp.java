@@ -41,7 +41,8 @@ public final class SettlementHistoryHttp {
         @Override public String toString() { return "Event[redacted]"; }
     }
     record History(UUID periodId, UUID settlementId, String businessDate, List<Shipment> shipments,
-                   List<Deduction> deductions, String grossVnd, String deductionsVnd, String netVnd, List<Event> events) {
+                   List<Deduction> deductions, String grossVnd, String deductionsVnd, String netVnd, List<Event> events,
+                   String sourceDigest) {
         @Override public String toString() { return "History[redacted]"; }
     }
 
@@ -65,7 +66,7 @@ public final class SettlementHistoryHttp {
                         Long.toString(v.version()),Long.toString(v.amountVnd()))).toList(),
                 Long.toString(h.grossVnd()),Long.toString(h.deductionsVnd()),Long.toString(h.netVnd()),
                 h.events().stream().map(v -> new Event(v.reference(),v.stage().name(),
-                        v.recordedAt().toString(),v.resultReceipt())).toList()));
+                        v.recordedAt().toString(),v.resultReceipt())).toList(),h.sourceDigest()));
     }
 
     @ExceptionHandler(Exception.class)

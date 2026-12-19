@@ -86,7 +86,7 @@ class SettlementPreviewHttpTests {
                 List.of(new MerchantCodStatement.Shipment(shipment,53000)),
                 List.of(new CodSettlementHistory.Deduction(charge,approval,1,1000)),53000,1000,52000,
                 List.of(new CodSettlementHistory.Event(event,CodSettlementHistory.Stage.PREPARED,
-                        Instant.parse("2026-12-18T03:00:00Z"),null)));
+                        Instant.parse("2026-12-18T03:00:00Z"),null)),digest);
     }
 
     private final String receiptPath=path.replace("/preview","/receipt");
@@ -320,8 +320,9 @@ class SettlementPreviewHttpTests {
                     "shipments":[{"shipmentId":"%s","amountVnd":"53000"}],
                     "deductions":[{"chargeId":"%s","evidenceId":"%s","version":"1","amountVnd":"1000"}],
                     "grossVnd":"53000","deductionsVnd":"1000","netVnd":"52000",
-                    "events":[{"reference":"%s","stage":"PREPARED","recordedAt":"2026-12-18T03:00:00Z","resultReceipt":null}]}
-                    """.formatted(period,settlement,shipment,charge,approval,event),JsonCompareMode.STRICT));
+                    "events":[{"reference":"%s","stage":"PREPARED","recordedAt":"2026-12-18T03:00:00Z","resultReceipt":null}],
+                    "sourceDigest":"%s"}
+                    """.formatted(period,settlement,shipment,charge,approval,event,digest),JsonCompareMode.STRICT));
         mvc.perform(request(historyPath)).andExpect(status().isNoContent())
                 .andExpect(header().string("Cache-Control","no-store")).andExpect(content().string(""));
         verifyNoInteractions(source);

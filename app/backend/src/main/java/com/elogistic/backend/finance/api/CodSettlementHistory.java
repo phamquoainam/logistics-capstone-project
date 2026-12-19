@@ -29,12 +29,13 @@ public interface CodSettlementHistory {
 
     record History(UUID organization, UUID period, UUID settlement, LocalDate businessDate,
                    List<MerchantCodStatement.Shipment> shipments, List<Deduction> deductions,
-                   long grossVnd, long deductionsVnd, long netVnd, List<Event> events) {
+                   long grossVnd, long deductionsVnd, long netVnd, List<Event> events, String sourceDigest) {
         public History {
             shipments = List.copyOf(shipments);
             deductions = List.copyOf(deductions);
             events = List.copyOf(events);
             if (!valid(organization) || !valid(period) || !valid(settlement) || businessDate == null
+                    || sourceDigest == null || !sourceDigest.matches("[0-9a-f]{64}")
                     || grossVnd <= 0 || deductionsVnd < 0 || netVnd < 0 || netVnd != grossVnd - deductionsVnd
                     || shipments.stream().map(MerchantCodStatement.Shipment::shipment).distinct().count()!=shipments.size()
                     || shipments.stream().mapToLong(MerchantCodStatement.Shipment::amountVnd).reduce(0,Math::addExact)!=grossVnd

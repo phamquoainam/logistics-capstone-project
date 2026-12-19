@@ -17,7 +17,7 @@ const ref = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '
 const stages = ['PREPARED', 'APPROVED', 'PAYOUT_REQUESTED', 'SUCCEEDED'];
 const events = stages.map((stage, i) => ({ reference: ref(i + 10), stage,
   recordedAt: '2026-12-18T03:45:02.00000' + i + 'Z', resultReceipt: i === 3 ? ref(20) : null }));
-const settlement = { periodId: ref(2), settlementId: ref(3), businessDate, events,
+const settlement = { periodId: ref(2), settlementId: ref(3), businessDate, events, sourceDigest: 'd'.repeat(64),
   grossVnd: '36000', deductionsVnd: '6000', netVnd: '30000',
   shipments: [{ shipmentId: a, amountVnd: '16000' }, { shipmentId: b, amountVnd: '20000' }],
   deductions: [{ chargeId: ref(4), evidenceId: ref(5), version: '1', amountVnd: '6000' }] };
@@ -42,6 +42,7 @@ test('settlement rejects stale or private data, invalid totals, duplicated evide
   const deduction = settlement.deductions[0];
   const half = { ...deduction, amountVnd: '3000' };
   for (const edit of [{ actorId: a }, { businessDate: '2026-12-16' }, { netVnd: '30001' }, { netVnd: 30000 },
+    { sourceDigest: undefined }, { sourceDigest: 'A'.repeat(64) }, { sourceDigest: '0'.repeat(63) },
     { periodId: 'invalid' }, { shipments: [{ shipmentId: a, amountVnd: '18000' },{ shipmentId: a, amountVnd: '18000' }] },
     { shipments: [{ shipmentId: a, amountVnd: '35999' }] }, { deductions: [] },
     { deductions: [{ ...deduction, version: '0' }] }, { deductions: [{ ...deduction, version: '9223372036854775808' }] },
@@ -70,10 +71,10 @@ test('Finance prepares only the original reviewed period and never posts a clien
   value = prepared;
   const first = client.prepareSettlement(review);
   expect(() => client.prepareSettlement(review)).toThrow();
-  expect(await first).toEqual({ businessDate, settlementId: ref(9), receiptId: ref(10), netVnd: '12000' });
-  expect(client.pendingPreparation()).toBeUndefined();
+  expect(await first).toEqual({ businessDate, ...prepared });
+  expect(client.pendingSettlement()?.date).toBeUndefined();
   expect(() => client.prepareSettlement(review)).toThrow();
-  expect(() => client.recoverPreparation()).toThrow();
+  expect(() => client.recoverSettlement()).toThrow();
   const posted = calls.filter(c => c.path.endsWith('/prepare'));
   expect(posted).toHaveLength(1);
   expect(posted[0].path).toBe('/api/v1/finance-operations/organizations/' + org + '/settlements/prepare');
@@ -90,29 +91,29 @@ test('uncertain preparation stays private to the original account and 204 only p
   const review = await client.settlementPreview(businessDate);
   response = () => { throw new Error('connection lost'); };
   await expect(client.prepareSettlement(review)).rejects.toThrow('OUTCOME_UNKNOWN');
-  expect(client.pendingPreparation()).toBe(businessDate);
+  expect(client.pendingSettlement()?.date).toBe(businessDate);
   expect(client.pendingDate()).toBeUndefined();
   expect(() => client.recover()).toThrow();
   await client.logout();
   actor = b;
   await client.start();
-  expect(client.pendingPreparation()).toBeUndefined();
-  expect(() => client.recoverPreparation()).toThrow();
+  expect(client.pendingSettlement()?.date).toBeUndefined();
+  expect(() => client.recoverSettlement()).toThrow();
   actor = a;
   await client.start();
   response = () => new Response(null, { status: 204, headers: noStore });
-  expect(await client.recoverPreparation()).toBeNull();
+  expect(await client.recoverSettlement()).toBeNull();
   response = () => Response.json(estimate, { headers: noStore });
   const fresh = await client.settlementPreview(businessDate);
   expect(() => client.prepareSettlement(fresh)).toThrow();
   response = () => Response.json(prepared, { headers: noStore });
-  expect(await client.recoverPreparation()).toMatchObject({ receiptId: prepared.receiptId });
+  expect(await client.recoverSettlement()).toMatchObject({ receiptId: prepared.receiptId });
   const requests = calls.filter(c => /settlements\/(prepare|receipt)$/.test(c.path));
   expect(requests.map(c => c.path.split('/').pop())).toEqual(['prepare','receipt','receipt']);
   expect(new Set(requests.map(c => new Headers(c.init.headers).get('Idempotency-Key'))).size).toBe(1);
   for (const call of requests.slice(1)) expect(JSON.parse(String(call.init.body))).toEqual({
     ...JSON.parse(String(requests[0].init.body)), action: 'PREPARE' });
-  expect(client.pendingPreparation()).toBeUndefined();
+  expect(client.pendingSettlement()?.date).toBeUndefined();
 });
 
 test('preparation refuses negative net or changed session and treats wrong or cacheable receipts as unresolved', async () => {
@@ -130,10 +131,75 @@ test('preparation refuses negative net or changed session and treats wrong or ca
   await expect(client.prepareSettlement(review)).rejects.toThrow('RESPONSE_INVALID');
   for (const edit of [{ stage: 'APPROVED' }, { netVnd: '1' }, { resultReceipt: a }, { private: true }, { receiptId: '' }]) {
     response = () => Response.json({ ...prepared, ...edit }, { headers: noStore });
-    await expect(client.recoverPreparation()).rejects.toThrow('RESPONSE_INVALID');
-    expect(client.pendingPreparation()).toBe(businessDate);
+    await expect(client.recoverSettlement()).rejects.toThrow('RESPONSE_INVALID');
+    expect(client.pendingSettlement()?.date).toBe(businessDate);
   }
   expect(calls.filter(call => call.path.endsWith('/prepare'))).toHaveLength(1);
+});
+
+test('separate Finance sessions use the committed digest and recover a pending payout without another write', async () => {
+  const { sourceDigest, settlementId, netVnd } = settlement;
+  let payload: unknown = { ...settlement, events: events.slice(0,1) };
+  const respond = () => Response.json(payload, { headers: noStore });
+  const approval = transport(respond, () => a);
+  await approval.client.start();
+  const first = (await approval.client.settlement(businessDate))!;
+  expect(() => approval.client.advanceSettlement('PAYOUT', first)).toThrow();
+  expect(() => approval.client.advanceSettlement('APPROVE', { ...first, sourceDigest: 'e'.repeat(64) })).toThrow();
+  expect(Object.isFrozen(first.events[0])).toBe(true);
+  payload = { settlementId, receiptId: ref(11), netVnd, stage: 'APPROVED', resultReceipt: null };
+  expect(await approval.client.advanceSettlement('APPROVE', first)).toMatchObject({ stage: 'APPROVED' });
+  expect(JSON.parse(String(approval.calls.at(-1)!.init.body))).toEqual({
+    settlementId, previousId: ref(10), revision: 1, sourceDigest });
+  expect(approval.calls.at(-1)!.path.endsWith('/settlements/approve')).toBe(true);
+  const payout = transport(respond, () => b);
+  await payout.client.start();
+  payload = { ...settlement, events: events.slice(0,2) };
+  const second = (await payout.client.settlement(businessDate))!;
+  expect(() => payout.client.advanceSettlement('APPROVE', second)).toThrow();
+  payload = { settlementId, receiptId: ref(12), netVnd, stage: 'PAYOUT_REQUESTED', resultReceipt: null };
+  expect(await payout.client.advanceSettlement('PAYOUT', second)).toMatchObject({ stage: 'PAYOUT_REQUESTED' });
+  expect(payout.client.pendingSettlement()).toEqual({ date: businessDate, action: 'PAYOUT' });
+  expect(() => payout.client.advanceSettlement('PAYOUT', second)).toThrow();
+  const original = { settlementId, previousId: ref(11), revision: 2, sourceDigest };
+  const posted = payout.calls.at(-1)!;
+  expect(JSON.parse(String(posted.init.body))).toEqual(original);
+  const success = { settlementId, receiptId: ref(12), netVnd, stage: 'SUCCEEDED', resultReceipt: ref(15) };
+  for (const edit of [{ receiptId: a }, { resultReceipt: null }, { settlementId: b }, { stage: 'APPROVED' }]) {
+    payload = { ...success, ...edit };
+    await expect(payout.client.recoverSettlement()).rejects.toThrow('RESPONSE_INVALID');
+  }
+  payload = success;
+  expect(await payout.client.recoverSettlement()).toEqual({ businessDate, ...success });
+  expect(payout.client.pendingSettlement()).toBeUndefined();
+  expect(payout.calls.filter(c => c.path.endsWith('/payout'))).toHaveLength(1);
+  const last = payout.calls.at(-1)!;
+  expect(last.path.endsWith('/settlements/receipt')).toBe(true);
+  expect(JSON.parse(String(last.init.body))).toEqual({ ...original, action: 'PAYOUT' });
+  expect(new Headers(last.init.headers).get('Idempotency-Key')).toBe(new Headers(posted.init.headers).get('Idempotency-Key'));
+});
+
+test('stale review, expired access, zero payout and denied approval cannot start or replay a payout', async () => {
+  let answer = () => Response.json({ ...settlement, events: events.slice(0,1) }, { headers: noStore });
+  const { client, calls, expire } = transport(() => answer());
+  await client.start();
+  const first = (await client.settlement(businessDate))!;
+  await client.start();
+  expect(() => client.advanceSettlement('APPROVE', first)).toThrow();
+  const valid = (await client.settlement(businessDate))!;
+  answer = () => Response.json({ code: 'REVOKED' }, { status: 403 });
+  await expect(client.advanceSettlement('APPROVE', valid)).rejects.toMatchObject({ status: 403 });
+  expect(client.pendingSettlement()).toBeUndefined();
+  expect(() => client.advanceSettlement('APPROVE', valid)).toThrow();
+  answer = () => Response.json({ ...settlement, netVnd: '0', deductionsVnd: '36000',
+    deductions: [{ ...settlement.deductions[0], amountVnd: '36000' }], events: events.slice(0,2) }, { headers: noStore });
+  const zero = (await client.settlement(businessDate))!;
+  expect(() => client.advanceSettlement('PAYOUT', zero)).toThrow();
+  answer = () => Response.json({ ...settlement, events: events.slice(0,2) }, { headers: noStore });
+  const approved = (await client.settlement(businessDate))!;
+  expire();
+  expect(() => client.advanceSettlement('PAYOUT', approved)).toThrow('SESSION_INVALID');
+  expect(calls.some(c => c.path.endsWith('/payout'))).toBe(false);
 });
 
 test('settlement preview uses current Finance access, a date only and exact signed VND totals', async () => {

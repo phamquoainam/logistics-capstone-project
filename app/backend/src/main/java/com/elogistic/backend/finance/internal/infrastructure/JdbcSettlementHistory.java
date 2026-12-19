@@ -97,6 +97,6 @@ public final class JdbcSettlementHistory implements CodSettlementHistory, CodSet
         return new History(value.period().organization(),value.period().id(),batch.id(),value.period().businessDate(),
                 value.items().stream().map(row -> new MerchantCodStatement.Shipment(row.shipment(),row.vnd())).toList(),
                 value.deductions().stream().map(row -> new Deduction(row.charge(),row.evidence(),row.version(),row.approvedVnd())).toList(),
-                value.grossVnd(),value.deductionsVnd(),value.netVnd(),events);
+                value.grossVnd(),value.deductionsVnd(),value.netVnd(),events,batch.storedDigest());
     }
 }

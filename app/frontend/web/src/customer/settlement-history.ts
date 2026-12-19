@@ -6,6 +6,7 @@ const steps = ['PREPARED', 'APPROVED', 'PAYOUT_REQUESTED'] as const;
 type Stage = typeof steps[number] | 'SUCCEEDED' | 'FAILED';
 type Entry = Readonly<{ reference: string; stage: Stage; recordedAt: string; resultReceipt: string | null }>;
 export type Settlement = Readonly<{
+  sourceDigest: string;
   periodId: string; settlementId: string; businessDate: string;
   grossVnd: string; deductionsVnd: string; netVnd: string;
   shipments: readonly { shipmentId: string; amountVnd: string }[];
@@ -34,17 +35,30 @@ export function settlementPreview(value: unknown, day: string): SettlementPrevie
     grossVnd, deductionsVnd, netVnd, sourceDigest: value.sourceDigest });
 }
 
-export type PreparationReceipt = Readonly<{
+export type SettlementCommand = { action: 'PREPARE'; data: SettlementPreview }
+  | { action: 'APPROVE' | 'PAYOUT'; data: Settlement };
+
+export type SettlementReceipt = Readonly<{
   settlementId: string; receiptId: string; netVnd: string; businessDate: string;
+  stage: Stage; resultReceipt: string | null;
 }>;
 
-export function preparationReceipt(value: unknown, preview: SettlementPreview): PreparationReceipt {
+export function settlementReceipt(value: unknown, command: SettlementCommand): SettlementReceipt {
   if (!shape(value, 'settlementId receiptId netVnd stage resultReceipt')
       || !financeUuid(value.settlementId) || !financeUuid(value.receiptId)
-      || value.stage !== 'PREPARED' || value.resultReceipt !== null
-      || value.netVnd !== preview.netVnd || !amount(value.netVnd)) invalid();
+      || value.netVnd !== command.data.netVnd || !amount(value.netVnd)) invalid();
+  const { stage, resultReceipt } = value;
+  if (command.action !== 'PREPARE' && (value.settlementId !== command.data.settlementId
+      || command.data.events.some(e => e.reference === value.receiptId))) invalid();
+  if ((command.action === 'PREPARE' && stage !== 'PREPARED')
+      || (command.action === 'APPROVE' && stage !== 'APPROVED')
+      || (command.action === 'PAYOUT' && (value.netVnd === '0' ||
+          (stage !== 'PAYOUT_REQUESTED' && stage !== 'SUCCEEDED' && stage !== 'FAILED')))) invalid();
+  if (stage === 'SUCCEEDED' || stage === 'FAILED') {
+    if (!financeUuid(resultReceipt)) invalid();
+  } else if (resultReceipt !== null) invalid();
   return Object.freeze({ settlementId: value.settlementId, receiptId: value.receiptId,
-    netVnd: value.netVnd, businessDate: preview.businessDate });
+    netVnd: value.netVnd, businessDate: command.data.businessDate, stage: stage as Stage, resultReceipt });
 }
 
 // Instant.toString() can carry sub-millisecond precision. Preserve it when comparing revisions.
@@ -92,12 +106,18 @@ function verifyLines(rows: unknown, key: 'shipmentId' | 'chargeId', expected: st
 }
 
 export function settlementHistory(value: unknown, day: string): Settlement {
-  if (!shape(value, 'periodId settlementId businessDate shipments deductions grossVnd deductionsVnd netVnd events')
+  if (!shape(value, 'periodId settlementId businessDate shipments deductions grossVnd deductionsVnd netVnd events sourceDigest')
+      || typeof value.sourceDigest !== 'string' || !/^[0-9a-f]{64}$/.test(value.sourceDigest)
       || !businessDate(day) || value.businessDate !== day || !financeUuid(value.periodId) || !financeUuid(value.settlementId)
       || !amount(value.grossVnd) || value.grossVnd === '0' || !amount(value.deductionsVnd) || !amount(value.netVnd)
       || BigInt(value.netVnd) !== BigInt(value.grossVnd) - BigInt(value.deductionsVnd)) invalid();
   verifyLines(value.shipments, 'shipmentId', value.grossVnd);
   verifyLines(value.deductions, 'chargeId', value.deductionsVnd);
   verifyEvents(value.events, value.netVnd === '0');
-  return value as Settlement;
+  const result = value as Settlement;
+  for (const rows of [result.events, result.shipments, result.deductions]) {
+    for (const row of rows) Object.freeze(row);
+    Object.freeze(rows);
+  }
+  return Object.freeze(result);
 }

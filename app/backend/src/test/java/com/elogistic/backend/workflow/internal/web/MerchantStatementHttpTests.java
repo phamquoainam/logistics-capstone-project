@@ -72,10 +72,12 @@ class MerchantStatementHttpTests {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$[0].netVnd").value("50000"))
                 .andExpect(jsonPath("$[0].shipments").doesNotExist())
+                .andExpect(jsonPath("$..sourceDigest").doesNotExist())
                 .andExpect(jsonPath("$[0].settlement").value(id.toString()));
         http.perform(request("detail", detail)).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.summary.payment").value("AWAITING_RESULT"))
+                .andExpect(jsonPath("$..sourceDigest").doesNotExist())
                 .andExpect(jsonPath("$.shipments[0].amountVnd").value("53000"))
                 .andExpect(jsonPath("$.deductions[0].reference").value(row.deductions().getFirst().charge().toString()))
                 .andExpect(jsonPath("$.summary.actor").doesNotExist());
