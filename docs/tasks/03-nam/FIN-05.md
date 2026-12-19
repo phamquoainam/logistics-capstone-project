@@ -276,6 +276,17 @@ Ngày 19/12, [HTTPS và PG18 cô lập](https://github.com/phamquoainam/logistic
 ghép 1fb70f29 với Identity 1a5e744a đã chặn kỳ không tồn tại, thiếu khóa và
 quyền bị thu hồi. Còn kỳ có dữ liệu, khấu trừ có chứng từ và nghiệm thu Web.
 
+**Web lập quyết toán.** Tại Finance → Đối soát COD, chọn ngày nghiệp vụ và
+“Dự tính quyết toán kỳ đã chốt”. Trong bản dựng TEST qua HTTPS cần cùng lúc
+`VITE_RECONCILIATION_READ`, `VITE_SETTLEMENT_PREVIEW`,
+`VITE_SETTLEMENT_HISTORY`, `VITE_SETTLEMENT_PREPARE` bằng `TEST` và đúng
+`VITE_RECONCILIATION_ORGANIZATION_ID`. Máy chủ vẫn kiểm READ và PREPARE.
+Chỉ xác nhận sau khi so số COD và khấu trừ. Không lập nếu số ròng âm.
+Nếu mất phản hồi, giữ tab và tra biên nhận với cùng tài khoản. Trả 204
+vẫn chưa xác định kết quả. Khóa lệnh chỉ nằm trong bộ nhớ của tab.
+Sau khi mất tab phải đối chiếu lịch sử và chứng từ trước khi thao tác khác.
+Biên nhận PREPARED cho biết đã lập, còn chờ duyệt.
+
 **Duyệt và yêu cầu chi mô phỏng.** Hai POST dùng cùng tiền tố tổ chức như
 PREPARE, một `Idempotency-Key` và đúng bốn trường JSON `settlementId`,
 `previousId`, `revision`, `sourceDigest`. Dùng phiên FINANCE, Origin, CSRF,

@@ -54,6 +54,88 @@ test('settlement rejects stale or private data, invalid totals, duplicated evide
   ]) expect(() => settlementHistory({ ...settlement, ...edit }, businessDate)).toThrow('RESPONSE_INVALID');
 });
 
+const noStore = { 'Cache-Control': 'no-store' };
+const prepared = { settlementId: ref(9), receiptId: ref(10), netVnd: '12000', stage: 'PREPARED', resultReceipt: null };
+const estimate = { periodId: ref(2), businessDate, shipmentCount: 2, deductionCount: 1,
+  grossVnd: '15000', deductionsVnd: '3000', netVnd: '12000', sourceDigest: 'c'.repeat(64) };
+
+test('Finance prepares only the original reviewed period and never posts a client-side amount', async () => {
+  let value: unknown = estimate;
+  const { client, calls } = transport(() => Response.json(value, { headers: noStore }));
+  await client.start();
+  const stale = await client.settlementPreview(businessDate);
+  const review = await client.settlementPreview(businessDate);
+  expect(() => client.prepareSettlement(stale)).toThrow();
+  expect(() => client.prepareSettlement({ ...review })).toThrow();
+  value = prepared;
+  const first = client.prepareSettlement(review);
+  expect(() => client.prepareSettlement(review)).toThrow();
+  expect(await first).toEqual({ businessDate, settlementId: ref(9), receiptId: ref(10), netVnd: '12000' });
+  expect(client.pendingPreparation()).toBeUndefined();
+  expect(() => client.prepareSettlement(review)).toThrow();
+  expect(() => client.recoverPreparation()).toThrow();
+  const posted = calls.filter(c => c.path.endsWith('/prepare'));
+  expect(posted).toHaveLength(1);
+  expect(posted[0].path).toBe('/api/v1/finance-operations/organizations/' + org + '/settlements/prepare');
+  expect(posted[0].init.method).toBe('POST');
+  expect(JSON.parse(String(posted[0].init.body))).toEqual({ businessDate, periodId: ref(2), sourceDigest: estimate.sourceDigest });
+  expect(new Headers(posted[0].init.headers).get('Idempotency-Key')).toMatch(/^[a-f0-9-]{36}$/);
+});
+
+test('uncertain preparation stays private to the original account and 204 only permits another lookup', async () => {
+  let actor = a;
+  let response = () => Response.json(estimate, { headers: noStore });
+  const { client, calls } = transport(() => response(), () => actor);
+  await client.start();
+  const review = await client.settlementPreview(businessDate);
+  response = () => { throw new Error('connection lost'); };
+  await expect(client.prepareSettlement(review)).rejects.toThrow('OUTCOME_UNKNOWN');
+  expect(client.pendingPreparation()).toBe(businessDate);
+  expect(client.pendingDate()).toBeUndefined();
+  expect(() => client.recover()).toThrow();
+  await client.logout();
+  actor = b;
+  await client.start();
+  expect(client.pendingPreparation()).toBeUndefined();
+  expect(() => client.recoverPreparation()).toThrow();
+  actor = a;
+  await client.start();
+  response = () => new Response(null, { status: 204, headers: noStore });
+  expect(await client.recoverPreparation()).toBeNull();
+  response = () => Response.json(estimate, { headers: noStore });
+  const fresh = await client.settlementPreview(businessDate);
+  expect(() => client.prepareSettlement(fresh)).toThrow();
+  response = () => Response.json(prepared, { headers: noStore });
+  expect(await client.recoverPreparation()).toMatchObject({ receiptId: prepared.receiptId });
+  const requests = calls.filter(c => /settlements\/(prepare|receipt)$/.test(c.path));
+  expect(requests.map(c => c.path.split('/').pop())).toEqual(['prepare','receipt','receipt']);
+  expect(new Set(requests.map(c => new Headers(c.init.headers).get('Idempotency-Key'))).size).toBe(1);
+  for (const call of requests.slice(1)) expect(JSON.parse(String(call.init.body))).toEqual({
+    ...JSON.parse(String(requests[0].init.body)), action: 'PREPARE' });
+  expect(client.pendingPreparation()).toBeUndefined();
+});
+
+test('preparation refuses negative net or changed session and treats wrong or cacheable receipts as unresolved', async () => {
+  let response = () => Response.json({ ...estimate, deductionsVnd: '15001', netVnd: '-1' }, { headers: noStore });
+  const { client, calls } = transport(() => response());
+  await client.start();
+  const negative = await client.settlementPreview(businessDate);
+  expect(() => client.prepareSettlement(negative)).toThrow();
+  response = () => Response.json(estimate, { headers: noStore });
+  const stale = await client.settlementPreview(businessDate);
+  await client.start();
+  expect(() => client.prepareSettlement(stale)).toThrow();
+  const review = await client.settlementPreview(businessDate);
+  response = () => Response.json(prepared);
+  await expect(client.prepareSettlement(review)).rejects.toThrow('RESPONSE_INVALID');
+  for (const edit of [{ stage: 'APPROVED' }, { netVnd: '1' }, { resultReceipt: a }, { private: true }, { receiptId: '' }]) {
+    response = () => Response.json({ ...prepared, ...edit }, { headers: noStore });
+    await expect(client.recoverPreparation()).rejects.toThrow('RESPONSE_INVALID');
+    expect(client.pendingPreparation()).toBe(businessDate);
+  }
+  expect(calls.filter(call => call.path.endsWith('/prepare'))).toHaveLength(1);
+});
+
 test('settlement preview uses current Finance access, a date only and exact signed VND totals', async () => {
   const headers = { 'Cache-Control': 'no-store' };
   const summary = { periodId: a, businessDate, shipmentCount: 2, deductionCount: 1,

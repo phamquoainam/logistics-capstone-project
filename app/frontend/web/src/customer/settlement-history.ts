@@ -34,6 +34,19 @@ export function settlementPreview(value: unknown, day: string): SettlementPrevie
     grossVnd, deductionsVnd, netVnd, sourceDigest: value.sourceDigest });
 }
 
+export type PreparationReceipt = Readonly<{
+  settlementId: string; receiptId: string; netVnd: string; businessDate: string;
+}>;
+
+export function preparationReceipt(value: unknown, preview: SettlementPreview): PreparationReceipt {
+  if (!shape(value, 'settlementId receiptId netVnd stage resultReceipt')
+      || !financeUuid(value.settlementId) || !financeUuid(value.receiptId)
+      || value.stage !== 'PREPARED' || value.resultReceipt !== null
+      || value.netVnd !== preview.netVnd || !amount(value.netVnd)) invalid();
+  return Object.freeze({ settlementId: value.settlementId, receiptId: value.receiptId,
+    netVnd: value.netVnd, businessDate: preview.businessDate });
+}
+
 // Instant.toString() can carry sub-millisecond precision. Preserve it when comparing revisions.
 function instant(input: unknown) {
   if (typeof input !== 'string') invalid();
