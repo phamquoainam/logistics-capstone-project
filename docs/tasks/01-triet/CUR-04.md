@@ -1001,6 +1001,16 @@ trên APK, ảnh POD của từng kiện và biên nhận thu hộ cả đơn tr
 
 ### 7.40. Nộp quỹ và khai báo người giữ
 
+19/12 · [Mobile #144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+× [FIN-03 #229](https://github.com/phamquoainam/logistics-capstone-project/pull/229)
+`2b9901392` · SOURCE_READY. Khi hai ca trùng giờ, Courier thấy mã trạm và
+mã ca đến bước xác nhận. Nếu biên nhận có nhiều khoản, trình đọc màn hình
+phân biệt từng khoản khi chọn người giữ tiền, xác nhận và tra biên nhận khai báo.
+Hai ca tái hiện lỗi trước sửa. Sau sửa đạt 217/217 Jest COD và nộp quỹ,
+TypeScript và ESLint. Mã nguồn của màn hình có Git blob `a8bc4f5bd`.
+SHA-256 log Jest `d3fc0e605d467284fb836abf376882395d4e4d7331dee166dc4aa464ef9becf4`.
+Vẫn cần kiểm TalkBack và xác nhận đúng ca trên Android qua HTTPS với dữ liệu TEST.
+
 18/12 · [Mobile aa5e6db1c](https://github.com/phamquoainam/logistics-capstone-project/commit/aa5e6db1c994fc9f23c9d8dbfe3cd12066f406cd)
 dùng chung `useCourierFocus` với Pickup và bàn giao. Khi Android che màn hình,
 đưa ứng dụng xuống nền hoặc trả lại thao tác chạm cũ, Mobile không đọc danh sách ca.

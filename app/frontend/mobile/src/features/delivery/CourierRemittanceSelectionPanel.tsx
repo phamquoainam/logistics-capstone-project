@@ -28,9 +28,12 @@ function time(value: string) {
     year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
 }
 
-function Choice({ label, press, checked }: { label: string; press: () => void; checked?: boolean }) {
+function Choice({ label, press, checked, collectionId }: {
+  label: string; press: () => void; checked?: boolean; collectionId?: string;
+}) {
   return <Pressable accessibilityRole={checked === undefined ? 'button' : 'checkbox'}
-    accessibilityLabel={label} accessibilityState={checked === undefined ? {} : { checked }}
+    accessibilityLabel={collectionId ? label + ' · Khoản ' + collectionId : label}
+    accessibilityState={checked === undefined ? {} : { checked }}
     onPress={press} style={({ pressed }) => [styles.choice, checked && styles.selected, pressed && styles.pressed]}>
     <Text style={styles.label}>{checked === undefined ? '' : checked ? '☑  ' : '☐  '}{label}</Text>
   </Pressable>;
@@ -85,6 +88,8 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
   }
 
   const list = state.kind === 'list' ? state.list : null;
+  const station = state.kind === 'review' ? state.station : list?.station;
+  const shift = state.kind === 'review' ? state.quote : list?.shift;
   const selected = new Set(state.kind === 'list' ? state.selected : []);
   async function run(operation: (active: () => boolean) => Promise<State>) {
     if (!focused() || visible.current !== state || busy.current) return;
@@ -126,16 +131,18 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
     {state.kind === 'checking' && <Text accessibilityLiveRegion="polite" style={styles.text}>Đang đối chiếu với trạm…</Text>}
     {state.kind === 'error' && <Text accessibilityRole="alert" style={styles.text}>{state.message}</Text>}
     {state.kind !== 'stations' && state.kind !== 'checking' && <Choice label="Chọn lại trạm" press={reset} />}
+    {station && <Text style={styles.label}>{station.name} · {station.code}</Text>}
+    {shift && <>
+      <Text style={styles.text}>Ca {time(shift.startsAt)} – {time(shift.endsAt)} · Giờ Việt Nam</Text>
+      <Text style={styles.label}>Mã ca {shift.shiftId}</Text>
+    </>}
     {list && state.kind === 'list' && <>
-      <Text style={styles.label}>{list.station.name} · {list.station.code}</Text>
       {!list.shift ? <>
         <Text style={styles.text}>{list.shifts.length ? 'Chọn ca đang mở · Giờ Việt Nam' : 'Trạm chưa có ca đang mở.'}</Text>
         {list.shifts.map(row => <Choice key={row.shiftId}
           label={time(row.startsAt) + ' – ' + time(row.endsAt) + ' · ' + row.shiftId}
           press={() => void load(list.station, row, list)} />)}
       </> : <>
-        <Text style={styles.text}>Ca {time(list.shift.startsAt)} – {time(list.shift.endsAt)} · Giờ Việt Nam</Text>
-        <Text style={styles.label}>Mã ca {list.shift.shiftId}</Text>
         <Choice label="Chọn lại ca" press={() => void load(list.station, null)} />
         <Text accessibilityLiveRegion="polite" style={styles.label}>{list.ids.length
           ? 'Đã chọn ' + state.selected.length + ' khoản' : 'Bạn chưa có khoản đủ điều kiện nộp trong ca này.'}</Text>
@@ -161,7 +168,6 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
         press={() => void load(list.station, list.shift, list)} />}
     </>}
     {state.kind === 'review' && <>
-      <Text style={styles.label}>{state.station.name} · Ca {time(state.quote.startsAt)} – {time(state.quote.endsAt)}</Text>
       {state.quote.items.map(({ collectionId, dueVnd }) => <View key={collectionId} style={styles.group}>
         <Text style={styles.text}>Khoản {collectionId}</Text>
         <Text style={styles.label}>Phải nộp {money(dueVnd)}</Text>
@@ -193,6 +199,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
       {state.notice && <Text accessibilityLiveRegion="polite" style={styles.label}>{state.notice}</Text>}
       {state.receipt.lines.map(({ collectionId, declaredVnd, count }) => {
         const saved = service.hasHolderCommand(state.key, collectionId);
+        const context = state.receipt.lines.length > 1 ? collectionId : undefined;
         const choice = state.choice?.collectionId === collectionId ? state.choice : undefined;
         return <View key={collectionId} style={styles.group}>
           <Text style={styles.text}>Khoản {collectionId} · Khai nộp {money(declaredVnd)}</Text>
@@ -204,10 +211,11 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
           </> : <>
             <Text style={styles.label}>Chưa có biên nhận kiểm đếm</Text>
             {!saved && (Object.keys(holders) as Holder[]).map(holder =>
-              <Choice key={holder} label={holders[holder]} checked={choice?.holder === holder}
+              <Choice key={holder} label={holders[holder]} collectionId={context} checked={choice?.holder === holder}
                 press={() => set(current => current === state ? { ...state, choice: { collectionId, holder } } : current)} />)}
           </>}
-          {(saved || (!count && choice)) && <Choice label={saved ? 'Tra biên nhận khai báo' : 'Xác nhận người giữ tiền'}
+          {(saved || (!count && choice)) && <Choice collectionId={context}
+            label={saved ? 'Tra biên nhận khai báo' : 'Xác nhận người giữ tiền'}
             press={() => void run(async active => {
               const result = await service.remittanceHolder(state.key, state.receipt, collectionId,
                 saved ? 'receipt' : { holder: choice!.holder, key: randomUUID().toLowerCase() }, active);

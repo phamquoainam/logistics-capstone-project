@@ -395,15 +395,49 @@ it.each(['covered', 'background', 'stale press'])('requires a fresh, visible rem
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
-async function openReview(service: CourierDeliveryAssignmentService) {
+async function openReview(service: CourierDeliveryAssignmentService, keys = [id(7)]) {
   const ui = await render(<CourierRemittanceSelectionPanel courierId={actor} sites={[station]} service={service} />);
   const tap = async (label: string | RegExp) => fireEvent.press(await ui.findByText(label));
   await tap('Trạm Bắc · ST1');
   await tap(new RegExp(shift.shiftId));
-  await fireEvent.press(await ui.findByLabelText('Mã khoản ' + id(7)));
+  for (const key of keys) await fireEvent.press(await ui.findByLabelText('Mã khoản ' + key));
   await tap('Kiểm tra khoản phải nộp');
   return { ui, tap };
 }
+
+it('keeps the selected shift and Station identifiable up to confirmation for overlapping hours', async () => {
+  const other = { ...shift, shiftId: id(5), shiftAssignmentId: id(6) };
+  const fetch = jest.fn().mockResolvedValueOnce(ok({ ...first, shifts: [shift, other] }))
+    .mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] })).mockResolvedValueOnce(readReview());
+  const { service } = await signedIn(fetch, false, true);
+  const { ui, tap } = await openReview(service);
+  await fireEvent.changeText(await ui.findByLabelText('Số tiền khai nộp ' + id(7)), '120000');
+  await tap('Xem lại trước khi gửi');
+  expect(ui.getByText('Mã ca ' + shift.shiftId)).toBeOnTheScreen();
+  expect(ui.getByText('Trạm Bắc · ST1')).toBeOnTheScreen();
+  expect(ui.queryByText(new RegExp(other.shiftId))).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it('identifies the exact line in holder actions when a receipt has two outstanding collections', async () => {
+  const quote = { ...reviewed, items: [due, { ...due, collectionId: id(8) }] };
+  const receipt = { ...pending, lines: [...pending.lines, { ...pending.lines[0], collectionId: id(8) }] };
+  const fetch = jest.fn().mockResolvedValueOnce(ok(first))
+    .mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7), id(8)] }))
+    .mockResolvedValueOnce(response('/review', quote)).mockResolvedValueOnce(response('/review', quote))
+    .mockResolvedValueOnce(response('', { requestId: pending.requestId })).mockResolvedValueOnce(response('/receipt', receipt));
+  const { service } = await signedIn(fetch, false, true);
+  const keys = [id(7), id(8)];
+  const { ui, tap } = await openReview(service, keys);
+  for (const key of keys) await fireEvent.changeText(await ui.findByLabelText('Số tiền khai nộp ' + key), '120000');
+  await tap('Xem lại trước khi gửi');
+  await tap('Xác nhận gửi đề nghị nộp quỹ');
+  expect(await ui.findAllByText('Chưa có biên nhận kiểm đếm')).toHaveLength(2);
+  await fireEvent.press(ui.getByLabelText('Thu ngân đang giữ · Khoản ' + id(8)));
+  expect(ui.getByLabelText('Xác nhận người giữ tiền · Khoản ' + id(8))).toBeOnTheScreen();
+  expect(ui.queryByLabelText('Xác nhận người giữ tiền · Khoản ' + id(7))).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(6);
+});
 
 it('requires a declaration and explicit review, shows pending after closure without assuming a count', async () => {
   const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
