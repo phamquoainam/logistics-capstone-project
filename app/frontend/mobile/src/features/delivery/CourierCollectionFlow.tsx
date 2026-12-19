@@ -34,14 +34,16 @@ type Stage = { kind: 'loading' | 'failureReceipt' | 'nonCod' | 'posting' | 'done
 
 class NotInForeground extends Error {}
 
-function explain(error: unknown) {
+function explain(error: unknown, check = 'yêu cầu thu hộ') {
   if (error instanceof CourierApiError) {
     if (error.code === 'COD_RECEIPT_REQUIRED') return 'Đơn đã có lệnh thu. Quay lại danh sách để đối chiếu biên nhận.';
     if (error.status === 403) return 'Bạn không còn quyền thực hiện bước này tại trạm.';
     if (error.status === 401) return 'Phiên đã thay đổi. Hãy đăng nhập lại.';
     if (error.status === 412 || error.status === 404) return 'Phân công đã thay đổi. Quay lại và làm mới danh sách.';
+    if (error.status === 409) return 'Trạng thái đơn đã thay đổi. Quay lại và làm mới danh sách.';
+    if (error.code === 'INVALID_RESPONSE') return `Dữ liệu ${check} không hợp lệ. Quay lại và làm mới danh sách.`;
   }
-  return 'Chưa xác minh được yêu cầu thu hộ của đơn. Hãy kiểm tra kết nối và thử lại.';
+  return `Chưa kiểm tra được ${check}. Vui lòng thử lại.`;
 }
 
 /** Enable only on a delivery profile that exposes the owning collection-mode contract. */
@@ -61,6 +63,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     const scope: Turn = { id: Symbol(), sending: false, interrupted: false, parcel: false };
     turn.current = scope;
     const live = () => turn.current === scope && !scope.interrupted;
+    let check = 'phương thức thu hộ';
     async function loadMode() {
       if (!foreground.current || !focused.current) throw new NotInForeground();
       const { id, version, courierId, siteId, items } = load.assignment;
@@ -77,12 +80,19 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
       if (mode === 'NON_COD') { scope.parcel = true; setStage({ kind: 'nonCod' }); return; }
       if (mode !== 'COD' || !releases) throw new Error('SOURCE_UNAVAILABLE');
       const owner = { origin, courierId, siteId };
+      check = 'biên nhận trên thiết bị';
       await assignments.requireNoCodReceipt(owner, selected.shipmentId);
       if (!live()) return;
+      check = 'bàn giao tại trạm';
       const release = await releases.detail(id);
       if (!live()) return;
-      if (!release.completed) throw new Error('RELEASE_REQUIRED');
+      if (!release.completed) {
+        setStage({ kind: 'blocked', message: 'Chưa có biên nhận bàn giao. Kiểm tra lại sau khi hai bên xác nhận.' });
+        return;
+      }
+      check = 'nhãn kiện';
       await releases.labels(release, load);
+      check = 'trạng thái kiện';
       const details: CourierCompletionDetail[] = [];
       for (const item of items) {
         if (!live()) return;
@@ -93,7 +103,11 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
         }));
       }
       if (!live()) return;
-      if (details.some(item => item.state !== 'NONE')) throw new Error('STATE_CONFLICT');
+      if (details.some(item => item.state !== 'NONE')) {
+        setStage({ kind: 'blocked', message: 'Trạng thái kiện đã thay đổi. Quay lại và làm mới danh sách.' });
+        return;
+      }
+      check = 'số tiền thu hộ';
       const query = { origin, selected, release, details };
       const { body, headers } = await assignments.codDetail(query);
       if (!live()) return;
@@ -113,8 +127,13 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
         setStage({ kind: 'photos', due, total, otherMissing: others.length, next });
         return;
       }
-      if (await service.pending()) throw new Error('POD_PENDING');
+      check = 'biên nhận giao hàng';
+      const pending = await service.pending();
       if (!live()) return;
+      if (pending) {
+        setStage({ kind: 'blocked', message: 'Còn thao tác giao hàng đang chờ đối chiếu. Hãy kiểm tra biên nhận trước khi thu hộ.' });
+        return;
+      }
       setStage({ kind: 'review', source: {
         state: 'CURRENT', selected, body, headers, release, details, actor: courierId, station: siteId,
         commandKey: randomUUID().toLowerCase(),
@@ -142,7 +161,7 @@ export function CourierCollectionFlow({ assignments, releases, service, load, bi
     const focus = AppState.addEventListener('focus', () => { focused.current = true; });
     void loadMode().catch(error => {
       if (live()) setStage({ kind: 'blocked', message: error instanceof NotInForeground
-        ? 'Kiểm tra lại đơn sau khi trở về ứng dụng.' : explain(error) });
+        ? 'Kiểm tra lại đơn sau khi trở về ứng dụng.' : explain(error, check) });
     });
     return () => { turn.current = null; subscription.remove(); blur.remove(); focus.remove(); };
   }, [assignments, releases, service, load, binding, onOpenParcel, revision]);

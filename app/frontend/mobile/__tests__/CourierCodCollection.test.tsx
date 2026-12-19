@@ -701,6 +701,61 @@ describe('released shipment collection mode', () => {
     }
   });
 
+  it.each([
+    ['mode', 'phương thức thu hộ'],
+    ['journal', 'biên nhận trên thiết bị'],
+    ['release', 'bàn giao tại trạm'],
+    ['labels', 'nhãn kiện'],
+    ['parcel', 'trạng thái kiện'],
+    ['amount', 'số tiền thu hộ'],
+  ])('identifies the failed read at %s without exposing payloads or sending a command', async (step, caption) => {
+    const { panel, status, fetchImpl, assignments, reads, releases } = setup();
+    const failure = new Error('sensitive-debug-payload');
+    fetchImpl.mockResolvedValueOnce(step === 'mode' ? status({}, 503) : status());
+    if (step === 'journal') jest.spyOn(assignments, 'requireNoCodReceipt').mockRejectedValueOnce(failure);
+    if (step === 'release') releases.detail.mockRejectedValueOnce(failure);
+    if (step === 'labels') releases.labels.mockRejectedValueOnce(failure);
+    if (step === 'parcel') reads.mockRejectedValueOnce(failure);
+    if (step === 'amount') jest.spyOn(assignments, 'codDetail').mockRejectedValueOnce(failure);
+    const ui = await render(panel);
+    await ui.findByText('Kiểm tra lại đơn');
+    expect(ui.getByRole('alert')).toHaveTextContent(`Chưa kiểm tra được ${caption}. Vui lòng thử lại.`);
+    expect(ui.queryByText(/sensitive-debug-payload/)).toBeNull();
+    expect(ui.queryByTestId('courier-delivery-completion')).toBeNull();
+    expect(ui.queryByText(confirm)).toBeNull();
+    expect(fetchImpl.mock.calls.map(([, init]) => init.method)).toEqual(['GET']);
+  });
+
+  it('explains an incomplete handover and stops before reading parcel details', async () => {
+    const { panel, status, fetchImpl, releases, reads } = setup();
+    fetchImpl.mockResolvedValueOnce(status());
+    releases.detail.mockResolvedValueOnce({ ...release, completed: null } as unknown as typeof release);
+    const ui = await render(panel);
+    expect(await ui.findByText(/Chưa có biên nhận bàn giao/)).toBeOnTheScreen();
+    expect(reads).not.toHaveBeenCalled();
+    expect(releases.labels).not.toHaveBeenCalled();
+  });
+
+  it('keeps the cash form closed when a parcel has already been delivered', async () => {
+    const { panel, status, fetchImpl, reads } = setup();
+    fetchImpl.mockResolvedValueOnce(status());
+    reads.mockResolvedValueOnce({ ...details[0], completionVersion: 2, state: 'DELIVERED', deliveredAt: collectedAt });
+    const ui = await render(panel);
+    expect(await ui.findByText(/Trạng thái kiện đã thay đổi/)).toBeOnTheScreen();
+    expect(ui.queryByLabelText(field)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the cash form closed when the device cannot verify a pending delivery receipt', async () => {
+    const { panel, status, fetchImpl, amount, service } = setup();
+    fetchImpl.mockResolvedValueOnce(status()).mockResolvedValueOnce(amount());
+    jest.spyOn(service, 'pending').mockRejectedValueOnce(new Error('private storage detail'));
+    const ui = await render(panel);
+    expect(await ui.findByText(/Chưa kiểm tra được biên nhận giao hàng/)).toBeOnTheScreen();
+    expect(ui.queryByLabelText(field)).toBeNull();
+    expect(fetchImpl.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'GET']);
+  });
+
   it('blocks both workflows on mode denial without fetching a release or a POD', async () => {
     const { panel, status, fetchImpl, reads, releases } = setup();
     fetchImpl.mockResolvedValueOnce(status({}, 403));
