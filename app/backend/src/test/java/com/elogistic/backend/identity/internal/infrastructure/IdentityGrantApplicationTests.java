@@ -2937,20 +2937,54 @@ class IdentityGrantApplicationTests {
         try (var pool = new com.zaxxer.hikari.HikariDataSource(browserPool)) {
             S003CustomerBrowserRuntime.run(pool);
         }
-        // Second valid import adds CREATE + BOOK audits and one CREATE receipt;
-        // preview/commit stay one batch and quote/booking receipts retain their owners.
-        assertEquals(1,scalar("SELECT count(*) FROM orders.organization_preparation WHERE state='ARCHIVED' AND version=3"));assertEquals(11,scalar("SELECT count(*) FROM orders.organization_preparation_audit"));assertEquals(8,scalar("SELECT count(*) FROM orders.organization_preparation_receipt"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_import_job WHERE state='COMPLETED' AND total_rows=3 AND created_rows=2 AND invalid_rows=1"));
-        assertEquals(2,scalar("SELECT count(*) FROM orders.organization_import_row WHERE state='CREATED' AND preparation_id IS NOT NULL"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_import_row WHERE row_number=2 AND state='INVALID' AND preparation_id IS NULL"));
+        // Operator corrects one invalid preview, then adds IMPORT_PREVIEW + IMPORT_COMMIT (each audited and receipted), plus CREATE + BOOK audits and a CREATE receipt.
+        // The two original Owner rows stay in one batch, independent of the facility job.
+        assertEquals(1,scalar("SELECT count(*) FROM orders.organization_preparation WHERE state='ARCHIVED' AND version=3"));assertEquals(16,scalar("SELECT count(*) FROM orders.organization_preparation_audit"));
+        assertEquals(12,scalar("SELECT count(*) FROM orders.organization_preparation_receipt"));
+        for (String operation:List.of("IMPORT_PREVIEW","IMPORT_COMMIT")) {
+            int jobs = operation.equals("IMPORT_PREVIEW") ? 3 : 2;
+            assertEquals(jobs,scalar("SELECT count(*) FROM orders.organization_preparation_receipt WHERE operation='"+operation+"'"));
+            assertEquals(jobs,scalar("SELECT count(*) FROM orders.organization_preparation_audit WHERE operation='"+operation+"'"));
+        }
+        assertEquals(1,scalar("SELECT count(*) FROM orders.organization_import_job WHERE state='COMPLETED' AND total_rows=3 AND created_rows=2 AND invalid_rows=1"));
+        assertEquals(3,scalar("SELECT count(*) FROM orders.organization_import_row WHERE state='CREATED' AND preparation_id IS NOT NULL"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_import_row WHERE row_number=2 AND state='INVALID' AND preparation_id IS NULL"));
         var bulkJdbc=new org.springframework.jdbc.core.JdbcTemplate(outboxDataSource());
-        for(int row:List.of(1,3)){
-            String join=" FROM orders.organization_import_row r JOIN orders.organization_preparation d ON d.id=r.preparation_id AND d.organization_id=r.organization_id JOIN orders.pilot_shipment s ON s.organization_preparation_id=d.id AND s.organization_id=d.organization_id WHERE r.organization_id=? AND r.row_number=?";
-            assertEquals("CSV-"+row,bulkJdbc.queryForObject("SELECT d.source_order_reference"+join,String.class,id(901),row));
-            assertEquals("SYNTHETIC-IMPORT-"+row,bulkJdbc.queryForObject("SELECT s.draft_snapshot->>'reference'"+join,String.class,id(901),row));
-            assertEquals(1,bulkJdbc.queryForObject("SELECT count(*)"+join+" AND s.owner_type='BUSINESS' AND s.booking_state='CONFIRMED' AND s.carrier_state='NOT_ACCEPTED' AND s.total_vnd=25000",Integer.class,id(901),row));
-            var parcelIds=bulkJdbc.query("SELECT p.id"+join.replace(" WHERE "," JOIN orders.pilot_parcel p ON p.shipment_id=s.id WHERE "),(r,n)->r.getObject(1,UUID.class),id(901),row);
+        assertEquals(1,bulkJdbc.queryForObject("""
+            SELECT count(*) FROM orders.organization_import_job j
+            JOIN orders.organization_import_row r ON r.job_id=j.id AND r.organization_id=j.organization_id
+            JOIN orders.organization_preparation d ON d.id=r.preparation_id AND d.organization_id=j.organization_id
+            JOIN orders.pilot_shipment s ON s.organization_preparation_id=d.id AND s.organization_id=d.organization_id
+            JOIN finance.pilot_shipping_obligation o ON o.shipment_id=s.id AND o.organization_id=s.organization_id
+            JOIN merchant.facility f ON f.id=j.facility_id AND f.organization_id=j.organization_id
+            JOIN merchant.membership m ON m.account_id=j.creator_account_id AND m.organization_id=j.organization_id
+            WHERE j.organization_id=? AND m.role='OPERATOR' AND m.state='REVOKED'
+              AND j.state='COMPLETED' AND j.total_rows=1 AND j.created_rows=1 AND j.invalid_rows=0
+              AND f.code='BROWSER-WH-1' AND d.facility_id=f.id AND s.facility_id=f.id AND o.facility_id=f.id
+              AND d.creator_account_id=m.account_id AND s.creator_account_id=m.account_id
+              AND d.source_order_reference='WH-XLSX-1' AND o.state='UNPAID' AND o.amount_vnd=25000
+            """,Integer.class,id(901)));
+        assertEquals(1,bulkJdbc.queryForObject("""
+            SELECT count(*) FROM orders.organization_import_job j
+            JOIN orders.organization_import_row r ON r.job_id=j.id AND r.organization_id=j.organization_id
+            JOIN merchant.facility f ON f.id=j.facility_id AND f.organization_id=j.organization_id
+            JOIN merchant.membership m ON m.account_id=j.creator_account_id AND m.organization_id=j.organization_id
+            WHERE j.organization_id=? AND m.role='OPERATOR' AND m.state='REVOKED' AND f.code='BROWSER-WH-1'
+              AND j.state='PREVIEW' AND j.total_rows=1 AND j.invalid_rows=1 AND j.created_rows=0
+              AND r.row_number=1 AND r.state='INVALID' AND r.preparation_id IS NULL
+            """,Integer.class,id(901)));
+        record ImportedLabel(int row,String source,String reference,String file) {}
+        for(var label:List.of(new ImportedLabel(1,"CSV-1","SYNTHETIC-IMPORT-1","1"),
+                new ImportedLabel(3,"CSV-3","SYNTHETIC-IMPORT-3","3"),
+                new ImportedLabel(1,"WH-XLSX-1","WH-OPERATOR","operator"))){
+            int row=label.row();
+            String join=" FROM orders.organization_import_row r JOIN orders.organization_preparation d ON d.id=r.preparation_id AND d.organization_id=r.organization_id JOIN orders.pilot_shipment s ON s.organization_preparation_id=d.id AND s.organization_id=d.organization_id WHERE r.organization_id=? AND r.row_number=? AND d.source_order_reference=?";
+            assertEquals(label.source(),bulkJdbc.queryForObject("SELECT d.source_order_reference"+join,String.class,id(901),row,label.source()));
+            assertEquals(label.reference(),bulkJdbc.queryForObject("SELECT s.draft_snapshot->>'reference'"+join,String.class,id(901),row,label.source()));
+            assertEquals(1,bulkJdbc.queryForObject("SELECT count(*)"+join+" AND s.owner_type='BUSINESS' AND s.booking_state='CONFIRMED' AND s.carrier_state='NOT_ACCEPTED' AND s.total_vnd=25000",Integer.class,id(901),row,label.source()));
+            var parcelIds=bulkJdbc.query("SELECT p.id"+join.replace(" WHERE "," JOIN orders.pilot_parcel p ON p.shipment_id=s.id WHERE "),(r,n)->r.getObject(1,UUID.class),id(901),row,label.source());
             assertEquals(1,parcelIds.size());
             var privateRoot=java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"));
-            List<java.nio.file.Path> labels;try(var files=java.nio.file.Files.walk(privateRoot,2)){labels=files.filter(p->p.getFileName().toString().equals("bulk-row-"+row+".pdf")).toList();}
+            List<java.nio.file.Path> labels;try(var files=java.nio.file.Files.walk(privateRoot,2)){labels=files.filter(p->p.getFileName().toString().equals("bulk-row-"+label.file()+".pdf")).toList();}
             assertEquals(1,labels.size(),"BULK_LABEL_FILE_REQUIRED");
             try(var pdf=org.apache.pdfbox.Loader.loadPDF(labels.getFirst().toFile())){
                 assertEquals(1,pdf.getNumberOfPages(),"BULK_SINGLE_PARCEL_LABEL_REQUIRED");var text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);assertTrue(text.contains("UNPAID"));assertTrue(text.contains("LOCAL/TEST SIMULATION"));
@@ -2971,7 +3005,7 @@ class IdentityGrantApplicationTests {
         assertEquals(2,scalar("SELECT count(*) FROM orders.organization_support_ticket"));assertEquals(16,scalar("SELECT count(*) FROM orders.organization_support_message"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_assignment WHERE version=1"));assertEquals(19,scalar("SELECT count(*) FROM orders.organization_support_receipt"));assertEquals(19,scalar("SELECT count(*) FROM orders.organization_support_audit"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_notice WHERE read_at IS NOT NULL"));
         assertEquals(10,scalar("SELECT count(*) FROM orders.organization_support_message m JOIN orders.organization_support_ticket t ON t.id=m.ticket_id WHERE t.kind='GENERAL'"));assertEquals(6,scalar("SELECT count(*) FROM orders.organization_support_message m JOIN orders.organization_support_ticket t ON t.id=m.ticket_id WHERE t.kind='SHIPMENT'"));
         assertEquals(1,scalar("SELECT count(*) FROM dispatch.pilot_intake_acceptance"));assertEquals(2,scalar("SELECT count(*) FROM dispatch.pilot_custody"));assertEquals(1,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(2,scalar("SELECT count(*) FROM orders.pilot_parcel_event"));
-        assertEquals(4,scalar("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED' AND carrier_state='NOT_ACCEPTED'"));assertEquals(6,scalar("SELECT count(*) FROM orders.pilot_parcel"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID' AND amount_vnd=53000"));assertEquals(4,scalar("SELECT count(*) FROM pricing.pilot_quote WHERE consumed_by IS NOT NULL"));assertEquals(2,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE owner_type='BUSINESS' AND state='UNPAID' AND amount_vnd=25000"));assertEquals(3,scalar("SELECT count(*) FROM orders.organization_booking_receipt"));
+        assertEquals(5,scalar("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED' AND carrier_state='NOT_ACCEPTED'"));assertEquals(7,scalar("SELECT count(*) FROM orders.pilot_parcel"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID' AND amount_vnd=53000"));assertEquals(5,scalar("SELECT count(*) FROM pricing.pilot_quote WHERE consumed_by IS NOT NULL"));assertEquals(3,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE owner_type='BUSINESS' AND state='UNPAID' AND amount_vnd=25000"));assertEquals(4,scalar("SELECT count(*) FROM orders.organization_booking_receipt"));
         assertEquals(1,scalar("SELECT count(*) FROM merchant.facility WHERE code='BROWSER-WH-1' AND sender_contact IS NOT NULL AND return_contact IS NOT NULL AND operating_hours IS NOT NULL"));
         assertEquals(1,scalar("SELECT count(*) FROM orders.merchant_parcel_preparation WHERE state='READY_TO_HANDOVER' AND version=5"));assertEquals(2,scalar("SELECT count(*) FROM orders.merchant_preparation_check WHERE result='OK'"));assertEquals(1,scalar("SELECT count(*) FROM orders.merchant_handover_preparation WHERE state='READY' AND version=4"));assertEquals(2,scalar("SELECT count(*) FROM orders.merchant_handover_check WHERE result='PRESENT'"));assertEquals(9,scalar("SELECT count(*) FROM orders.merchant_facility_work_event"));assertEquals(9,scalar("SELECT count(*) FROM orders.merchant_facility_work_receipt"));
         // Original CRUD keeps its five versions. The actual booked sender is
@@ -2994,6 +3028,12 @@ class IdentityGrantApplicationTests {
         assertEquals(2,scalar("SELECT count(*) FROM identity.customer_delivery WHERE status='DELIVERED' AND delivery_evidence IS NOT NULL AND purpose IN ('CUSTOMER_ENROLLMENT','CUSTOMER_RECOVERY')"));
         assertEquals(1,scalar("SELECT count(*) FROM identity.customer_delivery WHERE status='DELIVERED' AND delivery_evidence IS NOT NULL AND purpose='MERCHANT_MEMBERSHIP'"));
         assertEquals(1,scalar("SELECT count(*) FROM merchant.team_invitation WHERE state='ACCEPTED'"));
+        assertEquals(Set.of("shipment.draft.read","shipment.draft.write","shipment.import","shipment.quote",
+                "shipment.book","shipment.label.read","facility.read"),Set.copyOf(bulkJdbc.queryForList("""
+            SELECT g.permission FROM merchant.team_invitation_grant g
+            JOIN merchant.facility f ON f.id=g.facility_id AND f.organization_id=g.organization_id
+            WHERE g.organization_id=? AND g.scope='FACILITY' AND f.code='BROWSER-WH-1'
+            """,String.class,id(901))));
         assertEquals(1,scalar("SELECT count(*) FROM merchant.membership WHERE organization_id='"+id(901)+"' AND role='OPERATOR' AND state='REVOKED'"));
         assertEquals(1, bulkJdbc.queryForObject("""
             SELECT count(*) FROM merchant.team_invitation i
@@ -4205,6 +4245,47 @@ class IdentityGrantApplicationTests {
             UUID scopedKey=UUID.randomUUID();String scopedJob=responseId(onboardingWrite(mvc,owner,"POST",path,scopedKey,null,Map.of("templateVersion","BUSINESS_CSV_V1","facilityId",site,"csv",businessCsv(1))),"id");
             businessCommand(UUID.randomUUID(),"GRANT",org,B,"OPERATOR","'dashboard.read'");seedScopedLegacyGrants(org,B,site,"'shipment.draft.read','shipment.draft.write','shipment.import'");
             assertEquals(200,httpRead(mvc,path+"/"+scopedJob,other.access()).getStatus());assertEquals(404,httpRead(mvc,path+"/"+job,other.access()).getStatus());var restricted=httpRead(mvc,path,other.access());assertEquals(200,restricted.getStatus());assertFalse(restricted.getContentAsString().contains(job));assertTrue(restricted.getContentAsString().contains(scopedJob));assertEquals(404,httpRead(mvc,"/api/v1/merchant-organizations/"+org+"/shipping-preparation-receipts/IMPORT_PREVIEW/"+scopedKey,other.access()).getStatus());
+            // Reuse the existing facility-only Operator. The spreadsheet is normalized to CSV by the Web worker.
+            String corrected = businessCsv(2).replace("SOURCE-", "FACILITY-");
+            var scopedInput = Map.of("templateVersion","BUSINESS_CSV_V1","facilityId",site,"csv",corrected);
+            assertEquals(404,onboardingWrite(mvc,other,"POST",path,UUID.randomUUID(),null,
+                    Map.of("templateVersion","BUSINESS_CSV_V1","csv",corrected)).getStatus());
+            UUID operatorPreview = UUID.randomUUID();
+            var sheet = onboardingWrite(mvc,other,"POST",path,operatorPreview,null,scopedInput);
+            assertEquals(201,sheet.getStatus(),this::safeOnboardingFailure);
+            String operatorJob = responseId(sheet,"id");
+            assertEquals(site.toString(),intakeJson(sheet).get("facilityId").asString());
+            assertEquals(2,intakeJson(sheet).get("validRows").asInt());
+            assertEquals(1,scalar("SELECT count(*) FROM orders.organization_preparation"));
+            String receiptPath = "/api/v1/merchant-organizations/"+org+"/shipping-preparation-receipts/";
+            assertEquals(operatorJob,responseId(httpRead(mvc,receiptPath+"IMPORT_PREVIEW/"+operatorPreview,other.access()),"targetId"));
+            UUID operatorCommit = UUID.randomUUID();
+            String commitPath = path+"/"+operatorJob+"/commit";
+            var selected = Map.of("rows",List.of(1,2));
+            var saved = onboardingWrite(mvc,other,"POST",commitPath,operatorCommit,"\"v1\"",selected);
+            assertEquals(200,saved.getStatus(),this::safeOnboardingFailure);
+            assertEquals(2,intakeJson(saved).get("createdRows").asInt());
+            assertEquals(operatorJob,responseId(httpRead(mvc,receiptPath+"IMPORT_COMMIT/"+operatorCommit,other.access()),"targetId"));
+            assertEquals(404,httpRead(mvc,receiptPath+"IMPORT_COMMIT/"+operatorCommit,owner.access()).getStatus());
+            assertEquals(saved.getContentAsString(),onboardingWrite(mvc,other,"POST",commitPath,operatorCommit,"\"v1\"",selected).getContentAsString());
+            assertEquals(409,onboardingWrite(mvc,other,"POST",commitPath,operatorCommit,"\"v1\"",Map.of("rows",List.of(1))).getStatus());
+            var reopened = intakeJson(httpRead(mvc,path+"/"+operatorJob,other.access()));
+            assertEquals("COMPLETED",reopened.get("state").asString());
+            assertEquals(site.toString(),reopened.get("facilityId").asString());
+            for (var row : reopened.get("rows")) {
+                assertEquals(site.toString(),row.get("input").get("facilityId").asString());
+                assertEquals("CREATED",row.get("state").asString());
+            }
+            String repeated = responseId(onboardingWrite(mvc,other,"POST",path,UUID.randomUUID(),null,scopedInput),"id");
+            var duplicate = onboardingWrite(mvc,other,"POST",path+"/"+repeated+"/commit",UUID.randomUUID(),"\"v1\"",selected);
+            assertEquals(200,duplicate.getStatus());
+            assertEquals(2,intakeJson(duplicate).get("conflictRows").asInt());
+            assertEquals(2,scalar("SELECT count(*) FROM orders.organization_preparation p JOIN orders.organization_import_row r "
+                    +"ON r.preparation_id=p.id AND r.organization_id=p.organization_id WHERE r.job_id='"+UUID.fromString(operatorJob)
+                    +"' AND p.organization_id='"+org+"' AND p.facility_id='"+site+"' AND p.creator_account_id='"+B+"' AND p.state='DRAFT'"));
+            assertEquals(3,scalar("SELECT count(*) FROM orders.organization_preparation"));
+            assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_shipment"));
+            assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
             businessCommand(UUID.randomUUID(),"REVOKE",org,A,"OWNER","'shipment.import'");assertEquals(404,httpRead(mvc,path+"/"+job,owner.access()).getStatus());assertEquals(404,onboardingWrite(mvc,owner,"POST",path+"/"+job+"/commit",key,"\"v1\"",Map.of("rows",List.of(1))).getStatus());assertThrows(SQLException.class,()->execute("DELETE FROM orders.organization_import_row"));
         }
     }

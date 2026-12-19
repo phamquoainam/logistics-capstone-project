@@ -597,8 +597,36 @@ final class S003CustomerBrowserRuntime {
         }
     }
     private static void verifyDownloadedHandover(DataSource source,Path directory)throws Exception{
-        var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);var ids=jdbc.query("SELECT p.id FROM orders.pilot_parcel p JOIN orders.pilot_shipment s ON s.id=p.shipment_id JOIN merchant.facility f ON f.id=s.facility_id WHERE f.code='BROWSER-WH-1'",(r,n)->r.getObject(1,UUID.class));assertEquals(2,ids.size());
-        Path file=directory.resolve("merchant-handover-real.pdf");assertTrue(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)&&!Files.isSymbolicLink(file));try(var pdf=org.apache.pdfbox.Loader.loadPDF(file.toFile())){assertEquals(1,pdf.getNumberOfPages());String text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);assertTrue(text.contains("LOCAL/TEST SIMULATION")&&text.contains("NOT_CARRIER_ACCEPTANCE"));for(UUID id:ids)assertTrue(text.contains("AP-P-"+id.toString().replace("-","")));assertFalse(text.contains("Synthetic Warehouse Contact"));}
+        var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+        // Only the READY list determines the document, even when another
+        // Operator subsequently books an unrelated parcel at this warehouse.
+        var ids=jdbc.query("""
+                SELECT c.parcel_id FROM orders.merchant_handover_preparation h
+                JOIN merchant.facility f ON f.id=h.facility_id AND f.organization_id=h.organization_id
+                JOIN orders.merchant_handover_shipment s ON s.batch_id=h.id AND s.active
+                JOIN orders.merchant_handover_check c ON c.batch_id=h.id AND c.shipment_id=s.shipment_id
+                WHERE f.code='BROWSER-WH-1' AND h.state='READY' AND c.result='PRESENT' AND c.cycle=h.cycle
+                """,(r,n)->r.getObject(1,UUID.class));
+        assertEquals(2,Set.copyOf(ids).size());
+        assertEquals(2,ids.size());
+        var other=jdbc.queryForObject("""
+                SELECT p.id FROM orders.pilot_parcel p JOIN orders.pilot_shipment s ON s.id=p.shipment_id
+                JOIN merchant.facility f ON f.id=s.facility_id AND f.organization_id=s.organization_id
+                JOIN orders.organization_preparation d ON d.id=s.organization_preparation_id
+                WHERE f.code='BROWSER-WH-1' AND d.source_order_reference='WH-XLSX-1'
+                """, UUID.class);
+        assertNotNull(other);
+        assertFalse(ids.contains(other));
+        Path file=directory.resolve("merchant-handover-real.pdf");
+        assertTrue(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)&&!Files.isSymbolicLink(file));
+        try(var pdf=org.apache.pdfbox.Loader.loadPDF(file.toFile())){
+            assertEquals(1,pdf.getNumberOfPages());
+            String text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+            assertTrue(text.contains("LOCAL/TEST SIMULATION")&&text.contains("NOT_CARRIER_ACCEPTANCE"));
+            for(UUID id:ids) assertTrue(text.contains("AP-P-"+id.toString().replace("-","")));
+            assertFalse(text.contains("AP-P-"+other.toString().replace("-","")));
+            assertFalse(text.contains("Synthetic Warehouse Contact"));
+        }
     }
     /** Focused Staff browser slice on the caller's already-owned isolated DB, never the demo DS. */
     static void runStaff(DataSource source,DataSource operator)throws Exception{
