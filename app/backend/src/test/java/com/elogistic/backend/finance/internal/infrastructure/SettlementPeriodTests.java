@@ -651,7 +651,7 @@ public class SettlementPeriodTests {
 
     @Test void approvalRejectsUnverifiedReplacedOrStaleInputsEvenAtSameNet() {
         settlementTables();
-        var fee=new Deduction(org,randomUUID(),randomUUID(),1,15,20,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        var fee=new Deduction(org,randomUUID(),randomUUID(),1,15,20,5,0,Control.CLEAR,Allocation.UNALLOCATED);
         freightApproval(fee);
         ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(fee)));
         var original=ledger;
@@ -660,7 +660,7 @@ public class SettlementPeriodTests {
         Runnable approve=() -> tx.execute(s -> approvals.approve(actor,request));
         ledger=null;
         assertThrows(IllegalStateException.class,approve::run);
-        var replacement=new Deduction(org,fee.charge(),randomUUID(),2,15,20,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        var replacement=new Deduction(org,fee.charge(),randomUUID(),2,15,20,5,0,Control.CLEAR,Allocation.UNALLOCATED);
         for (var stale:List.of(new Deductions(org,period,List.of(replacement)),new Deductions(org,period,List.of()),
                 new Deductions(randomUUID(),period,List.of(fee)),new Deductions(org,randomUUID(),List.of(fee)))) {
             ledger=new Ledger(original.allocations(),stale);
@@ -874,9 +874,60 @@ public class SettlementPeriodTests {
         assertEquals(15L,db.queryForObject("select amount_vnd from finance.freight_transaction where revision=1",Long.class));
     }
 
+    @Test void heldShipmentCannotChargeItsFreightAgainstAnIndependentShipment() {
+        settlementTables();
+        var fee=new Deduction(org,freight.obligation(),randomUUID(),1,15,15,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        freightApproval(fee);
+        var live=JdbcSettlementPeriod.withJournal(source,"TEST",zone,(h,p)->new Deductions(org,period,List.of(fee)));
+        var initial=tx.execute(s->live.preview(proof,org,date));
+        assertEquals(135,initial.netVnd());
+        var request=review(initial);
+        var writer=new Proof(new Operation(org,Action.PREPARE,request.key()));
+        assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+            live.prepare(writer,request);
+            control(first,2,true);
+        }));
+        assertEquals(0,journalSize());
+        control(first,2,true);
+        assertThrows(IllegalStateException.class,()->tx.execute(s->live.preview(proof,org,date)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->live.prepare(writer,request)));
+        assertEquals(50,preview().netVnd());
+        assertEquals(0,journalSize());
+        control(first,3,false);
+        var refreshed=review(tx.execute(s->live.preview(proof,org,date)));
+        var currentWriter=new Proof(new Operation(org,Action.PREPARE,refreshed.key()));
+        var prepared=tx.execute(s->live.prepare(currentWriter,refreshed));
+        assertEquals(135,prepared.netVnd());
+        assertEquals(prepared,tx.execute(s->live.prepare(currentWriter,refreshed)));
+        assertEquals(1,journalSize());
+        assertEquals(1,db.queryForObject("select count(*) from finance.cod_settlement_deduction",Integer.class));
+    }
+
+    @Test void sameOrganizationFreightOutsideClosedPeriodCannotReducePayable() {
+        settlementTables();
+        var fee=new Deduction(org,freight.obligation(),randomUUID(),1,15,15,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        freightApproval(fee);
+        var other=randomUUID();
+        db.update("update finance.freight_transaction set shipment_id=?",other);
+        db.update("update finance.pilot_shipping_obligation set shipment_id=?",other);
+        var live=JdbcSettlementPeriod.withJournal(source,"TEST",zone,(h,p)->new Deductions(org,period,List.of(fee)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->live.preview(proof,org,date)));
+        assertEquals(0,journalSize());
+    }
+
+    @Test void earlierPartialApprovalCannotFundANewAllocation() {
+        settlementTables();
+        var fee=new Deduction(org,freight.obligation(),randomUUID(),1,14,15,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        freightApproval(fee);
+        var live=JdbcSettlementPeriod.withJournal(source,"TEST",zone,(h,p)->new Deductions(org,period,List.of(fee)));
+        assertThrows(IllegalStateException.class,()->tx.execute(s->live.preview(proof,org,date)));
+        assertEquals(1,freightCount());
+        assertEquals(0,journalSize());
+    }
+
     @Test void deductionRequiresCommittedOriginalAndExactReservationThroughApproval() {
         settlementTables();
-        var fee=new Deduction(org,freight.obligation(),randomUUID(),1,15,53000,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        var fee=new Deduction(org,freight.obligation(),randomUUID(),1,15,53000,52985,0,Control.CLEAR,Allocation.UNALLOCATED);
         freightApproval(fee);
         ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(fee)));
         var live=JdbcSettlementPeriod.withJournal(source,"TEST",zone,(holder,current) -> ledger.deductions());
@@ -891,7 +942,7 @@ public class SettlementPeriodTests {
             });
         }
         tx.executeWithoutResult(s -> {
-            db.update("insert into finance.cod_settlement_deduction values(?,?,?,1,53000,0,0,15,1)",
+            db.update("insert into finance.cod_settlement_deduction values(?,?,?,1,53000,52985,0,15,1)",
                     randomUUID(),fee.charge(),fee.evidence());
             assertThrows(IllegalStateException.class,() -> live.preview(proof,org,date));
             s.setRollbackOnly();
@@ -962,7 +1013,7 @@ public class SettlementPeriodTests {
         control(second,2,true);
         UUID charge=randomUUID();
         ledger=new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
-                new Deduction(org,charge,randomUUID(),1,15,50,20,5,Control.CLEAR,Allocation.UNALLOCATED))));
+                new Deduction(org,charge,randomUUID(),1,15,50,30,5,Control.CLEAR,Allocation.UNALLOCATED))));
         freightApproval(ledger.deductions().entries().getFirst());
         var batch=batch();
         UUID id=batch.settlement();
@@ -1187,7 +1238,7 @@ public class SettlementPeriodTests {
         settlementTables();
         control(second,2,true);
         ledger = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
-                new Deduction(org,randomUUID(),randomUUID(),1,15,50,20,5,Control.CLEAR,Allocation.UNALLOCATED))));
+                new Deduction(org,randomUUID(),randomUUID(),1,15,50,30,5,Control.CLEAR,Allocation.UNALLOCATED))));
         freightApproval(ledger.deductions().entries().getFirst());
         var request=review(preview());
         var writer=new Proof(new Operation(org,Action.PREPARE,request.key()));
@@ -1336,6 +1387,8 @@ public class SettlementPeriodTests {
         ledger = new Ledger(allocations,new Deductions(randomUUID(),period,List.of()));
         assertThrows(IllegalArgumentException.class,this::preview);
         var fee = new Deduction(org,randomUUID(),randomUUID(),2,20,60,30,10,Control.CLEAR,Allocation.UNALLOCATED);
+        settlementTables();
+        freightApproval(fee);
         ledger = new Ledger(allocations,new Deductions(org,period,List.of(fee)));
         assertEquals(130,preview().netVnd());
     }
@@ -1370,20 +1423,24 @@ public class SettlementPeriodTests {
     }
 
     @Test void preparationRechecksPeriodHoldAllocationAndSameNetEvidenceSubstitution() {
-        var fee = new Deduction(org,randomUUID(),randomUUID(),1,10,30,0,0,Control.CLEAR,Allocation.UNALLOCATED);
+        settlementTables();
+        var fee = new Deduction(org,randomUUID(),randomUUID(),1,10,30,20,0,Control.CLEAR,Allocation.UNALLOCATED);
+        freightApproval(fee);
         var original = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(fee)));
         ledger = original;
         var reviewed = review(preview());
         assertEquals(140,prepare(reviewed).netVnd());
         var wrong = new JdbcSettlementPeriod.Reviewed(org,randomUUID(),date,reviewed.digest(),reviewed.key());
         assertThrows(IllegalStateException.class,() -> prepare(wrong));
-        ledger = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
-                new Deduction(org,fee.charge(),randomUUID(),2,10,30,0,0,Control.CLEAR,Allocation.UNALLOCATED))));
+        var replacement=new Deduction(org,fee.charge(),randomUUID(),2,10,30,20,0,Control.CLEAR,Allocation.UNALLOCATED);
+        db.update("update finance.freight_transaction set receipt_id=?,revision=2",replacement.evidence());
+        ledger = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(replacement)));
         assertEquals(140,preview().netVnd());
         assertEquals("SETTLEMENT_REVIEW_STALE",assertThrows(IllegalStateException.class,() -> prepare(reviewed)).getMessage());
         ledger = new Ledger(Map.of(first,Allocation.ALLOCATED,second,Allocation.UNALLOCATED),original.deductions());
         assertThrows(IllegalArgumentException.class,() -> prepare(reviewed));
         ledger = original;
+        db.update("update finance.freight_transaction set receipt_id=?,revision=1",fee.evidence());
         control(first,2,true);
         assertThrows(IllegalStateException.class,() -> prepare(reviewed));
     }
@@ -1410,9 +1467,17 @@ public class SettlementPeriodTests {
     }
 
     @Test void negativeNetStopsPreparationAndZeroNetHasNoPayout() {
+        settlementTables();
         for (long amount : List.of(150L,151L)) {
             ledger = new Ledger(ledger.allocations(),new Deductions(org,period,List.of(
                     new Deduction(org,randomUUID(),randomUUID(),1,amount,amount,0,0,Control.CLEAR,Allocation.UNALLOCATED))));
+            var fee=ledger.deductions().entries().getFirst();
+            if (amount==150L) freightApproval(fee);
+            else {
+                db.update("update finance.pilot_shipping_obligation set id=?,amount_vnd=?",fee.charge(),amount);
+                db.update("update finance.freight_transaction set receipt_id=?,obligation_id=?,charge_vnd=?,amount_vnd=?",
+                        fee.evidence(),fee.charge(),amount,amount);
+            }
             var reviewed = review(preview());
             if (amount == 150L) assertEquals(Status.ZERO_NET,prepare(reviewed).status());
             else assertEquals("SETTLEMENT_REVIEW_REQUIRED",

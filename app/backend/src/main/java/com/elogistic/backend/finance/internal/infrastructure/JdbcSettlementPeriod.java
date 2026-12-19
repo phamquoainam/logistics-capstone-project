@@ -48,7 +48,6 @@ final class JdbcSettlementPeriod implements CodSettlementPreview, CodSettlementP
                 throw new CodSettlementPreparation.Conflict("SETTLEMENT_ALREADY_ALLOCATED");
             var deductions=charges.current(holder,period);
             if (deductions==null) throw unavailable();
-            JdbcSettlementJournal.requireFreight(journal,period,deductions,null);
             return new Ledger(allocations,deductions);
         });
     }
@@ -175,12 +174,10 @@ final class JdbcSettlementPeriod implements CodSettlementPreview, CodSettlementP
         try {
             var result=allocate(value,actor);
             if (!value.deductions().isEmpty()) {
-                var period=value.period();
-                var lines=new Deductions(period.organization(),period.id(),value.deductions());
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override public void beforeCommit(boolean readOnly) {
                         requireBound(holder,connection,owner);
-                        JdbcSettlementJournal.requireFreight(jdbc,period,lines,result.settlement());
+                        JdbcSettlementJournal.requireFreight(jdbc,value,result.settlement());
                     }
                 });
             }
@@ -273,6 +270,7 @@ final class JdbcSettlementPeriod implements CodSettlementPreview, CodSettlementP
                     line.vnd(),decision,allocation));
         }
         var preview = SettlementCalculation.calculate(input,items,ledger.deductions());
+        JdbcSettlementJournal.requireFreight(jdbc,preview,null);
         if (!issued.equals(access.requireCurrent(holder,operation))) throw new SecurityException();
         requireBound(holder,connection,owner);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

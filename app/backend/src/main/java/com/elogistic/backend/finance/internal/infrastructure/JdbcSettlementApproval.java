@@ -145,10 +145,7 @@ final class JdbcSettlementApproval implements CodSettlementApproval {
     }
 
     static void requireReservedFreight(JdbcTemplate jdbc, JdbcSettlementJournal.Batch batch) {
-        var value=batch.allocations();
-        var period=value.period();
-        JdbcSettlementJournal.requireFreight(jdbc,period,
-                new Deductions(period.organization(),period.id(),value.deductions()),batch.id());
+        JdbcSettlementJournal.requireFreight(jdbc,batch.allocations(),batch.id());
     }
 
     static void requireCurrentControls(JdbcTemplate jdbc,Preview value) {

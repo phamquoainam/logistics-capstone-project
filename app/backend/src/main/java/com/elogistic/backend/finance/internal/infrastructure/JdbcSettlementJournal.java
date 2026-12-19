@@ -33,13 +33,18 @@ final class JdbcSettlementJournal {
      * the same preparation may see a reservation. The owning balance source still has to
      * attest completeness, payment history and current controls, including for an empty set.
      */
-    static void requireFreight(JdbcTemplate jdbc, Period period, Deductions source, UUID reservedBy) {
-        if (source==null || !period.organization().equals(source.organization())
-                || !period.id().equals(source.period())) throw unavailable();
-        var entries=source.entries();
+    static void requireFreight(JdbcTemplate jdbc, Preview preview, UUID reservedBy) {
+        var entries=preview.deductions();
+        if (entries.isEmpty()) return;
+        var period=preview.period();
+        // An approval can predate a hold. Only shipments still included in this
+        // period may contribute their own outstanding freight, at most once.
+        var included=new java.util.HashSet<UUID>();
+        preview.items().forEach(item -> included.add(item.shipment()));
         var expected=new HashMap<UUID,Deduction>();
         for (var line:entries) {
             if (!period.organization().equals(line.organization())
+                    || line.approvedVnd()!=line.chargeVnd()-line.paidVnd()-line.deductedVnd()
                     || expected.put(line.evidence(),line)!=null) throw unavailable();
         }
         // Keep the parameter list bounded even for a large daily settlement.
@@ -50,7 +55,7 @@ final class JdbcSettlementJournal {
             window.forEach(line -> keys.add(line.evidence()));
             String params=String.join(",",java.util.Collections.nCopies(window.size(),"?"));
             jdbc.query("""
-                    SELECT a.receipt_id,a.organization_id,a.obligation_id,a.revision,a.amount_vnd,
+                    SELECT a.receipt_id,a.organization_id,a.shipment_id,a.obligation_id,a.revision,a.amount_vnd,
                            a.charge_vnd,a.paid_vnd,a.deducted_vnd,d.settlement_id
                       FROM finance.freight_transaction a
                       JOIN finance.pilot_shipping_obligation o ON o.id=a.obligation_id
@@ -72,6 +77,7 @@ final class JdbcSettlementJournal {
                     """.formatted(params),rs -> {
                 var line=expected.remove(rs.getObject("receipt_id",UUID.class));
                 if (line==null || !line.organization().equals(rs.getObject("organization_id",UUID.class))
+                        || !included.remove(rs.getObject("shipment_id",UUID.class))
                         || !line.charge().equals(rs.getObject("obligation_id",UUID.class))
                         || !Long.valueOf(line.version()).equals(rs.getObject("revision",Long.class))
                         || !Long.valueOf(line.approvedVnd()).equals(rs.getObject("amount_vnd",Long.class))

@@ -229,7 +229,11 @@ một nguồn Finance duy nhất chứng minh trọn lịch sử thu, điều ch
 khấu trừ và tranh chấp. Thiếu bằng chứng phạm vi hoặc không xác minh
 được số dư thì chặn. Người có nhiệm vụ trên đúng chứng từ phải duyệt
 riêng toàn bộ số cước còn lại của vận đơn đủ điều kiện trong kỳ.
-Không tự duyệt, không chia nhỏ. Số được duyệt phải dương và bằng
+Khi lập, duyệt quyết toán và yêu cầu chi, đối chiếu từng khoản cước với
+đúng vận đơn còn được đưa vào kỳ sau khi lọc hold và tranh chấp. Nếu
+chứng từ đã duyệt lệch tập này, trùng vận đơn hoặc chỉ duyệt một phần,
+chặn bản tính đó và yêu cầu đối chiếu lại. Vẫn đọc được lịch sử đã chốt
+theo quyền. Không tự duyệt, không chia nhỏ. Số được duyệt phải dương và bằng
 cước hợp lệ trừ số đã thanh toán và đã khấu trừ, tính bằng VND nguyên.
 Số dư không khớp chứng từ Booking hoặc có điều chỉnh chưa xác minh
 thì dừng. Không sửa biên nhận hay phân bổ lịch sử.
