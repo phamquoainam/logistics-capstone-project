@@ -4191,6 +4191,47 @@ class IdentityGrantApplicationTests {
             UUID scopedKey=UUID.randomUUID();String scopedJob=responseId(onboardingWrite(mvc,owner,"POST",path,scopedKey,null,Map.of("templateVersion","BUSINESS_CSV_V1","facilityId",site,"csv",businessCsv(1))),"id");
             businessCommand(UUID.randomUUID(),"GRANT",org,B,"OPERATOR","'dashboard.read'");seedScopedLegacyGrants(org,B,site,"'shipment.draft.read','shipment.draft.write','shipment.import'");
             assertEquals(200,httpRead(mvc,path+"/"+scopedJob,other.access()).getStatus());assertEquals(404,httpRead(mvc,path+"/"+job,other.access()).getStatus());var restricted=httpRead(mvc,path,other.access());assertEquals(200,restricted.getStatus());assertFalse(restricted.getContentAsString().contains(job));assertTrue(restricted.getContentAsString().contains(scopedJob));assertEquals(404,httpRead(mvc,"/api/v1/merchant-organizations/"+org+"/shipping-preparation-receipts/IMPORT_PREVIEW/"+scopedKey,other.access()).getStatus());
+            // Reuse the existing facility-only Operator. The spreadsheet is normalized to CSV by the Web worker.
+            String corrected = businessCsv(2).replace("SOURCE-", "FACILITY-");
+            var scopedInput = Map.of("templateVersion","BUSINESS_CSV_V1","facilityId",site,"csv",corrected);
+            assertEquals(404,onboardingWrite(mvc,other,"POST",path,UUID.randomUUID(),null,
+                    Map.of("templateVersion","BUSINESS_CSV_V1","csv",corrected)).getStatus());
+            UUID operatorPreview = UUID.randomUUID();
+            var sheet = onboardingWrite(mvc,other,"POST",path,operatorPreview,null,scopedInput);
+            assertEquals(201,sheet.getStatus(),this::safeOnboardingFailure);
+            String operatorJob = responseId(sheet,"id");
+            assertEquals(site.toString(),intakeJson(sheet).get("facilityId").asString());
+            assertEquals(2,intakeJson(sheet).get("validRows").asInt());
+            assertEquals(1,scalar("SELECT count(*) FROM orders.organization_preparation"));
+            String receiptPath = "/api/v1/merchant-organizations/"+org+"/shipping-preparation-receipts/";
+            assertEquals(operatorJob,responseId(httpRead(mvc,receiptPath+"IMPORT_PREVIEW/"+operatorPreview,other.access()),"targetId"));
+            UUID operatorCommit = UUID.randomUUID();
+            String commitPath = path+"/"+operatorJob+"/commit";
+            var selected = Map.of("rows",List.of(1,2));
+            var saved = onboardingWrite(mvc,other,"POST",commitPath,operatorCommit,"\"v1\"",selected);
+            assertEquals(200,saved.getStatus(),this::safeOnboardingFailure);
+            assertEquals(2,intakeJson(saved).get("createdRows").asInt());
+            assertEquals(operatorJob,responseId(httpRead(mvc,receiptPath+"IMPORT_COMMIT/"+operatorCommit,other.access()),"targetId"));
+            assertEquals(404,httpRead(mvc,receiptPath+"IMPORT_COMMIT/"+operatorCommit,owner.access()).getStatus());
+            assertEquals(saved.getContentAsString(),onboardingWrite(mvc,other,"POST",commitPath,operatorCommit,"\"v1\"",selected).getContentAsString());
+            assertEquals(409,onboardingWrite(mvc,other,"POST",commitPath,operatorCommit,"\"v1\"",Map.of("rows",List.of(1))).getStatus());
+            var reopened = intakeJson(httpRead(mvc,path+"/"+operatorJob,other.access()));
+            assertEquals("COMPLETED",reopened.get("state").asString());
+            assertEquals(site.toString(),reopened.get("facilityId").asString());
+            for (var row : reopened.get("rows")) {
+                assertEquals(site.toString(),row.get("input").get("facilityId").asString());
+                assertEquals("CREATED",row.get("state").asString());
+            }
+            String repeated = responseId(onboardingWrite(mvc,other,"POST",path,UUID.randomUUID(),null,scopedInput),"id");
+            var duplicate = onboardingWrite(mvc,other,"POST",path+"/"+repeated+"/commit",UUID.randomUUID(),"\"v1\"",selected);
+            assertEquals(200,duplicate.getStatus());
+            assertEquals(2,intakeJson(duplicate).get("conflictRows").asInt());
+            assertEquals(2,scalar("SELECT count(*) FROM orders.organization_preparation p JOIN orders.organization_import_row r "
+                    +"ON r.preparation_id=p.id AND r.organization_id=p.organization_id WHERE r.job_id='"+UUID.fromString(operatorJob)
+                    +"' AND p.organization_id='"+org+"' AND p.facility_id='"+site+"' AND p.creator_account_id='"+B+"' AND p.state='DRAFT'"));
+            assertEquals(3,scalar("SELECT count(*) FROM orders.organization_preparation"));
+            assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_shipment"));
+            assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
             businessCommand(UUID.randomUUID(),"REVOKE",org,A,"OWNER","'shipment.import'");assertEquals(404,httpRead(mvc,path+"/"+job,owner.access()).getStatus());assertEquals(404,onboardingWrite(mvc,owner,"POST",path+"/"+job+"/commit",key,"\"v1\"",Map.of("rows",List.of(1))).getStatus());assertThrows(SQLException.class,()->execute("DELETE FROM orders.organization_import_row"));
         }
     }
