@@ -372,8 +372,9 @@ class ReportGuardTests(unittest.TestCase):
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
         # Two page-integrity checks cover the physical source and the eligibility consumer.
         # Four notice checks and three post-delivery pool regressions run in both modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1984, 17),
-                                      ('postgres', 2695, 5), ('foundation', 5, 0)]:
+        # Station label disclosure and barcode decoding are mandatory in both database modes.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1985, 17),
+                                      ('postgres', 2696, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

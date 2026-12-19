@@ -35,8 +35,6 @@ public final class PilotLabelRenderer {
     /** The only financial fact allowed on the new Business label is the collection indicator. */
     byte[] render(String code, ShippingDrafts.Input input, com.elogistic.backend.pricing.api.PilotQuotes.Route route,
                   List<PilotShipments.Parcel> parcels, boolean cod) {
-        if (cod && (route.dropOffCode() == null || route.dropOffCode().isBlank()))
-            throw new IllegalArgumentException("COD_DROP_OFF_REQUIRED");
         return render(code,input,route,parcels,null,cod);
     }
     byte[] render(String code, ShippingDrafts.Input input, PilotQuotes.Route route,
@@ -45,6 +43,24 @@ public final class PilotLabelRenderer {
     }
     byte[] render(String code, ShippingDrafts.Input input, PilotQuotes.Route route,
                   List<PilotShipments.Parcel> parcels, PickupSelection pickup, boolean cod) {
+        return renderLabel(code,input,route,parcels,pickup,cod ? LabelKind.COD : LabelKind.STANDARD);
+    }
+    // A verified Station booking has its own cash receipt. Never replay the Booking's UNPAID snapshot on it.
+    byte[] renderStation(String code, ShippingDrafts.Input input, PilotQuotes.Route route,
+                         List<PilotShipments.Parcel> parcels) {
+        return renderLabel(code,input,route,parcels,null,LabelKind.STATION);
+    }
+    private enum LabelKind {
+        STANDARD("UNPAID - CHƯA THU TIỀN / KHÔNG COD"),
+        COD("CƯỚC UNPAID - CÓ THU HỘ (COD)"),
+        STATION("GỬI TẠI QUẦY / KHÔNG COD");
+
+        final String freightNote;
+        LabelKind(String freightNote) { this.freightNote = freightNote; }
+    }
+    private byte[] renderLabel(String code, ShippingDrafts.Input input, PilotQuotes.Route route,
+                               List<PilotShipments.Parcel> parcels, PickupSelection pickup, LabelKind kind) {
+        boolean cod = kind == LabelKind.COD;
         if (cod && (pickup != null || route.dropOffCode()==null || route.dropOffCode().isBlank()))
             throw new IllegalArgumentException("COD_DROP_OFF_REQUIRED");
         // Only the immutable Booking selects the handover method. A later reschedule
@@ -83,8 +99,7 @@ public final class PilotLabelRenderer {
                     float y=CONTACT_TOP;
                     for(var row:pages.get(index)){text(stream,font,row.value(),row.heading()?8:CONTACT_SIZE,MARGIN,y);y-=LEADING;}
                     text(stream,font,"Khối lượng: "+parcel.facts().weightGrams()+" g",8,MARGIN,49);
-                    text(stream,font,cod ? "CƯỚC UNPAID - CÓ THU HỘ (COD)"
-                            : "UNPAID - CHƯA THU TIỀN / KHÔNG COD",8,MARGIN,31);
+                    text(stream,font,kind.freightNote,8,MARGIN,31);
                     text(stream,font,"Nhãn mô phỏng; không phải biên nhận Carrier hoặc hóa đơn.",6.5f,MARGIN,16);
                 }
               }

@@ -26,15 +26,53 @@ class PilotLabelTests {
         var q=new PilotQuotes.Quote(UUID.randomUUID(),owner,draft,1,"ARGO-ROAD-TARIFF-1",new PilotQuotes.Route("ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2","INTRA","SIM-DROP-A1"),List.of(new PilotQuotes.Parcel(500,100,100,100),new PilotQuotes.Parcel(500,100,100,100)),List.of(new PilotQuotes.Line(1,500,500,25000),new PilotQuotes.Line(2,500,500,25000)),50000,"SIMULATION_NOT_TAX_INVOICE",time,time.plusSeconds(900),id);
         return new PilotShipments.Shipment(id,owner,"AP-SIM-"+id.toString().replace("-",""),draft,1,"CONFIRMED","NOT_ACCEPTED",input,q,50000,time,List.of(new PilotShipments.Parcel(UUID.randomUUID(),1,facts),new PilotShipments.Parcel(UUID.randomUUID(),2,facts)));
     }
+    private static void assertParcelBarcodes(org.apache.pdfbox.pdmodel.PDDocument pdf,
+                                             List<PilotShipments.Parcel> parcels) throws Exception {
+        assertEquals(parcels.size(), pdf.getNumberOfPages());
+        var renderer = new PDFRenderer(pdf);
+        for (int page = 0; page < parcels.size(); page++) {
+            var image = renderer.renderImageWithDPI(page, 300);
+            var bitmap = new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(image)));
+            var symbol = new MultiFormatReader().decode(bitmap, Map.of(
+                    DecodeHintType.POSSIBLE_FORMATS, List.of(BarcodeFormat.CODE_128), DecodeHintType.TRY_HARDER, true));
+            assertEquals(BarcodeFormat.CODE_128, symbol.getBarcodeFormat());
+            assertEquals(parcels.get(page).id(), PilotLabelRenderer.parcelId(symbol.getText()));
+        }
+    }
+
+    @Test void stationLabelsIdentifyTheCounterWithoutClaimingPaymentOrPickup() throws Exception {
+        var s = shipment();
+        var renderer = new PilotLabelRenderer();
+        var route = s.quote().route();
+        try (var pdf = Loader.loadPDF(renderer.renderStation(s.code(),s.input(),route,s.parcels()))) {
+            assertParcelBarcodes(pdf, s.parcels());
+            for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
+                var reader = new PDFTextStripper();
+                reader.setStartPage(page);
+                reader.setEndPage(page);
+                var text = reader.getText(pdf);
+                assertTrue(text.contains("GỬI TẠI QUẦY / KHÔNG COD"));
+                assertTrue(text.contains("Drop-off: " + route.dropOffCode()));
+                for (var hidden : List.of("CÓ THU HỘ", "UNPAID", "ĐÃ THU", "CHƯA THU", "VND",
+                        "Lấy hàng tại địa chỉ người gửi")) assertFalse(text.contains(hidden));
+            }
+        }
+        var withoutStation = new PilotQuotes.Route(route.datasetVersion(),route.originCode(),
+                route.destinationCode(),route.classification(),null);
+        assertThrows(IllegalArgumentException.class,
+                () -> renderer.renderStation(s.code(),s.input(),withoutStation,s.parcels()));
+    }
+
     @Test void businessCodLabelIndicatesCollectionWithoutContactMoneyOrPaymentClaim() throws Exception {
         var s = shipment();
         var renderer = new PilotLabelRenderer();
         var bytes = renderer.render(s.code(), s.input(), s.quote().route(), s.parcels(), true);
         try (var pdf = Loader.loadPDF(bytes)) {
-            assertEquals(2, pdf.getNumberOfPages());
+            assertParcelBarcodes(pdf, s.parcels());
             var text = new PDFTextStripper().getText(pdf);
             assertEquals(2, text.split("CÓ THU HỘ", -1).length - 1);
             assertTrue(text.contains("CƯỚC UNPAID"));
+            assertFalse(text.contains("GỬI TẠI QUẦY"));
             for (var hidden : List.of("VND", "KHÔNG COD", "ĐÃ THU", s.input().recipient().name(),
                     s.input().sender().phone(), s.input().recipient().address().addressLine()))
                 assertFalse(text.contains(hidden));
@@ -43,6 +81,8 @@ class PilotLabelTests {
         try (var legacy = Loader.loadPDF(renderer.render(s))) {
             var text = new PDFTextStripper().getText(legacy);
             assertTrue(text.contains("KHÔNG COD"));
+            assertTrue(text.contains("UNPAID - CHƯA THU TIỀN"));
+            assertFalse(text.contains("GỬI TẠI QUẦY"));
             assertFalse(text.contains("CÓ THU HỘ"));
         }
     }
@@ -64,8 +104,10 @@ class PilotLabelTests {
         for (var bytes : List.of(renderer.render(booked), renderer.render(s.code(),s.input(),route,s.parcels(),pickup))) {
             try (var pdf = Loader.loadPDF(bytes)) {
                 var text = new PDFTextStripper().getText(pdf);
-                assertEquals(2, pdf.getNumberOfPages());
+                assertParcelBarcodes(pdf, s.parcels());
                 assertEquals(2, text.split("Lấy hàng tại địa chỉ người gửi", -1).length - 1);
+                assertFalse(text.contains("GỬI TẠI QUẦY"));
+                assertFalse(text.contains("CÓ THU HỘ"));
                 for (String hidden : List.of("Drop-off", "null", pickup.slotId().toString(),
                         pickup.stationId().toString(), pickup.startsAt(), pickup.policyVersion()))
                     assertFalse(text.contains(hidden));
@@ -73,6 +115,7 @@ class PilotLabelTests {
             }
         }
         assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),route,s.parcels()));
+        assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),route,s.parcels(),pickup,true));
         assertThrows(IllegalArgumentException.class, () -> renderer.render(s.code(),s.input(),q.route(),s.parcels(),pickup));
     }
 
