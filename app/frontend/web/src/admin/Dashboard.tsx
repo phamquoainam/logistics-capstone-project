@@ -87,7 +87,16 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   const moduleAllowed = !!context && canOpenModule(activeModule?.id ?? '', context.permissions, domainCapabilities);
   useEffect(() => {
     let active = true;setDomainCapabilities([]);setNotificationScope('');setSourceMode(null);
-    if (context) void adminSession.read('governance-context', new URLSearchParams(), value => parseGovernanceContext(value, subject.id)).then(value => { if (active) { setDomainCapabilities([...new Set(value.assignments.flatMap(assignment => assignment.permissions))]);setNotificationScope(value.assignments.some(a => a.scopeType === 'POLICY' && ['task.read', 'application.read', 'application.review'].every(p => a.permissions.includes(p))) ? value.authorityVersion : '');setSourceMode('v2'); } }).catch(() => { if (active) { setDomainCapabilities([]);setSourceMode('v1'); } });
+    if (context) void adminSession.read('governance-context', new URLSearchParams(), value => parseGovernanceContext(value, subject.id)).then(value => {
+      if (!active) return;
+      // A queue needs both reads on one policy. Never assemble them across assignments.
+      const work = value.assignments.filter(a => a.scopeType === 'POLICY' && a.permissions.includes('task.read') && a.permissions.includes('application.read'));
+      const capabilities = new Set(value.assignments.flatMap(a => a.permissions));
+      if (!work.length) capabilities.delete('task.read');
+      setDomainCapabilities([...capabilities]);
+      setNotificationScope(work.some(a => a.permissions.includes('application.review')) ? value.authorityVersion : '');
+      setSourceMode('v2');
+    }).catch(() => { if (active) { setDomainCapabilities([]);setSourceMode('v1'); } });
     return () => { active = false; };
   }, [context, subject.id]);
   const tab = activeModule?.id === 'ADM-11' ? 'finance' : activeModule?.id === 'ADM-14' ? 'platform' : activeModule?.id === 'ADM-08' ? 'overview' : params.get('tab') ?? 'overview';

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { BrowserContext } from '@playwright/test';
+import type { Assignment } from '../src/admin/governance';
 import type { Dashboard, MetricKey, Query } from '../src/admin/data';
 import { daysBefore, todayVietnam } from '../src/admin/data';
 import { adminContext, adminPermissions, adminReport, adminRows, adminUser, adminOversight } from './support/admin-data';
@@ -686,6 +687,39 @@ test('audit rejects a mixed page outside the requested Vietnam day and recovers 
   await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
   await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION' })).toHaveCount(2);
   await expect(page.getByRole('link', { name: 'Mở bản ghi nguồn' })).toBeVisible();
+});
+
+test('work queue requires both reads on one policy assignment', async ({ page, context }) => {
+  await governanceFixture(context);
+  const first = '30000000-0000-4000-8000-000000000001', second = '30000000-0000-4000-8000-000000000002';
+  const expiresAt = new Date(Date.now() + 3600000).toISOString();
+  const assignment = (id: string, permissions: string[]): Assignment => ({
+    id, scopeType: 'POLICY', policyId: id, organizationId: null, permissions, version: 1, expiresAt,
+  });
+  const calls: string[] = [];
+  await context.route(origin + '/api/v1/admin/work-items**', route => {
+    calls.push(route.request().url());
+    return route.fulfill({ json: { items: [], page: 0, size: 20, hasNext: false } });
+  });
+  let assignments: Assignment[] = [assignment(first, ['task.read']), assignment(second, ['application.read'])];
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({
+    json: { accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments },
+  }));
+  for (const tab of ['queue', 'approvals']) {
+    await page.goto(origin + '/admin/account?tab=' + tab);
+    await page.waitForLoadState('networkidle');
+    expect(calls).toHaveLength(0);
+    await expect(page.getByText('Chưa có quyền công việc', { exact: true })).toBeVisible();
+  }
+  assignments = [{ ...assignment(first, ['task.read', 'application.read']), scopeType: 'ORGANIZATION', policyId: null, organizationId: second }];
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect(calls).toHaveLength(0);
+  await expect(page.getByText('Chưa có quyền công việc', { exact: true })).toBeVisible();
+  assignments = [assignment(first, ['task.read', 'application.read'])];
+  await page.reload();
+  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  await expect(page.getByText('Chưa có quyền công việc', { exact: true })).toHaveCount(0);
 });
 
 test('assigned work reaches exact application audit and back to its current source without widening the target', async ({ page, context }) => {
