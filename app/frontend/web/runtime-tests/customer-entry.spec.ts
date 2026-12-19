@@ -1,3 +1,5 @@
+import { writeImportXlsx } from '../src/customer/business-import-excel';
+import { blankImportRow } from '../src/customer/business-import-grid';
 import { openStationTracking } from './support/station-only-tracking';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { observeFacilityTiming } from './support/customer-facility-timing';
@@ -79,7 +81,7 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ browser }) => { context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }); page = await context.newPage(); });
 test.afterAll(async () => { capturedAccess = ''; await secondary?.close(); await context?.close(); });
 
-async function openPersonalNavigation(path: '/personal/overview' | '/personal/shipments' | '/personal/addresses' | '/personal/reports') {
+async function openPersonalNavigation(path: '/personal/overview' | '/personal/shipments' | '/personal/addresses' | '/personal/reports' | '/personal/billing') {
   const navigation = page.getByRole('navigation', { name: 'Điều hướng Personal' });
   const link = navigation.locator('a[href="' + path + '"]');
   if (!await link.isVisible()) await navigation.getByRole('button', { name: 'Quản lý', exact: true }).click();
@@ -727,6 +729,10 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
     stage('FACILITY_GRANT');
     await invitationPanel.getByText('Quyền được mời (1)', { exact: true }).click();
     await invitationPanel.getByRole('checkbox', { name: 'Xem địa điểm Merchant · Kho đã chọn', exact: true }).check();
+    for (const label of ['Xem bản nháp và vận đơn', 'Tạo và sửa bản nháp', 'Nhập danh sách vận đơn',
+      'Yêu cầu báo giá Merchant', 'Xác nhận Booking', 'Xem và tải nhãn']) {
+      await invitationPanel.getByRole('checkbox', { name: label + ' · Kho đã chọn', exact: true }).check();
+    }
     stage('FACILITY_INVITATION');
     await invitationPanel.getByLabel('Email người nhận',{exact:true}).fill(email);await invitationPanel.getByLabel('Lý do quản trị',{exact:true}).fill('Synthetic end-to-end invitation');
     await invitationPanel.getByRole('button',{name:'Gửi lời mời',exact:true}).click();await expect(invitationPanel.getByRole('status').filter({hasText:'Đã lưu lời mời'})).toBeVisible();
@@ -745,6 +751,63 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
       const warehouse = invitePage.getByRole('row').filter({ hasText: 'BROWSER-WH-1' });
       await expect(warehouse).toContainText('Synthetic Browser Warehouse');
       await expect(invitePage.getByRole('button', { name: 'Thêm địa điểm', exact: true })).toHaveCount(0);
+      stage('FACILITY_OPERATOR_EXCEL');
+      await warehouse.getByRole('link', { name: 'Nhập CSV/Excel', exact: true }).click();
+      await expect(invitePage.locator('.ig-facility-scope')).toContainText('Synthetic Browser Warehouse');
+      const row = blankImportRow();
+      Object.assign(row.cells, {
+        sourceChannel: 'OPERATOR', sourceOrderReference: 'WH-XLSX-1', reference: 'WH-OPERATOR',
+        senderName: '=Synthetic invalid formula', senderPhone: '0901234567', senderAddressLine: 'Synthetic sender street',
+        senderLocality: 'Synthetic locality', senderAdministrativeArea: 'Synthetic area',
+        recipientName: 'Synthetic recipient', recipientPhone: '0901234567', recipientAddressLine: 'Synthetic recipient street',
+        recipientLocality: 'Synthetic locality', recipientAdministrativeArea: 'Synthetic destination',
+        description: 'Synthetic warehouse parcel', quantity: '1', weightGrams: '500',
+        lengthCm: '10', widthCm: '10', heightCm: '10', declaredValueVnd: '0',
+      });
+      await invitePage.getByLabel('Chọn file CSV hoặc Excel', { exact: true }).setInputFiles({
+        name: 'operator.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        buffer: Buffer.from(writeImportXlsx([row])),
+      });
+      await expect(invitePage.getByLabel('Mã đơn nguồn — dòng 1', { exact: true })).toHaveValue('WH-XLSX-1');
+      stage('FACILITY_OPERATOR_PREVIEW');
+      await invitePage.getByRole('button', { name: 'Kiểm tra dữ liệu', exact: true }).click();
+      const totals = invitePage.locator('.bp-import-totals dd');
+      await expect(totals).toHaveText(['1', '0', '1', '0', '0']);
+      await expect(invitePage.getByRole('button', { name: 'Lưu 0 dòng thành nháp', exact: true })).toBeDisabled();
+      stage('FACILITY_OPERATOR_CORRECT');
+      const sender = invitePage.getByLabel('Tên người gửi — dòng 1', { exact: true });
+      await sender.fill('Synthetic sender');
+      await sender.press('Tab');
+      await invitePage.getByRole('button', { name: 'Kiểm tra dữ liệu', exact: true }).click();
+      await expect(totals).toHaveText(['1', '1', '0', '0', '0']);
+      await invitePage.getByRole('button', { name: 'Chọn tất cả dòng hợp lệ', exact: true }).click();
+      invitePage.once('dialog', dialog => dialog.accept());
+      await invitePage.getByRole('button', { name: 'Lưu 1 dòng thành nháp', exact: true }).click();
+      await expect(totals).toHaveText(['1', '0', '0', '1', '0']);
+      await invitePage.reload();
+      await expect(totals).toHaveText(['1', '0', '0', '1', '0']);
+      await expect(invitePage.locator('.ig-facility-scope')).toContainText('không thể đổi kho / địa điểm');
+      stage('FACILITY_OPERATOR_DRAFT');
+      await invitePage.getByRole('link', { name: 'Mở nháp', exact: true }).click();
+      await expect(invitePage.locator('#draft-reference')).toHaveValue('WH-OPERATOR');
+      await invitePage.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click();
+      await expect(invitePage.getByLabel('Kiện hàng đã lưu')).toContainText('Synthetic warehouse parcel');
+      stage('FACILITY_OPERATOR_QUOTE');
+      await invitePage.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai hàng thông thường/ }).check();
+      await invitePage.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
+      await expect(invitePage.locator('.pb-total')).toContainText('25.000');
+      stage('FACILITY_OPERATOR_BOOK');
+      await invitePage.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click();
+      const detail = invitePage.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true });
+      await expect(detail).toBeVisible();
+      const shipmentCode = await invitePage.locator('.pb-code').innerText();
+      await invitePage.reload();
+      await expect(detail).toBeVisible();
+      await expect(invitePage.locator('.pb-code')).toHaveText(shipmentCode);
+      stage('FACILITY_OPERATOR_LABEL');
+      const download = invitePage.waitForEvent('download');
+      await invitePage.getByRole('button', { name: 'Tải nhãn tất cả kiện', exact: true }).click();
+      await (await download).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/bulk-row-operator.pdf');
     }finally{await invitePage.close();}
     await target.getByRole('button',{name:'Kiểm tra lại quyền',exact:true}).click();
     const directory=target.getByRole('region',{name:'Danh sách thành viên',exact:true});await expect(directory.locator('tbody tr')).toHaveCount(2);
@@ -820,7 +883,8 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible(); expect(bookingWrites).toBe(1); await page.unroute('**/api/v1/customer/shipment-drafts/*/bookings');
   const bookedPath = new URL(page.url()).pathname;
   await page.reload(); await expect(page.locator('.pb-shipment-heading')).toContainText('AP-SIM-'); await expect(page.locator('.pb-shipment-heading')).toContainText('UNPAID'); await page.getByRole('tab', { name: 'Kiện hàng', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('Ordinary test parcel two'); await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('53.000 VND'); await expect(page.getByRole('tabpanel')).toContainText('UNPAID'); await expect(page.getByRole('button', { name: 'Thanh toán', exact: true })).toHaveCount(0);
-  await page.goto('/personal/overview');
+  // Use the real menu between views. Keep the explicit persistence reloads within the existing refresh budget.
+  await openPersonalNavigation('/personal/overview');
   await expect(page.locator('[data-metric=BOOKED_SHIPMENTS] .an-kpi-value')).toContainText('1');
   await expect(page.locator('.an-kpi')).toHaveCount(4);
   await expect(page.locator('[data-metric=UNPAID_OBLIGATIONS] .an-kpi-value')).toContainText('53.000');
@@ -835,7 +899,7 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await page.getByRole('link', { name: 'Quay lại danh sách', exact: true }).click();
   await expect(page).toHaveURL(/\/personal\/overview\/shipments\?/);
   await expect(page.locator('.an-source tbody tr')).toHaveCount(1);
-  await page.goto('/personal/shipments'); await page.getByLabel('Mã vận đơn / tham chiếu / liên hệ').fill('Pilot booking browser'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click(); await page.locator('#pilot-status').selectOption('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click(); await expect(page.locator('.pm-table')).toContainText('AP-SIM-'); await expect(page.locator('.pm-table')).toContainText('UNPAID');
+  await openPersonalNavigation('/personal/shipments'); await page.getByLabel('Mã vận đơn / tham chiếu / liên hệ').fill('Pilot booking browser'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click(); await page.locator('#pilot-status').selectOption('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click(); await expect(page.locator('.pm-table')).toContainText('AP-SIM-'); await expect(page.locator('.pm-table')).toContainText('UNPAID');
   await expect(page.getByRole('button', { name: /Tổng vận đơn/ })).toContainText('1');
   const managementDay = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
   await page.getByLabel('Người nhận', { exact: true }).fill('Synthetic pilot recipient');
@@ -873,7 +937,7 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   const reportText = readFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/shipping-report.csv', 'utf8');
   expect(reportText).toContain('LOCAL/TEST SIMULATION'); expect(reportText).toContain('53000'); expect(reportText).not.toContain('example.invalid');
   await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/shipping-reports-real.png', fullPage: true, animations: 'disabled' });
-  await page.goto('/personal/billing'); await expect(page.locator('.an-kpi')).toHaveCount(3); await expect(page.locator('[data-metric=UNPAID_OBLIGATIONS]')).toContainText('53.000'); await expect(page.getByRole('button', { name: /Rút tiền|Thanh toán/ })).toHaveCount(0);
+  await openPersonalNavigation('/personal/billing'); await expect(page.locator('.an-kpi')).toHaveCount(3); await expect(page.locator('[data-metric=UNPAID_OBLIGATIONS]')).toContainText('53.000'); await expect(page.getByRole('button', { name: /Rút tiền|Thanh toán/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Chi tiết cước', exact: true }).click();
   await expect(page.locator('.sf-snapshot tbody tr')).toHaveCount(2); await expect(page.locator('.sf-snapshot tbody')).toContainText('501 g'); await expect(page.locator('.sf-snapshot tbody')).toContainText('1.000 g');
   await expect(page.locator('.sf-snapshot')).toContainText('53.000');
