@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "web",
+    "name": "ArgoPost Courier",
     "slug": "web",
     "scheme": "elogistics-shipper-dev",
     "version": "1.0.0",

@@ -2,6 +2,7 @@ import { render, waitFor } from '@testing-library/react-native';
 import React from 'react';
 
 import App from '../App';
+import { expo } from '../app.json';
 import type { CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import type { CourierRefreshTokenStore } from '../src/platform/secure-storage/courierTokenStorage';
 
@@ -63,7 +64,7 @@ test('courier app renders Login screen after mount and remount when unauthentica
     <App api={createNoopApi()} tokenStore={createEmptyStore()} />,
   );
   await waitFor(() => {
-    expect(first.getByText('ArgoPost Courier')).toBeOnTheScreen();
+    expect(first.getByText(expo.name)).toBeOnTheScreen();
     expect(first.getByTestId('courier-primary-submit')).toBeOnTheScreen();
   });
   expect(first.queryByText(/uncaught|fatal|exception/i)).toBeNull();
