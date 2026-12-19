@@ -342,6 +342,16 @@ Không nhận kết quả hoặc số tiền từ HTTP. Tách ba giao dịch đ�
    Chỉ khi khớp mới ghi kết quả revision 4. Mất phản hồi thì tra cứu.
    Thiếu kết quả thì giữ chờ, không thực hiện lại bước 2.
 
+Trong bản ghép TEST cô lập, nhập rõ
+[SettlementTestConfiguration](../../../app/backend/src/test/java/com/elogistic/backend/finance/internal/infrastructure/SettlementTestConfiguration.java)
+với một DataSource, đúng một nguồn cước `JdbcSettlementApproval.Charges` và
+chế độ mô phỏng do bộ chạy chọn. Khi xem trước và lập, tham số giữ chỗ
+`reservedBy` là null. Khi duyệt và chi, chỉ loại trừ việc giữ chỗ của
+chính quyết toán đang kiểm tra. Thiếu chứng minh lịch sử đầy đủ thì chặn.
+Bộ ghép dùng chung nguồn V98.5 cho tra cứu lệnh, lịch sử và sao kê.
+Không đăng ký HTTP, cấp quyền hay tự gọi `post`. Vẫn cần phiên Finance
+độc lập và quyền Merchant do Identity kiểm tra trong từng giao dịch.
+
 Các ca H2 kiểm logic khôi phục, rollback, từ chối và chống chi trùng.
 Kiểm tra migration/ACL trên PG18 cần bản ghép FIN-03/04 và các nguồn tương ứng.
 Còn kiểm trên kỳ có giao dịch thật trong TEST với các phiên Finance độc lập,

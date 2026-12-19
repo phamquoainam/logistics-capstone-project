@@ -357,6 +357,12 @@ public class SettlementPeriodTests {
     public static String xactStatus(long id) { return id==1 ? "committed" : "in progress"; }
     private JdbcSimulatedPayoutReceipts simulator(JdbcSimulatedPayoutReceipts.Mode mode,
                                                   java.util.function.BooleanSupplier enabled) {
+        simulatedReceiptTable();
+        return new JdbcSimulatedPayoutReceipts(source,"TEST",zone,enabled,mode,
+                (resource,snapshot,batch)->ledger.deductions());
+    }
+
+    private void simulatedReceiptTable() {
         db.execute("create domain xid8 as bigint");
         db.execute("create alias pg_catalog.pg_xact_status for \""+getClass().getName()+".xactStatus\"");
         db.execute("""
@@ -365,8 +371,86 @@ public class SettlementPeriodTests {
                   original_key uuid,actor_id uuid,assignment_id uuid,assignment_version bigint,
                   amount_vnd bigint,outcome varchar,audit_id uuid unique,xmin bigint default 1)
                 """);
-        return new JdbcSimulatedPayoutReceipts(source,"TEST",zone,enabled,mode,
-                (resource,snapshot,batch)->ledger.deductions());
+    }
+
+    private org.springframework.mock.env.MockEnvironment testPolicy() {
+        var env = new org.springframework.mock.env.MockEnvironment()
+                .withProperty("customer.rollout", "SANDBOX")
+                .withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("identity.finance-charges.environment", "TEST")
+                .withProperty("identity.finance-charges.enabled", "true")
+                .withProperty("finance.settlement.payout.enabled", "true");
+        env.setActiveProfiles("customer", "identity", "postgres");
+        return env;
+    }
+
+    @Test void isolatedHostRequiresUniqueFreightCoverageAndExplicitTestActivation() {
+        var env = testPolicy();
+        JdbcSettlementApproval.Charges provider = (resource, snapshot, reservation) -> fail();
+        assertThrows(IllegalStateException.class, () -> new SettlementTestConfiguration(env, List.of()));
+        assertThrows(IllegalStateException.class, () -> new SettlementTestConfiguration(env, List.of(provider, provider)));
+        env.withProperty("finance.settlement.payout.enabled", "false");
+        assertThrows(IllegalStateException.class, () -> new SettlementTestConfiguration(env, List.of(provider)));
+        env.withProperty("finance.settlement.payout.enabled", "true");
+        env.addActiveProfile("prod");
+        assertThrows(IllegalStateException.class, () -> new SettlementTestConfiguration(env, List.of(provider)));
+    }
+
+    @Test void isolatedHostUsesStoredDigestOneFreightDeductionAndOneCommittedPayoutAcrossSessions() {
+        settlementTables();
+        simulatedReceiptTable();
+        var fee = new Deduction(org, freight.obligation(), randomUUID(), 1, 15, 53000, 52985, 0,
+                Control.CLEAR, Allocation.UNALLOCATED);
+        freightApproval(fee);
+        var env = testPolicy();
+        try (var host = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            host.setEnvironment(env);
+            host.registerBean(javax.sql.DataSource.class, () -> source);
+            host.registerBean(JdbcSettlementApproval.Charges.class, () -> (resource, snapshot, reservation) -> {
+                assertSame(TransactionSynchronizationManager.getResource(source), resource);
+                assertEquals(period, snapshot.id());
+                return new Deductions(org, period, List.of(fee));
+            });
+            host.registerBean(JdbcSimulatedPayoutReceipts.Mode.class, () -> JdbcSimulatedPayoutReceipts.Mode.CREDIT);
+            host.register(SettlementTestConfiguration.class);
+            host.refresh();
+            var periods = host.getBean(JdbcSettlementPeriod.class);
+            var histories = host.getBean(JdbcSettlementHistory.class);
+            var approvals = host.getBean(JdbcSettlementApproval.class);
+            var gateway = host.getBean(JdbcSettlementPayout.class);
+            var posting = host.getBean(JdbcSimulatedPayoutReceipts.class);
+            var merchant = host.getBean(JdbcMerchantStatementReads.class);
+            var preview = tx.execute(s -> periods.summarize(proof, org, date));
+            var prepare = new Original(new Operation(org, Action.PREPARE, randomUUID()),
+                    period, date, null, 0, preview.sourceDigest());
+            var prepared = tx.execute(s -> periods.prepareReviewed(new Proof(prepare.command()), prepare));
+            var read = new Operation(org, Action.READ, null);
+            var stored = tx.execute(s -> histories.onDate(new Proof(approver, read), org, date)).orElseThrow();
+            assertEquals(preview.sourceDigest(), stored.sourceDigest());
+            var approve = new Original(new Operation(org, Action.APPROVE, randomUUID()),
+                    prepared.reference(), null, prepared.settlement(), 1, stored.sourceDigest());
+            var approved = tx.execute(s -> approvals.approvePrepared(new Proof(approver, approve.command()), approve));
+            var ready = tx.execute(s -> histories.onDate(new Proof(executor, read), org, date)).orElseThrow();
+            var request = new JdbcSettlementPayout.Request(org, ready.settlement(), approved.reference(),
+                    2, ready.sourceDigest(), randomUUID());
+            var signer = new ExecutorProof(executor, request);
+            var original = new Original(signer.issued.operation(), approved.reference(), null,
+                    ready.settlement(), 2, ready.sourceDigest());
+            var intent = tx.execute(s -> gateway.requestApproved(signer, original));
+            assertEquals(135, intent.netVnd());
+            assertEquals(JdbcSettlementPayout.Status.AWAITING_RESULT,
+                    tx.execute(s -> gateway.recover(signer, request)).status());
+            assertEquals(0, db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt", Integer.class));
+            var result = tx.execute(s -> posting.post(signer, original, intent.reference()));
+            var paid = tx.execute(s -> gateway.recover(signer, request));
+            assertEquals(result.receipt(), paid.resultReceipt());
+            assertEquals(paid, tx.execute(s -> gateway.recover(signer, request)));
+            var statement = tx.execute(s -> merchant.onDate(() -> org, date)).orElseThrow();
+            assertEquals(Payment.PAID, statement.payment());
+            assertEquals(135, statement.netVnd());
+            assertEquals(1, db.queryForObject("select count(*) from finance.cod_settlement_deduction", Integer.class));
+            assertEquals(1, db.queryForObject("select count(*) from finance.cod_simulated_payout_receipt", Integer.class));
+        }
     }
 
     private void verifyPostingViews(JdbcSimulatedPayoutReceipts posting,Original input,UUID attempt,

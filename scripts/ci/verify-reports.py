@@ -935,6 +935,8 @@ REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
     'simulatedPostingRequiresTheOriginalIntentAndRecoversOnceAfterResponseLoss',
+    'isolatedHostRequiresUniqueFreightCoverageAndExplicitTestActivation',
+    'isolatedHostUsesStoredDigestOneFreightDeductionAndOneCommittedPayoutAcrossSessions',
     'disabledOrRevokedPostingRollsBackAndDeclineCannotBecomePaid',
     'settlementReceiptRequiresOriginalActorDigestAndCurrentReadAfterResponseLoss',
     'settlementReceiptKeepsOriginalIntentPendingUntilIndependentResultIsVerified',
