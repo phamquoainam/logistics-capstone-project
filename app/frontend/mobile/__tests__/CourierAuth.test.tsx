@@ -100,6 +100,60 @@ function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): Courier
 }
 
 describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
+  test.each(['login', 'activate', 'requestRecovery', 'confirmRecovery'] as const)(
+    'two quick presses send only one %s request while the first is pending', async action => {
+      const api = createMockApi();
+      let finish!: () => void;
+      const gate = new Promise<void>(resolve => { finish = resolve; });
+      if (action === 'login') jest.mocked(api.login).mockImplementation(async () => { await gate; return VALID_SESSION; });
+      else jest.mocked(api[action]).mockImplementation(() => gate);
+
+      const { store } = createMemoryTokenStore();
+      const screen = await render(<App api={api} tokenStore={store} />);
+      const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+      await fireEvent.changeText(await screen.findByTestId('courier-email-input'), 'courier@example.invalid');
+      if (action === 'activate') await press('courier-open-activate');
+      if (action === 'requestRecovery' || action === 'confirmRecovery') await press('courier-open-recovery');
+      if (action === 'confirmRecovery') await press('courier-primary-submit');
+      if (action === 'activate' || action === 'confirmRecovery')
+        await fireEvent.changeText(screen.getByTestId('courier-proof-input'), 'synthetic-code');
+      if (action !== 'requestRecovery')
+        await fireEvent.changeText(screen.getByTestId('courier-password-input'), 'synthetic-password');
+
+      const button = screen.getByTestId('courier-primary-submit');
+      try {
+        await act(async () => {
+          await fireEvent.press(button);
+          await fireEvent.press(button);
+        });
+        expect(api[action]).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('courier-primary-submit')).toBeDisabled();
+      } finally {
+        await act(async () => { finish(); });
+      }
+      if (action === 'login') expect(await screen.findByTestId('tab-home')).toBeOnTheScreen();
+      else expect(screen.getByTestId('courier-primary-submit')).toBeEnabled();
+    },
+  );
+
+  test('after a login outage only a new explicit press can start a new session', async () => {
+    const api = createMockApi();
+    jest.mocked(api.login).mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' }));
+    const { store, peek } = createMemoryTokenStore();
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.changeText(await screen.findByTestId('courier-email-input'), 'courier@example.invalid');
+    await fireEvent.changeText(screen.getByTestId('courier-password-input'), 'synthetic-password');
+    await fireEvent.press(screen.getByTestId('courier-primary-submit'));
+    expect(await screen.findByText(/tạm thời gián đoạn/i)).toBeOnTheScreen();
+    expect(screen.getByTestId('courier-password-input').props.value).toBe('');
+    expect(peek()).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('courier-password-input'), 'synthetic-retry');
+    expect(api.login).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByTestId('courier-primary-submit'));
+    expect(await screen.findByTestId('tab-home')).toBeOnTheScreen();
+    expect(api.login).toHaveBeenCalledTimes(2);
+  });
+
   test.each([
     [500, 'UNRECOGNIZED_TEST_DETAIL', undefined, /hệ thống tạm thời gián đoạn/i],
     [404, 'HTTP_404', undefined, /không thể xử lý yêu cầu/i],
