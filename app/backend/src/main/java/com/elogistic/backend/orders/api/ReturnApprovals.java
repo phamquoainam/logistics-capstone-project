@@ -5,6 +5,7 @@ import com.elogistic.backend.orders.api.ReturnRoutingReads.Handback;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -47,6 +48,16 @@ public interface ReturnApprovals {
         Receipt withCurrent(Function<List<Handback>,Receipt> writer);
     }
     Receipt approve(Access access, Command command, Evidence evidence);
+    /** Read-only issuer admission for the original decider. Lock the current OPS session,
+     * ORDER_RETURN_DECIDE and exact case duty through commit even after the request closed.
+     * Never relax the open-request guard of the writer to issue this proof. */
+    interface ReceiptAccess {
+        Duty requireReceiptDuty(Object resource, Command original);
+    }
+    /** Empty is unresolved. Never authorizes approval, routing or physical movement. */
+    interface Receipts {
+        Optional<Receipt> receipt(ReceiptAccess access, Command command);
+    }
     private static void id(UUID id) {
         if (id==null || id.equals(new UUID(0,0))) throw invalid();
     }

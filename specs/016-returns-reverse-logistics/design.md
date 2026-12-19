@@ -104,6 +104,27 @@ Không cấu hình bean hoặc API mặc định. Thiếu T14_CURRENT thì khôn
    với quyền hiện hành trả biên nhận gốc. Đổi nội dung cùng khóa bị chặn.
    Quyết định không tạo movement, RETURNED, hoàn cước hoặc quyền lập chuyến.
 
+**Tra quyết định sau commit trong TEST**. Driver 1279 dùng
+`ReturnApprovals.Receipts.receipt(ReceiptAccess, Command)` của cùng
+`JdbcReturnApprovals`. Gửi yêu cầu phiên bản 1 và khóa gốc của lệnh duyệt
+trong một giao dịch READ COMMITTED mới. Giữ giao dịch cho phép khóa như
+khi duyệt. Nhánh tra cứu không ghi dữ liệu và không nhận callback ghi.
+
+Issuer độc lập chỉ cấp `ReceiptAccess.requireReceiptDuty(resource, original)`
+cho chính người duyệt với phiên OPS hiện hành, `ORDER_RETURN_DECIDE` và
+nhiệm vụ đúng hồ sơ, giữ kiểm tra riêng đến commit. Phải kiểm được quyền
+đọc khi yêu cầu đã đóng. Không sửa điều kiện v1 còn mở của `T14_CURRENT`,
+không dùng quyền tra cứu cho thao tác duyệt hoặc lập chuyến. Thiếu issuer
+hoặc quyền hết hiệu lực thì dừng.
+
+Tra dưới khóa của người duyệt, khóa lệnh và hồ sơ. Đối chiếu nội dung
+lệnh, hồ sơ, loại RETURN và quyết định APPROVED đã commit ở phiên bản 2.
+Kết quả chỉ gồm `authorization`, `receiptId` và `decidedAt` gốc.
+Khác nội dung cùng khóa trả `RETURN_KEY_CONFLICT`. Không tìm thấy thì
+giữ kết quả chưa xác định. Không gọi lại lệnh duyệt hay tạo chuyến
+dựa trên kết quả rỗng. Planner vẫn cần phân công riêng và kiểm nguồn
+hiện hành trước khi dùng quyết định.
+
 <a id="t14-v38"></a>
 ### T14-ELIGIBILITY-1339 · Quyền yêu cầu gốc và tranh chấp Business
 

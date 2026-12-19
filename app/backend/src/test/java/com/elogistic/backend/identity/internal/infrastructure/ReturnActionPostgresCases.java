@@ -328,11 +328,36 @@ final class ReturnActionPostgresCases {
             }
         };
         var command=new ReturnApprovals.Command(action,UUID.randomUUID());
+        ReturnApprovals.Receipts receipts=writer;
+        ReturnApprovals.ReceiptAccess read=(resource,originalCommand)->{
+            assertSame(TransactionSynchronizationManager.getResource(data),resource);
+            assertEquals(command,originalCommand);
+            return duty;
+        };
+        assertThrows(IllegalStateException.class,()->receipts.receipt(read,command));
+        ReturnApprovals.ReceiptAccess denied=(r,c)->{ throw new SecurityException(); };
+        assertThrows(SecurityException.class,()->tx.execute(s->receipts.receipt(denied,command)));
+        var checks=new java.util.concurrent.atomic.AtomicInteger();
+        assertThrows(SecurityException.class,()->tx.execute(s->receipts.receipt((r,c)->{
+            if (checks.incrementAndGet()==4) throw new SecurityException();
+            return read.requireReceiptDuty(r,c);
+        },command)));
+        assertTrue(tx.execute(s->receipts.receipt(read,command)).isEmpty());
+        try {
+            assertThrows(IllegalStateException.class,()->tx.executeWithoutResult(s->{
+                assertTrue(receipts.receipt(read,command).isEmpty());
+                enabled.set(false);
+            }));
+            assertFalse(enabled.get());
+        } finally {
+            enabled.set(true);
+        }
         var invalid=original.items().stream().map(i->new ReturnRoutingReads.Handback(
                 i.release().binding(),original.request(),UUID.randomUUID())).toList();
         var rejected=assertThrows(org.springframework.dao.DataAccessException.class,()->tx.executeWithoutResult(s->
                 writer.approve(claimed,command,apply->apply.apply(invalid))));
         assertEquals("42501",assertInstanceOf(SQLException.class,rejected.getMostSpecificCause()).getSQLState());
+        assertTrue(tx.execute(s->receipts.receipt(read,command)).isEmpty());
         var runtime=new org.springframework.jdbc.core.JdbcTemplate(data);
         assertEquals(1,runtime.queryForObject(
                 "SELECT count(*) FROM orders.shipment_action_revision WHERE action_id=?",Integer.class,action.id()));

@@ -8,8 +8,10 @@ import java.security.MessageDigest;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.ConnectionHolder;
@@ -17,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Isolated TEST composition. Replays only the frozen decision, never a fresh movement. */
-public final class JdbcReturnApprovals implements ReturnApprovals {
+public final class JdbcReturnApprovals implements ReturnApprovals, ReturnApprovals.Receipts {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final BooleanSupplier enabled;
@@ -31,6 +33,18 @@ public final class JdbcReturnApprovals implements ReturnApprovals {
     }
 
     @Override public Receipt approve(Access access, Command command, Evidence evidence) {
+        return execute(holder->access.requireDuty(holder,command.request()),command,
+                Optional.of(new Approval(access,Objects.requireNonNull(evidence)))).orElseThrow();
+    }
+
+    @Override public Optional<Receipt> receipt(ReceiptAccess access, Command command) {
+        return execute(holder->access.requireReceiptDuty(holder,command),command,Optional.empty());
+    }
+
+    private record Approval(Access access, Evidence evidence) {}
+
+    private Optional<Receipt> execute(Function<ConnectionHolder,Duty> admission, Command command,
+                                      Optional<Approval> approval) {
         if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
             throw unavailable();
         try {
@@ -38,10 +52,10 @@ public final class JdbcReturnApprovals implements ReturnApprovals {
             var thread=Thread.currentThread();
             var request=command.request();
             verify(thread,holder,connection);
-            var duty=Objects.requireNonNull(access.requireDuty(holder,request));
+            var duty=Objects.requireNonNull(admission.apply(holder));
             Runnable current=()->{
                 verify(thread,holder,connection);
-                if (!duty.equals(access.requireDuty(holder,request))) throw unavailable();
+                if (!duty.equals(admission.apply(holder))) throw unavailable();
                 verify(thread,holder,connection);
             };
             current.run();
@@ -55,12 +69,14 @@ public final class JdbcReturnApprovals implements ReturnApprovals {
                     (rs,n)->0,duty.actor()+"/"+command.originalKey());
             jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('orders.shipment_action/v1:'||?::text,0))",
                     (rs,n)->0,request.id());
+            current.run();
             var digest=digest(duty.actor(),request);
             var original=lookup(duty.actor(),command,digest);
-            if (original!=null) {
+            if (original!=null || approval.isEmpty()) {
                 current.run();
-                return original;
+                return Optional.ofNullable(original);
             }
+            var write=approval.orElseThrow();
             final class Write {
                 boolean open=true;
                 Receipt saved;
@@ -70,7 +86,7 @@ public final class JdbcReturnApprovals implements ReturnApprovals {
                     open=false;
                     var rows=List.copyOf(handbacks);
                     if (rows.isEmpty()) throw unavailable();
-                    access.requireEligible(holder,request,rows);
+                    write.access().requireEligible(holder,request,rows);
                     current.run();
                     saved=append(command,duty,digest,rows);
                     return saved;
@@ -78,10 +94,10 @@ public final class JdbcReturnApprovals implements ReturnApprovals {
             }
             var writer=new Write();
             try {
-                var receipt=evidence.withCurrent(writer::apply);
+                var receipt=write.evidence().withCurrent(writer::apply);
                 current.run();
                 if (writer.saved==null || !writer.saved.equals(receipt)) throw unavailable();
-                return receipt;
+                return Optional.of(receipt);
             } finally { writer.open=false; }
         } catch (RuntimeException | Error failure) {
             holder.setRollbackOnly();
@@ -91,10 +107,12 @@ public final class JdbcReturnApprovals implements ReturnApprovals {
 
     private Receipt lookup(UUID actor, Command command, byte[] digest) {
         return jdbc.query("""
-                SELECT action_id,revision,revision_id,recorded_at,content_digest,decision,kind
+                SELECT action_id,revision,revision_id,recorded_at,content_digest,decision,kind,
+                       xmin IS DISTINCT FROM pg_current_xact_id_if_assigned()::xid AS committed
                   FROM orders.shipment_action_revision WHERE actor_id=? AND original_key=?
                 """,rs->{
             if (!rs.next()) return null;
+            if (!rs.getBoolean("committed")) throw unavailable();
             if (!command.request().id().equals(rs.getObject(1,UUID.class)) || rs.getLong(2)!=2
                     || !MessageDigest.isEqual(digest,rs.getBytes(5))
                     || !"APPROVED".equals(rs.getString(6)) || !"RETURN".equals(rs.getString(7)))
