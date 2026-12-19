@@ -54,6 +54,46 @@ test('settlement rejects stale or private data, invalid totals, duplicated evide
   ]) expect(() => settlementHistory({ ...settlement, ...edit }, businessDate)).toThrow('RESPONSE_INVALID');
 });
 
+test('settlement preview uses current Finance access, a date only and exact signed VND totals', async () => {
+  const headers = { 'Cache-Control': 'no-store' };
+  const summary = { periodId: a, businessDate, shipmentCount: 2, deductionCount: 1,
+    grossVnd: '9007199254740993', deductionsVnd: '9007199254740994', netVnd: '-1', sourceDigest: 'd'.repeat(64) };
+  const { client, calls } = transport(() => Response.json(summary, { headers }));
+  await expect(client.settlementPreview(businessDate)).rejects.toMatchObject({ status: 401 });
+  await client.start();
+  expect(() => client.settlementPreview('2026-02-29')).toThrow('VALIDATION_FAILED');
+  expect(await client.settlementPreview(businessDate)).toEqual(summary);
+  const { path, init } = calls.at(-1)!;
+  expect(path).toBe('/api/v1/finance-operations/organizations/' + org + '/settlements/preview');
+  expect(init).toMatchObject({ method: 'POST', cache: 'no-store', redirect: 'error', mode: 'same-origin' });
+  expect(JSON.parse(String(init.body))).toEqual({ businessDate });
+  const sent = new Headers(init.headers);
+  expect(sent.has('Idempotency-Key')).toBe(false);
+  expect(sent.has('Authorization') && sent.has('X-CSRF-Token')).toBe(true);
+  for (const edit of [{ deductionsVnd: summary.grossVnd, netVnd: '0' },
+    { deductionCount: 0, deductionsVnd: '0', netVnd: summary.grossVnd }]) {
+    const row = { ...summary, ...edit };
+    const good = transport(() => Response.json(row, { headers })).client;
+    await good.start();
+    expect(await good.settlementPreview(businessDate)).toEqual(row);
+  }
+  for (const response of [Response.json(summary), new Response(null, { status: 204, headers }),
+    Response.json(summary, { status: 202, headers }),
+    ...[{ actorId: b }, { businessDate: '2026-12-16' }, { periodId: '' }, { sourceDigest: 'x'.repeat(64) },
+      { netVnd: '1' }, { netVnd: '-01' }, { grossVnd: 4 }, { shipmentCount: 0 }, { shipmentCount: 1.5 },
+      { deductionCount: 0 }, { deductionCount: -1 }, { grossVnd: '1', netVnd: '-9007199254740993' }]
+      .map(edit => Response.json({ ...summary, ...edit }, { headers }))]) {
+    const bad = transport(() => response).client;
+    await bad.start();
+    await expect(bad.settlementPreview(businessDate)).rejects.toThrow('RESPONSE_INVALID');
+  }
+  for (const status of [401,403]) {
+    const denied = transport(() => new Response('', { status })).client;
+    await denied.start();
+    await expect(denied.settlementPreview(businessDate)).rejects.toMatchObject({ status });
+  }
+});
+
 test('Finance history is an organization-bound POST with no command key. Only no-store 204 proves absence', async () => {
   const headers = { 'Cache-Control': 'no-store' };
   const ok = () => Response.json(settlement, { headers });

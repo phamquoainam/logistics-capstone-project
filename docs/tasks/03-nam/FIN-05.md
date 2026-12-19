@@ -275,7 +275,14 @@ chứng từ dưới khóa, không gọi lệnh ghi. HTTP 200 no-store trả `se
 có kết quả độc lập đã kiểm mới trả `SUCCEEDED` hoặc `FAILED` kèm mã kết quả.
 `PAYOUT_REQUESTED` hoặc 204 nghĩa là chưa xác định kết quả, không gửi lại lệnh.
 Sai đầu vào trả 400, sai quyền 403, khóa của người gọi khớp nhưng khác nội dung
-trả 409, nguồn không khả dụng trả 503. Còn ghép HTTPS, PG18 và Web.
+trả 409, nguồn không khả dụng trả 503.
+
+Ngày 19/12, bản `2423e826` ghép Identity `bda7c3a4` trên PG18 TEST đến V98.4.
+Hai ca `signedReconciliationReadOnEmptyJournal`, `signedBusinessFreightRead` đạt
+(SHA-256 JUnit `3C8EEB3EBA9A`). Kiểm tra tra cứu lặp khi chưa có chứng từ, cả
+ba loại lệnh, sai tổ chức, thu hồi, tra cứu duyệt cước chưa có kết quả và đọc
+cước Business từ Booking. Không tạo lệnh chi. Còn kiểm biên nhận đã ghi trên
+kỳ có dữ liệu và ghép controller qua HTTPS với Web.
 
 [Xem trước](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementPreviewHttp.java)
 dùng POST JSON v1 tại `/api/v1/finance-operations/organizations/{organizationId}/settlements/preview`.
@@ -317,11 +324,19 @@ Kiểm tra lại cùng phân công sau khóa đọc tổ chức và trước khi
   qua `IsolatedReconciliationRead.settlement`. Còn kiểm phiên qua HTTPS với
   controller và dữ liệu PG18 của cùng tổ chức. Không bật target chung.
 
-**Finance Web · Đối soát COD → Quyết toán và lịch sử chi.**
+**Finance Web · Đối soát COD → Dự tính quyết toán kỳ đã chốt hoặc Quyết toán và lịch sử chi.**
 Dùng lại màn hình [FIN-04](https://github.com/phamquoainam/logistics-capstone-project/pull/230)
 tại `/finance/reconciliation` trên HTTPS. Chỉ trong bản dựng TEST, đặt
 `VITE_RECONCILIATION_READ=TEST`, `VITE_RECONCILIATION_ORGANIZATION_ID` đúng tổ chức
-và `VITE_SETTLEMENT_HISTORY=TEST`. Mặc định ẩn. Không cần bật chốt kỳ hoặc xem trước.
+và bật riêng `VITE_SETTLEMENT_PREVIEW=TEST` để xem dự tính hoặc
+`VITE_SETTLEMENT_HISTORY=TEST` để tra lịch sử. Mặc định ẩn cả hai.
+Không cần bật quyền chốt kỳ. Dự tính chỉ đọc số liệu của kỳ đã chốt, kiểm
+tổng COD trừ khấu trừ theo VND nguyên và phân biệt số âm cần kiểm tra, số 0
+không phát sinh lệnh chi và số dương dự kiến. Không hiển thị là đã chi.
+Ngày 19/12, 559 kiểm thử Web đạt (log `9C557631016D`), TypeScript, ESLint
+trên các tệp thay đổi và build Customer đạt. Chromium với HTTP mô phỏng ở
+1366, 390 và 320 px kiểm số tối đa, âm, 0, dương, đổi ngày, 503 và thử lại,
+403 và hết phiên. Còn nghiệm thu qua HTTPS với nguồn Finance có dữ liệu.
 Cấu hình chỉ chọn đích truy vấn, máy chủ kiểm quyền hiện hành. Chọn ngày nghiệp vụ,
 tra cứu và đối chiếu các vận đơn, khấu trừ và lịch sử theo giờ Việt Nam.
 [Web](../../../app/frontend/web/src/customer/settlement-history.ts) kiểm tổng theo VND

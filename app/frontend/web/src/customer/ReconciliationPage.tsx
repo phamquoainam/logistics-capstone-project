@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import InternalShell from '../internal/InternalShell';
 import { CustomerApiError } from './client';
 import { reconciliationSession } from './staff-client';
-import type { Settlement } from './settlement-history';
+import type { Settlement, SettlementPreview } from './settlement-history';
 import { outcomes, type ReconciliationPreview, type HistoryCursor, type HistoryPage, type HistoryView, type Period } from './reconciliation-data';
 import './finance-charges.css';
 import './reconciliation.css';
@@ -15,7 +15,9 @@ const clock = new Intl.DateTimeFormat('vi-VN', {
 const vnd = (money: string) => amount.format(BigInt(money)) + ' ₫';
 type Selection = { date: string; view: HistoryView; cursors: HistoryCursor[]; period?: Period };
 type Client = ReturnType<typeof reconciliationSession>;
-type Request = Selection | { date: string; view: 'preview' } | { date: string; view: 'settlement' };
+type Request = Selection | { date: string; view: 'preview' } | { date: string; view: 'settlement' }
+  | { date: string; view: 'settlementPreview' };
+const canPreviewSettlement = import.meta.env.VITE_SETTLEMENT_PREVIEW === 'TEST' && window.location.protocol === 'https:';
 const canReadSettlement = import.meta.env.VITE_SETTLEMENT_HISTORY === 'TEST' && window.location.protocol === 'https:';
 const canPreview = import.meta.env.VITE_RECONCILIATION_PREVIEW === 'TEST' && window.location.protocol === 'https:';
 
@@ -26,6 +28,33 @@ const stages = {
   PREPARED: 'Đã lập quyết toán', APPROVED: 'Đã duyệt', PAYOUT_REQUESTED: 'Chờ kết quả chi',
   SUCCEEDED: 'Đã chi mô phỏng', FAILED: 'Chi mô phỏng thất bại',
 };
+
+function SettlementTotals({ data }: { data: Settlement | SettlementPreview }) {
+  const shipments = 'shipments' in data ? data.shipments.length : data.shipmentCount;
+  const deductions = 'deductions' in data ? data.deductions.length : data.deductionCount;
+  return <dl className="rc-money">
+    <div><dt>COD đủ điều kiện · {amount.format(shipments)} vận đơn</dt><dd>{vnd(data.grossVnd)}</dd></div>
+    <div><dt>Khấu trừ đã duyệt · {amount.format(deductions)} khoản</dt><dd>{vnd(data.deductionsVnd)}</dd></div>
+  </dl>;
+}
+
+function SettlementEstimate({ data }: { data: SettlementPreview }) {
+  const negative = BigInt(data.netVnd) < 0n;
+  return <section className="rc-period rc-settlement" aria-label="Dự tính quyết toán COD">
+    <header>
+      <div><h2>Dự tính quyết toán ngày {formatDay(data.businessDate)}</h2>
+        <p role="status" className={negative ? 'rc-excluded' : undefined}>
+          {negative ? 'Khấu trừ vượt tổng COD. Cần kiểm tra lại các khoản trước khi quyết toán.'
+            : data.netVnd === '0' ? 'Số ròng bằng 0. Không phát sinh lệnh chi.'
+            : canReadSettlement ? 'Tra cứu lịch sử chi để kiểm tra kết quả thực tế.' : 'Số tiền có thể thay đổi trước khi duyệt.'}
+        </p>
+      </div>
+      <div><span>{negative ? 'Chênh lệch' : 'Dự kiến chi'}</span><strong>{vnd(data.netVnd)}</strong></div>
+    </header>
+    <p className="rc-reference">Mã kỳ <code>{data.periodId}</code></p>
+    <SettlementTotals data={data} />
+  </section>;
+}
 
 function SettlementHistory({ data }: { data: Settlement }) {
   const current = data.events.at(-1)!;
@@ -39,10 +68,7 @@ function SettlementHistory({ data }: { data: Settlement }) {
       <div><span>{paid ? 'Đã chi' : 'Thực trả theo quyết toán'}</span><strong>{vnd(data.netVnd)}</strong></div>
     </header>
     <p className="rc-reference">Mã quyết toán <code>{data.settlementId}</code> · Mã kỳ <code>{data.periodId}</code></p>
-    <dl className="rc-money">
-      <div><dt>COD đủ điều kiện · {amount.format(data.shipments.length)} vận đơn</dt><dd>{vnd(data.grossVnd)}</dd></div>
-      <div><dt>Khấu trừ đã duyệt · {amount.format(data.deductions.length)} khoản</dt><dd>{vnd(data.deductionsVnd)}</dd></div>
-    </dl>
+    <SettlementTotals data={data} />
     <section className="rc-events" aria-label="Lịch sử xử lý">
       <h3>Lịch sử xử lý · Giờ Việt Nam</h3>
       <ol>{data.events.map(event => <li key={event.reference}>
@@ -146,6 +172,7 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
   const [view, setView] = useState<Request['view']>('history');
   const [preview, setPreview] = useState<ReconciliationPreview>();
   const [settlement, setSettlement] = useState<Settlement | null>();
+  const [estimate, setEstimate] = useState<SettlementPreview>();
   const [receipt, setReceipt] = useState<Period>();
   const [closing, setClosing] = useState<'close' | 'lookup'>();
   const pending = client.pendingDate();
@@ -155,7 +182,7 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
   const [retry, setRetry] = useState<Request>();
   const sequence = useRef(0);
   const heading = useRef<HTMLDivElement>(null);
-  function clear() { setReceipt(undefined); setPreview(undefined); setSettlement(undefined); setResult(undefined); setError(''); setRetry(undefined); }
+  function clear() { setReceipt(undefined); setPreview(undefined); setSettlement(undefined); setEstimate(undefined); setResult(undefined); setError(''); setRetry(undefined); }
   useEffect(() => {
     const invalidate = () => { sequence.current++; };
     const hide = () => {
@@ -194,6 +221,12 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
     const serial = ++sequence.current;
     clear(); setBusy(true);
     try {
+      if (selection.view === 'settlementPreview') {
+        if (!canPreviewSettlement) return;
+        const summary = await client.settlementPreview(selection.date);
+        if (serial === sequence.current && !document.hidden) setEstimate(summary);
+        return;
+      }
       if (selection.view === 'settlement') {
         if (!canReadSettlement) return;
         const record = await client.settlement(selection.date);
@@ -214,13 +247,14 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
       if (serial !== sequence.current) return;
       const status = failure instanceof CustomerApiError ? failure.status : undefined;
       if (status === 401) { expire(); return; }
-      if (status === 403 || status === 404) setError(selection.view === 'settlement'
+      if (status === 403 || status === 404) setError(selection.view === 'settlement' || selection.view === 'settlementPreview'
         ? 'Không thể truy cập quyết toán. Hãy kiểm tra quyền xem của bạn tại tổ chức này.'
         : 'Bạn không có quyền xem kỳ đối soát của tổ chức này.');
       else if (status === 400 || failure instanceof CustomerApiError && failure.code === 'VALIDATION_FAILED')
         setError('Hãy chọn ngày nghiệp vụ hợp lệ.');
       else {
-        setError(selection.view === 'settlement' ? 'Chưa xác minh được quyết toán. Hãy tra cứu lại trước khi kết luận về kết quả chi.'
+        setError(selection.view === 'settlementPreview' ? 'Chưa tính được số ròng. Kiểm tra ngày và kỳ đối soát đã chốt rồi thử lại.'
+          : selection.view === 'settlement' ? 'Chưa xác minh được quyết toán. Hãy tra cứu lại trước khi kết luận về kết quả chi.'
           : selection.view === 'preview'
           ? 'Chưa xác minh được số liệu kỳ mở. Nếu kỳ đã chốt, hãy tra cứu lịch sử.'
           : 'Chưa xác minh được kỳ đã chốt. Kiểm tra ngày nghiệp vụ hoặc thử lại.');
@@ -242,7 +276,7 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
     </section>}
     <form className="fc-filters" onSubmit={event => {
       event.preventDefault();
-      if (!busy && !closing) void change(view === 'preview' || view === 'settlement' ? { date, view } : { date, view, cursors: [] });
+      if (!busy && !closing) void change(view === 'history' || view === 'exceptions' ? { date, view, cursors: [] } : { date, view });
     }}>
       <label>Ngày nghiệp vụ<input type="date" required value={date} disabled={busy || !!closing} max="9999-12-31"
         onChange={e => { setDate(e.target.value); clear(); }} /></label>
@@ -250,10 +284,12 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
         onChange={e => {
           const selected = e.target.value;
           if (selected === 'history' || selected === 'exceptions' || (canPreview && selected === 'preview')
+              || (canPreviewSettlement && selected === 'settlementPreview')
               || (canReadSettlement && selected === 'settlement')) { setView(selected); clear(); }
         }}>
         <option value="history">{canPreview ? 'Đã chốt · Tất cả vận đơn' : 'Tất cả vận đơn'}</option>
         <option value="exceptions">Chỉ vận đơn bị loại</option>
+        {canPreviewSettlement && <option value="settlementPreview">Dự tính quyết toán kỳ đã chốt</option>}
         {canReadSettlement && <option value="settlement">Quyết toán và lịch sử chi</option>}
         {canPreview && <option value="preview">Xem trước kỳ chưa chốt</option>}
       </select></label>
@@ -261,9 +297,11 @@ function History({ client, expire }: { client: Client; expire: () => void }) {
     </form>
     <div tabIndex={-1} ref={heading} aria-busy={busy || !!closing} aria-label="Kết quả tra cứu" role="region">
       {closing ? <p role="status">{closing === 'close' ? 'Đang chốt kỳ…' : 'Đang tra biên nhận…'}</p>
-        : busy ? <p role="status">{view === 'settlement' ? 'Đang tra cứu quyết toán…' : 'Đang đọc kỳ đối soát…'}</p> : error ? <>
+        : busy ? <p role="status">{view === 'settlementPreview' ? 'Đang tính số ròng…'
+          : view === 'settlement' ? 'Đang tra cứu quyết toán…' : 'Đang đọc kỳ đối soát…'}</p> : error ? <>
         <p role="alert">{error}</p>{retry && <button className="ap-secondary" onClick={() => void change(retry)}>Thử lại</button>}
-      </> : settlement === null ? <p role="status">Chưa có quyết toán cho ngày {formatDay(date)}.</p>
+      </> : estimate ? <SettlementEstimate data={estimate} />
+        : settlement === null ? <p role="status">Chưa có quyết toán cho ngày {formatDay(date)}.</p>
         : settlement ? <SettlementHistory data={settlement} /> : receipt ? <section className="rc-period" aria-label="Biên nhận chốt kỳ">
         <header><div><h2><span role="status">Đã chốt kỳ {formatDay(receipt.businessDate)}</span></h2>
           <p>{clock.format(new Date(receipt.closedAt))} · {amount.format(receipt.lineCount)} vận đơn</p></div>

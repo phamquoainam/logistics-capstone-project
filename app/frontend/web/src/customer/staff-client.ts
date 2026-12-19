@@ -1,4 +1,4 @@
-import { settlementHistory } from './settlement-history';
+import { settlementHistory, settlementPreview } from './settlement-history';
 import { businessDate, previewSummary, closeReceipt, type ReconciliationPreview, historyBody, historyPage, type HistoryCursor, type HistoryQuery, type HistoryView, type Period } from './reconciliation-data';
 import { clearOperationsInvitation, withOperationsInvitation } from './operations-invitation-proof';
 import { claimEvidenceList, evidenceTransfer } from './claim-evidence';
@@ -27,7 +27,8 @@ function staffTransport(ports: Ports, purpose: string, prefix: string, forget: (
     try { response = await ports.fetch('/api/v1/' + path, { method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); }
     catch { throw new CustomerApiError(method === 'GET' ? 'NETWORK_UNAVAILABLE' : 'OUTCOME_UNKNOWN'); }
     const settlement = purpose === 'FINANCE' && path.endsWith('/settlements/history');
-    const protectedRead = settlement || (purpose === 'FINANCE' && path.includes('/reconciliation/'));
+    const protectedRead = settlement || (purpose === 'FINANCE'
+      && (path.includes('/reconciliation/') || path.endsWith('/settlements/preview')));
     if (protectedRead && response.ok
         && ((response.status !== 200 && !(settlement && response.status === 204))
           || !response.headers.get('Cache-Control')?.split(',').some(item => item.trim().toLowerCase() === 'no-store')))
@@ -221,7 +222,7 @@ export function reconciliationSession(organization: string, ports: Ports = finan
   type Command = { key: string; account: string; summary: ReconciliationPreview };
   // Only the same signed-in account can look up its unresolved command in this tab.
   const pending = new Map<string,Command>();
-  function send<T>(view: HistoryView | 'preview' | 'close' | 'receipt' | 'settlement', body: { businessDate: string },
+  function send<T>(view: HistoryView | 'preview' | 'close' | 'receipt' | 'settlement' | 'settlementPreview', body: { businessDate: string },
     decode: (value: unknown) => T, command?: Command, beforeSend?: () => void) {
     const issued = access;
     return ports.lock(async () => {
@@ -234,7 +235,8 @@ export function reconciliationSession(organization: string, ports: Ports = finan
       const actor = current();
       if (command && (actor.accountId !== command.account || command !== pending.get(actor.accountId))) throw invalid();
       beforeSend?.();
-      const target = view === 'settlement' ? '/settlements/history' : '/reconciliation/' + view;
+      const target = view === 'settlement' ? '/settlements/history'
+        : view === 'settlementPreview' ? '/settlements/preview' : '/reconciliation/' + view;
       const result = await request(path + target, 'POST', body, {
         Authorization: 'Bearer ' + current().token, 'X-CSRF-Token': proof,
         ...(command ? { 'Idempotency-Key': command.key } : {}),
@@ -267,6 +269,11 @@ export function reconciliationSession(organization: string, ports: Ports = finan
         { 'X-CSRF-Token': await csrf() }));
       return access.expires;
     }),
+    settlementPreview: (date: string) => {
+      if (!businessDate(date)) throw new CustomerApiError('VALIDATION_FAILED');
+      reviewed = undefined;
+      return send('settlementPreview', { businessDate: date }, value => settlementPreview(value, date));
+    },
     settlement: (date: string) => {
       if (!businessDate(date)) throw new CustomerApiError('VALIDATION_FAILED');
       reviewed = undefined;

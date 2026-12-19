@@ -15,6 +15,25 @@ export type Settlement = Readonly<{
 
 function invalid(): never { throw new CustomerApiError('RESPONSE_INVALID'); }
 
+export type SettlementPreview = Readonly<{
+  periodId: string; businessDate: string; shipmentCount: number; deductionCount: number;
+  grossVnd: string; deductionsVnd: string; netVnd: string; sourceDigest: string;
+}>;
+
+export function settlementPreview(value: unknown, day: string): SettlementPreview {
+  if (!businessDate(day) || !shape(value, 'periodId businessDate shipmentCount deductionCount grossVnd deductionsVnd netVnd sourceDigest')
+      || value.businessDate !== day || !financeUuid(value.periodId)
+      || typeof value.sourceDigest !== 'string' || !/^[0-9a-f]{64}$/.test(value.sourceDigest)) invalid();
+  const { shipmentCount, deductionCount, grossVnd, deductionsVnd, netVnd } = value;
+  if (typeof shipmentCount !== 'number' || !Number.isInteger(shipmentCount) || shipmentCount < 1 || shipmentCount > 2147483647
+      || typeof deductionCount !== 'number' || !Number.isInteger(deductionCount) || deductionCount < 0 || deductionCount > 2147483647
+      || !amount(grossVnd) || !amount(deductionsVnd) || BigInt(grossVnd) < shipmentCount || BigInt(deductionsVnd) < deductionCount
+      || (deductionCount === 0) !== (deductionsVnd === '0')
+      || netVnd !== String(BigInt(grossVnd) - BigInt(deductionsVnd))) invalid();
+  return Object.freeze({ periodId: value.periodId, businessDate: day, shipmentCount, deductionCount,
+    grossVnd, deductionsVnd, netVnd, sourceDigest: value.sourceDigest });
+}
+
 // Instant.toString() can carry sub-millisecond precision. Preserve it when comparing revisions.
 function instant(input: unknown) {
   if (typeof input !== 'string') invalid();
