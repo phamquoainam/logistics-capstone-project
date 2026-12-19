@@ -75,3 +75,21 @@ for (const revoke of [false, true]) test('facility-only Operator imports after c
     await expect.poll(() => sent.map(row => row.facilityId)).toEqual([siteId]);
   }
 });
+
+test('switching from manual entry retains the selected warehouse but rechecks access', async ({ page, context }) => {
+  const api = await merchantFacilityFixture(context);
+  api.state.sites[0].allowedActions = ['CREATE_DRAFT', 'IMPORT_DRAFTS'];
+  page.on('dialog', dialog => { void dialog.accept(); });
+  await page.goto('/merchant/' + organizationA + '/create');
+  await page.getByRole('button', { name: 'Chọn kho / địa điểm', exact: true }).click();
+  await page.getByRole('button', { name: /Synthetic warehouse/ }).click();
+  const modes = page.getByRole('navigation', { name: 'Cách tạo vận đơn' });
+  const link = modes.getByRole('link', { name: 'Nhập CSV/Excel', exact: true });
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page.locator('.ig-facility-scope')).toContainText('Synthetic warehouse · WH-01');
+  expect(page.url()).not.toContain(siteId);
+  api.state.sites[0].allowedActions = ['CREATE_DRAFT'];
+  await page.reload();
+  await expect(page.locator('.ig-facility-scope')).toContainText('Không thể xác minh quyền nhập');
+});
