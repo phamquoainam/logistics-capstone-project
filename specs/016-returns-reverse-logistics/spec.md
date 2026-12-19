@@ -60,6 +60,15 @@ Source: BC-077/R09/M14, CORE; [matrix](../../docs/business-references/E_Logistic
 - **AC-BC-077-DENY:** Given wrong subject/tenant/assignment, expired/revoked authority hoặc illegal state; When direct API/query/submit/replay; Then no unauthorized effect, no private data/receipt disclosure, safe error và UI không báo success.
 - **AC-BC-077-RECOVERY:** Given lỗi dependency hoặc lost response/concurrent request; When retry/recovery theo operation contract; Then read giữ đúng snapshot/scope, mutation chỉ một effect hoặc rollback/pending được định nghĩa; payload/version conflict không ghi đè. Bắt buộc fixture expected DB before/after cho operation này.
 
+#### BC077-STATION-WEB-1 — Nhận lại kiện tại trạm trong TEST cô lập
+
+[Đề xuất](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7806440178) và [phạm vi đã chốt](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7806470201) chỉ áp dụng cho lô mới non-COD. Tắt mặc định. Phiên OPS phải còn hiệu lực tại đúng Station đang nhận, đúng phiên bản và có đồng thời `SITE_READ`, `STATION_HANDBACK_READ`, `STATION_HANDBACK_CONFIRM` tới commit, kể cả khi chỉ xem danh sách.
+
+- `GET /api/v1/ops/sites/{siteId}/handbacks` trả tối đa 20 hồ sơ sau lọc theo trạm, có xác nhận Courier đã commit và chưa có biên nhận Station. Con trỏ gồm ID xác nhận cuối và phiên bản trạm. Trả mã xác nhận, mã lô, số kiện và thời điểm xác nhận. Chi tiết `GET /api/v1/ops/sites/{siteId}/handbacks/{confirmationId}` bổ sung các kiện đã chỉ định và ID, thời điểm quét đã commit của chính nhân viên đang xem.
+- Trong cùng giao dịch phải đối chiếu chỉ định Orders, từng lần giao thất bại, phân công, người giữ, chuyển giữ gốc, bằng chứng chưa giao thành công và chưa có POD. Khi thiếu nguồn, thay đổi quyền hoặc phiên bản, từ chối trả dữ liệu. Chỉ trả danh sách rỗng khi đã kiểm chứng không còn hồ sơ.
+- Các thao tác `POST` dưới hồ sơ gồm `scans`, `confirm`, `recovery`. Dùng guard Ops, CSRF, `no-store`, khóa gốc và đúng phiên bản. Khi mất phản hồi, chỉ tra cứu kết quả đã ghi, không tự gửi lại lệnh ghi. Chỉ xác nhận cuối với đúng và đủ tập kiện mới chuyển giữ. Sau chuyển giữ, lịch sử biên nhận vẫn phải kiểm tra quyền hiện hành.
+- Không trả danh tính, mã quét, digest, khóa, lịch sử, chứng cứ phân công hay movement qua Web. Không cấp thêm quyền DB, thay quyết định T14 hoặc kích hoạt trên môi trường dùng chung. [Hợp đồng và bằng chứng](../../contracts/station-handback/README.md#station-pending-queue) phân biệt phần đã kiểm với các kênh còn chờ.
+
 ### REQ-V3-BC-111 — Theo dõi ticket liên quan hoàn hàng
 
 Source: BC-111/R14/M14, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Không tự sửa custody; permission code DECISION_REQUIRED (no runtime allowlist expansion). Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `orders`.

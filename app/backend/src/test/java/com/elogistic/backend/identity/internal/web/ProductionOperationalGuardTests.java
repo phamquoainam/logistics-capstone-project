@@ -89,4 +89,56 @@ final class ProductionOperationalGuardTests {
         response=new MockHttpServletResponse();chain=new MockFilterChain();revoked.guard.doFilter(revoked.request("GET",BASE+"/transfers"),response,chain);
         assertEquals(401,response.getStatus());assertNull(chain.getRequest());assertThrows(IdentityCommandFailure.class,revoked.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
+
+    @Test void handbackRequiresTestFlagForQueueScanAndRecovery() throws Exception {
+        var flag = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var f = new Fixture(true);
+        var path = BASE + "/handbacks";
+        for (String mode : List.of("TEST", "LOCAL")) {
+            var guard = new ProductionOperationalGuard(f.tokens, f.requests, f.staff,
+                    mock(ProductionAuthenticationHttp.class), mock(StaffInvitationActivation.class), f.browser,
+                    mock(IdentityRateLimiter.class), ORIGIN, mode, () -> true, flag::get);
+            for (boolean enabled : List.of(false, true, false)) {
+                flag.set(enabled);
+                for (var route : List.of(new String[]{"GET", path}, new String[]{"GET", path + "/" + TRIP},
+                        new String[]{"POST", path + "/recovery"}, new String[]{"GET", path + "/recovery"},
+                        new String[]{"POST", path + "/scans"}, new String[]{"POST", path + "/confirm"},
+                        new String[]{"POST", path}, new String[]{"GET", path + "/" + TRIP + "/scans"},
+                        new String[]{"GET", path + "/unknown"}, new String[]{"GET", path + "/"},
+                        new String[]{"POST", path + "/" + TRIP + "/confirm"})) {
+                    var chain = new MockFilterChain();
+                    var response = new MockHttpServletResponse();
+                    guard.doFilter(f.request(route[0], route[1]), response, chain);
+                    boolean accepted = enabled && mode.equals("TEST")
+                            && (route[0].equals("GET") && (route[1].equals(path) || route[1].equals(path + "/" + TRIP))
+                                || route[0].equals("POST") && (route[1].equals(path + "/recovery") || route[1].equals(path + "/scans")
+                                        || route[1].equals(path + "/confirm")));
+                    assertEquals(accepted, chain.getRequest() != null, Arrays.toString(route));
+                    assertEquals(accepted ? 200 : 403, response.getStatus());
+                    assertEquals("no-store", response.getHeader("Cache-Control"));
+                    assertThrows(IdentityCommandFailure.class, f.requests::current);
+                    assertNull(SecurityContextHolder.getContext().getAuthentication());
+                }
+            }
+        }
+        var response = new MockHttpServletResponse();
+        f.guard.doFilter(f.request("POST", path + "/recovery"), response, new MockFilterChain());
+        assertEquals(403, response.getStatus());
+        var protectedGuard = new ProductionOperationalGuard(f.tokens, f.requests, f.staff,
+                mock(ProductionAuthenticationHttp.class), mock(StaffInvitationActivation.class), f.browser,
+                mock(IdentityRateLimiter.class), ORIGIN, "TEST", () -> true, () -> true);
+        for (var missing : List.of("Origin", "X-CSRF-Token")) {
+            var request = f.request("POST", path + "/recovery");
+            request.removeHeader(missing);
+            var denied = new MockHttpServletResponse();
+            var chain = new MockFilterChain();
+            protectedGuard.doFilter(request, denied, chain);
+            assertNull(chain.getRequest());
+            assertEquals(missing.equals("Origin") ? 401 : 403, denied.getStatus());
+            assertNull(SecurityContextHolder.getContext().getAuthentication());
+        }
+        response = new MockHttpServletResponse();
+        f.guard.doFilter(f.request("GET", path), response, new MockFilterChain());
+        assertEquals(403, response.getStatus());
+    }
 }

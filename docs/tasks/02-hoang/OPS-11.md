@@ -113,6 +113,16 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+Trong BC-077, [StationHandbackReview.inspectScan](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/StationHandbackReview.java) kiểm tra yêu cầu hiện hành, xác nhận của Courier, lần giao thất bại và người giữ trước khi đối chiếu nhãn. Chỉ đối chiếu một kiện thuộc tập chỉ định và chưa được quét. Kết quả `SCAN_CANDIDATE` chưa ghi quét, chưa đủ điều kiện cấp biên nhận. Chỉ `confirm` kiểm lại toàn bộ tập quét đã lưu để nhận hàng.
+
+[Orders đã bàn giao phép so khớp nhãn](https://github.com/phamquoainam/logistics-capstone-project/pull/219#issuecomment-7765876992). `inspectScan` đối chiếu nguyên mã trên nhãn trong giao dịch hiện hành. Với lượt quét đã lưu, kiểm lại SHA-256 của chuỗi UTF-8 gốc dưới dạng 64 ký tự hex thường. Khi ghi nhận trả, tất cả lượt quét phải qua kiểm tra này trước khi lập biên nhận. Gửi lại đúng lệnh đã hoàn tất chỉ đọc biên nhận gốc sau kiểm quyền.
+
+[StationHandbackScans.register](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/StationHandbackScans.java) dùng lại bước kiểm nhãn trên. Chỉ ghi khi khóa lệnh đã được xác minh chưa dùng. Trong cùng giao dịch, khóa cả tập quét trước đó, lấy thời điểm từ lần đọc đã khóa, ghi dấu băm và đối chiếu bản ghi đọc lại. Chỉ trả mã lượt quét sau commit. Gửi lại cùng khóa phải khớp nhân viên, trạm và phiên bản, yêu cầu, xác nhận Courier, kiện và nhãn gốc. Quyền hiện tại vẫn bắt buộc. Khóa chưa rõ trạng thái hoặc thiếu lịch sử phải dừng. Lượt quét chưa chuyển người giữ kiện.
+
+Bộ kiểm thử riêng dùng mã sinh nhãn và view Orders tại [822640d1](https://github.com/phamquoainam/logistics-capstone-project/commit/822640d195e963f844cb3c59aace508334befa95). Đã kiểm nhãn sai kiện, quyền bị từ chối, gửi lại và đọc lại dấu băm. Kho kiểm thử trong bộ nhớ chưa chứng minh khóa đồng thời, rollback hay lưu bền trên PostgreSQL.
+
+Trạm chưa giữ kiện nên không dùng tra cứu tồn kho để xác minh. Nguồn chỉ định phải ràng buộc đúng nhân viên có quyền xác nhận, yêu cầu, phiên bản trạm và giao dịch. Quyền đọc của Courier không cho phép đối chiếu nhãn. Chưa có nguồn chỉ định đã lưu và giao dịch ghi nhận trả thật.
+
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Return lifecycle
 - network holds
@@ -172,6 +182,12 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 ## 11. Evidence — một record trong PR
 
 Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
+
+### Đối chiếu trạm và giao hoàn
+
+Khi Orders yêu cầu trả trạm, gọi [HandbackStations.with](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/HandbackStations.java) trong giao dịch đã kiểm quyền, trước khi khóa người giữ. Triết cung cấp `Assignments` từ phân công hiệu lực và chứng cứ từng kiện theo [BC-077](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7794756610). Trong callback, chuyển proof cho Orders để chỉ định trạm. [JdbcHandbackStations](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcHandbackStations.java) kiểm cùng Station và phiên bản, trạng thái hoạt động, SITE_READ và LINEHAUL_RECEIVING tại thời điểm kiểm và trước commit. Mỗi bên giữ kiểm tra riêng đến commit. Không lấy trạm từ lần xuất hoặc từ client.
+
+[ReturnHandoverReview](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/application/ReturnHandoverReview.java) chỉ dùng sau quyết định hoàn thật theo [T14](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7794607155). Đối chiếu Booking, điểm gốc, người nhận, tập kiện, hai nguồn bằng chứng giữ kiện và từng điều kiện chặn. Thiếu nguồn thì dừng. Bước này không chuyển custody, đóng Return, cộng tồn WMS hoặc thay biên nhận.
 
 ## 12. Common gotchas
 

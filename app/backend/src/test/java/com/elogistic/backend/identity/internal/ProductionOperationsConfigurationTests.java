@@ -16,4 +16,19 @@ class ProductionOperationsConfigurationTests {
         assertTrue(ProductionOperationsConfiguration.enabled(valid()));
     }
     private MockEnvironment valid(){var e=new MockEnvironment().withProperty("identity.operations.enabled","true").withProperty("identity.operations.environment","TEST").withProperty("customer.rollout","SANDBOX");e.setActiveProfiles("customer","identity","postgres");return e;}
+    @Test void handbackRequiresExplicitTestFlagBothEnvironmentsAndLiveProfile() {
+        var env = valid().withProperty("shipping.pilot.environment", "TEST");
+        assertFalse(ProductionOperationsConfiguration.handbackReads(env));
+        env.setProperty("shipping.pilot.station-handback-enabled", "true");
+        assertFalse(ProductionOperationsConfiguration.handbackReads(env));
+        env.setActiveProfiles("customer","identity","postgres","test");
+        assertTrue(ProductionOperationsConfiguration.handbackReads(env));
+        for (var key : new String[]{"shipping.pilot.environment", "identity.operations.environment"}) {
+            env.setProperty(key, "LOCAL");
+            assertFalse(ProductionOperationsConfiguration.handbackReads(env));
+            env.setProperty(key, "TEST");
+        }
+        env.setProperty("shipping.pilot.station-handback-enabled", "false");
+        assertFalse(ProductionOperationsConfiguration.handbackReads(env));
+    }
 }
