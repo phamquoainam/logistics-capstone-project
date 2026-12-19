@@ -35,7 +35,7 @@ public final class JdbcSettlementHistory implements CodSettlementHistory, CodSet
         if (day==null || day.getYear()<1 || day.getYear()>9999)
             throw new IllegalStateException("SETTLEMENT_HISTORY_UNAVAILABLE");
         return read(access,organization,actor -> JdbcSettlementJournal.find(jdbc,zone,organization,day,null)
-                .map(this::project));
+                .map(batch -> project(batch, results)));
     }
 
     @Override public Optional<Receipt> lookup(CodSettlementAccess access, Original original) {
@@ -87,7 +87,7 @@ public final class JdbcSettlementHistory implements CodSettlementHistory, CodSet
         return history;
     }
 
-    private History project(JdbcSettlementJournal.Batch batch) {
+    static History project(JdbcSettlementJournal.Batch batch, SettlementStatement.Results results) {
         var value=batch.allocations();
         // This verifies the chain, separation of duties and independent final result.
         // A single PREPARED row is visible to Finance even before Merchant publication.

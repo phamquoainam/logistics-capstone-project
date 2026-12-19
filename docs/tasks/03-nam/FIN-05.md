@@ -244,6 +244,11 @@ kiểm soát hiện hành ở tổ chức và khoản thu, cùng lịch sử ph�
 Kiểm lại trước commit. Quyền xem chứng từ cũ vẫn phải còn hiệu lực.
 Trước khi duyệt lần tiếp theo, mọi phiên
 bản trước phải có phân bổ đã commit đúng tổ chức, nghĩa vụ và số tiền.
+Với chứng từ khấu trừ một phần theo chính sách cũ, phải đối chiếu thêm
+chuỗi sự kiện đã commit và [điều kiện giảm dư nợ](../../../specs/019-cod-reconciliation-merchant-settlement/spec.md#freight-discharge)
+trên từng quyết toán trước đó. Chỉ có phân bổ, còn chờ chi, chi thất bại,
+thiếu hoặc lệch biên nhận thì chặn duyệt tiếp. Ca số ròng bằng 0 yêu cầu
+quyết toán đã duyệt và đủ chứng từ, không tạo lệnh chi.
 Khi mất phản hồi, tra biên nhận đã commit bằng khóa và nội dung gốc dưới
 quyền hiện hành. Việc duyệt chỉ ghi bằng chứng DEC-19. Không ghi bút toán
 thu tiền hoặc đổi trạng thái thanh toán. Chưa có provider số dư thực,

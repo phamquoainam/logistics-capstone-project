@@ -4,6 +4,8 @@ import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Assignment;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding;
+import com.elogistic.backend.finance.api.SettlementFreight;
+import com.elogistic.backend.finance.internal.domain.SettlementStatement;
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Control;
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Allocation;
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Decision;
@@ -27,6 +29,7 @@ final class JdbcFreightDeductionApproval {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final Balances balances;
+    private final SettlementStatement.Results results;
 
     /** Sole Finance source for new Business COD TEST cohorts. Under the same transaction it
      * must prove eligible period membership and lock the original receipt, complete payment,
@@ -64,8 +67,9 @@ final class JdbcFreightDeductionApproval {
         @Override public String toString() { return "FreightApproval[redacted]"; }
     }
 
-    JdbcFreightDeductionApproval(DataSource source,String environment,Balances balances) {
+    JdbcFreightDeductionApproval(DataSource source,String environment,SettlementStatement.Results results,Balances balances) {
         if (!"TEST".equals(environment)) throw unavailable();
+        this.results=Objects.requireNonNull(results);
         this.source=Objects.requireNonNull(source);
         this.balances=Objects.requireNonNull(balances);
         jdbc=new JdbcTemplate(source);
@@ -185,10 +189,10 @@ final class JdbcFreightDeductionApproval {
     }
 
     private void verifyHistory(Balance balance) {
-        // An earlier approval cannot be spent again while awaiting allocation. All prior
-        // allocations must reconcile to the independently attested deducted amount.
+        // A reservation may survive a failed payout. Reconcile each prior deduction under
+        // the same organization lock before accepting a reduced outstanding balance.
         jdbc.query("""
-                SELECT a.revision,a.paid_vnd,a.deducted_vnd,a.amount_vnd,s.settlement_id,
+                SELECT a.receipt_id,a.revision,a.paid_vnd,a.deducted_vnd,a.amount_vnd,s.settlement_id,
                        a.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid) AS committed,
                        d.xmin IS DISTINCT FROM CAST(pg_current_xact_id_if_assigned() AS xid) AS allocated
                   FROM finance.freight_transaction a
@@ -205,6 +209,7 @@ final class JdbcFreightDeductionApproval {
                 if (!rs.getBoolean("committed") || !rs.getBoolean("allocated") || rs.getObject("settlement_id")==null
                         || rs.getLong("revision")!=revision || rs.getLong("deducted_vnd")!=deducted
                         || rs.getLong("paid_vnd")<paid) throw unavailable();
+                requireDischarge(balance,rs.getObject("settlement_id",UUID.class),rs.getObject("receipt_id",UUID.class));
                 paid=rs.getLong("paid_vnd");
                 deducted=Math.addExact(deducted,rs.getLong("amount_vnd"));
                 revision++;
@@ -213,6 +218,19 @@ final class JdbcFreightDeductionApproval {
                 throw unavailable();
             return null;
         },balance.organization(),balance.obligation());
+    }
+
+    private void requireDischarge(Balance balance,UUID settlement,UUID evidence) {
+        try {
+            var prior=JdbcSettlementJournal.find(jdbc,balance.zone(),balance.organization(),null,settlement)
+                    .orElseThrow(JdbcFreightDeductionApproval::unavailable);
+            var history=JdbcSettlementHistory.project(prior,results);
+            if (SettlementFreight.history(history).deductedVnd()==0
+                    || history.deductions().stream().noneMatch(d -> d.evidence().equals(evidence)
+                        && d.charge().equals(balance.obligation()))) throw unavailable();
+        } catch (IllegalArgumentException inconsistentJournal) {
+            throw unavailable();
+        }
     }
 
     private static byte[] digest(Binding document,Review review) {

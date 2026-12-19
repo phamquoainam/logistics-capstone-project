@@ -8,6 +8,7 @@ import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Assignment;
 import com.elogistic.backend.finance.api.MerchantCodStatement.Payment;
+import com.elogistic.backend.finance.internal.domain.SettlementCalculation;
 import com.elogistic.backend.finance.internal.domain.SettlementStatement;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
 import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
@@ -843,7 +844,7 @@ public class SettlementPeriodTests {
     @Test void freightApprovalRecoversOnlyCommittedOriginalForAuthorizedActorAndContent() {
         settlementTables();
         var original=balance(freightTables(),52985,0,15,Control.CLEAR);
-        var service=new JdbcFreightDeductionApproval(source,"TEST",(resource,document,review) -> {
+        var service=new JdbcFreightDeductionApproval(source,"TEST",results,(resource,document,review) -> {
             assertSame(TransactionSynchronizationManager.getResource(source),resource);
             assertEquals(approveFreight,document);
             assertEquals(evidence,review);
@@ -852,7 +853,7 @@ public class SettlementPeriodTests {
         assertTrue(tx.execute(s -> service.receipt(assigned,findFreight,evidence)).isEmpty());
         var receipt=tx.execute(s -> service.approve(assigned,approveFreight,evidence));
         assertEquals(15,receipt.approvedVnd());
-        var recover=new JdbcFreightDeductionApproval(source,"TEST",(r,b,v) -> fail("Recovery cannot re-approve"));
+        var recover=new JdbcFreightDeductionApproval(source,"TEST",results,(r,b,v) -> fail("Recovery cannot re-approve"));
         assertEquals(receipt,tx.execute(s -> recover.receipt(assigned,findFreight,evidence)).orElseThrow());
         assertEquals(receipt,tx.execute(s -> recover.approve(assigned,approveFreight,evidence)));
         var changed=new JdbcFreightDeductionApproval.Review(randomUUID(),1);
@@ -892,7 +893,7 @@ public class SettlementPeriodTests {
         assertThrows(IllegalStateException.class,() -> balance(quote,52980,5,14,Control.CLEAR));
         assertEquals(15,balance(quote,52980,5,15,Control.CLEAR).requestedVnd());
         var current=new java.util.concurrent.atomic.AtomicReference<Balance>();
-        var service=new JdbcFreightDeductionApproval(source,"TEST",(r,b,v) -> current.get());
+        var service=new JdbcFreightDeductionApproval(source,"TEST",results,(r,b,v) -> current.get());
         Runnable approve=() -> tx.execute(s -> service.approve(assigned,approveFreight,evidence));
         assertThrows(IllegalStateException.class,approve::run);
         current.set(balance(randomUUID(),0,0,53000,Control.CLEAR));
@@ -935,13 +936,21 @@ public class SettlementPeriodTests {
     }
 
     @Test void nextFreightRevisionRequiresExactCommittedSettlementAllocation() {
+        verifyEarlierDeduction(45);
+    }
+
+    @Test void zeroNetEarlierDeductionRequiresApprovalButNoPayout() {
+        verifyEarlierDeduction(15);
+    }
+
+    private void verifyEarlierDeduction(long gross) {
         settlementTables();
         // A partial allocation already recorded under an earlier policy stays immutable.
         var fee=new Deduction(org,freight.obligation(),randomUUID(),1,15,53000,0,0,Control.CLEAR,Allocation.UNALLOCATED);
         freightApproval(fee);
         var quote=db.queryForObject("select quote_id from finance.pilot_shipping_obligation where id=?",
                 UUID.class,freight.obligation());
-        var service=new JdbcFreightDeductionApproval(source,"TEST",(r,b,v) ->
+        var service=new JdbcFreightDeductionApproval(source,"TEST",results,(r,b,v) ->
                 new Balance(org,b.shipment(),b.obligation(),quote,v,period,date,zone,53000,0,15,
                         52985,"APPROVED_FREIGHT",Control.CLEAR));
         var next=new JdbcFreightDeductionApproval.Review(randomUUID(),2);
@@ -969,10 +978,73 @@ public class SettlementPeriodTests {
             assertThrows(IllegalStateException.class,() -> service.approve(assigned,command,next));
             s.setRollbackOnly();
         });
+        assertThrows(IllegalStateException.class,approveNext::run,"An allocation alone is not a discharge");
+        assertEquals(1,freightCount());
+        var prepared=legacyPeriod(previous,fee,gross);
+        assertThrows(IllegalStateException.class,approveNext::run,"PREPARED");
+        var approved=event(previous,2,"APPROVED",prepared,approver,randomUUID(),null);
+        if (gross>fee.approvedVnd()) {
+            assertThrows(IllegalStateException.class,approveNext::run,"positive APPROVED");
+            var key=randomUUID();
+            var attempt=event(previous,3,"PAYOUT_REQUESTED",approved,executor,key,null);
+            assertThrows(IllegalStateException.class,approveNext::run,"PAYOUT_REQUESTED");
+            var receipt=randomUUID();
+            long amount=gross-fee.approvedVnd();
+            tx.executeWithoutResult(s -> {
+                event(previous,4,"FAILED",attempt,executor,key,receipt);
+                results.byId=new SettlementStatement.Result(org,previous,attempt,key,receipt,amount,false);
+                assertThrows(IllegalStateException.class,approveNext::run,"FAILED");
+                s.setRollbackOnly();
+            });
+            event(previous,4,"SUCCEEDED",attempt,executor,key,receipt);
+            results.byId=null;
+            assertThrows(IllegalStateException.class,approveNext::run,"missing independent result");
+            results.byId=new SettlementStatement.Result(org,previous,attempt,key,receipt,amount,false);
+            assertThrows(IllegalStateException.class,approveNext::run,"conflicting independent result");
+            results.byId=new SettlementStatement.Result(org,previous,attempt,key,receipt,amount,true);
+        }
+        tx.executeWithoutResult(s -> {
+            db.update("update finance.cod_settlement_event set xmin=2 where revision=?",gross==fee.approvedVnd()?2:4);
+            assertThrows(IllegalStateException.class,approveNext::run,"uncommitted final event");
+            s.setRollbackOnly();
+        });
         approveNext.run();
         assertEquals(2,freightCount());
         assertEquals(52985L,db.queryForObject("select amount_vnd from finance.freight_transaction where revision=2",Long.class));
         assertEquals(15L,db.queryForObject("select amount_vnd from finance.freight_transaction where revision=1",Long.class));
+    }
+
+    // H2 query fixture for a historical partial deduction. No current COD item is reused.
+    private UUID legacyPeriod(UUID previous,Deduction fee,long gross) {
+        var day=date.minusDays(1);
+        var start=day.atStartOfDay(zone).toInstant();
+        var cutoff=date.atStartOfDay(zone).toInstant();
+        var id=randomUUID();
+        var shipment=randomUUID();
+        var obligation=randomUUID();
+        db.update("insert into finance.cod_reconciliation_period values(?,?,?,?,1,'DEC-19',?,?,?,?,1,?,1)",
+                id,org,day,zone.getId(),start,cutoff,cutoff,new byte[32],gross);
+        db.update("insert into finance.cod_obligation values(?,?,?,?,'VND','TEST','BUSINESS_COD_CASH_V1')",
+                obligation,shipment,org,gross);
+        db.update("insert into finance.cod_reconciliation_line values(?,?,?,?,'MATCHED',null,?,?,?,?,?,1)",
+                id,obligation,shipment,gross,gross,gross,randomUUID(),randomUUID(),randomUUID());
+        control(obligation,1,false);
+        var merchant=preview().period().merchant();
+        var control=new Decision(db.queryForObject("select id from finance.cod_control_revision where obligation_id=?",
+                UUID.class,obligation),1,Control.CLEAR);
+        var snapshot=SettlementCalculation.calculate(
+                new SettlementCalculation.Period(org,id,day,"0".repeat(64),
+                        Set.of(new ClosedLine(shipment,obligation,gross)),gross,merchant),
+                List.of(new Matched(org,id,shipment,obligation,gross,control,Allocation.UNALLOCATED)),
+                new Deductions(org,id,List.of(fee)));
+        db.update("""
+                update finance.cod_settlement set period_id=?,merchant_control_id=?,policy_version='DEC-19',
+                  currency='VND',environment='TEST',source_digest=?,item_count=1,deduction_count=1,gross_vnd=?,
+                  deductions_vnd=? where settlement_id=?
+                """,id,merchant.id(),HexFormat.of().parseHex(snapshot.sourceDigest()),gross,fee.approvedVnd(),previous);
+        db.update("insert into finance.cod_settlement_item values(?,?,?,?,?,?,true)",
+                previous,id,obligation,shipment,control.id(),gross);
+        return event(previous,1,"PREPARED",null,randomUUID(),randomUUID(),null);
     }
 
     @Test void heldShipmentCannotChargeItsFreightAgainstAnIndependentShipment() {

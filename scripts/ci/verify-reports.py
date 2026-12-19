@@ -943,6 +943,7 @@ REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
     'freightApprovalRecoversOnlyCommittedOriginalForAuthorizedActorAndContent',
     'freightApprovalRejectsMissingOrStaleBalanceAndRollsBackOnLateChange',
     'nextFreightRevisionRequiresExactCommittedSettlementAllocation',
+    'zeroNetEarlierDeductionRequiresApprovalButNoPayout',
     'heldShipmentCannotChargeItsFreightAgainstAnIndependentShipment',
     'sameOrganizationFreightOutsideClosedPeriodCannotReducePayable',
     'earlierPartialApprovalCannotFundANewAllocation',
