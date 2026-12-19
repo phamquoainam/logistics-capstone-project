@@ -1,6 +1,8 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.CodSettlementAccess;
+import com.elogistic.backend.finance.api.CodSettlementReceipts;
+import com.elogistic.backend.finance.api.CodSettlementReceipts.Original;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Assignment;
@@ -840,6 +842,75 @@ public class SettlementPeriodTests {
         db.update("update finance.cod_settlement_event set kind='FAILED' where revision=4");
         evidence.set(new SettlementStatement.Result(org,id,attempt,key,receipt,150,false));
         assertEquals(Payment.FAILED,tx.execute(s -> provider.onDate(() -> org,date)).orElseThrow().payment());
+    }
+
+    @Test void settlementReceiptRequiresOriginalActorDigestAndCurrentReadAfterResponseLoss() {
+        settlementTables();
+        var receipts=new JdbcSettlementHistory(source,"TEST",zone,(o,a,r) -> fail());
+        var request=review(preview());
+        var op=new Operation(org,Action.PREPARE,request.key());
+        var input=new Original(op,period,date,null,0,request.digest());
+        var actor=proof.assignment.actorId();
+        assertTrue(tx.execute(s -> receipts.lookup(proof,input)).isEmpty());
+        var prepared=tx.execute(s -> reader.prepare(new Proof(actor,op),request));
+        assertTrue(tx.execute(s -> receipts.lookup(new Proof(),input)).isEmpty());
+        var original=tx.execute(s -> receipts.lookup(proof,input)).orElseThrow();
+        assertEquals(prepared.receipt(),original.reference());
+        assertEquals(prepared.settlement(),original.settlement());
+        assertEquals(150,original.netVnd());
+        for (var wrong:List.of(new Original(op,period,date.plusDays(1),null,0,request.digest()),
+                new Original(op,randomUUID(),date,null,0,request.digest()),
+                new Original(op,period,date,null,0,"ff".repeat(32)),
+                new Original(new Operation(org,Action.APPROVE,request.key()),prepared.receipt(),null,
+                        prepared.settlement(),1,request.digest()))) {
+            assertThrows(CodSettlementReceipts.Conflict.class,() -> tx.execute(s -> receipts.lookup(proof,wrong)));
+        }
+        var withdrawn=new Proof(actor,new Operation(org,Action.READ,null));
+        withdrawn.revoke=true;
+        assertThrows(SecurityException.class,() -> tx.execute(s -> receipts.lookup(withdrawn,input)));
+        assertThrows(IllegalStateException.class,() -> tx.executeWithoutResult(s -> {
+            db.update("update finance.cod_settlement_event set xmin=2");
+            receipts.lookup(proof,input);
+        }));
+        assertEquals(original,tx.execute(s -> receipts.lookup(proof,input)).orElseThrow());
+        assertEquals(1,journalSize());
+    }
+
+    @Test void settlementReceiptKeepsOriginalIntentPendingUntilIndependentResultIsVerified() {
+        settlementTables();
+        var evidence=new java.util.concurrent.atomic.AtomicReference<SettlementStatement.Result>();
+        var receipts=new JdbcSettlementHistory(source,"TEST",zone,(o,a,r) -> evidence.get());
+        var digest=preview().sourceDigest();
+        var prepared=batch();
+        var id=prepared.settlement();
+        var approveKey=randomUUID();
+        var approval=event(id,2,"APPROVED",prepared.receipt(),approver,approveKey,null);
+        var approved=new Original(new Operation(org,Action.APPROVE,approveKey),prepared.receipt(),null,id,1,digest);
+        var read=new Operation(org,Action.READ,null);
+        var key=randomUUID();
+        var input=new Original(new Operation(org,Action.PAYOUT,key),approval,null,id,2,digest);
+        var payer=new Proof(executor,read);
+        assertTrue(tx.execute(s -> receipts.lookup(payer,input)).isEmpty());
+        var attempt=event(id,3,"PAYOUT_REQUESTED",approval,executor,key,null);
+        var pending=tx.execute(s -> receipts.lookup(payer,input)).orElseThrow();
+        assertEquals("PAYOUT_REQUESTED",pending.stage().name());
+        assertEquals(attempt,pending.reference());
+        assertNull(pending.resultReceipt());
+        var wrong=new Original(input.command(),randomUUID(),null,id,2,digest);
+        assertThrows(CodSettlementReceipts.Conflict.class,() -> tx.execute(s -> receipts.lookup(payer,wrong)));
+        var result=randomUUID();
+        event(id,4,"FAILED",attempt,executor,key,result);
+        assertThrows(IllegalArgumentException.class,() -> tx.execute(s -> receipts.lookup(payer,input)));
+        evidence.set(new SettlementStatement.Result(org,id,attempt,key,result,150,false));
+        var failed=tx.execute(s -> receipts.lookup(payer,input)).orElseThrow();
+        assertEquals("FAILED",failed.stage().name());
+        assertEquals(attempt,failed.reference());
+        assertEquals(result,failed.resultReceipt());
+        var prior=tx.execute(s -> receipts.lookup(new Proof(approver,read),approved)).orElseThrow();
+        assertEquals(approval,prior.reference());
+        assertEquals("APPROVED",prior.stage().name());
+        assertNull(prior.resultReceipt());
+        assertEquals(4,journalSize());
     }
 
     @Test void financeHistoryIncludesPreparationAndRequiresIndependentProofForFinalState() {

@@ -254,7 +254,28 @@ có dữ liệu PostgreSQL, chi mô phỏng và đối chiếu kết quả trên
 
 Phân biệt dữ liệu không hợp lệ, phiên hết hạn, thiếu quyền, xung đột phiên bản
 hoặc khóa và nguồn không khả dụng. Không công bố thông tin nhân viên hay dữ liệu
-Courier nội bộ. Năm route ghi và tra cứu còn lại chưa được đăng ký.
+Courier nội bộ. Ba route ghi chưa được đăng ký.
+
+**Tra lệnh gốc khi mất phản hồi.** [SettlementReceiptHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementReceiptHttp.java)
+dùng POST JSON v1 tại `/api/v1/finance-operations/organizations/{organizationId}/settlements/receipt`.
+Cờ riêng `finance.settlement.receipt.enabled=true` chỉ trong TEST SANDBOX, mặc định tắt.
+Dùng cùng phiên FINANCE, Origin, CSRF và quyền đọc hiện hành như xem trước.
+Gửi đúng một header `Idempotency-Key` của lệnh gốc. Không truyền query hay số tiền.
+
+| `action` | Trường JSON còn lại |
+|---|---|
+| `PREPARE` | `businessDate`, `periodId`, `sourceDigest` |
+| `APPROVE` | `settlementId`, `previousId` là biên nhận lập, `revision` bằng 1, `sourceDigest` |
+| `PAYOUT` | `settlementId`, `previousId` là biên nhận duyệt, `revision` bằng 2, `sourceDigest` |
+
+[JdbcSettlementHistory](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcSettlementHistory.java)
+chỉ tra lệnh đã commit của chính người thực hiện tại đúng tổ chức. Kiểm chuỗi
+chứng từ dưới khóa, không gọi lệnh ghi. HTTP 200 no-store trả `settlementId`,
+`receiptId` gốc, `netVnd` dạng chuỗi, `stage` và `resultReceipt`. Chỉ lệnh chi
+có kết quả độc lập đã kiểm mới trả `SUCCEEDED` hoặc `FAILED` kèm mã kết quả.
+`PAYOUT_REQUESTED` hoặc 204 nghĩa là chưa xác định kết quả, không gửi lại lệnh.
+Sai đầu vào trả 400, sai quyền 403, khóa của người gọi khớp nhưng khác nội dung
+trả 409, nguồn không khả dụng trả 503. Còn ghép HTTPS, PG18 và Web.
 
 [Xem trước](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/SettlementPreviewHttp.java)
 dùng POST JSON v1 tại `/api/v1/finance-operations/organizations/{organizationId}/settlements/preview`.

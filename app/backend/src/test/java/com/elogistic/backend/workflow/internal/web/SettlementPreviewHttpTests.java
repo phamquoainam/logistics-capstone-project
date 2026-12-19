@@ -3,6 +3,9 @@ package com.elogistic.backend.workflow.internal.web;
 import com.elogistic.backend.finance.api.CodSettlementAccess;
 import com.elogistic.backend.finance.api.CodSettlementPreview;
 import com.elogistic.backend.finance.api.CodSettlementHistory;
+import com.elogistic.backend.finance.api.CodSettlementReceipts;
+import com.elogistic.backend.finance.api.CodSettlementAccess.Action;
+import com.elogistic.backend.finance.api.CodSettlementAccess.Operation;
 import com.elogistic.backend.finance.api.MerchantCodStatement;
 import java.time.Instant;
 import java.util.List;
@@ -37,6 +40,7 @@ class SettlementPreviewHttpTests {
     private final CodSettlementAccess access = mock(CodSettlementAccess.class);
     private final CodSettlementPreview source = mock(CodSettlementPreview.class);
     private final CodSettlementHistory history = mock(CodSettlementHistory.class);
+    private final CodSettlementReceipts receipts=mock(CodSettlementReceipts.class);
     private final MockEnvironment env = new MockEnvironment()
             .withProperty("identity.finance-charges.environment", "TEST")
             .withProperty("identity.finance-charges.enabled", "true")
@@ -57,7 +61,8 @@ class SettlementPreviewHttpTests {
             }
         };
         return MockMvcBuilders.standaloneSetup(new SettlementPreviewHttp(() -> session, admission, source, env),
-                new SettlementHistoryHttp(() -> session, admission, history, env)).build();
+                new SettlementHistoryHttp(() -> session, admission, history, env),
+                new SettlementReceiptHttp(() -> session, admission, receipts, env)).build();
     }
 
     private MockHttpServletRequestBuilder request() {
@@ -79,6 +84,64 @@ class SettlementPreviewHttpTests {
                 List.of(new CodSettlementHistory.Deduction(charge,approval,1,1000)),53000,1000,52000,
                 List.of(new CodSettlementHistory.Event(event,CodSettlementHistory.Stage.PREPARED,
                         Instant.parse("2026-12-18T03:00:00Z"),null)));
+    }
+
+    private final String receiptPath=path.replace("/preview","/receipt");
+    private final UUID key=randomUUID();
+    private final String prepareBody="""
+            {"action":"PREPARE","periodId":"%s","businessDate":"2026-12-17","sourceDigest":"%s"}
+            """.formatted(period,digest);
+
+    private MockHttpServletRequestBuilder lookup(String body) {
+        return request(receiptPath).header("Idempotency-Key",key).content(body);
+    }
+
+    @Test void originalSettlementReceiptUsesReadAndNeverExposesCommandMaterial() throws Exception {
+        var mvc=servlet();
+        var original=new CodSettlementReceipts.Original(new Operation(org,Action.PREPARE,key),period,day,null,0,digest);
+        var row=new CodSettlementReceipts.Receipt(original,settlement,event,52000,CodSettlementHistory.Stage.PREPARED,null);
+        when(receipts.lookup(access,original)).thenReturn(Optional.of(row)).thenReturn(Optional.empty())
+                .thenThrow(new CodSettlementReceipts.Conflict()).thenReturn(Optional.of(row));
+        mvc.perform(lookup(prepareBody)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("""
+                    {"settlementId":"%s","receiptId":"%s","netVnd":"52000","stage":"PREPARED","resultReceipt":null}
+                    """.formatted(settlement,event),JsonCompareMode.STRICT));
+        mvc.perform(lookup(prepareBody)).andExpect(status().isNoContent()).andExpect(content().string(""));
+        mvc.perform(lookup(prepareBody)).andExpect(status().isConflict())
+                .andExpect(content().json("{\"code\":\"SETTLEMENT_KEY_CONFLICT\"}",JsonCompareMode.STRICT));
+        revoke=true;
+        mvc.perform(lookup(prepareBody)).andExpect(status().isForbidden())
+                .andExpect(content().json("{\"code\":\"ACCESS_DENIED\"}",JsonCompareMode.STRICT));
+        verifyNoInteractions(source,history);
+    }
+
+    @Test void settlementReceiptRejectsUnboundCommandsAndForeignResults() throws Exception {
+        var gate=SettlementReceiptHttp.class.getAnnotation(ConditionalOnProperty.class);
+        assertArrayEquals(new String[]{"finance.settlement.receipt.enabled"},gate.name());
+        assertFalse(gate.matchIfMissing());
+        var mvc=servlet();
+        var payout="""
+            {"action":"PAYOUT","settlementId":"%s","previousId":"%s","revision":2,"sourceDigest":"%s"}
+            """.formatted(settlement,approval,digest);
+        mvc.perform(request(receiptPath).content(prepareBody)).andExpect(status().isBadRequest());
+        mvc.perform(lookup(payout).header("Idempotency-Key",key)).andExpect(status().isBadRequest());
+        mvc.perform(lookup(payout).queryParam("key","x")).andExpect(status().isBadRequest());
+        mvc.perform(lookup(payout).secure(false)).andExpect(status().isForbidden());
+        for (String bad:List.of(payout.replace(":2",":1"),payout.replace("PAYOUT","READ"),
+                payout.replace("PAYOUT","APPROVE"),payout.replace("}",",\"netVnd\":1}"),
+                payout.replace("}",",\"revision\":2}"),prepareBody.replace("periodId","previousId"),
+                prepareBody.replace(digest,"00"),prepareBody+"{}"))
+            mvc.perform(lookup(bad)).andExpect(status().isBadRequest());
+        verifyNoInteractions(receipts);
+        var original=new CodSettlementReceipts.Original(new Operation(org,Action.PAYOUT,key),approval,null,settlement,2,digest);
+        var other=new CodSettlementReceipts.Original(new Operation(org,Action.PAYOUT,randomUUID()),approval,null,settlement,2,digest);
+        when(receipts.lookup(access,original)).thenReturn(Optional.of(new CodSettlementReceipts.Receipt(
+                other,settlement,event,52000,CodSettlementHistory.Stage.PAYOUT_REQUESTED,null)))
+                .thenReturn(Optional.of(new CodSettlementReceipts.Receipt(
+                        original,settlement,event,52000,CodSettlementHistory.Stage.PAYOUT_REQUESTED,null)));
+        mvc.perform(lookup(payout)).andExpect(status().isServiceUnavailable())
+                .andExpect(content().json("{\"code\":\"SETTLEMENT_RECEIPT_UNAVAILABLE\"}",JsonCompareMode.STRICT));
+        mvc.perform(lookup(payout)).andExpect(status().isOk()).andExpect(jsonPath("$.stage").value("PAYOUT_REQUESTED"));
     }
 
     @Test void financeHistoryReturnsFrozenAllocationsAndReceiptReferencesOnly() throws Exception {

@@ -918,6 +918,8 @@ REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
     'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
 ]
 REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
+    'originalSettlementReceiptUsesReadAndNeverExposesCommandMaterial',
+    'settlementReceiptRejectsUnboundCommandsAndForeignResults',
     'financeHistoryReturnsFrozenAllocationsAndReceiptReferencesOnly',
     'financeHistoryRequiresSeparateFlagStrictInputAndCurrentReadScope',
     'disabledUnlessExplicitlyConfiguredInSandboxTest',
@@ -927,6 +929,8 @@ REQUIRED[BASE + 'workflow.internal.web.SettlementPreviewHttpTests'] = [
     'stopsOnWrongScopeWrongDayOrMissingSourceWithoutDisclosure',
 ]
 REQUIRED[BASE + 'finance.internal.infrastructure.SettlementPeriodTests'] = [
+    'settlementReceiptRequiresOriginalActorDigestAndCurrentReadAfterResponseLoss',
+    'settlementReceiptKeepsOriginalIntentPendingUntilIndependentResultIsVerified',
     'freightApprovalRecoversOnlyCommittedOriginalForAuthorizedActorAndContent',
     'freightApprovalRejectsMissingOrStaleBalanceAndRollsBackOnLateChange',
     'nextFreightRevisionRequiresExactCommittedSettlementAllocation',
