@@ -1002,6 +1002,17 @@ trên APK, ảnh POD của từng kiện và biên nhận thu hộ cả đơn tr
 ### 7.40. Nộp quỹ và khai báo người giữ
 
 19/12 · [Mobile #144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
+× FIN-03 #229 `2b9901392` · SOURCE_READY. Trên `279c5b293`, thao tác xác nhận
+cũ đến ngay sau khi chọn sửa số tiền vẫn gọi API nộp quỹ trong Jest. Khi
+đổi người giữ tiền, thao tác cũ cũng gửi lựa chọn trước đó. Sau sửa, cả
+hai ca giữ nguyên số yêu cầu HTTP đến khi Courier xác nhận lại. Lệnh mới
+chỉ gửi một lần. Nếu chữ số cuối đến cùng lúc với thao tác xem lại, Mobile
+giữ số tiền mới nhập và chờ xem lại. Toàn bộ Mobile đạt 713/713 Jest,
+TypeScript và ESLint hai tệp đạt. SHA-256 log Jest
+`06486e615d796088d103587bae1cb1476e4ea9cf159b92a6f814bc86a1b811c6`.
+Chưa xác minh trên APK, HTTPS và PostgreSQL cùng lô.
+
+19/12 · [Mobile #144](https://github.com/phamquoainam/logistics-capstone-project/pull/144)
 × [FIN-03 #229](https://github.com/phamquoainam/logistics-capstone-project/pull/229)
 `2b9901392` · SOURCE_READY. Khi hai ca trùng giờ, Courier thấy mã trạm và
 mã ca đến bước xác nhận. Nếu biên nhận có nhiều khoản, trình đọc màn hình

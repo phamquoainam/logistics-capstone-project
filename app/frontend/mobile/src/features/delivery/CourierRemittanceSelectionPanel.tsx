@@ -39,22 +39,35 @@ function Choice({ label, press, checked, collectionId }: {
   </Pressable>;
 }
 
-export function CourierRemittanceSelectionPanel({ courierId, sites, service }: Props) {
+function useRemittanceView() {
   const [state, set] = useState<State>({ kind: 'stations', epoch: 0 });
-  const turn = useRef<symbol | null>(null);
-  const busy = useRef(false);
   const visible = useRef<State | null>(null);
   useLayoutEffect(() => {
     visible.current = state;
     return () => { visible.current = null; };
   }, [state]);
+  const retire = useCallback(() => { visible.current = null; }, []);
+  const isCurrent = () => visible.current === state;
+  function revise(next: Extract<State, { kind: 'review' | 'receipt' }>) {
+    if (!isCurrent()) return;
+    // Retire the old confirmation before React commits the edited amount or holder.
+    retire();
+    set(current => current === state ? next : current);
+  }
+  return { state, set, retire, isCurrent, revise };
+}
+
+export function CourierRemittanceSelectionPanel({ courierId, sites, service }: Props) {
+  const { state, set, retire, isCurrent, revise } = useRemittanceView();
+  const turn = useRef<symbol | null>(null);
+  const busy = useRef(false);
   const reset = useCallback(() => {
-    visible.current = null;
+    retire();
     turn.current = null;
     // Remount the picker so a queued press cannot follow the new handler after focus returns.
     if (busy.current) set({ kind: 'checking' });
     else set(current => ({ kind: 'stations', epoch: current.kind === 'stations' ? current.epoch + 1 : 0 }));
-  }, []);
+  }, [retire, set]);
   const focused = useCourierFocus(reset);
 
   useEffect(() => {
@@ -63,7 +76,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
   }, [service, reset]);
 
   async function load(station: CourierSite, shift: RemittanceShift | null, prior?: List) {
-    if (!focused() || busy.current || visible.current !== state) return;
+    if (!focused() || busy.current || !isCurrent()) return;
     const id = Symbol();
     turn.current = id;
     const active = () => turn.current === id;
@@ -92,7 +105,7 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
   const shift = state.kind === 'review' ? state.quote : list?.shift;
   const selected = new Set(state.kind === 'list' ? state.selected : []);
   async function run(operation: (active: () => boolean) => Promise<State>) {
-    if (!focused() || visible.current !== state || busy.current) return;
+    if (!focused() || !isCurrent() || busy.current) return;
     const id = turn.current ?? Symbol();
     turn.current = id;
     const active = () => focused() && turn.current === id;
@@ -183,14 +196,14 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
         <Text style={styles.label}>Tổng khai nộp {money(review.declaredVnd)} · Phải nộp {money(review.dueVnd)}</Text>
         {review.differs && <Text accessibilityRole="alert" style={styles.text}>Có khoản khai khác số phải nộp. Kiểm tra từng khoản trước khi gửi.</Text>}
         {state.confirming ? <>
-          <Choice label="Sửa số tiền" press={() => set(current => current === state ? { ...state, confirming: false } : current)} />
+          <Choice label="Sửa số tiền" press={() => revise({ ...state, confirming: false })} />
           <Choice label="Xác nhận gửi đề nghị nộp quỹ" press={() => void run(async active => {
             const key = randomUUID().toLowerCase();
             return { kind: 'receipt', station: state.station, key,
               receipt: await service.submitRemittance(state.quote, entries, key, active) };
           })} />
         </> : <Choice label="Xem lại trước khi gửi"
-          press={() => set(current => current === state ? { ...state, confirming: true } : current)} />}
+          press={() => revise({ ...state, confirming: true })} />}
       </> : <Text style={styles.text}>Nhập số tiền nguyên cho từng khoản.</Text>}
     </>}
     {state.kind === 'receipt' && <>
@@ -212,9 +225,9 @@ export function CourierRemittanceSelectionPanel({ courierId, sites, service }: P
             <Text style={styles.label}>Chưa có biên nhận kiểm đếm</Text>
             {!saved && (Object.keys(holders) as Holder[]).map(holder =>
               <Choice key={holder} label={holders[holder]} collectionId={context} checked={choice?.holder === holder}
-                press={() => set(current => current === state ? { ...state, choice: { collectionId, holder } } : current)} />)}
+                press={() => revise({ ...state, choice: { collectionId, holder } })} />)}
           </>}
-          {(saved || (!count && choice)) && <Choice collectionId={context}
+          {(saved || (!count && choice)) && <Choice key={choice?.holder} collectionId={context}
             label={saved ? 'Tra biên nhận khai báo' : 'Xác nhận người giữ tiền'}
             press={() => void run(async active => {
               const result = await service.remittanceHolder(state.key, state.receipt, collectionId,

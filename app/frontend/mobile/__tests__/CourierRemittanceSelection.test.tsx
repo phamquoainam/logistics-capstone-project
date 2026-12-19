@@ -439,6 +439,61 @@ it('identifies the exact line in holder actions when a receipt has two outstandi
   expect(fetch).toHaveBeenCalledTimes(6);
 });
 
+it('keeps the latest amount if the last digit arrives alongside a review press', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
+    .mockResolvedValueOnce(readReview());
+  const { service } = await signedIn(fetch, false, true);
+  const { ui } = await openReview(service);
+  const input = await ui.findByLabelText('Số tiền khai nộp ' + id(7));
+  await fireEvent.changeText(input, '12000');
+  const review = ui.getByLabelText('Xem lại trước khi gửi');
+  await act(async () => {
+    await fireEvent.changeText(input, '120000');
+    await fireEvent.press(review);
+  });
+  expect(ui.getByDisplayValue('120000')).toBeOnTheScreen();
+  expect(ui.queryByText('Xác nhận gửi đề nghị nộp quỹ')).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it.each(['amount', 'holder'])('drops a queued confirmation immediately when editing the %s', async field => {
+  const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
+    .mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
+    .mockResolvedValueOnce(response('', { requestId: pending.requestId })).mockResolvedValueOnce(response('/receipt', pending));
+  const { service } = await signedIn(fetch, false, true);
+  const { ui, tap } = await openReview(service);
+  const submit = 'Xác nhận gửi đề nghị nộp quỹ';
+  await fireEvent.changeText(await ui.findByLabelText('Số tiền khai nộp ' + id(7)), '120000');
+  await tap('Xem lại trước khi gửi');
+  if (field === 'holder') {
+    await tap(submit);
+    await fireEvent.press(await ui.findByLabelText('Tôi đang giữ'));
+  }
+  const edit = await ui.findByLabelText(field === 'amount' ? 'Sửa số tiền' : 'Thu ngân đang giữ');
+  const confirm = ui.getByLabelText(field === 'amount' ? submit : 'Xác nhận người giữ tiền');
+  const before = fetch.mock.calls.length;
+  await act(async () => {
+    await fireEvent.press(edit);
+    await fireEvent.press(confirm);
+  });
+  expect(fetch).toHaveBeenCalledTimes(before);
+  if (field === 'amount') {
+    expect(ui.getByLabelText('Số tiền khai nộp ' + id(7))).toBeOnTheScreen();
+    await tap('Xem lại trước khi gửi');
+    await tap(submit);
+    expect(await ui.findByText('Chưa có biên nhận kiểm đếm')).toBeOnTheScreen();
+    expect(fetch.mock.calls.filter(([route]) => route === submitUrl)).toHaveLength(1);
+  } else {
+    expect(ui.getByLabelText('Thu ngân đang giữ')).toBeChecked();
+    fetch.mockResolvedValueOnce(response('/holder', { holder: 'CASHIER', receiptId: id(15), recordedAt: pending.submittedAt }));
+    await tap('Xác nhận người giữ tiền');
+    expect(await ui.findByText(new RegExp(id(15)))).toBeOnTheScreen();
+    expect(fetch).toHaveBeenCalledTimes(before + 1);
+    expect(fetch).toHaveBeenLastCalledWith(submitUrl + '/holder',
+      expect.objectContaining({ body: expect.stringContaining('CASHIER') }));
+  }
+});
+
 it('requires a declaration and explicit review, shows pending after closure without assuming a count', async () => {
   const fetch = jest.fn().mockResolvedValueOnce(ok(first)).mockResolvedValueOnce(ok({ ...first, collectionIds: [id(7)] }))
     .mockResolvedValueOnce(readReview()).mockResolvedValueOnce(readReview())
