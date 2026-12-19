@@ -87,6 +87,19 @@ public final class ProductionFinanceChargesComposition {
             BooleanSupplier reconciliationReadEnabled, BooleanSupplier previewEnabled,
             BooleanSupplier closeEnabled, BooleanSupplier settlementPreviewEnabled,
             BooleanSupplier settlementHistoryEnabled) {
+        return create(source, tokens, protection, limiter, transport, origin, environment, clock, available,
+                journalEnabled, countEnabled, openingEnabled, closingEnabled, holderEnabled, reconciliationReadEnabled,
+                previewEnabled, closeEnabled, settlementPreviewEnabled, settlementHistoryEnabled, () -> false, () -> false);
+    }
+
+    /** Separate TEST switches for receipt recovery and preparation. Neither permits approval or payout. */
+    public static Services create(DataSource source, ProductionAccessTokens tokens, InvitationProtection protection,
+            IdentityRateLimiter limiter, SmtpCustomerDelivery transport, String origin, String environment,
+            Clock clock, BooleanSupplier available, BooleanSupplier journalEnabled, BooleanSupplier countEnabled,
+            BooleanSupplier openingEnabled, BooleanSupplier closingEnabled, BooleanSupplier holderEnabled,
+            BooleanSupplier reconciliationReadEnabled, BooleanSupplier previewEnabled, BooleanSupplier closeEnabled,
+            BooleanSupplier settlementPreviewEnabled, BooleanSupplier settlementHistoryEnabled,
+            BooleanSupplier settlementReceiptEnabled, BooleanSupplier settlementPrepareEnabled) {
         var browser=new JdbcIdentityBrowserState(source,IdentitySessionStorage.FINANCE);
         var sessionAdmission=new ProductionSessionAdmission(browser,limiter,false,"FINANCE:");
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.FINANCE),new ProtectedSessionCredentials(),sessionAdmission,clock);
@@ -151,7 +164,8 @@ public final class ProductionFinanceChargesComposition {
         CashierAdmission reconciliation = null;
         if ("TEST".equals(environment) && (reconciliationReadEnabled.getAsBoolean() || previewEnabled.getAsBoolean()
                 || closeEnabled.getAsBoolean() || settlementPreviewEnabled.getAsBoolean()
-                || settlementHistoryEnabled.getAsBoolean())) {
+                || settlementHistoryEnabled.getAsBoolean() || settlementReceiptEnabled.getAsBoolean()
+                || settlementPrepareEnabled.getAsBoolean())) {
             reconciliation = JdbcFinanceChargesAdmission.cashier(source, verifier, (request, session) -> {
                 if (!available.getAsBoolean())
                     throw new FinanceChargesAdmission.Failure(FinanceChargesAdmission.Code.AUTHORITY_REQUIRED);
@@ -160,7 +174,8 @@ public final class ProductionFinanceChargesComposition {
         }
         var guard = new ProductionFinanceChargesGuard(tokens,requestAdmission,admission,admission::authenticate,
                 auth,activation,browser,limiter,origin,environment,available,journalEnabled,journal,count,opening,closing,holder,reconciliation,
-                reconciliationReadEnabled, previewEnabled, closeEnabled, settlementPreviewEnabled, settlementHistoryEnabled);
+                reconciliationReadEnabled, previewEnabled, closeEnabled, settlementPreviewEnabled, settlementHistoryEnabled,
+                settlementReceiptEnabled, settlementPrepareEnabled);
         return new Services(admission, requestAdmission, guard,
                 StaffInvitationDeliveryWorker.finance(outbox,transport,available), journal, count, opening, closing, holder);
     }

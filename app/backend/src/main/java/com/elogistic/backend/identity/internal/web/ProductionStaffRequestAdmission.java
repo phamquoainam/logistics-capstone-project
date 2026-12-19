@@ -19,7 +19,7 @@ import java.util.UUID;
 
 /** Staff-only request scope; never enters Customer ThreadLocal or accepts Customer cookies. */
 public final class ProductionStaffRequestAdmission implements CustomerRequestAdmission,StaffRequestContext {
-    enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT, SETTLEMENT_HISTORY }
+    enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT, SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT, SETTLEMENT_PREPARE }
     private record BoundFinance(UUID organization, FinanceAction action, UUID originalKey) {}
     private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck, BoundFinance finance) {}
 
@@ -36,6 +36,8 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
             case "/reconciliation/close" -> FinanceAction.CLOSE;
             case "/settlements/preview" -> FinanceAction.SETTLEMENT;
             case "/settlements/history" -> FinanceAction.SETTLEMENT_HISTORY;
+            case "/settlements/receipt" -> FinanceAction.SETTLEMENT_RECEIPT;
+            case "/settlements/prepare" -> FinanceAction.SETTLEMENT_PREPARE;
             default -> null;
         };
         if (action == null) return false;
@@ -46,7 +48,7 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         try { org = UUID.fromString(value); }
         catch (IllegalArgumentException malformed) { return false; }
         if (!org.toString().equals(value) || org.equals(new UUID(0,0))) return false;
-        boolean keyed = action == FinanceAction.CLOSE || path.endsWith("/receipt");
+        boolean keyed = command(action) || path.endsWith("/receipt");
         var original = originalKey(http, keyed);
         Runnable check = () -> {
             if (!enabled.getAsBoolean())
@@ -56,10 +58,17 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
                     || !Objects.equals(original, originalKey(http, keyed))) throw invalid();
         };
         check.run();
-        // History and preview require the same read proof, but retain their own switch and exact path until commit.
-        var proof = action == FinanceAction.SETTLEMENT_HISTORY ? FinanceAction.SETTLEMENT : action;
+        // A receipt is a READ. Its original HTTP key remains pinned by the recheck above.
+        var proof = switch (action) {
+            case SETTLEMENT_HISTORY, SETTLEMENT_RECEIPT -> FinanceAction.SETTLEMENT;
+            default -> action;
+        };
         current.set(new State(state.request(), state.session(), http, check, new BoundFinance(org, proof, original)));
         return true;
+    }
+
+    private static boolean command(FinanceAction action) {
+        return action == FinanceAction.CLOSE || action == FinanceAction.SETTLEMENT_PREPARE;
     }
 
     boolean matchesFinance(UUID organization, FinanceAction action, UUID key) {
@@ -68,7 +77,7 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         state.recheck().run();
         var bound = state.finance();
         return bound.organization().equals(organization) && bound.action() == action
-                && (action == FinanceAction.CLOSE ? key != null && key.equals(bound.originalKey()) : key == null);
+                && (command(action) ? key != null && key.equals(bound.originalKey()) : key == null);
     }
 
     void bindCashierAssignment(String path, java.util.function.BooleanSupplier enabled) {

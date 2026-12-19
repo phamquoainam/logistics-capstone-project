@@ -35,6 +35,13 @@ public final class IsolatedReconciliationRead {
                 issuer.issue(session, CodReconciliationAccess.Action.CLOSE, organization, work));
     }
 
+    public <T> T prepare(StaffRequestContext.Request request, CodSettlementAccess.Operation operation,
+                         Function<CodSettlementAccess,T> work) {
+        if (operation == null || operation.action() != CodSettlementAccess.Action.PREPARE) throw new SecurityException();
+        return guard.organizationFinance(request, operation.organization(), FinanceAction.SETTLEMENT_PREPARE,
+                operation.key(), session -> issuer.issueSettlement(session, operation, work));
+    }
+
     public <T> T settlement(StaffRequestContext.Request request, UUID organization, Function<CodSettlementAccess,T> work) {
         return guard.organizationFinance(request, organization, FinanceAction.SETTLEMENT, null, session ->
                 issuer.issueSettlement(session, new CodSettlementAccess.Operation(
