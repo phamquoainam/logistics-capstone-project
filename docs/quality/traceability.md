@@ -1,5 +1,12 @@
 # Traceability Matrix (living document)
 
+## REQ-010-05 · REQ-016-04/05 · RQ4 · 2026-12-19
+
+[PR #144, nguồn và dữ liệu đã công bố](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7865214336)
+· [Thí nghiệm TEST và 378 dòng đã đối chiếu](../../quality/evidence/rq4/README.md).
+Ba cách xếp trên chín bộ. OR-Tools có 70 tuyến hợp lệ và 56 lượt hết giờ.
+Chỉ đo thời gian tính cho NFR-P03. AC-08 và M6-06 chưa nghiệm thu toàn phần.
+
 ## CUR-01 — installed Native auth-only subset, 2026-12-09
 
 Source d07/APK6c222e53, execution7ae533e6: real existing Customer denied, Driver

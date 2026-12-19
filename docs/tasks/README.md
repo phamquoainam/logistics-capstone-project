@@ -1296,7 +1296,7 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 [Chờ nguồn tuyến](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7864839863), quyền đọc và nghiệm thu Android.
 
 **Hỗ trợ M6-06 · RQ4** · [Thiết kế TEST đã duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7865074071).
-[Bộ đo và dữ liệu tổng hợp](../../quality/benchmarks/rq4/README.md) đã qua kiểm Java/JNI. Chờ công bố SHA và kết quả đo lặp.
+[PR #144 · 6489b291e](https://github.com/phamquoainam/logistics-capstone-project/commit/6489b291e791862b076b3bc81b09b6b02a6d009f) · [Kết quả và giới hạn](../../quality/evidence/rq4/README.md). Đã kiểm 378 lượt. OR-Tools đạt 70/126, hết giờ 56 lượt. Chờ tích hợp báo cáo và nghiệm thu M6-06.
 
 | Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
 |---|---|---|---|---|---|---|---|---|
