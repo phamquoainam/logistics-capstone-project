@@ -1,5 +1,8 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 
+import com.elogistic.backend.finance.api.CodReconciliationPreview;
+import com.elogistic.backend.finance.api.ReconciliationDeliveryEvidence;
+import com.elogistic.backend.testsupport.ReconciliationPreviewTestHost;
 import com.elogistic.backend.orders.api.CodReconciliationDeliveryReads.Collection;
 import com.elogistic.backend.orders.api.CodReconciliationDeliveryReads.Item;
 import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable;
@@ -11,6 +14,9 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.BeanCreationException;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -90,6 +96,78 @@ class CodReconciliationDeliveryReadsTests {
     }
 
     private Pending due() { return new Pending(organization,shipment,obligation,quote,operation); }
+
+    private MockEnvironment policy() {
+        var env = new MockEnvironment()
+                .withProperty("shipping.pilot.environment", "TEST")
+                .withProperty("customer.rollout", "SANDBOX")
+                .withProperty("shipping.pilot.delivery-completed-source-enabled", "true")
+                .withProperty("shipping.pilot.courier-pod-evidence-policy-reference", "M4-COURIER-POD-LOCAL-20261206")
+                .withProperty("shipping.pilot.courier-pod-evidence-policy-version", "1")
+                .withProperty("identity.finance-charges.environment", "TEST")
+                .withProperty("identity.finance-charges.enabled", "true")
+                .withProperty("finance.reconciliation.preview.enabled", "true");
+        env.setActiveProfiles("customer", "identity", "postgres");
+        return env;
+    }
+
+    private void register(AnnotationConfigApplicationContext context, MockEnvironment env) {
+        context.setEnvironment(env);
+        context.registerBean(javax.sql.DataSource.class, () -> fixture.ds);
+        context.register(ReconciliationPreviewTestHost.class);
+    }
+
+    @Test void explicitPreviewHostBindsOneBridgeToBothOrdersReadersAndRechecksReadiness() {
+        var env = policy();
+        try (var context = new AnnotationConfigApplicationContext()) {
+            register(context, env);
+            context.register(ReconciliationPreviewTestHost.class);
+            context.refresh();
+            assertEquals(1, context.getBeansOfType(CodReconciliationPreview.class).size());
+            assertEquals(1, context.getBeansOfType(ReconciliationDeliveryEvidence.class).size());
+            var bridge = context.getBean(ReconciliationDeliveryEvidence.class);
+            var original = collection(first, second);
+            var proof = new ReconciliationDeliveryEvidence.Receipt(organization, shipment, obligation, receipt,
+                    group, courier, original.collectedAt(), original.items().stream()
+                    .map(i -> new ReconciliationDeliveryEvidence.Item(i.parcel(), i.attempt(), i.pod())).toList());
+            ReconciliationDeliveryEvidence.Access access = holder -> {
+                assertSame(TransactionSynchronizationManager.getResource(fixture.ds), holder);
+                return proof;
+            };
+            assertThrows(Unavailable.class, () -> bridge.verify(access));
+            var rows = fixture.tx.execute(status -> bridge.verify(access));
+            assertEquals(java.util.Set.of(first.parcel(), second.parcel()), rows.stream()
+                    .map(ReconciliationDeliveryEvidence.Time::parcel).collect(java.util.stream.Collectors.toSet()));
+            assertThrows(Unavailable.class, () -> fixture.tx.executeWithoutResult(status -> {
+                assertEquals(2, bridge.verify(access).size());
+                env.withProperty("shipping.pilot.delivery-completed-source-enabled", "false");
+            }));
+            env.withProperty("shipping.pilot.delivery-completed-source-enabled", "true");
+            pending();
+            var pendingReader = context.getBean(ReconciliationDeliveryEvidence.PendingReads.class);
+            var ids = fixture.tx.execute(status -> pendingReader.requirePending(holder ->
+                    new ReconciliationDeliveryEvidence.Pending(organization, shipment, obligation, quote, operation)));
+            assertEquals(java.util.Set.of(first.parcel(), second.parcel()), java.util.Set.copyOf(ids));
+        }
+    }
+
+    @Test void isolatedCompositionRejectsDuplicateProofAndDisabledOrForeignPolicy() {
+        for (var env : List.of(policy().withProperty("shipping.pilot.environment", "LOCAL"),
+                policy().withProperty("finance.reconciliation.preview.enabled", "false"),
+                policy().withProperty("shipping.pilot.courier-pod-evidence-policy-version", "2"))) {
+            try (var context = new AnnotationConfigApplicationContext()) {
+                register(context, env);
+                assertThrows(BeanCreationException.class, context::refresh);
+            }
+        }
+        try (var context = new AnnotationConfigApplicationContext()) {
+            register(context, policy());
+            context.registerBean("extraProof", ReconciliationDeliveryEvidence.class,
+                    () -> access -> { throw new AssertionError(); });
+            var error = assertThrows(BeanCreationException.class, context::refresh);
+            assertEquals("DELIVERY_EVIDENCE_AMBIGUOUS", error.getMostSpecificCause().getMessage());
+        }
+    }
 
     @Test void requiresExplicitNoneForEveryParcelOfTheOriginalBooking() {
         var source = pending();

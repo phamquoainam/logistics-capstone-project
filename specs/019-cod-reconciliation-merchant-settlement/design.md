@@ -53,6 +53,15 @@ Chứng từ tới đúng cutoff chuyển sang kỳ sau. Thiếu nguồn, lệch
 chứng từ hoặc thay đổi trong khi đọc phải chặn. Orders tự kiểm lại trước commit.
 Chỉ ghép trong TEST có V74/V91. Không tự đăng ký bean. Kiểm tra tài chính theo V97.1 bên dưới. Không tự gán CLEAR.
 
+Để kiểm tra trước khi chốt kỳ, host TEST cô lập có V96.2 và V97.2 nhập
+`com.elogistic.backend.testsupport.ReconciliationPreviewTestHost` từ `src/test`.
+Host dùng chung một DataSource với giao dịch R24, profile customer, identity,
+postgres, chính sách đọc Delivery đã lưu của Orders và cấu hình preview ở trên.
+Chỉ nhận đúng một nguồn cho mỗi loại chứng từ đã thu và chưa thu. Thiếu,
+trùng hoặc hết hiệu lực nguồn thì dừng. Bộ ghép cung cấp `CodReconciliationPreview`
+theo ngày Việt Nam, không cấp phiên, đăng ký controller, bật ghi hay đóng kỳ.
+Kiểm tra mapping bằng H2 vẫn cần đối chiếu với chứng từ thật trên PostgreSQL.
+
 Với khoản chưa thu, Finance đối chiếu nghĩa vụ V91 và khóa Booking gốc trong
 giao dịch R24. `ReconciliationDeliveryBridge.pending` ghép `JdbcPendingCodDeliveries`
 để so tập kiện từ Booking và biên nhận Organization. Khóa chia sẻ theo thứ tự

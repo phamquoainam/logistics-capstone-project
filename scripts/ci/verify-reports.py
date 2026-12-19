@@ -2051,6 +2051,8 @@ REQUIRED.update(STATION_RELEASE_ADAPTER_REQUIRED)
 
 # Bounded Delivery/POD source/test read projection; fixtures are not genuine completion acceptance.
 REQUIRED[BASE + 'orders.internal.infrastructure.CodReconciliationDeliveryReadsTests'] = [
+    'explicitPreviewHostBindsOneBridgeToBothOrdersReadersAndRechecksReadiness',
+    'isolatedCompositionRejectsDuplicateProofAndDisabledOrForeignPolicy',
     'requiresExplicitNoneForEveryParcelOfTheOriginalBooking',
     'rejectsALaterDeliveryOrAConflictingGroupBeforeCommit',
     'retainsSeparatePodAndTerminalRecordingTimesOnTheOriginalResource',
