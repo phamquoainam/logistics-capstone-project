@@ -78,7 +78,7 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
             CashierAdmission reconciliation) {
         this(tokens, requests, staff, authenticator, authentication, activation, browser, limiter, origin,
                 environment, available, journalEnabled, journal, count, opening, closing, holder, reconciliation,
-                () -> reconciliation != null, () -> false, () -> false, () -> false);
+                () -> reconciliation != null, () -> false, () -> false, () -> false, () -> false);
     }
     public ProductionFinanceChargesGuard(ProductionAccessTokens tokens, ProductionStaffRequestAdmission requests,
             FinanceChargesAdmission staff, FinanceRequestAuthentication authenticator, ProductionAuthenticationHttp authentication,
@@ -87,11 +87,12 @@ public final class ProductionFinanceChargesGuard extends OncePerRequestFilter {
             CashierAdmission.Journal journal, CashierAdmission.Count count, CashierAdmission.Opening opening,
             CashierAdmission.Closing closing, CashierAdmission.Holder holder,
             CashierAdmission reconciliation, BooleanSupplier read, BooleanSupplier preview,
-            BooleanSupplier close, BooleanSupplier settlement) {
+            BooleanSupplier close, BooleanSupplier settlement, BooleanSupplier settlementHistory) {
         this.financeSwitches = Map.of(ProductionStaffRequestAdmission.FinanceAction.READ, read,
                 ProductionStaffRequestAdmission.FinanceAction.PREVIEW, preview,
                 ProductionStaffRequestAdmission.FinanceAction.CLOSE, close,
-                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT, settlement);
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT, settlement,
+                ProductionStaffRequestAdmission.FinanceAction.SETTLEMENT_HISTORY, settlementHistory);
         this.reconciliation = reconciliation;
         this.holder = holder;
         this.closing = closing;

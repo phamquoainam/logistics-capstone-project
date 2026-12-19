@@ -19,7 +19,7 @@ import java.util.UUID;
 
 /** Staff-only request scope; never enters Customer ThreadLocal or accepts Customer cookies. */
 public final class ProductionStaffRequestAdmission implements CustomerRequestAdmission,StaffRequestContext {
-    enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT }
+    enum FinanceAction { READ, PREVIEW, CLOSE, SETTLEMENT, SETTLEMENT_HISTORY }
     private record BoundFinance(UUID organization, FinanceAction action, UUID originalKey) {}
     private record State(Request request, UUID session, HttpServletRequest http, Runnable recheck, BoundFinance finance) {}
 
@@ -35,6 +35,7 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
             case "/reconciliation/preview" -> FinanceAction.PREVIEW;
             case "/reconciliation/close" -> FinanceAction.CLOSE;
             case "/settlements/preview" -> FinanceAction.SETTLEMENT;
+            case "/settlements/history" -> FinanceAction.SETTLEMENT_HISTORY;
             default -> null;
         };
         if (action == null) return false;
@@ -55,7 +56,9 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
                     || !Objects.equals(original, originalKey(http, keyed))) throw invalid();
         };
         check.run();
-        current.set(new State(state.request(), state.session(), http, check, new BoundFinance(org, action, original)));
+        // History and preview require the same read proof, but retain their own switch and exact path until commit.
+        var proof = action == FinanceAction.SETTLEMENT_HISTORY ? FinanceAction.SETTLEMENT : action;
+        current.set(new State(state.request(), state.session(), http, check, new BoundFinance(org, proof, original)));
         return true;
     }
 

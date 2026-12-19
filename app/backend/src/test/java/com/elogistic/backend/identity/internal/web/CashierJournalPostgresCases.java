@@ -45,6 +45,7 @@ public final class CashierJournalPostgresCases {
     private final AtomicBoolean preview = new AtomicBoolean();
     private final AtomicBoolean close = new AtomicBoolean();
     private final AtomicBoolean settlement = new AtomicBoolean();
+    private final AtomicBoolean history = new AtomicBoolean();
     private final ProductionFinanceChargesComposition.Services services;
     private final RemittanceWorkflow workflow;
     private final DataSource source;
@@ -79,7 +80,7 @@ public final class CashierJournalPostgresCases {
                 ORIGIN, "TEST", Clock.systemUTC(), () -> true, () -> !count && !opening && !closing && !holder && !reconciliation && enabled.get(),
                 () -> count && enabled.get(), () -> opening && enabled.get(), () -> closing && enabled.get(),
                 () -> holder && enabled.get(), () -> reconciliation && enabled.get(),
-                preview::get, close::get, settlement::get);
+                preview::get, close::get, settlement::get, history::get);
         workflow = count || opening || closing || holder || reconciliation ? null : new RemittanceWorkflow(mock(CourierAdmission.class), services.journal(),
                 JdbcStationReceivingScope.remittanceStations(source, enabled::get));
     }
@@ -515,22 +516,30 @@ public final class CashierJournalPostgresCases {
         var prefix = "/api/v1/finance-operations/organizations/" + org;
         for (String mode : List.of("preview", "close", "settlement", "disabled_settlement", "no_key", "extra_key",
                 "no_close", "no_settlement", "settlement_alias", "query", "csrf", "disable_close",
-                "revoke_close", "revoke_settlement", "change_key", "change_route")) {
+                "revoke_close", "revoke_settlement", "change_key", "change_route",
+                "history", "disabled_history", "history_alias", "history_key", "history_query", "history_csrf",
+                "no_history", "disable_history", "revoke_history", "change_history")) {
+            boolean historical = mode.contains("history");
             boolean read = mode.equals("preview");
-            boolean period = mode.contains("settlement") || Set.of("extra_key", "query", "csrf").contains(mode);
+            boolean period = historical || mode.contains("settlement") || Set.of("extra_key", "query", "csrf").contains(mode);
             boolean write = !read && !period;
             preview.set(read);
             close.set(write);
-            settlement.set(period && !mode.equals("disabled_settlement"));
-            var path = period ? "/settlements/preview" : read ? "/reconciliation/preview" : "/reconciliation/close";
+            settlement.set(historical ? mode.equals("disabled_history") : period && !mode.equals("disabled_settlement"));
+            history.set(historical ? !mode.equals("disabled_history") : mode.equals("disabled_settlement"));
+            var path = historical ? "/settlements/history" : period ? "/settlements/preview" : read ? "/reconciliation/preview" : "/reconciliation/close";
             var key = UUID.randomUUID();
             var http = post(prefix + path + (mode.endsWith("alias") ? "/" : ""));
             http.addHeader("Authorization", "Bearer " + access);
-            if (write && !mode.equals("no_key") || mode.equals("extra_key")) http.addHeader("Idempotency-Key", key.toString());
-            if (mode.equals("query")) http.setQueryString("day=1");
-            if (mode.equals("csrf")) http.removeHeader("X-CSRF-Token");
-            if (Set.of("no_key","extra_key","query","csrf","settlement_alias","disabled_settlement").contains(mode)) {
-                exchange(http, STOP, Set.of("csrf","settlement_alias","disabled_settlement").contains(mode) ? 403 : 400);
+            if (write && !mode.equals("no_key") || mode.equals("extra_key") || mode.equals("history_key")) http.addHeader("Idempotency-Key", key.toString());
+            if (mode.equals("query") || mode.equals("history_query")) http.setQueryString("day=1");
+            if (mode.equals("csrf") || mode.equals("history_csrf")) http.removeHeader("X-CSRF-Token");
+            if (Set.of("no_key", "extra_key", "query", "history_key", "history_query").contains(mode)) {
+                exchange(http, STOP, 400);
+                continue;
+            }
+            if (mode.endsWith("csrf") || mode.endsWith("alias") || mode.startsWith("disabled_")) {
+                exchange(http, STOP, 403);
                 continue;
             }
             var issuer = new IsolatedReconciliationIssuer(source, Map.of(actor, UUID.randomUUID(), participant, UUID.randomUUID()));
@@ -540,7 +549,7 @@ public final class CashierJournalPostgresCases {
                     IsolatedReconciliationIssuer.Permission.COD_RECONCILIATION_CLOSE)
                     : Set.of(IsolatedReconciliationIssuer.Permission.COD_RECONCILIATION_READ);
             issuer.append(new IsolatedReconciliationIssuer.Duty(id, 1, realm, org, actor, from, from.plusSeconds(120), rights, false));
-            if (period && !mode.equals("no_settlement")) {
+            if (period && !mode.equals("no_settlement") && !mode.equals("no_history")) {
                 issuer.assignSettlement(new IsolatedReconciliationIssuer.SettlementDuty(realm,
                         new CodSettlementAccess.Assignment(actor, id, 1, operation), from, from.plusSeconds(120),
                         Set.of(IsolatedReconciliationIssuer.SettlementPermission.COD_SETTLEMENT_READ)));
@@ -552,12 +561,14 @@ public final class CashierJournalPostgresCases {
                 public void beforeCommit(boolean ignored) {
                     switch (mode) {
                         case "disable_close" -> close.set(false);
+                        case "disable_history" -> history.set(false);
+                        case "change_history" -> http.setRequestURI(prefix + "/settlements/preview");
                         case "change_route" -> http.setRequestURI(prefix + "/reconciliation/preview");
                         case "change_key" -> {
                             http.removeHeader("Idempotency-Key");
                             http.addHeader("Idempotency-Key", UUID.randomUUID().toString());
                         }
-                        case "revoke_settlement" -> issuer.revokeSettlement(id, 1);
+                        case "revoke_settlement", "revoke_history" -> issuer.revokeSettlement(id, 1);
                         case "revoke_close" -> issuer.append(new IsolatedReconciliationIssuer.Duty(
                                 id, 2, realm, org, actor, from, from.plusSeconds(120), rights, true));
                     }
@@ -595,11 +606,12 @@ public final class CashierJournalPostgresCases {
                 };
                 execute.run();
             }, switch (mode) {
-                case "change_key", "change_route" -> 401;
-                case "disable_close", "no_close", "no_settlement", "revoke_close", "revoke_settlement" -> 403;
+                case "change_key", "change_route", "change_history" -> 401;
+                case "disable_close", "no_close", "no_settlement", "revoke_close", "revoke_settlement",
+                        "disable_history", "no_history", "revoke_history" -> 403;
                 default -> 200;
             });
-            assertEquals(mode.startsWith("revoke_") || mode.startsWith("change_") || mode.equals("disable_close"),
+            assertEquals(mode.startsWith("revoke_") || mode.startsWith("change_") || mode.startsWith("disable_"),
                     rollback.get(), mode);
         }
     }
