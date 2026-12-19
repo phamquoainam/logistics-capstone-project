@@ -60,7 +60,36 @@ test('READ-only Admin can inspect scheduled history and has no Network write act
 });
 test('explicit writer creates Station and Hub, revises latest committed history, and creates directed link through genuine UI', async ({ page }) => {
   const f = await fixture();await login(page, f.username, f.password);const station = await createSite(page, 'BROWSER-STATION-A', 'STATION', 'SIM-A1');expect(station.committedVersion).toBe(1);
-  await readHistory(page);await page.getByRole('button', { name: 'Tạo phiên bản từ cấu hình này', exact: true }).click();let form = page.getByRole('form', { name: 'Chỉnh sửa cấu hình mạng lưới' });await expect(form.getByLabel('Mã điểm', { exact: true })).toBeDisabled();await form.getByLabel('Tên địa điểm', { exact: true }).fill('Station đã sửa từ lịch sử');await form.getByLabel('Bắt đầu hiệu lực', { exact: true }).fill(local(20));await form.getByLabel('Lý do thay đổi', { exact: true }).fill('Genuine browser version revision');expect((await save(page, '/api/v1/admin/carrier-sites/' + station.targetId + '/versions')).committedVersion).toBe(2);
+  await readHistory(page);
+  await page.getByRole('button', { name: 'Tạo phiên bản từ cấu hình này', exact: true }).click();
+  let form = page.getByRole('form', { name: 'Chỉnh sửa cấu hình mạng lưới' });
+  await expect(form.getByLabel('Mã điểm', { exact: true })).toBeDisabled();
+  await form.getByLabel('Tên địa điểm', { exact: true }).fill('Station đã sửa từ lịch sử');
+  await form.getByLabel('Bắt đầu hiệu lực', { exact: true }).fill(local(20));
+  await form.getByLabel('Lý do thay đổi', { exact: true }).fill('Genuine browser version revision');
+
+  const versions = '/api/v1/admin/carrier-sites/' + station.targetId + '/versions';
+  let versionWrites = 0;
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === versions) versionWrites++;
+  });
+  const read = form.getByRole('checkbox', { name: 'Cho phép đọc địa điểm' });
+  const state = form.getByLabel('Trạng thái cấu hình', { exact: true });
+  const confirm = form.getByRole('checkbox', { name: /Tôi đã kiểm tra ảnh hưởng/ });
+  await read.uncheck();
+  await confirm.check();
+  await state.selectOption('INACTIVE');
+  await expect(confirm).not.toBeChecked();
+  await expect(confirm).toHaveAccessibleDescription(/BROWSER-STATION-A sẽ ngừng hoạt động/);
+  await form.getByRole('button', { name: 'Lưu phiên bản', exact: true }).click();
+  await expect(confirm).toBeFocused();
+  expect(versionWrites).toBe(0);
+
+  await state.selectOption('ACTIVE');
+  await read.check();
+  await expect(confirm).toHaveCount(0);
+  expect((await save(page, versions)).committedVersion).toBe(2);
+  expect(versionWrites).toBe(1);
   const hub = await createSite(page, 'BROWSER-HUB-B', 'HUB', 'SIM-B1');await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('link');await page.getByRole('button', { name: 'Tạo liên kết', exact: true }).click();form = page.getByRole('form', { name: 'Chỉnh sửa cấu hình mạng lưới' });
   await form.getByLabel('Địa điểm đi', { exact: true }).fill(station.targetId);await form.getByLabel('Địa điểm đến', { exact: true }).fill(hub.targetId);await form.getByLabel('Mã dịch vụ', { exact: true }).fill('ROAD_STANDARD');await form.getByLabel('Phiên bản danh mục vùng', { exact: true }).fill('ARGO-SIM-COVERAGE-1');await form.getByLabel('Mã điểm gửi trong danh mục', { exact: true }).fill('SIM-DROP-A1');await form.getByLabel('Vùng cấu hình', { exact: true }).fill('SIM-A1');await form.getByLabel('Bắt đầu hiệu lực', { exact: true }).fill(local(30));await form.getByLabel('Lý do thay đổi', { exact: true }).fill('Genuine browser directed configuration');const link = await save(page, '/api/v1/admin/carrier-links');expect(link.committedVersion).toBe(1);
   await readHistory(page);await expect(page.getByRole('region', { name: 'Lịch sử cấu hình' })).toContainText(station.targetId);await page.getByRole('button', { name: 'Tạo phiên bản từ cấu hình này', exact: true }).click();await expect(form.getByLabel('Địa điểm đi', { exact: true })).toBeDisabled();

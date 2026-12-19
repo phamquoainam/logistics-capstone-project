@@ -26,6 +26,45 @@ public final class DestinationRestrictionChecks {
         this.source=source;this.policy=policy;
     }
 
+    /** Source readiness for an issued physical page, including zero holdings.
+     * This is not a Parcel predicate, CLEAR or eligibility. The physical issuer
+     * and Orders provider retain their private checks through transaction commit. */
+    public <T>T readAvailability(StationParcelReads.Access access,
+                                Function<DeliveryRestrictionReads.Availability,T> projection) {
+        Objects.requireNonNull(access);Objects.requireNonNull(projection);
+        if(source==null||policy==null)
+            throw new IllegalStateException("DELIVERY_RESTRICTION_SOURCE_UNAVAILABLE");
+        Object[] physicalResource={null};var thread=Thread.currentThread();
+        var issued=new StationParcelReads.Access(){
+            public void requireCurrent(Object actual){
+                if(actual==null||Thread.currentThread()!=thread
+                    ||physicalResource[0]!=null&&physicalResource[0]!=actual)
+                    throw new IllegalStateException("DELIVERY_RESTRICTION_RESOURCE_INVALID");
+                access.requireCurrent(actual);physicalResource[0]=actual;
+            }
+            public void requireHeld(StationParcelReads.Binding binding){
+                throw new IllegalStateException("DELIVERY_RESTRICTION_BINDING_INVALID");
+            }
+        };
+        return source.readAvailability(issued,view->{
+            if(view==null||physicalResource[0]==null)
+                throw new IllegalStateException("DELIVERY_RESTRICTION_SOURCE_UNAVAILABLE");
+            Object resource=physicalResource[0];
+            view.requireCurrent(resource);issued.requireCurrent(resource);
+            DeliveryRestrictionReads.Availability availability=view.result();
+            if(availability==null)
+                availability=new DeliveryRestrictionReads.SourceUnavailable(
+                    DeliveryRestrictionReads.UnavailableReason.SOURCE_INCOMPLETE);
+            else if(availability instanceof DeliveryRestrictionReads.SourceAvailable available
+                    &&!policy.equals(available.policy()))
+                availability=new DeliveryRestrictionReads.SourceUnavailable(
+                    DeliveryRestrictionReads.UnavailableReason.POLICY_INCOMPATIBLE);
+            T result=projection.apply(availability);
+            view.requireCurrent(resource);issued.requireCurrent(resource);
+            return result;
+        });
+    }
+
     /** All projections run inside the owning source callback. The actual resource
      * is observed only after the provider proves it to the issued public Access;
      * workflow never obtains a ConnectionHolder/DataSource. No snapshot is later write authority.

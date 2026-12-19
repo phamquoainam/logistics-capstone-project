@@ -5,7 +5,7 @@ import type { OrganizationManagementPage } from './business-management-data';
 import { csvCell, labelZip } from './shipment-management';
 const names: Record<string, string> = { shipmentCode: 'Mã vận đơn', bookingTimeVietnam: 'Ngày Booking (giờ Việt Nam)', reference: 'Tham chiếu', sourceChannel: 'Kênh tạo đơn', sourceOrderReference: 'Mã đơn nguồn', service: 'Dịch vụ', origin: 'Vùng gửi', destination: 'Vùng nhận', parcelCount: 'Số kiện', totalVnd: 'Cước (VND)', paymentState: 'Nghĩa vụ cước', creatorAccountId: 'Người tạo', facilityId: 'Kho Merchant', importJobIds: 'Đợt nhập', assigneeAccountId: 'Người phụ trách nội bộ', recipientName: 'Người nhận', recipientPhone: 'Điện thoại người nhận', recipientAddress: 'Địa chỉ nhận' };
 function download(blob: Blob, filename: string) { const url = URL.createObjectURL(blob), anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-export function OrganizationDownloads({ context, data, query, selected }: { context: BusinessContext; data: OrganizationManagementPage; query: URLSearchParams; selected: string[] }) {
+export function OrganizationDownloads({ context, data, query, selected, onLabelRequest }: { onLabelRequest?: () => void; context: BusinessContext; data: OrganizationManagementPage; query: URLSearchParams; selected: string[] }) {
   const [busy, setBusy] = useState(false), [pii, setPii] = useState(false), [scope, setScope] = useState('page'), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const lifecycle = useRef({ active: true, running: false, generation: 0 });
   useEffect(() => { const run = lifecycle.current; run.active = true; return () => { run.active = false; run.generation++; }; }, []);
@@ -31,9 +31,24 @@ export function OrganizationDownloads({ context, data, query, selected }: { cont
   }
   async function labels() {
     const run = lifecycle.current, generation = run.generation, identity = customerClient.getSnapshot(); if (run.running || !canLabel) return;
-    run.running = true; setBusy(true); setError(''); setNotice(''); const files: { name: string; bytes: Uint8Array<ArrayBuffer> }[] = []; let total = 0;
-    try { for (const item of chosen) { const pdf = await customerClient.downloadBusinessLabel(context, item.record.shipment.id); if (!run.active || run.generation !== generation || customerClient.getSnapshot() !== identity) return; total += pdf.size; if (total > 32 * 1024 * 1024) throw new Error('LABEL_LIMIT'); files.push({ name: 'shipment-' + item.record.shipment.id + '.pdf', bytes: new Uint8Array(await pdf.arrayBuffer()) }); }
-      if (!run.active || run.generation !== generation || customerClient.getSnapshot() !== identity) return; download(labelZip(files), 'argopost-business-labels.zip'); setNotice(`Đã tải nhãn của ${files.length} vận đơn. Chưa xác nhận Carrier nhận hàng.`);
+    run.running = true; setBusy(true); setError(''); setNotice('');
+    onLabelRequest?.();
+    const files: { name: string; bytes: Uint8Array<ArrayBuffer> }[] = []; let total = 0;
+    const current = () => run.active && run.generation === generation && customerClient.getSnapshot() === identity;
+    try {
+      for (const item of chosen) {
+        if (!current()) return;
+        const pdf = await customerClient.downloadBusinessLabel(context, item.record.shipment.id);
+        if (!current()) return;
+        total += pdf.size;
+        if (total > 32 * 1024 * 1024) throw new Error('LABEL_LIMIT');
+        const bytes = new Uint8Array(await pdf.arrayBuffer());
+        if (!current()) return;
+        files.push({ name: 'shipment-' + item.record.shipment.id + '.pdf', bytes });
+      }
+      if (!current()) return;
+      download(labelZip(files), 'argopost-business-labels.zip');
+      setNotice(`Đã tải nhãn của ${files.length} vận đơn. Chưa xác nhận Carrier nhận hàng.`);
     } catch { if (run.active && run.generation === generation) setError('Không tải được đầy đủ nhãn (quyền, kết nối hoặc giới hạn 32 MiB). Chưa tạo ZIP; không tải một phần.'); }
     finally { files.length = 0; run.running = false; if (run.active && run.generation === generation) setBusy(false); }
   }

@@ -53,6 +53,20 @@ test('real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid
   await expect(page.locator('.ap-service-health [data-state="UNAVAILABLE"]')).toHaveCount(3);
   await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const refreshHealth = page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true });
+  expect(await refreshHealth.evaluate(button => {
+    const intro = button.previousElementSibling?.getBoundingClientRect();
+    const action = button.getBoundingClientRect();
+    return !!intro && action.top >= intro.bottom && action.height >= 44;
+  })).toBe(true);
+  const refreshedHealth = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/v1/admin/dashboard/platform' && response.request().method() === 'GET');
+  await refreshHealth.focus();
+  await page.keyboard.press('Enter');
+  expect((await refreshedHealth).status()).toBe(200);
+  await expect(refreshHealth).toBeFocused();
+  await expect(refreshHealth).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
+  await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
   await page.screenshot({ path: resolve(directory!, 'admin-platform-real-mobile.png'), fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/admin/account?tab=profile');

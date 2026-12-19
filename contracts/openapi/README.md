@@ -84,3 +84,7 @@ scopes to the same physical transaction. Initial genuine UAT grants only the two
 preserved exact obligations. Identity owns this authority wire; the Charges GET
 DTOs above remain Finance-owned. Source/component evidence does not mark the
 unfinished integrated runtime, feature CI, merge or full M1 DONE.
+
+## Linehaul incident reports — accepted source/test increment
+
+[linehaul-incident-reports.yaml](linehaul-incident-reports.yaml) describes the five native Courier/Ops HTTP operations and references the closed [versioned wire schema](../linehaul-transfer/incident-report.schema.json). The [accepted contract](../linehaul-transfer/incident-report.md) binds V75 source-only reservation, exactly two finite actions, one private table and three closed Runtime EXECUTEs. This default-OFF Driver declaration increment has no authority to activate a target/window, change custody or claim full CUR-06 escalation/SLA/reroute completion.

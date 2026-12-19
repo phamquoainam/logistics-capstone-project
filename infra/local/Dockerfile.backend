@@ -5,7 +5,14 @@ WORKDIR /build
 COPY app/backend/.mvn .mvn
 COPY app/backend/mvnw app/backend/pom.xml ./
 COPY scripts/ci/maven-settings.xml /build/settings.xml
-RUN chmod +x mvnw && ./mvnw -B -ntp --settings settings.xml dependency:go-offline -DskipTests
+# A cache hit needs no plugin prefix lookup or offline prefetch. Verify again
+# inside the builder. The build context and Maven repository never enter runtime.
+RUN --mount=type=bind,source=scripts/ci,target=/ci,readonly \
+    chmod +x mvnw && if [ -d /ci/.maven-public ]; then \
+      bash /ci/maven-public.sh /ci/.maven-public /root/.m2/repository; \
+    else \
+      ./mvnw -B -ntp --settings settings.xml dependency:go-offline -DskipTests; \
+    fi
 COPY app/backend/src src
 RUN ./mvnw -B -ntp --settings settings.xml -DskipTests package
 
@@ -16,5 +23,6 @@ COPY --from=build /build/target/backend-0.0.1-SNAPSHOT.jar /app/backend.jar
 COPY app/frontend/web/public/media/ /app/public-media/
 COPY infra/local/backend-health.sh /app/backend-health.sh
 RUN mkdir -p /app/private-evidence && chown 10001:10001 /app/private-evidence && chmod 700 /app/private-evidence && chmod +x /app/backend-health.sh
+RUN mkdir -p /app/private-courier-pod && chown 10001:10001 /app/private-courier-pod && chmod 700 /app/private-courier-pod
 USER 10001:10001
 ENTRYPOINT ["java", "-jar", "/app/backend.jar"]

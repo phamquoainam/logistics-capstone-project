@@ -225,7 +225,12 @@ for (const width of [1440, 768, 390, 360]) test(`workspace chooser stays in view
   await expect(choices.getByRole('link')).toHaveCount(1);
   const before = page.url(), beforeCalls = calls.length, box = await business.boundingBox(); await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
   expect(page.url()).toBe(before); expect(calls.length).toBe(beforeCalls); await expect(choices).toBeVisible();
-  await personal.focus(); await page.keyboard.press('Tab'); await expect(page.getByLabel('Menu tài khoản Người dùng thử', { exact: true })).toBeFocused(); await expect(choices).toHaveCount(0);
+  await personal.focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: /^Thông báo vận đơn,/ })).toBeFocused();
+  await expect(choices).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Menu tài khoản Người dùng thử', { exact: true })).toBeFocused();
   await trigger.focus(); await page.keyboard.press('Enter'); await expect(choices).toBeVisible();
   await page.mouse.move(0, 0); await page.screenshot({ path: `../../../.demo/workspace-chooser-${width}.png`, fullPage: true, animations: 'disabled' });
   await page.keyboard.press('Escape'); await expect(choices).toHaveCount(0); await expect(trigger).toBeFocused();
@@ -241,7 +246,10 @@ test('deferred Personal modules explain dependencies without sending unsupported
     await expect(page.locator('.su-tickets')).toContainText('Chưa tải hoặc xử lý'); await expect(page.locator('.sa-request input')).toHaveCount(0);
     await expect(page.locator('.sa-request button[type="submit"]')).toHaveCount(0);
   }
-  expect(calls.filter(call => !call.path.startsWith('/api/v1/customer-auth/') && call.path !== '/api/v1/customer/personal-analytics' && !call.path.startsWith('/api/v1/customer/support-tickets'))).toHaveLength(0);
+  expect(calls.filter(call => !call.path.startsWith('/api/v1/customer-auth/')
+    && call.path !== '/api/v1/customer/personal-analytics'
+    && !call.path.startsWith('/api/v1/customer/support-tickets')
+    && !(call.method === 'GET' && call.path === '/api/v1/customer/shipment-notices/capability'))).toHaveLength(0);
 });
 
 test('Personal shell supports narrow navigation, keyboard dismissal and accessible logout', async ({ page, context }) => {
@@ -520,4 +528,21 @@ test('rejected password reset stays on its form and never shows success or redir
   await fixture(context,false,async(route,call)=>{if(!call.path.endsWith('/recovery-confirm'))return false;await route.fulfill({status:422,contentType:'application/json',body:JSON.stringify({code:'TOKEN_INVALID_OR_EXPIRED'})});return true;});
   await page.goto(`/recover/confirm#proofId=${proofId}&proof=${'B'.repeat(43)}`);await page.getByLabel('Mật khẩu mới',{exact:true}).fill('synthetic-recovered-password');await page.getByLabel('Nhập lại mật khẩu mới').fill('synthetic-recovered-password');await page.getByRole('button',{name:'Xác nhận mật khẩu mới'}).click();
   await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');await expect(page).toHaveURL(/\/recover\/confirm$/);await expect(page.locator('.cp-success-popup')).toHaveCount(0);
+});
+
+test('Personal workspace header uses a visible keyboard focus indicator at 390px', async ({ page, context }) => {
+  await fixture(context, true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/personal/profile');
+  await expect(page.getByRole('heading', { name: 'Hồ sơ cá nhân', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Đến nội dung chính', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  const menu = page.getByRole('button', { name: 'Mở menu cá nhân', exact: true });
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
+  await expect(menu).toHaveCSS('outline-width', '3px');
+  await page.keyboard.press('Tab');
+  const workspace = page.getByRole('button', { name: 'ArgoPost Personal', exact: true });
+  await expect(workspace).toBeFocused();
+  await expect(workspace).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
 });

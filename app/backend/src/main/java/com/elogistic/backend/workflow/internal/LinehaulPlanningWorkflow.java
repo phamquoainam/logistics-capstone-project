@@ -94,6 +94,15 @@ public final class LinehaulPlanningWorkflow {
             return producer.currentLegCoverage(context,view,site,route,bindings);
         });
     }
+    StationSorting.CoverageWindow currentRoutedCoverage(OperationalStaffAdmission.Context context,UUID site,LinehaulHandover.RoutedWorkspace workspace){
+        if(workspace==null||workspace.trip()==null||workspace.effectiveRoute()==null||!site.equals(workspace.trip().route().originSiteId()))throw fail(TRANSFER_UNAVAILABLE);
+        if(workspace.effectiveRoute().routeKind()==LinehaulEffectiveRoute.RouteKind.ORIGINAL)return currentCoverage(context,site,workspace.trip());
+        var producer=manifestWorkflow();if(producer==null)throw fail(TRANSFER_UNAVAILABLE);
+        // Approval expiry prevents new reroutes, not retained physical handling.
+        // Current Inventory/Orders/whole-service publication and SQL Network proof remain mandatory.
+        return within(context,site,(access,view)->producer.bookedServiceCoverage(view,workspace.trip().items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList()));
+    }
+
     private LinehaulPlanning.Result recorded(LinehaulPlanning.RecordedView view){
         var result=view.result();var items=new ArrayList<LinehaulPlanning.Item>();
         for(int start=0;start<result.trip().items().size();start+=100){
@@ -111,12 +120,19 @@ public final class LinehaulPlanningWorkflow {
         return new LinehaulPlanning.Result(result.trip().labels(items),result.receipt());
     }
     public LinehaulPlanning.Result command(OperationalStaffAdmission.Context c,UUID site,UUID key,String operation,LinehaulPlanning.Command command){
-        return within(c,site,(a,v)->{var result=trips.command(a,site,key,operation,command,route->{
-            var producer=manifestWorkflow();if(producer==null)return currentCoverage(v,route);
-            var bindings=command.manifestId()!=null?producer.bindings(c,v,site,command.manifestId())
-                :trips.detail(a,site,command.tripId()).items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
-            return producer.currentLegCoverage(c,v,site,route,bindings);
-        },this::recorded);ops.meaningfulAction(c);return result;});
+        return within(c,site,(a,v)->{
+            var producer=manifestWorkflow();LinehaulPlanning.Result result;
+            if(producer!=null&&"REASSIGN".equals(operation))result=trips.reassignWithSource(a,site,key,command,source->{
+                var trip=source.trip();var bindings=trip.items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+                return producer.currentLegCoverage(c,v,site,trip.route(),bindings);
+            },this::recorded);
+            else result=trips.command(a,site,key,operation,command,route->{
+                if(producer==null)return currentCoverage(v,route);
+                var bindings=producer.bindings(c,v,site,command.manifestId());
+                return producer.currentLegCoverage(c,v,site,route,bindings);
+            },this::recorded);
+            ops.meaningfulAction(c);return result;
+        });
     }
     public LinehaulPlanning.Result recover(OperationalStaffAdmission.Context c,UUID site,UUID key){return within(c,site,(a,v)->trips.recover(a,site,key,this::recorded));}
     private LinehaulPlanning.CourierAccess access(CourierAdmission.Context c){return new LinehaulPlanning.CourierAccess(){
@@ -126,6 +142,32 @@ public final class LinehaulPlanningWorkflow {
         public UUID requestId(){couriers.requireCurrent(c);return c.requestId();}
         public void requireCurrent(Object resource){couriers.requireCurrent(c,resource);}
     };}
+    public LinehaulPlanning.RoutedPage courierRoutedList(CourierAdmission.Context c,UUID after,int limit){
+        return trips.courierRoutedList(access(c),after,limit);
+    }
+    public LinehaulPlanning.RoutedTrip courierRoutedDetail(CourierAdmission.Context c,UUID trip){
+        if(!courierLabelsEnabled)throw fail(TRANSFER_UNAVAILABLE);
+        return trips.courierRoutedDetail(access(c),trip,view->{
+            var snapshot=view.routedTrip();var original=snapshot.trip();var items=new ArrayList<LinehaulPlanning.Item>();
+            var expected=new StationParcelReads.ExpectedTransferAccess(){
+                public void requireCurrent(Object resource){couriers.requireCurrent(c,resource);view.requireCurrent(resource);}
+                public void requireExpectedBinding(StationParcelReads.Binding binding){view.requireExpected(binding.parcelId(),binding.shipmentId());}
+            };
+            for(int start=0;start<original.items().size();start+=100){
+                var refs=original.items().subList(start,Math.min(start+100,original.items().size())).stream()
+                    .map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+                var labels=parcels.expectedTransferLabels(expected,refs);
+                if(labels==null||labels.size()!=refs.size())throw fail(TRANSFER_UNAVAILABLE);
+                for(int n=0;n<refs.size();n++){
+                    var ref=refs.get(n);var label=labels.get(n);
+                    if(label==null||!ref.parcelId().equals(label.parcelId())||!ref.shipmentId().equals(label.shipmentId())
+                        ||!Objects.equals("AP-P-"+ref.parcelId().toString().replace("-",""),label.barcode()))throw fail(TRANSFER_UNAVAILABLE);
+                    items.add(new LinehaulPlanning.Item(ref.parcelId(),ref.shipmentId(),label.barcode()));
+                }
+            }
+            return new LinehaulPlanning.RoutedTrip(snapshot.schemaVersion(),original.labels(items),snapshot.effectiveRoute());
+        });
+    }
     public LinehaulPlanning.CourierPage courierList(CourierAdmission.Context c,UUID after,int limit){return trips.courierList(access(c),after,limit);}
     public LinehaulPlanning.Trip courierDetail(CourierAdmission.Context c,UUID trip){
         // Orders currently documents an Operations-only Access. Keep this path unavailable

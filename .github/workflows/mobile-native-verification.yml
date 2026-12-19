@@ -34,11 +34,19 @@ jobs:
       - name: Install exact mobile dependencies
         working-directory: app/frontend/mobile
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Set up existing JDK for ephemeral TLS test certificates
+        uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          check-latest: false
+          verify-signature: true
       - name: Verify native source
         working-directory: app/frontend/mobile
         run: |
           npm run lint
           npm run typecheck
+          npm run test:native-trust
           npm test -- --runInBand --testTimeout=15000
       - name: Build Android export
         working-directory: app/frontend/mobile

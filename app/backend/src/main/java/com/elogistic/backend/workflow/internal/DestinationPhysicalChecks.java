@@ -73,6 +73,33 @@ public final class DestinationPhysicalChecks {
             return value;
         }finally{live[0]=false;}
     }
+    /** Inspect a pending writer's locked BEFORE snapshot only. This method
+     * returns before mutation; no current-held read View is retained by a writer. */
+    public Result readForRelease(com.elogistic.backend.dispatch.api.StationDeliveryRelease.Pending pending,
+                                 StationParcelReads.Binding binding) {
+        Objects.requireNonNull(pending);Objects.requireNonNull(binding);
+        var load=pending.load();
+        var expected=load.items().stream().filter(item->binding.equals(item.binding())).findFirst()
+            .orElseThrow(()->new com.elogistic.backend.dispatch.api.StationDeliveryRelease.Failure(
+                com.elogistic.backend.dispatch.api.StationDeliveryRelease.Code.AUTHORITY_REQUIRED));
+        var page=pending.physicalPage(binding);
+        if(page==null||page.site()==null)return new Unavailable(Reason.PHYSICAL_SOURCE_INCOMPLETE);
+        if(!load.siteId().equals(page.site().id()))throw new com.elogistic.backend.dispatch.api.StationDeliveryRelease.Failure(
+            com.elogistic.backend.dispatch.api.StationDeliveryRelease.Code.AUTHORITY_REQUIRED);
+        var rows=page.items().stream().filter(item->binding.parcelId().equals(item.parcelId())&&binding.shipmentId().equals(item.shipmentId())).toList();
+        if(rows.size()!=1||page.items().size()!=1)return new Unavailable(Reason.PHYSICAL_SOURCE_INCOMPLETE);
+        if(rows.getFirst().custodyVersion()!=expected.custodyVersion())throw new com.elogistic.backend.dispatch.api.StationDeliveryRelease.Failure(
+            com.elogistic.backend.dispatch.api.StationDeliveryRelease.Code.PRECONDITION_STALE);
+        var view=new DestinationDeliveryFacts.View() {
+            public DestinationDeliveryFacts.Page page(){pending.requireHeld(binding);return page;}
+            public void requireCurrent(Object resource){pending.requireCurrent(resource);pending.requireHeld(binding);}
+            public void requireHeld(UUID parcel,UUID shipment){
+                if(!binding.equals(new StationParcelReads.Binding(parcel,shipment)))throw denied();
+                pending.requireHeld(binding);
+            }
+        };
+        return read(view,binding,result->result);
+    }
     private static boolean complete(DestinationDeliveryFacts.Page page,DestinationDeliveryFacts.Held held){
         var site=page.site();
         if(!DestinationDeliveryFacts.SCHEMA.equals(page.schemaVersion())||site==null||!id(site.id())||site.version()<1

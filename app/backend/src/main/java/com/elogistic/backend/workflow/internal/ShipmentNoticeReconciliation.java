@@ -1,6 +1,8 @@
 package com.elogistic.backend.workflow.internal;
 
 import com.elogistic.backend.dispatch.api.LinehaulOccurrences;
+import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences;
+import java.util.function.Supplier;
 import java.time.*;
 import java.util.*;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -17,12 +19,18 @@ public final class ShipmentNoticeReconciliation {
     private final RetainedShipmentNotices composition;
     private final Clock clock;
     private final boolean lifecycle;
-    private long after;
+    private final Supplier<CompletedDeliveryOccurrences> deliveries;
+    private long after,deliveryAfter;
+    private Instant deliveryNextReplay=Instant.EPOCH,deliveryNotBefore=Instant.EPOCH;
     private Instant nextReplay=Instant.EPOCH,notBefore=Instant.EPOCH;
     public ShipmentNoticeReconciliation(PlatformTransactionManager manager,LinehaulOccurrences occurrences,RetainedShipmentNotices composition,Clock clock){
         this(manager,occurrences,composition,clock,false);
     }
     public ShipmentNoticeReconciliation(PlatformTransactionManager manager,LinehaulOccurrences occurrences,RetainedShipmentNotices composition,Clock clock,boolean lifecycle){
+        this(manager,occurrences,composition,clock,lifecycle,null);
+    }
+    public ShipmentNoticeReconciliation(PlatformTransactionManager manager,LinehaulOccurrences occurrences,RetainedShipmentNotices composition,Clock clock,boolean lifecycle,Supplier<CompletedDeliveryOccurrences> deliveries){
+        this.deliveries=deliveries;
         transactions=new TransactionTemplate(manager);transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);transactions.setTimeout(10);
         this.occurrences=Objects.requireNonNull(occurrences);this.composition=Objects.requireNonNull(composition);this.clock=Objects.requireNonNull(clock);
         this.lifecycle=lifecycle;
@@ -54,8 +62,29 @@ public final class ShipmentNoticeReconciliation {
         // revisits eligible-again recipients and persisted retry candidates.
         if(page.items().isEmpty()&&!now.isBefore(nextReplay)){after=0;nextReplay=now.plusSeconds(60);}
     }
+    /** Independent retained Delivery cursor; never share a position namespace
+     * with Dispatch, and never acknowledge before the notice commit. */
+    synchronized void runDeliveryBatch(){
+        if(deliveries==null)return;
+        if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("NOTICE_WORKER_REQUIRES_OWN_TRANSACTION");
+        Instant now=clock.instant();if(now.isBefore(deliveryNotBefore))return;
+        var page=transactions.execute(s->{var feed=deliveries.get();if(feed==null)throw new CompletedDeliveryOccurrences.Unavailable();return feed.read(deliveryAfter,10);});
+        if(page==null||page.items().size()>10)throw new IllegalStateException("NOTICE_DELIVERY_FEED_INVALID");
+        long previous=deliveryAfter;var ids=new HashSet<UUID>();
+        for(var event:page.items()){
+            if(event==null||!ids.add(event.id())||event.position()<=previous)throw new IllegalStateException("NOTICE_DELIVERY_FEED_INVALID");
+            previous=event.position();
+        }
+        if(page.nextPosition()!=previous)throw new IllegalStateException("NOTICE_DELIVERY_FEED_INVALID");
+        for(var event:page.items()){
+            transactions.execute(s->composition.processDelivery(event.id()));deliveryAfter=event.position();
+        }
+        if(page.items().isEmpty()&&!now.isBefore(deliveryNextReplay)){deliveryAfter=0;deliveryNextReplay=now.plusSeconds(60);}
+    }
     @Scheduled(fixedDelay=1000) public void reconcile(){
         try{runBatch();}
         catch(RuntimeException unavailable){notBefore=clock.instant().plusSeconds(30);org.slf4j.LoggerFactory.getLogger(ShipmentNoticeReconciliation.class).warn("SHIPMENT_NOTICE_RECONCILIATION_UNAVAILABLE");}
+        try{runDeliveryBatch();}
+        catch(RuntimeException unavailable){deliveryNotBefore=clock.instant().plusSeconds(30);org.slf4j.LoggerFactory.getLogger(ShipmentNoticeReconciliation.class).warn("SHIPMENT_NOTICE_DELIVERY_RECONCILIATION_UNAVAILABLE");}
     }
 }

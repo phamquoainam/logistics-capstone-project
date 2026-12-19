@@ -50,7 +50,9 @@ test('denied Personal reference recheck clears the previous sharing value and co
   const sharing = { status: 200, reference: 'APT-' + 'c'.repeat(64) }; await pilotFixture(context, false, sharing); await page.goto('/personal/shipments/' + shipmentId + '?tab=tracking');
   const share = page.locator('.pt-share'); await share.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true }).click(); await expect(share.getByLabel('Mã tra cứu', { exact: true })).toHaveValue(sharing.reference);
   sharing.status = 404; await share.getByRole('button', { name: 'Kiểm tra lại mã chia sẻ', exact: true }).click();
-  await expect(share.getByRole('status')).toContainText('Chưa lấy được mã'); await expect(share.locator('input')).toHaveCount(0); await expect(share.getByRole('link')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' }).getByRole('alert')).toContainText('quyền xem hành trình');
+  await expect(page.getByRole('tabpanel')).toHaveCount(0);
+   await expect(share.locator('input')).toHaveCount(0); await expect(share.getByRole('link')).toHaveCount(0);
 });
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
   test(`Personal pages omit the environment banner at ${viewport.width}px while retaining business state`, async ({ page, context }) => {

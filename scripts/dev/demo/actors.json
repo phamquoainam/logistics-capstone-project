@@ -1,0 +1,578 @@
+{
+  "format_version": 1,
+  "mode": "PLAN_ONLY",
+  "namespace": "argopost-demo-01",
+  "scope_labels": {
+    "PERSONAL": "Cá nhân của chính chủ",
+    "A": "Mộc Nhiên Studio",
+    "B": "Gốm An Lam",
+    "A1": "Mộc Nhiên · Kho Lá (A)",
+    "A2": "Mộc Nhiên · Kho Mây (A)",
+    "B1": "An Lam · Kho Biển (B)",
+    "O": "Trạm gửi",
+    "F": "Trạm phát",
+    "H": "Hub trung chuyển",
+    "TEAM1": "Đội giao 1",
+    "REG": "Vùng thí điểm",
+    "CASES": "Ticket được giao",
+    "CLAIMS": "Hồ sơ khiếu nại được giao",
+    "PERIOD": "Kỳ đối soát thí điểm",
+    "RATE": "Biểu phí và tuyến được duyệt",
+    "RISK": "Hồ sơ rủi ro được cấp",
+    "REVIEW": "Hồ sơ Merchant được giao",
+    "PLATFORM": "Cấu hình nền tảng được phép",
+    "REALM": "Phạm vi quản trị danh tính",
+    "HEALTH": "Giám sát dịch vụ",
+    "AUDIT": "Nhật ký đã lọc",
+    "P1": "Đại lý Bến Xanh · Điểm 1",
+    "P2": "Đại lý Cánh Buồm · Điểm 2"
+  },
+  "facility_parent": {
+    "A1": "A",
+    "A2": "A",
+    "B1": "B"
+  },
+  "people": [
+    {
+      "alias": "linh",
+      "display_name": "Hà Khánh Linh",
+      "email_hint": "linh@argopost.example.test",
+      "identity_family": "customer",
+      "requested_contexts": [
+        {
+          "role": "R02",
+          "scope": "PERSONAL"
+        },
+        {
+          "role": "R04",
+          "scope": "A"
+        },
+        {
+          "role": "R05",
+          "scope": "B1"
+        }
+      ]
+    },
+    {
+      "alias": "bao",
+      "display_name": "Đỗ Gia Bảo",
+      "email_hint": "bao@argopost.example.test",
+      "identity_family": "customer",
+      "requested_contexts": [
+        {
+          "role": "R02",
+          "scope": "PERSONAL"
+        }
+      ]
+    },
+    {
+      "alias": "owner-b",
+      "display_name": "Lâm Ngọc Hà",
+      "email_hint": "owner-b@argopost.example.test",
+      "identity_family": "customer",
+      "requested_contexts": [
+        {
+          "role": "R04",
+          "scope": "B"
+        }
+      ]
+    },
+    {
+      "alias": "manager-a",
+      "display_name": "Trần Quốc An",
+      "email_hint": "manager-a@argopost.example.test",
+      "identity_family": "customer",
+      "requested_contexts": [
+        {
+          "role": "R05",
+          "scope": "A1"
+        }
+      ]
+    },
+    {
+      "alias": "operator-a",
+      "display_name": "Lý Mỹ Duyên",
+      "email_hint": "operator-a@argopost.example.test",
+      "identity_family": "customer",
+      "requested_contexts": [
+        {
+          "role": "R06",
+          "scope": "A1"
+        }
+      ]
+    },
+    {
+      "alias": "operator-b",
+      "display_name": "Đỗ Hữu Long",
+      "email_hint": "operator-b@argopost.example.test",
+      "identity_family": "customer",
+      "requested_contexts": [
+        {
+          "role": "R06",
+          "scope": "B1"
+        }
+      ]
+    },
+    {
+      "alias": "warehouse-a",
+      "display_name": "Lê Vân Anh",
+      "email_hint": "warehouse-a@argopost.example.test",
+      "identity_family": "customer",
+      "requested_contexts": [
+        {
+          "role": "R07",
+          "scope": "A1"
+        }
+      ]
+    },
+    {
+      "alias": "finance-a",
+      "display_name": "Bùi Mai Trang",
+      "email_hint": "finance-a@argopost.example.test",
+      "identity_family": "customer",
+      "requested_contexts": [
+        {
+          "role": "R08",
+          "scope": "A"
+        }
+      ]
+    },
+    {
+      "alias": "support-a",
+      "display_name": "Vũ Thúy Vi",
+      "email_hint": "support-a@argopost.example.test",
+      "identity_family": "customer",
+      "requested_contexts": [
+        {
+          "role": "R09",
+          "scope": "A"
+        }
+      ]
+    },
+    {
+      "alias": "pickup",
+      "display_name": "Tạ Hải Nam",
+      "email_hint": "pickup@argopost.example.test",
+      "identity_family": "courier",
+      "requested_contexts": [
+        {
+          "role": "R11",
+          "scope": "O"
+        }
+      ]
+    },
+    {
+      "alias": "delivery",
+      "display_name": "Lê Tấn Phát",
+      "email_hint": "delivery@argopost.example.test",
+      "identity_family": "courier",
+      "requested_contexts": [
+        {
+          "role": "R12",
+          "scope": "F"
+        }
+      ]
+    },
+    {
+      "alias": "driver",
+      "display_name": "Ngô Bình Minh",
+      "email_hint": "driver@argopost.example.test",
+      "identity_family": "courier",
+      "requested_contexts": [
+        {
+          "role": "R13",
+          "scope": "O"
+        },
+        {
+          "role": "R13",
+          "scope": "H"
+        }
+      ]
+    },
+    {
+      "alias": "leader",
+      "display_name": "Lưu Hoài An",
+      "email_hint": "leader@argopost.example.test",
+      "identity_family": "courier",
+      "requested_contexts": [
+        {
+          "role": "R14",
+          "scope": "TEAM1"
+        }
+      ]
+    },
+    {
+      "alias": "dispatch-o",
+      "display_name": "Trần Đức Lộc",
+      "email_hint": "dispatch-o@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R15",
+          "scope": "O"
+        }
+      ]
+    },
+    {
+      "alias": "dispatch-f",
+      "display_name": "Hồ Hồng Nhung",
+      "email_hint": "dispatch-f@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R15",
+          "scope": "F"
+        }
+      ]
+    },
+    {
+      "alias": "clerk-o",
+      "display_name": "Võ Việt Khoa",
+      "email_hint": "clerk-o@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R16",
+          "scope": "O"
+        }
+      ]
+    },
+    {
+      "alias": "clerk-f",
+      "display_name": "Đào Thu Ngọc",
+      "email_hint": "clerk-f@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R16",
+          "scope": "F"
+        }
+      ]
+    },
+    {
+      "alias": "sort-o",
+      "display_name": "Trịnh Minh Thư",
+      "email_hint": "sort-o@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R17",
+          "scope": "O"
+        }
+      ]
+    },
+    {
+      "alias": "hub",
+      "display_name": "Trần Anh Vũ",
+      "email_hint": "hub@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R18",
+          "scope": "H"
+        }
+      ]
+    },
+    {
+      "alias": "station",
+      "display_name": "Tô Minh Phương",
+      "email_hint": "station@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R19",
+          "scope": "O"
+        }
+      ]
+    },
+    {
+      "alias": "network",
+      "display_name": "Vũ Khải Nguyên",
+      "email_hint": "network@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R20",
+          "scope": "REG"
+        }
+      ]
+    },
+    {
+      "alias": "care",
+      "display_name": "Mai Hạnh Dung",
+      "email_hint": "care@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R21",
+          "scope": "CASES"
+        }
+      ]
+    },
+    {
+      "alias": "claims",
+      "display_name": "Phạm Thanh Tâm",
+      "email_hint": "claims@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R22",
+          "scope": "CLAIMS"
+        }
+      ]
+    },
+    {
+      "alias": "cashier",
+      "display_name": "Đặng Nhật Nam",
+      "email_hint": "cashier@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R23",
+          "scope": "F"
+        }
+      ]
+    },
+    {
+      "alias": "recon",
+      "display_name": "Võ Thiên Kim",
+      "email_hint": "recon@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R24",
+          "scope": "PERIOD"
+        }
+      ]
+    },
+    {
+      "alias": "pricing",
+      "display_name": "Diệp Ánh Hồng",
+      "email_hint": "pricing@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R25",
+          "scope": "RATE"
+        }
+      ]
+    },
+    {
+      "alias": "sales",
+      "display_name": "Hồ Đức Trí",
+      "email_hint": "sales@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R26",
+          "scope": "A"
+        }
+      ]
+    },
+    {
+      "alias": "risk",
+      "display_name": "Cao Hồng Vân",
+      "email_hint": "risk@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R27",
+          "scope": "RISK"
+        }
+      ]
+    },
+    {
+      "alias": "business",
+      "display_name": "Đinh Thu Hòa",
+      "email_hint": "business@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R28",
+          "scope": "REVIEW"
+        }
+      ]
+    },
+    {
+      "alias": "platform",
+      "display_name": "Lâm Quang Huy",
+      "email_hint": "platform@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R29",
+          "scope": "PLATFORM"
+        }
+      ]
+    },
+    {
+      "alias": "identity",
+      "display_name": "Đào Trọng Phúc",
+      "email_hint": "identity@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R30",
+          "scope": "REALM"
+        }
+      ]
+    },
+    {
+      "alias": "it",
+      "display_name": "Lý Thái Sơn",
+      "email_hint": "it@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R31",
+          "scope": "HEALTH"
+        }
+      ]
+    },
+    {
+      "alias": "auditor",
+      "display_name": "Dương Thanh Tú",
+      "email_hint": "auditor@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R32",
+          "scope": "AUDIT"
+        }
+      ]
+    },
+    {
+      "alias": "partner",
+      "display_name": "Hoàng Lan Anh",
+      "email_hint": "partner@argopost.example.test",
+      "identity_family": "partner",
+      "requested_contexts": [
+        {
+          "role": "R33",
+          "scope": "P1"
+        }
+      ]
+    },
+    {
+      "alias": "other-courier",
+      "display_name": "Tô Hoài Khánh",
+      "email_hint": "other-courier@argopost.example.test",
+      "identity_family": "courier",
+      "requested_contexts": [
+        {
+          "role": "R12",
+          "scope": "F"
+        }
+      ]
+    },
+    {
+      "alias": "clerk-h",
+      "display_name": "Mạc Minh Tuấn",
+      "email_hint": "clerk-h@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R16",
+          "scope": "H"
+        }
+      ]
+    },
+    {
+      "alias": "sort-h",
+      "display_name": "Nguyễn Mỹ Lệ",
+      "email_hint": "sort-h@argopost.example.test",
+      "identity_family": "internal",
+      "requested_contexts": [
+        {
+          "role": "R17",
+          "scope": "H"
+        }
+      ]
+    },
+    {
+      "alias": "driver-h",
+      "display_name": "Vũ Thanh Tùng",
+      "email_hint": "driver-h@argopost.example.test",
+      "identity_family": "courier",
+      "requested_contexts": [
+        {
+          "role": "R13",
+          "scope": "H"
+        },
+        {
+          "role": "R13",
+          "scope": "F"
+        }
+      ]
+    },
+    {
+      "alias": "operator-a2",
+      "display_name": "Đinh Tuyết Nga",
+      "email_hint": "operator-a2@argopost.example.test",
+      "identity_family": "customer",
+      "requested_contexts": [
+        {
+          "role": "R06",
+          "scope": "A2"
+        }
+      ]
+    },
+    {
+      "alias": "partner2",
+      "display_name": "Lê Tường Vân",
+      "email_hint": "partner2@argopost.example.test",
+      "identity_family": "partner",
+      "requested_contexts": [
+        {
+          "role": "R33",
+          "scope": "P2"
+        }
+      ]
+    }
+  ],
+  "non_human_or_context": [
+    {
+      "role": "R01",
+      "alias": "guest",
+      "account_required": false
+    },
+    {
+      "role": "R03",
+      "alias": "linh",
+      "relationship_only": true,
+      "account_required": false
+    },
+    {
+      "role": "R03",
+      "alias": "external-recipient",
+      "relationship_only": true,
+      "account_required": false
+    },
+    {
+      "role": "R10",
+      "alias": "shop-a-client",
+      "organization": "A",
+      "human_login": false
+    }
+  ],
+  "relationships": [
+    {
+      "actor": "linh",
+      "relation": "personal_and_owner_A_and_manager_B1"
+    },
+    {
+      "actor": "delivery",
+      "team": "TEAM1"
+    },
+    {
+      "actor": "other-courier",
+      "team": "OUTSIDE_TEAM1"
+    }
+  ],
+  "conditional_duties": [
+    "Merchant assigner/reviewer/decider",
+    "Finance maker/checker",
+    "Claims approver",
+    "Seed operator"
+  ]
+}

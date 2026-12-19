@@ -5,6 +5,9 @@ import com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility;
 import com.elogistic.backend.merchant.api.customer.ShipmentNoticeRecipients;
 import com.elogistic.backend.notifications.api.ShipmentNotices;
 import com.elogistic.backend.orders.api.ShipmentNoticeBindings;
+import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
 import java.time.Clock;
 import java.util.*;
 import javax.sql.DataSource;
@@ -23,11 +26,24 @@ public class ShipmentNoticeConsumerConfiguration {
             ||!environment.getProperty("shipping.pilot.linehaul-source-enabled",Boolean.class,false))
             throw new IllegalStateException("SHIPMENT_NOTICE_POLICY_UNAVAILABLE");
     }
+    private static boolean deliveryRequested(Environment env){return env.getProperty("shipping.pilot.delivery-shipment-notices-enabled",Boolean.class,false);}
+    private static Supplier<CompletedDeliveryOccurrences> deliverySource(Environment env,ObjectProvider<CompletedDeliveryOccurrences> source){
+        if(!deliveryRequested(env))return null;
+        deliveryPolicy(env);
+        return ()->{try{deliveryPolicy(env);}catch(IllegalStateException invalid){throw new CompletedDeliveryOccurrences.Unavailable();}
+            var value=source.getIfAvailable();if(value==null)throw new CompletedDeliveryOccurrences.Unavailable();return value;};
+    }
+    private static void deliveryPolicy(Environment env){
+        policy(env);
+        if(!deliveryRequested(env)||!env.getProperty("shipping.pilot.delivery-completed-source-enabled",Boolean.class,false)
+            ||!"M4-COURIER-POD-LOCAL-20261206".equals(env.getProperty("shipping.pilot.courier-pod-evidence-policy-reference"))
+            ||!"1".equals(env.getProperty("shipping.pilot.courier-pod-evidence-policy-version")))throw new IllegalStateException("SHIPMENT_NOTICE_DELIVERY_POLICY_UNAVAILABLE");
+    }
     @Bean RetainedShipmentNotices retainedShipmentNotices(DataSource source,LinehaulOccurrences occurrences,
         ShipmentNoticeBindings shipments,ShipmentNoticeRecipients recipients,CustomerRecipientEligibility identity,
-        @Qualifier("shipmentNoticeStorage")ShipmentNotices storage,Environment environment){
+        @Qualifier("shipmentNoticeStorage")ShipmentNotices storage,Environment environment,ObjectProvider<CompletedDeliveryOccurrences> deliveries){
         policy(environment);return new RetainedShipmentNotices(source,occurrences,shipments,recipients,identity,storage,
-            environment.getProperty("shipping.pilot.linehaul-lifecycle-source-enabled",Boolean.class,false));
+            environment.getProperty("shipping.pilot.linehaul-lifecycle-source-enabled",Boolean.class,false),deliverySource(environment,deliveries));
     }
     @Bean @Primary ShipmentNotices sourceBoundShipmentNotices(RetainedShipmentNotices composition,
         @Qualifier("shipmentNoticeStorage")ShipmentNotices storage){
@@ -42,5 +58,7 @@ public class ShipmentNoticeConsumerConfiguration {
         };
     }
     @Bean ShipmentNoticeReconciliation shipmentNoticeReconciliation(PlatformTransactionManager manager,
-        LinehaulOccurrences occurrences,RetainedShipmentNotices composition){return new ShipmentNoticeReconciliation(manager,occurrences,composition,Clock.systemUTC(),composition.usesLifecycleSource());}
+        LinehaulOccurrences occurrences,RetainedShipmentNotices composition,Environment environment,ObjectProvider<CompletedDeliveryOccurrences> deliveries){
+        return new ShipmentNoticeReconciliation(manager,occurrences,composition,Clock.systemUTC(),composition.usesLifecycleSource(),deliverySource(environment,deliveries));
+    }
 }
