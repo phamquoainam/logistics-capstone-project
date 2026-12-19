@@ -13,7 +13,22 @@ type Quote = Extract<CounterResult,{ action:'quote' }>;
 type Receipt = Extract<CounterResult,{ action:'acceptance' }>;
 type Sites = Awaited<ReturnType<typeof operationsClient.listCounterStations>>;
 
+function accessDenied(failure: unknown) {
+  return failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403
+    || failure.code === 'SESSION_INVALID' || failure.code === 'AUTHORITY_REQUIRED');
+}
+
 export default function StationCounter() {
+  const [denied,setDenied] = useState(false);
+  // Unmount the entire slip, including any prepared PDF and pending receipt lookup.
+  if (denied) return <div className="so-portal"><div className="so-main">
+    <h1>Gửi hàng tại quầy</h1>
+    <p className="cp-notice cp-error" role="alert">Phiên hoặc quyền tại trạm không còn hợp lệ. Dừng giao dịch và kiểm tra với quản lý. Không thu cước lần nữa.</p>
+  </div></div>;
+  return <CounterSlip onDenied={() => setDenied(true)} />;
+}
+
+function CounterSlip({ onDenied }: { onDenied: () => void }) {
   const [sites,setSites] = useState<Sites>();
   const [reload,setReload] = useState(0);
   const [site,setSite] = useState('');
@@ -74,8 +89,8 @@ export default function StationCounter() {
       setPending(undefined);
     } catch (failure) {
       const api = failure instanceof CustomerApiError ? failure : undefined;
-      if (api?.status === 401 || api?.status === 403) {
-        setError('Phiên hoặc quyền tại trạm không còn hợp lệ. Dừng giao dịch và kiểm tra với quản lý.');
+      if (accessDenied(failure)) {
+        onDenied();
       } else if (api?.code === 'VALIDATION_FAILED') {
         setError('Kiểm tra lại mã trên phiếu và các thông tin đã nhập.');
       } else if (command.action === 'scans' && api?.status === 409 && !pending) {
@@ -127,7 +142,13 @@ export default function StationCounter() {
         {cash && Number(cash) !== quote.amountVnd && <p role="status">Số tiền phải khớp với cước của đơn.</p>}
         <button className="pw-primary" disabled={locked || cash !== String(quote.amountVnd)}>Xác nhận đã thu đủ</button></form>}
       {quote && booking && paid && !receipt && <><h2>In nhãn và nhận kiện</h2>
-        <PrivateLabel shipment={booking.shipment} station={site} load={() => operationsClient.counterLabel(site,transaction,paid.key)} />
+        <PrivateLabel shipment={booking.shipment} station={site} load={async () => {
+          try { return await operationsClient.counterLabel(site,transaction,paid.key); }
+          catch (failure) {
+            if (accessDenied(failure)) onDenied();
+            throw failure;
+          }
+        }} />
         {scans.length < quote.parcels ? <form onSubmit={e => {
           e.preventDefault();
           if (scans.some(scan => scan.barcode === barcode)) { setError('Mã này đã được quét.'); return; }
