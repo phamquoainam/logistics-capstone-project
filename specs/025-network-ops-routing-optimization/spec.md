@@ -30,6 +30,15 @@ Các ID cũ là aliases nguồn, không đổi nghĩa hoặc coi mapping bằng 
 | REQ-010-04 | Mẫu vị trí stale/out-of-order không được trình bày là latest; ngừng nhận khi hết phiên/quyền. | [pinned history](https://github.com/phamquoainam/logistics-capstone-project/blob/eeb7833ab678240581c407ccd167d7e61ea873c6/specs/010-routing-location/spec.md) |
 | REQ-010-05 | So sánh baseline vs candidate trên cùng matrix/ràng buộc; infeasible trả nguyên nhân. | [pinned history](https://github.com/phamquoainam/logistics-capstone-project/blob/eeb7833ab678240581c407ccd167d7e61ea873c6/specs/010-routing-location/spec.md) |
 
+## DEC-17 · RQ4 trên TEST cô lập
+
+[Quyết định ngày 19/12/2026](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7865074071)
+cho phép so ba phương pháp trên [mạng đường tổng hợp](../../quality/benchmarks/rq4/README.md).
+Ma trận có hướng chọn đường ngắn nhất theo mét, dùng thời gian trên chính đường đó.
+Chặn cung không thể đi. Kiểm đủ điểm, tải, lịch, thời gian phục vụ và đường về trạm.
+Báo riêng thiếu đường, vô nghiệm và hết giờ. Không cấp quyền áp dụng tuyến, thay
+phân công, GPS, API bản đồ hoặc thay đổi custody. DEC-06 và DEC-18 giữ phạm vi riêng.
+
 ## Quy tắc chung và evidence
 
 Canonical target documentation; NOT_STARTED/BLOCKED_FOR_IMPLEMENTATION. Không acceptance do promotion. Exact route/DTO/error/permission/schema: DECISION_REQUIRED trong contracts sau review; các khái niệm dưới đây không phải DDL hay wire field được tự duyệt.

@@ -1293,7 +1293,10 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 
 **Hỗ trợ M6-06 · DEC-18 · SOURCE/TEST** · [PR #144 · 4d81be7e5](https://github.com/phamquoainam/logistics-capstone-project/commit/4d81be7e5ba4b3e4a8706344ca83ea08ac33e74a).
 10/10 ca giả lập với trình quản lý phiên Courier, toàn bộ Mobile 753/753. Chỉ kiểm thời gian, độ chính xác và điều kiện dừng trong bộ nhớ, không lấy tọa độ.
-[Chờ nguồn tuyến và dữ liệu RQ4](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7864839863) từ Nam và Hoàng, quyền đọc và nghiệm thu Android.
+[Chờ nguồn tuyến](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7864839863), quyền đọc và nghiệm thu Android.
+
+**Hỗ trợ M6-06 · RQ4** · [Thiết kế TEST đã duyệt](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7865074071).
+[Bộ đo và dữ liệu tổng hợp](../../quality/benchmarks/rq4/README.md) đã qua kiểm Java/JNI. Chờ công bố SHA và kết quả đo lặp.
 
 | Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
 |---|---|---|---|---|---|---|---|---|
