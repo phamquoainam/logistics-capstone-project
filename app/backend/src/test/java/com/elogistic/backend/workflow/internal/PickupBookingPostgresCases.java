@@ -13,6 +13,10 @@ import com.elogistic.backend.dispatch.internal.infrastructure.*;
 import com.elogistic.backend.finance.internal.infrastructure.*;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.BookedService;
 import com.elogistic.backend.merchant.api.customer.BusinessWorkspaces;
+import com.elogistic.backend.merchant.api.customer.MerchantFacilities;
+import com.elogistic.backend.merchant.api.customer.PersonalAddresses;
+import com.elogistic.backend.merchant.internal.infrastructure.JdbcMerchantFacilities;
+import com.elogistic.backend.merchant.internal.infrastructure.ProtectedMerchantFingerprints;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcOperationsCoverageReads;
 import com.elogistic.backend.orders.api.*;
@@ -138,7 +142,7 @@ public final class PickupBookingPostgresCases {
         public boolean eligibleAccount(UUID account) { return customer.equals(account); }
     }
 
-    private final class Business implements BusinessPreparations.Access, BusinessQuotes.Access {
+    private final class Business implements MerchantFacilityWork.Access, MerchantFacilities.Access, BusinessQuotes.Access {
         final UUID request = randomUUID();
         final BusinessWorkspaces.Scope scope;
         Business(BusinessWorkspaces.Scope scope) { this.scope = scope; }
@@ -298,11 +302,15 @@ public final class PickupBookingPostgresCases {
     }
 
     private Operation prepareBusiness(Business actor) {
-        var draft = preparations.create(actor,new BusinessPreparations.Input(null,"WEB",randomUUID().toString(),
+        return prepareBusiness(actor,null);
+    }
+
+    private Operation prepareBusiness(Business actor, UUID facility) {
+        var draft = preparations.create(actor,new BusinessPreparations.Input(facility,"WEB",randomUUID().toString(),
                 "Pickup",null,contact,contact,boxes),randomUUID());
         var ref = new Ref(draft.id(),draft.version());
         var quotes = new JdbcBusinessQuotes(source,store,clock,true,policy());
-        var request = new BusinessQuotes.Request(draft.id(),draft.version(),null,route,facts,true,choice);
+        var request = new BusinessQuotes.Request(draft.id(),draft.version(),facility,route,facts,true,choice);
         var access = workflow.pricing(actor,draft,route,choice);
         assertEquals(PilotQuoteFailure.Code.RESOURCE_NOT_FOUND,assertThrows(PilotQuoteFailure.class,() ->
                 access.requirePermission("shipment.quote",randomUUID())).code());
@@ -667,7 +675,74 @@ public final class PickupBookingPostgresCases {
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
     }
 
+    // BC-176. The sender fixture is scoped to this isolated database. A Merchant
+    // checklist is neither a Courier scan nor a Station receipt.
+    private void verifyFacilityPickup() throws Exception {
+        var facilities = new JdbcMerchantFacilities(source,new ProtectedMerchantFingerprints(keys,"v1"),clock,true);
+        var location = new PersonalAddresses.Location("VN","Area","Locality","Synthetic pickup address");
+        var input = new MerchantFacilities.Input("Pickup warehouse","WH-PICKUP","WAREHOUSE",
+                new MerchantFacilities.Contact("Synthetic sender","0901234567",location),null,null,null);
+        var facility = scoped(a -> facilities.create(a,input,randomUUID())).id();
+        var operation = scoped(a -> prepareBusiness(a,facility));
+        var shipment = bookBusiness(operation);
+        assertEquals(facility,shipment.facilityId());
+        assertEquals(facility,shipment.quote().facilityId());
+        assertNotNull(shipment.quote().pickupSelection());
+        verifyRoute(shipment.id());
+        var expected = issued.get().parcels().stream().map(StationParcelReads.Binding::parcelId).toList();
+        assertEquals(2,expected.size());
+        assertEquals(Set.copyOf(expected),shipment.parcels().stream().map(PilotShipments.Parcel::id)
+                .collect(java.util.stream.Collectors.toSet()));
+        byte[] labels = scoped(a -> business.labels(a,shipment.id()));
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(labels)) {
+            assertEquals(2,pdf.getNumberOfPages());
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+            for (var parcel : expected) assertTrue(text.contains(PilotLabelRenderer.barcode(parcel)));
+        }
+        var work = new JdbcMerchantFacilityWork(source,business,new BusinessPreparationProtection(keys,"v1"),clock,true);
+        var preparation = scoped(a -> work.create(a,shipment.id(),randomUUID())).id();
+        assertThrows(BusinessPreparations.Failure.class,() -> scoped(a -> work.check(a,preparation,
+                new MerchantFacilityWork.Check(randomUUID(),"OK",null),1,randomUUID())));
+        for (int i=0;i<expected.size();i++) {
+            long version = i+1;
+            var check = new MerchantFacilityWork.Check(expected.get(i),"OK",null);
+            scoped(a -> work.check(a,preparation,check,version,randomUUID()));
+            if (i==0) assertEquals("WORK_PARCELS_INCOMPLETE",assertThrows(BusinessPreparations.Failure.class,
+                    () -> scoped(a -> work.transition(a,preparation,"PACK",null,2,randomUUID()))).getMessage());
+        }
+        scoped(a -> work.transition(a,preparation,"PACK",null,3,randomUUID()));
+        scoped(a -> work.transition(a,preparation,"READY",null,4,randomUUID()));
+        var batch = scoped(a -> work.createBatch(a,facility,List.of(shipment.id()),randomUUID())).id();
+        for (int i=0;i<expected.size();i++) {
+            long version = i+1;
+            var check = new MerchantFacilityWork.Check(expected.get(i),"PRESENT",null);
+            scoped(a -> work.checkBatch(a,batch,check,version,randomUUID()));
+        }
+        var key = randomUUID();
+        var ready = scoped(a -> work.transitionBatch(a,batch,"READY",null,3,key));
+        assertEquals("READY",ready.state());
+        assertEquals(4,ready.version());
+        var receipt = scoped(a -> work.receipt(a,"HANDOVER_READY",key));
+        assertEquals(batch,receipt.targetId());
+        assertEquals(ready.version(),receipt.version());
+        assertEquals(ready,scoped(a -> work.transitionBatch(a,batch,"READY",null,3,key)));
+        assertEquals(ready,scoped(a -> work.batch(a,batch)));
+        assertEquals(2,ready.checks().size());
+        assertEquals(Set.copyOf(expected),ready.checks().stream().map(MerchantFacilityWork.Check::parcelId)
+                .collect(java.util.stream.Collectors.toSet()));
+        assertEquals("NOT_ACCEPTED",scoped(a -> business.get(a,shipment.id())).carrierState());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE shipment_id=?",
+                Integer.class,shipment.id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event WHERE shipment_id=?",
+                Integer.class,shipment.id()));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation "
+                +"WHERE shipment_id=? AND state='UNPAID'",Integer.class,shipment.id()));
+        verifyRoute(shipment.id());
+    }
+
     public static void verify(DataSource source, UUID customer, UUID org, UUID slot) throws Exception {
-        new PickupBookingPostgresCases(source,customer,org,slot).verify();
+        var test = new PickupBookingPostgresCases(source,customer,org,slot);
+        test.verify();
+        test.verifyFacilityPickup();
     }
 }

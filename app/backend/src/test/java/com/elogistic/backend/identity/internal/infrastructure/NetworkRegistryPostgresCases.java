@@ -113,7 +113,10 @@ final class NetworkRegistryPostgresCases {
             db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"
                     +UUID.randomUUID()+"','PROVISION','"+org+"','Synthetic Pickup organization','"+customer
                     +"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote',"
-                    +"'shipment.book','shipment.finance.read'],'Isolated Booking regression');"
+                    +"'shipment.book','shipment.finance.read','shipment.label.read'],'Isolated Booking regression');"
+                    +"SELECT merchant.configure_local_facility_grants('"+UUID.randomUUID()+"','GRANT','"
+                    +org+"','"+customer+"',NULL,ARRAY['facility.read','facility.manage','shipment.prepare',"
+                    +"'shipment.handover.read','shipment.handover.manage']::text[],'Isolated facility preparation');"
                     +"SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+org
                     +"','ACTIVATE',0,'Isolated Pickup contract')");
             com.elogistic.backend.workflow.internal.PickupBookingPostgresCases.verify(source,customer,org,slot);
