@@ -221,7 +221,24 @@ nghĩa vụ ban đầu là `UNPAID`. Đã kiểm issuer cho PREVIEW trong bản 
 [JdbcFreightDeductionApproval](../../../app/backend/src/main/java/com/elogistic/backend/finance/internal/infrastructure/JdbcFreightDeductionApproval.java)
 nhận tham chiếu chứng từ nguồn bất biến và phiên bản. Nguồn Finance nội bộ
 `Balances` phải khóa và chứng minh số dư, lý do, chính sách và tình trạng
-tranh chấp trong cùng giao dịch. Trước khi duyệt lần tiếp theo, mọi phiên
+tranh chấp trong cùng giao dịch.
+
+<a id="freight-balance-v1"></a>
+**Quyết định ngày 19/12 cho lô Business COD TEST mới.** Chỉ chấp nhận
+một nguồn Finance duy nhất chứng minh trọn lịch sử thu, điều chỉnh,
+khấu trừ và tranh chấp. Thiếu bằng chứng phạm vi hoặc không xác minh
+được số dư thì chặn. Người có nhiệm vụ trên đúng chứng từ phải duyệt
+riêng toàn bộ số cước còn lại của vận đơn đủ điều kiện trong kỳ.
+Không tự duyệt, không chia nhỏ. Số được duyệt phải dương và bằng
+cước hợp lệ trừ số đã thanh toán và đã khấu trừ, tính bằng VND nguyên.
+Số dư không khớp chứng từ Booking hoặc có điều chỉnh chưa xác minh
+thì dừng. Không sửa biên nhận hay phân bổ lịch sử.
+
+Nguồn nội bộ cung cấp kỳ, ngày nghiệp vụ và múi giờ theo chính sách.
+Máy chủ kiểm dòng MATCHED đã commit của đúng vận đơn và tổ chức,
+kiểm soát hiện hành ở tổ chức và khoản thu, cùng lịch sử phân bổ.
+Kiểm lại trước commit. Quyền xem chứng từ cũ vẫn phải còn hiệu lực.
+Trước khi duyệt lần tiếp theo, mọi phiên
 bản trước phải có phân bổ đã commit đúng tổ chức, nghĩa vụ và số tiền.
 Khi mất phản hồi, tra biên nhận đã commit bằng khóa và nội dung gốc dưới
 quyền hiện hành. Việc duyệt chỉ ghi bằng chứng DEC-19. Không ghi bút toán

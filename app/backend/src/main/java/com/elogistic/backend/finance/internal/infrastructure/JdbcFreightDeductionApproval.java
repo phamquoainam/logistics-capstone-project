@@ -5,6 +5,11 @@ import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Action;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Assignment;
 import com.elogistic.backend.finance.api.FreightAdjustmentAccess.Binding;
 import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Control;
+import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Allocation;
+import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Decision;
+import com.elogistic.backend.finance.internal.domain.SettlementCalculation.Period;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -23,9 +28,10 @@ final class JdbcFreightDeductionApproval {
     private final JdbcTemplate jdbc;
     private final Balances balances;
 
-    /** Owning Finance source, never a form payload. Under the same transaction it must lock
-     * and attest the original receipt, payments, prior deductions, restrictions and policy.
-     * The receipt is immutable. The private balance guard must remain valid through commit. */
+    /** Sole Finance source for new Business COD TEST cohorts. Under the same transaction it
+     * must prove eligible period membership and lock the original receipt, complete payment,
+     * adjustment, deduction and dispute history, restrictions and policy through commit.
+     * Unknown coverage is unavailable, including when no payments were found. */
     interface Balances {
         Balance locked(Object resource, Binding document, Review review);
     }
@@ -38,11 +44,13 @@ final class JdbcFreightDeductionApproval {
     }
 
     record Balance(UUID organization, UUID shipment, UUID obligation, UUID quote, Review review,
+                   UUID period, LocalDate businessDate, ZoneId zone,
                    long chargeVnd, long paidVnd, long deductedVnd, long requestedVnd, String reason, Control control) {
         Balance {
             if (!valid(organization) || !valid(shipment) || !valid(obligation) || !valid(quote) || review==null
+                    || !valid(period) || businessDate==null || zone==null
                     || chargeVnd<1 || paidVnd<0 || paidVnd>chargeVnd || deductedVnd<0 || deductedVnd>chargeVnd-paidVnd
-                    || requestedVnd<1 || requestedVnd>chargeVnd-paidVnd-deductedVnd
+                    || requestedVnd<1 || requestedVnd!=chargeVnd-paidVnd-deductedVnd
                     || reason==null || !reason.matches("[A-Z][A-Z0-9_]{0,63}") || control!=Control.CLEAR)
                 throw unavailable();
         }
@@ -100,6 +108,7 @@ final class JdbcFreightDeductionApproval {
                 || !balance.shipment().equals(document.shipment()) || !balance.obligation().equals(document.obligation())
                 || !balance.review().equals(review) || !balance.quote().equals(original.quote())
                 || balance.chargeVnd()!=original.bookedVnd()) throw unavailable();
+        var eligible=eligible(balance);
         verifyHistory(balance);
         authorize.run();
         var receipt=new Receipt(UUID.randomUUID(),review.revision(),balance.requestedVnd());
@@ -117,7 +126,8 @@ final class JdbcFreightDeductionApproval {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void beforeCommit(boolean readOnly) {
                     bound.run();
-                    if (!balance.equals(balances.locked(holder,document,review))) throw unavailable();
+                    if (!balance.equals(balances.locked(holder,document,review))
+                            || !eligible.equals(eligible(balance))) throw unavailable();
                     bound.run();
                 }
             });
@@ -150,6 +160,28 @@ final class JdbcFreightDeductionApproval {
             if (!rs.getBoolean("committed") || rs.next()) throw unavailable();
             return Optional.of(result);
         },doc.originalKey());
+    }
+
+    private record Eligibility(Period period, Decision shipmentControl) {}
+
+    // Check the source against committed FIN-04 facts, not a period supplied by the caller.
+    // Issued receipts stay readable even after allocation, closure or a later hold.
+    private Eligibility eligible(Balance balance) {
+        var organization=balance.organization();
+        var closed=JdbcSettlementPeriod.closed(jdbc,balance.zone(),organization,balance.businessDate());
+        if (!closed.id().equals(balance.period())) throw unavailable();
+        var item=closed.lines().stream().filter(l->l.shipment().equals(balance.shipment())).findFirst()
+                .orElseThrow(JdbcFreightDeductionApproval::unavailable);
+        var controls=JdbcSettlementPeriod.controls(jdbc,organization,closed.id(),closed.lines().size());
+        var merchant=controls.get(Optional.empty());
+        var current=controls.get(Optional.of(item.obligation()));
+        if (merchant==null || current==null || merchant.state()!=Control.CLEAR || current.state()!=Control.CLEAR)
+            throw unavailable();
+        var period=new Period(organization,closed.id(),balance.businessDate(),closed.digest(),closed.lines(),
+                closed.total(),merchant);
+        if (JdbcSettlementJournal.allocations(jdbc,period).get(item.obligation())!=Allocation.UNALLOCATED)
+            throw unavailable();
+        return new Eligibility(period,current);
     }
 
     private void verifyHistory(Balance balance) {
