@@ -232,6 +232,35 @@ final class CancellationPostgresCases {
         fail(secondWriter ? "Second writer did not queue at Identity" : "First writer did not reach Intake lock");
     }
 
+    private void caughtDenialMustAbort(Command command) {
+        var checked = new AtomicBoolean();
+        assertThrows(org.springframework.transaction.UnexpectedRollbackException.class, () ->
+            admission.execute("synthetic-verified-claim", UUID.randomUUID(), Set.of(), ctx -> {
+                var holder = (org.springframework.jdbc.datasource.ConnectionHolder)
+                        TransactionSynchronizationManager.getResource(source);
+                assertThrows(SecurityException.class, () -> writer.cancel((resource, shipment) -> {
+                    admission.requireCurrent(ctx);
+                    assertSame(holder, resource);
+                    assertEquals(command.shipment(), shipment);
+                    // Reject only after both items have been staged, while the underlying session is valid.
+                    if (jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_item WHERE shipment_id=?",
+                            Integer.class, shipment) == 2) {
+                        checked.set(true);
+                        throw new SecurityException("ACTION_SCOPE_LOST");
+                    }
+                    return new CustomerReturnRequests.Requester(ctx.actor().accountId(),ctx.sessionId(),null,null);
+                },command));
+                assertTrue(checked.get());
+                assertTrue(holder.isRollbackOnly(), "caught authorization loss must abort the physical transaction");
+                return null;
+            }));
+        assertTrue(checked.get());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_revision WHERE shipment_id=?",
+                Integer.class,command.shipment()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.shipment_action_item WHERE shipment_id=?",
+                Integer.class,command.shipment()));
+    }
+
     private void exercise(UUID historical, UUID fresh, UUID late) throws Exception {
         var cancel=command(fresh);
         var accepted=command(late);
@@ -244,6 +273,7 @@ final class CancellationPostgresCases {
                 List.of(cancel.parcels().getFirst(),cancel.parcels().getFirst()),UUID.randomUUID()));
         var rejected=assertThrows(org.springframework.dao.DataAccessException.class,()->cancel(accepted,()->{}));
         assertTrue(rejected.getMostSpecificCause().getMessage().contains("CANCEL_NOT_ELIGIBLE"));
+        caughtDenialMustAbort(cancel);
         var staged=new AtomicBoolean();
         assertThrows(IllegalStateException.class,()->cancel(cancel,()->{
             staged.set(true);

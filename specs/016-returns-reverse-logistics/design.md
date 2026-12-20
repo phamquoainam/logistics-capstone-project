@@ -288,8 +288,10 @@ chính khác thì dừng để xác minh lịch sử thu. Không tự sửa cư�
   hoặc thiếu nguồn phải hủy giao dịch. Kiểm tra này không cấp quyền Intake.
   Nếu Intake đã commit trước, Orders từ chối hủy và giữ nguyên custody.
 
-Chưa bật API, chưa gắn vào Station runtime. Cần kiểm tiếp hai chiều tranh chấp
-giữa hai thao tác hủy và tiếp nhận thật, cùng giao diện khách hàng trên bản ghép.
+Khi `cancel` bị từ chối, Orders buộc giao dịch gốc rollback kể cả khi bên gọi
+bắt lỗi sau khi ghi tạm quyết định và các kiện. Kiểm thử PostgreSQL cô lập
+đã ghép [cả hai thứ tự hủy và Intake](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7879899889).
+Chưa bật API. Còn kiểm giao diện khách hàng và Station trên bản ghép được phép.
 
 ## Quy tắc chung và evidence
 

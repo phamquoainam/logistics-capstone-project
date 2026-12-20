@@ -90,7 +90,16 @@ public final class JdbcPreIntakeCancellations implements PreIntakeCancellations 
     }
 
     public Receipt cancel(Access access, Command command) {
-        return resolve(access,command,true);
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw unavailable();
+        try {
+            return resolve(access,command,true);
+        } catch (RuntimeException | Error failure) {
+            // The final action check can reject after both the revision and its items were staged.
+            // A caller mapping that exception must never commit those rows.
+            holder.setRollbackOnly();
+            throw failure;
+        }
     }
 
     private Receipt resolve(Access access, Command command, boolean create) {
