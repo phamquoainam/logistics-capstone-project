@@ -251,6 +251,11 @@ final class JdbcFreightDeductionApproval {
                 SELECT p.actor_id
                   FROM finance.cod_reconciliation_period p
                   JOIN finance.cod_reconciliation_line l ON l.period_id=p.id
+                  JOIN finance.cod_obligation booking ON booking.id=l.obligation_id
+                       AND booking.organization_id=p.organization_id AND booking.shipment_id=l.shipment_id
+                       AND booking.environment='TEST' AND booking.policy_version='BUSINESS_COD_CASH_V1'
+                       AND booking.quote_id=? AND booking.booking_operation_key IS NOT NULL
+                       AND booking.booking_operation_key<>CAST('00000000-0000-0000-0000-000000000000' AS uuid)
                   JOIN finance.cod_collection cash ON cash.id=l.collection_id
                        AND cash.obligation_id=l.obligation_id AND cash.environment='TEST'
                   JOIN finance.cod_remittance_request remit ON remit.id=l.request_id
@@ -269,7 +274,7 @@ final class JdbcFreightDeductionApproval {
                    AND NOT EXISTS (SELECT FROM finance.cod_control_revision newer
                        WHERE newer.organization_id=c.organization_id AND newer.obligation_id=c.obligation_id
                          AND newer.revision>c.revision)
-                """,(rs,n)->rs.getObject(1,UUID.class),balance.organization(),balance.period(),balance.shipment(),
+                """,(rs,n)->rs.getObject(1,UUID.class),balance.quote(),balance.organization(),balance.period(),balance.shipment(),
                 codObligation,controls.sourceReceipt(),controls.revision(),balance.checks().controlReviewer(),
                 roster.collector(),roster.submitter(),roster.cashier());
         if (closers.size()!=1 || !valid(closers.getFirst())) throw unavailable();
