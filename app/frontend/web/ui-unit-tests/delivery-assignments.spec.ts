@@ -129,14 +129,18 @@ if (!reattemptEnabled) {
     await expect(page.getByText(full.labels[1].barcode, { exact: true })).toBeVisible();
     expect(submissions).toBe(1);
   });
-  test('missing no-store and forged receipt do not report success, revocation clears the view', async ({ page }) => {
+  test('revocation clears the view but a denied receipt never enables another reattempt', async ({ page }) => {
     await chooseParcel(page);
-    let count = 0;
+    const calls: { path: string; key: string; version: string; body: unknown }[] = [];
     await page.route('**/reattempt**', route => {
-      count++;
+      const request = route.request(), headers = request.headers();
+      calls.push({ path: new URL(request.url()).pathname, key: headers['idempotency-key'],
+        version: headers['if-match'], body: request.postDataJSON() });
+      const count = calls.length;
       if (count === 1) return route.fulfill({ headers: { 'Cache-Control': 'private' }, json: saved });
       if (count === 2) return route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: { ...saved, assignmentId: id } });
-      return route.fulfill({ status: 403, json: { code: 'AUTHORITY_REQUIRED' } });
+      if (count === 3) return route.fulfill({ status: 403, json: { code: 'AUTHORITY_REQUIRED' } });
+      return route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: saved });
     });
     await page.getByRole('button', { name: confirmAgain }).click();
     for (let i = 0; i < 2; i++) {
@@ -146,7 +150,18 @@ if (!reattemptEnabled) {
     await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
     await expect(page.getByText(assignmentFixture().labels[1].barcode, { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: checkAgain })).toHaveCount(0);
-    expect(count).toBe(3);
+    await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+    await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+    await page.getByRole('button', { name: startAgain }).click();
+    expect(calls).toHaveLength(3);
+    await expect(page.getByRole('button', { name: confirmAgain })).toHaveCount(0);
+    await expect(page.getByLabel('Kiện cần giao lại')).toBeDisabled();
+    await page.getByRole('button', { name: checkAgain }).click();
+    await expect(page.getByText(saved.receiptId, { exact: true })).toBeVisible();
+    const path = '/api/v1/ops/sites/' + site + '/delivery-assignments/' + id + '/reattempt';
+    expect(calls).toEqual(['', '/receipt', '/receipt', '/receipt'].map(suffix => ({
+      path: path + suffix, key: calls[0].key, version: '"1"', body: assignmentFixture().assignment.items[1].binding,
+    })));
   });
 }
 

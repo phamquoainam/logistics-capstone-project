@@ -1298,6 +1298,15 @@ Courier đang giữ kiện. Máy chủ kiểm tra điều kiện trước mốc 
 Release và custody. Hai POST và Web [mặc định tắt](../../../contracts/delivery-assignments/README.md#dispatcher-web-and-http-for-the-second-delivery).
 Nếu chưa rõ kết quả, chỉ tra bằng lệnh và khóa gốc trong cùng tab.
 
+[Kiểm thử trên Edge](../../../app/frontend/web/ui-unit-tests/delivery-assignments.spec.ts)
+tái hiện trường hợp mất phản hồi hợp lệ rồi bị từ chối tra biên nhận.
+Trước sửa, mở lại phân công sau HTTP 403 hiện nút tạo lệnh mới.
+[Dispatcher](../../../app/frontend/web/src/customer/DispatcherReattempt.tsx)
+giờ ẩn dữ liệu khi mất quyền và giữ lệnh chưa rõ kết quả trong bộ nhớ
+của cùng tab, cùng phiên. Sau khi được phép đọc lại, chỉ có thể tra
+biên nhận gốc. Ca kiểm thử ghi nhận một yêu cầu phân công và ba lần
+tra với cùng khóa, phiên bản, kiện và vận đơn. Không lưu qua đăng xuất.
+
 Đã kiểm hai đường dẫn bằng MockMvc và thao tác trên Edge với API giả lập ở
 390 và 1280 px, gồm mất phản hồi, tra chưa thấy, thu hồi quyền và chống bấm
 lặp. Còn chờ Identity nhận hai đường dẫn, đối chiếu giao dịch PostgreSQL qua

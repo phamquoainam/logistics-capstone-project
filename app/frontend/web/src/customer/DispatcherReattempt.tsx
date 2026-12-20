@@ -74,7 +74,9 @@ export default function DispatcherReattempt({ site, load, onBusy, onDenied, onCl
     } catch (failure) {
       if (!active.current || unresolved.get(assignment.id) !== entry) return;
       if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) {
-        unresolved.delete(assignment.id);
+        // A denied lookup says nothing about the original write. Clear the
+        // view, but keep the same-session command for receipt-only recovery.
+        if (operation === 'submit' || failure.status === 401) unresolved.delete(assignment.id);
         onDenied(failure);
         return;
       }
