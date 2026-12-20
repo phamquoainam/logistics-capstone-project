@@ -189,6 +189,9 @@ public final class CodReviewEvidencePostgresCases {
         var wrong=id();
         assertThrows(DataAccessException.class,()->record(review(Kind.BALANCE,2,"4",wrong),wrong,id(),Operation.CONFIRM));
         var balance=review(Kind.BALANCE,2,"5",reviewer);
+        var mixed=new Review(scope,origin,doc("a"),day,reviewer,2,0,Kind.BALANCE,balance.until(),
+                null,new Balance(balance.balance().charge()+1,0,0),roster);
+        assertThrows(DataAccessException.class,()->record(mixed,reviewer,id(),Operation.CONFIRM));
         var balanceKey=id();
         var second=record(balance,reviewer,balanceKey,Operation.CONFIRM);
         assertNotEquals(first.id(),second.id());
