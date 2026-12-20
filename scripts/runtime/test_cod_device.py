@@ -15,6 +15,9 @@ def uid(n):
 
 PAIR = dict(assignmentId=uid(1), movementId=uid(2), parcelIds=[uid(3), uid(4)], expectedVnd=301005)
 COLLECTION = dict(collectionId=uid(5), collectedAt="2026-12-19T17:15:59.987654321Z")
+REVIEW = ("Số tiền phải thu · 2 kiện", "301.005 VND", "Tiền mặt mô phỏng", "Số tiền đã nhận (VND)")
+CONFIRM = ("Xác nhận giao đủ 2 kiện", "301.005 VND",
+           "Tiền mặt mô phỏng cho cả đơn. Chỉ xác nhận nếu đã nhận đủ tiền.")
 
 
 def node(parent, name="", text=""):
@@ -27,6 +30,13 @@ def screen():
     row = node(tree)
     node(row, "delivery-assignment-" + uid(1))
     return tree, node(row, "delivery-full-load")
+
+
+def cash_screen(texts):
+    tree, load = screen()
+    for text in texts:
+        node(load, text=text)
+    return tree, load
 
 
 def photo(index=0, accepted=False):
@@ -78,9 +88,8 @@ class Frames(TestCase):
                     load.remove(panel)
                     for text in {
                         "release": ["Đã hoàn tất bàn giao tại Station.", "Mã bàn giao: " + uid(2)],
-                        "review": ["Số tiền phải thu · 2 kiện", "301.005 VND", "Tiền mặt mô phỏng"],
-                        "confirm": ["Xác nhận giao đủ 2 kiện", "301.005 VND",
-                                    "Tiền mặt mô phỏng cho cả đơn. Chỉ xác nhận nếu đã nhận đủ tiền."],
+                        "review": REVIEW,
+                        "confirm": CONFIRM,
                         "receipt": ["Đã khớp biên nhận thu hộ cho cả đơn. Chưa xác nhận nộp quỹ."],
                     }[step]:
                         node(load, text=text)
@@ -340,24 +349,32 @@ class Frames(TestCase):
                 cod.observe(tree, PAIR, "after1")
 
     def test_cash_and_receipt_are_separate(self):
-        tree, load = screen()
-        for text in ["Số tiền phải thu · 2 kiện", "301.005 VND", "Tiền mặt mô phỏng"]:
-            node(load, text=text)
+        tree, _ = cash_screen(REVIEW)
         self.assertEqual(cod.observe(tree, PAIR, "review"), "REVIEW_VND_MATCH")
         with self.assertRaises(ValueError):
             cod.observe(tree, PAIR, "receipt")
         with self.assertRaises(ValueError):
             cod.observe(tree, PAIR, "confirm")
-        tree, load = screen()
-        for text in ["Xác nhận giao đủ 2 kiện", "301.005 VND",
-                     "Tiền mặt mô phỏng cho cả đơn. Chỉ xác nhận nếu đã nhận đủ tiền."]:
-            node(load, text=text)
+        tree, _ = cash_screen(CONFIRM)
         self.assertEqual(cod.observe(tree, PAIR, "confirm"), "CONFIRM_VND_MATCH")
         with self.assertRaises(ValueError):
             cod.observe(tree, dict(PAIR, expectedVnd=301006), "confirm")
         tree, load = screen()
         node(load, text="Đã khớp biên nhận thu hộ cho cả đơn. Chưa xác nhận nộp quỹ.")
         self.assertEqual(cod.observe(tree, PAIR, "receipt"), "MATCHED_UI_ONLY")
+
+    def test_review_rejects_an_amount_only_waiting_for_pod_or_an_input_mismatch(self):
+        tree, load = cash_screen(REVIEW[:-1])
+        waiting = node(load, text="Chờ máy chủ xác nhận ảnh giao hàng của tất cả kiện trong đơn.")
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "review")
+        load.remove(waiting)
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "review")
+        node(load, text="Số tiền đã nhận (VND)")
+        node(load, text="Số tiền chưa khớp. Kiểm tra lại số tiền đã nhận và chỉ nhập chữ số.")
+        with self.assertRaises(ValueError):
+            cod.observe(tree, PAIR, "review")
 
 
 class Host(TestCase):
@@ -438,8 +455,10 @@ class Host(TestCase):
                 device.guard.assert_called_once()
                 device.dump.assert_called_once()
 
-    def test_result_and_reference_require_main_focus_on_both_sides_of_the_read(self):
-        for step, tree in [("reference", reference_screen()[0]), ("recovered", recovered_screen()[0]),
+    def test_cash_result_and_reference_require_main_focus_on_both_sides_of_the_read(self):
+        for step, tree in [("review", cash_screen(REVIEW)[0]), ("confirm", cash_screen(CONFIRM)[0]),
+                           ("receipt", reference_screen()[0]),
+                           ("reference", reference_screen()[0]), ("recovered", recovered_screen()[0]),
                            ("delivered2", result_screen(1)[0])]:
             plan = dict(self.plan, collection=COLLECTION) if step in ("reference", "recovered") else self.plan
             for before, after in [(True, True), (False, True), (True, False)]:
@@ -448,7 +467,8 @@ class Host(TestCase):
                     device.focus.side_effect = ["MAIN_FOCUS" if ok else "OTHER_FOCUS" for ok in (before, after)]
                     device.dump.return_value = tree
                     if before and after:
-                        self.assertTrue(cod.run(plan, step).endswith("_UI_ONLY"))
+                        suffix = "_VND_MATCH" if step in ("review", "confirm") else "_UI_ONLY"
+                        self.assertTrue(cod.run(plan, step).endswith(suffix))
                         device.guard.assert_called_once()
                     else:
                         with self.assertRaises(ValueError):

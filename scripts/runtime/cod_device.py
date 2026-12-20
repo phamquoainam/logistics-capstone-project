@@ -20,6 +20,8 @@ header in view. Only after explicit receipt recovery with no open load, use
 recovered to compare the single Station card with the host's verified collection.
 It cannot attest assignment, Release or POD. Do not infer them from this card.
 A permission window alone proves neither identity nor a grant.
+Review verifies the displayed obligation on the cash form, never the typed
+amount or consent. Keep the form label and amount in view together.
 The camera step samples focus around a single frame. FOCUS_CHANGED and
 UNKNOWN_FOCUS are inconclusive. Busy media does not prove an upload.
 """
@@ -208,6 +210,9 @@ def observe(tree, pair, step, reference=None):
     require(int(values[0][:-4].replace(".", "")) == pair["expectedVnd"])
     if step == "review":
         require(texts.count("Số tiền phải thu · 2 kiện") == texts.count("Tiền mặt mô phỏng") == 1)
+        # The read-only pre-POD view shows the same amount and payment method.
+        require(texts.count("Số tiền đã nhận (VND)") == 1)
+        require(not any(t.startswith(("Chờ máy chủ xác nhận ảnh", "Số tiền chưa khớp.")) for t in texts))
         return "REVIEW_VND_MATCH"
     if step == "confirm":
         require(texts.count("Xác nhận giao đủ 2 kiện") == 1)
@@ -280,7 +285,7 @@ def run(plan, step):
     device = Device(plan)
     device.installed()
     focus = device.focus() if step == "camera" else None
-    check_focus = step in RESULTS or step in REFERENCES
+    check_focus = step in RESULTS or step in REFERENCES or step in ("review", "confirm", "receipt")
     if check_focus:
         require(device.focus() == "MAIN_FOCUS")
     result = observe(device.dump(), plan["pair"], step, reference)
