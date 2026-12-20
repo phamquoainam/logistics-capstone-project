@@ -1,0 +1,115 @@
+package com.elogistic.backend.dispatch.internal.infrastructure;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** V95.24 on an empty, isolated database. The harness owns both transactions. */
+public final class ReturnBindingPostgresCases {
+    private ReturnBindingPostgresCases() {}
+
+    public static void verifyEmpty(Connection owner, Connection runtime) throws SQLException {
+        assertFalse(owner.getAutoCommit());
+        assertFalse(runtime.getAutoCommit());
+        String name = scalar(owner, "SELECT current_database()");
+        assertTrue(name.matches("argopost_admin_uat_[0-9a-f]{12}"));
+        assertEquals(name, scalar(runtime, "SELECT current_database()"));
+        assertEquals("t", scalar(owner, """
+            SELECT nspowner=current_user::regrole FROM pg_namespace WHERE nspname='dispatch'
+            """));
+        assertEquals("0", scalar(owner, "SELECT count(*) FROM dispatch.station_command_receipt"));
+        assertEquals("f", scalar(owner, "SELECT has_schema_privilege('merchant_coverage_reader','merchant','CREATE')"));
+        assertEquals("f", scalar(owner, "SELECT has_table_privilege(current_user,'merchant.network_coverage_version','SELECT')"));
+        assertEquals("t", scalar(owner, """
+            SELECT p.prosecdef AND p.proowner='merchant_coverage_reader'::regrole
+               AND has_function_privilege(current_user,p.oid,'EXECUTE')
+               AND NOT EXISTS (SELECT FROM aclexplode(p.proacl) a
+                   WHERE a.grantee NOT IN (p.proowner,current_user::regrole::oid))
+            FROM pg_proc p WHERE p.oid='merchant.require_published_return_leg(jsonb,jsonb)'::regprocedure
+            """));
+
+        // Dates alone are insufficient, even with a plausible link and publishedVersion.
+        String window = """
+            jsonb_build_object('coverageId',gen_random_uuid(),'publishedVersion',2,
+                'effectiveFrom',clock_timestamp()-interval '1 day','effectiveTo',null)
+            """;
+        scalar(owner, "SELECT dispatch.station_require_coverage_window(" + window + ")");
+        for (int revision : List.of(1, 2)) {
+            assertEquals("f", scalar(owner, """
+                SELECT merchant.require_published_return_leg(jsonb_build_object(
+                    'serviceCode','ROAD_STANDARD','originAreaCode','SIM-A2','destinationAreaCode','SIM-A1',
+                    'datasetVersion','ARGO-SIM-COVERAGE-1','linkId',gen_random_uuid(),
+                    'originSiteId',gen_random_uuid(),'destinationSiteId',gen_random_uuid(),'linkVersion',%d),%s)
+                """.formatted(revision, window)));
+        }
+        assertEquals("f", scalar(owner, "SELECT merchant.require_published_return_leg(null,null)"));
+        assertEquals("f", scalar(owner, "SELECT merchant.require_published_return_leg('{}','{}')"));
+
+        // No row is inserted. A changed or omitted selection cannot recover a bound receipt.
+        String receipt = """
+            SELECT dispatch.check_return_receipt(jsonb_populate_record(
+                null::dispatch.station_command_receipt,
+                '{"environment":"TEST","return_plan":{"revision":2},"operation":"SORT_CONFIRM"}'::jsonb),
+                gen_random_uuid(),1,'TEST',
+            """;
+        denied(owner, receipt + "null)", "23514", "IDEMPOTENCY_CONFLICT");
+        denied(owner, receipt + "'{\"revision\":1}')", "23514", "IDEMPOTENCY_CONFLICT");
+        denied(owner, receipt + "'{\"revision\":2}')", "23514", "RETURN_SORT_REQUIRED");
+
+        String base = "gen_random_uuid(),gen_random_uuid(),1,'TEST',gen_random_uuid(),";
+        String guard = "SELECT dispatch.require_return_plan(" + base;
+        String end = ",'{}','{}',ARRAY[gen_random_uuid()],NULL,NULL,false)";
+        String missing = "'{\"revision\":2,\"expected\":[{},{}]}'::jsonb";
+        denied(owner, guard + "'TRIP_REASSIGN',gen_random_uuid()," + missing + end, "42501", "RETURN_PLAN_REQUIRED");
+        denied(owner, guard + "'SORT_CONFIRM',gen_random_uuid()," + missing + end, "42501", "RETURN_PLAN_SET_REQUIRED");
+        denied(owner, guard + "'MANIFEST_CREATE',gen_random_uuid(),'{}'" + end, "42501", "RETURN_PLAN_REQUIRED");
+        scalar(owner, guard + "'SORT_CONFIRM',gen_random_uuid(),NULL" + end);
+
+        denied(runtime, "SELECT merchant.require_published_return_leg('{}','{}')", "42501", null);
+        denied(runtime, "SELECT return_plan FROM dispatch.station_command_receipt LIMIT 0", "42501", null);
+        assertEquals("0", scalar(runtime, """
+            SELECT count(*) FROM pg_proc p WHERE p.pronamespace='dispatch'::regnamespace
+             AND p.proname IN ('require_return_plan','check_return_receipt','check_return_commit')
+             AND has_function_privilege(current_user,p.oid,'EXECUTE')
+            """));
+        for (String function : List.of("station_sort_read", "station_manifest_read", "linehaul_trip_read")) {
+            for (String mode : List.of("COMMAND", "REPLAY")) {
+                denied(runtime, "SELECT dispatch." + function + "(" + base + "'" + mode
+                        + "','{\"returnPlan\":{}}')", "42501", "SESSION_INVALID");
+            }
+        }
+        String keys = base + "gen_random_uuid(),gen_random_uuid(),";
+        denied(runtime, "SELECT dispatch.station_sort_confirm(" + keys
+                + "'{}','{\"returnPlan\":{}}')", "42501", "SESSION_INVALID");
+        for (String op : List.of("CREATE", "SEAL")) {
+            denied(runtime, "SELECT dispatch.station_manifest_command(" + keys
+                    + "'" + op + "','{}','{\"returnPlan\":{}}')", "42501", "SESSION_INVALID");
+        }
+        denied(runtime, "SELECT dispatch.linehaul_trip_command(" + keys
+                + "'CREATE','{\"returnPlan\":{}}')", "42501", "SESSION_INVALID");
+        assertEquals("0", scalar(owner, "SELECT count(*) FROM dispatch.station_command_receipt"));
+    }
+
+    private static String scalar(Connection connection, String sql) throws SQLException {
+        try (var statement = connection.createStatement(); var result = statement.executeQuery(sql)) {
+            assertTrue(result.next());
+            String value = result.getString(1);
+            assertFalse(result.next());
+            return value;
+        }
+    }
+
+    private static void denied(Connection connection, String sql, String state, String reason) throws SQLException {
+        var savepoint = connection.setSavepoint();
+        try (var statement = connection.createStatement()) {
+            var failure = assertThrows(SQLException.class, () -> statement.execute(sql));
+            assertEquals(state, failure.getSQLState());
+            if (reason != null) assertTrue(failure.getMessage().contains(reason));
+        } finally {
+            connection.rollback(savepoint);
+            connection.releaseSavepoint(savepoint);
+        }
+    }
+}

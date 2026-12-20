@@ -1300,3 +1300,68 @@ JDBC tariff lookup and Dispatch planning query with synthetic inputs.
 It did not exercise the live Booking query, prove a published reverse
 route or authorize a trip. The closed C fixture lacks receiving at the
 original Station revision. Keep its two parcels in Station custody.
+
+### Reverse route preflight on PostgreSQL 18
+
+The original fixture above remains closed. [C1418](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7884708488)
+used a new two-parcel Business Drop-off with receiving enabled at the
+original Station at Booking. Admin published SIM-DROP-A2 → SIM-DROP-A1.
+The driver reused the explicit inventory column list from `e83cf52b`
+(blob `cfd70113`) after V89 changed the shape of the earlier query.
+
+Edge confirmed both parcels at the holding Station. Recovery used the
+original key. Orders committed APPROVED v2 and the independent planner
+checked both parcels against the published route and current inventory
+at admission and before commit. Missing or revoked duty and an incomplete
+set failed. The fixture revoked all temporary scopes and stopped.
+Log SHA-256 `A2112E1852768E48A2D37F2AD24AA0EAFDEC5FC8E3C474F59C81619E4459A7BB`.
+
+[Recipient storage](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7884876065)
+was tested separately on an empty PG18 database with V95.20 and V95.22
+from `6898bd97` without V95.21. Runtime had SELECT only. Missing authority,
+rollback and lock contention were verified. No mandate was issued.
+Log SHA-256 `908CED8443A801A6BD5627C27C8F102F81594AD5A2EF3292321ADE3E96C07C33`.
+
+Both C1418 parcels remained at the holding Station. The Courier used HTTPS.
+Android acceptance, the actual return trip, receipt at origin and handover
+to an authorized recipient remain open.
+
+### Return planning and command receipts in isolated TEST
+
+After the joined V95.20 baseline, include Nam's
+[V95.23](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7890099528)
+from `classpath:return-planning-migration` once. Its blob is
+`14c1e4a9d641fc4fabe65a92e06a7353777be27b`. Include
+`classpath:return-binding-migration` for V95.24 only in the isolated
+C fixture. Neither location is part of the default application migrations.
+
+The [planning limit](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7890002366)
+is two SORT_CONFIRM receipts, then MANIFEST_CREATE, MANIFEST_SEAL and
+TRIP_CREATE up to ASSIGNED. Use the same independent planner at the holding
+Station. Keep each original command and key. The internal SQL adapter must pass
+the exact V95.18 selection as `returnPlan` in sort and manifest facts, or at
+the top level of the trip input. Pass it alongside the key in COMMAND and
+REPLAY. Recovery requires current authority. An omitted or different selection
+cannot recover a bound receipt. No HTTP request or response carries the field.
+
+Resolve both availability and validity with `OperationsCoverageReads.resolve`
+on the transaction connection before the operation and at commit, including
+reads of previous receipts. Use the original service and dataset with the
+areas reversed. The Dispatch check loads the actual V68 link and calls
+V95.23. The [private coverage predicate](https://github.com/phamquoainam/logistics-capstone-project/pull/201#issuecomment-7890296372)
+compares the unique current publication, its stored link fact and live
+revision. Only the Dispatch owner may invoke it outside its own owner.
+The migration revokes the reader's temporary schema creation privilege.
+The existing six Runtime functions retain their signatures and ACLs.
+
+On a fresh, empty fixture call `ReturnBindingPostgresCases.verifyEmpty`
+with separate owner and Runtime transactions and roll both back. PG18
+verified the upgrade, unchanged function OIDs and ACLs, validation and a
+zero-change second migration. An otherwise valid window without publication
+failed, as did changed receipt selections and ten invalid-session calls.
+No operational receipts were created. Log SHA-256
+`80A3C2F0ADA428B146FEA4062F3189305185822F19AEE49639FD1C29E8F1C972`.
+
+The positive command chain, concurrent changes, recovery on a committed
+return and Mobile acceptance still require a new authorized fixture. No
+trip, handover, change of custody or final return is evidenced by this check.
