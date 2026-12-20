@@ -1,5 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.elogistic.backend.testsupport.ReviewedMigrationBaseline;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.IdentityGrantCommands;
@@ -3808,6 +3809,35 @@ class IdentityGrantApplicationTests {
             assertEquals(com.elogistic.backend.orders.api.PilotHandlingFailure.Code.PARCEL_SET_INCOMPLETE,assertThrows(com.elogistic.backend.orders.api.PilotHandlingFailure.class,()->earlyClock.accept(ctx,site,cargo,scanIds,0,"MATCHED",UUID.randomUUID())).code());
             return null;
         }));
+        var source=c.getBean(javax.sql.DataSource.class);
+        for(boolean scan : List.of(true,false)) {
+            var checked=new java.util.concurrent.atomic.AtomicBoolean();
+            assertThrows(RuntimeException.class,()->admission.execute(token,currentRequest,ctx->coverage.withIntakeOrganizationLock(ctx,()->{
+                var access=new com.elogistic.backend.orders.api.PilotHandling.CarrierAccess(){
+                    public UUID actorId(){return ctx.actor().accountId();}
+                    public UUID requestId(){return ctx.requestId();}
+                    public String stationCode(){return "SIM-DROP-A1";}
+                    public void requireCurrent(){admission.requireCurrent(ctx);coverage.requireIntakeOrganization(ctx,org,null);intake.require(ctx,site);}
+                };
+                var cargo=handling.carrierAtStation(access,shipment);
+                var holder=TransactionSynchronizationManager.getResource(source);
+                assertNotNull(holder);
+                var guarded=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationIntake(
+                        source,Clock.systemUTC(),true,"TEST",admission,handling,true,(id,parcels)->{
+                    assertSame(holder,TransactionSynchronizationManager.getResource(source));
+                    assertEquals(shipment,id);
+                    assertEquals(cargo.parcels().stream().map(p->p.id()).toList(),parcels);
+                    assertTrue(checked.compareAndSet(false,true));
+                    throw new IllegalStateException("SHIPMENT_CANCELLED");
+                });
+                if(scan) guarded.scan(ctx,site,cargo,cargo.handling().parcels().getFirst().barcode(),UUID.randomUUID());
+                else guarded.accept(ctx,site,cargo,intake.scans(ctx,site,shipment).stream()
+                        .map(com.elogistic.backend.dispatch.api.StationIntake.Scan::id).toList(),0,"MATCHED",UUID.randomUUID());
+                return null;
+            })));
+            assertTrue(checked.get());
+        }
+
     }
     /** Deliberately malformed direct DML only; every transaction must fail and roll back. */
     private void biaIncompleteDmlDenied(String shipment,String mode)throws Exception{
