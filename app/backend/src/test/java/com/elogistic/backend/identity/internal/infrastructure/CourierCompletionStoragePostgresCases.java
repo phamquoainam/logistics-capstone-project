@@ -58,10 +58,28 @@ final class CourierCompletionStoragePostgresCases {
         var afterHistory=history(db);assertEquals(beforeHistory,afterHistory.subList(0,beforeHistory.size()));assertEquals(beforeHistory.size()+1,afterHistory.size());assertTrue(afterHistory.getLast().startsWith("74:"));
         assertTrue(db.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,db.flyway("74").migrate().migrationsExecuted);requireInstalled(db,"74");
     }
+    static void requireReviewedHistory(PostgresTestcontainersSupport.Database db) {
+        var flyway=db.flyway("latest");
+        assertTrue(flyway.validateWithResult().validationSuccessful);
+        var info=flyway.info();
+        var current=info.current().getVersion().toString();
+        if ("91".equals(current)) {
+            // Isolated E composition only. Reject missing, partial, renamed and unreviewed additions.
+            var applied=info.applied();
+            assertEquals(89,applied.length);
+            assertEquals("87",applied[84].getVersion().toString());
+            assertEquals(List.of("V88__pickup_slot_and_request_revisions.sql",
+                    "V89__pickup_assignment_and_collection.sql","V90__pickup_receiving.sql",
+                    "V91__cod_booking_and_collection.sql"),Arrays.stream(applied).skip(85)
+                    .map(m->m.getScript()).toList());
+            return;
+        }
+        assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86","87").contains(current),"Unreviewed delivery schema");
+    }
     static void requireInstalled(PostgresTestcontainersSupport.Database db)throws Exception {requireInstalled(db,"latest");}
     private static void requireInstalled(PostgresTestcontainersSupport.Database db,String version)throws Exception {
         String currentVersion=db.flyway(version).info().current().getVersion().toString();
-        if("latest".equals(version))assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86","87").contains(currentVersion),"Reviewed V74/V74.1/V75/V76/V77/V78/V79/V80/V81/V82/V83/V84/V85/V86/V87 storage only");
+        if("latest".equals(version))requireReviewedHistory(db);
         else assertEquals(version,currentVersion);
         try(var c=db.runtimeConnection();var s=c.createStatement()) {
             try(var r=s.executeQuery("SELECT count(*) FROM pg_proc WHERE pronamespace='orders'::regnamespace AND proname='guard_courier_delivery_metadata' AND NOT prosecdef AND proconfig @> ARRAY['search_path=pg_catalog']::TEXT[]")){assertTrue(r.next());assertEquals(1,r.getInt(1));}
