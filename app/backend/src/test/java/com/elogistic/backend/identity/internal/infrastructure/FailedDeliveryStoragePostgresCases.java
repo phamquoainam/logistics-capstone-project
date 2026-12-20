@@ -30,6 +30,60 @@ final class FailedDeliveryStoragePostgresCases {
         ReturnActionPostgresCases.verifyStorage(PostgresTestcontainersSupport.database(container));
         ReturnRecipientPostgresCases.storage(db);
         ReturnRecipientPostgresCases.storage(PostgresTestcontainersSupport.database(container));
+        returnLeg(db,true);
+        returnLeg(PostgresTestcontainersSupport.database(container),false);
+    }
+
+    private static void returnLeg(Database db, boolean upgrade) throws Exception {
+        var schema=Flyway.configure().configuration(db.flyway("latest").getConfiguration())
+                .locations("classpath:db/migration","classpath:failed-delivery-migration",
+                        "classpath:return-action-migration","classpath:return-decision-migration",
+                        "classpath:cancellation-migration","classpath:return-recipient-migration",
+                        "classpath:return-planning-migration").load();
+        if (upgrade) assertEquals("95.22",schema.info().current().getVersion().toString());
+        var previous=history(schema);
+        int applied=schema.migrate().migrationsExecuted;
+        if (upgrade) assertEquals(1,applied);
+        assertEquals(previous,history(schema).subList(0,previous.size()));
+        assertEquals("95.23",schema.info().current().getVersion().toString());
+        schema.validate();
+        assertEquals(0,schema.migrate().migrationsExecuted);
+        String signature="orders.require_current_return_leg(uuid,bigint,uuid,uuid,jsonb,jsonb)";
+        String absent="SELECT orders.require_current_return_leg(NULL,NULL,NULL,NULL,NULL,NULL)";
+        try (var c=db.runtimeConnection(); var s=c.createStatement()) {
+            try (var r=s.executeQuery("""
+                    SELECT NOT prosecdef AND prorettype='boolean'::regtype
+                        AND proconfig=ARRAY['search_path=pg_catalog']::text[]
+                        AND proowner=(SELECT nspowner FROM pg_namespace WHERE nspname='orders')
+                        AND NOT pg_has_role(proowner,'MEMBER') AND NOT has_function_privilege(oid,'EXECUTE')
+                        AND NOT EXISTS(SELECT FROM aclexplode(coalesce(proacl,acldefault('f',proowner))) a
+                                       WHERE a.grantee<>proowner)
+                    FROM pg_proc WHERE oid='%s'::regprocedure
+                    """.formatted(signature))) { assertTrue(r.next() && r.getBoolean(1)); }
+            assertEquals("42501",assertThrows(SQLException.class,()->s.execute(absent)).getSQLState());
+        }
+        // No invented APPROVED action. Only the joined handback driver may supply the positive proof.
+        try (var c=db.migrationConnection(); var s=c.createStatement()) {
+            c.setAutoCommit(false);
+            s.execute("SET LOCAL ROLE "+db.owner());
+            try (var r=s.executeQuery(absent)) { assertTrue(r.next() && Boolean.FALSE.equals(r.getObject(1))); }
+            try (var r=s.executeQuery("""
+                    WITH leg AS (SELECT jsonb_build_object(
+                        'datasetVersion','TEST','originAreaCode','A2','destinationAreaCode','A1',
+                        'originSiteId',gen_random_uuid(),'originSiteVersion',1,'destinationSiteId',gen_random_uuid(),
+                        'destinationSiteVersion',1,'destinationCode','TEST-A1','serviceCode','TEST',
+                        'effectiveFrom',clock_timestamp(),'effectiveTo',NULL,'linkId',gen_random_uuid(),'linkVersion',1) AS route)
+                    SELECT orders.require_current_return_leg(gen_random_uuid(),2,gen_random_uuid(),gen_random_uuid(),
+                            '[{},{}]'::jsonb, v) FROM leg CROSS JOIN LATERAL
+                        (VALUES(route),(route-'serviceCode'),(route||'{"extra":true}'),
+                               (jsonb_set(route,'{originSiteVersion}','null')),('null'::jsonb)) cases(v)
+                    """)) {
+                int cases=0;
+                while(r.next()) { assertEquals(Boolean.FALSE,r.getObject(1)); cases++; }
+                assertEquals(5,cases);
+            }
+            c.rollback();
+        }
     }
 
     private static List<String> history(Flyway f) {
