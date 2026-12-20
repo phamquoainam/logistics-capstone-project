@@ -57,6 +57,15 @@ final class ReturnRecipientPostgresCases {
             reader.requireCurrent(TransactionSynchronizationManager.getResource(data),scope);
             return null;
         }));
+        // Swallowing a denial must still abort on the transaction manager's commit path.
+        for (boolean wrongResource : List.of(false,true)) {
+            assertThrows(org.springframework.transaction.UnexpectedRollbackException.class,()->
+                    tx.executeWithoutResult(status->{
+                        var bound=TransactionSynchronizationManager.getResource(data);
+                        assertThrows(SecurityException.class,()->reader.requireCurrent(wrongResource ? new Object() : bound,scope));
+                        assertTrue(status.isRollbackOnly());
+                    }));
+        }
         try (var owner=db.migrationConnection();var runtime=db.runtimeConnection()) {
             runtime.setAutoCommit(false);
             assertThrows(SecurityException.class,()->ReturnRecipientFixture.issue(runtime,scope,Instant.now().plusSeconds(90)));
@@ -84,6 +93,7 @@ final class ReturnRecipientPostgresCases {
             tx.executeWithoutResult(status->{
                 var resource=TransactionSynchronizationManager.getResource(data);
                 assertThrows(SecurityException.class,()->reader.requireCurrent(resource,scope));
+                assertTrue(status.isRollbackOnly(),"catching a denied handover must not permit the transaction to commit");
                 // The reader's transaction still owns the Merchant lock until rollback.
                 var conflict=assertThrows(SQLException.class,()->ReturnRecipientFixture.revoke(owner,randomUUID()));
                 assertEquals("55P03",conflict.getSQLState());

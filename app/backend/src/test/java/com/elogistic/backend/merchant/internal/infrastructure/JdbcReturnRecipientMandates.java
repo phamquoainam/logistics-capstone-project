@@ -35,7 +35,20 @@ public final class JdbcReturnRecipientMandates {
     }
 
     public void requireCurrent(Object resource, Scope expected) {
-        if (!(resource instanceof ConnectionHolder holder)) throw denied();
+        if (!(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
+            throw denied();
+        try {
+            if (resource!=holder) throw denied();
+            checkMandate(holder,expected);
+        } catch (RuntimeException | Error failure) {
+            // A consumer may map denial to an unavailable result. Never commit the
+            // attempted handover in that case or mark a supplied foreign holder.
+            holder.setRollbackOnly();
+            throw failure;
+        }
+    }
+
+    private void checkMandate(ConnectionHolder holder, Scope expected) {
         Thread thread=Thread.currentThread();
         Connection connection=holder.getConnection();
         Runnable bound=()->{
