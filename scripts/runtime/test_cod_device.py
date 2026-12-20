@@ -185,6 +185,43 @@ class Frames(TestCase):
             with self.assertRaises(ValueError):
                 cod.observe(tree, PAIR, step)
 
+    def test_android_grouped_start_button_uses_its_own_enabled_state(self):
+        tree, panel = photo()
+        hint = "Mở camera chụp ảnh POD"
+        start = node(panel)
+        start.set("class", "android.widget.Button")
+        start.set("content-desc", "Bắt đầu giao, " + hint)
+        self.assertEqual(cod.observe(tree, PAIR, "camera"), "POD_START_STILL_VISIBLE")
+        start.set("enabled", "false")
+        node(start, text=hint)
+        self.assertEqual(cod.observe(tree, PAIR, "camera"), "POD_START_DISABLED")
+        start.remove(start[0])
+        start.set("enabled", "true")
+        for label in ["Bắt đầu giao", "Khác, " + hint, hint + " khác"]:
+            start.set("content-desc", label)
+            self.assertEqual(cod.observe(tree, PAIR, "camera"), "POD_PANEL_ONLY")
+
+    def test_busy_camera_or_preview_is_not_a_parcel_refresh_or_acceptance(self):
+        for key, expected in [("delivery-pod-camera", "POD_CAMERA_BUSY"),
+                              ("delivery-pod-preview", "POD_PREVIEW_BUSY")]:
+            tree, panel = photo(0, True)
+            node(panel, key)
+            node(panel, "delivery-completion-loading")
+            self.assertEqual(cod.observe(tree, PAIR, "camera"), expected)
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "after1")
+
+    def test_capture_error_precedes_visible_retry_actions(self):
+        for text, expected in [
+            ("Ảnh không được chấp nhận. Kiểm tra lại ảnh và yêu cầu đã lưu.", "POD_PHOTO_REJECTED"),
+            ("Chưa lưu được ảnh trên thiết bị. Ảnh chưa gửi. Hãy thử lại trước khi rời màn hình.", "POD_DRAFT_NOT_SENT"),
+            ("Chưa thể xác minh kết quả. Yêu cầu đã gửi sẽ được giữ để bạn kiểm tra hoặc gửi lại đúng yêu cầu đó.", "POD_RESULT_UNCERTAIN"),
+        ]:
+            tree, panel = photo()
+            node(panel, text="Mở camera chụp ảnh POD")
+            node(panel, text=text)
+            self.assertEqual(cod.observe(tree, PAIR, "camera"), expected)
+
     def test_camera_mount_does_not_imply_shutter_ready(self):
         tree, panel = photo()
         node(panel, "delivery-pod-camera")
@@ -244,7 +281,7 @@ class Frames(TestCase):
         for key, expected in [("delivery-pod-camera", "POD_CAMERA_VISIBLE"),
                               ("delivery-pod-preview", "POD_PREVIEW_VISIBLE"),
                               ("delivery-completion-loading", "POD_REFRESH_VISIBLE")]:
-            tree, panel = photo()
+            tree, panel = photo(0, True)
             node(panel, key)
             self.assertEqual(cod.observe(tree, PAIR, "camera"), expected)
             with self.assertRaises(ValueError):
@@ -254,6 +291,14 @@ class Frames(TestCase):
         self.assertEqual(cod.observe(tree, PAIR, "camera"), "SYSTEM_PERMISSION_WINDOW_ONLY")
         with self.assertRaises(ValueError):
             cod.observe(tree, PAIR, "review")
+
+    def test_rejected_or_unresolved_photo_cannot_pass_a_stale_progress_counter(self):
+        for text in ("Ảnh không được chấp nhận. Kiểm tra lại ảnh và yêu cầu đã lưu.",
+                     "Chưa thể xác minh kết quả. Yêu cầu đã gửi sẽ được giữ để bạn kiểm tra hoặc gửi lại đúng yêu cầu đó."):
+            tree, panel = photo(0, True)
+            node(panel, text=text)
+            with self.assertRaises(ValueError):
+                cod.observe(tree, PAIR, "after1")
 
     def test_cash_and_receipt_are_separate(self):
         tree, load = screen()
@@ -337,6 +382,21 @@ class Host(TestCase):
         for bad in (None, dict(COLLECTION, collectionId=uid(3)), dict(COLLECTION, token="unexpected")):
             with patch.object(cod, "Device", side_effect=AssertionError), self.assertRaises(ValueError):
                 cod.run(dict(self.plan, collection=bad), "reference")
+
+    def test_camera_does_not_attribute_a_foreign_window_transition_to_the_app(self):
+        for before, after, expected in [
+            ("MAIN_FOCUS", "MAIN_FOCUS", "MAIN_FOCUS"),
+            ("MAIN_FOCUS", "OTHER_FOCUS", "FOCUS_CHANGED"),
+            ("OTHER_FOCUS", "MAIN_FOCUS", "FOCUS_CHANGED"),
+            ("UNKNOWN_FOCUS", "MAIN_FOCUS", "UNKNOWN_FOCUS"),
+        ]:
+            with patch.object(cod, "Device") as factory:
+                device = factory.return_value
+                device.focus.side_effect = [before, after]
+                device.dump.return_value = photo()[0]
+                self.assertEqual(cod.run(self.plan, "camera"), expected + " POD_PANEL_ONLY")
+                device.guard.assert_called_once()
+                device.dump.assert_called_once()
 
     def test_result_and_reference_require_main_focus_on_both_sides_of_the_read(self):
         for step, tree in [("reference", reference_screen()[0]), ("delivered2", result_screen(1)[0])]:

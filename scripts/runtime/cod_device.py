@@ -17,6 +17,8 @@ and read back the single committed collection and two PODs separately.
 No DB/HTTP client, login, device input, image, saved hierarchy or retry.
 Each app observation must identify the expanded row. Older builds require
 the header in view. A permission window alone proves neither identity nor a grant.
+The camera step samples focus around a single frame. FOCUS_CHANGED and
+UNKNOWN_FOCUS are inconclusive. Busy media does not prove an upload.
 """
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -55,6 +57,10 @@ def camera_state(panel):
     if nodes(panel, "delivery-pod-permission"):
         return "POD_PERMISSION_PENDING"
     if nodes(panel, "delivery-completion-loading"):
+        if nodes(panel, "delivery-pod-camera"):
+            return "POD_CAMERA_BUSY"
+        if nodes(panel, "delivery-pod-preview"):
+            return "POD_PREVIEW_BUSY"
         return "POD_REFRESH_VISIBLE"
     visible = [n for n in panel.iter("node") if n.get("class") != "android.widget.EditText"]
     messages = {n.get("text") for n in visible if n.get("enabled") == "true"}
@@ -69,6 +75,12 @@ def camera_state(panel):
         return "POD_SCOPE_DENIED"
     if "Phân công hoặc trạng thái kiện đã thay đổi. Kiểm tra lại trên máy chủ trước khi tiếp tục." in messages:
         return "POD_PARCEL_CHANGED"
+    if "Ảnh không được chấp nhận. Kiểm tra lại ảnh và yêu cầu đã lưu." in messages:
+        return "POD_PHOTO_REJECTED"
+    if "Chưa lưu được ảnh trên thiết bị. Ảnh chưa gửi. Hãy thử lại trước khi rời màn hình." in messages:
+        return "POD_DRAFT_NOT_SENT"
+    if "Chưa thể xác minh kết quả. Yêu cầu đã gửi sẽ được giữ để bạn kiểm tra hoặc gửi lại đúng yêu cầu đó." in messages:
+        return "POD_RESULT_UNCERTAIN"
     if nodes(panel, "delivery-pod-preview"):
         return "POD_PREVIEW_VISIBLE"
     if nodes(panel, "delivery-pod-camera"):
@@ -77,7 +89,14 @@ def camera_state(panel):
         if len(shutters) == 1 and shutters[0].get("enabled") in ("true", "false"):
             return "POD_SHUTTER_ENABLED" if shutters[0].get("enabled") == "true" else "POD_SHUTTER_DISABLED"
         return "POD_CAMERA_VISIBLE"
-    if "Mở camera chụp ảnh POD" in messages:
+    # React Native can group both Text children in the Android button description.
+    hint = "Mở camera chụp ảnh POD"
+    starts = [n for n in visible if n.get("class") == "android.widget.Button"
+              and n.get("content-desc") in (hint, "Bắt đầu giao, " + hint)]
+    if starts:
+        require(len(starts) == 1 and starts[0].get("enabled") in ("true", "false"))
+        return "POD_START_STILL_VISIBLE" if starts[0].get("enabled") == "true" else "POD_START_DISABLED"
+    if hint in messages:
         return "POD_START_STILL_VISIBLE"
     return "POD_PANEL_ONLY"
 
@@ -129,9 +148,11 @@ def observe(tree, pair, step, reference=None):
             return "POD_RECHECK_REQUIRED"
         require(len(panels) == 1)
         load = panels[0]
+        state = camera_state(load)
         if step == "camera":
-            return camera_state(load)
-        require(not nodes(load, "delivery-completion-loading") and not nodes(load, "delivery-pod-permission"))
+            return state
+        # A stale counter in a transitional or failed frame is not photo evidence.
+        require(state == "POD_PANEL_ONLY" or step.startswith("before") and state == "POD_START_STILL_VISIBLE")
     texts = [n.get("text", "") for n in load.iter("node")
              if n.get("class") != "android.widget.EditText" and n.get("enabled") == "true"]
     if step == "release":
@@ -243,6 +264,10 @@ def run(plan, step):
     if check_focus:
         require(device.focus() == "MAIN_FOCUS")
     result = observe(device.dump(), plan["pair"], step, reference)
+    if step == "camera":
+        after = device.focus()
+        if focus != after:
+            focus = "UNKNOWN_FOCUS" if "UNKNOWN_FOCUS" in (focus, after) else "FOCUS_CHANGED"
     if check_focus:
         require(device.focus() == "MAIN_FOCUS")
     device.guard()
