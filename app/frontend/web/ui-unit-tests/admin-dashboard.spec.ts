@@ -3,7 +3,7 @@ import type { BrowserContext } from '@playwright/test';
 import type { Assignment } from '../src/admin/governance';
 import type { Dashboard, MetricKey, Query } from '../src/admin/data';
 import { daysBefore, todayVietnam } from '../src/admin/data';
-import { adminContext, adminPermissions, adminReport, adminRows, adminUser, adminOversight } from './support/admin-data';
+import { adminV2Report, adminContext, adminPermissions, adminReport, adminRows, adminUser, adminOversight } from './support/admin-data';
 
 const origin = 'https://admin.example.invalid';
 test.afterEach(async ({ page }) => { if (!page.isClosed()) await page.waitForLoadState('networkidle'); });
@@ -884,4 +884,38 @@ test('audit source links never borrow read access from another organization', as
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: b }).getByRole('link')).toHaveAttribute('href', '/admin/merchants/organizations?organizationId=' + b);
   expect(await rows.filter({ hasText: a }).getByRole('link').count()).toBe(0);
+});
+
+test('Dashboard v2 keeps the selected shipment metric through detail verification', async ({ page, context }) => {
+  const calls = await fixture(context);
+  await networkV2(context);
+  const report = adminV2Report();
+  const { schemaVersion, resourceScopeVersion, query } = report;
+  const legacy = adminReport(query);
+  const contentType = 'application/vnd.argopost.admin-dashboard.v2+json';
+  await context.route(origin + '/api/v1/admin/dashboard**', route => {
+    if (route.request().headers().accept !== contentType) return route.fallback();
+    const url = new URL(route.request().url());
+    let data: unknown = report;
+    if (url.pathname.endsWith('/context')) data = { ...adminContext(), schemaVersion, resourceScopeVersion, resourceScopes: [] };
+    if (url.pathname.endsWith('/shipments')) {
+      const metric = url.searchParams.get('metric') as MetricKey;
+      data = { ...adminRows(legacy, metric), schemaVersion, resourceScopeVersion, metricMetadata: report.metricMetadata.filter(m => m.metricKey === metric) };
+    }
+    return route.fulfill({ contentType, body: JSON.stringify(data) });
+  });
+  for (const metric of ['WAITING_HANDOVER', 'ACCEPTED'] as const) {
+    await page.goto(origin + '/admin?from=' + query.from + '&to=' + query.to + '&metric=' + metric);
+    const panel = page.getByRole('region', { name: 'Dashboard v2' });
+    const details = panel.getByRole('button', { name: 'Chi tiết', exact: true });
+    await expect(details).toHaveCount(metric === 'WAITING_HANDOVER' ? 2 : 1);
+    const request = page.waitForRequest(r => new URL(r.url()).pathname.startsWith('/api/v1/admin/shipments/'));
+    await details.first().click();
+    const params = new URL((await request).url()).searchParams;
+    expect(params.get('metric')).toBe(metric);
+    expect(params.get('from')).toBe(query.from);
+    expect(params.get('to')).toBe(query.to);
+    await expect(panel.getByText('Số kiện', { exact: true })).toBeVisible();
+  }
+  expect(calls.filter(path => path.startsWith('/api/v1/admin/shipments/'))).toHaveLength(2);
 });
