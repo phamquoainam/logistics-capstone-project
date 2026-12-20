@@ -93,7 +93,7 @@ public class SettlementPeriodTests {
             create table finance.cod_reconciliation_line(period_id uuid,obligation_id uuid,shipment_id uuid,
                 expected_vnd bigint,outcome text,exclusion_reason text,collected_vnd bigint,accepted_vnd bigint,
                 collection_id uuid,request_id uuid,count_receipt_id uuid,xmin bigint);
-            create table finance.cod_obligation(id uuid,shipment_id uuid,organization_id uuid,amount_vnd bigint,
+            create table finance.cod_obligation(id uuid,shipment_id uuid,organization_id uuid,quote_id uuid,booking_operation_key uuid,amount_vnd bigint,
                 currency text,environment text,policy_version text);
             create table finance.cod_collection(id uuid primary key,obligation_id uuid,environment text,courier_id uuid);
             create table finance.cod_remittance_request(id uuid primary key,environment text,courier_id uuid);
@@ -113,6 +113,7 @@ public class SettlementPeriodTests {
         control(second,1,false);
     }
 
+    private final UUID originalBookingQuote = randomUUID();
     private final Binding freight = new Binding(org,randomUUID(),randomUUID(),
             FreightAdjustmentAccess.Action.PREVIEW,null);
     private final Assignment assignment = new Assignment(randomUUID(),randomUUID(),1,freight);
@@ -123,7 +124,7 @@ public class SettlementPeriodTests {
                     quote_id uuid,amount_vnd bigint,owner_type text,policy_version text,currency text,payer text,
                     method text,state text,created_at timestamp with time zone,xmin bigint)
                 """);
-        var quote = randomUUID();
+        var quote = originalBookingQuote;
         db.update("""
                 insert into finance.pilot_shipping_obligation values(?,?,?,?,53000,'BUSINESS','BR13-BUSINESS-LOCAL-01',
                     'VND','SENDER','CASH_ON_HANDOVER','UNPAID',?,1)
@@ -193,8 +194,8 @@ public class SettlementPeriodTests {
 
     private void line(UUID id,long amount,boolean matched) {
         var shipment = id.equals(first) ? freight.shipment() : randomUUID();
-        db.update("insert into finance.cod_obligation values(?,?,?,?,'VND','TEST','BUSINESS_COD_CASH_V1')",
-                id,shipment,org,amount);
+        db.update("insert into finance.cod_obligation values(?,?,?,?,random_uuid(),?,'VND','TEST','BUSINESS_COD_CASH_V1')",
+                id,shipment,org,id.equals(first) ? originalBookingQuote : randomUUID(),amount);
         var cash=randomUUID();
         var request=randomUUID();
         var count=randomUUID();
@@ -1126,6 +1127,9 @@ public class SettlementPeriodTests {
                 "update finance.cod_reconciliation_period set business_date=business_date+1",
                 "update finance.cod_reconciliation_period set xmin=2",
                 "update finance.cod_reconciliation_line set collected_vnd=1 where expected_vnd=100",
+                "update finance.cod_obligation set quote_id=random_uuid() where amount_vnd=100",
+                "update finance.cod_obligation set booking_operation_key=null where amount_vnd=100",
+                "update finance.cod_obligation set booking_operation_key=cast('00000000-0000-0000-0000-000000000000' as uuid) where amount_vnd=100",
                 "update finance.cod_collection set courier_id=random_uuid()",
                 "update finance.cod_remittance_request set courier_id=random_uuid()",
                 "update finance.cod_count_receipt set cashier_id=random_uuid()",
@@ -1251,8 +1255,8 @@ public class SettlementPeriodTests {
         var obligation=randomUUID();
         db.update("insert into finance.cod_reconciliation_period values(?,?,?,?,1,'DEC-19',?,?,?,?,1,?,1,?)",
                 id,org,day,zone.getId(),start,cutoff,cutoff,new byte[32],gross,closer);
-        db.update("insert into finance.cod_obligation values(?,?,?,?,'VND','TEST','BUSINESS_COD_CASH_V1')",
-                obligation,shipment,org,gross);
+        db.update("insert into finance.cod_obligation values(?,?,?,?,random_uuid(),?,'VND','TEST','BUSINESS_COD_CASH_V1')",
+                obligation,shipment,org,randomUUID(),gross);
         db.update("insert into finance.cod_reconciliation_line values(?,?,?,?,'MATCHED',null,?,?,?,?,?,1)",
                 id,obligation,shipment,gross,gross,gross,randomUUID(),randomUUID(),randomUUID());
         control(obligation,1,false);
