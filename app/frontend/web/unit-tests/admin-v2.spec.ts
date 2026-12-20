@@ -16,6 +16,11 @@ test('v2 canonical metadata and safe application drill-through reject changed sc
   const metric = 'APPLICATIONS_APPROVED', metadata = v.metricMetadata.filter(m => m.metricKey === metric);
   const page = { schemaVersion: v.schemaVersion, items: [{ id: '30000000-0000-4000-8000-000000000001', state: 'APPROVED', submittedAt: '2026-11-01T00:00:00Z', updatedAt: v.generatedAt }], page: 0, size: 20, hasNext: false, snapshotId: v.snapshotId, resourceScopeVersion: v.resourceScopeVersion, metricMetadata: metadata };
   expect(parseApplicationsV2(page, v, metric, 0)).toEqual(page);
+  const submitted = (submittedAt: string) => parseApplicationsV2({ ...page, items: [{ ...page.items[0], submittedAt }] }, v, metric, 0);
+  for (const valid of ['2026-10-31T17:00:00Z', '2026-11-02T16:59:59.999999Z']) expect(submitted(valid).items[0].submittedAt).toBe(valid);
+  for (const invalid of ['2026-10-31T16:59:59.999999Z', '2026-11-02T17:00:00Z', '2026-10-32T00:00:00Z']) {
+    expect(() => submitted(invalid)).toThrow('RESPONSE_INVALID');
+  }
   for (const item of [{ ...page, resourceScopeVersion: '2'.repeat(64) }, { ...page, items: [{ ...page.items[0], email: 'private@example.invalid' }] }, { ...page, items: [{ ...page.items[0], state: 'REJECTED' }] }]) expect(() => parseApplicationsV2(item, v, metric, 0)).toThrow();
   const wrong = structuredClone(v);wrong.sections.find(s => s.key === 'MERCHANT')!.series[0].to = '2026-11-03';expect(() => parseDashboardV2(wrong, adminContext(), query)).toThrow();
 });

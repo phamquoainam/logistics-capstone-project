@@ -28,3 +28,11 @@ test('audit pages use the applied Vietnam day including midnight and excluding t
     expect(() => parse(at)).toThrow();
   }
 });
+test('audit refuses a coerced operation and invalid calendar dates on the entire page', () => {
+  const march = { ...query, from: '2026-03-01', to: '2026-03-01' };
+  const record = { ...row, occurredAt: '2026-03-01T00:00:00Z' };
+  for (const change of [{ operation: [row.operation] }, { occurredAt: '2026-02-29T00:00:00Z' }, { occurredAt: '2026-02-28T24:00:00Z' }]) {
+    const second = { ...record, id: '10000000-0000-4000-8000-000000000002', ...change };
+    expect(() => parseGovernanceAudit({ ...page, items: [record, second] }, march)).toThrow('RESPONSE_INVALID');
+  }
+});
